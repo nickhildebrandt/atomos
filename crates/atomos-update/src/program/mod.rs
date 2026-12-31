@@ -986,6 +986,27 @@ fn kept_said(kept: &crate::braked::Kept, journal: &mut dyn Journal) {
     }
 }
 
+/// What a writer says to `journal` of `error`, which ended a push with
+/// nothing written but a block of the brake's, and the verdict and status
+/// it answers: a refusal of what was pushed ([`refusal`]) a notice and
+/// [`REFUSED`] -- one that follows another publication than the one the
+/// machine took last after what the brake's pass kept of the ledger and
+/// the clocks, said whatever the pass decided -- and a failure of the
+/// machine's an error and 1.
+fn unwritten(error: &written::Error, journal: &mut dyn Journal) -> (Verdict, u8) {
+    let said = atomos_error::said(error);
+    if let written::Error::Superseded { kept, .. } = error {
+        kept_said(kept, journal);
+    }
+    if let Some(message) = refusal(error) {
+        journal.say(Priority::Notice, message, &said);
+        (Verdict::Refused { said }, REFUSED)
+    } else {
+        journal.say(Priority::Error, &update::UPDATE_NOT_WRITTEN, &said);
+        (Verdict::Failed { said }, 1)
+    }
+}
+
 /// What a writer says to `journal` of the brake's blocking `version`,
 /// signed by `signer`: which acts past which limit or wanting which consent,
 /// and how it is released -- at every push of it, until an approval names
@@ -2201,16 +2222,7 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
                         REFUSED,
                     )
                 }
-                Err(error) => {
-                    let said = atomos_error::said(&error);
-                    if let Some(message) = refusal(&error) {
-                        say(Priority::Notice, message, &said);
-                        (Verdict::Refused { said }, REFUSED)
-                    } else {
-                        say(Priority::Error, &update::UPDATE_NOT_WRITTEN, &said);
-                        (Verdict::Failed { said }, 1)
-                    }
-                }
+                Err(error) => unwritten(&error, &mut Process),
             }
         }
     }
@@ -2310,6 +2322,7 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
         | written::Error::Manifest(_) => &update::UPDATE_MANIFEST_REFUSED,
         written::Error::Refused(Refusal::Floor { .. }) => &update::UPDATE_BELOW_MINIMUM,
         written::Error::Refused(Refusal::Older { .. }) => &update::UPDATE_OLDER,
+        written::Error::Superseded { .. } => &update::UPDATE_SUPERSEDED,
         written::Error::Refused(Refusal::Requires { .. } | Refusal::Hardware { .. }) => {
             &update::UPDATE_UNSUITED
         }
@@ -2359,6 +2372,16 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             crate::report::Boot::Good
         };
         let cluster = settings.cluster.as_deref();
+        // The publication it took last, as its brake's ledger records it
+        // (the coordinator's R10-1): none where the ledger holds none, and
+        // where it does not read, as the writer's next pass begins it anew
+        // -- nor where the ESP does not let it be read, which no report is
+        // held back for: the writer refuses what follows none then, once
+        // the ledger reads again and holds one, and is read again.
+        let published = crate::ledger::read(&machine.path(crate::machine::ESP))
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|ledger| crate::published::Published::last(&ledger));
         Ok(crate::report::Report {
             admission: crate::quorum::admission_standing(machine, cluster)?,
             rejoin: crate::quorum::rejoin_standing(machine, cluster)?,
@@ -2368,6 +2391,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             root_hash: machine.root_hash()?,
             boot,
             minimum: machine.floor().ok().map(crate::floor::day),
+            published,
         })
     };
     match read() {

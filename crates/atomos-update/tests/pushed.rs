@@ -153,7 +153,7 @@ fn pushed_by(
 fn served(machine: &Machine, update: &Update) -> Served {
     Served {
         version: update.manifest.version.clone(),
-        files: update.served(&machine.key),
+        files: update.served(machine),
         cut: None,
         on_quorum: OnQuorum::Kept,
         asked: std::sync::Arc::default(),
@@ -356,6 +356,48 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
     );
     let (system, _) = machine.slot_b();
     assert_ne!(&system[..update.system.len()], update.system.as_slice());
+}
+
+/// Verifies: REQ-UPDATE-280. Technique: scenario through the writer's
+/// program, its ledger and its slots. Oracle: the coordinator's R10-1.
+#[test]
+fn a_push_following_an_older_read_is_refused_uncounted_naming_the_publication_taken_since() {
+    // The coordinator's R10-1: two publications begun from one read --
+    // the machine took none -- and the first taken: the machine's report
+    // names it, and the second, which follows none, is refused at the
+    // writer, naming who published what, nothing of it counted or
+    // written; read again, it follows the first and is taken.
+    let machine = Machine::new(None);
+    let first = Update::of(NEWER, &machine.key);
+    let later = "20261214t1200z";
+    let second = Update::of(later, &machine.key);
+    let read_before = served(&machine, &second);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &first));
+    assert_eq!(status, 0, "{verdict:?}");
+    let (_, report, _) = reported(&pushed_context(&machine));
+    let taken = report.published.expect("the publication taken");
+    assert_eq!((taken.by.as_str(), taken.version.as_str()), ("nick", NEWER));
+    let acts = machine.ledger().entries().len();
+    let (status, verdict) = pushed(&machine, "b", read_before);
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Refused { said })
+            if said.starts_with(&format!(
+                "{later} was signed following no publication, and nick published \
+                 {NEWER} at "
+            )) && said.contains(&format!("which gw took last ({})", atomos_hexadecimal::encode(taken.statement)))),
+        "{verdict:?}"
+    );
+    assert_eq!(machine.ledger().entries().len(), acts, "nothing counted");
+    let (system, _) = machine.slot_b();
+    assert_eq!(&system[..first.system.len()], first.system.as_slice());
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &second));
+    assert_eq!(status, 0, "{verdict:?}");
+    let (_, report, _) = reported(&pushed_context(&machine));
+    assert_eq!(
+        report.published.map(|published| published.version),
+        Some(later.to_owned())
+    );
 }
 
 /// The update to `version` a project pushes to a machine whose administrator
@@ -595,6 +637,7 @@ fn approval_of(
             statement,
             signer: "nick",
             version,
+            follows: None,
             declared: &update.manifest.declared,
         },
         &[],
@@ -692,14 +735,14 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     // and an approval that does not hold said, releasing nothing.
     let later = "20261213t1300z";
     let adding = declaring(later, true);
-    let files = adding.served(&machine.key);
-    let statement = atomos_cryptography::digest::content(&files["manifest"]);
-    let approved = |key: Option<&PrivateKey>| {
+    let read = signed(&adding, &machine);
+    let approved = |(files, statement): &(BTreeMap<String, Vec<u8>>, [u8; 32]),
+                    key: Option<&PrivateKey>| {
         let mut files = files.clone();
         if let Some(key) = key {
             files.insert(
                 format!("approval.{}", atomos_hexadecimal::encode(statement)),
-                approval_of(&running, (statement, later, &adding), key),
+                approval_of(&running, (*statement, later, &adding), key),
             );
         }
         Served {
@@ -719,9 +762,9 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
             "{verdict:?}"
         );
     };
-    held(approved(None));
-    held(approved(Some(&machine.key)));
-    shown_alerts_first_and_exposed(&machine, statement);
+    held(approved(&read, None));
+    held(approved(&read, Some(&machine.key)));
+    shown_alerts_first_and_exposed(&machine, read.1);
     // The failed pass took the reading away; the next start's reads the
     // TPM's counter at 7 again.
     machine.anchor(7);
@@ -732,9 +775,13 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread, shown");
     assert_eq!(std::fs::read(&spoilt).expect("left"), b"not a checkpoint\n");
     brake_metrics_refused(&machine, &spoilt);
-    held(approved(Some(&machine.key)));
+    // Signed from a read before: it follows a publication the ledger begun
+    // anew holds no more (REQ-UPDATE-280).
+    refused_as_begun_anew(&machine, approved(&read, Some(&recovery)));
+    let read = signed(&adding, &machine);
+    held(approved(&read, Some(&machine.key)));
     assert_eq!(
-        pushed(&machine, "b", approved(Some(&recovery))),
+        pushed(&machine, "b", approved(&read, Some(&recovery))),
         (
             0,
             Ok(Verdict::Written {
@@ -775,6 +822,28 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("the velocity brake could not judge")),
         "{verdict:?}"
     );
+}
+
+/// The files `update` serves `machine`, signed following what it took
+/// last, read now, and the statement an approval names, which changes
+/// with it.
+fn signed(update: &Update, machine: &Machine) -> (BTreeMap<String, Vec<u8>>, [u8; 32]) {
+    let files = update.served(machine);
+    let statement = atomos_cryptography::digest::content(&files["manifest"]);
+    (files, statement)
+}
+
+/// `served` pushed to `machine` signed from a read before its velocity
+/// brake's ledger was begun anew: refused, said so, and nothing counted.
+fn refused_as_begun_anew(machine: &Machine, served: Served) {
+    let (status, verdict) = pushed(machine, "b", served);
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Refused { said })
+            if said.contains("gw holds no publication now: its velocity brake's ledger was begun anew")),
+        "{verdict:?}"
+    );
+    assert_eq!(machine.published(), None, "nothing counted");
 }
 
 /// Verifies: REQ-UPDATE-103. Technique: decision table over the round's
@@ -1273,7 +1342,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
     assert!(
-        said.ends_with("\nminimum unread\nadmission none\nrejoin none\n"),
+        said.ends_with("\nminimum unread\nadmission none\nrejoin none\npublished none\n"),
         "{said}"
     );
     assert!(unread.settled_on(RUNNING), "{unread:?}");

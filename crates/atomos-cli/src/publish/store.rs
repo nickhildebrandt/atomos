@@ -402,7 +402,8 @@ impl Store {
         unpruned.into_values().map(anyhow::Error::from).collect()
     }
 
-    /// The manifest of the kept `hop` of the machine `machine` of `project`:
+    /// The manifest of the kept `hop` of the machine `machine` of `project`,
+    /// following the publication `follows` ([`atomos_update::published`]):
     /// the root hash the UKI's command line names of the verity partition,
     /// each file's size and SHA-256, as kept, and what it needs of the
     /// machine's hardware -- its own build's requirements raised to those of
@@ -425,7 +426,7 @@ impl Store {
     pub(crate) fn described(
         &self,
         (project, machine): (&str, &str),
-        hop: &Hop,
+        (hop, follows): (&Hop, Option<[u8; 32]>),
         expires: Day,
     ) -> Result<Manifest, Error> {
         let [system_at, verity_at, uki] = Part::ALL.map(|part| self.part(&hop.version, part));
@@ -459,6 +460,7 @@ impl Store {
             machine: machine.to_owned(),
             version: hop.version.clone(),
             requires: hop.requires.clone(),
+            follows,
             requirements,
             root_hash,
             system,
@@ -959,7 +961,7 @@ mod tests {
         let described = |release: &str, recorded| {
             kept_releasing((&store, &at), &first.version, (release, recorded));
             store
-                .described(("office", "gw"), &first, today)
+                .described(("office", "gw"), (&first, None), today)
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // The record's lines with one line changed -- the administrator's
@@ -1004,7 +1006,7 @@ mod tests {
         let described = |hop: &super::Hop, release: &str, recorded| {
             kept_releasing((&store, &at), &hop.version, (release, recorded));
             store
-                .described(("office", "gw"), hop, today)
+                .described(("office", "gw"), (hop, None), today)
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // An image that names no version: nothing is described.
@@ -1090,7 +1092,7 @@ mod tests {
         .expect("described");
         assert_eq!(manifest.declared, another);
         let manifest = store
-            .described(("office", "gw"), &first, today)
+            .described(("office", "gw"), (&first, None), today)
             .expect("described");
         assert_eq!(manifest.declared, declared);
     }
@@ -1176,7 +1178,7 @@ mod tests {
         let record = super::beside_its_uki(&at, &hop.version, super::RECORD);
         let described = || {
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), (&hop, None), today)
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         assert_eq!(described().expect("described").declared, declared);
@@ -1217,7 +1219,7 @@ mod tests {
         let declared = declaring(today);
         let described = || {
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), (&hop, None), today)
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         let version = at.join(&hop.version);
@@ -1289,14 +1291,15 @@ mod tests {
         let why = {
             let hop = hop.clone();
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), (&hop, None), today)
                 .map_err(|error| atomos_error::said(error.as_ref()))
                 .expect_err("no target kept")
         };
         assert!(why.contains("20250101t0000z"), "{why}");
         needing(&at.join(&hop.target), (2 << 30, 1), &declared);
+        // Following the publication the machine took last, as given.
         let manifest = store
-            .described(("office", "gw"), &hop, today)
+            .described(("office", "gw"), (&hop, Some([7; 32])), today)
             .expect("described");
         assert_eq!(
             (
@@ -1305,6 +1308,7 @@ mod tests {
             ),
             (2 << 30, 2)
         );
+        assert_eq!(manifest.follows, Some([7; 32]));
     }
 
     /// Verifies: REQ-UPDATE-240. Technique: scenario. Oracle: specification.

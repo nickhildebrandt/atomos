@@ -1,0 +1,2 @@
+taken meanwhile:
+gw refused 20240102t0000z: "20240102t0000z was signed following no publication, and nick published 20240101t0000z at 2026-12-31 01:02 UTC, which gw took last (<sha256>): another publication for gw came since its publisher read the machine, and nothing is written -- read the machine again, compare what was published with your project, then publish"
