@@ -1953,6 +1953,9 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "answers-for",
         "answers-not-for",
         "reached-apart",
+        "protocols",
+        "authenticated",
+        "unpredictable",
         "artefact",
         // A test's steps and its acts, which the run does and asks
         // (decision 0277 §3).

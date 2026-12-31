@@ -93,7 +93,7 @@ pub use desktop::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,
 };
-pub use dns::{Lookup, NameFrom, Resolver};
+pub use dns::{Lookup, NameFrom, RecordKind, Resolver};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use fields::{PathKind, SliceUnits, StandIn};
@@ -1116,6 +1116,69 @@ pub enum Check {
         ports: Vec<Port>,
         /// Whether they are to be the ones that answer -- else to be closed.
         answered: bool,
+    },
+    /// The IP protocols that answer at this machine's address on `network`,
+    /// asked from that network by nmap's scan of every protocol (`-sO`), are
+    /// `protocols` and no others -- TCP and UDP left to the scans of their
+    /// ports ([`Check::Exposed`]), which ask them as their own protocols
+    /// are asked. A protocol answers where anything comes back for it: an
+    /// answer in its own protocol, or an ICMP unreachable that says the
+    /// machine is there to refuse it. By IANA's protocol numbers (TR-03148-P
+    /// TP.A.2.2, TP.B.2.3, TP.B.8.2).
+    ///
+    /// Asked as the internet asks, by scanning: what answers at the
+    /// internet layer is what the kernel and the ruleset together send, and
+    /// no file says it.
+    ProtocolsAnswer {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// The protocols that are to answer, by number, ascending.
+        protocols: Vec<u8>,
+    },
+    /// The machine's resolver at its address on `on`, asked from `network`
+    /// by `dig` with DNSSEC's bit (RFC 3225) for `name`'s records of `kind`,
+    /// answers them with the signature over them beside them and marks the
+    /// answer authenticated (AD, RFC 4035 section 3.2.3): what a client that
+    /// validates nothing itself takes from the resolver it is given
+    /// (TR-03148-P TP.G.4.1 for an address, TP.G.5.1 for DANE's TLSA).
+    ///
+    /// Asked as a client on the network asks: whether the resolver passes
+    /// the signatures on, and vouches for what it checked, is what a client
+    /// meets, and nothing the resolver's own configuration says.
+    Authenticated {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The name asked.
+        name: String,
+        /// The type of its records asked.
+        kind: RecordKind,
+    },
+    /// The questions the machine's resolver sends in the clear for names
+    /// it was never asked before, `asked` of them asked by a client on
+    /// `network` of its address on `on` beneath `zone` -- a zone the world
+    /// delegates unsigned, whose absent names no signed denial proves (RFC
+    /// 8198) -- reach the world, which notes each one's source port and ID,
+    /// with IDs and ports drawn as RFC 5452 asks: distinct, the ports spread
+    /// over `ports`, the range the resolver may draw them from, and no step
+    /// between consecutive ones repeated ([`atomos_dns::forgery::judged`];
+    /// TR-03148-P TP.G.3.1).
+    ///
+    /// Asked of the world the questions arrive at: what a forger off the
+    /// path has to guess is what leaves the machine, and no setting says
+    /// how well a resolver draws.
+    Unpredictable {
+        /// The network the client asks from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The zone beneath which the names are asked.
+        zone: String,
+        /// How many names are asked.
+        asked: u16,
+        /// The source ports the resolver may draw from.
+        ports: std::ops::RangeInclusive<u16>,
     },
     /// A TCP port at this machine's address on `on`, asked from `network`,
     /// speaks TLS -- whatever its certificate -- or, where not `answered`,

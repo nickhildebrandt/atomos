@@ -64,8 +64,9 @@ const DIALLING_MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 /// helpers confine themselves is compiled to, each broken by a drop-in that
 /// refuses its unit the calls that lay them (decision 0323) -- and the
 /// kernel's refusal of `io_uring` to each kind of process it tells apart
-/// (REQ-SEC-251), and the reflector's, which the prober asks while they
-/// are broken -- and the protected list's (decision 0354).
+/// (REQ-SEC-251), and the reflector's and TR-03148-P's of the resolver and
+/// the IP layer, which the prober asks while they are broken -- and the
+/// protected list's (decision 0354).
 const BITTEN: &[&str] = &[
     "dns:refuses_forgeries",
     // And its reason in the answer (roadmap M5.199), which only a forgery
@@ -113,6 +114,13 @@ const BITTEN: &[&str] = &[
     "ssh:connection_weighed",
     "ssh:outlives_a_killed_connection",
     "exhaustion:out_of_memory",
+    // TR-03148-P's of the resolver and the IP layer (roadmap M3.384): a
+    // signed name and DANE's TLSA passed on unauthenticated without the
+    // validator, and one more IP protocol answering where it is let in.
+    "dns:authenticated/private/A",
+    "dns:authenticated/private/TLSA",
+    "firewall:protocols/private",
+    "firewall:protocols/uplink",
 ];
 
 /// The gateway's clock served over NTS on each network it runs (R18-25 c),
