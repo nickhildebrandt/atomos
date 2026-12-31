@@ -435,8 +435,57 @@ fn backup_signature() -> impl Strategy<Value = String> {
         .prop_map(|bytes| atomos_cryptography::base64::encode(&bytes))
 }
 
-/// A line of a list, from the grammar: a snapshot signed or not, or -- from
-/// a machine alone -- a bookmark.
+/// A deposit's line, from the grammar docs/modules/backup.md states:
+/// `deposit`, a pool or `<pool>/<dataset>`, then the fingerprint
+/// (`SHA256:` and its digest), the share and the key, each the one unpadded
+/// base64 of its bytes, as its reader takes it -- of 32 bytes, 43 characters
+/// whose last carries 4 bits and leaves its lowest two zero; of 48 bytes, 64
+/// characters, the last any of the alphabet -- and the machine's signature,
+/// never `-`. Drawn from the grammar, not wrapped: a key wrapped per case
+/// would cost a key made and an X25519 agreement each.
+fn backup_deposit() -> impl Strategy<Value = String> {
+    const OF_32_BYTES: &str = "[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]";
+    (
+        prop_oneof![backup_name(32), backup_dataset()],
+        OF_32_BYTES,
+        OF_32_BYTES,
+        "[A-Za-z0-9+/]{64}",
+        backup_signature(),
+    )
+        .prop_map(|(opens, fingerprint, share, key, signature)| {
+            format!("deposit {opens} SHA256:{fingerprint} {share} {key} {signature}")
+        })
+}
+
+/// `lines` but for each deposit of a pool or dataset deposited on a line
+/// before: a list holds one deposit of each.
+fn one_deposit_each(lines: Vec<String>) -> Vec<String> {
+    let mut deposited = Vec::new();
+    lines
+        .into_iter()
+        .filter(|line| match line.split(' ').collect::<Vec<_>>()[..] {
+            ["deposit", opens, ..] if deposited.contains(&opens.to_owned()) => false,
+            ["deposit", opens, ..] => {
+                deposited.push(opens.to_owned());
+                true
+            }
+            _ => true,
+        })
+        .collect()
+}
+
+/// The lines of a list, from the grammar, as many as `lines` says: a
+/// deposit of each pool and dataset at most, and bookmarks where `bookmarks`
+/// says so ([`backup_listed`]).
+fn backup_lines(
+    bookmarks: bool,
+    lines: std::ops::Range<usize>,
+) -> impl Strategy<Value = Vec<String>> {
+    proptest::collection::vec(backup_listed(bookmarks), lines).prop_map(one_deposit_each)
+}
+
+/// A line of a list, from the grammar: a snapshot signed or not, a deposit,
+/// or -- from a machine alone -- a bookmark.
 fn backup_listed(bookmarks: bool) -> BoxedStrategy<String> {
     let snapshot = (
         backup_dataset(),
@@ -453,9 +502,9 @@ fn backup_listed(bookmarks: bool) -> BoxedStrategy<String> {
     let bookmark = (backup_dataset(), BACKUP_MOMENT, 1..=u64::MAX)
         .prop_map(|(dataset, moment, guid)| format!("{dataset}#atomos-{moment} {guid}"));
     if bookmarks {
-        prop_oneof![snapshot, bookmark].boxed()
+        prop_oneof![snapshot, backup_deposit(), bookmark].boxed()
     } else {
-        snapshot.boxed()
+        prop_oneof![snapshot, backup_deposit()].boxed()
     }
 }
 
@@ -516,15 +565,14 @@ proptest! {
 
     /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7. Technique: property. Oracle:
     /// relation -- a list of up to eight lines generated from the grammar,
-    /// a bookmark in a machine's alone, reads for its sender and is written
-    /// again as the very text, each line as its own line.
+    /// a bookmark in a machine's alone and a deposit of each pool and dataset
+    /// at most in either, reads for its sender and is written again as the
+    /// very text, each line as its own line.
     #[test]
     fn every_list_the_grammar_allows_reads_and_is_written_as_it_was(
         (sender, lines) in prop_oneof![
-            proptest::collection::vec(backup_listed(true), 0..8)
-                .prop_map(|lines| (Sender::Machine, lines)),
-            proptest::collection::vec(backup_listed(false), 0..8)
-                .prop_map(|lines| (Sender::Hub, lines)),
+            backup_lines(true, 0..8).prop_map(|lines| (Sender::Machine, lines)),
+            backup_lines(false, 0..8).prop_map(|lines| (Sender::Hub, lines)),
             proptest::collection::vec(backup_volume_listed("forgejo"), 0..8)
                 .prop_map(|lines| (Sender::Holder("forgejo".parse().expect("a volume")), lines)),
         ],
@@ -567,7 +615,7 @@ proptest! {
     /// refused as unended.
     #[test]
     fn a_list_cut_short_is_refused_unless_it_ends_between_two_lines(
-        lines in proptest::collection::vec(backup_listed(true), 1..4),
+        lines in backup_lines(true, 1..4),
         cut in any::<prop::sample::Index>(),
     ) {
         let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();

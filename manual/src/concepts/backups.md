@@ -188,11 +188,29 @@ never taken for an order still to carry out.
 
 What a restore replaced is kept until the operator confirms the restore,
 with `atomos restore --confirm` in a later image; nothing else destroys it.
-A pool lost with its disks is restored the same way, once the installer has
-made it anew -- on the same installation, or, where a passphrase or the
-hypervisor opens the vault, on any installation of its image. A machine
-whose TPM opens its vault and that is installed anew cannot open its earlier
-backups yet: see the limit below.
+A pool lost with its disks is made anew by the installer, and with it the
+installation: its earlier backups do not open on it (below).
+
+## Which key opens a backup
+
+A machine's pools are encrypted with keys derived from one key that atomos
+Setup makes for that installation, whichever way its vault opens -- by its
+TPM, by a passphrase or by the hypervisor. A backup is a raw send: the hub
+receives each dataset still encrypted and never holds a key. So a backup
+opens with the key of the installation that made it, and that key lies on
+the machine's own disks, on each EFI System Partition of its boot set:
+
+- **kept for the way its vault opens** -- sealed to its TPM, or wrapped
+  under the key its passphrase or the hypervisor's credential gives --
+  which the machine opens at every start;
+- **escrowed to the project's recovery key**, in the file `escrow` beside
+  the seal, where the project has a recovery key: what that key opens where
+  the TPM that sealed the installation's key is gone -- a new mainboard, a
+  cleared TPM.
+
+A machine installed anew has a key of its own and opens none of the backups
+of the installation before it, and the backups of a machine lost with its
+disks open with nothing.
 
 ## Limits
 
@@ -201,13 +219,6 @@ backups yet: see the limit below.
   different releases may not understand each other's streams.
 - **A pull cut short starts that step again.** atomos uses no resumable
   receive: a resume token is one more input a hub would have to trust.
-- **A reinstalled machine whose TPM opens its vault opens no earlier
-  backup yet.** Its pools' keys come from a key atomos Setup makes for each
-  installation, which no image carries; a raw send keeps them, and until
-  atomos escrows them with the backup, a backup opens only on the
-  installation that made it, or with that installation's key recovered from
-  the escrow on its disk by the project's recovery key. Every command that
-  reads such a machine says so (`unbuilt-key-escrow`).
 - **Classes are not pulled.** A machine of a class has no fixed address
   for the hub to reach.
 - **The datasets of the early key** that are backed up -- the journal and,
@@ -229,8 +240,6 @@ backups yet: see the limit below.
   unseen.
 - **A restore takes two starts of the machine**, and a third image to give
   back the room what it replaced takes.
-- **A machine whose vault a TPM opens** is not backed up yet: nothing would
-  give the backup its keys.
 
 ## Related
 

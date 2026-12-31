@@ -17,7 +17,6 @@ unbuilt-network-sockets	until: 2027-03-22	row: M8.2	A network without a socket d
 unbuilt-tpm-staging	until: 2027-03-22	row: M8.24	Nothing makes the device's own vault key but atomos Setup, which does not make it yet
 unbuilt-receiver	until: 2027-03-22	row: M18.32	Versions an administrator pushes do not reach the machine yet
 unbuilt-journal-sealing	until: 2027-03-22	row: M4.123	The journal is not tamper-evident
-unbuilt-key-escrow	until: 2027-03-22	row: M10.16	granted: Q-719	A backup opens with the key of the installation that made it alone
 unbuilt-telemetry	until: 2027-03-22	row: M18.10	The machine does not ship its journal to the project's receiver
 unbuilt-password-policy	until: 2027-03-22	row: M6.29	The project's password policy is not held on the machine yet
 unbuilt-workloads	until: 2027-03-22	row: M5.35	What runs the project's workloads and their entries is not all there yet

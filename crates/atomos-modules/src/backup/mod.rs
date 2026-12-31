@@ -189,7 +189,8 @@ impl Legacy for Backup {
                 .with("hub", hub.address.clone())
                 .with("hub_key", hub.key.clone().unwrap_or_default())
                 .with("hub_host_key", hub.host_key.clone().unwrap_or_default())
-                .with("signer", backup.signer.clone().unwrap_or_default());
+                .with("signer", backup.signer.clone().unwrap_or_default())
+                .with("deposit", backup.deposit.clone().unwrap_or_default());
             let early = config.early_datasets();
             let pools: Vec<&str> = config
                 .pools
@@ -359,6 +360,9 @@ struct Sent<'a> {
     hub_host_key: &'a str,
     /// The public half of the key the machine signs its snapshots with.
     signer: &'a str,
+    /// The public half of the project's backup key the machine deposits
+    /// its pools' keys to.
+    deposit: &'a str,
     /// Each pool, with its datasets.
     pools: Vec<Listed<'a>>,
     /// The restore orders the image carries, a pool's at most each.
@@ -446,24 +450,7 @@ impl<'a> Inputs<'a> {
                     }
                     pools.push(Listed { pool, text });
                 }
-                let mut orders = Vec::new();
-                for (key, value) in &step.inputs {
-                    let Some(pool) = key.strip_prefix(ORDER) else {
-                        continue;
-                    };
-                    let order = Order::read(value).map_err(|unordered| {
-                        unplanned(&format!(
-                            "the restore order of the pool {pool}, {}",
-                            atomos_error::said(&unordered)
-                        ))
-                    })?;
-                    if order.pool() != pool || !pools.iter().any(|listed| listed.pool == pool) {
-                        return Err(unplanned(&format!(
-                            "a restore order of the pool {pool} said as {value:?}"
-                        )));
-                    }
-                    orders.push(order);
-                }
+                let orders = orders(step, &pools)?;
                 Some(Sent {
                     hub,
                     hub_key: public(input("hub_key")?, "the hub's key it pulls with")?,
@@ -472,6 +459,7 @@ impl<'a> Inputs<'a> {
                         input("signer")?,
                         "the key the machine signs its snapshots with",
                     )?,
+                    deposit: deposited_to(input("deposit")?)?,
                     pools,
                     orders,
                 })
@@ -516,6 +504,31 @@ impl<'a> Inputs<'a> {
     }
 }
 
+/// The restore orders `step` gives, a pool's at most each: refused where one
+/// is no order, or is of another pool than its key names or of a pool the
+/// machine does not list.
+fn orders(step: &Step, pools: &[Listed<'_>]) -> Result<Vec<Order>, Error> {
+    let mut orders = Vec::new();
+    for (key, value) in &step.inputs {
+        let Some(pool) = key.strip_prefix(ORDER) else {
+            continue;
+        };
+        let order = Order::read(value).map_err(|unordered| {
+            unplanned(&format!(
+                "the restore order of the pool {pool}, {}",
+                atomos_error::said(&unordered)
+            ))
+        })?;
+        if order.pool() != pool || !pools.iter().any(|listed| listed.pool == pool) {
+            return Err(unplanned(&format!(
+                "a restore order of the pool {pool} said as {value:?}"
+            )));
+        }
+        orders.push(order);
+    }
+    Ok(orders)
+}
+
 /// Whether `name` is a dataset a pool's list may name: one dataset right
 /// below the pool's root -- never the root, nor one further down, as every
 /// power the delegation grants over a listed dataset reaches whatever is
@@ -553,6 +566,25 @@ fn public<'a>(text: &'a str, what: &str) -> Result<&'a str, Error> {
         problem: format!(
             "{what} is not one the build read from beside the project ({text:?}): `atomos \
              build` makes it in the vault and writes its public half there"
+        ),
+    })
+}
+
+/// `text`, the public half of the project's backup key: refused where it is
+/// no key the machine reads as one (`atomos_vault::deposit::carried`), to
+/// which nothing could be deposited.
+fn deposited_to(text: &str) -> Result<&str, Error> {
+    let what = "the project's backup key the machine deposits its keys to";
+    let text = public(text, what)?;
+    if atomos_vault::deposit::carried(&format!("{text}\n")).is_some() {
+        return Ok(text);
+    }
+    Err(Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "{what} is no Ed25519 key in OpenSSH's one spelling of it ({text:?}): put \
+             `backup-key.pub` back from the project's repository, where the build that made \
+             the pair wrote it"
         ),
     })
 }
@@ -708,8 +740,10 @@ pub(crate) fn order_file(order: &Order) -> String {
     format!("{}\n", order.carried())
 }
 
-/// Whose signature a machine's snapshots carry -- its own -- and the restore
-/// orders its image carries, a file a pool.
+/// Whose signature a machine's snapshots carry -- its own --, the public
+/// half of the project's backup key its pools' keys are to be deposited to
+/// (roadmap M10.46 makes the deposit, in the machine's list), and
+/// the restore orders its image carries, a file a pool.
 fn signed_and_ordered(build: &mut Build<'_>, machine: &str, sent: &Sent<'_>) -> Result<(), Error> {
     systemfile::install(
         build.image,
@@ -717,6 +751,18 @@ fn signed_and_ordered(build: &mut Build<'_>, machine: &str, sent: &Sent<'_>) -> 
             path: ALLOWED_SIGNERS.to_owned(),
             contents: format!("{machine} namespaces=\"{NAMESPACE}\" {}\n", sent.signer),
             because: "whose signature a snapshot of this machine's carries: its own (backup)"
+                .to_owned(),
+        },
+    )?;
+    // A value: the key's line alone, as the one reader of it takes it
+    // (`atomos_vault::deposit::carried`).
+    systemfile::install_value(
+        build.image,
+        &SystemFile {
+            path: atomos_vault::deposit::CARRIED.to_owned(),
+            contents: format!("{}\n", sent.deposit),
+            because: "the project's backup key, which this machine's pools' keys are to be \
+                      deposited to (backup)"
                 .to_owned(),
         },
     )?;
@@ -1203,6 +1249,7 @@ mod tests {
             holding: None,
             entered: Location { line: 1, column: 1 },
             signer: None,
+            deposit: None,
             orders: Vec::new(),
         };
         assert_eq!(super::said(&config, &backup), "Back nothing up");
@@ -1266,6 +1313,7 @@ mod tests {
         .with("hub_key", KEY)
         .with("hub_host_key", KEY)
         .with("signer", KEY)
+        .with("deposit", KEY)
         .with("pools", "data")
         .with("datasets:data", "srv /srv pool");
         match order {
@@ -1322,6 +1370,26 @@ mod tests {
         let told = atomos_error::said(&error);
         assert!(
             told.contains("the key the machine signs its snapshots with"),
+            "{told}"
+        );
+        let undeposited = a_machine_s_step(None).with("deposit", "");
+        let error = Inputs::read(&undeposited)
+            .map(drop)
+            .expect_err("a machine without the project's backup key");
+        let told = atomos_error::said(&error);
+        assert!(
+            told.contains("the project's backup key the machine deposits its keys to"),
+            "{told}"
+        );
+        // A key's text one character short -- a key of a byte too few --
+        // is no key anything could be deposited to, so the build refuses it.
+        let damaged = &KEY[..KEY.len() - 1];
+        let error = Inputs::read(&a_machine_s_step(None).with("deposit", damaged))
+            .map(drop)
+            .expect_err("a damaged backup key");
+        let told = atomos_error::said(&error);
+        assert!(
+            told.contains("is no Ed25519 key in OpenSSH's one spelling of it"),
             "{told}"
         );
     }

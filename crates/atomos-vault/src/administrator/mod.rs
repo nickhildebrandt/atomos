@@ -31,7 +31,7 @@ mod authorisation;
 mod day;
 pub(crate) mod key;
 pub(crate) mod recipient;
-mod recovery;
+pub(crate) mod recovery;
 pub mod rights;
 mod schemed;
 pub mod seed;
