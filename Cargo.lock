@@ -899,6 +899,7 @@ dependencies = [
  "atomos-uuid",
  "atomos-vault",
  "atomos-version",
+ "atomos-version-floor",
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
@@ -1277,6 +1278,7 @@ dependencies = [
  "atomos-uri",
  "atomos-uuid",
  "atomos-vault",
+ "atomos-version-floor",
  "atomos-yaml",
  "atomos-yaml-edit",
  "atomos-zfs-model",
@@ -3811,6 +3813,7 @@ dependencies = [
  "atomos-unit-file",
  "atomos-update",
  "atomos-vault",
+ "atomos-version-floor",
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
@@ -6866,6 +6869,7 @@ dependencies = [
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
+ "atomos-version-floor",
  "jiff",
  "proptest",
  "tempfile",
@@ -6961,6 +6965,10 @@ dependencies = [
  "atomos-error",
  "atomos-revision",
 ]
+
+[[package]]
+name = "atomos-version-floor"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-view"
