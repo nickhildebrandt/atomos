@@ -11,15 +11,20 @@
 //! ([`Allowed::read`]), where the shell's `check_skips_allowed` once read
 //! it as a check of its own after the skips it judged.
 //!
-//! No job of the driver's own skips: no rule's verdict moves with the
-//! calendar (a page due to be checked again is a date item of the upstream
-//! watch, decision 0412 point 3). The stages of `ci/legacy.sh` judge their
-//! skips by the same list themselves until each is ported -- a skip no row
-//! allows fails its stage, and a strict run fails every skip -- and a
+//! A skip of the driver's own jobs no row allows fails its job, and so
+//! does every skip of a strict run ([`judged`]); no rule's verdict moves
+//! with the calendar (a page due to be checked again is a date item of
+//! the upstream watch, decision 0412 point 3). The stages of
+//! `ci/legacy.sh` judge their skips by the same list themselves until each
+//! is ported -- a skip no row allows fails its stage, and a strict run fails every skip -- and a
 //! stage run in parts fails, strict, on what any part skipped
 //! ([`crate::partition`]). This reader holds the list's form, the
 //! repository's own list read by its test, and is the one a ported stage
 //! that skips is to judge by.
+
+use std::fmt;
+
+use crate::run::Outcome;
 
 /// Where the list is, from the repository's root.
 pub const LIST: &str = "ci/skips-allowed.tsv";
@@ -97,6 +102,88 @@ impl Allowed {
             .find(|(pattern, _)| matches(pattern, reason))
             .map(|(_, why)| why.as_str())
     }
+}
+
+/// A skip judged: allowed, with why, or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Judged {
+    /// A row allows it.
+    Allowed {
+        /// The skip's reason.
+        reason: String,
+        /// Why the row allows it.
+        why: String,
+    },
+    /// No row allows it, or the run is strict.
+    Refused {
+        /// The skip's reason.
+        reason: String,
+        /// Whether a row allows it, the run being strict.
+        strict: bool,
+    },
+}
+
+impl fmt::Display for Judged {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Allowed { reason, why } => {
+                write!(formatter, "SKIP  {reason}\n        allowed: {why}")
+            }
+            Self::Refused {
+                reason,
+                strict: true,
+            } => write!(formatter, "FAIL  a check did not run: {reason} (--strict)"),
+            Self::Refused { reason, .. } => write!(
+                formatter,
+                "FAIL  a check did not run, and no row of {LIST} allows it: {reason} (\u{a7}10)"
+            ),
+        }
+    }
+}
+
+/// The skips `reasons` judged by `allowed`, in a run `strict` or not, and
+/// the job's outcome with `findings` more failures of its own: failed where
+/// it found something or a skip was refused, skipped where every skip was
+/// allowed, passed where it skipped nothing.
+#[must_use]
+pub fn judged(
+    reasons: &[String],
+    allowed: &Allowed,
+    strict: bool,
+    findings: usize,
+) -> (Vec<Judged>, Outcome) {
+    let said: Vec<Judged> = reasons
+        .iter()
+        .map(|reason| match allowed.why(reason) {
+            Some(why) if !strict => Judged::Allowed {
+                reason: reason.clone(),
+                why: why.to_owned(),
+            },
+            allows => Judged::Refused {
+                reason: reason.clone(),
+                strict: allows.is_some(),
+            },
+        })
+        .collect();
+    let refused = said
+        .iter()
+        .filter(|judged| matches!(judged, Judged::Refused { .. }))
+        .count();
+    let outcome = if findings + refused > 0 {
+        let mut parts = Vec::new();
+        if findings > 0 {
+            parts.push(format!("{findings} finding(s)"));
+        }
+        if refused > 0 {
+            parts.push(format!("{refused} skip(s) refused"));
+        }
+        Outcome::Failed(parts.join(" and "))
+    } else if said.is_empty() {
+        Outcome::Passed
+    } else {
+        Outcome::Skipped(reasons.to_vec())
+    };
+    (said, outcome)
 }
 
 /// Whether `text` matches `pattern` whole, as the shell's `[[ text ==
@@ -185,7 +272,8 @@ fn bracket(pattern: &[char], character: char) -> Option<(bool, usize)> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Allowed, matches};
+    use super::{Allowed, Judged, LIST, judged, matches};
+    use crate::run::Outcome;
 
     /// The list's header, which declares its columns: a debt's and a
     /// grant's stand undeclared before a row's why.
@@ -290,6 +378,57 @@ mod tests {
                 "{pattern:?} against {text:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-CI-25. Technique: decision-table. Oracle: specification.
+    /// §10: a skip no row allows fails, an allowed one is a skip, and a strict
+    /// run fails every one -- a job's outcome over findings, skips and
+    /// strictness.
+    #[test]
+    fn a_job_s_skips_are_judged_by_the_list_and_by_strictness() {
+        let allowed = Allowed::read(&format!("{HEADER}allowed *\tby design\n")).expect("a list");
+        let reasons = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            judged(&[], &allowed, false, 0),
+            (Vec::new(), Outcome::Passed)
+        );
+        let (said, outcome) = judged(&reasons(&["allowed one"]), &allowed, false, 0);
+        assert_eq!(outcome, Outcome::Skipped(reasons(&["allowed one"])));
+        assert_eq!(
+            said[0].to_string(),
+            "SKIP  allowed one\n        allowed: by design"
+        );
+        let (said, outcome) = judged(&reasons(&["allowed one", "other"]), &allowed, false, 0);
+        assert_eq!(outcome, Outcome::Failed("1 skip(s) refused".to_owned()));
+        assert_eq!(
+            said[1].to_string(),
+            format!("FAIL  a check did not run, and no row of {LIST} allows it: other (\u{a7}10)")
+        );
+        let (said, outcome) = judged(&reasons(&["allowed one"]), &allowed, true, 2);
+        assert_eq!(
+            outcome,
+            Outcome::Failed("2 finding(s) and 1 skip(s) refused".to_owned())
+        );
+        assert_eq!(
+            said,
+            [Judged::Refused {
+                reason: "allowed one".to_owned(),
+                strict: true
+            }]
+        );
+        assert_eq!(
+            said[0].to_string(),
+            "FAIL  a check did not run: allowed one (--strict)"
+        );
+        assert_eq!(
+            judged(&[], &allowed, false, 1).1,
+            Outcome::Failed("1 finding(s)".to_owned())
+        );
     }
 
     /// Verifies: REQ-CI-25. Technique: scenario. Oracle: specification.
