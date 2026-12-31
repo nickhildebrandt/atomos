@@ -1098,6 +1098,8 @@ mod programs {
         desktop: false,
         set: None,
         needs: &[],
+        recommends: &[],
+        command: None,
         packages: &[],
         opens: &[],
         reach: atomos_programs::Reach::Carried,
