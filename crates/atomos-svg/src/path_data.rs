@@ -17,9 +17,10 @@
 //! point ends the one before (`M1.5.5` is two numbers, `M100-200` too);
 //! numbers after a command's last one repeat it, a moveto's as linetos;
 //! an arc's flags are single characters, `0` or `1`, and need no
-//! separator (`a1 1 0 00 1 1`). A number is CSS's, as SVG 2 takes it: a
-//! sign, digits, a point followed by digits, an exponent -- `1.` and `.`
-//! are none. Whitespace is SVG 2's five characters: space, tab, line
+//! separator (`a1 1 0 00 1 1`). A number is SVG 1.1's (SVG 1.1 Second
+//! Edition, section 8.3.9, `fractional-constant`), which OpenRaster's
+//! drawings are written by: a sign, digits, a point, digits, an exponent,
+//! at least one digit before or after the point -- `1.` is one, `.` none. Whitespace is SVG 2's five characters: space, tab, line
 //! feed, form feed and carriage return. A number a double cannot hold
 //! (`1e999`) is refused where it begins, never read as infinity.
 //!
@@ -544,14 +545,17 @@ impl Reader<'_> {
     }
 
     /// A number: a sign, digits, a point and digits, an exponent; at
-    /// least one digit before or after the point.
+    /// least one digit before or after the point, so that a point may end
+    /// the digits before it (SVG 1.1's `1.`).
     fn number(&mut self) -> Result<f64, Malformed> {
         let start = self.at;
         if matches!(self.peek(), Some(b'+' | b'-')) {
             self.at += 1;
         }
         let mut digits = self.digits();
-        if self.peek() == Some(b'.') && self.ahead(1).is_some_and(|byte| byte.is_ascii_digit()) {
+        if self.peek() == Some(b'.')
+            && (digits > 0 || self.ahead(1).is_some_and(|byte| byte.is_ascii_digit()))
+        {
             self.at += 1;
             digits += self.digits();
         }
@@ -731,7 +735,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SVG-1, REQ-SVG-2. Technique: syntax. Oracle: specification (SVG 2 section 9.3.9's grammar, its prose in sections 9.3.2 to 9.3.8, CSS's number).
+    /// Verifies: REQ-SVG-1, REQ-SVG-2. Technique: syntax. Oracle: specification (SVG 2 section 9.3.9's grammar, its prose in sections 9.3.2 to 9.3.8, SVG 1.1 section 8.3.9's number).
     #[test]
     fn every_production_of_the_grammar_reads_as_written() {
         for (text, commands) in [
@@ -753,6 +757,10 @@ mod tests {
             ("M1e+2,.5e1", "M 100 5"),
             ("M007 -0", "M 7 -0"),
             ("M1e2.5", "M 100 0.5"),
+            // A point that ends the digits before it, SVG 1.1's.
+            ("M1. 2.L3. 4.", "M 1 2|L 3 4"),
+            ("M1..5", "M 1 0.5"),
+            ("M1.e2-1.", "M 100 -1"),
             // Implied repetition: after a moveto, linetos in its case.
             ("M1 2 3 4 5 6", "M 1 2|L* 3 4|L* 5 6"),
             ("m1 2 3 4", "m 1 2|l* 3 4"),
@@ -809,7 +817,6 @@ mod tests {
             ("M,1 1", 1, Expected::Number, ""),
             ("M1,,1", 3, Expected::Number, ""),
             ("M. 1", 1, Expected::Number, ""),
-            ("M1. 1", 2, Expected::Number, ""),
             ("M- 1", 1, Expected::Number, ""),
             ("M+-1 1", 1, Expected::Number, ""),
             ("M1e 1", 2, Expected::Number, ""),
