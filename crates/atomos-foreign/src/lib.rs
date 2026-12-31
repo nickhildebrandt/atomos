@@ -15,6 +15,9 @@
 //! - **A text across the border** ([`c_string`], [`text`]): a Rust text
 //!   handed to C refused where it holds a NUL, which would end C's string
 //!   early; a C string read as UTF-8 or refused, each at its byte.
+//! - **What a library's allocations hold** ([`Allocations`]): the account
+//!   a binding's allocator hooks count each block through, refusing the
+//!   byte past its bound and saying that its bound refused (section 7.7).
 //!
 //! A crate of its own with no `unsafe`, so that what every binding shares is
 //! no exception of §3: a binding's own `unsafe` stays in its `raw` module,
@@ -36,10 +39,12 @@
 
 #![forbid(unsafe_code)]
 
+mod allocations;
 mod containment;
 mod failure;
 mod strings;
 
+pub use allocations::Allocations;
 pub use containment::{Caught, contain};
 pub use failure::Failure;
 pub use strings::{InteriorNul, NotUtf8, c_string, text};

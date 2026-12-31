@@ -11,6 +11,11 @@
 //! <C type> <kind> <release fn> <reference> <threads> <precondition>
 //! ```
 //!
+//! - the C type, alone, or followed by a role after a slash where the
+//!   library owns one type in two ways, each made and ended by functions
+//!   of its own -- zlib's `z_stream`, inflating as `z_stream/inflate` and
+//!   deflating as `z_stream/deflate`: the column, the role with it, names
+//!   the handle, once, and its owner is named after both;
 //! - the kind, one of three and no fourth: `object`, which the library
 //!   allocates and its release function frees by its one argument;
 //!   `child:<parent C type>`, which its release function releases through
@@ -19,9 +24,16 @@
 //!   parent's lifetime, so that no child outlives its parent; and
 //!   `value:<init fn>`, storage the owner keeps in a box of its own, at one
 //!   address from its initialisation by the init function to its clearing
-//!   by the release function -- an init that answers nothing, since one
-//!   that may fail would leave the release storage never initialised, of a
-//!   type the declarations do not hold opaque;
+//!   by the release function, of a type the declarations do not hold
+//!   opaque. An init that answers nothing takes the storage alone; one
+//!   that answers its success flag, `value:<init fn>=<value>`, takes the
+//!   value the caller wrote -- the fields the library reads before it
+//!   initialises, its allocator's among them -- and the init's further
+//!   arguments, and where it answers another value, the storage goes
+//!   uncleared, the library having made nothing in it to clear, and the
+//!   answer is the caller's; an init that answers a flag the line names
+//!   no success value of is refused, since the release would clear
+//!   storage never initialised;
 //! - the reference function, `-` for none, `<fn>` for one the owner's
 //!   `Clone` takes a further reference by, `atomic:<fn>` for one whose
 //!   count the library makes atomic, which the reference function of a
@@ -31,16 +43,17 @@
 //! - the threads, `-`, `Send` or `Send+Sync`, and the precondition id that
 //!   cites the library's word for them, `-` where the threads are.
 //!
-//! The lines are sorted by bytes by their C type, each once, as
+//! The lines are sorted by bytes by their first column, each once, as
 //! `bindings.list`'s symbols are ([`super::generator::listed`]). Every type
 //! and function a line names is one the crate's generated `ffi.rs`
-//! declares, each function taking as many arguments as its role gives it;
-//! a child's parent is an object or a value of another line, and goes to
-//! no more threads than its child. A line that breaks a rule is refused,
-//! naming the line and the rule ([`Error`]).
+//! declares, each function taking as many arguments as its role gives it
+//! -- a fallible init at least the storage; a child's parent is an object
+//! or a value of another line, named by that line's first column, and
+//! goes to no more threads than its child. A line that breaks a rule is
+//! refused, naming the line and the rule ([`Error`]).
 //!
 //! Each owner and borrowed form is named after its C type in Rust's form
-//! ([`rust_name`]); the module's `unsafe` comments name the binding's own
+//! ([`rust_name`]), and its role's after it; the module's `unsafe` comments name the binding's own
 //! precondition of a foreign object ([`super::Binding::precondition`]) and
 //! the thread verdicts the line's; a test of the module holds every verdict
 //! at compile time. A verdict the list does not give is held by
@@ -129,7 +142,8 @@ pub enum Refusal {
     },
     /// Out of order, or a type named twice.
     #[error(
-        "{c_type} is out of place: the lines are sorted by bytes by their C type, each type once"
+        "{c_type} is out of place: the lines are sorted by bytes by their first column, the C \
+         type with its role, each once"
     )]
     Unsorted {
         /// The line's type.
@@ -198,8 +212,10 @@ pub enum Refusal {
     },
     /// A value's init function that answers something.
     #[error(
-        "its init function {function} answers {answer}: an init that may fail would leave the \
-         release function storage never initialised, so a value's init answers nothing"
+        "its init function {function} answers {answer}: a value's init answers nothing, or its \
+         success flag with the value it answers on success named, `value:<init fn>=<value>`, \
+         since an init that may fail unseen would leave the release function storage never \
+         initialised"
     )]
     Initialised {
         /// The function.
@@ -274,6 +290,15 @@ pub enum Refusal {
         /// The name.
         name: String,
     },
+    /// A role that is no name.
+    #[error(
+        "it names the role {role:?} after its C type's slash: a role is a C identifier, one \
+         slash and no more"
+    )]
+    Role {
+        /// The role it names.
+        role: String,
+    },
 }
 
 /// What kind of C object a line names.
@@ -283,8 +308,9 @@ enum Kind<'a> {
     Object,
     /// Released through its parent.
     Child(&'a str),
-    /// Storage of the owner's own, initialised by its init function.
-    Value(&'a str),
+    /// Storage of the owner's own, initialised by its init function, and
+    /// the value that function answers on success where it answers a flag.
+    Value(&'a str, Option<i64>),
 }
 
 impl Kind<'_> {
@@ -293,7 +319,7 @@ impl Kind<'_> {
         match self {
             Self::Object => "object",
             Self::Child(_) => "child",
-            Self::Value(_) => "value",
+            Self::Value(..) => "value",
         }
     }
 }
@@ -347,8 +373,12 @@ enum Answer {
 struct Line<'a> {
     /// Its number, counted from one.
     number: usize,
+    /// Its first column, the C type with its role, which names the handle.
+    named: &'a str,
     /// The C type.
     c_type: &'a str,
+    /// Its role, where the column names one.
+    role: Option<&'a str>,
     /// Its kind.
     kind: Kind<'a>,
     /// Its release function.
@@ -369,6 +399,17 @@ fn refused<T>(number: usize, refusal: Refusal) -> Result<T, Error> {
     })
 }
 
+/// Whether `text` is a C identifier: a letter or `_`, then letters,
+/// digits and `_`.
+fn is_identifier(text: &str) -> bool {
+    text.bytes()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
 /// Whether `text` is a precondition id: capitals, a dash, digits.
 fn is_id(text: &str) -> bool {
     text.split_once('-').is_some_and(|(prefix, number)| {
@@ -379,10 +420,45 @@ fn is_id(text: &str) -> bool {
     })
 }
 
+/// The kind column of the line `number`, read: an object, a child of its
+/// parent, or a value its init makes, with the init's success where the
+/// line names one.
+fn kind_of(number: usize, kind: &str) -> Result<Kind<'_>, Error> {
+    match kind.split_once(':') {
+        None if kind == "object" => Ok(Kind::Object),
+        Some(("child", parent)) if !parent.is_empty() => Ok(Kind::Child(parent)),
+        Some(("value", init)) if !init.is_empty() => match init.split_once('=') {
+            None => Ok(Kind::Value(init, None)),
+            Some((init, value)) => match value.parse::<i64>() {
+                Ok(value) if !init.is_empty() => Ok(Kind::Value(init, Some(value))),
+                Ok(_) => refused(
+                    number,
+                    Refusal::Kind {
+                        kind: kind.to_owned(),
+                    },
+                ),
+                Err(_) => refused(
+                    number,
+                    Refusal::Flag {
+                        function: init.to_owned(),
+                        value: value.to_owned(),
+                    },
+                ),
+            },
+        },
+        _ => refused(
+            number,
+            Refusal::Kind {
+                kind: kind.to_owned(),
+            },
+        ),
+    }
+}
+
 /// The line `number`'s columns, read.
 fn read(number: usize, text: &str) -> Result<Line<'_>, Error> {
     let columns: Vec<&str> = text.split_whitespace().collect();
-    let [c_type, kind, release, reference, threads, precondition] = columns[..] else {
+    let [named, kind, release, reference, threads, precondition] = columns[..] else {
         return refused(
             number,
             Refusal::Columns {
@@ -390,19 +466,19 @@ fn read(number: usize, text: &str) -> Result<Line<'_>, Error> {
             },
         );
     };
-    let kind = match kind.split_once(':') {
-        None if kind == "object" => Kind::Object,
-        Some(("child", parent)) if !parent.is_empty() => Kind::Child(parent),
-        Some(("value", init)) if !init.is_empty() => Kind::Value(init),
-        _ => {
+    let (c_type, role) = match named.split_once('/') {
+        None => (named, None),
+        Some((c_type, role)) if is_identifier(role) => (c_type, Some(role)),
+        Some((_, role)) => {
             return refused(
                 number,
-                Refusal::Kind {
-                    kind: kind.to_owned(),
+                Refusal::Role {
+                    role: role.to_owned(),
                 },
             );
         }
     };
+    let kind = kind_of(number, kind)?;
     let threads = match threads {
         "-" => Threads::Neither,
         "Send" => Threads::Send,
@@ -446,7 +522,9 @@ fn read(number: usize, text: &str) -> Result<Line<'_>, Error> {
     };
     Ok(Line {
         number,
+        named,
         c_type,
+        role,
         kind,
         release,
         reference: referenced(number, reference)?,
@@ -499,6 +577,8 @@ struct Declarations {
     aliases: BTreeMap<String, String>,
     /// The functions: their parameters' count and their answer.
     functions: BTreeMap<String, (usize, Answer)>,
+    /// The functions' parameters, each its name and its type, in order.
+    parameters: BTreeMap<String, Vec<(String, String)>>,
 }
 
 impl Declarations {
@@ -540,6 +620,9 @@ impl Declarations {
                     }
                     if let Some(read) = signed(&signature) {
                         declarations.functions.insert(name.to_owned(), read);
+                        declarations
+                            .parameters
+                            .insert(name.to_owned(), parameters(&signature));
                     }
                 }
                 _ => {}
@@ -610,6 +693,70 @@ fn signed(signature: &str) -> Option<(usize, Answer)> {
     Some((parameters, answer))
 }
 
+/// The parameters of the declaration `signature`, on one line and read by
+/// [`signed`]: each its name and its type, as bindgen writes them, apart
+/// by the commas outside any bracket.
+fn parameters(signature: &str) -> Vec<(String, String)> {
+    let mut read = Vec::new();
+    let mut depth = 0_usize;
+    let mut before = ' ';
+    let mut piece = String::new();
+    for character in signature.chars().skip_while(|&character| character != '(') {
+        let opening = matches!(character, '(' | '[' | '<');
+        let closing = matches!(character, ')' | ']') || (character == '>' && before != '-');
+        before = character;
+        if closing {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                break;
+            }
+        }
+        if depth == 1 && character == ',' {
+            read.push(std::mem::take(&mut piece));
+        } else if depth >= 1 {
+            piece.push(character);
+        }
+        if opening {
+            depth += 1;
+        }
+    }
+    read.push(piece);
+    read.iter()
+        .filter_map(|piece| {
+            let (name, kind) = piece.split_once(':')?;
+            Some((name.trim().to_owned(), kind.trim().to_owned()))
+        })
+        .collect()
+}
+
+/// `name`, a C parameter's, in Rust's form for a variable: its words
+/// apart by `_` and small, a capital beginning a word -- `windowBits`
+/// `window_bits`, `blockSize100k` `block_size100k`.
+fn snake(name: &str) -> String {
+    let mut snake = String::new();
+    for character in name.chars() {
+        if character.is_ascii_uppercase() {
+            if !snake.is_empty() && !snake.ends_with('_') {
+                snake.push('_');
+            }
+            snake.push(character.to_ascii_lowercase());
+        } else {
+            snake.push(character);
+        }
+    }
+    snake
+}
+
+/// The owner's name of the handle `named`, a line's first column: its C
+/// type in Rust's form, and its role's after it -- `z_stream/inflate`
+/// `ZStreamInflate`.
+fn owner_name(named: &str) -> String {
+    match named.split_once('/') {
+        None => rust_name(named),
+        Some((c_type, role)) => rust_name(c_type) + &rust_name(role),
+    }
+}
+
 /// `c_type` in Rust's form: its parts apart by `_`, each capitalised and
 /// the rest small, a closing `t` part dropped -- `EVP_MD_CTX` `EvpMdCtx`,
 /// `mpz_t` `Mpz`, `libinput` `Libinput`.
@@ -641,13 +788,13 @@ fn lines<'a>(list: &'a str, declarations: &Declarations) -> Result<Vec<Line<'a>>
             continue;
         }
         let line = read(index + 1, text)?;
-        if let Some(before) = read_lines.last().map(|before: &Line<'_>| before.c_type)
-            && before >= line.c_type
+        if let Some(before) = read_lines.last().map(|before: &Line<'_>| before.named)
+            && before >= line.named
         {
             return refused(
                 line.number,
                 Refusal::Unsorted {
-                    c_type: line.c_type.to_owned(),
+                    c_type: line.named.to_owned(),
                 },
             );
         }
@@ -657,7 +804,7 @@ fn lines<'a>(list: &'a str, declarations: &Declarations) -> Result<Vec<Line<'a>>
     let mut names = BTreeSet::new();
     for line in &read_lines {
         parented(line, &read_lines)?;
-        let name = rust_name(line.c_type);
+        let name = owner_name(line.named);
         for name in [format!("{name}Ref"), name] {
             if !names.insert(name.clone()) {
                 return refused(line.number, Refusal::Collision { name });
@@ -699,15 +846,52 @@ fn declared(line: &Line<'_>, declarations: &Declarations) -> Result<(), Error> {
     };
     let wants = match line.kind {
         Kind::Child(_) => 2,
-        Kind::Object | Kind::Value(_) => 1,
+        Kind::Object | Kind::Value(..) => 1,
     };
     function(line.release, "release", wants)?;
-    if let Kind::Value(init) = line.kind {
-        valued(line, init, function(init, "init", 1)?, declarations)?;
+    match line.kind {
+        Kind::Value(init, None) => {
+            valued(line, init, None, function(init, "init", 1)?, declarations)?;
+        }
+        Kind::Value(init, Some(success)) => {
+            let answer = match declarations.functions.get(init) {
+                None => return Err(undeclared("function", init)),
+                Some((0, _)) => {
+                    return refused(
+                        line.number,
+                        Refusal::Arity {
+                            function: init.to_owned(),
+                            takes: 0,
+                            role: "init",
+                            kind,
+                            wants: 1,
+                        },
+                    );
+                }
+                Some((_, answer)) => answer.clone(),
+            };
+            valued(line, init, Some(success), answer, declarations)?;
+        }
+        Kind::Object | Kind::Child(_) => {}
     }
-    let Some(reference) = &line.reference else {
-        return Ok(());
-    };
+    match &line.reference {
+        Some(reference) => reference_declared(line, reference, || {
+            function(reference.function, "reference", 1)
+        }),
+        None => Ok(()),
+    }
+}
+
+/// `line`'s `reference`, whose function's declared answer `answer` reads,
+/// held to the line: an object's alone, never one that goes to another
+/// thread alone, atomic where it is shared, and answering the object, its
+/// success flag as the line says, or nothing.
+fn reference_declared(
+    line: &Line<'_>,
+    reference: &Reference<'_>,
+    answer: impl FnOnce() -> Result<Answer, Error>,
+) -> Result<(), Error> {
+    let kind = line.kind.word();
     if line.kind != Kind::Object {
         return refused(
             line.number,
@@ -744,10 +928,7 @@ fn declared(line: &Line<'_>, declarations: &Declarations) -> Result<(), Error> {
             },
         )
     };
-    match (
-        function(reference.function, "reference", 1)?,
-        reference.success,
-    ) {
+    match (answer()?, reference.success) {
         (Answer::Other(_), Some(_)) | (Answer::Nothing, None) => Ok(()),
         (Answer::Other(answer), None) => refused(
             line.number,
@@ -771,21 +952,33 @@ fn declared(line: &Line<'_>, declarations: &Declarations) -> Result<(), Error> {
     }
 }
 
-/// `line`, a value initialised by `init`, which answers `answer`, held
-/// to `declarations`: its init answers nothing, and its type is not
+/// `line`, a value initialised by `init`, which answers `answer`, the line
+/// naming `success` as its value on success, held to `declarations`: its
+/// init answers nothing and the line names no success value, or it answers
+/// its success flag and the line names the value; and its type is not
 /// opaque.
 fn valued(
     line: &Line<'_>,
     init: &str,
+    success: Option<i64>,
     answer: Answer,
     declarations: &Declarations,
 ) -> Result<(), Error> {
-    let answer = match answer {
-        Answer::Nothing => None,
-        Answer::Pointer(pointee) => Some(format!("*mut {pointee}")),
-        Answer::Other(answer) => Some(answer),
+    let unborne = match (answer, success) {
+        (Answer::Nothing, None) | (Answer::Other(_), Some(_)) => None,
+        (Answer::Nothing, Some(_)) => {
+            return refused(
+                line.number,
+                Refusal::Flagged {
+                    function: init.to_owned(),
+                    answer: "nothing".to_owned(),
+                },
+            );
+        }
+        (Answer::Pointer(pointee), _) => Some(format!("*mut {pointee}")),
+        (Answer::Other(answer), None) => Some(answer),
     };
-    if let Some(answer) = answer {
+    if let Some(answer) = unborne {
         return refused(
             line.number,
             Refusal::Initialised {
@@ -821,10 +1014,10 @@ fn parented(line: &Line<'_>, lines: &[Line<'_>]) -> Result<(), Error> {
             },
         )
     };
-    if parent == line.c_type {
+    if parent == line.named {
         return no_parent("is itself");
     }
-    let Some(theirs) = lines.iter().find(|other| other.c_type == parent) else {
+    let Some(theirs) = lines.iter().find(|other| other.named == parent) else {
         return no_parent("no line of the list names");
     };
     if let Kind::Child(_) = theirs.kind {
@@ -866,6 +1059,12 @@ struct Writer<'a> {
     /// Of each function the declarations make, whether it answers a
     /// pointer.
     answers: BTreeMap<String, bool>,
+    /// Of each function the declarations make, its parameters, each its
+    /// name and its type.
+    parameters: BTreeMap<String, Vec<(String, String)>>,
+    /// Of each function that answers neither nothing nor a pointer, the
+    /// type it answers: a success flag's.
+    flags: BTreeMap<String, String>,
 }
 
 impl Writer<'_> {
@@ -911,16 +1110,16 @@ impl Writer<'_> {
 
     /// The owner and borrowed form of `line`, `lines` holding its parent.
     fn handle(&mut self, line: &Line<'_>, lines: &[Line<'_>]) {
-        let (c, name) = (line.c_type, rust_name(line.c_type));
+        let (c, name) = (line.c_type, owner_name(line.named));
         let pointer = format!("::core::ptr::NonNull<super::ffi::{c}>");
         let parent = match line.kind {
             Kind::Child(of) => Some((
-                rust_name(of),
+                owner_name(of),
                 lines
                     .iter()
-                    .any(|other| other.c_type == of && other.reference.is_some()),
+                    .any(|other| other.named == of && other.reference.is_some()),
             )),
-            Kind::Object | Kind::Value(_) => None,
+            Kind::Object | Kind::Value(..) => None,
         };
         let counted = parent.as_ref().is_some_and(|(_, counted)| *counted);
         let (generics, lifetime) = match (&parent, counted) {
@@ -943,10 +1142,12 @@ impl Writer<'_> {
                     "its parent borrowed"
                 }
             ),
-            Kind::Value(init) => format!(
-                "/// A `{c}` in storage of the owner's own, at one address from its\n\
+            Kind::Value(init, _) => format!(
+                "/// A `{c}`{} in storage of the owner's own, at one address from its\n\
                  /// initialisation by `{init}` to its clearing by `{release}` when the\n\
-                 /// owner is dropped."
+                 /// owner is dropped.",
+                line.role
+                    .map_or_else(String::new, |role| format!(", for its use `{role}`,"))
             ),
         };
         self.push(&doc);
@@ -1027,7 +1228,7 @@ impl Writer<'_> {
                      self.object.as_ptr()) }};"
                 ));
             }
-            Kind::Value(init) => {
+            Kind::Value(init, success) => {
                 self.safety(
                     "        ",
                     &format!(
@@ -1038,6 +1239,21 @@ impl Writer<'_> {
                 self.push(&format!(
                     "        unsafe {{ super::ffi::{release}(self.object.as_ptr()) }};"
                 ));
+                if success.is_some() {
+                    self.safety(
+                        "        ",
+                        &format!(
+                            "{id}: the storage is the box `new` let go of, holding a `{c}` at \
+                             this address, taken back once, here, after the library cleared \
+                             the value: nothing reads it after."
+                        ),
+                    );
+                    self.push(
+                        "        let storage = unsafe { ::std::boxed::Box::from_raw(self.object.as_ptr()) };\n        \
+                         drop(storage);",
+                    );
+                    return;
+                }
                 self.safety(
                     "        ",
                     &format!(
@@ -1065,7 +1281,11 @@ impl Writer<'_> {
     fn constructor(&mut self, line: &Line<'_>, parent: Option<&(String, bool)>, pointer: &str) {
         let id = self.binding.precondition;
         let c = line.c_type;
-        if let Kind::Value(init) = line.kind {
+        if let Kind::Value(init, Some(success)) = line.kind {
+            self.fallible(c, init, success);
+            return;
+        }
+        if let Kind::Value(init, None) = line.kind {
             self.push(&format!(
                 "    /// A `{c}` initialised in place by `{init}`, in storage of the owner's\n    \
                      /// own.\n    \
@@ -1129,6 +1349,91 @@ impl Writer<'_> {
                      object: pointer,{field}\n        \
                  }}\n    \
              }}"
+        ));
+    }
+
+    /// The constructor `new` of a value of `c` that `init` initialises in
+    /// place and answers `success` on success: the caller's value is
+    /// boxed, at one address from here on, and the init is handed it and
+    /// the init's further arguments, the constructor's; on any other answer
+    /// the box goes uncleared and the answer is the caller's.
+    fn fallible(&mut self, c: &str, init: &str, success: i64) {
+        let id = self.binding.precondition;
+        let further: Vec<(String, String)> =
+            self.parameters
+                .get(init)
+                .map_or_else(Vec::new, |parameters| {
+                    parameters
+                        .iter()
+                        .skip(1)
+                        .map(|(name, kind)| (snake(name), kind.clone()))
+                        .collect()
+                });
+        let answer = self.flags.get(init).cloned().unwrap_or_default();
+        let parameters = further
+            .iter()
+            .map(|(name, kind)| format!(",\n        {name}: {kind}"))
+            .collect::<Vec<_>>()
+            .concat();
+        let arguments = further
+            .iter()
+            .map(|(name, _)| format!(", {name}"))
+            .collect::<Vec<_>>()
+            .concat();
+        self.push(&format!(
+            "    /// A `{c}` holding `value`, initialised in place by `{init}` with the\n    \
+                 /// arguments after it, in storage of the owner's own.\n    \
+                 ///\n    \
+                 /// # Errors\n    \
+                 ///\n    \
+                 /// What `{init}` answers where it answers other than `{success}`: the\n    \
+                 /// storage goes uncleared, the library having made nothing in it to clear.\n    \
+                 ///\n    \
+                 /// # Safety\n    \
+                 ///\n    \
+                 /// `value` and the arguments are as `{init}` asks of them, and what their\n    \
+                 /// pointers reach lives for as long as the owner does."
+        ));
+        self.safety(
+            "    ",
+            &format!(
+                "{id}: the caller vouches for `value` and the arguments; the owner holds the \
+                 storage, initialised, and nothing else."
+            ),
+        );
+        self.push(&format!(
+            "    pub(in crate::raw) unsafe fn new(\n        \
+                     value: super::ffi::{c}{parameters},\n    \
+                 ) -> ::core::result::Result<Self, {answer}> {{\n        \
+                     let object = ::core::ptr::NonNull::from(::std::boxed::Box::leak(\n            \
+                         ::std::boxed::Box::new(value),\n        \
+                     ));"
+        ));
+        self.safety(
+            "        ",
+            &format!(
+                "{id}: `object` is storage of the owner's own holding `value`, which stays at \
+                 its address until the owner is dropped; `{init}` initialises the value there \
+                 with the arguments the caller vouches for."
+            ),
+        );
+        self.push(&format!(
+            "        let answer = unsafe {{ super::ffi::{init}(object.as_ptr(){arguments}) }};\n        \
+                     if answer == {success} {{\n            \
+                         return Ok(Self {{ object }});\n        \
+                     }}"
+        ));
+        self.safety(
+            "        ",
+            &format!(
+                "{id}: the box leaked above, taken back once, here: `{init}` answered a \
+                 failure, and the library made nothing in it to clear."
+            ),
+        );
+        self.push(&format!(
+            "        drop(unsafe {{ ::std::boxed::Box::<super::ffi::{c}>::from_raw(object.as_ptr()) }});\n        \
+                     Err(answer)\n    \
+                 }}"
         ));
     }
 
@@ -1285,12 +1590,12 @@ impl Writer<'_> {
             if !ids.contains(&id) {
                 ids.push(id);
             }
-            let name = rust_name(line.c_type);
+            let name = owner_name(line.named);
             let lifetime = match line.kind {
                 Kind::Child(parent)
                     if lines
                         .iter()
-                        .any(|other| other.c_type == parent && other.reference.is_none()) =>
+                        .any(|other| other.named == parent && other.reference.is_none()) =>
                 {
                     "<'static>"
                 }
@@ -1317,10 +1622,14 @@ impl Writer<'_> {
                  /// pointer it holds.\n    \
                  #[test]\n    \
                  fn each_handle_carries_the_thread_verdict_its_line_cites() {{\n        \
-                     fn send<T: Send>() {{}}\n        \
-                     fn sync<T: Sync>() {{}}",
+                     fn send<T: Send>() {{}}",
             ids.join(", ")
         ));
+        // `sync` is written only where a line calls it: a helper no call
+        // reaches would be a line of the binding no test runs.
+        if lines.iter().any(|line| line.threads == Threads::SendSync) {
+            self.push("        fn sync<T: Sync>() {}");
+        }
         self.lines.extend(calls);
         self.push("    }\n}");
     }
@@ -1347,11 +1656,21 @@ pub fn written(
         .iter()
         .map(|(name, (_, answer))| (name.clone(), matches!(answer, Answer::Pointer(_))))
         .collect();
+    let flags = declarations
+        .functions
+        .iter()
+        .filter_map(|(name, (_, answer))| match answer {
+            Answer::Other(flag) => Some((name.clone(), flag.clone())),
+            Answer::Nothing | Answer::Pointer(_) => None,
+        })
+        .collect();
     let mut writer = Writer {
         binding,
         licence,
         lines: Vec::new(),
         answers,
+        parameters: declarations.parameters,
+        flags,
     };
     writer.header();
     for line in &lines {
@@ -1368,7 +1687,10 @@ pub fn written(
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Answer, Declarations, Error, HANDLES, LIST, Refusal, rust_name, signed, written};
+    use super::{
+        Answer, Declarations, Error, HANDLES, LIST, Refusal, owner_name, parameters, rust_name,
+        signed, snake, written,
+    };
     use crate::binding::{Binding, Enumerators, Macros, Source};
 
     /// The licence the fixture's crate is offered under, the workspace's.
@@ -1568,6 +1890,55 @@ mod tests {
             ("unknown", false),
         ] {
             assert_eq!(declared.is_opaque(c_type), opaque, "{c_type}");
+        }
+    }
+
+    /// Verifies: REQ-CI-640. Technique: syntax, a parameter list of none,
+    /// of one, of a callback's and of bracketed types, and the names of a
+    /// role and of a C parameter in each case they take. Oracle: Rust's
+    /// function syntax as bindgen and rustfmt write it; decision 0422's
+    /// names -- the role's in Rust's form after the type's, and a C
+    /// parameter in Rust's form for a variable.
+    #[test]
+    fn a_fallible_init_s_parameters_and_a_role_s_owner_are_named() {
+        let owned = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(name, kind)| ((*name).to_owned(), (*kind).to_owned()))
+                .collect()
+        };
+        for (signature, read) in [
+            ("pub fn f();", owned(&[])),
+            ("pub fn f(a: *mut x) -> i32;", owned(&[("a", "*mut x")])),
+            (
+                "pub fn f( strm: z_streamp, windowBits: ::core::ffi::c_int, ) -> i32;",
+                owned(&[("strm", "z_streamp"), ("windowBits", "::core::ffi::c_int")]),
+            ),
+            (
+                "pub fn f(a: [u8; 4], h: Option<unsafe extern \"C\" fn(x: i32, y: i32) -> i32>);",
+                owned(&[
+                    ("a", "[u8; 4]"),
+                    ("h", "Option<unsafe extern \"C\" fn(x: i32, y: i32) -> i32>"),
+                ]),
+            ),
+        ] {
+            assert_eq!(parameters(signature), read, "{signature}");
+        }
+        for (c, rust) in [
+            ("windowBits", "window_bits"),
+            ("blockSize100k", "block_size100k"),
+            ("stream_size", "stream_size"),
+            ("Level", "level"),
+            ("a_B", "a_b"),
+        ] {
+            assert_eq!(snake(c), rust, "{c}");
+        }
+        for (named, owner) in [
+            ("z_stream/inflate", "ZStreamInflate"),
+            ("bz_stream/decompress", "BzStreamDecompress"),
+            ("mpz_t", "Mpz"),
+        ] {
+            assert_eq!(owner_name(named), owner, "{named}");
         }
     }
 
@@ -1788,6 +2159,133 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-640. Technique: error guessing, a breaker of each rule
+    /// of a role: a role that is no C identifier, two lines of one role, and
+    /// a child of a type its roles own. Oracle: the list's specification (the
+    /// module's documentation, decision 0422 section 4) -- each refused,
+    /// naming the line and the rule.
+    #[test]
+    fn a_role_its_line_does_not_bear_is_refused_naming_it() {
+        let owned = str::to_owned;
+        let reading = "fx_stream/reading value:fx_stream_read_open=0 fx_stream_read_close - - -\n";
+        let writing = "fx_stream/writing value:fx_stream_open=0 fx_stream_close - - -\n";
+        let role = |role: &str| Refusal::Role {
+            role: role.to_owned(),
+        };
+        refused_as(vec![
+            (
+                owned("fx_stream/ value:fx_stream_open=0 fx_stream_close - - -\n"),
+                1,
+                role(""),
+            ),
+            (
+                owned("fx_stream/a/b value:fx_stream_open=0 fx_stream_close - - -\n"),
+                1,
+                role("a/b"),
+            ),
+            (
+                owned("fx_stream/2x value:fx_stream_open=0 fx_stream_close - - -\n"),
+                1,
+                role("2x"),
+            ),
+            (
+                format!("{reading}{reading}"),
+                2,
+                Refusal::Unsorted {
+                    c_type: owned("fx_stream/reading"),
+                },
+            ),
+            (
+                format!("{writing}{reading}"),
+                2,
+                Refusal::Unsorted {
+                    c_type: owned("fx_stream/reading"),
+                },
+            ),
+            (
+                format!("{reading}fx_window child:fx_stream fx_window_destroy - - -\n"),
+                2,
+                Refusal::Parent {
+                    parent: owned("fx_stream"),
+                    why: "no line of the list names",
+                },
+            ),
+        ]);
+    }
+
+    /// Verifies: REQ-CI-640. Technique: error guessing, a breaker of each rule
+    /// of an init: one named nowhere or of no success value that is a number,
+    /// one that answers a flag the line names no success value of, one that
+    /// answers nothing or a pointer, and one that takes no storage. Oracle:
+    /// the list's specification (the module's documentation, decision 0422
+    /// section 4) -- each refused, naming the line and the rule.
+    #[test]
+    fn an_init_its_line_does_not_bear_is_refused_naming_it() {
+        let owned = str::to_owned;
+        refused_as(vec![
+            (
+                owned("fx_stream/reading value:=0 fx_stream_read_close - - -\n"),
+                1,
+                Refusal::Kind {
+                    kind: owned("value:=0"),
+                },
+            ),
+            (
+                owned(
+                    "fx_stream/reading value:fx_stream_read_open=ok fx_stream_read_close - - -\n",
+                ),
+                1,
+                Refusal::Flag {
+                    function: owned("fx_stream_read_open"),
+                    value: owned("ok"),
+                },
+            ),
+            (
+                owned("fx_stream/reading value:fx_stream_close fx_stream_read_close - - -\n"),
+                1,
+                Refusal::Initialised {
+                    function: owned("fx_stream_close"),
+                    answer: owned("::core::ffi::c_int"),
+                },
+            ),
+            (
+                owned("fx_number_t value:fx_number_init=0 fx_number_clear - - -\n"),
+                1,
+                Refusal::Flagged {
+                    function: owned("fx_number_init"),
+                    answer: owned("nothing"),
+                },
+            ),
+            (
+                owned("fx_number_t value:fx_number_new=0 fx_number_clear - - -\n"),
+                1,
+                Refusal::Initialised {
+                    function: owned("fx_number_new"),
+                    answer: owned("*mut fx_number_t"),
+                },
+            ),
+            (
+                owned("fx_stream/reading value:fx_stream_shut=0 fx_stream_read_close - - -\n"),
+                1,
+                Refusal::Undeclared {
+                    what: "function",
+                    name: owned("fx_stream_shut"),
+                },
+            ),
+            (
+                owned("fx_stream/reading value:fx_stream_count=0 fx_stream_read_close - - -\n"),
+                1,
+                Refusal::Arity {
+                    function: owned("fx_stream_count"),
+                    takes: 0,
+                    role: "init",
+                    kind: "value",
+                    wants: 1,
+                },
+            ),
+        ]);
+    }
+
+    /// Verifies: REQ-CI-640. Technique: error guessing, a breaker of each rule
     /// of a reference function: who may have one, its count, its answer.
     /// Oracle: the list's specification (the module's documentation,
     /// decision 0422 section 4) -- each refused, naming the line and the rule.
@@ -1982,5 +2480,42 @@ mod tests {
         );
         assert!(!unshared.contains("unsafe impl"), "{unshared}");
         assert!(!unshared.contains("#[cfg(test)]"), "{unshared}");
+    }
+
+    /// Verifies: REQ-CI-640. Technique: decision-table. Oracle:
+    /// specification -- the thread verdicts' test holds the helper for
+    /// `Sync` only where a line of the list is `Send+Sync`, so that no line
+    /// of a binding's test goes unrun: a list of `Send` lines alone writes
+    /// `send` and no `sync`, and a `Send+Sync` line writes both.
+    #[test]
+    fn the_sync_helper_is_written_only_where_a_line_is_shared() {
+        let sent = written(
+            &FIXTURE,
+            "fx_number_t value:fx_number_init fx_number_clear - Send FX-5\n",
+            &fixture("ffi.txt"),
+            APACHE,
+        )
+        .expect("written");
+        assert!(sent.contains("        fn send<T: Send>() {}\n"), "{sent}");
+        assert!(
+            sent.contains("        send::<super::FxNumber>();"),
+            "{sent}"
+        );
+        assert!(!sent.contains("fn sync"), "{sent}");
+        let shared = written(
+            &FIXTURE,
+            "fx_cursor object fx_cursor_free - Send+Sync FX-7\n",
+            &fixture("ffi.txt"),
+            APACHE,
+        )
+        .expect("written");
+        assert!(
+            shared.contains("        fn sync<T: Sync>() {}\n"),
+            "{shared}"
+        );
+        assert!(
+            shared.contains("        sync::<super::FxCursor>();"),
+            "{shared}"
+        );
     }
 }

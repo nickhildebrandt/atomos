@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	bee7d050a7aafb57
+inputs	79cb746f4a074a9b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -44,6 +44,7 @@ workspace	atomos-budget 0.1.0	-
 workspace	atomos-bus 0.1.0	-
 workspace	atomos-bus-launch 0.1.0	-
 workspace	atomos-bus-policy 0.1.0	-
+workspace	atomos-bzip2 0.1.0	-
 workspace	atomos-cache 0.1.0	-
 workspace	atomos-calculator 0.1.0	-
 workspace	atomos-calculator-answers 0.1.0	-
@@ -406,6 +407,7 @@ workspace	atomos-yaml 0.1.0	-
 workspace	atomos-yaml-edit 0.1.0	-
 workspace	atomos-zfs 0.1.0	-
 workspace	atomos-zfs-model 0.1.0	-
+workspace	atomos-zlib 0.1.0	-
 workspace	autocfg 1.5.1	-
 workspace	base64 0.23.1	alloc,default,simd-unsafe,std
 workspace	bitfield 0.19.5	-
@@ -419,8 +421,6 @@ workspace	bytemuck_derive 1.12.1	-
 workspace	byteorder 1.5.1	default,std
 workspace	byteorder-lite 0.1.0	default,std
 workspace	bytes 1.12.1	default,std
-workspace	bzip2 0.6.1	bzip2-sys
-workspace	bzip2-sys 0.1.13+1.0.8	-
 workspace	cairo-rs 0.22.11	default,glib,use_glib,v1_16
 workspace	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 workspace	cc 1.4.7	parallel
@@ -472,7 +472,7 @@ workspace	fearless_simd 1.4.0	std
 workspace	fearless_simd_macros 0.1.0	-
 workspace	field-offset 0.3.8	-
 workspace	find-msvc-tools 0.1.13	-
-workspace	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
+workspace	flate2 1.1.10	any_impl,default,miniz_oxide,runtime_detection,rust_backend
 workspace	fnv 1.0.7	default,std
 workspace	foldhash 0.2.0	-
 workspace	font-awesome-as-a-crate 0.3.1	-
@@ -556,7 +556,6 @@ workspace	libc 0.2.192	default,std
 workspace	liblzma 0.4.8	bindgen,default
 workspace	liblzma-sys 0.4.9	bindgen
 workspace	libudev-sys 0.1.4	-
-workspace	libz-sys 1.1.33	-
 workspace	linebender_resource_handle 0.1.1	std
 workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 workspace	litemap 0.8.3	alloc
@@ -694,7 +693,6 @@ workspace	unicode-ident 1.0.26	-
 workspace	unicode-normalization 0.1.26	std
 workspace	utf8_iter 1.1.0	-
 workspace	utf_types 1.0.0	-
-workspace	vcpkg 0.2.15	-
 workspace	vello_common 0.5.0	std
 workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace	version-compare 0.2.2	-
@@ -761,6 +759,7 @@ workspace-tests	atomos-budget 0.1.0	-
 workspace-tests	atomos-bus 0.1.0	-
 workspace-tests	atomos-bus-launch 0.1.0	-
 workspace-tests	atomos-bus-policy 0.1.0	-
+workspace-tests	atomos-bzip2 0.1.0	-
 workspace-tests	atomos-cache 0.1.0	-
 workspace-tests	atomos-calculator 0.1.0	-
 workspace-tests	atomos-calculator-answers 0.1.0	-
@@ -1123,6 +1122,7 @@ workspace-tests	atomos-yaml 0.1.0	-
 workspace-tests	atomos-yaml-edit 0.1.0	-
 workspace-tests	atomos-zfs 0.1.0	-
 workspace-tests	atomos-zfs-model 0.1.0	-
+workspace-tests	atomos-zlib 0.1.0	-
 workspace-tests	autocfg 1.5.1	-
 workspace-tests	base64 0.23.1	alloc,default,simd-unsafe,std
 workspace-tests	bitfield 0.19.5	-
@@ -1136,8 +1136,6 @@ workspace-tests	bytemuck_derive 1.12.1	-
 workspace-tests	byteorder 1.5.1	default,std
 workspace-tests	byteorder-lite 0.1.0	default,std
 workspace-tests	bytes 1.12.1	default,std
-workspace-tests	bzip2 0.6.1	bzip2-sys
-workspace-tests	bzip2-sys 0.1.13+1.0.8	-
 workspace-tests	cairo-rs 0.22.11	default,glib,use_glib,v1_16
 workspace-tests	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 workspace-tests	cc 1.4.7	parallel
@@ -1190,7 +1188,7 @@ workspace-tests	fearless_simd 1.4.0	std
 workspace-tests	fearless_simd_macros 0.1.0	-
 workspace-tests	field-offset 0.3.8	-
 workspace-tests	find-msvc-tools 0.1.13	-
-workspace-tests	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
+workspace-tests	flate2 1.1.10	any_impl,default,miniz_oxide,runtime_detection,rust_backend
 workspace-tests	fnv 1.0.7	default,std
 workspace-tests	foldhash 0.2.0	-
 workspace-tests	font-awesome-as-a-crate 0.3.1	-
@@ -1277,7 +1275,6 @@ workspace-tests	libc 0.2.192	default,std
 workspace-tests	liblzma 0.4.8	bindgen,default
 workspace-tests	liblzma-sys 0.4.9	bindgen
 workspace-tests	libudev-sys 0.1.4	-
-workspace-tests	libz-sys 1.1.33	-
 workspace-tests	linebender_resource_handle 0.1.1	std
 workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
 workspace-tests	litemap 0.8.3	alloc
@@ -1416,7 +1413,6 @@ workspace-tests	unicode-ident 1.0.26	-
 workspace-tests	unicode-normalization 0.1.26	std
 workspace-tests	utf8_iter 1.1.0	-
 workspace-tests	utf_types 1.0.0	-
-workspace-tests	vcpkg 0.2.15	-
 workspace-tests	vello_common 0.5.0	std
 workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace-tests	version-compare 0.2.2	-
@@ -1478,6 +1474,7 @@ release	atomos-base-line 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
 release	atomos-bus-policy 0.1.0	-
+release	atomos-bzip2 0.1.0	-
 release	atomos-cache 0.1.0	-
 release	atomos-calculator 0.1.0	-
 release	atomos-calculator-answers 0.1.0	-
@@ -1740,6 +1737,7 @@ release	atomos-yaml 0.1.0	-
 release	atomos-yaml-edit 0.1.0	-
 release	atomos-zfs 0.1.0	-
 release	atomos-zfs-model 0.1.0	-
+release	atomos-zlib 0.1.0	-
 release	autocfg 1.5.1	-
 release	base64 0.23.1	alloc,default,simd-unsafe,std
 release	bitfield 0.19.5	-
@@ -1751,8 +1749,6 @@ release	brotli-decompressor 6.4.2	-
 release	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
 release	bytemuck_derive 1.12.1	-
 release	byteorder-lite 0.1.0	default,std
-release	bzip2 0.6.1	bzip2-sys
-release	bzip2-sys 0.1.13+1.0.8	-
 release	cairo-rs 0.22.11	default,glib,use_glib,v1_16
 release	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 release	cc 1.4.7	parallel
@@ -1786,7 +1782,7 @@ release	fastrand 2.5.0	alloc,default,std
 release	fdeflate 0.3.7	-
 release	field-offset 0.3.8	-
 release	find-msvc-tools 0.1.13	-
-release	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
+release	flate2 1.1.10	any_impl,default,miniz_oxide,runtime_detection,rust_backend
 release	fnv 1.0.7	default,std
 release	foldhash 0.2.0	-
 release	font-awesome-as-a-crate 0.3.1	-
@@ -1853,7 +1849,6 @@ release	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 release	libc 0.2.192	default,std
 release	liblzma 0.4.8	bindgen,default
 release	liblzma-sys 0.4.9	bindgen
-release	libz-sys 1.1.33	-
 release	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 release	lock_api 0.4.14	atomic_usize,default
 release	log 0.4.34	-
@@ -1976,7 +1971,6 @@ release	ucd-trie 0.1.8	std
 release	unicase 2.10.0	-
 release	unicode-ident 1.0.26	-
 release	unicode-normalization 0.1.26	std
-release	vcpkg 0.2.15	-
 release	version-compare 0.2.2	-
 release	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 release	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -2018,6 +2012,7 @@ atomos-cli	atomos-base-line 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-budget 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
+atomos-cli	atomos-bzip2 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cargo-workspace 0.1.0	-
@@ -2186,14 +2181,13 @@ atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	atomos-yaml-edit 0.1.0	-
 atomos-cli	atomos-zfs-model 0.1.0	-
+atomos-cli	atomos-zlib 0.1.0	-
 atomos-cli	autocfg 1.5.1	-
 atomos-cli	base64 0.23.1	alloc,default,simd-unsafe,std
 atomos-cli	bitfield 0.19.5	-
 atomos-cli	bitfield-macros 0.19.5	-
 atomos-cli	bitflags 2.13.2	std
 atomos-cli	brotli-decompressor 6.4.2	-
-atomos-cli	bzip2 0.6.1	bzip2-sys
-atomos-cli	bzip2-sys 0.1.13+1.0.8	-
 atomos-cli	cc 1.4.7	parallel
 atomos-cli	cfg-if 1.0.5	-
 atomos-cli	clap 4.6.7	derive,error-context,help,std,suggestions,usage
@@ -2201,13 +2195,11 @@ atomos-cli	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 atomos-cli	clap_complete 4.6.11	default
 atomos-cli	clap_derive 4.6.7	default
 atomos-cli	clap_lex 1.1.1	-
-atomos-cli	crc32fast 1.5.2	-
 atomos-cli	downcast-rs 1.2.1	default,std
 atomos-cli	enumflags2 0.7.12	-
 atomos-cli	enumflags2_derive 0.7.12	-
 atomos-cli	equivalent 1.0.3	-
 atomos-cli	find-msvc-tools 0.1.13	-
-atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
 atomos-cli	getrandom 0.4.3	-
 atomos-cli	hashbrown 0.17.2	-
 atomos-cli	heck 0.5.0	-
@@ -2220,7 +2212,6 @@ atomos-cli	jobserver 0.1.35	-
 atomos-cli	libc 0.2.192	default,std
 atomos-cli	liblzma 0.4.8	bindgen,default
 atomos-cli	liblzma-sys 0.4.9	bindgen
-atomos-cli	libz-sys 1.1.33	-
 atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-cli	log 0.4.34	-
 atomos-cli	mbox 0.7.1	default,stable_deref_trait,std
@@ -2264,7 +2255,6 @@ atomos-cli	tss-esapi 7.7.0	-
 atomos-cli	tss-esapi-sys 0.6.0	-
 atomos-cli	unicode-ident 1.0.26	-
 atomos-cli	unicode-normalization 0.1.26	std
-atomos-cli	vcpkg 0.2.15	-
 atomos-cli	wayland-backend 0.3.17	-
 atomos-cli	wayland-sys 0.31.11	-
 atomos-cli	winnow 1.0.5	-
@@ -2295,6 +2285,7 @@ atomos-manual-build	atomos-base-line 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
+atomos-manual-build	atomos-bzip2 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
@@ -2485,6 +2476,7 @@ atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
 atomos-manual-build	atomos-yaml-edit 0.1.0	-
 atomos-manual-build	atomos-zfs-model 0.1.0	-
+atomos-manual-build	atomos-zlib 0.1.0	-
 atomos-manual-build	autocfg 1.5.1	-
 atomos-manual-build	base64 0.23.1	alloc,default,simd-unsafe,std
 atomos-manual-build	bitfield 0.19.5	-
@@ -2494,8 +2486,6 @@ atomos-manual-build	block-buffer 0.12.1	-
 atomos-manual-build	brotli 9.1.6	-
 atomos-manual-build	brotli-decompressor 6.4.2	-
 atomos-manual-build	byteorder-lite 0.1.0	default,std
-atomos-manual-build	bzip2 0.6.1	bzip2-sys
-atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-
 atomos-manual-build	cc 1.4.7	parallel
 atomos-manual-build	cfg-if 1.0.5	-
 atomos-manual-build	clap 4.6.7	derive,error-context,help,std,suggestions,usage
@@ -2524,7 +2514,7 @@ atomos-manual-build	fastrand 2.5.0	-
 atomos-manual-build	fastrand 2.5.0	alloc,default,std
 atomos-manual-build	fdeflate 0.3.7	-
 atomos-manual-build	find-msvc-tools 0.1.13	-
-atomos-manual-build	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
+atomos-manual-build	flate2 1.1.10	any_impl,default,miniz_oxide,runtime_detection,rust_backend
 atomos-manual-build	fnv 1.0.7	default,std
 atomos-manual-build	font-awesome-as-a-crate 0.3.1	-
 atomos-manual-build	getrandom 0.4.3	-
@@ -2546,7 +2536,6 @@ atomos-manual-build	jobserver 0.1.35	-
 atomos-manual-build	libc 0.2.192	default,std
 atomos-manual-build	liblzma 0.4.8	bindgen,default
 atomos-manual-build	liblzma-sys 0.4.9	bindgen
-atomos-manual-build	libz-sys 1.1.33	-
 atomos-manual-build	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-manual-build	lock_api 0.4.14	atomic_usize,default
 atomos-manual-build	log 0.4.34	-
@@ -2644,7 +2633,6 @@ atomos-manual-build	ucd-trie 0.1.8	std
 atomos-manual-build	unicase 2.10.0	-
 atomos-manual-build	unicode-ident 1.0.26	-
 atomos-manual-build	unicode-normalization 0.1.26	std
-atomos-manual-build	vcpkg 0.2.15	-
 atomos-manual-build	wayland-backend 0.3.17	-
 atomos-manual-build	wayland-sys 0.31.11	-
 atomos-manual-build	web_atoms 0.2.6	-
