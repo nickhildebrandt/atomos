@@ -25,6 +25,19 @@
 //! terminal sends that the decoder does not know is consumed whole and
 //! reported as [`Event::Unrecognised`], never as typed text; a paste is
 //! another's text and is reached only as [`atomos_terminal_text::Foreign`].
+//! Nothing any program writing to the terminal can make it send -- a
+//! remote host's through ssh among them -- is read as a key, in 7 bits or
+//! in the 8 a program can switch the terminal to, but for REQ-CLI-294's
+//! three exceptions, each of which needs a setting of the terminal or a
+//! person's click: ENQ's answerback, plain text a terminal sends only
+//! where a person set it; a mouse report of xterm's mode 1005 past column
+//! or row 95, before the takeover's reset or after a program the person
+//! runs in the background sets the mode; a title the terminal reports in 8
+//! bits, where a person allowed title reports, that ends in a character of
+//! UTF-8 not complete, followed by a click at column 124. A key the
+//! decoder gives is the person's but for these. Whoever takes the terminal
+//! over writes [`TAKEOVER_RESET`] at its start and after each program it
+//! ran.
 //!
 //! The specifications it is written from: xterm's "`XTerm` Control
 //! Sequences" (ctlseqs), the Linux console's `console_codes(4)`, and kitty's
@@ -77,4 +90,4 @@ pub use decoder::{Decoder, ESCAPE_DEADLINE, SEQUENCE_LIMIT, STRING_LIMIT};
 pub use event::{Event, Focus, Paste};
 pub use key::{Key, KeyCode, Keypad, Kind, Media, ModifierKey, Modifiers};
 pub use mouse::{Action, Button, Mouse, Scroll};
-pub use reply::{Colour, ModeState, Query, Reply};
+pub use reply::{Colour, ModeState, Query, Reply, TAKEOVER_RESET};

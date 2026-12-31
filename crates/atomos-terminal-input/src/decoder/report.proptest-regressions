@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3bee202432020b86f077fcbafbf60211401d70593230f4d79354ccd97df76bbe # shrinks to pieces = [Remote(([27, 91, 63, 49, 117], true)), Person(Alt and ])], kind = 1: kitty's flags answered to a legacy terminal's query
+cc 16f36db5ed83a61cc4951d47f3d58de4b7981bf712e49a93f85267551969f69e # shrinks to pieces = [Remote(([27, 91, 77, 32, 194, 128, 194, 160], true)), Person(Index(0))], kind = 0, cuts = []: a 1005 report's last character typed after X10's form was taken whole
