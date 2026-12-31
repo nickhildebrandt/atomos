@@ -163,11 +163,15 @@ pub enum Claim {
     RestoreRate,
     /// An NVIDIA card no driver takes sleeps, cut from its power.
     UndrivenGraphics,
+    /// A docking station's monitor and wired network come with it, go
+    /// with it, and go with it while the machine sleeps
+    /// ([`crate::claims::docking_station`]).
+    DockingStation,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -210,6 +214,7 @@ impl Claim {
         Self::SealOpening,
         Self::RestoreRate,
         Self::UndrivenGraphics,
+        Self::DockingStation,
     ];
 
     /// The word the claim is asked by.
@@ -258,6 +263,7 @@ impl Claim {
             Self::SealOpening => crate::claims::opening::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
             Self::UndrivenGraphics => "undriven-graphics",
+            Self::DockingStation => crate::claims::docking_station::CLAIM,
         }
     }
 }
@@ -347,6 +353,7 @@ impl Claim {
             Self::SealOpening => &["restarts"],
             Self::RestoreRate => &["read-per-gibibyte"],
             Self::UndrivenGraphics => &["awake-functions"],
+            Self::DockingStation => &["lit-after-arrival"],
         }
     }
 }

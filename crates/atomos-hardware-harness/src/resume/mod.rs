@@ -1008,6 +1008,7 @@ pub(crate) mod tests {
             asleep: 58_500_000_000,
             resume: back() - alarm(),
             hardware: 58_000_000,
+            package: None,
             counted: true,
             uncertainty: 0,
             alarm: alarm(),
