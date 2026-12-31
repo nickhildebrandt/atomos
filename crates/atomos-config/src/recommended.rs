@@ -261,29 +261,19 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
                     .collect(),
             ));
         }
-        Fill::Backup(every, keep) => {
+        Fill::Backup(every) => {
             project.backup = Some(nowhere(crate::schema::backup::Settings {
                 every: days(every),
-                keep: days(keep),
+                keep: crate::schema::removed::Removed::default(),
             }));
-        }
-        Fill::BackupEvery(every) => {
-            if let Some(settings) = project.backup.as_mut() {
-                settings.value.every = days(every);
-            }
-        }
-        Fill::BackupKeep(keep) => {
-            if let Some(settings) = project.backup.as_mut() {
-                settings.value.keep = days(keep);
-            }
         }
         Fill::Retention(periods) => {
             let block = &mut project
                 .retention
                 .get_or_insert_with(|| nowhere(Retention::default()))
                 .value;
-            for (class, kept) in periods {
-                *block.written_mut(class) = days(kept);
+            for (key, kept) in periods {
+                *block.written_mut(key) = days(kept);
             }
         }
         Fill::Plane(machine) => project.plane = Some(nowhere(machine)),
@@ -665,8 +655,6 @@ mod tests {
             Fill::Holds(0, 0, vec![crate::schema::storage::Holds::State]),
             Fill::Updates(0, Vec::new()),
             Fill::Shell(0, 0, "/bin/bash".to_owned()),
-            Fill::BackupEvery(1),
-            Fill::BackupKeep(90),
             Fill::Tunnel(0, 0, Tunnel::Split),
             Fill::People(1),
         ] {

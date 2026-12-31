@@ -28,7 +28,7 @@ fn undecided_unit() -> String {
 }
 
 /// How far back the test dates what the hub received of the earlier
-/// generation: past the project's `backup.keep`, 90 days.
+/// generation: past the project's `retention.backups`, 90 days.
 const PAST_KEEPING_DAYS: u64 = 100;
 
 /// Where the hub receives `files`' dataset [`DATASET`]: below it, each

@@ -955,7 +955,7 @@ fn backed_up(last: u8) -> Vec<Config> {
                 internet: exposed\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n    \
                 subdomain: lan\nmachines:\n  - name: gw\n    instances: one\n  - name: s1\n    \
                 instances: one\n  - name: hub\n    instances: one\nplane: hub\nbackup:\n  every: \
-                1d\n  keep: 90d\n";
+                1d\nretention:\n  backups: 90d\n";
     let pooled = |address: &str, pool: &str| {
         format!(
             "target: vm\nnetworks:\n  - network: lan\n    address: {address}\n{pool}vault:\n  \

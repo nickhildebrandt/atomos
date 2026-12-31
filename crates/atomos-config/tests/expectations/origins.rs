@@ -497,7 +497,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "identity",
         "reference.atomos.yaml identity:image_id",
-        "atomos.project.yaml: machines.name:361:11",
+        "atomos.project.yaml: machines.name:367:11",
     ),
     (
         "image",
@@ -532,7 +532,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "links",
         "reference.atomos.yaml links:listens/berlin-vaduz",
-        "atomos.project.yaml: links.port:418:11",
+        "atomos.project.yaml: links.port:424:11",
     ),
     (
         "media",
@@ -562,7 +562,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "reflect",
         "reference.atomos.yaml reflect:same_network/lan",
-        "atomos.project.yaml: machines.name:389:11",
+        "atomos.project.yaml: machines.name:395:11",
     ),
     (
         "services",
@@ -592,7 +592,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "system",
         "reference.atomos.yaml system:hostname/file",
-        "atomos.project.yaml: machines.name:361:11",
+        "atomos.project.yaml: machines.name:367:11",
     ),
     (
         "target",
@@ -602,7 +602,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "telemetry",
         "reference.atomos.yaml telemetry:reads/to",
-        "atomos.project.yaml: telemetry.to:559:7",
+        "atomos.project.yaml: telemetry.to:563:7",
     ),
     (
         "tests",

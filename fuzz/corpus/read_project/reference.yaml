@@ -106,7 +106,9 @@ links:
     networks: [lan, vaduz-lan]
 backup:
   every: 1d
-  keep: 180d
+retention:
+  security_evidence: 180d
+  backups: 180d
 passwords:
   minimum_length: 20
 brake:
