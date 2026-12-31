@@ -10,9 +10,9 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Argv, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting,
-    Origin, Outcome, UNPROFILED, claimed_under_its_ceiling, confined_daemons, confinement_of,
-    enforced_among, enforced_on, pattern_matches, scan_service, setting_claimed,
+    A_32_BIT_PROGRAM, AUTHORITY_UNIT, Argv, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT,
+    KernelSetting, Origin, Outcome, UNPROFILED, claimed_under_its_ceiling, confined_daemons,
+    confinement_of, enforced_among, enforced_on, pattern_matches, scan_service, setting_claimed,
 };
 use crate::expectations::Scripted;
 use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
@@ -445,14 +445,15 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         "vault:\n  unlock: passphrase\n{}",
         pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
-    // The status agent every machine runs is enforced (decision 0302). A
-    // pool's five units of its upkeep beside: the reserve and its four; where
-    // the vault is kept, its two units and the barrier before its pools.
+    // The status agent every machine runs is enforced (decision 0302), and
+    // atomos's own authority on each. A pool's five units of its upkeep
+    // beside: the reserve and its four; where the vault is kept, its two
+    // units and the barrier before its pools.
     for (source, count) in [
-        ("sleep: never\n", 1),
-        ("", 2),
-        (pooled, 9),
-        (kept.as_str(), 12),
+        ("sleep: never\n", 2),
+        ("", 3),
+        (pooled, 10),
+        (kept.as_str(), 13),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
@@ -479,6 +480,7 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
     assert_eq!(
         enforced,
         [
+            AUTHORITY_UNIT,
             crate::schema::telemetry::STATUS_UNIT,
             crate::schema::update::RESTARTER
         ]

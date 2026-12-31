@@ -55,6 +55,7 @@ assets = [
     ["target/release/atomos-trial-generator", "usr/lib/atomos/", "644"],
     ["target/release/atomos-connection-table", "usr/lib/atomos/", "644"],
     ["target/release/atomos-power", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-authority", "usr/lib/atomos/", "644"],
     ["target/release/atomos-backup", "usr/lib/atomos/", "644"],
     ["target/release/atomos-lease-names", "usr/lib/atomos/", "644"],
     ["target/release/atomos-unbound-reload", "usr/lib/atomos/", "644"],
