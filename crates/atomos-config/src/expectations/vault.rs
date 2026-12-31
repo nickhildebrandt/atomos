@@ -19,7 +19,10 @@
 //! there (decision 0031, Q-115).
 
 use super::bus::BUS;
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, dropped_in};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, answers, covered,
+    dropped_in, quoted,
+};
 use crate::machine::Subsystem;
 use crate::schema::secret_floor::SecretField;
 use crate::schema::vault::{
@@ -222,14 +225,14 @@ fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
             origin: origin(),
             check: shows("StatusText", "kept on this machine".to_owned()),
         },
-        super::mounts::answered(
+        answered(
             "vault:device_vault_on_pool".to_owned(),
             origin(),
             DEVICE_VAULT_MOUNT,
             "FSTYPE",
             "zfs",
         ),
-        super::mounts::answered(
+        answered(
             "vault:device_vault_dataset".to_owned(),
             origin(),
             DEVICE_VAULT_MOUNT,
@@ -237,6 +240,25 @@ fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
             &crate::schema::storage::dataset(&pool.name.value, DEVICE_VAULT_DATASET),
         ),
     ]
+}
+
+/// The claim that `findmnt` answers exactly this for a column of what is
+/// mounted at `path` -- the whole line, so that a value cannot pass on a
+/// longer one holding it.
+fn answered(id: String, origin: Origin, path: &str, column: &str, value: &str) -> Expectation {
+    Expectation {
+        breaker: covered(path),
+        id,
+        level: Level::Three,
+        origin,
+        check: answers(
+            &format!(
+                "findmnt --noheadings --output {column} --mountpoint {}",
+                quoted(path)
+            ),
+            value,
+        ),
+    }
 }
 
 /// The vault is open, opened only the way the configuration says, and a vault

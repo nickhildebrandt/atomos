@@ -93,8 +93,8 @@ pub use drop_ins::{
     stopped_with_the_machine, stopping_with_the_machine, upheld, upholding,
 };
 pub use halted::Halted;
-pub(crate) use mounts::written_at_boot;
-pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};
+pub(crate) use mounts::written_by_a_mount;
+pub use mounts::{Dataset, bpf, dataset, in_memory, laid_place};
 pub use profile::TRACE_FORM;
 pub(crate) use profile::{beside as profile_beside, loader as profiles_loader};
 pub use sealing::{

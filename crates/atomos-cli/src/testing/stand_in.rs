@@ -1,151 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The disks `atomos test` stands in for the file systems an image mounts
-//! by their label or their UUID (M3.24): a machine on its own hardware finds
-//! them on a disk somebody put in, a virtual one has none, and every claim
-//! about such a mount would fail for want of it -- not of the image.
-//!
-//! Each is an empty Btrfs ([`atomos_image::btrfs`]) -- as the schema names
-//! no other file system for a subvolume -- labelled or numbered as the mount
-//! finds it, with the subvolumes
-//! it mounts: no program of the host's is started for it (§3). A sparse file
-//! in the run's directory, which the machine writes and the run removes with
-//! the rest; its identifiers derived from what it is found by, so it is the
-//! same disk at every run. Mounts of one file system -- two subvolumes of one
-//! volume -- are one disk, with every subvolume they name.
-//!
-//! What a Btrfs written so cannot be is not stood in, and its mount's claims
-//! are not asked, each saying why: a file system found by a UUID that is not
-//! a Btrfs's 16 bytes, such as a FAT serial, and a subvolume below another,
-//! which the writer does not make.
-//!
-//! And the disks of the pools of a machine that is not virtual ([`members`]):
-//! each a table with one partition, marked as the installer marks a member
-//! (Q-370), and nothing else, which the machine creates the pool on at its
-//! first start -- a real pool, its claims asked of it. Their GUIDs are drawn
-//! at random once a test ([`drawn`]), as the installer draws them, and
-//! listed for the ESP the machine starts from at every boot of the test.
+//! The disks `atomos test` stands in for the pools of a machine that is
+//! not virtual: each a table with one partition, marked as the installer
+//! marks a member (Q-370), and nothing else, which the machine creates the
+//! pool on at its first start -- a real pool, its claims asked of it. Their
+//! GUIDs are drawn at random once a test ([`drawn`]), as the installer
+//! draws them, and listed for the ESP the machine starts from at every boot
+//! of the test.
 
-use std::collections::BTreeMap;
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
-use atomos_config::expectations::wire::{Members, StandIn};
-use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
-
-/// How large each disk is: room for the pool's least, and for what the
-/// image writes to it in a run. Sparse, so the host keeps only what is
-/// written.
-const SIZE: u64 = 256 << 20;
-
-/// One disk the test stands in: the file system it is found by, and every
-/// subvolume a mount of it names.
-#[derive(Debug, PartialEq, Eq)]
-struct Disk<'a> {
-    by_uuid: bool,
-    name: &'a str,
-    subvolumes: Vec<&'a str>,
-}
-
-/// Why no disk is stood in for `mount`, where none is.
-fn not_stood_in(mount: &StandIn) -> Option<String> {
-    if mount.by_uuid && uuid(&mount.name).is_none() {
-        return Some(format!(
-            "not stood in: {} is found by the UUID {}, which is no Btrfs's, and the test \
-             stands in a Btrfs alone",
-            mount.path, mount.name
-        ));
-    }
-    let subvolume = mount.subvolume.as_deref()?;
-    subvolume.contains('/').then(|| {
-        format!(
-            "not stood in: {} mounts {subvolume}, a subvolume below another, which the disk \
-             the test stands in does not have",
-            mount.path
-        )
-    })
-}
-
-/// The disks for `mounts`: one for each file system they find, in the order
-/// its first mount comes, with every subvolume they name, once.
-fn disks(mounts: &[StandIn]) -> Vec<Disk<'_>> {
-    let mut disks: Vec<Disk<'_>> = Vec::new();
-    for mount in mounts.iter().filter(|mount| not_stood_in(mount).is_none()) {
-        let found = |disk: &Disk<'_>| disk.by_uuid == mount.by_uuid && disk.name == mount.name;
-        if !disks.iter().any(found) {
-            disks.push(Disk {
-                by_uuid: mount.by_uuid,
-                name: &mount.name,
-                subvolumes: Vec::new(),
-            });
-        }
-        if let Some(disk) = disks.iter_mut().find(|disk| found(disk))
-            && let Some(subvolume) = mount.subvolume.as_deref()
-            && !disk.subvolumes.contains(&subvolume)
-        {
-            disk.subvolumes.push(subvolume);
-        }
-    }
-    disks
-}
-
-/// The claims of `claims` -- the claims file, a line each with its id first
-/// -- about a mount the test stands no disk in for, each by its id with why
-/// it is not asked.
-pub(crate) fn unasked(mounts: &[StandIn], claims: &str) -> BTreeMap<String, String> {
-    let why: Vec<(&str, String)> = mounts
-        .iter()
-        .filter_map(|mount| Some((mount.path.as_str(), not_stood_in(mount)?)))
-        .collect();
-    claims
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .filter(|id| id.starts_with("mounts:"))
-        .filter_map(|id| {
-            let path = &id[id.find('/')?..];
-            let (_, why) = why.iter().find(|(at, _)| *at == path)?;
-            Some((id.to_owned(), why.clone()))
-        })
-        .collect()
-}
-
-/// A blank disk for each file system `mounts` find, in `run` -- and after
-/// them, a disk for each of the pools' `members` ([`members`]) -- each
-/// named after `machine`, as the disk it starts from is: the image under
-/// test and every neighbour beside it is given the disks its image looks
-/// for, in one run's directory.
-pub(crate) fn made(
-    run: &Path,
-    machine: &str,
-    mounts: &[StandIn],
-    members: &[Member],
-) -> Result<Vec<PathBuf>, Error> {
-    let mut made = blank(run, machine, mounts)?;
-    made.extend(self::members(run, machine, members)?);
-    Ok(made)
-}
-
-/// A blank disk for each file system `mounts` find, in `run`, named after
-/// `machine`.
-fn blank(run: &Path, machine: &str, mounts: &[StandIn]) -> Result<Vec<PathBuf>, Error> {
-    disks(mounts)
-        .iter()
-        .enumerate()
-        .map(|(index, disk)| {
-            let written = filesystem(disk).map_err(|why| {
-                anyhow!(
-                    "the disk for the {} {}: {why}",
-                    if disk.by_uuid { "UUID" } else { "label" },
-                    disk.name
-                )
-            })?;
-            let path = run.join(format!("{machine}.standin{index}.raw"));
-            placed(&path, &written).with_context(|| format!("writing {}", path.display()))?;
-            Ok(path)
-        })
-        .collect()
-}
+use atomos_config::expectations::wire::Members;
 
 /// How large each disk of a pool is at the least: as large as a disk of
 /// atomos's is held to be (decision 0099), so that the machine under test
@@ -273,8 +140,10 @@ pub(crate) fn listed(members: &[Member]) -> String {
 
 /// A disk for each of `members`, in `run` and named after `machine`: the
 /// `n`th of a pool marked `<pool>:<n>` (Q-370), of the GUIDs drawn for it
-/// -- and [`listed`].
-fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>, Error> {
+/// -- and [`listed`]. Named after `machine`, as the disk it starts from is:
+/// the image under test and every neighbour beside it is given the disks
+/// its image looks for, in one run's directory.
+pub(crate) fn made(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>, Error> {
     let mut out = Vec::new();
     for Member {
         pool,
@@ -314,282 +183,17 @@ fn member_placed(
     file.sync_all()
 }
 
-/// The empty Btrfs of `disk`, labelled or numbered as it is found.
-fn filesystem(disk: &Disk<'_>) -> Result<Written, btrfs::Error> {
-    let fsid = match disk.by_uuid.then(|| uuid(disk.name)).flatten() {
-        Some(fsid) => fsid,
-        None => derived(disk, "filesystem"),
-    };
-    btrfs::write(&Filesystem {
-        bytes: SIZE,
-        label: if disk.by_uuid { "" } else { disk.name },
-        fsid,
-        device: derived(disk, "device"),
-        chunk_tree: derived(disk, "chunk tree"),
-        top: derived(disk, "top level"),
-        subvolumes: disk
-            .subvolumes
-            .iter()
-            .map(|name| Subvolume {
-                name,
-                uuid: derived(disk, &format!("subvolume {name}")),
-            })
-            .collect(),
-        time: 0,
-    })
-}
-
-/// A UUID made from what `disk` is found by -- the kind of name and the
-/// name, so that a label that is another's UUID is another disk throughout
-/// -- and `role`, as RFC 9562 has it: version 8, its variant.
-fn derived(disk: &Disk<'_>, role: &str) -> [u8; 16] {
-    let found = if disk.by_uuid { "uuid" } else { "label" };
-    let digest = atomos_cryptography::digest::framed(
-        "atomos test disk identifier",
-        &[found.as_bytes(), disk.name.as_bytes(), role.as_bytes()],
-    );
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    bytes[6] = (bytes[6] & 0x0f) | 0x80;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    bytes
-}
-
-/// The 16 bytes of a UUID written in its long form, dashes anywhere.
-fn uuid(written: &str) -> Option<[u8; 16]> {
-    let digits: Vec<u8> = written
-        .chars()
-        .filter(|c| *c != '-')
-        .map(|c| c.to_digit(16).and_then(|digit| u8::try_from(digit).ok()))
-        .collect::<Option<_>>()?;
-    if digits.len() != 32 {
-        return None;
-    }
-    let bytes: Vec<u8> = digits
-        .chunks(2)
-        .map(|pair| (pair[0] << 4) | pair[1])
-        .collect();
-    bytes.try_into().ok()
-}
-
-/// `written` on a sparse file at `disk`, the rest of it zeroes.
-fn placed(disk: &Path, written: &Written) -> Result<(), std::io::Error> {
-    let mut file = std::fs::File::create(disk)?;
-    file.set_len(SIZE)?;
-    for (offset, piece) in &written.pieces {
-        file.seek(SeekFrom::Start(*offset))?;
-        file.write_all(piece)?;
-    }
-    file.sync_all()
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_config::expectations::wire::{Members, StandIn};
+    use atomos_config::expectations::wire::Members;
 
-    use super::{Disk, MEMBER_SIZE, SIZE, derived, disks, made, members, unasked, uuid};
-
-    #[test]
-    fn a_stand_in_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
-        // Technique: boundary case; oracle: §13's framing, each part a field.
-        let disk = |name| Disk {
-            by_uuid: false,
-            name,
-            subvolumes: Vec::new(),
-        };
-        assert_ne!(
-            derived(&disk("data:fs"), "uuid"),
-            derived(&disk("data"), "fs:uuid")
-        );
-        // Still RFC 9562's version 8 and its variant.
-        let made = derived(&disk("data"), "uuid");
-        assert_eq!((made[6] >> 4, made[8] >> 6), (8, 0b10));
-    }
-
-    fn stand_in(by_uuid: bool, name: &str, subvolume: Option<&str>, path: &str) -> StandIn {
-        StandIn {
-            by_uuid,
-            name: name.to_owned(),
-            subvolume: subvolume.map(str::to_owned),
-            path: path.to_owned(),
-        }
-    }
-
-    const UUID: &str = "6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c";
-
-    /// Where the superblock of a Btrfs is, and where in it its UUID, its
-    /// magic and its label are.
-    const SUPERBLOCK: u64 = 0x1_0000;
-    const FSID: usize = 0x20;
-    /// The device's UUID: 66 bytes into the device item at 201.
-    const DEVICE: usize = 201 + 66;
-    const MAGIC: usize = 0x40;
-    const LABEL: usize = 0x12b;
+    use super::{MEMBER_SIZE, made};
 
     fn scratch(case: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
             .prefix(&format!("atomos-stand-in-{case}-"))
             .tempdir()
             .expect("a directory of the test's own")
-    }
-
-    #[test]
-    fn mounts_of_one_file_system_are_one_disk_with_every_subvolume_they_name() {
-        let mounts = [
-            stand_in(false, "atomos-work", Some("home"), "/home"),
-            stand_in(true, UUID, None, "/srv/spare"),
-            stand_in(false, "atomos-work", Some("srv"), "/srv"),
-            stand_in(false, "atomos-work", Some("home"), "/var/home"),
-            stand_in(false, "atomos-work", None, "/mnt/work"),
-            // Its label is another's UUID: another file system.
-            stand_in(false, UUID, None, "/mnt/other"),
-            // Neither stood in.
-            stand_in(true, "ABCD-1234", None, "/boot/stick"),
-            stand_in(false, "atomos-work", Some("data/builds"), "/var/lib/builds"),
-        ];
-        assert_eq!(
-            disks(&mounts),
-            [
-                Disk {
-                    by_uuid: false,
-                    name: "atomos-work",
-                    subvolumes: vec!["home", "srv"],
-                },
-                Disk {
-                    by_uuid: true,
-                    name: UUID,
-                    subvolumes: Vec::new(),
-                },
-                Disk {
-                    by_uuid: false,
-                    name: UUID,
-                    subvolumes: Vec::new(),
-                },
-            ]
-        );
-        let claims = "mounts:mounted/boot/stick\tL3\tmounts.path:1\n\
-                      mounts:filesystem/boot/stick\tL3\tmounts.uuid:2\n\
-                      mounts:subvolume/var/lib/builds\tL3\tmounts.subvolume:9\n\
-                      mounts:mounted/home\tL3\tmounts.path:3\n\
-                      mounts:mounted/boot/sticker\tL3\tmounts.path:7\n\
-                      system:hostname/boot/stick\tL3\tname:1\n";
-        let unasked = unasked(&mounts, claims);
-        assert_eq!(
-            unasked.keys().collect::<Vec<_>>(),
-            [
-                "mounts:filesystem/boot/stick",
-                "mounts:mounted/boot/stick",
-                "mounts:subvolume/var/lib/builds"
-            ]
-        );
-        assert_eq!(
-            unasked["mounts:mounted/boot/stick"],
-            "not stood in: /boot/stick is found by the UUID ABCD-1234, which is no Btrfs's, \
-             and the test stands in a Btrfs alone"
-        );
-        assert_eq!(
-            unasked["mounts:subvolume/var/lib/builds"],
-            "not stood in: /var/lib/builds mounts data/builds, a subvolume below another, \
-             which the disk the test stands in does not have"
-        );
-    }
-
-    #[test]
-    fn a_disk_stood_in_is_a_btrfs_named_as_its_mounts_find_it() {
-        let scratch = scratch("made");
-        let at = scratch.path();
-        let disks = made(
-            at,
-            "image",
-            &[
-                stand_in(false, "atomos-work", Some("work"), "/srv/work"),
-                stand_in(false, "atomos-work", Some("home"), "/home"),
-                stand_in(true, UUID, None, "/srv/spare"),
-            ],
-            &super::drawn(&[pool("data", 1, 512 << 20)], &[]).expect("drawn"),
-        )
-        .expect("the disks made");
-        // And after them, a pool's member (Q-370).
-        assert_eq!(
-            disks,
-            [
-                at.join("image.standin0.raw"),
-                at.join("image.standin1.raw"),
-                at.join("image.member-data-1.raw")
-            ]
-        );
-        // A disk's superblock alone, read: the disk is a quarter of a
-        // gibibyte, a hole but for what it holds.
-        let superblock = |disk: &std::path::Path| {
-            let file = std::fs::File::open(disk).expect("the disk");
-            assert_eq!(file.metadata().expect("its size").len(), SIZE);
-            let mut bytes = vec![0; 0x1000];
-            std::os::unix::fs::FileExt::read_exact_at(&file, &mut bytes, SUPERBLOCK)
-                .expect("its superblock");
-            bytes
-        };
-        let labelled = superblock(&disks[0]);
-        assert_eq!(&labelled[MAGIC..MAGIC + 8], b"_BHRfS_M");
-        assert_eq!(&labelled[LABEL..LABEL + 12], b"atomos-work\0");
-        let numbered = superblock(&disks[1]);
-        assert_eq!(&numbered[MAGIC..MAGIC + 8], b"_BHRfS_M");
-        assert_eq!(numbered[FSID..FSID + 16], uuid(UUID).expect("a UUID"));
-        assert_eq!(numbered[LABEL], 0, "no label");
-        // A label that is another's UUID is another file system, on another
-        // device, throughout.
-        let other = made(
-            at,
-            "image",
-            &[stand_in(false, UUID, None, "/mnt/other")],
-            &[],
-        )
-        .expect("other");
-        let other = superblock(&other[0]);
-        for field in [FSID..FSID + 16, DEVICE..DEVICE + 16] {
-            assert_ne!(other[field.clone()], numbered[field], "{other:?}");
-        }
-        // The same disk at every run.
-        let again = made(
-            at,
-            "image",
-            &[
-                stand_in(false, "atomos-work", Some("work"), "/srv/work"),
-                stand_in(false, "atomos-work", Some("home"), "/home"),
-            ],
-            &[],
-        )
-        .expect("again");
-        assert_eq!(superblock(&again[0]), labelled);
-    }
-
-    #[test]
-    fn a_disk_that_cannot_be_made_says_why() {
-        let scratch = scratch("unmade");
-        let at = scratch.path();
-        let long = "l".repeat(256);
-        let refused = made(at, "image", &[stand_in(false, &long, None, "/srv")], &[])
-            .expect_err("a label too long");
-        assert!(
-            refused
-                .to_string()
-                .starts_with(&format!("the disk for the label {long}: the label")),
-            "{}",
-            atomos_error::said(refused.as_ref())
-        );
-        let nowhere = at.join("absent");
-        let unmade = made(
-            &nowhere,
-            "image",
-            &[stand_in(false, "work", None, "/srv")],
-            &[],
-        )
-        .expect_err("no directory");
-        assert_eq!(
-            unmade.to_string(),
-            format!("writing {}", nowhere.join("image.standin0.raw").display())
-        );
-        assert_eq!(uuid("6f1d2c3b4a594e688d7c0b1a2f3e4d5"), None, "31 digits");
-        assert_eq!(uuid("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5g"), None);
     }
 
     #[test]
@@ -600,7 +204,7 @@ mod tests {
         let at = scratch.path();
         let pools = [pool("data", 2, 512 << 20), pool("logs", 1, 512 << 20)];
         let drawn = super::drawn(&pools, &[]).expect("drawn");
-        let disks = members(at, "files", &drawn).expect("made");
+        let disks = made(at, "files", &drawn).expect("made");
         assert_eq!(
             disks,
             [
@@ -657,11 +261,11 @@ mod tests {
         // The same members are the same disks at every boot of a test; a
         // test of its own draws others -- none the same as another's, and
         // none anybody works out from the pool's name.
-        let again = members(at, "files", &drawn[..1]).expect("again");
+        let again = made(at, "files", &drawn[..1]).expect("again");
         assert_eq!(front(&again[0])[..], seen[0][..]);
         // A neighbour of the same pool's name, beside it in the run, is
         // given disks of its own (PF-1): neither machine writes the other's.
-        let neighbours = members(at, "gw01", &drawn[..1]).expect("the neighbour's");
+        let neighbours = made(at, "gw01", &drawn[..1]).expect("the neighbour's");
         assert_eq!(neighbours, [at.join("gw01.member-data-1.raw")]);
         assert_eq!(front(&again[0])[..], seen[0][..]);
         let other = super::drawn(&pools, &[]).expect("drawn");
@@ -672,13 +276,13 @@ mod tests {
         assert_ne!(drawn[0].partition, drawn[1].partition);
         // A pool whose name is too long for an entry is said.
         let long = super::drawn(&[pool(&"p".repeat(40), 1, 0)], &[]).expect("drawn");
-        let refused = members(at, "files", &long).expect_err("too long");
+        let refused = made(at, "files", &long).expect_err("too long");
         assert!(
             refused.to_string().starts_with("the disk 1 of the pool"),
             "{}",
             atomos_error::said(refused.as_ref())
         );
-        let unmade = members(&at.join("absent"), "files", &drawn).expect_err("no directory");
+        let unmade = made(&at.join("absent"), "files", &drawn).expect_err("no directory");
         assert!(
             unmade.to_string().starts_with("writing"),
             "{}",
@@ -720,7 +324,7 @@ mod tests {
             [("data", 2, MEMBER_SIZE), ("logs", 1, more + (2 << 20))]
         );
         let scratch = scratch("reserving");
-        let disks = members(scratch.path(), "image", &drawn).expect("made");
+        let disks = made(scratch.path(), "image", &drawn).expect("made");
         // The table's front alone, read: the disk is sparse and large.
         let mut file = std::fs::File::open(&disks[1]).expect("the disk");
         assert_eq!(file.metadata().expect("its size").len(), more + (2 << 20));

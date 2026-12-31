@@ -24,7 +24,7 @@ use crate::schema::networks::{Internet, Role};
 
 pub use world::{
     Fed, Fixture, Floor, Keeper, METERED, Members, Page, Partition, Provider, Pulling, Radio,
-    Resolver, StandIn, Tunnel, World, world, world_read,
+    Resolver, Tunnel, World, world, world_read,
 };
 
 mod world;
@@ -383,20 +383,19 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 
 /// The breakers of these claims, as a test image carries them for the
 /// daemon's breaking run (Q-230): a line for each claim whose breaker is its
-/// module's -- its id, `commands`, the script that breaks it and the one that
-/// mends it; whose breaker stops units -- its id, `stopped` or, the units
-/// that require them left running, `stopped-alone`, or, stopped by the
-/// module's script, `stopped-by-script`, the units a space apart, and the
-/// script run once they are held (and stopped) and the one run before
-/// they are started again, each empty where there is none; or
+/// module's -- its id, `commands`, the script that breaks it and the one
+/// that mends it; whose breaker stops units -- its id, `stopped` or, the
+/// units that require them left running, `stopped-alone`, the units a space
+/// apart, and the script run once they are held and stopped and the one run
+/// before they are started again, each empty where there is none; or
 /// `wireguard-peer-removed`, the device and the peer's key; or `refusing`,
 /// the module's scripts -- each with the outcome its fault makes of the
 /// claim after that (M3.226), and, where its breaking takes this server's
 /// voter of its cluster, `voter` after it (decision 0148, amended
 /// 2026-12-26) -- or the outcome, then the refusal of `AppArmor`'s the break
-/// provokes, its profile, operation and name or `-` (roadmap M4.97); or,
-/// for a claim that has none, its id, `unbreakable`, and why. A claim
-/// broken as its kind is broken is on no line: the daemon knows how.
+/// provokes, its profile, operation and name or `-` (roadmap M4.97); or, for
+/// a claim that has none, its id, `unbreakable`, and why. A claim broken as
+/// its kind is broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
     let mut out = String::new();
@@ -487,7 +486,6 @@ fn units_stopped(id: &str, stopped: &Stopped) -> Vec<String> {
         match stopped.stop {
             Stop::WithWhatRequiresThem => "stopped",
             Stop::Alone => "stopped-alone",
-            Stop::ByTheScript => "stopped-by-script",
         }
         .to_owned(),
         stopped.units.join(" "),

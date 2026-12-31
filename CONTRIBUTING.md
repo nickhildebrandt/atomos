@@ -2857,7 +2857,7 @@ can test.
 | `atomos-files-thumbnailer-interface` | What Files's model and its confined thumbnailer speak (decision 0139): the request and the answer, a thumbnail or a refusal, written and read within their bounds |
 | `atomos-trash` | The freedesktop.org Trash Specification 1.0, the one way a file is put in the trash, listed there and restored: the home trash and each other file system's top directory trash, information files written first and read as key files, nothing in a trash followed, without a toolkit |
 | `atomos-operations` | The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart |
-| `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
+| `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's an append-only file's record checks with, from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-monotonic` | The one reading of now (§5d rule 28): the kernel's clocks of elapsed time -- the monotonic one as an Instant and in the kernel's own form, and the boot clock, which counts a suspend -- and the pauses a wait takes, through one seam, with a deadline reckoned on it; the kernel's clocks and a sleep in a program, a clock only the test moves in a test, so that the test holds a bound by its cause (§5d rule 45) |
 | `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust, of the libraries on thiserror alone |
@@ -5133,8 +5133,8 @@ inherited from the workspace, each by the crate it is:
   code computes, pure ([decision 0234](docs/decisions/0234-one-crc-32.md),
   amended 2026-12-25). `atomos-archive` writes a ZIP's entries' checksums by it and
   `atomos-archive-read` checks them,
-  `atomos-png` a PNG's chunks, `atomos-image` a GPT and btrfs's blocks by
-  Castagnoli's, and `atomos-testd` a
+  `atomos-png` a PNG's chunks, `atomos-image` a GPT, `atomos-append` its
+  records by Castagnoli's, and `atomos-testd` a
   UDF disc's descriptor tags by its CRC-16: one table of each polynomial,
   held to the published check values once. Beside them, its non-cryptographic
   hash, the one FNV-1a of 64 and of 128 bits (decision 0234, amended

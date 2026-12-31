@@ -1,19 +1,8 @@
-# A virtual machine that mounts two subvolumes of one file system found by its
-# label, and another found by its UUID: disks a machine of its own would be
-# given, which `atomos test` stands in for (M3.24) -- one for each file
-# system. Built and tested by one command.
+# A virtual machine of nothing else, built and tested by one command
+# (`atomos build --test`, Q-185).
 
 target: vm
 
-mounts:
-  - path: /srv/work
-    label: atomos-work
-    subvolume: work
-  - path: /srv/home
-    label: atomos-work
-    subvolume: home
-  - path: /srv/spare
-    uuid: 6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

@@ -592,10 +592,9 @@ fn mounts_down_to(path: &str, itself: bool) -> Vec<String> {
     for part in path.split('/').filter(|part| !part.is_empty()) {
         above.push('/');
         above.push_str(part);
-        mounts.push(format!(
-            "{}.mount",
-            atomos_config::schema::mounts::escaped_path(&above)
-        ));
+        mounts.push(
+            atomos_config::schema::storage::mount_point::mount_unit(&above).expect("a unit's name"),
+        );
     }
     if !itself {
         mounts.pop();
