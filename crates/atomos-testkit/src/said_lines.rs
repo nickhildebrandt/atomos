@@ -13,15 +13,49 @@
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
+use crate::timeout::Deadline;
+
 /// The first line of `said` that `matching` holds of, the lines before it
-/// taken and dropped, by `until` -- a deadline a
+/// taken and dropped, by `until` -- a [`Deadline`] a
 /// [`Timeout`](crate::timeout::Timeout) sets, once for the whole search.
 ///
 /// `None` where no such line came by `until`, or where the sender ended
 /// first. Past the deadline no line is taken, not even one waiting
 /// already.
+///
+/// Its bound is a category, never a bare instant (CONTRIBUTING.md
+/// §5d rule 35): this compiles,
+///
+/// ```
+/// # use std::time::{Duration, Instant};
+/// # use std::sync::mpsc::Receiver;
+/// # use atomos_testkit::said_lines::first_matching;
+/// # use atomos_testkit::timeout::{Deadline, Timeout};
+/// let _waited = |said: &Receiver<String>| first_matching(said, |_| true, Deadline::after(Timeout::Answer));
+/// ```
+///
+/// and the same with a bare instant in its place does not:
+///
+/// ```compile_fail
+/// # use std::time::{Duration, Instant};
+/// # use std::sync::mpsc::Receiver;
+/// # use atomos_testkit::said_lines::first_matching;
+/// # use atomos_testkit::timeout::{Deadline, Timeout};
+/// let _waited = |said: &Receiver<String>| first_matching(said, |_| true, Instant::now());
+/// ```
 #[must_use]
 pub fn first_matching(
+    said: &Receiver<String>,
+    matching: impl Fn(&str) -> bool,
+    until: Deadline,
+) -> Option<String> {
+    first_matching_by(said, matching, until.instant())
+}
+
+/// [`first_matching`] by any instant: its tests show a deadline that has
+/// passed and a short one, which no category is.
+#[must_use]
+pub(crate) fn first_matching_by(
     said: &Receiver<String>,
     matching: impl Fn(&str) -> bool,
     until: Instant,
@@ -44,8 +78,8 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
-    use super::first_matching;
-    use crate::timeout::Timeout;
+    use super::{first_matching, first_matching_by};
+    use crate::timeout::{Deadline, Timeout};
 
     #[test]
     fn a_search_ends_at_its_deadline_while_lines_that_do_not_match_keep_coming() {
@@ -68,7 +102,7 @@ mod tests {
             }
         });
         let until = Instant::now() + Duration::from_millis(100);
-        let found = first_matching(&said, |line| line.starts_with("<6>"), until);
+        let found = first_matching_by(&said, |line| line.starts_with("<6>"), until);
         assert_eq!(found, None);
         assert!(
             !stopped.load(Ordering::SeqCst),
@@ -84,7 +118,7 @@ mod tests {
         for line in ["<3>one", "<3>two", "<6>three", "<6>four"] {
             lines.send(line.to_owned()).expect("sent");
         }
-        let until = || Instant::now() + Timeout::Answer.duration();
+        let until = || Deadline::after(Timeout::Answer);
         let matching = |line: &str| line.starts_with("<6>");
         assert_eq!(
             first_matching(&said, matching, until()).as_deref(),
@@ -103,7 +137,7 @@ mod tests {
         let (lines, said) = mpsc::channel();
         lines.send("<6>waiting".to_owned()).expect("sent");
         let passed = Instant::now();
-        assert_eq!(first_matching(&said, |_| true, passed), None);
+        assert_eq!(first_matching_by(&said, |_| true, passed), None);
         assert_eq!(said.try_recv().as_deref(), Ok("<6>waiting"), "left");
     }
 }

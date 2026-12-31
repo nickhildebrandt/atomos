@@ -324,7 +324,7 @@ fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_
     taken_until(
         &siem,
         &machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         ("the SIEM takes a security event", |records: &[_]| {
             !records.is_empty()
         }),
