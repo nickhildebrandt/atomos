@@ -1124,17 +1124,33 @@ impl atomos_fat::medium::Medium for Partition {
     }
 }
 
-/// The length of the ESPs of the writer's test: both rooms and a
-/// mebibyte between.
-const ESP_LENGTH: u64 = 9 << 20;
+/// The length of the ESPs of the writer's test: both rooms and 32
+/// mebibytes between.
+const ESP_LENGTH: u64 = 40 << 20;
 
-/// The boot set's ESPs of the writer's test, `count` of them, empty.
+/// The boot set's ESPs of the writer's test, `count` of them, each an empty
+/// FAT volume that leaves the record's rooms, as atomos lays every ESP.
 fn esps(count: u8, broken: bool) -> Vec<atomos_tpm::record::Esp<Partition>> {
+    use atomos_fat::write::{self, Format, Layout};
+    let layout = Layout {
+        hidden: 2_048,
+        sectors: u32::try_from(ESP_LENGTH / 512).expect("a u32"),
+        sector: atomos_fat::boot::Sector::Bytes512,
+    };
+    let format = Format {
+        kind: None,
+        cluster: None,
+        ..Format::ESP
+    };
+    let laid = write::write(&[], layout, &format)
+        .expect("a volume")
+        .laid()
+        .expect("in memory");
     (1..=count)
         .map(|number| atomos_tpm::record::Esp {
             name: format!("/dev/vd{number}1"),
             medium: Partition {
-                bytes: RefCell::new(vec![0; usize::try_from(ESP_LENGTH).expect("small")]),
+                bytes: RefCell::new(laid.clone()),
                 broken,
                 deaf: std::cell::Cell::new(false),
             },
