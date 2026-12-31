@@ -99,14 +99,14 @@ C8 uplink-ber: anything not opened (the internet to anything else)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ber`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 ber-ham: gw-hamburg (a link between two sites)
+C14 ber-ham: lan-ber and gw-hamburg's lan-ham, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/ber-ham`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/ber-ham`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  design     absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
   IDS  M5.58      not built yet: roadmap row M5.58
   RL   held       the ceiling of connections per client, held by `firewall:ceiling/concurrent`
-C14 ber-muc: gw-munich (a link between two sites)
+C14 ber-muc: lan-ber and gw-munich's lan-muc, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/ber-muc`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/ber-muc`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
@@ -208,7 +208,7 @@ C8 uplink-ham: anything not opened (the internet to anything else)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ham`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 ber-ham: gw-berlin (a link between two sites)
+C14 ber-ham: lan-ham and gw-berlin's lan-ber, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/ber-ham`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/ber-ham`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
@@ -310,7 +310,7 @@ C8 uplink-muc: anything not opened (the internet to anything else)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-muc`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 ber-muc: gw-berlin (a link between two sites)
+C14 ber-muc: lan-muc and gw-berlin's lan-ber, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/ber-muc`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/ber-muc`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
