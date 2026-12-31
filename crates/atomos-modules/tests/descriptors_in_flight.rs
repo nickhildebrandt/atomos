@@ -19,10 +19,10 @@
 //! **Where.** The count is the kernel user's, so a trial that hoarded as
 //! the person would stop every other test of theirs that passes a
 //! descriptor: each runs as a kernel user of its own
-//! (`atomos_testkit::kernel_user`), its hoarders and senders -- this
+//! (`atomos_testkit_programs::kernel_user`), its hoarders and senders -- this
 //! binary, in a role -- with it, and finds that user holding nothing in
 //! flight first. A role answers its trial through a named pipe the trial
-//! made for it (`atomos_testkit::told`), opened before it sends anything,
+//! made for it (`atomos_testkit_programs::told`), opened before it sends anything,
 //! so that no limit it reaches keeps its answer from being written.
 
 use std::ffi::OsString;
@@ -38,10 +38,10 @@ use atomos_syscall::net::{self, AddressFamily, MAX_DESCRIPTORS, SendFlags, Socke
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::kernel_user;
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::told;
+use atomos_testkit_programs::kernel_user;
+use atomos_testkit_programs::told;
 
 /// The first argument that makes this binary a hoarder, then its limits
 /// as a unit gives them, `<soft>:<hard>`, or `inherited`, and the pipe it
@@ -244,7 +244,7 @@ fn send(soft: &str, pipe: Option<File>) -> ExitCode {
 // ---------------------------------------------------------------------------
 
 /// Runs `inside` as a kernel user of the trial's own
-/// (`atomos_testkit::kernel_user`): the trial `name` runs this binary again
+/// (`atomos_testkit_programs::kernel_user`): the trial `name` runs this binary again
 /// as that user, and passes where it passed there.
 fn as_its_own_user(name: &str, inside: Body) -> Result<(), Failed> {
     if kernel_user::entered(name).map_err(|error| Failed::from(atomos_error::said(&error)))? {

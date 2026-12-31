@@ -45,6 +45,6 @@ crates/atomos-testd/src/routes.rs	the test daemon asks the kernel's route family
 crates/atomos-testd/src/sockets/machine.rs	the test daemon asks the kernel's netlink families for the machine's sockets, a netlink request
 crates/atomos-testd/src/sockets/unowned.rs	the test daemon makes and takes away a VXLAN device over route netlink, a netlink request
 crates/atomos-testd/src/wireguard/kernel.rs	the test daemon asks the kernel's WireGuard family over generic netlink for a card's state, a netlink request
-crates/atomos-testkit/src/network_namespace.rs	the test kit asks the kernel's route family of its namespace over netlink
-crates/atomos-testkit/src/sockets.rs	the test kit asks the kernel's socket diagnostics over netlink
-crates/atomos-testkit/tests/card.rs	its test sends a frame out of one end of a wire
+crates/atomos-testkit-network/src/network_namespace.rs	the test kit asks the kernel's route family of its namespace over netlink
+crates/atomos-testkit-network/src/sockets.rs	the test kit asks the kernel's socket diagnostics over netlink
+crates/atomos-testkit-network/tests/card.rs	its test sends a frame out of one end of a wire

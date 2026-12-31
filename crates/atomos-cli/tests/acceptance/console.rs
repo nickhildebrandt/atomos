@@ -15,8 +15,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::compositor::{self, CompositorEntry};
 use super::desktop::{

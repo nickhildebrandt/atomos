@@ -34,7 +34,7 @@ use atomos_node::otlp::metrics::{
 };
 use atomos_node::otlp::{Record, Request, Scope, Severity, Value};
 use atomos_node::records::{self, Machine};
-use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
+use atomos_testkit_oracles::journal_files::{ARCHIVED, UNSEALED, WIDE};
 
 /// Where the schema is: protoc's import path.
 const SCHEMA: &str = concat!(

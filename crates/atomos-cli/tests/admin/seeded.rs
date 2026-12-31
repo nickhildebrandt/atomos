@@ -222,8 +222,8 @@ fn openssh_s_agent_holds_the_login_key_restricted_and_signs_nothing_unasked() {
     let at = project_with("seeded-openssh", "");
     founded_with_a_host(&at);
     let socket = at.join("agent.socket");
-    let mut agent = atomos_testkit::run::Kept::pinned(
-        "ssh-agent",
+    let mut agent = atomos_testkit::run::Kept::of(
+        atomos_testkit_oracles::oracle::pinned_orphanless("ssh-agent"),
         ["-D".as_ref(), "-a".as_ref(), socket.as_os_str()],
     )
     .expect("unshare starts: util-linux is installed");
@@ -243,7 +243,7 @@ fn openssh_s_agent_holds_the_login_key_restricted_and_signs_nothing_unasked() {
     assert_eq!(code, Some(0), "{said}");
 
     let login = named_in(&at).expect("the entry's keys").written()[2].clone();
-    let listed = atomos_testkit::run::pinned("ssh-add")
+    let listed = atomos_testkit_oracles::oracle::pinned("ssh-add")
         .arg("-L")
         .env("SSH_AUTH_SOCK", &socket)
         .output()
@@ -253,7 +253,7 @@ fn openssh_s_agent_holds_the_login_key_restricted_and_signs_nothing_unasked() {
 
     std::fs::write(at.join("login.pub"), format!("{login}\n")).expect("written");
     std::fs::write(at.join("message"), "a message\n").expect("written");
-    let signed = atomos_testkit::run::pinned("ssh-keygen")
+    let signed = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-Y", "sign", "-n", "file", "-f", "login.pub", "message"])
         .current_dir(&*at)
         .env("SSH_AUTH_SOCK", &socket)
@@ -397,7 +397,7 @@ fn a_key_of_before_under_a_weak_passphrase_is_given_no_seed_nor_a_stray_seed_a_k
 /// A host key the pinned `ssh-keygen` made at `at/name`, unencrypted as
 /// sshd reads one, and its public half as atomos reads it.
 fn host_key_made(at: &Path, name: &str) -> PublicKey {
-    let made = atomos_testkit::run::pinned("ssh-keygen")
+    let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(at.join(name))
         .stdin(Stdio::null())
@@ -413,7 +413,7 @@ fn host_key_made(at: &Path, name: &str) -> PublicKey {
 /// client as `alias` -- its person, by the keys `at/authorized_keys`
 /// names.
 fn login_through_the_agent(at: &Path, (host, alias): (&str, &str), socket: &Path) -> String {
-    use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit_network::listening::{self, Transport};
     let file = at.join(format!("sshd-{host}.config"));
     let log = at.join(format!("sshd-{host}.log"));
     let sshd = listening::started(
@@ -430,7 +430,7 @@ fn login_through_the_agent(at: &Path, (host, alias): (&str, &str), socket: &Path
                     at.join(host).display(),
                 ),
             )?;
-            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
+            atomos_testkit_oracles::oracle::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)
@@ -439,7 +439,7 @@ fn login_through_the_agent(at: &Path, (host, alias): (&str, &str), socket: &Path
         std::process::Child::id,
     );
     let (mut sshd, port) = sshd.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = atomos_testkit::run::pinned("ssh")
+    let output = atomos_testkit_oracles::oracle::pinned("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
             "-o",
@@ -478,7 +478,7 @@ fn login_through_the_agent(at: &Path, (host, alias): (&str, &str), socket: &Path
 /// to answer as `allowing` says: an empty answer allows, an exit other
 /// than nought refuses.
 fn askpass_answering(at: &Path, allowing: bool) {
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("askpass"),
         format!("#!/bin/sh\nexit {}\n", u8::from(!allowing)),
         0o755,
@@ -518,7 +518,7 @@ fn openssh_s_agent_signs_a_login_to_a_listed_host_its_person_allows_and_no_other
 
     askpass_answering(&at, true);
     let socket = at.join("agent.socket");
-    let mut agent = atomos_testkit::run::pinned_orphanless("ssh-agent")
+    let mut agent = atomos_testkit_oracles::oracle::pinned_orphanless("ssh-agent")
         .args(["-D", "-a"])
         .arg(&socket)
         .env("SSH_ASKPASS", at.join("askpass"))

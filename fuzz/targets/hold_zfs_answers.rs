@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a `zfs` answered, said as `atomos_testkit::zfs_answers` says it -- what it
+//! What a `zfs` answered, said as `atomos_testkit_oracles::zfs_answers` says it -- what it
 //! printed, its columns a pool makes its own normalised, sorted where ZFS
 //! promises no order, and what it complained of -- and held to a recording
 //! (§7: every parser boundary; the answers are a machine's OpenZFS's, or
@@ -17,7 +17,7 @@
 //!
 //! Checksums: none.
 
-use atomos_testkit::zfs_answers::{Otherwise, Own, Said, held};
+use atomos_testkit_oracles::zfs_answers::{Otherwise, Own, Said, held};
 
 fn exercise(data: &[u8]) {
     let Some((&first, rest)) = data.split_first() else {

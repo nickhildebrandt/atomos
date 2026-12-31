@@ -1327,8 +1327,8 @@ mod tests {
 
     use atomos_event_loop::{EventLoop, LoopHandle};
     use atomos_namespace::{ReverseDomainName, name, reverse_domain_path};
-    use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::Bus;
 
     use super::{Dispatcher, Pending, Refused, Signalled, Subscription};
     use crate::connection::{Connection, Error, LetGoCalls};

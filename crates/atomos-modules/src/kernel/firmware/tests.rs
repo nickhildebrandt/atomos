@@ -615,7 +615,7 @@ fn a_file_the_store_lost_is_unpacked_again_and_the_same_laid() {
     );
     let mut image = Rootfs::new();
     let emptied = Fetching(emptied);
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     lay_into("network", &mut image, &emptied).expect("laid");
     assert!(
         log.heard().iter().any(|(_, line)| line.contains(
@@ -1310,7 +1310,10 @@ fn the_step_lays_its_result_into_the_image_and_refuses_what_it_cannot() {
         ),
         (
             "kernel/drivers/net/ethernet/intel/e1000e/e1000e.ko",
-            atomos_testkit::kernel_module::object(&["name=e1000e", "firmware=e1000e/b.bin"]),
+            atomos_testkit_programs::kernel_module::object(&[
+                "name=e1000e",
+                "firmware=e1000e/b.bin",
+            ]),
         ),
     ]);
     lay_into("network", &mut machine, &fetching).expect("laid");
@@ -1733,7 +1736,7 @@ fn xz(bytes: &[u8]) -> Vec<u8> {
 /// injection. Oracle: the objects' `.modinfo`, by hand.
 #[test]
 fn the_firmware_asked_is_each_carried_module_s_own() {
-    use atomos_testkit::kernel_module::object;
+    use atomos_testkit_programs::kernel_module::object;
 
     let e1000e = "kernel/drivers/net/ethernet/intel/e1000e/e1000e.ko.xz";
     let r8169 = "kernel/drivers/net/ethernet/realtek/r8169.ko";

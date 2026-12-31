@@ -2,7 +2,7 @@
 
 //! What the daemon's tests stand up around it: two buses of their own,
 //! logind and systemd and a notification server played on them
-//! (atomos-testkit's stand-ins), the power
+//! (atomos-testkit-bus' stand-ins), the power
 //! service played on a socket, a compositor played over a socket pair, and
 //! a backlight laid out as the kernel lists one.
 

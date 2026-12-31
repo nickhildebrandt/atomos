@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 use atomos_modules::systemd::TRACE_FORM;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::refusal::{Fields, Record};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::building::{laying, output};
 use crate::acceptance::desktop::{DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started};
@@ -124,7 +124,7 @@ const ATOMOS_S_OWN: [(&str, &str, &str); 0] = [];
 /// daemon Debian profiles too one Debian's profile allows.
 #[test]
 fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
-    let debian_s = atomos_testkit::oracle::path(PROFILES);
+    let debian_s = atomos_testkit_oracles::oracle::path(PROFILES);
     let at = workspace();
     let own = pooled_built_laying_as(&at, &[], &PROVIDING);
     let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
@@ -155,7 +155,7 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// holds.
 #[test]
 fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
-    let debian_s = atomos_testkit::oracle::path(PROFILES);
+    let debian_s = atomos_testkit_oracles::oracle::path(PROFILES);
     let at = workspace();
     let key = a_desktop_built(&at);
     let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
@@ -189,7 +189,8 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str) {
-    let journal = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).expect("the journal");
+    let journal =
+        std::fs::read(at.join(atomos_testkit_machines::qemu::JOURNAL)).expect("the journal");
     let journal = atomos_journal_export::forwarded(&journal);
     // What the daemon said as it loaded the profiles, from the journal: on
     // the console, the kernel's lines run into it. What compiling and
@@ -374,14 +375,14 @@ fn listed_in_the_system(at: &Path, directory: &str) -> Vec<String> {
 
 /// What the test lays over the image's root for the trace: the pinned
 /// parser and the ABI its profiles name, out of the pinned environment
-/// (`atomos_testkit::oracle::path`); the unit that has the daemon load
+/// (`atomos_testkit_oracles::oracle::path`); the unit that has the daemon load
 /// every profile in complain mode before `sysinit.target`, into the
 /// journal alone; for each of `profiles`, a drop-in that attaches the unit
 /// of its name to it, after the load; and where the image enforces any of
 /// them, one that orders the image's one loader before the test's.
 fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
     let read = |path: &str| {
-        let laid = atomos_testkit::oracle::path(path);
+        let laid = atomos_testkit_oracles::oracle::path(path);
         std::fs::read(&laid).unwrap_or_else(|why| panic!("{}: {why}", laid.display()))
     };
     let testd = atomos_config::expectations::reading::TESTD;

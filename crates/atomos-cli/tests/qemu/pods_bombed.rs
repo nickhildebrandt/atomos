@@ -6,7 +6,7 @@
 //! the bound taken away, the breaker, the pods' group is full and the other
 //! pods are refused.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
 use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};

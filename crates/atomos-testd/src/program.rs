@@ -1318,7 +1318,7 @@ pub(crate) mod tests {
     use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
     use atomos_monotonic::{Moved, Now as _};
     use atomos_testd::command_line::COMMAND_LINE;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use crate::answer::{self, Answer, Asking};
     use crate::settling::{DAEMON_PAUSE, SETTLING};
@@ -1463,7 +1463,7 @@ pub(crate) mod tests {
             directory.path().join("systemctl"),
             directory.path().join("log"),
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemctl,
             format!(
                 "#!/bin/sh\necho \"$*\" >> {log}\n[ \"$1\" = reboot ] || {{ echo refused >&2; \
@@ -1478,7 +1478,7 @@ pub(crate) mod tests {
             panic!("no step restarts a unit here");
         };
         let zfs = directory.path().join("zfs");
-        atomos_testkit::executable::write(&zfs, "#!/bin/sh\necho tank/k3s\n", 0o755);
+        atomos_testkit_programs::executable::write(&zfs, "#!/bin/sh\necho tank/k3s\n", 0o755);
         let marks = crate::alone::Machine {
             zfs: zfs.to_str().expect("a path in UTF-8"),
             systemctl,

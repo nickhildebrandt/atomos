@@ -112,7 +112,7 @@ fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
 /// What `wg genkey` and `wg pubkey` make -- the image's `wg`, Debian's
 /// pinned (decision 0077): a private half and its public one.
 fn pair() -> (String, String) {
-    let made = atomos_testkit::run::pinned("wg")
+    let made = atomos_testkit_oracles::oracle::pinned("wg")
         .arg("genkey")
         .output()
         .expect("wg runs");
@@ -120,7 +120,7 @@ fn pair() -> (String, String) {
         .expect("a key")
         .trim()
         .to_owned();
-    let mut public = atomos_testkit::run::pinned("wg")
+    let mut public = atomos_testkit_oracles::oracle::pinned("wg")
         .arg("pubkey")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -216,7 +216,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
          nsenter -t $there -n sh -c \"ip link set lo up && ip address add 198.51.100.20/24 dev \
          up-ham && ip link set up-ham up && printf '%s\\n' '{}' > /run/hamburg.key && \
          {hamburg_up}\" && {berlin_up} && sleep 2\n{asked}",
-        atomos_testkit::oracle::laid_over(),
+        atomos_testkit_oracles::oracle::laid_over(),
         common::oracle::NAMESPACED,
         berlin.0,
         hamburg.0,

@@ -625,7 +625,7 @@ fn linked(name: &str) -> PathBuf {
 /// made beside its link before it starts.
 fn release_pipe(name: &str) -> PathBuf {
     let path = linked(name).with_file_name(format!("{name}.release"));
-    atomos_testkit::told::pipe(&path);
+    atomos_testkit_programs::told::pipe(&path);
     path
 }
 

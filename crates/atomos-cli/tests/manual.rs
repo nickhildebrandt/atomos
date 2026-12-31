@@ -19,7 +19,7 @@
 //!   it where it does not succeed, then what it prints -- standard output
 //!   and standard error together, as a terminal shows them -- read by
 //!   `common::transcript`, the reader of the documentation's transcripts
-//!   too, and held by `atomos_testkit::transcript`'s one rule: `[..]`
+//!   too, and held by `atomos_testkit_programs::transcript`'s one rule: `[..]`
 //!   stands for one field of a line, `...` on a line of its own for lines
 //!   left out. Each is run here, in a project made as its
 //!   reader makes one -- `atomos init`, then the listing the page or the

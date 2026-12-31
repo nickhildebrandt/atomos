@@ -46,6 +46,8 @@ thiserror = { workspace = true }
 # How long a test waits for the program (§5d rule 35), and what the
 # program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The watch's changes held to any sequence of readings (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

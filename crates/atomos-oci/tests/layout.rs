@@ -215,7 +215,7 @@ fn the_reader_s_seeds_are_layouts_the_writer_packs() {
 /// What skopeo says of `reference` asked with `arguments`: its standard
 /// output, or the test fails with what it said.
 fn skopeo(arguments: &[&str], reference: &str) -> Vec<u8> {
-    let out = atomos_testkit::run::pinned("skopeo")
+    let out = atomos_testkit_oracles::oracle::pinned("skopeo")
         .arg("--insecure-policy")
         .args(arguments)
         .arg(reference)

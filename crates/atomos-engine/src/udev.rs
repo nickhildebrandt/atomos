@@ -477,7 +477,7 @@ mod tests {
         {
             let path = directory.path().join(format!("{case}.rules"));
             std::fs::write(&path, text).expect("written");
-            let out = atomos_testkit::run::pinned("udevadm")
+            let out = atomos_testkit_oracles::oracle::pinned("udevadm")
                 .args(["verify", "--no-style", "--no-summary"])
                 .arg(&path)
                 .output()

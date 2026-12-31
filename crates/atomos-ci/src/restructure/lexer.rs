@@ -5,7 +5,10 @@
 //! test module needs to know of Rust's lexical grammar (the Reference,
 //! "Tokens"): a line that begins inside a string is part of the string's
 //! value and keeps its indentation; every other line of the module is
-//! indented by its block, and a brace closes a block only in code.
+//! indented by its block, and a brace closes a block only in code. What
+//! a file's comments say is read by where each lies ([`comments`]).
+
+use std::ops::Range;
 
 /// Where a line begins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,45 +37,116 @@ enum State {
 pub fn starts(source: &str) -> Vec<Start> {
     let bytes = source.as_bytes();
     let mut starts = vec![Start::Code(0)];
-    let mut state = State::Code;
-    let mut depth: usize = 0;
-    let mut at = 0;
-    while at < bytes.len() {
-        let byte = bytes[at];
+    let mut lexer = Lexer::of(bytes);
+    while let Some(step) = lexer.next() {
+        // Every line's end passed over, whatever the step: an escaped line
+        // end in a string is one too.
+        for _ in bytes[step].iter().filter(|byte| **byte == b'\n') {
+            starts.push(match lexer.state {
+                State::Code | State::Line => Start::Code(lexer.depth),
+                State::Block(_) => Start::Comment,
+                State::Quoted | State::Raw(_) => Start::String,
+            });
+        }
+    }
+    // `str::lines` gives no line after a final line end.
+    if source.ends_with('\n') || source.is_empty() {
+        starts.pop();
+    }
+    starts
+}
+
+/// The bytes of each comment of `source`, in order: a line comment --
+/// a documentation comment among them -- from its `//` to its line's end,
+/// and a block comment from its `/*` to its `*/`, the comments nested in it
+/// with it. One never closed reaches the end.
+#[must_use]
+pub fn comments(source: &str) -> Vec<Range<usize>> {
+    let mut lexer = Lexer::of(source.as_bytes());
+    let mut comments = Vec::new();
+    let mut open = None;
+    while let Some(step) = lexer.next() {
+        let inside = matches!(lexer.state, State::Line | State::Block(_));
+        match open {
+            None if inside => open = Some(step.start),
+            Some(start) if !inside => {
+                comments.push(start..step.end);
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    comments.extend(open.map(|start| start..source.len()));
+    comments
+}
+
+/// Rust's lexical grammar, as far as strings and comments: each step a
+/// token's opening or closing, or a byte between, with the state after it.
+struct Lexer<'a> {
+    /// The source.
+    bytes: &'a [u8],
+    /// Where the next step begins.
+    at: usize,
+    /// What the lexer is in after the last step.
+    state: State,
+    /// The braces of code open after the last step.
+    depth: usize,
+}
+
+impl<'a> Lexer<'a> {
+    /// The lexer at the beginning of `bytes`, in code.
+    fn of(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            at: 0,
+            state: State::Code,
+            depth: 0,
+        }
+    }
+}
+
+impl Iterator for Lexer<'_> {
+    /// The bytes of a step.
+    type Item = Range<usize>;
+
+    fn next(&mut self) -> Option<Range<usize>> {
+        let bytes = self.bytes;
+        let at = self.at;
+        let byte = *bytes.get(at)?;
         let next = bytes.get(at + 1).copied();
         let mut step = 1;
-        match state {
+        match self.state {
             State::Code => match byte {
-                b'/' if next == Some(b'/') => state = State::Line,
+                b'/' if next == Some(b'/') => self.state = State::Line,
                 b'/' if next == Some(b'*') => {
-                    state = State::Block(1);
+                    self.state = State::Block(1);
                     step = 2;
                 }
-                b'"' => state = State::Quoted,
+                b'"' => self.state = State::Quoted,
                 b'r' if raw_start(bytes, at) => {
                     let hashes = bytes[at + 1..]
                         .iter()
                         .take_while(|byte| **byte == b'#')
                         .count();
-                    state = State::Raw(hashes);
+                    self.state = State::Raw(hashes);
                     step = 2 + hashes;
                 }
                 b'\'' => step = quote(bytes, at),
-                b'{' => depth += 1,
-                b'}' => depth = depth.saturating_sub(1),
+                b'{' => self.depth += 1,
+                b'}' => self.depth = self.depth.saturating_sub(1),
                 _ => {}
             },
             State::Line => {
                 if byte == b'\n' {
-                    state = State::Code;
+                    self.state = State::Code;
                 }
             }
             State::Block(nested) => {
                 if byte == b'/' && next == Some(b'*') {
-                    state = State::Block(nested + 1);
+                    self.state = State::Block(nested + 1);
                     step = 2;
                 } else if byte == b'*' && next == Some(b'/') {
-                    state = if nested == 1 {
+                    self.state = if nested == 1 {
                         State::Code
                     } else {
                         State::Block(nested - 1)
@@ -82,7 +156,7 @@ pub fn starts(source: &str) -> Vec<Start> {
             }
             State::Quoted => match byte {
                 b'\\' => step = 2,
-                b'"' => state = State::Code,
+                b'"' => self.state = State::Code,
                 _ => {}
             },
             State::Raw(hashes) => {
@@ -90,28 +164,15 @@ pub fn starts(source: &str) -> Vec<Start> {
                     && bytes.len() > at + hashes
                     && bytes[at + 1..=at + hashes].iter().all(|byte| *byte == b'#');
                 if closes {
-                    state = State::Code;
+                    self.state = State::Code;
                     step = 1 + hashes;
                 }
             }
         }
-        // Every line's end passed over, whatever the step: an escaped line
-        // end in a string is one too.
         let end = (at + step).min(bytes.len());
-        for _ in bytes[at..end].iter().filter(|byte| **byte == b'\n') {
-            starts.push(match state {
-                State::Code | State::Line => Start::Code(depth),
-                State::Block(_) => Start::Comment,
-                State::Quoted | State::Raw(_) => Start::String,
-            });
-        }
-        at = end;
+        self.at = end;
+        Some(at..end)
     }
-    // `str::lines` gives no line after a final line end.
-    if source.ends_with('\n') || source.is_empty() {
-        starts.pop();
-    }
-    starts
 }
 
 /// Whether the `r` at `at` begins a raw string: `r"`, `r#"`, `br"`, `cr"`
@@ -159,7 +220,9 @@ fn quote(bytes: &[u8], at: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{Start, starts};
+    use std::ops::Range;
+
+    use super::{Start, comments, starts};
 
     /// Verifies: REQ-CI-598. Technique: partition. Oracle: specification.
     #[test]
@@ -223,5 +286,24 @@ mod tests {
         assert_eq!(starts("r\"\n\""), [Start::Code(0), Start::String]);
         assert_eq!(starts(""), Vec::<Start>::new());
         assert_eq!(starts("}\n{"), [Start::Code(0), Start::Code(0)]);
+    }
+
+    /// Verifies: REQ-DEP-288. Technique: partition -- a line comment, a
+    /// documentation comment, a nested block comment, the markers inside a
+    /// string, a raw string and a character, and a comment never closed.
+    /// Oracle: specification -- each comment's bytes whole, nothing of a
+    /// literal's.
+    #[test]
+    fn a_comment_is_read_whole_and_a_literal_s_markers_are_none() {
+        let source = "let a = \"// no\"; // one\n/// two\nlet b = r#\"/* no */\"#; /* three /* in */ */\nlet c = '/'; /* open";
+        let said: Vec<&str> = comments(source)
+            .into_iter()
+            .map(|comment| &source[comment])
+            .collect();
+        assert_eq!(
+            said,
+            ["// one\n", "/// two\n", "/* three /* in */ */", "/* open"]
+        );
+        assert_eq!(comments(""), Vec::<Range<usize>>::new());
     }
 }

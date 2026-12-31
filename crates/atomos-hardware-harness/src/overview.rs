@@ -36,7 +36,7 @@ pub const SEARCHED: Duration = Duration::from_millis(1_500);
 pub const DOCK_SHOWN: Duration = Duration::from_millis(1_500);
 
 /// How long the placing pointer rests before its button is pressed, and the
-/// button is held: the testkit's pace of a click (`atomos_testkit::screen`),
+/// button is held: the testkit's pace of a click (`atomos_testkit_machines::screen`),
 /// so that the toolkit reads the pointer's motion, then a press and a
 /// release of its own.
 pub const POINTED: Duration = Duration::from_millis(40);

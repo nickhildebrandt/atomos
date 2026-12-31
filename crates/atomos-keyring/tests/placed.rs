@@ -176,7 +176,7 @@ fn serving(
     let told = UnixDatagram::bind(&notify).expect("a notify socket");
     told.set_nonblocking(true).expect("told without waiting");
     let processes = at.join(format!("{name}-proc"));
-    atomos_testkit::peers::placed(
+    atomos_testkit_bus::peers::placed(
         &processes,
         std::process::id(),
         &format!("/system.slice/{unit}"),

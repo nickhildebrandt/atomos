@@ -1052,8 +1052,8 @@ mod tests {
     use atomos_journal::reader::SMALL;
     use atomos_pki::authority::{Issued, Root};
     use atomos_syscall_process::replacement::{Existing, Name, moved};
-    use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
-    use atomos_testkit::received::Received;
+    use atomos_testkit_oracles::journal_files::{ARCHIVED, UNSEALED, WIDE};
+    use atomos_testkit_servers::received::Received;
 
     use super::{
         BEAT, BUDGET, CODED, CURSOR, CURSOR_STAGING, Context, ENTRY_LARGEST, Https, LARGEST,

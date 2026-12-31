@@ -480,9 +480,9 @@ mod tests {
 
     use atomos_http::Request;
     use atomos_json::json;
-    use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
-    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::listening::{self, Transport};
+    use atomos_testkit_servers::http::{self, Asked, Cut, Origin, Server, Settings};
 
     use super::{
         Held, Requested, agreed, answered, ask, curl_asking, is_value, judged, own_asking,

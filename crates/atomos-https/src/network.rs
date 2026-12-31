@@ -421,7 +421,7 @@ mod tests {
             let failure = client.get(address).call(bound()).expect_err("failed");
             atomos_error::said(&failure)
         };
-        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let (_held, refusing) = atomos_testkit_network::listening::refusing();
         assert_eq!(
             failed(&format!("http://{refusing}/x")),
             format!("no connection to {refusing} could be made: Connection refused (os error 111)")

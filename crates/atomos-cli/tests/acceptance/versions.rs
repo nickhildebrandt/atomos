@@ -25,8 +25,8 @@ use std::time::Instant;
 
 use atomos_backup_moment::{Moment, SNAPSHOT_PREFIX};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, Transcript, asked, booted_from, credential};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Transcript, asked, booted_from, credential};
 
 use super::alarms::CALL;
 use super::building::{

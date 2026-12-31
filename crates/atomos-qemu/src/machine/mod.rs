@@ -151,7 +151,7 @@ pub const QEMU_PACKAGE: &str = "qemu-system-x86";
 /// Verifies: STD-SEC-46 (the hypervisor's half; follow-ups 2026-12-17, the
 /// W-1 discussion) -- class P, by the golden command lines
 /// (`tests/golden/machine/`) and by the running QEMU's own seccomp mode,
-/// read back by `atomos-testkit`'s QEMU tests.
+/// read back by `atomos-testkit-machines`' QEMU tests.
 pub const SANDBOX: &str = "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
 
 /// The first slot of the first bus a device of the machine's is put in, or

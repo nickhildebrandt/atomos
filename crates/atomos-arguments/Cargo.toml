@@ -32,6 +32,8 @@ atomos-syscall-process = { workspace = true }
 # programs, the shells a completion script is written for -- and a test's
 # own time, by which a budget is counted (§5d rule 45).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The reader held to any words over any tree (§7).
 proptest = { workspace = true }
 # A test's directory, where GNU's cp copies and a shell completes paths

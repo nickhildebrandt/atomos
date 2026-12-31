@@ -29,6 +29,8 @@ atomos-error = { workspace = true }
 # A session bus of the test's own -- atomos's own broker, as the images
 # run it -- and a test's timeouts.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
 # Property tests over any question and answer of Find made and read back
 # (§7: every parser boundary); the afl target is
 # fuzz/targets/read_search_find.rs.

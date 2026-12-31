@@ -1,0 +1,36 @@
+[package]
+name = "atomos-testkit-simulation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Deterministic simulation of atomos's own distributed parts for their tests: a tick clock, faults on a schedule a seed draws, and every failure replayed from its seed"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The workspace's one FNV-1a, a seed drawn from a test's name by it
+# (roadmap M0.296): a leaf.
+atomos-checksum = { workspace = true }
+# The commit a test was built from, as the build states it (decision 0068):
+# what a simulation's failing seed names beside the seed.
+atomos-version = { workspace = true }
+# The draws of a simulation's seed: proptest's generator, the stream it
+# promises the same on every system for a seed.
+proptest = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The run and the timeouts the simulation's own tests use.
+atomos-testkit = { workspace = true }
+
+[lints]
+workspace = true

@@ -1528,7 +1528,7 @@ fn the_debug_information_of_every_object_is_separated() {
     );
     lay("/destination/usr/lib/libz.a", b"!<arch>\nlibz.o/");
     lay("/destination/usr/lib/libz.so.1", b"\x7fELF");
-    let mut start_file = atomos_testkit::elf::Builder::new();
+    let mut start_file = atomos_testkit_programs::elf::Builder::new();
     start_file.file_type(1);
     lay("/destination/usr/lib/crt1.o", &start_file.bytes());
     lay(

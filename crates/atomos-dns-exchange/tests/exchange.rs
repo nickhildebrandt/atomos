@@ -620,7 +620,7 @@ fn a_truncated_answer_whose_tcp_server_falls_silent_ends_at_the_one_deadline() {
     }
     assert!(took < SHORT * 2, "it waited {took:?}");
     // It was asked again over TCP: the connection waits on the listener.
-    assert!(atomos_testkit::peers::waiting(&listener));
+    assert!(atomos_testkit_bus::peers::waiting(&listener));
 }
 
 /// An answer that comes after the deadline is no answer: the exchange has

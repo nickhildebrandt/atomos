@@ -20,8 +20,8 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, workspace};
 
 use crate::acceptance::desktop::{a_desktop_machine_on_the_road, as_ada, until_logged_in};
 

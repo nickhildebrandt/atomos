@@ -80,7 +80,7 @@ fn lifted_for(interface: &str, restart: &str) -> String {
 
 /// The start line the drop-in `breaker` lays starts the program with, held
 /// to the golden of `place` for the program's own tests to read by its tree
-/// as `attach` (REQ-ARG-17, `atomos_testkit::command_line::held_starts`):
+/// as `attach` (REQ-ARG-17, `atomos_testkit_programs::command_line::held_starts`):
 /// the words of its last `ExecStart=`, as systemd reads them, after the
 /// program's path. The drop-in is the text the breaker's first `printf`
 /// writes; what follows it lifts the unit's refusal of a stop for its
@@ -93,7 +93,7 @@ fn started_attaching(breaker: &Breaker, place: &str) {
         .split_once("printf %s '")
         .and_then(|(_, rest)| rest.split_once('\''))
         .map_or_else(|| panic!("no drop-in written: {breaks}"), |(text, _)| text);
-    let lines = atomos_testkit::command_line::unit_commands(dropped, "ExecStart")
+    let lines = atomos_testkit_programs::command_line::unit_commands(dropped, "ExecStart")
         .unwrap_or_else(|why| panic!("{why}"));
     let (_, words) = lines.last().unwrap_or_else(|| panic!("{breaks}"));
     let (program, words) = words.split_first().unwrap_or_else(|| panic!("{breaks}"));
@@ -103,7 +103,7 @@ fn started_attaching(breaker: &Breaker, place: &str) {
         Some("attach"),
         "{breaks}"
     );
-    atomos_testkit::command_line::held_starts(
+    atomos_testkit_programs::command_line::held_starts(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         atomos_programs::INGRESS.name,
         place,
@@ -376,7 +376,7 @@ fn a_starvation_s_mend_gives_kea_back_the_leases_held_before_the_break() {
         std::fs::create_dir(made).expect("a directory");
     }
     let asked = at.join("asked");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         tools.join("systemctl"),
         format!("#!/bin/sh\necho \"$*\" >> '{}'\n", asked.display()),
         0o755,

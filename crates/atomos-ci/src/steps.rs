@@ -28,11 +28,11 @@ use std::path::Path;
 use atomos_syscall_process::locked::Locked;
 
 /// The variable naming a run's share of steps to its tests: the test kit's
-/// (`atomos_testkit::steps_of_the_run::SHARED`).
+/// (`atomos_testkit_machines::steps_of_the_run::SHARED`).
 pub const SHARED: &str = "ATOMOS_TEST_STEPS_SHARED";
 
 /// The variable naming a run's comparison of steps to its tests: the test
-/// kit's (`atomos_testkit::steps_of_the_run::COMPARED`), and an input of
+/// kit's (`atomos_testkit_machines::steps_of_the_run::COMPARED`), and an input of
 /// the driver's, which the guard sets.
 pub const COMPARED: &str = "ATOMOS_TEST_STEPS_COMPARED";
 
@@ -1023,7 +1023,13 @@ mod tests {
     /// definition. Oracle: the one name a variable has.
     #[test]
     fn the_variables_are_the_test_kit_s() {
-        assert_eq!(super::SHARED, atomos_testkit::steps_of_the_run::SHARED);
-        assert_eq!(super::COMPARED, atomos_testkit::steps_of_the_run::COMPARED);
+        assert_eq!(
+            super::SHARED,
+            atomos_testkit_machines::steps_of_the_run::SHARED
+        );
+        assert_eq!(
+            super::COMPARED,
+            atomos_testkit_machines::steps_of_the_run::COMPARED
+        );
     }
 }

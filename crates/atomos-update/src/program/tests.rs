@@ -1180,7 +1180,7 @@ mod restarted {
     /// nothing is asked any more; it answers each but `ListSessions` as a
     /// `Get` of `BlockInhibited`.
     fn logind(
-        bus: &atomos_testkit::bus::Bus,
+        bus: &atomos_testkit_bus::bus::Bus,
         (held, announced): (bool, bool),
         meanwhile: impl FnOnce() + Send + 'static,
     ) -> std::thread::JoinHandle<Vec<String>> {
@@ -1279,10 +1279,10 @@ mod restarted {
     }
 
     /// The system bus of a test, logind's name its own.
-    fn system_bus(name: &str) -> atomos_testkit::bus::Bus {
-        atomos_testkit::bus::Bus::configured(
+    fn system_bus(name: &str) -> atomos_testkit_bus::bus::Bus {
+        atomos_testkit_bus::bus::Bus::configured(
             name,
-            atomos_testkit::bus::Configuration::system().owning(crate::restart::logind::LOGIND),
+            atomos_testkit_bus::bus::Configuration::system().owning(crate::restart::logind::LOGIND),
         )
     }
 

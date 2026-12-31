@@ -304,7 +304,7 @@ mod tests {
                 )
             }
         };
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("systemctl"),
             format!(
                 "#!/bin/bash\nstate={state}\necho \"$*\" >>$state/asked\n\
@@ -319,7 +319,7 @@ mod tests {
         // The test daemon's reads of the journal: its cursor, that the
         // copy's last line is there, and what it said -- each failing, and
         // the read saying nothing, where it said nothing.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("atomos-testd"),
             format!(
                 "#!/bin/bash\n[ \"$1\" != journal-cursor ] || {{ echo s=1; exit 0; }}\n\
@@ -347,9 +347,9 @@ mod tests {
     fn asked(root: &Path, bound: Option<u32>) -> (bool, String, Vec<String>) {
         let script = rooted(&script(), root);
         let mut command = match bound {
-            None => atomos_testkit::run::pinned("bash"),
+            None => atomos_testkit_oracles::oracle::pinned("bash"),
             Some(seconds) => {
-                let mut command = atomos_testkit::run::pinned("timeout");
+                let mut command = atomos_testkit_oracles::oracle::pinned("timeout");
                 command.args(["--kill-after=5", &seconds.to_string(), "bash"]);
                 command
             }
@@ -442,7 +442,7 @@ mod tests {
         let root = tempfile::tempdir().expect("a directory");
         laid(root.path(), Units::Handed);
         let sh = |script: &str| {
-            atomos_testkit::run::pinned("sh")
+            atomos_testkit_oracles::oracle::pinned("sh")
                 .args(["-c", &rooted(script, root.path())])
                 .env("PATH", path(root.path()))
                 .status()

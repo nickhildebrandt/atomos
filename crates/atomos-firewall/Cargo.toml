@@ -24,7 +24,7 @@ kind = "own"
 [[test]]
 # Its tests administer a network of their own: a user namespace is refused
 # to a process with threads, so the harness is atomos-test-harness, started
-# after the namespace (atomos_testkit::network_namespace::administered).
+# after the namespace (atomos_testkit_network::network_namespace::administered).
 harness = false
 name = "owner"
 
@@ -76,9 +76,12 @@ thiserror = { workspace = true }
 # The harness of the program's test, which runs itself again in namespaces
 # of its own before its tests (decision 0104).
 atomos-test-harness = { workspace = true }
-# The network of the kernel tests' own, and the configuration every
-# property test runs by.
+# The configuration every property test runs by, and a program run to
+# its end.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `namespaces`, `network_namespace`
+# (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The kernel's errno of a refusal, as the C library's headers name it.
 libc = { workspace = true }
 # A request's values admitted as their bytes, for any value (§7).

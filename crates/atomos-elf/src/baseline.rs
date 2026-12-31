@@ -644,7 +644,7 @@ fn release(version: &str) -> Option<Vec<u32>> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_testkit::elf::{Builder, Taken, interface};
+    use atomos_testkit_programs::elf::{Builder, Taken, interface};
 
     use super::{
         Baseline, Departure, INTERPRETER, LISTS, RELEASE, UNLISTED, Unlike, newer, release,

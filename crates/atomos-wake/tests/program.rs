@@ -18,8 +18,8 @@ use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::said_lines;
 
 /// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
 /// and a word it does not know. Oracle: specification (its tree,
@@ -28,7 +28,7 @@ use atomos_testkit::timeout::Timeout;
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered(
+        atomos_testkit_programs::command_line::unanswered(
             Path::new(env!("CARGO_BIN_EXE_atomos-wake")),
             &atomos_wake::command_line::COMMAND_LINE
         ),

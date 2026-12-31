@@ -400,8 +400,8 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::listening::{self, Transport};
 
     use super::{Spoke, Unmet, certificate_answer, s_client_asking, s_client_speaking, spoke};
     use crate::answer::{Answer, Unran, content, value};

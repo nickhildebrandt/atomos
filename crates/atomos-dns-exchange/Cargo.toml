@@ -26,6 +26,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A test's own time on its thread (§5d rule 45).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
 
 [lints]
 workspace = true

@@ -706,7 +706,7 @@ mod tests {
                     "atomos-scan",
                     "atomos-syscall",
                     "atomos-syscall-process",
-                    "atomos-testkit",
+                    "atomos-testkit-machines",
                     "atomos-wayland",
                 ]
                 .contains(&name.as_str())
@@ -744,8 +744,12 @@ mod tests {
                     "fault-injection",
                     super::Builder::Testing
                 ),
-                ("atomos-testkit", "network", super::Builder::Testing),
-                ("atomos-testkit", "qemu", super::Builder::Testing),
+                (
+                    "atomos-testkit-machines",
+                    "network",
+                    super::Builder::Testing
+                ),
+                ("atomos-testkit-machines", "qemu", super::Builder::Testing),
                 ("atomos-wayland", "harness", super::Builder::Fuzzing),
                 ("atomos-wayland", "reference", super::Builder::Testing),
             ]

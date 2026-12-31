@@ -22,8 +22,8 @@ use atomos_journal::message::realtime::{
     REALTIME_CALLER_NOT_ENTITLED, REALTIME_SERVICE_FAILED, REALTIME_UNGUARDED,
 };
 use atomos_realtime::service::{INTERFACE, NAME, PATH};
-use atomos_testkit::dbus_daemon::DbusDaemon;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::dbus_daemon::DbusDaemon;
 
 use common::{PATIENCE, answered, call};
 
@@ -60,7 +60,7 @@ fn ended_saying(child: Child) -> (Option<i32>, String) {
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered(
+        atomos_testkit_programs::command_line::unanswered(
             std::path::Path::new(env!("CARGO_BIN_EXE_atomos-realtime")),
             &atomos_realtime::command_line::COMMAND_LINE
         ),
@@ -87,7 +87,7 @@ fn the_program_serves_its_bus_and_refuses_whoever_may_not_ask() {
     assert!(client.name_owner(NAME, PATIENCE).expect("asked").is_some());
     let thread = atomos_syscall::thread::gettid().expect("this thread");
     let pid = std::process::id();
-    let uid = atomos_testkit::peers::own_uid();
+    let uid = atomos_testkit_bus::peers::own_uid();
     let refused = answered(
         &mut client,
         &call(

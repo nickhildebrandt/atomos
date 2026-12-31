@@ -13,8 +13,8 @@ use atomos_dbus::names::ObjectPath;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_systemd_client::Call;
 use atomos_systemd_client::manager::{self, Job, Mode};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 /// A `StopUnit` the manager was asked, and whether the compositor's socket
 /// was still there when it came.

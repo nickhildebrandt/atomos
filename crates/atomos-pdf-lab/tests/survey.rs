@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use atomos_pdf_lab::manifest::{Digest, Gate, Manifest};
 use atomos_pdf_lab::store::Store;
 use atomos_pdf_lab::survey::{Error, Hosts, Kept, SEED_MOST_BYTES, SEEDS, survey, written};
-use atomos_testkit::hosted::{Fault, Hosted};
+use atomos_testkit_servers::hosted::{Fault, Hosted};
 
 use common::{corrupted_zip, gzip, scheduler, tar, zip};
 

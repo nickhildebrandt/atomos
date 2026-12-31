@@ -28,7 +28,7 @@ impl Reader {
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let key = directory.path().join("host_key");
-        let made = atomos_testkit::run::pinned("ssh-keygen")
+        let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-f"])
             .arg(&key)
             .output()
@@ -43,7 +43,7 @@ impl Reader {
         let file = self.directory.path().join("sshd_config");
         std::fs::write(&file, included_from(configuration, self.directory.path()))
             .expect("written");
-        atomos_testkit::run::pinned("/usr/sbin/sshd")
+        atomos_testkit_oracles::oracle::pinned("/usr/sbin/sshd")
             .args(arguments)
             .arg("-f")
             .arg(&file)

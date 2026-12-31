@@ -14,8 +14,8 @@ use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
 use atomos_dyndns::{address, service};
 use atomos_http::Request;
-use atomos_testkit::http::{Answer, Asked, Origin, Server, Settings};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::http::{Answer, Asked, Origin, Server, Settings};
 
 const DOMAIN: &str = "office.example.com";
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
@@ -230,10 +230,10 @@ fn longer_than(whom: &str, most: u64, why: &str) -> bool {
 /// whole -- and, no return code, waited after -- and one a byte longer is
 /// refused, said with where it came from. Read to a bound, as an answer is
 /// a line: one past it is no answer of a provider's. The oracle is the
-/// bound (`atomos_testkit::bound::holds`).
+/// bound (`atomos_testkit_servers::bound::holds`).
 #[test]
 fn a_provider_s_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
-    let read = atomos_testkit::bound::holds(
+    let read = atomos_testkit_servers::bound::holds(
         dyndns2::ANSWER.most(),
         |length| {
             let (base, served) = serve_http(200, unreadable(length));
@@ -266,10 +266,10 @@ fn a_provider_s_answer_longer_than_any_is_refused_and_where_it_came_from_said() 
 /// Boundary of the address's bound, 1024 bytes: an answer as long is read
 /// whole -- and is no address -- and one a byte longer is refused, said with
 /// where it came from. The oracle is the bound
-/// (`atomos_testkit::bound::holds`).
+/// (`atomos_testkit_servers::bound::holds`).
 #[test]
 fn an_address_longer_than_any_is_refused_and_where_it_came_from_said() {
-    let read = atomos_testkit::bound::holds(
+    let read = atomos_testkit_servers::bound::holds(
         service::ANSWER.most(),
         |length| {
             let (base, served) = serve_http(200, unreadable(length));

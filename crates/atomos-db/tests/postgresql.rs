@@ -8,7 +8,7 @@
 //! `jsonb` column, and the ledger's replica append-only.
 //!
 //! The tests speak to the server through the oracle's own connection
-//! (`atomos_testkit::postgres`), not through Diesel's: Diesel's connection
+//! (`atomos_testkit_oracles::postgres`), not through Diesel's: Diesel's connection
 //! is libpq's, which atomos binds itself (D-20261227-1953-5), and
 //! what is held here is the SQL and the server's answers, which no client
 //! changes.
@@ -25,7 +25,7 @@ use atomos_db::name::{Application, Database, Word};
 use atomos_db::preparation::{self, Actor, Kind, Preparation, Statement};
 use atomos_pgwire::frame;
 use atomos_pgwire::frontend;
-use atomos_testkit::postgres::{
+use atomos_testkit_oracles::postgres::{
     Connection, Format, Postgres, SUPERUSER, Said, errors, notices, notifications, rows,
 };
 use proptest::prelude::{Strategy, any, prop_assert_eq};

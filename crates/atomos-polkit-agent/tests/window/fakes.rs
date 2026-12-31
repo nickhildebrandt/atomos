@@ -201,7 +201,7 @@ impl Said {
 
 /// A connection of its own to the run's system bus.
 pub(crate) fn connection() -> gio::DBusConnection {
-    let address = std::env::var(atomos_testkit::bus::SYSTEM_BUS)
+    let address = std::env::var(atomos_testkit::run::SYSTEM_BUS)
         .unwrap_or_else(|error| panic!("the system bus: {}", atomos_error::said(&error)));
     gio::DBusConnection::for_address_sync(
         &address,
