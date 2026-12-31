@@ -213,7 +213,7 @@ fn signed_by(
         output.note(&format!(
             "{} is not there: the signatures of the UKI and the boot loader are not checked -- \
              a project's db certificate is in its keys directory, where `atomos init` or \
-             `atomos key create secure-boot-db` made it; name the project that built the \
+             `atomos key create secure-boot` made it; name the project that built the \
              machine to have them checked",
             certificate.display()
         ));

@@ -2924,8 +2924,12 @@ fn the_project_s_db_key_never_ships_in_an_image_and_its_certificate_does() {
     // key in the form `atomos init` writes it, so that a change of that form
     // the audit does not know is caught. Technique: partition, the key and
     // its certificate. Oracle: the audit's refusal, by the path.
-    let (key, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("office").expect("a db key");
+    let made = atomos_engine::secure_boot::set::made(
+        "office",
+        atomos_cryptography::policy::SecureBootSet::Rsa2048,
+    )
+    .expect("a key set");
+    let (key, certificate) = (made.db, made.certificates.db);
     let image = holding("etc/secure-boot-db.key", key.expose_secret());
     let Err(audit::Carries::Secret { path }) = audit::fit_to_ship(&image) else {
         panic!("the project's db key is a private key");

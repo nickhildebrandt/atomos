@@ -30,6 +30,7 @@ mod diff;
 mod dns;
 mod doc;
 mod doctor;
+mod enrolment;
 mod fetching;
 mod generations;
 mod init;

@@ -4,9 +4,13 @@
 //! the project keeps, in the vault and nowhere else -- each machine's own in
 //! `machines/<machine>`, and the keys the project signs with each in
 //! `signing/<key>`: the project's CA root in `signing/ca_root` (Q-485: "the
-//! offline CA's key in a compartment of its own", roadmap M4.59). The db and
-//! the PCR policy keys join `signing/` once the reading of Q-489's amendment
-//! R-23 for them is settled (roadmap M4.58).
+//! offline CA's key in a compartment of its own", roadmap M4.59), and the PK
+//! and the KEK of each of its Secure Boot key sets in a compartment each,
+//! `signing/secure_boot_rsa_4096_pk` and `signing/secure_boot_rsa_4096_kek`
+//! for the `rsa-4096` set, and so on for `rsa_3072` and `rsa_2048`
+//! (crypto-policy section 3.6, roadmap M4.26). The db and the PCR policy
+//! keys join `signing/` once the reading of Q-489's amendment R-23 for them
+//! is settled (roadmap M4.58).
 //!
 //! A compartment is a **body**: its entries, written as one canonical byte
 //! string and sealed whole with the vault's key, bound to the compartment's
@@ -36,6 +40,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::digest;
+use atomos_cryptography::policy::SecureBootSet;
 use atomos_secret::{Buffer, Bytes};
 
 use crate::format::{self, Error};
@@ -95,17 +100,38 @@ pub enum Signing {
     /// and its key, which sign each machine's issuing intermediate at a
     /// build.
     CaRoot,
+    /// The PK of the project's Secure Boot key set of that size
+    /// (crypto-policy section 3.6): it signs nothing but updates of the
+    /// firmware's KEK.
+    SecureBootPlatform(SecureBootSet),
+    /// The KEK of the project's Secure Boot key set of that size: it signs
+    /// nothing but updates of the firmware's db and dbx.
+    SecureBootKeyExchange(SecureBootSet),
 }
 
 impl Signing {
     /// Every key the project signs with that a compartment keeps.
-    pub const ALL: [Self; 1] = [Self::CaRoot];
+    pub const ALL: [Self; 7] = [
+        Self::CaRoot,
+        Self::SecureBootPlatform(SecureBootSet::Rsa4096),
+        Self::SecureBootKeyExchange(SecureBootSet::Rsa4096),
+        Self::SecureBootPlatform(SecureBootSet::Rsa3072),
+        Self::SecureBootKeyExchange(SecureBootSet::Rsa3072),
+        Self::SecureBootPlatform(SecureBootSet::Rsa2048),
+        Self::SecureBootKeyExchange(SecureBootSet::Rsa2048),
+    ];
 
     /// Its name after `signing/`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::CaRoot => "ca_root",
+            Self::SecureBootPlatform(SecureBootSet::Rsa4096) => "secure_boot_rsa_4096_pk",
+            Self::SecureBootKeyExchange(SecureBootSet::Rsa4096) => "secure_boot_rsa_4096_kek",
+            Self::SecureBootPlatform(SecureBootSet::Rsa3072) => "secure_boot_rsa_3072_pk",
+            Self::SecureBootKeyExchange(SecureBootSet::Rsa3072) => "secure_boot_rsa_3072_kek",
+            Self::SecureBootPlatform(SecureBootSet::Rsa2048) => "secure_boot_rsa_2048_pk",
+            Self::SecureBootKeyExchange(SecureBootSet::Rsa2048) => "secure_boot_rsa_2048_kek",
         }
     }
 
@@ -424,11 +450,39 @@ mod tests {
         assert_eq!(root.name(), "signing/ca_root");
         assert_eq!(root.kept(), Kept::Signing(Signing::CaRoot));
         assert_eq!(Compartment::named("signing/ca_root").expect("named"), root);
+        // Every key a compartment keeps, by a name of its own that reads
+        // back as it: the CA root and each Secure Boot set's PK and KEK.
+        let names: Vec<String> = Signing::ALL
+            .into_iter()
+            .map(|key| Compartment::signing(key).name())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "signing/ca_root",
+                "signing/secure_boot_rsa_4096_pk",
+                "signing/secure_boot_rsa_4096_kek",
+                "signing/secure_boot_rsa_3072_pk",
+                "signing/secure_boot_rsa_3072_kek",
+                "signing/secure_boot_rsa_2048_pk",
+                "signing/secure_boot_rsa_2048_kek",
+            ]
+        );
+        for key in Signing::ALL {
+            let compartment = Compartment::signing(key);
+            assert_eq!(
+                Compartment::named(&compartment.name()).expect("named"),
+                compartment
+            );
+            assert_eq!(compartment.kept(), Kept::Signing(key));
+        }
         for refused in [
             "",
             "signing",
             "signing/",
             "signing/db",
+            "signing/secure_boot_rsa_1024_pk",
+            "signing/secure_boot_rsa_4096",
             "signing/ca_root/key",
             "machines/",
             "machines/GW",

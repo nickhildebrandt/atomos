@@ -347,13 +347,13 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
 }
 
 /// The keys the prober `config` is built with, beside it in the cache
-/// ([`keys_beside`]): every build signs with a db key and two PCR policy
+/// ([`keys_beside`]): every build signs with a key set's db key and two PCR policy
 /// keys (Q-405, decisions 0063 and 0065), and these are the prober's own,
 /// made the first time and kept with its build -- never the project's. The prober is no machine of
 /// the project: what the test boots of it is signed again with the run's
 /// own key ([`super::enrolling`]), and a test instrument signed with the
 /// project's db key would start on every machine that trusts it. Made
-/// under the prober's lock, all four in a directory of their own beside
+/// under the prober's lock, every file in a directory of its own beside
 /// and that renamed into place: a test stopped while making them leaves no
 /// half of a set where the build reads one.
 ///
@@ -391,13 +391,10 @@ fn own_keys(config: &Path) -> Result<PathBuf, Error> {
 /// [`crate::material::PCR_POLICY_KEYS`], the list
 /// [`crate::material::pcr_policy_keys_made`] walks.
 fn prober_keys() -> Vec<&'static str> {
-    [
-        crate::material::SECURE_BOOT_KEY,
-        crate::material::SECURE_BOOT_CERTIFICATE,
-    ]
-    .into_iter()
-    .chain(crate::material::PCR_POLICY_KEYS)
-    .collect()
+    crate::material::SECURE_BOOT_FILES
+        .into_iter()
+        .chain(crate::material::PCR_POLICY_KEYS)
+        .collect()
 }
 
 /// The revision of the form the prober's keys are made in: raised where a
@@ -418,7 +415,7 @@ fn keys_beside(config: &Path) -> PathBuf {
 }
 
 /// The prober's keys made into a directory beside `keys` and renamed to
-/// it once all four are written: a rename puts the whole set in place or
+/// it once every file is written: a rename puts the whole set in place or
 /// none of it. What a test stopped making before is taken away first --
 /// under the prober's lock, nobody else is making it.
 fn made_whole(keys: &Path) -> Result<(), Error> {
@@ -429,9 +426,18 @@ fn made_whole(keys: &Path) -> Result<(), Error> {
         std::fs::remove_dir_all(&making)
             .with_context(|| format!("removing {}, keys half made", making.display()))?;
     }
-    crate::material::secure_boot_made(&making, "test prober")
-        .and_then(|_| crate::material::pcr_policy_keys_made(&making))
-        .with_context(|| format!("making the prober's keys in {}", making.display()))?;
+    // Its own `rsa-4096` set, whose PK and KEK no vault keeps: they sign
+    // variable updates alone, and nothing updates the firmware of a test.
+    crate::material::secure_boot_made(
+        &making,
+        (
+            "test prober",
+            atomos_cryptography::policy::SecureBootSet::Rsa4096,
+        ),
+        |_| Ok(()),
+    )
+    .and_then(|_| crate::material::pcr_policy_keys_made(&making))
+    .with_context(|| format!("making the prober's keys in {}", making.display()))?;
     // A directory moved, as rename(2) moves one: over an empty directory,
     // never over a set of keys.
     moved(Name::path(&making), Name::path(&keys), Existing::Replaced)
@@ -1594,7 +1600,14 @@ pub(super) mod tests {
             .expect("a certificate");
         assert_eq!(
             named.subject_common_name().as_deref(),
-            Some("atomos test prober db")
+            Some("atomos test prober rsa-4096 db")
+        );
+        // A whole set, PK and KEK beside the db key (crypto-policy section
+        // 3.6).
+        assert!(
+            crate::material::secure_boot_enrolled(&keys)
+                .expect("read")
+                .is_some()
         );
         crate::material::pcr_policy_keys(&keys).expect("two PCR policy keys");
         // Made once: a second test on the cache builds with the same keys,
@@ -1727,7 +1740,7 @@ pub(super) mod tests {
         // and one of a set of three under the name such a set takes now, then
         // the prober's keys asked. Oracle: specification (a cache is named
         // for what it holds, `crate::program::named_for`): neither is taken
-        // nor touched, and the prober's four are made apart.
+        // nor touched, and the prober's six are made apart.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-prober-older-")
             .tempdir()

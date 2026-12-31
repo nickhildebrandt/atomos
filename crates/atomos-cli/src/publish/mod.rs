@@ -352,7 +352,7 @@ pub(crate) fn published(
         "{} is not there, and a version is held to the db certificate its machine enrols: a \
          UKI its firmware does not start is never signed for it -- the project's db key is in \
          its keys, above its machines' own, where `atomos init` made it, and `atomos key \
-         create secure-boot-db` makes it for a project that has none",
+         create secure-boot` makes it for a project that has none",
         certificate.display()
     );
     // One publication to the machine at a time, from what it runs to the
