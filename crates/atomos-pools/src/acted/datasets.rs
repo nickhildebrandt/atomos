@@ -12,8 +12,10 @@
 use std::path::Path;
 
 use atomos_pools_model::acts::Told;
+use atomos_pools_model::datasets::proven::{self, Declared, Found};
 use atomos_pools_model::datasets::{Given, Named, PROPERTY, Store, held, made_with};
 use atomos_zfs::Zfs;
+use atomos_zfs::dataset::Property;
 use atomos_zfs_model::encryption::Encryption;
 use atomos_zfs_model::made::Made;
 
@@ -110,9 +112,75 @@ pub(super) fn given(
     given
 }
 
+/// Whether the pool of `declared` is as the image declares it: every
+/// filesystem and volume of it, below its root at any depth, read from ZFS
+/// and proven ([`proven::proven`]), and no dataset of it held by an earlier
+/// act as not so ([`held::unlike_held`]); where one is not, each difference
+/// said and every dataset `declared` names held ([`held::unproven`]) --
+/// beside what the earlier act held ([`held::beside`]) -- and false. Run by
+/// the import, at every start whether or not any key opens, which declares
+/// every dataset the image names on the pool, and by each act that loads a
+/// key before it loads it, which declares its own.
+pub(super) fn held_unless_proven(
+    zfs: &Zfs,
+    declared: &Declared<'_>,
+    told: &mut Told,
+) -> Result<bool, String> {
+    let directory = Path::new(held::DIRECTORY);
+    let found = every_dataset(zfs, declared.pool)?;
+    let unlike = proven::proven(declared, &found);
+    if !unlike.is_empty() {
+        held::unproven(directory, (declared, &unlike), told);
+        return Ok(false);
+    }
+    let earlier = held::unlike_held(directory, declared.pool).map_err(|wrong| {
+        wrong
+            .iter()
+            .map(|why| atomos_error::said(why))
+            .collect::<Vec<_>>()
+            .join("; ")
+    })?;
+    match earlier {
+        Some(first) => {
+            held::beside(directory, (declared.named, &[], &first), told);
+            Ok(false)
+        }
+        None => Ok(true),
+    }
+}
+
+/// Every filesystem and volume of the pool `pool`, its root among them, as
+/// ZFS says its encryption: each
+/// dataset's children listed in turn. A dataset whose encryption or key
+/// format does not read fails it: nothing unread is taken for proven.
+fn every_dataset(zfs: &Zfs, pool: &str) -> Result<Vec<Found>, String> {
+    let mut found = Vec::new();
+    let mut next = vec![pool.to_owned()];
+    while let Some(name) = next.pop() {
+        let dataset = zfs.dataset(&name).map_err(|why| atomos_error::said(&why))?;
+        let read = |property, what: &str| {
+            dataset
+                .property(property)
+                .ok_or_else(|| format!("the {what} of {name} does not read"))
+        };
+        let root = dataset
+            .property(Property::EncryptionRoot)
+            .filter(|root| !root.is_empty() && root != "-");
+        found.push(Found {
+            encryption: read(Property::Encryption, "encryption")?,
+            keyformat: read(Property::KeyFormat, "key format")?,
+            root,
+            name,
+        });
+        next.extend(dataset.children().map_err(|why| atomos_error::said(&why))?);
+    }
+    found.sort_by(|one, other| one.name.cmp(&other.name));
+    Ok(found)
+}
+
 /// The act `lost <pool>`: each dataset of the pool `pool` its acts found
-/// lost said with its fields, from the facts in [`held::DIRECTORY`]
-/// ([`held::said`]).
+/// lost, or unlike what the image declares, said with its fields, from the
+/// facts in [`held::DIRECTORY`] ([`held::said`]).
 pub(super) fn lost(pool: &str, told: &mut Told) {
     held::said(Path::new(held::DIRECTORY), pool, told);
 }
