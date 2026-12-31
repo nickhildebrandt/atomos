@@ -1165,13 +1165,19 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
     // waits bounded, and its calls by a deadline (the review of 2026-12-26:
     // busctl ran 17.4 s past its own bound beside the bomb, measurement
     // 0424).
+    // But the out-of-memory attack's: its hog ends by itself -- at its
+    // decoy's end, a kept process's or its own time -- and the claim waits
+    // for that end before it judges anything (its waits, the hog's time
+    // among them, are held to its claim's time where it is derived).
     let desktop = format!(
         "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
          path: /srv\n{A_DESKTOP}"
     );
     let attacks: Vec<_> = derive(&built(&desktop))
         .into_iter()
-        .filter(|claim| claim.id.starts_with("exhaustion:"))
+        .filter(|claim| {
+            claim.id.starts_with("exhaustion:") && claim.id != "exhaustion:out_of_memory"
+        })
         .collect();
     assert!(
         attacks
@@ -1596,4 +1602,71 @@ fn a_timeout_run_is_read_with_its_options_and_a_word_of_text_is_none() {
     ] {
         assert_eq!(timeouts_run(script), run, "{script}");
     }
+}
+
+/// Verifies: speed-r8's D-R8-1 (a); decision 0354, item 2; 0152 §9 (an
+/// attack of the catalogue on every image). Technique: the attack's script
+/// read for each equivalence class of machine -- with and without SSH.
+/// Oracle: the brief of block oomprotected -- root's hog out of the
+/// killer's reach in a scope under the root of the groups, at a pace; the
+/// list's services judged by their main processes and their starts before
+/// the login, and the precondition, the killer's having ended something,
+/// a failure where it does not hold.
+#[test]
+fn the_out_of_memory_attack_keeps_the_protected_list_and_judges_its_services_before_the_login() {
+    let bare = attack_script("exhaustion:out_of_memory");
+    for said in [
+        "systemd-run --quiet --scope --collect --slice=-.slice --unit=atomos-layers-hog",
+        "take-memory 150 512 \"$decoy\" $kept",
+        // The weight after `--`: the daemon's tree reads a word that
+        // begins with `-` before it as an option.
+        "weighed -- -999",
+        "for unit in systemd-logind.service systemd-journald.service dbus.service; do",
+        "the kernel's killer ended nothing",
+        // The kernel's list of every task at each kill off while it runs,
+        // given back as it ends: journald misses no line of the kernel's.
+        "dumped=$(cat /proc/sys/vm/oom_dump_tasks) && echo 0 > /proc/sys/vm/oom_dump_tasks",
+        "echo \"$dumped\" > /proc/sys/vm/oom_dump_tasks",
+    ] {
+        assert!(bare.contains(said), "{said}: {bare}");
+    }
+    // No SSH, no login asked for.
+    assert!(!bare.contains("ssh-keyscan"), "{bare}");
+    // The order of the judgement: a service of the list lost is said
+    // before anything else, the precondition before the login.
+    let lost = bare
+        .find("ended what the protected list keeps")
+        .expect("judged");
+    let nothing = bare
+        .find("the kernel's killer ended nothing")
+        .expect("judged");
+    assert!(lost < nothing, "{bare}");
+
+    let asked = super::common::claims::claims_on(super::HOME, super::COHERENT);
+    let claim = super::common::claims::claim(&asked, "exhaustion:out_of_memory");
+    let Check::Attack { argv, .. } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    let script = argv.last().expect("a script");
+    let login = script.find("ssh-keyscan").expect("a login asked for");
+    assert!(
+        script
+            .find("the kernel's killer ended nothing")
+            .expect("judged")
+            < login
+    );
+    assert!(
+        script.contains(
+            "for unit in atomos-keyring.service atomos-ssh-host-key-agent.service \
+             systemd-logind.service"
+        ),
+        "{script}"
+    );
+    assert!(
+        format!("{:?}", claim.breaker).contains(
+            "echo 0 > /proc/$(systemctl show -P MainPID systemd-logind.service)/oom_score_adj"
+        ),
+        "{:?}",
+        claim.breaker
+    );
 }
