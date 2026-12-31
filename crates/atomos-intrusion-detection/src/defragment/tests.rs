@@ -5,6 +5,7 @@
 //! each event and the joined datagram's header. A module of its own,
 //! beside the defragmenter whose private state it reads.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_budget::{Budget, Limits};
@@ -650,73 +651,261 @@ fn a_fragment_far_out_holds_its_own_bytes_and_not_the_places_before_it() {
     assert!(defragmenter.counters().held_bytes < 4096);
 }
 
-/// The data of each fragment of the pattern Novak sent every target
-/// (Novak, "Target-Based Fragmentation Reassembly", 2005; as Suricata's
-/// `DefragDoSturgesNovakTest` lays it): its letter, its offset and its
-/// length; the last is the last fragment.
+/// Novak's pattern of overlapping fragments (Novak, "Target-Based
+/// Fragmentation Reassembly", Sourcefire, 2005), in the order sent: each
+/// fragment's number, the place of its first byte and its length, both in
+/// bytes. Every byte a fragment carries is its number; every fragment but
+/// the last sent says more follow, and that one ends the datagram at 192.
+/// The places, lengths and order are atomos's earlier record of the
+/// pattern, not yet read against the paper itself (sourcerewrite1 had no
+/// way to fetch it).
 const NOVAK: [(u8, u16, usize); 17] = [
-    (b'A', 0, 24),
-    (b'B', 32, 16),
-    (b'C', 48, 24),
-    (b'D', 80, 8),
-    (b'E', 104, 16),
-    (b'F', 120, 24),
-    (b'G', 144, 16),
-    (b'H', 160, 16),
-    (b'I', 176, 8),
-    (b'J', 8, 32),
-    (b'K', 48, 24),
-    (b'L', 72, 24),
-    (b'M', 96, 24),
-    (b'N', 128, 8),
-    (b'O', 152, 8),
-    (b'P', 160, 8),
-    (b'Q', 176, 16),
+    (1, 0, 24),
+    (2, 32, 16),
+    (3, 48, 24),
+    (4, 80, 8),
+    (5, 104, 16),
+    (6, 120, 24),
+    (7, 144, 16),
+    (8, 160, 16),
+    (9, 176, 8),
+    (10, 8, 32),
+    (11, 48, 24),
+    (12, 72, 24),
+    (13, 96, 24),
+    (14, 128, 8),
+    (15, 152, 8),
+    (16, 160, 8),
+    (17, 176, 16),
 ];
 
-/// Verifies: REQ-IDS-17. Technique: decision-table. Oracle: reference
-/// implementation (Suricata 8.0.2's `src/defrag.c`, each policy's
-/// `DefragSturgesNovak*Test` and its expected bytes, eight a letter).
-#[test]
-fn novak_s_pattern_is_joined_as_suricata_joins_it_for_each_target() {
-    let expected = [
-        (Policy::Bsd, "AAAJJBCCCLLLMMMFFFGGHHIQ"),
-        (Policy::Windows, "AAAJBBCCCLLLMEEFFFGGHHIQ"),
-        (Policy::Solaris, "AAAJBBCCCLLLMMMFFFGGHHIQ"),
-        (Policy::First, "AAAJBBCCCLDLMEEFFFGGHHIQ"),
-        (Policy::Last, "AJJJJBKKKLLLMMMFNFGOPHQQ"),
-    ];
-    for family in [Family::V4, Family::V6] {
-        for (policy, letters) in expected {
-            let mut defragmenter = defragmenter();
-            let mut joined = None;
-            let mut overlapped = false;
-            for (index, (letter, offset, length)) in NOVAK.into_iter().enumerate() {
-                let more = index + 1 < NOVAK.len();
-                let data = vec![letter; length];
-                let piece = match family {
-                    Family::V4 => Piece::v4(offset, more, &data),
-                    Family::V6 => Piece::v6(offset, more, &data),
-                };
-                let (out, said) = piece.lay(&mut defragmenter, policy, Moment(0));
-                overlapped |= said.contains(match family {
-                    Family::V4 => DecodeEvent::Ipv4FragmentOverlap,
-                    Family::V6 => DecodeEvent::Ipv6FragmentOverlap,
-                });
-                assert_eq!(out.is_some(), !more, "{policy} {family:?} {index}");
-                joined = joined.or(out);
-            }
-            assert!(overlapped);
-            let joined = joined.expect("whole");
-            let header = if family == Family::V4 { 20 } else { 40 };
-            let wanted: Vec<u8> = letters.bytes().flat_map(|letter| [letter; 8]).collect();
-            assert_eq!(
-                String::from_utf8_lossy(&joined[header..]),
-                String::from_utf8_lossy(&wanted),
-                "{policy} {family:?}"
-            );
-            assert_eq!(defragmenter.counters().held_bytes, 0);
+/// The policies atomos joins as Suricata 8.0.9 does, each with the word of
+/// the Suricata target whose rows in the fixture it is held to.
+///
+/// Suricata 8.0.9 has no word `first`; its `hpux11` target (`hpux11`,
+/// `macos` and `old-solaris` join alike) keeps the bytes that came first
+/// everywhere, which is first's definition, so First is held to that row.
+///
+/// Last is not here: Suricata has no target that keeps the newer bytes
+/// everywhere, so Last is held to its definition on the same pattern
+/// (`last_joins_novak_s_pattern_as_its_definition_says_in_both_versions`).
+/// bsd-right is not here either: Suricata 8.0.9's `bsd-right`
+/// row differs from atomos's rule (the newer winning where it ends after
+/// the original) at units 6 to 8, 10, 16, 19 and 20, a finding of
+/// sourcerewrite1 reported to the coordinator. Until it is ruled, it is
+/// held to atomos's definition, as Last is besides, by
+/// `each_policy_joins_each_overlap_shape_as_its_definition_says_in_both_versions`
+/// above and by `tests/defragment.rs`'s
+/// `any_cut_of_any_datagram_is_joined_as_its_policy_s_definition_joins_it`.
+/// Linux's own rules are held to the kernel itself by the `linux_` tests
+/// (REQ-IDS-22), not to Suricata.
+const AS_SURICATA: [(Policy, &str); 4] = [
+    (Policy::Bsd, "bsd"),
+    (Policy::Windows, "windows"),
+    (Policy::Solaris, "solaris"),
+    (Policy::First, "hpux11"),
+];
+
+/// What Suricata 8.0.9 did with Novak's pattern, as
+/// `tests/fixtures/novak/suricata-8.0.9.txt` records it.
+#[derive(Debug, Default)]
+struct SuricataRun {
+    /// The fragments it was sent, in their order: number, place, length and
+    /// whether more follow.
+    sent: Vec<(u8, u16, usize, bool)>,
+    /// For a policy's word and a version, the number of the fragment whose
+    /// bytes each eight bytes of the joined payload hold.
+    joined: BTreeMap<(String, Family), Vec<u8>>,
+    /// For a policy's word and a version, whether it said an overlap.
+    overlapped: BTreeMap<(String, Family), bool>,
+}
+
+/// One line of the fixture that is no comment.
+enum Line {
+    Fragment(u8, u16, usize, bool),
+    Joined(String, Family, Vec<u8>),
+    Overlap(String, Family, bool),
+}
+
+/// The value `word` names among `names`, if it names one.
+fn named<T: Copy>(word: &str, names: &[(&str, T)]) -> Option<T> {
+    names
+        .iter()
+        .find(|(name, _)| *name == word)
+        .map(|(_, value)| *value)
+}
+
+impl Line {
+    /// The line `text` is, or `None` where it is none of the three.
+    fn read(text: &str) -> Option<Self> {
+        let words: Vec<&str> = text.split_ascii_whitespace().collect();
+        let family = |word: &str| named(word, &[("ipv4", Family::V4), ("ipv6", Family::V6)]);
+        match *words.as_slice() {
+            ["fragment", number, offset, length, more] => Some(Self::Fragment(
+                number.parse().ok()?,
+                offset.parse().ok()?,
+                length.parse().ok()?,
+                named(more, &[("1", true), ("0", false)])?,
+            )),
+            ["joined", word, version, ref units @ ..] if !units.is_empty() => Some(Self::Joined(
+                word.to_owned(),
+                family(version)?,
+                units
+                    .iter()
+                    .map(|unit| unit.parse().ok())
+                    .collect::<Option<_>>()?,
+            )),
+            ["overlap", word, version, said] => Some(Self::Overlap(
+                word.to_owned(),
+                family(version)?,
+                named(said, &[("yes", true), ("no", false)])?,
+            )),
+            _ => None,
         }
+    }
+}
+
+impl SuricataRun {
+    /// The run `text` records, its lines of `#` comments and blank lines
+    /// passed over. A line of no record, or a second row of one policy's
+    /// word and version, fails the test, naming its line.
+    fn read(text: &str) -> Self {
+        let mut run = Self::default();
+        for (index, text) in text.lines().enumerate() {
+            let place = index + 1;
+            if text.trim().is_empty() || text.starts_with('#') {
+                continue;
+            }
+            let line = Line::read(text)
+                .unwrap_or_else(|| panic!("line {place} of the fixture is malformed: {text:?}"));
+            let new = match line {
+                Line::Fragment(number, offset, length, more) => {
+                    run.sent.push((number, offset, length, more));
+                    true
+                }
+                Line::Joined(word, family, units) => {
+                    run.joined.insert((word, family), units).is_none()
+                }
+                Line::Overlap(word, family, said) => {
+                    run.overlapped.insert((word, family), said).is_none()
+                }
+            };
+            assert!(
+                new,
+                "line {place} of the fixture repeats a row of its word and version"
+            );
+        }
+        run
+    }
+}
+
+/// Verifies: REQ-IDS-17. Technique: decision-table. Oracle: reference
+/// implementation (Suricata 8.0.9 run on the pattern, its joined payloads
+/// kept in tests/fixtures/novak/suricata-8.0.9.txt).
+/// Each policy of [`AS_SURICATA`] joins Novak's seventeen fragments, in
+/// both versions, into the payload its Suricata target joined, whole at the
+/// last fragment sent, and says an overlap where Suricata did.
+#[test]
+fn each_policy_joins_novak_s_pattern_as_suricata_joins_it_in_both_versions() {
+    let run = SuricataRun::read(include_str!(
+        "../../tests/fixtures/novak/suricata-8.0.9.txt"
+    ));
+    let pattern: Vec<(u8, u16, usize, bool)> = NOVAK
+        .into_iter()
+        .enumerate()
+        .map(|(index, (number, offset, length))| (number, offset, length, index + 1 < NOVAK.len()))
+        .collect();
+    assert_eq!(run.sent, pattern, "the fixture's fragments are Novak's");
+    for (policy, word) in AS_SURICATA {
+        for family in [Family::V4, Family::V6] {
+            let row = (word.to_owned(), family);
+            let units = run
+                .joined
+                .get(&row)
+                .unwrap_or_else(|| panic!("the fixture holds no joined row of {word} {family:?}"));
+            let overlapped =
+                run.overlapped.get(&row).copied().unwrap_or_else(|| {
+                    panic!("the fixture holds no overlap row of {word} {family:?}")
+                });
+            joins_novak_s_pattern(policy, word, family, units, overlapped);
+        }
+    }
+}
+
+/// Novak's pattern laid in its order by `policy` for `family`: nothing is
+/// joined before its last fragment, that one joins the payload whose eight
+/// bytes each hold the fragment `units` names in turn, an overlap is said
+/// where `overlapped`, and nothing is held after. `word` names the oracle
+/// whose row it is: a Suricata target's word, or the policy's definition.
+#[track_caller]
+fn joins_novak_s_pattern(
+    policy: Policy,
+    word: &str,
+    family: Family,
+    units: &[u8],
+    overlapped: bool,
+) {
+    let mut defragmenter = defragmenter();
+    let mut said = Events::NONE;
+    let mut whole = None;
+    for (index, (number, offset, length)) in NOVAK.into_iter().enumerate() {
+        let last = index + 1 == NOVAK.len();
+        let (joined, events) = of(family, offset, !last, &vec![number; length]).lay(
+            &mut defragmenter,
+            policy,
+            Moment(0),
+        );
+        assert_eq!(
+            joined.is_some(),
+            last,
+            "{policy} as {word}, {family:?}: fragment {number}"
+        );
+        said = said.union(events);
+        whole = whole.or(joined);
+    }
+    assert_eq!(
+        said.contains(overlap(family)),
+        overlapped,
+        "{policy} as {word}, {family:?}: overlap said"
+    );
+    let expected: Vec<u8> = units.iter().flat_map(|unit| [*unit; 8]).collect();
+    let header = if family == Family::V4 { 20 } else { 40 };
+    assert_eq!(
+        whole.expect("whole")[header..],
+        expected[..],
+        "{policy} as {word}, {family:?}: joins {units:?}"
+    );
+    assert_eq!(
+        defragmenter.counters().held_bytes,
+        0,
+        "{policy} as {word}, {family:?}: bytes held after"
+    );
+}
+
+/// Verifies: REQ-IDS-17. Technique: decision-table. Oracle: specification
+/// (last's definition: the newer bytes win wherever two fragments hold a
+/// place). Suricata 8.0.9 has no target that keeps the newer bytes
+/// everywhere, so Last joins Novak's pattern, in both versions, into what
+/// its definition makes of it: each eight bytes those of the fragment sent
+/// last of the ones that hold them.
+#[test]
+fn last_joins_novak_s_pattern_as_its_definition_says_in_both_versions() {
+    let units: Vec<u8> = (0..192_usize / 8)
+        .map(|unit| {
+            let place = unit * 8;
+            NOVAK
+                .iter()
+                .rev()
+                .find(|(_, offset, length)| {
+                    let first = usize::from(*offset);
+                    first <= place && place < first + length
+                })
+                .map(|(number, _, _)| *number)
+                .expect("the pattern holds every place of its datagram")
+        })
+        .collect();
+    for family in [Family::V4, Family::V6] {
+        joins_novak_s_pattern(Policy::Last, "its definition", family, &units, true);
     }
 }
 

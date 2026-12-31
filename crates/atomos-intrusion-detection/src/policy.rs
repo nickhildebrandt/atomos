@@ -15,12 +15,17 @@
 //! piece's byte is taken where [`Policy::newer_wins`] says so, else the
 //! original's stays.
 //!
-//! The rules are those Novak measured, as Suricata 8 joins her pattern of
-//! seventeen fragments for each target (`src/defrag.c`, its
-//! `DefragSturgesNovak*Test`): the defragmenter's tests hold every policy
-//! to the bytes Suricata expects. Suricata has no `bsd-right`; its rule is
-//! Snort's (`frag3`'s, for HP's Jetdirect printers), the newer winning
-//! where it ends after the original.
+//! The rules are those Novak measured. The defragmenter's tests hold
+//! `bsd`, `windows`, `solaris` and `first` to what Suricata 8.0.9 joins of
+//! her pattern of seventeen fragments, run on it with each target's word
+//! and its joined payloads kept (`tests/fixtures/novak/suricata-8.0.9.txt`); Suricata
+//! knows no target by the word `first`, and its `hpux11` keeps the bytes
+//! that came first, which is the row `first` is held to. `bsd-right` is
+//! Snort's rule (`frag3`'s, for HP's Jetdirect printers), the newer
+//! winning where it ends after the original; Suricata 8.0.9 joins its own
+//! `bsd-right` otherwise, a difference reported to the coordinator
+//! (sourcerewrite1), so `bsd-right` and `last` are held to their
+//! definitions alone.
 //!
 //! Linux is the exception: since 4.19 it joins no overlap at all, but
 //! discards the datagram whole, as RFC 5722 asks of IPv6 -- the

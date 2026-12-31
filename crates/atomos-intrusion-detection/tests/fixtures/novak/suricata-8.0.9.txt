@@ -1,0 +1,74 @@
+# Suricata 8.0.9 (OISF's signed release, sha256 fcf4f12278cce0670633b91c9dd87b73d1939cdc86a08572e0f7632d56dcf518) run offline (-r, -k none, --runmode single) on Novak's pattern, built in a Debian 13 guest on 2026-12-31.
+# Pattern as recorded by atomos from Novak 2005; the paper not read in this lane. IPv4 and IPv6 (Fragment header), IP protocol 253, 192.0.2.1 -> 192.0.2.2 and 2001:db8::1 -> 2001:db8::2.
+# Each policy word set in host-os-policy on the destination address alone; the joined datagram read from eve alert "packet" (base64) of the alert whose pkt_src is "defrag" (MF 0, offset 0, no Fragment header).
+# Overlap: eve anomaly decoder.ipv4/ipv6.frag_overlap and stats decoder.event.*.frag_overlap (8 in every run). Words refused by Suricata 8.0.9: first, last.
+# No line of Suricata's source or tests was read.
+fragment 1 0 24 1
+fragment 2 32 16 1
+fragment 3 48 24 1
+fragment 4 80 8 1
+fragment 5 104 16 1
+fragment 6 120 24 1
+fragment 7 144 16 1
+fragment 8 160 16 1
+fragment 9 176 8 1
+fragment 10 8 32 1
+fragment 11 48 24 1
+fragment 12 72 24 1
+fragment 13 96 24 1
+fragment 14 128 8 1
+fragment 15 152 8 1
+fragment 16 160 8 1
+fragment 17 176 16 0
+joined bsd ipv4 1 1 1 10 10 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined bsd ipv6 1 1 1 10 10 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined bsd-right ipv4 1 10 10 10 2 2 11 11 11 12 4 12 13 5 5 6 14 6 7 15 16 8 17 17
+joined bsd-right ipv6 1 10 10 10 2 2 11 11 11 12 4 12 13 5 5 6 14 6 7 15 16 8 17 17
+joined hpux10 ipv4 1 1 1 10 10 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined hpux10 ipv6 1 1 1 10 10 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined hpux11 ipv4 1 1 1 10 2 2 3 3 3 12 4 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined hpux11 ipv6 1 1 1 10 2 2 3 3 3 12 4 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined irix ipv4 1 1 1 10 10 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined irix ipv6 1 1 1 10 10 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined linux ipv4 1 1 1 10 10 2 11 11 11 12 12 12 13 13 13 6 6 6 7 7 16 8 17 17
+joined linux ipv6 1 1 1 10 10 2 11 11 11 12 12 12 13 13 13 6 6 6 7 7 16 8 17 17
+joined macos ipv4 1 1 1 10 2 2 3 3 3 12 4 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined macos ipv6 1 1 1 10 2 2 3 3 3 12 4 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined old-linux ipv4 1 1 1 10 10 2 11 11 11 12 12 12 13 13 13 6 6 6 7 7 16 8 17 17
+joined old-linux ipv6 1 1 1 10 10 2 11 11 11 12 12 12 13 13 13 6 6 6 7 7 16 8 17 17
+joined old-solaris ipv4 1 1 1 10 2 2 3 3 3 12 4 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined old-solaris ipv6 1 1 1 10 2 2 3 3 3 12 4 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined solaris ipv4 1 1 1 10 2 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined solaris ipv6 1 1 1 10 2 2 3 3 3 12 12 12 13 13 13 6 6 6 7 7 8 8 9 17
+joined vista ipv4 1 1 1 10 2 2 3 3 3 12 12 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined vista ipv6 1 1 1 10 2 2 3 3 3 12 12 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined windows ipv4 1 1 1 10 2 2 3 3 3 12 12 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined windows ipv6 1 1 1 10 2 2 3 3 3 12 12 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined windows2k3 ipv4 1 1 1 10 2 2 3 3 3 12 12 12 13 5 5 6 6 6 7 7 8 8 9 17
+joined windows2k3 ipv6 1 1 1 10 2 2 3 3 3 12 12 12 13 5 5 6 6 6 7 7 8 8 9 17
+overlap bsd ipv4 yes
+overlap bsd ipv6 yes
+overlap bsd-right ipv4 yes
+overlap bsd-right ipv6 yes
+overlap hpux10 ipv4 yes
+overlap hpux10 ipv6 yes
+overlap hpux11 ipv4 yes
+overlap hpux11 ipv6 yes
+overlap irix ipv4 yes
+overlap irix ipv6 yes
+overlap linux ipv4 yes
+overlap linux ipv6 yes
+overlap macos ipv4 yes
+overlap macos ipv6 yes
+overlap old-linux ipv4 yes
+overlap old-linux ipv6 yes
+overlap old-solaris ipv4 yes
+overlap old-solaris ipv6 yes
+overlap solaris ipv4 yes
+overlap solaris ipv6 yes
+overlap vista ipv4 yes
+overlap vista ipv6 yes
+overlap windows ipv4 yes
+overlap windows ipv6 yes
+overlap windows2k3 ipv4 yes
+overlap windows2k3 ipv6 yes
