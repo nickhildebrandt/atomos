@@ -16,12 +16,27 @@
 //! refuses too, and a caller treats SQL it cannot lex as SQL whose effects
 //! it does not know.
 //!
-//! The lexer works on bytes. A byte of 0x80 or above is a letter of a name,
-//! as it is to the server in every encoding whose bytes below 0x80 are
-//! always ASCII; the pooler refuses the client encodings where they are not
-//! (`SJIS`, `BIG5`, `GBK`, `UHC`, `GB18030`, `JOHAB`).
+//! The lexer works on bytes, and reads SQL as UTF-8 alone (decision 0158):
+//! the pooler lets a session's SQL be in no other encoding -- a client
+//! encoding of `UTF8`, or `SQL_ASCII`, whose bytes the server checks as
+//! the database's UTF-8, every other refused. A byte of 0x80 or above is a
+//! letter of a name, as it is to the server. SQL that is not UTF-8 is cut
+//! all the same where its tokens are whole: the server refuses it
+//! (`22021`) before anything of it runs.
+//!
+//! A refusal names its place as every reader of a text names one
+//! (CONTRIBUTING §6, C-REFUSALS-1): the line and the column, in UTF-8's
+//! characters, of the byte the server's lexer would refuse at, counted by
+//! atomos-text-location's `Location::in_text` when the refusal is made --
+//! never for a token, so that SQL that lexes costs what it did, and in one
+//! pass that holds nothing, so that a refusal costs no memory however many
+//! lines the statement has. A refused statement that is not UTF-8 is
+//! refused for that, at its first byte that does not read, as the server
+//! refuses it before it lexes it.
 
 use std::fmt;
+
+use atomos_text_location::Location;
 
 /// What a token is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -74,29 +89,95 @@ impl Token {
     }
 }
 
-/// Why SQL could not be lexed.
+/// SQL refused, and where: the place in the statement the server's lexer
+/// refuses it at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A construct was never closed.
-    #[error("{construct} beginning at byte {at} is never closed")]
-    Unterminated {
-        /// What was not closed.
-        construct: Construct,
-        /// Where it began.
-        at: usize,
-    },
-    /// A quoted name was empty: `""`.
-    #[error("the quoted name at byte {0} is empty")]
-    EmptyName(usize),
-    /// A number or parameter was followed by letters: `123abc`, `$1x`.
-    #[error("the number or parameter at byte {0} is followed by letters")]
-    Junk(usize),
-    /// An exponent had no digits: `1e+`.
-    #[error("the exponent of the number at byte {0} has no digits")]
-    Exponent(usize),
-    /// A `U&` string's or name's escape was not what `UESCAPE` allows.
-    #[error("the Unicode escape at byte {0} does not read")]
-    Escape(usize),
+#[error("{location}: {fault}")]
+pub struct Error {
+    location: Location,
+    fault: Fault,
+}
+
+impl Error {
+    /// The refusal of `sql` for `fault` at its byte `at`, placed by the
+    /// lines of the statement; where the statement is not UTF-8, the
+    /// refusal of that, at its first byte that does not read.
+    fn new(sql: &[u8], fault: Fault, at: usize) -> Self {
+        // The first chunk is the statement up to its first byte that does
+        // not read, and the whole statement where its every byte reads.
+        let (text, undecodable) = sql.utf8_chunks().next().map_or(("", false), |chunk| {
+            (chunk.valid(), !chunk.invalid().is_empty())
+        });
+        if undecodable {
+            Self {
+                location: Location::in_text(text, text.len()),
+                fault: Fault::Undecodable,
+            }
+        } else {
+            Self {
+                location: Location::in_text(text, at),
+                fault,
+            }
+        }
+    }
+
+    /// Where the statement was refused: the line, the column in
+    /// characters and the byte.
+    #[must_use]
+    pub const fn location(&self) -> Location {
+        self.location
+    }
+
+    /// Why, without the place: what a caller says after its own name of
+    /// the statement and the place.
+    #[must_use]
+    pub const fn fault(&self) -> Fault {
+        self.fault
+    }
+}
+
+/// Why SQL could not be lexed; the refusal's place is the byte each names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Fault {
+    /// A construct was never closed; its place is where it begins.
+    Unterminated(Construct),
+    /// A quoted name was empty: `""`; its place is its first quote.
+    EmptyName,
+    /// A number or parameter was followed by letters: `123abc`, `$1x`; its
+    /// place is the number's first byte.
+    Junk,
+    /// An exponent had no digits: `1e+`; its place is the number's first
+    /// byte.
+    Exponent,
+    /// A `U&` string's or name's escape was not what `UESCAPE` allows; its
+    /// place is the `U` of the string or name.
+    Escape,
+    /// A byte that is no part of a UTF-8 character, in a statement the lexer
+    /// refuses: the server, reading SQL as UTF-8 (decision 0158), refuses
+    /// such a statement whole (`22021`) before it lexes it, so the refusal is
+    /// of its encoding whatever fault the lexer met, and its place the first
+    /// such byte. SQL that lexes is not refused for its encoding: the server
+    /// refuses it.
+    Undecodable,
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Fault::Unterminated(construct) => {
+                write!(formatter, "{construct} begins there and is never closed")
+            }
+            Fault::EmptyName => formatter.write_str("the quoted name there is empty"),
+            Fault::Junk => {
+                formatter.write_str("the number or parameter there is followed by letters")
+            }
+            Fault::Exponent => {
+                formatter.write_str("the exponent of the number there has no digits")
+            }
+            Fault::Escape => formatter.write_str("the Unicode escape there does not read"),
+            Fault::Undecodable => formatter.write_str("the byte there does not read as UTF-8"),
+        }
+    }
 }
 
 /// A construct that is opened and closed.
@@ -158,7 +239,9 @@ fn is_mark(byte: u8) -> bool {
 ///
 /// # Errors
 ///
-/// [`Error`] where the server would refuse the SQL's tokens.
+/// [`Error`] where the server would refuse the SQL's tokens, at the place
+/// of the first it refuses; where the SQL refused is not UTF-8, at its
+/// first byte that does not read ([`Fault::Undecodable`]).
 pub fn lex(sql: &[u8], standard_conforming_strings: bool) -> Result<Vec<Token>, Error> {
     let mut lexer = Lexer {
         sql,
@@ -180,6 +263,11 @@ struct Lexer<'a> {
 }
 
 impl Lexer<'_> {
+    /// The refusal for `fault` at the byte `at`.
+    fn refused(&self, fault: Fault, at: usize) -> Error {
+        Error::new(self.sql, fault, at)
+    }
+
     /// The byte `ahead` places after the current one.
     fn peek(&self, ahead: usize) -> Option<u8> {
         self.sql.get(self.at + ahead).copied()
@@ -228,10 +316,7 @@ impl Lexer<'_> {
                 }
                 (Some(_), _) => self.at += 1,
                 (None, _) => {
-                    return Err(Error::Unterminated {
-                        construct: Construct::Comment,
-                        at: start,
-                    });
+                    return Err(self.refused(Fault::Unterminated(Construct::Comment), start));
                 }
             }
         }
@@ -281,7 +366,7 @@ impl Lexer<'_> {
                     self.at += 1;
                 }
                 if self.peek(0).is_some_and(continues_name) {
-                    return Err(Error::Junk(start));
+                    return Err(self.refused(Fault::Junk, start));
                 }
                 Kind::Parameter
             }
@@ -322,10 +407,7 @@ impl Lexer<'_> {
                     (Some(b'\\'), Some(_)) if escapes => self.at += 2,
                     (Some(_), _) => self.at += 1,
                     (None, _) => {
-                        return Err(Error::Unterminated {
-                            construct: Construct::String,
-                            at: start,
-                        });
+                        return Err(self.refused(Fault::Unterminated(Construct::String), start));
                     }
                 }
             }
@@ -373,16 +455,13 @@ impl Lexer<'_> {
                 (Some(b'"'), _) => {
                     self.at += 1;
                     if self.at - start == 2 {
-                        return Err(Error::EmptyName(start));
+                        return Err(self.refused(Fault::EmptyName, start));
                     }
                     return Ok(());
                 }
                 (Some(_), _) => self.at += 1,
                 (None, _) => {
-                    return Err(Error::Unterminated {
-                        construct: Construct::QuotedName,
-                        at: start,
-                    });
+                    return Err(self.refused(Fault::Unterminated(Construct::QuotedName), start));
                 }
             }
         }
@@ -413,7 +492,7 @@ impl Lexer<'_> {
                 self.at += 3;
                 Ok(())
             }
-            _ => Err(Error::Escape(token)),
+            _ => Err(self.refused(Fault::Escape, token)),
         }
     }
 
@@ -436,10 +515,7 @@ impl Lexer<'_> {
             .windows(tag.len())
             .position(|window| window == tag)
         else {
-            return Err(Error::Unterminated {
-                construct: Construct::DollarQuote,
-                at: start,
-            });
+            return Err(self.refused(Fault::Unterminated(Construct::DollarQuote), start));
         };
         self.at = body + close + tag.len();
         Ok(Kind::String)
@@ -478,12 +554,12 @@ impl Lexer<'_> {
                     self.at += 1 + sign;
                     self.digits(10);
                 } else if sign == 1 {
-                    return Err(Error::Exponent(start));
+                    return Err(self.refused(Fault::Exponent, start));
                 }
             }
         }
         if self.peek(0).is_some_and(starts_name) {
-            return Err(Error::Junk(start));
+            return Err(self.refused(Fault::Junk, start));
         }
         Ok(Kind::Number)
     }
@@ -754,9 +830,12 @@ fn push_char(out: &mut Vec<u8>, code: u32) -> Option<()> {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::{any, proptest};
+    use atomos_testkit::run::test_output;
+    use atomos_testkit::timeout::Timeout;
+    use atomos_text_location::Location;
+    use proptest::prelude::{Strategy, any, prop_oneof, proptest};
 
-    use super::{Construct, Error, Kind, Token, lex, name, string};
+    use super::{Construct, Error, Fault, Kind, Token, lex, name, string};
 
     /// The tokens of `sql`, each as its kind and its text.
     fn tokens(sql: &str) -> Vec<(Kind, String)> {
@@ -943,60 +1022,242 @@ mod tests {
         );
     }
 
+    /// The refusal of `sql`, with strings standard.
+    fn refusal(sql: &[u8]) -> Error {
+        lex(sql, true).unwrap_err()
+    }
+
+    /// Technique: partition, one statement for each fault and each
+    /// construct left open, refused where it begins. Oracle: `scan.l` of
+    /// PostgreSQL 18, and the places counted by hand.
     #[test]
-    fn what_the_server_refuses_is_refused() {
-        let refused: &[(&str, Error)] = &[
+    fn what_the_server_refuses_is_refused_at_its_line_and_column() {
+        let refused: &[(&str, Fault, &str)] = &[
             (
                 "/* open",
-                Error::Unterminated {
-                    construct: Construct::Comment,
-                    at: 0,
-                },
+                Fault::Unterminated(Construct::Comment),
+                "line 1, column 1: a block comment begins there and is never closed",
             ),
             (
                 "x 'open",
-                Error::Unterminated {
-                    construct: Construct::String,
-                    at: 2,
-                },
+                Fault::Unterminated(Construct::String),
+                "line 1, column 3: a quoted string begins there and is never closed",
             ),
             (
                 "\"open",
-                Error::Unterminated {
-                    construct: Construct::QuotedName,
-                    at: 0,
-                },
+                Fault::Unterminated(Construct::QuotedName),
+                "line 1, column 1: a quoted name begins there and is never closed",
             ),
             (
                 "$q$ open $Q$",
-                Error::Unterminated {
-                    construct: Construct::DollarQuote,
-                    at: 0,
-                },
+                Fault::Unterminated(Construct::DollarQuote),
+                "line 1, column 1: a dollar-quoted string begins there and is never closed",
             ),
-            ("\"\"", Error::EmptyName(0)),
-            ("123abc", Error::Junk(0)),
-            ("$1x", Error::Junk(0)),
-            ("1e+", Error::Exponent(0)),
-            ("1e 2", Error::Junk(0)),
-            ("0x", Error::Junk(0)),
-            ("0b", Error::Junk(0)),
-            ("U&'a' UESCAPE 'ab'", Error::Escape(0)),
+            (
+                "\"\"",
+                Fault::EmptyName,
+                "line 1, column 1: the quoted name there is empty",
+            ),
+            (
+                "SELECT 123abc",
+                Fault::Junk,
+                "line 1, column 8: the number or parameter there is followed by letters",
+            ),
+            (
+                "$1x",
+                Fault::Junk,
+                "line 1, column 1: the number or parameter there is followed by letters",
+            ),
+            (
+                "1e+",
+                Fault::Exponent,
+                "line 1, column 1: the exponent of the number there has no digits",
+            ),
+            (
+                "1e 2",
+                Fault::Junk,
+                "line 1, column 1: the number or parameter there is followed by letters",
+            ),
+            (
+                "0x",
+                Fault::Junk,
+                "line 1, column 1: the number or parameter there is followed by letters",
+            ),
+            (
+                "0b",
+                Fault::Junk,
+                "line 1, column 1: the number or parameter there is followed by letters",
+            ),
+            (
+                "U&'a' UESCAPE 'ab'",
+                Fault::Escape,
+                "line 1, column 1: the Unicode escape there does not read",
+            ),
+            (
+                "U&'a' UESCAPE /* open",
+                Fault::Unterminated(Construct::Comment),
+                "line 1, column 15: a block comment begins there and is never closed",
+            ),
         ];
-        for (sql, error) in refused {
-            assert_eq!(&lex(sql.as_bytes(), true).unwrap_err(), error, "{sql}");
+        for (sql, fault, said) in refused {
+            let refused = refusal(sql.as_bytes());
+            assert_eq!(refused.fault(), *fault, "{sql}");
+            assert_eq!(refused.to_string(), *said, "{sql}");
         }
+    }
+
+    /// Technique: partition, a statement of several lines -- each of the
+    /// three line ends -- with characters of two, three and four bytes
+    /// before its fault. Oracle: the lines, the characters and the bytes
+    /// counted by hand.
+    #[test]
+    fn a_refusal_counts_lines_and_characters_not_bytes() {
+        let refused = refusal("SELECT 'caf\u{e9}';\nSELECT \"na\u{ef}ve\", 'open".as_bytes());
+        assert_eq!(refused.location(), Location::new(2, 17, 33));
         assert_eq!(
-            Error::Unterminated {
-                construct: Construct::DollarQuote,
-                at: 3
-            }
-            .to_string(),
-            "a dollar-quoted string beginning at byte 3 is never closed"
+            refused.to_string(),
+            "line 2, column 17: a quoted string begins there and is never closed"
         );
+        let refused = refusal("-- Gr\u{f6}\u{df}e\r\nSELECT 1e+".as_bytes());
+        assert_eq!(refused.location(), Location::new(2, 8, 19));
+        assert_eq!(
+            refused.to_string(),
+            "line 2, column 8: the exponent of the number there has no digits"
+        );
+        let refused = refusal("'\u{20ac}'\r/* \u{1f600} */ \u{1f600} 7x".as_bytes());
+        assert_eq!(refused.location(), Location::new(2, 11, 22));
+        assert_eq!(
+            refused.to_string(),
+            "line 2, column 11: the number or parameter there is followed by letters"
+        );
+    }
+
+    /// Technique: partition, a byte that does not read before the fault,
+    /// after it and in SQL that lexes. Oracle: decision 0158, SQL read as
+    /// UTF-8 alone, and the server, which refuses a statement that is not
+    /// UTF-8 (`22021`) before it lexes it; the places counted by hand.
+    #[test]
+    fn a_refused_statement_that_is_not_utf8_is_refused_at_its_first_byte_that_does_not_read() {
+        let refused = refusal(b"SELECT '\xc3\xa9t\xc3\xa9';\nSELECT '\xff");
+        assert_eq!(refused.fault(), Fault::Undecodable);
+        assert_eq!(refused.location(), Location::new(2, 9, 24));
+        assert_eq!(
+            refused.to_string(),
+            "line 2, column 9: the byte there does not read as UTF-8"
+        );
+        let after = refusal(b"SELECT 'open \xe9");
+        assert_eq!(after.location(), Location::new(1, 14, 13));
+        assert_eq!(
+            after.to_string(),
+            "line 1, column 14: the byte there does not read as UTF-8"
+        );
+        // Bytes of another encoding are letters of a name where nothing is
+        // refused: the server judges them, and the lexer cuts them as it does.
+        assert_eq!(lex(b"SELECT caf\xe9", true).unwrap().len(), 2);
+    }
+
+    /// The variable that makes the memory's test, started anew, measure in
+    /// its own process.
+    const MEASURING: &str = "ATOMOS_PGWIRE_REFUSAL_MEASURED";
+
+    /// The memory's test, by its full name.
+    const MEASURED: &str =
+        "lexer::tests::a_refusal_of_a_statement_of_line_feeds_holds_no_memory_in_proportion_to_it";
+
+    /// The line feeds of the statement the memory's test refuses: 8 MiB,
+    /// whose index of lines -- a start of eight bytes for each -- would be
+    /// 64 MiB.
+    const LINE_FEEDS: usize = 8 << 20;
+
+    /// The most this process has held resident, in KiB: the kernel's
+    /// high-water mark (`VmHWM`, proc(5)).
+    fn peak_kibibytes() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|kib| kib.trim().trim_end_matches("kB").trim().parse().ok())
+            .unwrap()
+    }
+
+    /// Technique: a measurement in a process of the test's own, the
+    /// statement laid before it, so that nothing beside it moves the
+    /// figure. Oracle: the kernel's high-water mark of the process's
+    /// resident memory, which an index of the statement's lines would raise
+    /// by eight times the statement; the place, counted by hand.
+    #[test]
+    fn a_refusal_of_a_statement_of_line_feeds_holds_no_memory_in_proportion_to_it() {
+        if std::env::var_os(MEASURING).is_some() {
+            let mut sql = Vec::with_capacity(LINE_FEEDS + 1);
+            sql.resize(LINE_FEEDS, b'\n');
+            sql.push(b'\'');
+            let before = peak_kibibytes();
+            let refused = refusal(&sql);
+            let grown = peak_kibibytes() - before;
+            let line = u64::try_from(LINE_FEEDS).unwrap() + 1;
+            assert_eq!(refused.location(), Location::new(line, 1, LINE_FEEDS));
+            assert!(
+                grown < 1024,
+                "the refusal of {LINE_FEEDS} line feeds raised the peak by {grown} KiB"
+            );
+            return;
+        }
+        let said = test_output(MEASURED, MEASURING, "1", Timeout::Start).unwrap();
+        assert!(
+            said.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&said.stdout),
+            String::from_utf8_lossy(&said.stderr)
+        );
+    }
+
+    #[test]
+    fn a_construct_says_what_it_is() {
         assert_eq!(Construct::QuotedName.to_string(), "a quoted name");
         assert_eq!(Construct::Comment.to_string(), "a block comment");
         assert_eq!(Construct::String.to_string(), "a quoted string");
+        assert_eq!(Construct::DollarQuote.to_string(), "a dollar-quoted string");
+    }
+
+    /// A word of SQL that lexes and the whitespace after it: a name, a
+    /// string or a block comment of characters of one to four bytes and
+    /// line feeds, a line comment, or a comma; and a space, a tab or any of
+    /// the three line ends -- a line end after a line comment, which would
+    /// run on otherwise, and nothing after a comma, a mark of its own.
+    fn word() -> impl Strategy<Value = (String, &'static str)> {
+        (
+            prop_oneof![
+                "[a-z\u{e9}\u{20ac}\u{1f600}][a-z0-9_\u{e9}]{0,4}",
+                "'[a-z \n;\u{e9}\u{20ac}\u{1f600}]{0,4}'",
+                "/\\*[a-z \n\u{e9}\u{1f600}]{0,4}\\*/",
+                "--[a-z '\u{e9}\u{1f600}]{0,4}",
+                ",",
+            ],
+            proptest::sample::select(vec![" ", "\t", "\n", "\r\n", "\r"]),
+        )
+            .prop_map(|(word, after)| {
+                let after = match (word.as_str(), after) {
+                    (",", _) => "",
+                    (comment, " " | "\t") if comment.starts_with("--") => "\n",
+                    _ => after,
+                };
+                (word, after)
+            })
+    }
+
+    /// What ends a statement refused at its first byte, and why.
+    fn fault() -> impl Strategy<Value = (&'static str, Fault)> {
+        proptest::sample::select(vec![
+            ("'open", Fault::Unterminated(Construct::String)),
+            ("\"open", Fault::Unterminated(Construct::QuotedName)),
+            ("/* open", Fault::Unterminated(Construct::Comment)),
+            ("$q$ open", Fault::Unterminated(Construct::DollarQuote)),
+            ("\"\"", Fault::EmptyName),
+            ("123abc", Fault::Junk),
+            ("$1x", Fault::Junk),
+            ("1e+", Fault::Exponent),
+            ("U&'a' UESCAPE 'ab'", Fault::Escape),
+        ])
     }
 
     proptest! {
@@ -1010,6 +1271,62 @@ mod tests {
                     last = token.end;
                     let _ = name(&sql, &token);
                     let _ = string(&sql, &token, standard);
+                }
+            }
+        }
+
+        /// Technique: random statements of words that lex, a fault at
+        /// their end. Oracle: the words as generated -- the fault's byte is
+        /// where the words end, its line one more than the line ends among
+        /// them, its column one more than the characters since the last.
+        #[test]
+        fn a_refusal_is_placed_at_the_byte_of_its_fault_by_lines_and_characters(
+            words in proptest::collection::vec(word(), 0..8),
+            (ending, fault) in fault(),
+        ) {
+            let mut sql = String::new();
+            let (mut line, mut column) = (1, 1);
+            for (word, after) in &words {
+                sql.push_str(word);
+                sql.push_str(after);
+                let mut characters = word.chars().chain(after.chars()).peekable();
+                while let Some(character) = characters.next() {
+                    match character {
+                        '\r' if characters.peek() == Some(&'\n') => {}
+                        '\n' | '\r' => {
+                            line += 1;
+                            column = 1;
+                        }
+                        _ => column += 1,
+                    }
+                }
+            }
+            let at = sql.len();
+            sql.push_str(ending);
+            let refused = refusal(sql.as_bytes());
+            proptest::prop_assert_eq!(refused.fault(), fault, "{:?}", sql);
+            proptest::prop_assert_eq!(refused.location(), Location::new(line, column, at), "{:?}", sql);
+        }
+
+        /// Technique: random bytes under both string settings. Oracle:
+        /// `std::str::from_utf8`'s first byte that does not read.
+        #[test]
+        fn a_refusal_lies_at_a_character_of_the_text_or_its_first_byte_that_does_not_read(
+            sql in proptest::collection::vec(any::<u8>(), 0..96),
+            standard in any::<bool>(),
+        ) {
+            if let Err(refused) = lex(&sql, standard) {
+                let at = refused.location().offset();
+                proptest::prop_assert!(refused.location().line() >= 1 && refused.location().column() >= 1);
+                match std::str::from_utf8(&sql) {
+                    Ok(text) => {
+                        proptest::prop_assert!(text.is_char_boundary(at) && at < text.len());
+                        proptest::prop_assert_ne!(refused.fault(), Fault::Undecodable);
+                    }
+                    Err(undecodable) => {
+                        proptest::prop_assert_eq!(at, undecodable.valid_up_to());
+                        proptest::prop_assert_eq!(refused.fault(), Fault::Undecodable);
+                    }
                 }
             }
         }

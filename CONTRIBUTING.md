@@ -3028,8 +3028,9 @@ inherited from the workspace, each by the crate it is:
   running -- no socket, no wait, no process -- and no `unsafe`. The bus
   reads it; the engine and the modules compile what they ship and write
   with it, and so never link the bus's program (§5d rule 4).
-- `atomos-pgwire` depends on nothing of this project; of the libraries, on
-  `thiserror` alone. It reads and writes PostgreSQL's messages and lexes and
+- `atomos-pgwire` depends on `atomos-text-location` alone, for the place a
+  refusal of its lexer names (`Location`, C-REFUSALS-1); of the libraries,
+  on `thiserror` alone. It reads and writes PostgreSQL's messages and lexes and
   classifies SQL, and does no input or output, so that the pooler, its fuzz
   targets and its tests read a message and a statement alike (decision
   0158).

@@ -352,14 +352,19 @@ pub enum Refusal {
         /// The file.
         file: File,
     },
-    /// SQL the server's lexer refuses too.
-    #[error("DAS-902: the {file} of {name} is no SQL the server reads: {why}")]
+    /// SQL the server's lexer refuses too, named by its file and the place
+    /// in it.
+    #[error(
+        "DAS-902: the {file} of {name}, at {}, is no SQL the server reads: {}",
+        why.location(),
+        why.fault()
+    )]
     Unlexed {
         /// The name.
         name: &'static str,
         /// The file.
         file: File,
-        /// Why it cannot be read.
+        /// Why it cannot be read, and where.
         why: lexer::Error,
     },
 }
@@ -834,8 +839,12 @@ mod tests {
         let refusal = Migrations::new(&[metadata]).expect_err("another metadata");
         assert_eq!(refusal, Refusal::Metadata { name });
         assert_eq!(refusal.rule(), "DAS-902");
-        let unlexed = Migrations::new(&[migration(name, "SELECT 'never closed;", "SELECT 1;")])
-            .expect_err("unlexed");
+        let unlexed = Migrations::new(&[migration(
+            name,
+            "-- Gr\u{f6}\u{df}e\nSELECT '\u{e9}t\u{e9}', 'never closed;",
+            "SELECT 1;",
+        )])
+        .expect_err("unlexed");
         assert!(
             matches!(unlexed, Refusal::Unlexed { file: File::Up, .. }),
             "{unlexed:?}"
@@ -843,8 +852,9 @@ mod tests {
         assert_eq!(unlexed.rule(), "DAS-902");
         assert_eq!(
             unlexed.to_string(),
-            "DAS-902: the up.sql of 2026-12-02-000000_expand_people_email_index is no SQL the \
-             server reads: a quoted string beginning at byte 7 is never closed"
+            "DAS-902: the up.sql of 2026-12-02-000000_expand_people_email_index, at line 2, \
+             column 15, is no SQL the server reads: a quoted string begins there and is never \
+             closed"
         );
         for refusal in [
             Refusal::NotOneStatement {
