@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/ast.rs`; the parser moved to a module of its own,
-//! its items documented and its tests named by what they show.
+//! a tree's nodes reached by their places (`index`), its items documented and
+//! its tests named by what they show.
 //!
 //! The abstract syntax tree of the Shell's language: its node types, the traversal over them
 //! and the functions that parse a script into a tree. A module of its own because every part
@@ -33,6 +34,9 @@ use crate::prelude::*;
 use crate::tokenizer::TokenType;
 use populator::Populator;
 
+pub(crate) use index::{Cursor, Place};
+
+mod index;
 mod populator;
 
 /// A `NodeVisitor` is something which can visit an AST node.
@@ -139,11 +143,8 @@ impl<T: AcceptorMut> AcceptorMut for Option<T> {
     }
 }
 
-/// Node is the base trait of all AST nodes. A node borrows nothing
-/// (`'static`): a [`NodeRef`](crate::parse_tree::NodeRef) holds one beside
-/// its parsed source, which a projection does only of types that borrow
-/// nothing.
-pub trait Node: Acceptor + AsNode + std::fmt::Debug + 'static {
+/// Node is the base trait of all AST nodes.
+pub trait Node: Acceptor + AsNode + std::fmt::Debug {
     /// Return the kind of this node.
     fn kind(&self) -> Kind<'_>;
 

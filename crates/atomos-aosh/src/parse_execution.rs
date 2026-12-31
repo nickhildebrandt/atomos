@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parse_execution.rs`; the message catalogue's
-//! look-up cut, English only; its node references held without `unsafe`, every
-//! top-level evaluation bounded, and its tests added.
+//! look-up cut, English only; its node references held by the node's place in
+//! its tree in place of a pointer, every top-level evaluation bounded, and its
+//! tests added.
 //!
 //! The executor of the language: it walks a parsed script's syntax tree
 //! (`ast`) and runs it -- block statements (`if`, `while`, `for`, `switch`,
@@ -12,20 +13,20 @@
 //! module of its own between the parser, which makes the tree, and `exec`,
 //! which starts processes; `parser` keeps the state it runs in.
 
+use std::cell::RefCell;
 use std::fmt;
 use std::io::ErrorKind;
 use std::rc::Rc;
 
 use atomos_aosh_common::{ScopeGuard, escape, truncate_at_nul};
-use atomos_aosh_sys::Brand;
 use atomos_aosh_widestring::WExt as _;
 use libc::{EXIT_SUCCESS, STDERR_FILENO, STDOUT_FILENO, c_int};
 use nix::errno::Errno;
 
 use crate::{
     ast::{
-        self, BlockStatementHeader, Keyword as _, Leaf as _, Node as _, Statement, Token as _,
-        unescape_keyword,
+        self, BlockStatementHeader, Castable, Cursor, Keyword as _, Leaf as _, Node, Statement,
+        Token as _, unescape_keyword,
     },
     builtins::{
         self, Error, STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_CMD_UNKNOWN, STATUS_EXPAND_ERROR,
@@ -52,7 +53,7 @@ use crate::{
         INFINITE_FUNC_RECURSION_MESSAGE, ParseError, ParseErrorCode, ParseErrorList, ParseKeyword,
         ParseTokenType, StatementDecoration, parse_error_offset_source_start,
     },
-    parse_tree::{NodeRef, ParsedSource},
+    parse_tree::{NodeRef, ParsedSource, ParsedSourceRef},
     parse_util::{locate_cmdsubst_range, unescape_wildcards},
     parser::{
         Block, BlockData, BlockId, BlockType, LoopStatus, Parser, ParserEnvSetMode, ProfileItem,
@@ -91,13 +92,20 @@ pub enum EndExecutionReason {
     Error,
 }
 
-/// The state of one evaluation of a parsed script: the script, lent for the
+/// The state of one evaluation of a parsed script: the script, borrowed for the
 /// lifetime of the nodes it runs, the signal that cancels it, and the
 /// redirections of the block it runs in. `Parser::eval_node` makes one for each
-/// node it evaluates.
+/// node it evaluates. A node it keeps beyond its borrow is found by its place in
+/// that script's tree as it is kept, by a walk that starts where the last one
+/// stopped, so that the nodes it keeps in the order it runs them are each found
+/// a few nodes on, and a node of another tree is refused there (`node_ref`), not
+/// by the type of the borrow.
 pub struct ExecutionContext<'tree> {
-    // The parsed source and its AST, lent for the lifetime of the nodes executed.
-    pstree: Brand<'tree, ParsedSource>,
+    // The parsed source and its AST, borrowed for the lifetime of the nodes executed.
+    pstree: &'tree ParsedSourceRef,
+
+    /// The walk that finds the places of the nodes the context keeps.
+    cursor: RefCell<Cursor<'tree>>,
 
     // If set, one of our processes received a cancellation signal (INT or QUIT) so we are
     // unwinding.
@@ -129,16 +137,47 @@ impl<'tree> ExecutionContext<'tree> {
     /// `block_io`. The execution context may access the parser and parent job group (if any)
     /// through the operation context.
     #[must_use]
-    pub fn new(pstree: Brand<'tree, ParsedSource>, block_io: IoChain) -> Self {
+    pub fn new(pstree: &'tree ParsedSourceRef, block_io: IoChain) -> Self {
         Self {
             pstree,
+            cursor: RefCell::new(Cursor::new(&pstree.ast)),
+            cancel_signal: None,
+            block_io,
+        }
+    }
+
+    /// Construct a context in preparation for evaluating `node`, with the given `block_io`:
+    /// the nodes it keeps are sought from `node` on.
+    #[must_use]
+    pub fn at<NodeType: Node + Castable>(
+        node: &'tree NodeRef<NodeType>,
+        block_io: IoChain,
+    ) -> Self {
+        let pstree = node.parsed_source_ref();
+        let start: &'tree NodeType = node;
+        Self {
+            pstree,
+            cursor: RefCell::new(Cursor::at(&pstree.ast, start, node.place())),
             cancel_signal: None,
             block_io,
         }
     }
 
     fn pstree(&self) -> &'tree ParsedSource {
-        self.pstree.owner()
+        self.pstree
+    }
+
+    /// The reference to `node`, a node of the tree this context runs, held beyond its borrow.
+    ///
+    /// # Panics
+    ///
+    /// If `node` is no node of that tree, which is the caller's error: the context runs the
+    /// nodes of its own tree alone.
+    fn node_ref<NodeType: Node + Castable>(&self, node: &NodeType) -> NodeRef<NodeType> {
+        match self.cursor.borrow_mut().find(node) {
+            Some(place) => NodeRef::at(self.pstree, place),
+            None => panic!("an execution context runs the nodes of the tree it borrowed alone"),
+        }
     }
 
     /// The signal one of this evaluation's jobs ended by, which cancels the rest of it, if any.
@@ -908,7 +947,7 @@ impl<'tree> ExecutionContext<'tree> {
         let mut redirections = RedirectionSpecList::new();
         let reason = self.determine_redirections(ctx, args_or_redirs, &mut redirections);
         if reason == EndExecutionReason::Ok {
-            proc.typ = ProcessType::BlockNode(NodeRef::branded(self.pstree, statement));
+            proc.typ = ProcessType::BlockNode(self.node_ref(statement));
             proc.proc_redirection_specs = redirections;
         }
         reason
@@ -1346,7 +1385,7 @@ impl<'tree> ExecutionContext<'tree> {
             ctx.parser(),
             &mut streams,
             &mut shim_arguments,
-            NodeRef::branded(self.pstree, statement),
+            self.node_ref(statement),
         )
         .err()
         .unwrap_or(STATUS_CMD_OK);
@@ -1582,7 +1621,7 @@ impl<'tree> ExecutionContext<'tree> {
         let _saved_eval_level = ctx.parser().push_scope(|s| s.eval_level += 1);
 
         // Save the executing node.
-        let executing_node = NodeRef::branded(self.pstree, job_node);
+        let executing_node = self.node_ref(job_node);
         let _saved_node = ctx
             .parser()
             .current_node()
@@ -2774,10 +2813,83 @@ mod tests {
         fn an_execution_context_is_described_without_its_script() {
             let source = parse_source(L!("echo").to_owned(), ParseTreeFlags::default(), None)
                 .expect("echo parses");
-            let described = atomos_aosh_sys::Brand::within(&source, |brand, _| {
-                format!("{:?}", ExecutionContext::new(brand, IoChain::new()))
-            });
+            let described = format!("{:?}", ExecutionContext::new(&source, IoChain::new()));
             assert_eq!(described, "ExecutionContext { cancel_signal: None, .. }");
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: boundary. Oracle: invariant.
+        ///
+        /// An execution context holds the nodes of the tree it borrowed alone: one asked to hold
+        /// a node of another tree stops the program rather than name a node it does not run.
+        #[test]
+        #[should_panic(expected = "an execution context runs the nodes of the tree it borrowed")]
+        fn an_execution_context_asked_for_a_node_of_another_tree_panics() {
+            let parsed = |text: &wstr| {
+                parse_source(text.to_owned(), ParseTreeFlags::default(), None).expect("echo parses")
+            };
+            let (source, other) = (parsed(L!("echo")), parsed(L!("echo")));
+            let context = ExecutionContext::new(&source, IoChain::new());
+            let _ = context.node_ref(&other.ast.top()[0].job);
+        }
+    }
+
+    /// What a function keeps of the script it was defined in.
+    mod kept_nodes {
+        use std::sync::Arc;
+
+        use super::{TestParser, captured, serial, test_init};
+        use crate::ast::{self, Node as _};
+        use crate::function;
+        use crate::prelude::*;
+
+        /// Verifies: REQ-SHELL-3. Technique: scenario. Oracle: specification.
+        ///
+        /// A function keeps the node of its definition past the run of the script that
+        /// defined it: the script's text and tree are held by the function alone, and after
+        /// a second script is parsed and run, the function's node still names its own
+        /// definition, whose text is the function as written, and runs its body
+        /// (`doc_src/cmds/function.rst`).
+        #[test]
+        fn a_function_s_node_outlives_its_script_and_names_its_definition_as_written() {
+            const DEFINITION: &str = "function n1_kept\n    echo kept body\nend";
+            let _serial = serial();
+            test_init();
+            let mut parser = TestParser::new();
+            let mut script = L!(DEFINITION).to_owned();
+            script.push('\n');
+            assert_eq!(captured(&mut parser, &script), "");
+            let defined = function::get_props(L!("n1_kept")).expect("the script defines it");
+            let source = defined.func_node.parsed_source_ref();
+            assert_eq!(
+                Arc::strong_count(source),
+                1,
+                "the function alone holds its script"
+            );
+            drop(defined);
+
+            let second = L!("function n1_other\n    echo other body\nend\nn1_other\n");
+            assert_eq!(captured(&mut parser, second), "other body\n");
+
+            let kept = function::get_props(L!("n1_kept")).expect("the function stays defined");
+            let definition: &ast::BlockStatement = kept
+                .func_node
+                .parsed_source()
+                .ast
+                .walk()
+                .find_map(|node| node.cast())
+                .expect("the script defines the function");
+            assert!(
+                ast::is_same_node(&*kept.func_node, definition),
+                "the kept node is still that very definition"
+            );
+            assert_eq!(kept.func_node.source_str(), &*script);
+            let written = kept.func_node.try_source(kept.func_node.source_str());
+            assert_eq!(written, Some(L!(DEFINITION)));
+            assert_eq!(captured(&mut parser, L!("n1_kept")), "kept body\n");
+            assert_eq!(
+                captured(&mut parser, L!("functions -e n1_kept n1_other")),
+                ""
+            );
         }
     }
 

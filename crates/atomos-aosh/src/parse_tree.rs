@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `src/parse_tree.rs`; its node references held without
-//! `unsafe`, its places saturated, its items documented and its tests added.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parse_tree.rs`; its node references held by the
+//! node's place in its tree in place of a pointer, its places saturated, its
+//! items documented and its tests added.
 //!
 //! A parsed script as the executor holds it: the source text with its syntax
 //! tree ([`ParsedSource`]), a reference to one node of it held together with
@@ -12,16 +13,16 @@
 
 use std::cmp::Ordering;
 use std::fmt;
+use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::ops::Deref;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
 use atomos_aosh_common::{assert_send, assert_sync};
-use atomos_aosh_sys::{Brand, Projection};
 use atomos_aosh_wcstringutil::count_newlines;
 
-use crate::ast::{self, Ast, JobList, Node};
+use crate::ast::{self, Ast, Castable, Cursor, JobList, Node, Place};
 use crate::parse_constants::{
     ParseErrorCode, ParseErrorList, ParseKeyword, ParseTokenType, ParseTreeFlags, SourceOffset,
     SourceRange, token_type_user_presentable_description,
@@ -227,7 +228,7 @@ impl ParsedSource {
     /// The reference to the tree's top node, the script's job list.
     #[must_use]
     pub fn top_job_list(self: &Arc<Self>) -> NodeRef<JobList> {
-        NodeRef(Projection::new(Arc::clone(self), |source| source.ast.top()))
+        NodeRef::at(self, Place::top())
     }
 }
 
@@ -235,60 +236,92 @@ impl ParsedSource {
 pub type ParsedSourceRef = Arc<ParsedSource>;
 
 /// A reference to a node within a parse tree, held together with the parse
-/// tree, so that the node lives as long as the reference (atomos-aosh-sys's
-/// [`Projection`]).
-pub struct NodeRef<NodeType: Node>(Projection<ParsedSource, NodeType>);
+/// tree, so that the node lives as long as the reference: the tree, shared,
+/// and the node's place in it, its index and its path from the top, down
+/// which each access reaches the node again.
+pub struct NodeRef<NodeType: Node> {
+    /// The parsed source whose tree holds the node.
+    source: ParsedSourceRef,
+    /// The node's place in the tree.
+    place: Place,
+    /// The node's type, which the place names in the tree.
+    node_type: PhantomData<fn() -> NodeType>,
+}
 
-impl<NodeType: Node> NodeRef<NodeType> {
-    /// The reference to `node`, which `brand`'s lifetime says was borrowed
-    /// from the parse tree the brand lends.
+const _: () = assert_send::<NodeRef<JobList>>();
+const _: () = assert_sync::<NodeRef<JobList>>();
+
+impl<NodeType: Node + Castable> NodeRef<NodeType> {
+    /// The reference to `node` in the tree of `source`, or `None` where
+    /// `node` is no node of that tree.
     #[must_use]
-    pub fn branded<'b>(brand: Brand<'b, ParsedSource>, node: &'b NodeType) -> Self {
-        NodeRef(brand.project(node))
+    pub fn new(source: &ParsedSourceRef, node: &NodeType) -> Option<Self> {
+        let place = Cursor::new(&source.ast).find(node)?;
+        Some(NodeRef::at(source, place))
     }
 
-    /// Runs `body` with this node and a brand of its parse tree, both of a
-    /// lifetime `body` cannot name outside itself, so that `body` makes
-    /// references to the nodes below this one ([`NodeRef::branded`]); answers
-    /// what `body` answers.
-    pub fn within<R>(
-        &self,
-        body: impl for<'b> FnOnce(Brand<'b, ParsedSource>, &'b NodeType) -> R,
-    ) -> R {
-        self.0.within(body)
+    /// The reference to the node of `source`'s tree at `place`, which is a
+    /// node of the reference's type, as the caller found it.
+    #[must_use]
+    pub(crate) fn at(source: &ParsedSourceRef, place: Place) -> Self {
+        NodeRef {
+            source: Arc::clone(source),
+            place,
+            node_type: PhantomData,
+        }
     }
 
     /// The reference to the child of this node that `func` borrows from it.
+    ///
+    /// # Panics
+    ///
+    /// If `func` answers a node that is not in this node's tree, which is the
+    /// caller's error: it is to select a child of the node it is handed.
     #[must_use]
-    pub fn child_ref<ChildType: Node>(
+    pub fn child_ref<ChildType: Node + Castable>(
         &self,
         func: impl for<'a> FnOnce(&'a NodeType) -> &'a ChildType,
     ) -> NodeRef<ChildType> {
-        NodeRef(self.0.map(func))
+        let node: &NodeType = self;
+        let mut cursor = Cursor::at(&self.source.ast, node, &self.place);
+        match cursor.find(func(node)) {
+            Some(place) => NodeRef::at(&self.source, place),
+            None => panic!("child_ref's selection answers a node of the tree it is handed"),
+        }
     }
+}
 
-    /// The offset of this node in the source, if it has a range there.
+impl<NodeType: Node> NodeRef<NodeType> {
+    /// The node's place in its tree.
     #[must_use]
-    pub fn source_offset(&self) -> Option<usize> {
-        self.try_source_range().map(SourceRange::start)
+    pub(crate) fn place(&self) -> &Place {
+        &self.place
     }
 
     /// The whole source text of the tree this node is in.
     #[must_use]
     pub fn source_str(&self) -> &wstr {
-        &self.0.owner().src
+        &self.source.src
     }
 
     /// The parsed source this node is in.
     #[must_use]
     pub fn parsed_source(&self) -> &ParsedSource {
-        self.0.owner()
+        &self.source
     }
 
     /// The parsed source this node is in, shared.
     #[must_use]
-    pub fn parsed_source_ref(&self) -> ParsedSourceRef {
-        Arc::clone(self.0.owner())
+    pub fn parsed_source_ref(&self) -> &ParsedSourceRef {
+        &self.source
+    }
+}
+
+impl<NodeType: Node + Castable> NodeRef<NodeType> {
+    /// The offset of this node in the source, if it has a range there.
+    #[must_use]
+    pub fn source_offset(&self) -> Option<usize> {
+        self.try_source_range().map(SourceRange::start)
     }
 
     /// The 1-based line of this node, or `None` where it has no range.
@@ -307,19 +340,33 @@ impl<NodeType: Node> NodeRef<NodeType> {
 
 impl<NodeType: Node> Clone for NodeRef<NodeType> {
     fn clone(&self) -> Self {
-        NodeRef(self.0.clone())
+        NodeRef {
+            source: Arc::clone(&self.source),
+            place: self.place.clone(),
+            node_type: PhantomData,
+        }
     }
 }
 
-impl<NodeType: Node> Deref for NodeRef<NodeType> {
+impl<NodeType: Node + Castable> Deref for NodeRef<NodeType> {
     type Target = NodeType;
 
-    fn deref(&self) -> &Self::Target {
-        &self.0
+    /// The node, reached through its tree down its path. The place names a
+    /// node of the reference's type: a reference is made only of a node of
+    /// its type found in its tree ([`NodeRef::new`],
+    /// [`ParsedSource::top_job_list`]), and the tree, shared, does not change
+    /// while the reference holds it.
+    fn deref(&self) -> &NodeType {
+        match self.place.reach(&self.source.ast).and_then(NodeType::cast) {
+            Some(node) => node,
+            None => unreachable!(
+                "a NodeRef's place names a node of its type in its tree, which does not change"
+            ),
+        }
     }
 }
 
-impl<NodeType: Node> fmt::Debug for NodeRef<NodeType> {
+impl<NodeType: Node + Castable> fmt::Debug for NodeRef<NodeType> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_tuple("NodeRef").field(&**self).finish()
     }
@@ -348,7 +395,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::{NodeRef, ParseToken, ParsedSource, SourceLineCache, parse_source};
-    use crate::ast::{self, JobConjunction, Statement};
+    use crate::ast::{self, Statement};
     use crate::parse_constants::{
         ParseErrorCode, ParseErrorList, ParseKeyword, ParseTokenType, ParseTreeFlags, SourceOffset,
         SourceRange,
@@ -524,11 +571,13 @@ mod tests {
     }
 
     mod nodes {
+        use std::marker::PhantomData;
+        use std::sync::LazyLock;
+
         use super::{
-            Arc, JobConjunction, NodeRef, ParseErrorList, ParseTreeFlags, Statement, parse_source,
-            parsed,
+            Arc, NodeRef, ParseErrorList, ParseTreeFlags, Statement, parse_source, parsed,
         };
-        use crate::ast::Node as _;
+        use crate::ast::{BlockStatement, JobList, Node as _, Place};
         use crate::prelude::*;
 
         /// Verifies: REQ-SHELL-3. Technique: scenario. Oracle: specification.
@@ -536,29 +585,95 @@ mod tests {
         fn a_child_reference_outlives_every_other_hold_on_its_source() {
             let source = parsed(L!("echo a\necho b"));
             let jobs = source.top_job_list();
-            let second = jobs.child_ref(|jobs| &jobs[1]);
+            let second = jobs.child_ref(|jobs| &jobs[1].job);
             drop(jobs);
             drop(source);
             assert_eq!(second.source_offset(), Some(7));
             assert_eq!(second.lineno().map(u32::from), Some(2));
             assert_eq!(second.source_str(), L!("echo a\necho b"));
-            assert_eq!(Arc::strong_count(&second.parsed_source_ref()), 2);
-            assert_eq!(second.parsed_source().src, L!("echo a\necho b").to_owned());
+            assert_eq!(Arc::strong_count(second.parsed_source_ref()), 1);
+            assert_eq!(second.parsed_source().src, L!("echo a\necho b"));
         }
 
         /// Verifies: REQ-SHELL-3. Technique: scenario. Oracle: specification.
         #[test]
-        fn a_branded_reference_holds_a_node_found_below_the_lent_one() {
+        fn a_reference_holds_a_node_found_below_the_top() {
             let source = parsed(L!("begin\n  echo a\nend"));
-            let statement: NodeRef<Statement> = source.top_job_list().within(|brand, jobs| {
-                let conjunction: &JobConjunction = &jobs[0];
-                NodeRef::branded(brand, &conjunction.job.statement)
-            });
+            let statement = NodeRef::new(&source, &source.ast.top()[0].job.statement)
+                .expect("the statement is a node of the tree");
             drop(source);
             assert!(matches!(&*statement, Statement::Block(_)));
             assert_eq!(statement.lineno().map(u32::from), Some(1));
             let copy = statement.clone();
-            assert!(format!("{copy:?}").starts_with("NodeRef("));
+            assert_eq!(copy.place(), statement.place());
+            assert!(format!("{copy:?}").starts_with("NodeRef(Block("));
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: boundary. Oracle: specification.
+        ///
+        /// A parsed source is its text and its tree alone: a tree that a
+        /// function holds for the rest of a session carries no table of its
+        /// nodes beside it (the coordinator's ruling of 2026-12-31, item 3),
+        /// and a reference to a node holds the node's place, read down its
+        /// path.
+        #[test]
+        fn a_parsed_source_is_its_text_and_its_tree_alone() {
+            assert_eq!(
+                size_of::<super::ParsedSource>(),
+                size_of::<WString>() + size_of::<crate::ast::Ast>()
+            );
+            let source = parsed(L!("function f\n  echo a\nend"));
+            let block: &BlockStatement = source
+                .ast
+                .walk()
+                .find_map(|node| node.cast())
+                .expect("the script defines a function");
+            let definition = NodeRef::new(&source, block).expect("a node of the tree");
+            let body = definition.child_ref(|block| &block.jobs);
+            assert_eq!(body.source_offset(), Some(13));
+            let found = NodeRef::new(&source, &definition.jobs).expect("a node of the tree");
+            assert_eq!(found.place(), body.place());
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: partition. Oracle: specification.
+        ///
+        /// A node is referred to only together with the tree it was borrowed
+        /// from: one of another tree, though of the same text, is refused.
+        #[test]
+        fn a_node_of_another_tree_is_no_node_of_this_one() {
+            let source = parsed(L!("echo a"));
+            let other = parsed(L!("echo a"));
+            let statement = &other.ast.top()[0].job.statement;
+            assert!(NodeRef::new(&source, statement).is_none());
+            assert!(NodeRef::new(&other, statement).is_some());
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: boundary. Oracle: specification.
+        ///
+        /// A selection that answers a node outside the tree it is handed is
+        /// the caller's error, and stops the program.
+        #[test]
+        #[should_panic(expected = "child_ref's selection answers a node of the tree it is handed")]
+        fn a_child_selected_outside_the_tree_panics() {
+            static ELSEWHERE: LazyLock<JobList> = LazyLock::new(JobList::default);
+            let source = parsed(L!("echo a"));
+            let _ = source.top_job_list().child_ref(|_| &*ELSEWHERE);
+        }
+
+        /// Verifies: REQ-SHELL-3. Technique: boundary. Oracle: invariant.
+        ///
+        /// A place that names a node of another type than its reference's is
+        /// what no reference is made with; were one, reading it would stop the
+        /// program rather than answer another node.
+        #[test]
+        #[should_panic(expected = "a NodeRef's place names a node of its type in its tree")]
+        fn a_reference_whose_place_names_another_type_panics() {
+            let forged: NodeRef<BlockStatement> = NodeRef {
+                source: parsed(L!("begin; end")),
+                place: Place::top(),
+                node_type: PhantomData,
+            };
+            let _ = forged.end.try_source_range();
         }
 
         /// Verifies: REQ-SHELL-3. Technique: partition. Oracle: specification.
@@ -572,7 +687,7 @@ mod tests {
             let source = parse_source(L!("time").to_owned(), flags, None)
                 .expect("an unfinished line is kept when asked to leave it unterminated");
             let jobs = source.top_job_list();
-            let unsourced = jobs.child_ref(|jobs| &jobs[0]);
+            let unsourced = jobs.child_ref(|jobs| &jobs[0].job);
             assert!(unsourced.try_source_range().is_none());
             assert_eq!(unsourced.source_offset(), None);
             assert_eq!(unsourced.lineno(), None);
