@@ -150,7 +150,7 @@ pub(crate) fn rights(
     };
     // A register that takes no act now refuses the scope before anything
     // is asked, in a rehearsal too (D-20261225-0413-3).
-    crate::register::writable(project)?;
+    crate::register::writable(project, output)?;
     performance.ready(&vault::opening_asks(project))?;
     let asking = match performance {
         Performance::Rehearsed { .. } => {
