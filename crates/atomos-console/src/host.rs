@@ -121,13 +121,13 @@ impl Request<'_> {
         if let Some(directory) = self.directory {
             match directory.to_str() {
                 Some(directory) => options.insert(interface::DIRECTORY, directory),
+                // Never which: a folder's name is the person's
+                // (D-20261225-0413).
                 None => atomos_journal::say(
                     Priority::Notice,
                     &CONSOLE_DIRECTORY_NOT_UTF8,
-                    format_args!(
-                        "the shell starts in the home: the directory {} is named in no UTF-8, which the service manager cannot be told",
-                        directory.display()
-                    ),
+                    "the shell starts in the home: the directory asked is named in no UTF-8, \
+                     which the service manager cannot be told",
                 ),
             }
         }

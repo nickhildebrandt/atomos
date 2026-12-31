@@ -28,9 +28,11 @@
 //! process number. The Secret portal's back end answers only a process in
 //! the front end's unit ([`crate::portal`]).
 //!
-//! **What it says.** Every secret handed out or kept, by its label and to
-//! which program by its unit -- never the secret -- so that the journal
-//! tells the person which program read what.
+//! **What it says.** Every secret handed out or kept, by its item's number
+//! in its collection and to which program by its unit -- never the secret,
+//! and never its label, which an app writes for the person and is their
+//! content (CONTRIBUTING §12d) -- so that the journal tells the person
+//! which program read what.
 //!
 //! **Nothing read is left unanswered.** The loop waits on the bus, the
 //! socket and its peers only once no connection holds a message read
@@ -134,21 +136,24 @@ pub enum Error {
     #[error("the provider could not be made undumpable")]
     Undumpable(#[source] std::io::Error),
     /// A directory of the provider's is not the person's alone, or could
-    /// not be made so ([`atomos_syscall::fs::alone`]).
-    #[error("the provider's directory {} could not be taken as the person's alone", path.display())]
+    /// not be made so ([`atomos_syscall::fs::alone`]). Named by its role,
+    /// never by its path: the data directory is below the person's home,
+    /// which the journal does not hold (CONTRIBUTING §12d).
+    #[error("the provider's {role} directory could not be taken as the person's alone")]
     Directory {
-        /// The directory.
-        path: PathBuf,
+        /// Which: `data` or `runtime`.
+        role: &'static str,
         /// Why.
         #[source]
         source: atomos_syscall::fs::NotAlone,
     },
     /// A directory of the provider's, the person's alone, could not be
-    /// opened as its kept place ([`atomos_syscall_process::kept`]).
-    #[error("the provider's directory {} could not be opened as its kept place", path.display())]
+    /// opened as its kept place ([`atomos_syscall_process::kept`]); named
+    /// by its role, as [`Error::Directory`] is.
+    #[error("the provider's {role} directory could not be opened as its kept place")]
     Kept {
-        /// The directory.
-        path: PathBuf,
+        /// Which: `data` or `runtime`.
+        role: &'static str,
         /// What the kernel said.
         #[source]
         source: std::io::Error,
@@ -157,7 +162,7 @@ pub enum Error {
     #[error("the store's key could not be had")]
     Key(#[from] unlock::Error),
     /// The store could not be opened.
-    #[error("the store could not be opened")]
+    #[error("the secrets' store could not be opened")]
     Store(#[from] store::Error),
     /// The session bus could not be reached.
     #[error("the session bus {address} could not be reached")]
@@ -385,7 +390,7 @@ fn serving(
     atomos_syscall::process::set_dumpable(false)
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
-    let kept = made(&places.data)?;
+    let kept = made(&places.data, "data")?;
     let key = unlock::kept(&kept)?;
     let store = Store::open(&places.data, &key, now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
@@ -440,10 +445,9 @@ fn serving(
         &SECRET_SERVICE_SERVING,
         format!(
             "serves the person's {} secrets in {} collections, as {NAME} on the session bus and \
-             on {}",
+             on its socket, {DIRECTORY}/{SOCKET} in the person's runtime directory",
             store.items(),
             store.collections.len(),
-            places.runtime.join(SOCKET).display()
         ),
     );
     provider.run(listener, &places.runtime.join(SOCKET), supervisor, journal)
@@ -452,7 +456,7 @@ fn serving(
 /// The provider's socket, listened on in `runtime`, made the person's
 /// alone: a socket left by an earlier start taken away first.
 fn listening(runtime: &Path) -> Result<UnixListener, Error> {
-    made(runtime)?;
+    made(runtime, "runtime")?;
     let socket = runtime.join(SOCKET);
     match std::fs::remove_file(&socket) {
         Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
@@ -469,24 +473,17 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
     })
 }
 
-/// `directory` the person's alone: made so where it is not there, and
-/// where it is, read and never written ([`atomos_syscall::fs::alone`]) --
-/// the provider starts on a home that takes no write, a full one, as it
-/// needs nothing written to start; and a directory somebody opened to
-/// others, or gave to somebody else, is refused with what differs, never
-/// set back by the provider. Then opened as the provider's kept place
-/// ([`atomos_syscall_process::kept`]).
-fn made(directory: &Path) -> Result<Directory, Error> {
-    atomos_syscall::fs::alone(directory, atomos_syscall::process::geteuid()).map_err(|source| {
-        Error::Directory {
-            path: directory.to_owned(),
-            source,
-        }
-    })?;
-    Directory::handed(directory).map_err(|source| Error::Kept {
-        path: directory.to_owned(),
-        source,
-    })
+/// `directory`, the provider's `role` directory, the person's alone: made
+/// so where it is not there, and where it is, read and never written
+/// ([`atomos_syscall::fs::alone`]) -- the provider starts on a home that
+/// takes no write, a full one, as it needs nothing written to start; and a
+/// directory somebody opened to others, or gave to somebody else, is
+/// refused with what differs, never set back by the provider. Then opened
+/// as the provider's kept place ([`atomos_syscall_process::kept`]).
+fn made(directory: &Path, role: &'static str) -> Result<Directory, Error> {
+    atomos_syscall::fs::alone(directory, atomos_syscall::process::geteuid())
+        .map_err(|source| Error::Directory { role, source })?;
+    Directory::handed(directory).map_err(|source| Error::Kept { role, source })
 }
 
 impl Provider {

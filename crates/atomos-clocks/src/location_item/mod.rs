@@ -59,7 +59,7 @@ impl LocationItem {
                     format_args!(
                         "the difference to {} is not shown: {}",
                         place.identifier,
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
                 zone_name
