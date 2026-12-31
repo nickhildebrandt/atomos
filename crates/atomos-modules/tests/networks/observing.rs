@@ -9,6 +9,7 @@
 
 use atomos_config::schema::networks::OBSERVER_UNIT;
 use atomos_config::schema::telemetry::PROGRAM;
+use atomos_interface_name::InterfaceName;
 use atomos_modulekit::module::Legacy as _;
 use atomos_node::isolation::settings::{FILE, Kept, Settings};
 
@@ -35,7 +36,7 @@ fn what_the_build_writes_for_a_client_kept_apart_is_what_the_observer_reads() {
         settings,
         Settings {
             networks: vec![Kept {
-                network: "lan".to_owned(),
+                network: InterfaceName::new("lan"),
                 providers: vec!["192.168.10.1".parse().expect("an address")],
                 answers: Vec::new(),
             }],
@@ -164,6 +165,28 @@ fn a_provider_s_address_that_is_no_address_is_refused_by_name() {
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("\"gateway\", the provider's address on lan, is no IP address"),
+        "{said}"
+    );
+}
+
+/// Verifies: a network kept apart whose name is no interface's -- a
+/// number, which a tool reads as an interface's index -- is refused by
+/// name, never written for the observer to read. Technique: error guessing
+/// on the network's name. Oracle: the one reader of a network card's name,
+/// as the observer reads its settings.
+#[test]
+fn a_network_kept_apart_whose_name_is_no_interface_s_is_refused_by_name() {
+    let mut config = common::the_router_s_neighbour();
+    let network = config
+        .networks
+        .iter_mut()
+        .find(|network| network.kept_apart_by_its_provider && network.named_by.is_some())
+        .expect("a network kept apart, named by its provider");
+    network.name.value = "1234".to_owned();
+    let refused = atomos_modules::networks::observed(&config).expect_err("refused");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("\"1234\", a network kept apart, is no interface's name: a number"),
         "{said}"
     );
 }

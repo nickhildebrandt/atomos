@@ -68,6 +68,31 @@ fn network_names_that_cannot_be_interface_aliases_are_rejected() {
     }
 }
 
+/// Verifies: a network's name the grammar lets through but the kernel
+/// keeps for the settings of every interface and of a new one is refused
+/// at `networks.name`, saying so, and the names beside the two words are
+/// taken (M3.388). Technique: partition -- the kept words, and names that
+/// begin or end as they do. Oracle: the kernel's `dev_valid_name`, as the
+/// one reader of a network card's name reads it.
+#[test]
+fn a_network_named_as_the_kernel_keeps_a_word_is_refused_at_its_name() {
+    for kept in ["all", "default"] {
+        let invalid = expect_invalid_on(&theirs(kept, ""), &joins(kept, ""));
+        assert_eq!(invalid.field, "networks.name", "for {kept:?}");
+        assert!(
+            invalid
+                .problem
+                .contains(&format!("`{kept}` is no interface's name")),
+            "for {kept:?}: {}",
+            invalid.problem
+        );
+    }
+    for beside in ["alls", "all0", "defaults", "default-lan"] {
+        on(&theirs(beside, ""), &joins(beside, ""))
+            .unwrap_or_else(|error| panic!("{beside:?}: {}", atomos_error::said(&error)));
+    }
+}
+
 #[test]
 fn addresses_that_are_not_addresses_are_rejected() {
     for bad in [
