@@ -85,7 +85,7 @@ pub(super) fn prober(
     let _taken = taken(&at.join("prober.lock"), || {
         output.note("another test is building the prober on this cache; waiting for it");
     })?;
-    let config = at.join("prober.atomos.yaml");
+    let config = prober_configuration(&at);
     let lock = crate::lock::kept_beside(&config);
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
@@ -405,16 +405,26 @@ fn prober_keys() -> Vec<&'static str> {
 /// of another file is named apart already.
 const PROBER_KEYS_FORM: u32 = 1;
 
-/// Where the prober `config`'s keys are kept: beside it, named for their
-/// set and its form ([`crate::program::named_for`]), so a cache an older
-/// tree made of another set -- three keys before the `ready` phase's PCR
-/// policy key came -- lies under another name and is never met.
+/// The prober's configuration in its directory `at`, named for the set of
+/// keys its build signs with and their form ([`crate::program::named_for`]):
+/// the keys lie beside it ([`keys_beside`]), so a cache an older tree made of
+/// another set -- three keys before the `ready` phase's PCR policy key came
+/// -- lies under another name and is never met, and the build, which reads
+/// the db key from beside the configuration it builds
+/// ([`crate::reading::Place::shared_keys`]), reads the set [`own_keys`]
+/// made.
+fn prober_configuration(at: &Path) -> PathBuf {
+    let mut named = crate::program::named_for(&at.join("prober"), &prober_keys(), PROBER_KEYS_FORM)
+        .into_os_string();
+    named.push(".atomos.yaml");
+    PathBuf::from(named)
+}
+
+/// Where the prober `config`'s keys are kept: beside it, where every build
+/// of a configuration keeps its material ([`crate::material::beside`]) --
+/// the one place the build and [`own_keys`] both come to.
 fn keys_beside(config: &Path) -> PathBuf {
-    crate::program::named_for(
-        &crate::material::beside(config),
-        &prober_keys(),
-        PROBER_KEYS_FORM,
-    )
+    crate::material::beside(config)
 }
 
 /// The prober's keys made into a directory beside `keys` and renamed to
@@ -1732,14 +1742,21 @@ pub(super) mod tests {
             .prefix("atomos-prober-older-")
             .tempdir()
             .expect("a directory of the test's own");
-        let config = temporary.path().join("prober.atomos.yaml");
+        let config = super::prober_configuration(temporary.path());
         let three = [
             crate::material::SECURE_BOOT_KEY,
             crate::material::SECURE_BOOT_CERTIFICATE,
             crate::material::PCR_POLICY_KEY,
         ];
-        let older = crate::material::beside(&config);
-        let of_three = crate::program::named_for(&older, &three, super::PROBER_KEYS_FORM);
+        let older = temporary.path().join("prober.atomos.keys");
+        let mut three_s = crate::program::named_for(
+            &temporary.path().join("prober"),
+            &three,
+            super::PROBER_KEYS_FORM,
+        )
+        .into_os_string();
+        three_s.push(".atomos.keys");
+        let of_three = std::path::PathBuf::from(three_s);
         for cache in [&older, &of_three] {
             std::fs::create_dir(cache).expect("made");
             for file in three {
@@ -1766,6 +1783,35 @@ pub(super) mod tests {
             was.sort();
             assert_eq!(held, was, "{}: untouched", cache.display());
         }
+    }
+
+    #[test]
+    fn the_prober_is_built_with_the_keys_its_own_keys_made() {
+        // The coordinator, 2026-12-31 19:2x: since b2a93c04071 the prober's
+        // keys were made in a directory named for their set, and handed to
+        // the build, which read the db key from beside the configuration --
+        // the plain name, which nothing made any more: "no Secure Boot db
+        // key in .../prober.atomos.keys". Requirement: the build and
+        // `own_keys` come to one place. Technique: the place the build reads
+        // against the one made, and the breaker, b2a93c04071's form -- the
+        // plain configuration's name beside a set named apart. Oracle:
+        // `Place::shared_keys`, what the build signs from.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-one-place-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = super::prober_configuration(temporary.path());
+        let made = super::own_keys(&config).expect("made");
+        let place = crate::reading::Place::File(config.clone());
+        assert_eq!(place.shared_keys(), made);
+        assert_eq!(place.keys(), made);
+        let plain = crate::reading::Place::File(temporary.path().join("prober.atomos.yaml"));
+        let apart = crate::program::named_for(
+            &crate::material::beside(&temporary.path().join("prober.atomos.yaml")),
+            &super::prober_keys(),
+            super::PROBER_KEYS_FORM,
+        );
+        assert_ne!(plain.shared_keys(), apart, "b2a93c04071's form parts them");
     }
 
     #[test]

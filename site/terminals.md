@@ -262,7 +262,7 @@ error: refused: 1 refusal above
 
 ```
 $ atomos test gw.efi
-Build [..]/.cache/atomos/prober/prober.atomos.yaml · 40 steps
+Build [..]/.cache/atomos/prober/prober-[..].atomos.yaml · 40 steps
  ✓ [ 1/40] Read configuration and resolve variables                                            0.0 s
  ...
  ✓ [38/40] Update lock list [..]/.cache/atomos/prober/prober.atomos.lock                       0.0 s
