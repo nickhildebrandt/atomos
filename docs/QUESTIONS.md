@@ -197,6 +197,36 @@ on every kind of machine, desktops included, and keeps everything systemd
 says. It is no part of fasthalt's mend; nothing is built until this is
 answered.
 
+## Q-755 -- May the Clocks' alarm sounds be held as data, not made in the tree?
+
+The owner's, open (2026-12-31; block handgenerators, roadmap M0.173).
+`crates/atomos-clocks/data/resources/sounds/` holds GNOME Clocks 51.0's
+alarm sounds, each of its FLAC files encoded to Ogg Vorbis by
+`make-sounds.sh`, which runs `oggenc` by hand from upstream's tree as
+upstream's build does. Its row of `ci/generated.tsv` is a debt of M0.173
+until 2027-01-31. The tree holds no Vorbis encoder that could make them:
+its recipes build libogg and libvorbis for the media stack, but no program
+of the tree and no test encodes with them, and an encoded file is binary,
+so it cannot carry the mark.
+
+- **(a) Data, by the owner's grant.** The 23 files are held as upstream's
+  sounds are, byte for byte, to their SHA-256, the way a font or a
+  picture is; `make-sounds.sh` goes, and the row of `ci/generated.tsv`
+  gives way to the files' sources, GNOME Clocks 51.0, without a last day.
+  - Nothing is made outside the tree any more: a file is taken in, not
+    generated.
+  - When upstream's sounds change, they are taken in again by hand.
+- **(b) An encoder in the tree.** A generator of `cargo xtask build generated`
+  encodes the FLAC files with libvorbis's encoder, through a binding of
+  its own, and the FLAC sources are held instead.
+  - A new binding and its tests for 23 sounds that change once in years.
+  - Vorbis's encoder output depends on its version, so the files are
+    held to one version of libvorbis.
+
+Recommended: (a). The sounds are upstream's work, not the tree's; holding
+them as data is what the tree does with every other asset it ports. Until
+it is answered, the row stays a debt of M0.173.
+
 ## Q-714 -- Does the atomos Management Plane stay off the perimeter within a site?
 
 The owner's, open (2026-12-27). The placement model ranks first a machine

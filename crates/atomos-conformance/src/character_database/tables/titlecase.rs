@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos-jinja's table of titlecase, which Python's `str.capitalize` and
+//! `str.title` give a word's first character and Rust has no mapping for:
+//! every character whose full titlecase mapping is not its full uppercase
+//! one, and the titlecase -- the digraphs such as D with small Z caron,
+//! the Greek letters with iota subscript, the ligatures, the sharp S and the
+//! Georgian letters among them. A full mapping is `SpecialCasing.txt`'s
+//! unconditional one where it has one, else `UnicodeData.txt`'s simple one
+//! -- a titlecase the database leaves empty being the uppercase (UAX #44,
+//! section 5.6) --, else the character itself, as The Unicode Standard's
+//! chapter 3 (D132, D135) and Python read them. `UnicodeData.txt` names no
+//! version of its own: the version is `SpecialCasing.txt`'s, and its record
+//! in `sources.tsv` (`cargo xtask build unicode`) the file's.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use super::{Table, exactly};
+use crate::character_database::{Error, code_point, version};
+
+/// The table.
+pub const TABLE: Table = Table {
+    path: "crates/atomos-jinja/src/case/table.rs",
+    manifest: "crates/atomos-jinja/Cargo.toml",
+    files: &FILES,
+    generated,
+};
+
+/// The files it is made from, in the order [`generated`] takes them.
+const FILES: [&str; 2] = ["SpecialCasing.txt", "UnicodeData.txt"];
+
+/// A character's mapping: its code points.
+type Mapping = Vec<u32>;
+
+/// The table, made from `SpecialCasing.txt`'s and `UnicodeData.txt`'s
+/// texts, the header saying `licence`.
+///
+/// # Errors
+///
+/// Another number of texts than two, a file that does not read -- a line
+/// of `UnicodeData.txt` of fewer than fifteen fields, or of no code point
+/// --, a mapping that is no characters or of a code point that is no
+/// character.
+pub fn generated(texts: &[&str], licence: &str) -> Result<String, Error> {
+    let [special, data] = exactly(texts)?;
+    let version = version(special).ok_or_else(|| Error::Unread {
+        file: FILES[0],
+        why: Box::new(Error::Unversioned),
+    })?;
+    let mut upper: BTreeMap<u32, Mapping> = BTreeMap::new();
+    let mut title: BTreeMap<u32, Mapping> = BTreeMap::new();
+    for (index, line) in data.lines().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(';').collect();
+        let (Some(code), Some(&simple_upper), Some(&simple_title)) = (
+            fields.first().and_then(|code| code_point(code)),
+            fields.get(12),
+            fields.get(14),
+        ) else {
+            return Err(Error::Unread {
+                file: FILES[1],
+                why: Box::new(Error::Malformed { line: index + 1 }),
+            });
+        };
+        // A surrogate's line maps nothing; a mapping is a character's.
+        if char::from_u32(code).is_none() && !(simple_upper.is_empty() && simple_title.is_empty()) {
+            return Err(Error::Unread {
+                file: FILES[1],
+                why: Box::new(Error::Malformed { line: index + 1 }),
+            });
+        }
+        if !simple_upper.is_empty() {
+            upper.insert(code, mapped(FILES[1], "suc", simple_upper)?);
+        }
+        let simple_title = if simple_title.is_empty() {
+            simple_upper
+        } else {
+            simple_title
+        };
+        if !simple_title.is_empty() {
+            title.insert(code, mapped(FILES[1], "stc", simple_title)?);
+        }
+    }
+    // A line of the code point, its lower, title and upper mappings and
+    // its conditions; an unconditional one names none.
+    for (index, line) in special.lines().enumerate() {
+        let data = line.split_once('#').map_or(line, |(data, _)| data).trim();
+        if data.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = data.split(';').map(str::trim).collect();
+        let (Some(code), [_, _, special_title, special_upper, condition, ..]) = (
+            fields
+                .first()
+                .and_then(|code| code_point(code))
+                .filter(|&code| char::from_u32(code).is_some()),
+            &fields[..],
+        ) else {
+            return Err(Error::Unread {
+                file: FILES[0],
+                why: Box::new(Error::Malformed { line: index + 1 }),
+            });
+        };
+        if !condition.is_empty() {
+            continue;
+        }
+        title.insert(code, mapped(FILES[0], "tc", special_title)?);
+        upper.insert(code, mapped(FILES[0], "uc", special_upper)?);
+    }
+    let differing: Vec<(u32, &Mapping)> = title
+        .iter()
+        .filter(|&(code, mapping)| upper.get(code).map_or(&vec![*code], |upper| upper) != mapping)
+        .map(|(&code, mapping)| (code, mapping))
+        .collect();
+    let mut out = String::new();
+    let _ = write!(
+        out,
+        "// SPDX-License-Identifier: {licence}\n\
+         // @generated by `cargo xtask format` (atomos_conformance::character_database) from\n\
+         // Unicode's SpecialCasing.txt and UnicodeData.txt (ci/generated.tsv).\n\
+         \n\
+         //! atomos's own.\n\
+         //!\n\
+         //! The characters whose titlecase is not their uppercase, of Unicode\n\
+         //! {version}, the tree's one version (decision 0205): the full titlecase\n\
+         //! mapping -- `SpecialCasing.txt`'s unconditional one, else\n\
+         //! `UnicodeData.txt`'s simple one -- where it is not the full uppercase,\n\
+         //! as Python's `str.capitalize` and `str.title` read them. Made from\n\
+         //! those files as atomos-terminal-text holds them\n\
+         //! (`data/character-database/`, each to its SHA-256), by the lint stage's\n\
+         //! generator, which holds the table to them byte for byte: not by hand;\n\
+         //! derived from the Unicode Character Database under the Unicode License\n\
+         //! v3 (ATTRIBUTION.md).\n\
+         \n\
+         /// The characters whose titlecase is not their uppercase, and what it is\n\
+         /// instead, by code point: {} characters.\n\
+         pub(super) const TITLECASE: &[(char, &str)] = &[\n",
+        differing.len()
+    );
+    for (code, mapping) in differing {
+        let mut escaped = String::new();
+        for part in mapping {
+            let _ = write!(escaped, "\\u{{{part:x}}}");
+        }
+        let _ = writeln!(out, "    ('\\u{{{code:x}}}', \"{escaped}\"),");
+    }
+    out.push_str("];\n");
+    Ok(out)
+}
+
+/// The mapping `text` of the property `property` in `file`: code points
+/// apart by spaces, each a character.
+///
+/// # Errors
+///
+/// [`Error::Uncoded`]: a part that is no character.
+fn mapped(file: &'static str, property: &'static str, text: &str) -> Result<Mapping, Error> {
+    text.split_whitespace()
+        .map(|part| {
+            code_point(part)
+                .filter(|&code| char::from_u32(code).is_some())
+                .ok_or_else(|| Error::Uncoded {
+                    file,
+                    property,
+                    value: text.to_owned(),
+                })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generated;
+    use crate::character_database::Error;
+
+    /// A small `SpecialCasing.txt`: the sharp S, unconditional, and the
+    /// final sigma, conditional.
+    const SPECIAL: &str = "# SpecialCasing-18.0.0.txt\n\
+                           00DF; 00DF; 0053 0073; 0053 0053; # SHARP S\n\
+                           03A3; 03C2; 03A3; 03A3; Final_Sigma; # GREEK CAPITAL LETTER SIGMA\n";
+
+    /// A small `UnicodeData.txt`: a letter whose titlecase the database
+    /// leaves empty, a digraph whose titlecase is its own, a Georgian letter
+    /// whose titlecase is itself, a capital, and a range's first line.
+    const DATA: &str = "0061;LATIN SMALL LETTER A;Ll;0;L;;;;;N;;;0041;;0041\n\
+                        01C6;LATIN SMALL LETTER DZ WITH CARON;Ll;0;L;<compat> 0064 017E;;;;N;;;01C4;01C6;01C5\n\
+                        03A3;GREEK CAPITAL LETTER SIGMA;Lu;0;L;;;;;N;;;;03C3;\n\
+                        10D0;GEORGIAN LETTER AN;Ll;0;L;;;;;N;GEORGIAN SMALL LETTER AN;;1C90;;10D0\n\
+                        \n\
+                        3400;<CJK Ideograph Extension A, First>;Lo;0;L;;;;;N;;;;;\n";
+
+    /// Verifies: REQ-TEMPLATE-8 and REQ-TEXT-1. Technique: partition (an
+    /// unconditional special casing, a conditional one, a simple titlecase
+    /// of its own, an empty one, one that is the character itself, a
+    /// character of no case). Oracle: specification (the full mappings,
+    /// UAX #44 5.6 and D132; the table lists where title and upper part).
+    #[test]
+    fn the_table_is_where_the_full_titlecase_is_not_the_full_uppercase() {
+        let table = generated(&[SPECIAL, DATA], "Apache-2.0").expect("it generates");
+        assert!(table.starts_with("// SPDX-License-Identifier: Apache-2.0\n// @generated"));
+        assert!(table.contains("//! atomos's own.\n"));
+        assert!(table.contains("of Unicode\n//! 18.0.0, the tree's"));
+        assert!(table.ends_with(
+            "by code point: 3 characters.\npub(super) const TITLECASE: &[(char, &str)] = &[\n    \
+             ('\\u{df}', \"\\u{53}\\u{73}\"),\n    ('\\u{1c6}', \"\\u{1c5}\"),\n    \
+             ('\\u{10d0}', \"\\u{10d0}\"),\n];\n"
+        ));
+    }
+
+    /// Verifies: REQ-TEXT-1. Technique: error guessing (a line of too few
+    /// fields, a mapping that is no character, a surrogate that maps --
+    /// beside one that maps nothing, as Unicode's do --, a special casing
+    /// of a surrogate and of too few fields, a file of no version). Oracle: specification (refused,
+    /// by the file and the line).
+    #[test]
+    fn a_line_or_mapping_that_does_not_read_is_refused() {
+        assert_eq!(
+            generated(&[SPECIAL, "0061;LATIN SMALL LETTER A;Ll\n"], "Apache-2.0"),
+            Err(Error::Unread {
+                file: "UnicodeData.txt",
+                why: Box::new(Error::Malformed { line: 1 })
+            })
+        );
+        assert_eq!(
+            generated(&[SPECIAL, "0061;A;Ll;0;L;;;;;N;;;D800;;\n"], "Apache-2.0"),
+            Err(Error::Uncoded {
+                file: "UnicodeData.txt",
+                property: "suc",
+                value: "D800".to_owned()
+            })
+        );
+        assert_eq!(
+            generated(&[SPECIAL, "D800;A;Cs;0;L;;;;;N;;;0041;;\n"], "Apache-2.0"),
+            Err(Error::Unread {
+                file: "UnicodeData.txt",
+                why: Box::new(Error::Malformed { line: 1 })
+            })
+        );
+        assert!(generated(&[SPECIAL, "D800;A;Cs;0;L;;;;;N;;;;;\n"], "Apache-2.0").is_ok());
+        let surrogate = "# SpecialCasing-18.0.0.txt\nD800; D800; 0053; 0053;\n";
+        assert_eq!(
+            generated(&[surrogate, DATA], "Apache-2.0"),
+            Err(Error::Unread {
+                file: "SpecialCasing.txt",
+                why: Box::new(Error::Malformed { line: 2 })
+            })
+        );
+        let short = "# SpecialCasing-18.0.0.txt\n00DF; 00DF; 0053 0073;\n";
+        assert_eq!(
+            generated(&[short, DATA], "Apache-2.0"),
+            Err(Error::Unread {
+                file: "SpecialCasing.txt",
+                why: Box::new(Error::Malformed { line: 2 })
+            })
+        );
+        assert_eq!(
+            generated(&["no header\n", DATA], "Apache-2.0"),
+            Err(Error::Unread {
+                file: "SpecialCasing.txt",
+                why: Box::new(Error::Unversioned)
+            })
+        );
+    }
+}

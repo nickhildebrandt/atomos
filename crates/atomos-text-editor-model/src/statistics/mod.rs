@@ -29,9 +29,12 @@
 //!   `foo_bar` two, `cafe\u{301}` one.
 //! - **Printable characters**: the characters that are not white space.
 //!
-//! The classes of the characters are GLib's, of Unicode 16.0 (the
-//! `categories` table, generated from GLib 2.84). Pango tailors its word
-//! starts for Thai with
+//! The classes of the characters and the separators are GLib's, of the
+//! tree's one version of Unicode, 18.0.0 (decision 0205; the `categories`
+//! table, made from the tree's Unicode Character Database), where GLib
+//! 2.84's own are of 16.0: a character assigned since then is classed here
+//! where Pango ends a word at it. Pango tailors its word starts for Thai
+//! with
 //! libthai's dictionary, which finds the words of a Thai text that runs
 //! without spaces; here a run of Thai letters is one word.
 //!
@@ -208,13 +211,10 @@ fn class(character: char) -> Option<Class> {
 
 /// Whether a character is white space as `g_unichar_isspace` says: tab,
 /// line feed, form feed, carriage return, or a separator of the general
-/// categories `Zs`, `Zl` and `Zp` (Unicode 16.0).
+/// categories `Zs`, `Zl` and `Zp` -- of the tree's one version of Unicode,
+/// from the `categories` table.
 fn is_white(character: char) -> bool {
-    matches!(
-        character,
-        '\t' | '\n' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}' | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
-    )
+    matches!(character, '\t' | '\n' | '\u{0C}' | '\r') || categories::is_separator(character)
 }
 
 /// Whether a letter that follows another in a word of letters ends that
