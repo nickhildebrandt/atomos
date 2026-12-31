@@ -610,8 +610,9 @@ the browse's window, and nothing else of multicast DNS.
   the login screen's units are laid but not started -- the boot to them
   and the login daemon's unit are the wiring's --, so the session opens at
   boot for the machine's one person with nothing asked -- an automatic
-  login. A desktop for more than one person is refused until the wiring
-  boots to the login screen. Whoever can
+  login. A desktop for more than one person is refused until the walls
+  between persons stand (REQ-LOGIN-175), which the wiring alone does not
+  build. Whoever can
   reach the machine's keyboard is that person, and nothing warns of it yet:
   whether the risk analysis warns of an automatic login, by the machine's
   physical security, is an open question (F49.1, Q-338).
@@ -703,7 +704,7 @@ the browse's window, and nothing else of multicast DNS.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the login screen exists (M22.17): a second is refused, as nothing would say whose the screen is |
+| `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the walls between persons stand (REQ-LOGIN-175) -- the lock, no device kept by a session at the back, each person's bus and network profiles their own, the lock before a switch --, a login screen alone lifting nothing: a second is refused |
 | `desktop.applications` | list of application names | every application | no | The applications the desktop takes, **these alone**, each once: `[files, calculator]`; `[]` for the session alone. A new application atomos adds does not come. Refused beside `without` |
 | `desktop.without` | list of application names | none left out | no | The applications the desktop leaves out, each once: **every other comes**, an application atomos adds later too. Refused beside `applications`, and written empty |
 

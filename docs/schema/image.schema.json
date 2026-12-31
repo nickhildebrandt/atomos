@@ -289,7 +289,7 @@
       "description": "The desktop session.",
       "properties": {
         "users": {
-          "description": "The people who sit at the machine: persons' accounts `users` declares, each once -- one, until the login screen exists. Required: a desktop session is for the people it names.",
+          "description": "The people who sit at the machine: persons' accounts `users` declares, each once -- one, until the walls between persons stand (REQ-LOGIN-175). Required: a desktop session is for the people it names.",
           "type": "array",
           "items": {
             "type": "string",

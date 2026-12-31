@@ -1195,7 +1195,7 @@ mod tests {
     /// The rows of the repository's roadmap with Days 0 and Done 0 whose own
     /// work goes on, so that no mark closes them, each with why it counts
     /// no days (the roadmap's rule, amended 2026-12-25).
-    const OPEN_WITHOUT_DAYS: [(&str, &str); 9] = [
+    const OPEN_WITHOUT_DAYS: [(&str, &str); 10] = [
         (
             "M0.527",
             "the standing row of upkeep, whose days are counted per year (decision 0412)",
@@ -1213,6 +1213,11 @@ mod tests {
         ("M22.34", "a standing row whose days are counted from 1.0"),
         ("M22.340", AFTER_ONE_POINT_ZERO),
         ("M22.341", AFTER_ONE_POINT_ZERO),
+        (
+            "M22.775",
+            "REQ-LOGIN-171's anchor, unestimated until the coordinator rules how a device is taken \
+             from a person at the back (the ruling of 2026-12-30 on secondpersonwalls' review)",
+        ),
         ("M6.38", AFTER_ONE_POINT_ZERO),
     ];
 
