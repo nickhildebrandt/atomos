@@ -13,9 +13,10 @@
 //! client's, [`retained`] the one count of the bytes of what a client says
 //! that the compositor keeps, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard, the pointer -- locked or
-//! confined by a program, and its motion told as the device moved -- and a
-//! touchpad's gestures -- and with `atomos_keys_v1` each key as the
-//! compositor resolved and composed it --,
+//! confined by a program, and its motion told as the device moved --, a
+//! touchpad's gestures and a touch screen -- and with `atomos_keys_v1`
+//! each key as the compositor resolved and composed it --, [`tablet`]
+//! drawing tablets, their tools and pads,
 //! [`data_device`] copy and paste through the clipboard and drag and drop,
 //! [`primary_selection`] the selection a middle click pastes, both served
 //! by the one implementation of a selection in [`selection`] -- offered to
@@ -105,6 +106,7 @@ pub mod shell;
 pub mod shm;
 pub mod single_pixel_buffer;
 pub mod socket;
+pub mod tablet;
 pub mod tearing_control;
 pub mod text_input;
 pub mod toplevel_tag;

@@ -875,6 +875,60 @@ fn a_question_ends_a_lock_of_the_pointer() {
     assert_eq!(world.session.desktop().pointer_position(), (10.0, 220.0));
 }
 
+/// Verifies: M22.155, R18.6. Technique: state transition. Oracle: roadmap
+/// M22.227 (no client but the question takes input while it shows), as
+/// the pointer's press outside it above.
+#[test]
+fn a_touch_outside_the_question_reaches_no_client_and_one_down_as_it_shows_is_cancelled() {
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    world.input(Event::Touchscreen {
+        time_us: 0,
+        present: true,
+    });
+    world.until(
+        |told| told.heard.iter().any(|line| line == "capabilities 7"),
+        "the touch capability",
+    );
+    let _touch = seat.get_touch(&world.handle(), ());
+    let app = world.shown(320, 240, GREEN);
+    world.input(Event::TouchDown {
+        time_us: world.now_us(),
+        point: 0,
+        x: 10.0,
+        y: 200.0,
+    });
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let (_dialog, _window) = question(&mut world, stream);
+    world.pump();
+    let heard = world.told.take_heard();
+    assert!(
+        heard.contains(&format!("touch down 0 {} 10 200", id(&app.surface))),
+        "{heard:?}"
+    );
+    assert!(heard.contains(&"touch cancel".to_owned()), "{heard:?}");
+    // Lifted after it showed, and a touch outside it: told to no client.
+    world.input(Event::TouchUp {
+        time_us: world.now_us(),
+        point: 0,
+    });
+    world.input(Event::TouchDown {
+        time_us: world.now_us(),
+        point: 1,
+        x: 10.0,
+        y: 200.0,
+    });
+    world.input(Event::TouchFrame {
+        time_us: world.now_us(),
+    });
+    let heard = world.told.take_heard();
+    assert!(
+        !heard.iter().any(|line| line.starts_with("touch")),
+        "{heard:?}"
+    );
+}
+
 /// Verifies: R22.34, R18.6. Technique: partition. Oracle: specification.
 ///
 /// Roadmap M22.227 (the role holds no privilege). An activation token asked

@@ -123,6 +123,7 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "atomos_protected_surface",
         &protocols::atomos_protected_surface::interfaces::INTERFACES,
     ),
+    ("tablet", &protocols::tablet::interfaces::INTERFACES),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -243,8 +244,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // protocols away: input-method-v2's 4 interfaces and 23 messages and
     // virtual-keyboard-v1's 2 and 5 (the same `grep -c`). The protected
     // surfaces, `atomos_protected_surface_v1` (M22.491), add one protocol of
-    // 2 interfaces and 6 messages, by the same `grep -c`.
-    assert_eq!((sources.len(), interfaces, messages), (28, 86, 400));
+    // 2 interfaces and 6 messages, by the same `grep -c`. Block
+    // inputdevices' tablet-v2 adds one protocol of 9 interfaces and 68
+    // messages (the same `grep -c`).
+    assert_eq!((sources.len(), interfaces, messages), (29, 95, 468));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -313,7 +316,11 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // fields and 38 parameters in all. `atomos_protected_surface_v1`
     // (M22.491) adds 4 side files, two sides of its 2 interfaces, and none
     // of those fields or parameters: its requests carry objects alone.
-    assert_eq!((files, typed), (144, 100));
+    // tablet-v2 (M22.155, block inputdevices) adds 18 side files, with a
+    // tool's type, capability and button state, a tablet's bus, a pad's
+    // button state and a ring's and a strip's source typed in 14 fields and
+    // sent as 7 parameters: 76 fields and 45 parameters in all.
+    assert_eq!((files, typed), (162, 121));
 }
 
 /// Verifies: R22.32. Technique: boundary -- every interface the crate

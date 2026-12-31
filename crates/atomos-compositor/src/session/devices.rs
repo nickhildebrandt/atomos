@@ -40,6 +40,14 @@ impl<S: Screen> Session<S> {
         let events = ask(seat.devices.as_mut())
             .and_then(|()| seat.devices.events(length(size.width), length(size.height)));
         self.said.append(&mut seat.devices.take_said());
+        // A tablet plugged is known before any of its events is read.
+        let plugged = seat.devices.take_plugged();
+        if !plugged.is_empty() {
+            for plugged in plugged {
+                self.desktop.tablet_plugged(plugged);
+            }
+            self.flush();
+        }
         let events = events?;
         self.count_read(&events);
         for event in events {

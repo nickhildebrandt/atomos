@@ -14,6 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 
 use atomos_compositor::input::keyboard::Leds;
+use atomos_compositor::input::tablet::Plugged;
 use atomos_compositor::input::{Devices, Error, Event};
 use atomos_journal::message::compositor::INPUT_DEVICE_TAKEN;
 use atomos_journal::{Priority, Said};
@@ -50,6 +51,9 @@ pub(crate) struct Played {
     pub(crate) said: Vec<Said>,
     /// The devices found since the session last took them, by name.
     pub(crate) added: Vec<String>,
+    /// The tablets and pads plugged, described, the session takes after
+    /// its next read.
+    pub(crate) plugged: Vec<Plugged>,
     /// Whether taking them again fails.
     pub(crate) refuses_resume: bool,
     /// Whether reading them fails.
@@ -167,5 +171,9 @@ impl Devices for FakeDevices {
 
     fn take_taken(&mut self) -> Vec<String> {
         std::mem::take(&mut self.played.borrow_mut().added)
+    }
+
+    fn take_plugged(&mut self) -> Vec<Plugged> {
+        std::mem::take(&mut self.played.borrow_mut().plugged)
     }
 }

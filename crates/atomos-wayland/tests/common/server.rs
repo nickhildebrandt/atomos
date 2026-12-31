@@ -33,6 +33,7 @@ use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker}
 use atomos_wayland::session_management::{SessionManagementHandler, SessionManagementState};
 use atomos_wayland::shell::{Area, ShellHandler, ShellState};
 use atomos_wayland::shm::ShmState;
+use atomos_wayland::tablet::{TabletHandler, TabletState, ToolId};
 use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::ViewporterState;
@@ -323,6 +324,10 @@ pub(crate) struct Server {
     pub(crate) toplevel_tag: ToplevelTagState,
     /// xdg-session-management's sessions in use.
     pub(crate) sessions: SessionManagementState,
+    /// tablet-v2's global and its devices, made after every other.
+    pub(crate) tablets: Option<TabletState>,
+    /// Each tool's cursor a client asked for, in order.
+    pub(crate) tool_cursors: Vec<(ToolId, CursorImage)>,
     /// The sessions the compositor keeps layouts of, by their ids.
     pub(crate) sessions_kept: Vec<String>,
     /// The ids the next new sessions are given, first first: none is given
@@ -423,6 +428,8 @@ impl Served for Server {
             sessions_kept: Vec::new(),
             session_ids: vec!["first".to_owned(), "second".to_owned(), "third".to_owned()],
             sessions_told: Vec::new(),
+            tablets: None,
+            tool_cursors: Vec::new(),
         }
         .with_data_control(handle)
     }
@@ -435,7 +442,13 @@ impl Server {
     fn with_data_control(mut self, handle: &DisplayHandle) -> Self {
         self.data_control = Some(DataControlState::new::<Self>(handle));
         self.clipboard_history = Some(ClipboardHistoryState::new::<Self>(handle));
+        self.tablets = Some(TabletState::new::<Self>(handle, self.serials.clone()));
         self
+    }
+
+    /// tablet-v2's state.
+    pub(crate) fn tablets(&self) -> &TabletState {
+        self.tablets.as_ref().expect("made with the server")
     }
 }
 
@@ -522,6 +535,12 @@ impl SeatHandler for Server {
 
     fn unlocked_at(&mut self, surface: &WlSurface, at: (f64, f64)) {
         self.unlocked_at.push((surface.clone(), at));
+    }
+}
+
+impl TabletHandler for Server {
+    fn tool_cursor(&mut self, tool: ToolId, image: CursorImage) {
+        self.tool_cursors.push((tool, image));
     }
 }
 
@@ -735,6 +754,7 @@ atomos_wayland::delegate_data_control!(Server);
 atomos_wayland::delegate_clipboard_history!(Server);
 atomos_wayland::delegate_toplevel_tag!(Server);
 atomos_wayland::delegate_session_management!(Server);
+atomos_wayland::delegate_tablet!(Server);
 
 impl SessionManagementHandler for Server {
     fn session_management_state(&mut self) -> &mut SessionManagementState {

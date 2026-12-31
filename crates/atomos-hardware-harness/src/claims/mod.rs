@@ -20,6 +20,7 @@ pub mod camera_app;
 pub mod click_after_drag;
 pub mod clicks;
 pub mod cursor;
+pub mod drawing;
 pub mod gestures;
 pub mod gpu;
 pub mod idle;
@@ -104,6 +105,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Gestures => gestures::run(machine, settings),
         Claim::Clicks => clicks::run(machine, settings),
         Claim::PointerMotions => pointer_motions::run(machine, settings),
+        Claim::Drawing => drawing::run(machine, settings),
         Claim::Overview => animation::run(animation::Animation::Overview, machine, settings),
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
@@ -169,6 +171,7 @@ mod tests {
             (Claim::Gestures, include_str!("gestures.rs")),
             (Claim::Clicks, include_str!("clicks.rs")),
             (Claim::PointerMotions, include_str!("pointer_motions.rs")),
+            (Claim::Drawing, include_str!("drawing.rs")),
             (Claim::Overview, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::WorkspaceSwitch, include_str!("animation.rs")),

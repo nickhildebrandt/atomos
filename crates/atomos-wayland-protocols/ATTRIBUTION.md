@@ -100,6 +100,8 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   wayland-protocols: Copyright © 2014 Jonas Ådahl, © 2015 Red Hat Inc.
 - `protocols/relative-pointer-unstable-v1.xml`, from wayland-protocols:
   Copyright © 2014 Jonas Ådahl, © 2015 Red Hat Inc.
+- `protocols/tablet-v2.xml`, from wayland-protocols: Copyright 2014 ©
+  Stephen "Lyude" Chandler Paul, 2015-2024 © Red Hat, Inc.
 
 All but text-input-v3, ext-data-control-v1 and pointer-gestures under the
 same permission, word for word from wayland.xml:

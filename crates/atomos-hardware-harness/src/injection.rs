@@ -384,6 +384,35 @@ pub trait Placing: Drive {
     fn hold(&mut self, pressed: bool) -> Result<(), Error>;
 }
 
+/// Which of the devices on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnScreen {
+    /// The touch screen.
+    Touch,
+    /// The pen.
+    Pen,
+}
+
+/// What a claim that touches the screen and draws on it with a pen does
+/// to the machine.
+pub trait Drawing: Drive {
+    /// The touch screen and the pen made over a logical space `width` by
+    /// `height` and taken by the compositor: their event nodes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`], [`Error::NoNode`], [`Error::Unread`] or
+    /// [`Error::Journal`].
+    fn attach_screen(&mut self, width: u32, height: u32) -> Result<(String, String), Error>;
+
+    /// A frame of `device`, `events`, sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`] or [`Error::Detached`].
+    fn draw(&mut self, device: OnScreen, events: &[Event]) -> Result<(), Error>;
+}
+
 /// What a claim that times its steps by the display's blanks does: reads
 /// the trace recorded so far, in which the blanks are, and the monotonic
 /// clock they are stamped by (DRM's, the trace's `mono`), and waits for a
@@ -665,6 +694,8 @@ struct Devices<E> {
     attached: Option<(Device, E)>,
     keyboard: Option<E>,
     placing: Option<E>,
+    /// The touch screen and the pen.
+    screen: Option<(E, E)>,
     /// The keyboard's keys held, in the order they were pressed.
     keys_held: Vec<u16>,
     /// Whether the placing pointer's button is held.
@@ -674,8 +705,9 @@ struct Devices<E> {
 impl<E: Emitter> Devices<E> {
     /// Every device taken away, each letting go first of what it holds:
     /// every key, the newest first, and the button, each whatever the one
-    /// before it answered, then the touchpad's finger lifted; the first
-    /// refusal is said.
+    /// before it answered, then the touch screen's finger and the pen
+    /// lifted, then the touchpad's finger lifted; the first refusal is
+    /// said.
     fn let_go(&mut self) -> Result<(), Error> {
         let mut let_go: Result<(), Error> = Ok(());
         if let Some(keyboard) = self.keyboard.take() {
@@ -697,6 +729,20 @@ impl<E: Emitter> Devices<E> {
                     .map_err(input::Error::Sent)
                     .map_err(Error::from),
             );
+        }
+        if let Some((touch, pen)) = self.screen.take() {
+            let_go = let_go
+                .and(
+                    touch
+                        .emit(&input::screen_touch_lifted())
+                        .map_err(input::Error::Sent)
+                        .map_err(Error::from),
+                )
+                .and(
+                    pen.emit(&input::pen(false, false, (0, 0), 0))
+                        .map_err(input::Error::Sent)
+                        .map_err(Error::from),
+                );
         }
         let lifted = match self.attached.take() {
             Some((Device::Touchpad, made)) => made
@@ -811,6 +857,7 @@ where
             attached: None,
             keyboard: None,
             placing: None,
+            screen: None,
             keys_held: Vec::new(),
             button_held: false,
         }));
@@ -1010,6 +1057,28 @@ where
     }
 }
 
+impl<M: Maker, P: Pace, T: Told> Drawing for Hardware<'_, M, P, T>
+where
+    M::Made: Send + 'static,
+{
+    fn attach_screen(&mut self, width: u32, height: u32) -> Result<(String, String), Error> {
+        let (touch, touch_node) = self.made(&input::touchscreen_description(width, height))?;
+        let (pen, pen_node) = self.made(&input::pen_description(width, height))?;
+        self.devices().screen = Some((touch, pen));
+        Ok((touch_node, pen_node))
+    }
+
+    fn draw(&mut self, device: OnScreen, events: &[Event]) -> Result<(), Error> {
+        let devices = self.devices();
+        let (touch, pen) = devices.screen.as_ref().ok_or(Error::Detached)?;
+        let made = match device {
+            OnScreen::Touch => touch,
+            OnScreen::Pen => pen,
+        };
+        Ok(made.emit(events).map_err(input::Error::Sent)?)
+    }
+}
+
 /// [`Error::Clock`] of `what`, as the kernel answered.
 fn clock(what: &'static str) -> impl FnOnce(Errno) -> Error {
     move |source| Error::Clock { what, source }
@@ -1191,9 +1260,9 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        ATTACHING, Blanks, Device, Drive, Error, Hardware, Heard, POINTER_STEP, Placing, Pointing,
-        Recording, Session, Source, Timing, Told, Touching, Typing, VBLANK_OFF_DELAY, Watching,
-        compositor_reads, event_node, motion, offset, says_taken,
+        ATTACHING, Blanks, Device, Drawing, Drive, Error, Hardware, Heard, OnScreen, POINTER_STEP,
+        Placing, Pointing, Recording, Session, Source, Timing, Told, Touching, Typing,
+        VBLANK_OFF_DELAY, Watching, compositor_reads, event_node, motion, offset, says_taken,
     };
     use crate::journal_reader::{self, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
@@ -1440,6 +1509,41 @@ mod tests {
         hardware.detach().expect("detached");
         let sent = sent_now(&sent);
         assert_eq!(sent.as_slice(), [frame, input::touch_ended()]);
+    }
+
+    /// The touch screen and the pen attached, a frame of each sent to its
+    /// own device, the finger lifted and the pen taken away as they go;
+    /// asked of no screen, a frame is refused.
+    ///
+    /// Verifies: M22.155. Technique: state-transition. Oracle: the frames
+    /// asked.
+    #[test]
+    fn a_touch_screen_and_a_pen_send_their_own_frames_and_leave_lifted() {
+        let (_directory, machine) = machine();
+        let sent = Sent::default();
+        let (mut hardware, asked) = driven(&machine, &sent, true);
+        let touched = input::screen_touched(1, 10, 20);
+        assert!(matches!(
+            hardware.draw(OnScreen::Touch, &touched),
+            Err(Error::Detached)
+        ));
+        hardware.attach_screen(1_280, 800).expect("attached");
+        let mut both = asked_once("atomos session driver touch screen");
+        both.extend(asked_once("atomos session driver pen"));
+        assert_eq!(*asked.borrow(), both);
+        let drawn = input::pen(true, true, (10, 20), 100);
+        hardware.draw(OnScreen::Touch, &touched).expect("sent");
+        hardware.draw(OnScreen::Pen, &drawn).expect("sent");
+        hardware.detach().expect("detached");
+        assert_eq!(
+            sent_now(&sent),
+            [
+                touched,
+                drawn,
+                input::screen_touch_lifted(),
+                input::pen(false, false, (0, 0), 0)
+            ]
+        );
     }
 
     /// A key is pressed and let go on the keyboard alone, once the

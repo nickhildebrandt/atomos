@@ -443,10 +443,19 @@ impl Desktop {
                 (self.pointer.x + dx, self.pointer.y + dy)
             }
         };
+        if self.cursor_to(x, y) {
+            self.pointer_follows(time);
+        }
+    }
+
+    /// The pointer's cursor put at `x`, `y` of the logical space, held to
+    /// the outputs: whether it moved. Who hears it is
+    /// [`Self::pointer_follows`]'s.
+    pub(super) fn cursor_to(&mut self, x: f64, y: f64) -> bool {
         let (x, y) = self.held_to_outputs((x, y));
         self.use_pointer();
         if (x, y) == (self.pointer.x, self.pointer.y) {
-            return;
+            return false;
         }
         (self.pointer.x, self.pointer.y) = (x, y);
         // Moved, the pointer highlights in the overview again what it is on.
@@ -459,6 +468,13 @@ impl Desktop {
         if self.seat.is_dragging() {
             self.changed = Changed::Places;
         }
+        true
+    }
+
+    /// What the pointer moved does at `time`: the window a grab holds
+    /// moved or resized, or else the surface under it picked anew.
+    pub(super) fn pointer_follows(&mut self, time: u32) {
+        let (x, y) = (self.pointer.x, self.pointer.y);
         // A grab ends with its window: one held names a window shown.
         if let Some(moving) = self.pointer.moving.clone()
             && let Some(index) = self.index_of(&moving.window)
@@ -795,6 +811,9 @@ impl Desktop {
         if self.pointer.used && !self.is_prompting() {
             self.hover_overview(target.is_some(), self.pointer.x, self.pointer.y);
         }
+        // While a client hears a tool through tablet-v2, the pointer is
+        // nobody's: its cursor moves with the tool alone.
+        let target = target.filter(|_| !self.tablets.heard_by_a_client());
         let unchanged = match (&self.pointer.focus, &target) {
             (Some((old, ..)), Some((new, ..))) => old == new,
             (None, None) => true,
@@ -1222,7 +1241,7 @@ impl Desktop {
     /// What the pointer's focus should be: the surface under it, held by
     /// the implicit grab, and only of the client holding a popup's grab;
     /// none while the session is away from the front.
-    fn target(&self) -> Option<(WlSurface, f64, f64)> {
+    pub(super) fn target(&self) -> Option<(WlSurface, f64, f64)> {
         if self.away {
             return None;
         }
@@ -1251,8 +1270,8 @@ impl Desktop {
         .filter(|(surface, ..)| takes_pointer(self.is_prompting(), surface))
     }
 
-    /// Whether `client` has the pointer's focus (`pointer`), or the
-    /// keyboard's.
+    /// Whether `client` has the pointer's focus (`pointer`) -- or a tool's,
+    /// which it hears in its place --, or the keyboard's.
     pub(super) fn has_focus(&self, client: &ClientId, pointer: bool) -> bool {
         let focus = if pointer {
             self.pointer
@@ -1265,6 +1284,7 @@ impl Desktop {
         focus
             .and_then(|surface| surface.client())
             .is_some_and(|its| its.id() == *client)
+            || (pointer && self.tablets.heard_by(client))
     }
 
     /// The topmost surface shown whose input region holds `x`, `y`, and
@@ -1350,7 +1370,7 @@ impl Desktop {
     }
 
     /// Where `surface`, shown, has its top left corner on the output.
-    fn origin_of(&self, surface: &WlSurface) -> Option<Point<Logical>> {
+    pub(super) fn origin_of(&self, surface: &WlSurface) -> Option<Point<Logical>> {
         self.placed().into_iter().find_map(|placed| {
             let Placed::Surface {
                 root,

@@ -72,9 +72,9 @@ Smithay's -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter, presentation
 time, fractional scale, linux-dmabuf, text input, pointer gestures,
 pointer constraints, the relative pointer, fifo, commit timing, the
-toplevel tag, single-pixel buffers and the alpha modifier). Some keep the
-names Smithay's modules give the same things (`SessionLockHandler`,
-`DmabufHandler`), and each shares the shape
+toplevel tag, single-pixel buffers, the alpha modifier and tablet-v2).
+Some keep the names Smithay's modules give the same things
+(`SessionLockHandler`, `DmabufHandler`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code is
 translated. The linux-dmabuf module is held against Smithay's
 `src/wayland/dmabuf/` at the commit followed: its checks, their order and
@@ -274,7 +274,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/buffer/` -- its traits of buffer management: a buffer's holds and its release are `compositor::Held`, after wlroots' `wlr_buffer_lock` (`src/compositor/mod.rs`)
 - `smithay:src/wayland/commit_timing/` -- atomos's own module of the protocol, `src/commit_timing.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/content_type/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
-- `smithay:src/wayland/cursor_shape.rs` -- the protocol is not served yet, a later slice of roadmap M22.5: its XML names the tablet's tool, whose protocol is not pinned; written for atomos from its specification when it comes
+- `smithay:src/wayland/cursor_shape.rs` -- the protocol is not served yet, a later slice of roadmap M22.5; written for atomos from its specification when it comes
 - `smithay:src/wayland/dispatch2.rs` -- its simplified dispatch over `wayland-server`'s: the crate implements `wayland-server`'s `Dispatch` and `GlobalDispatch` itself, delegated by its `delegate_*` macros
 - `smithay:src/wayland/dmabuf/` -- atomos's own module of the protocol, `src/linux_dmabuf/`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/drm_lease/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
@@ -297,7 +297,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/security_context/` -- atomos's own module of the protocol, `src/security_context.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/session_lock/` -- atomos's own module of the protocol, `src/session_lock.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/single_pixel_buffer/` -- atomos's own module of the protocol, `src/single_pixel_buffer.rs`, from its specification, with no line of Smithay's
-- `smithay:src/wayland/tablet_manager/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
+- `smithay:src/wayland/tablet_manager/` -- atomos's own module of the protocol, `src/tablet.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/text_input/` -- atomos's own module of the protocol, `src/text_input.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/viewporter/` -- atomos's own module of the protocol, `src/viewporter.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/virtual_keyboard/` -- the protocol is not served: the screen keyboard is not in 1.0 (decision 0222, amended 2026-12-28)
@@ -330,7 +330,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/seat/keyboard.rs` -> `src/seat/keyboard.rs` -- no xkbcommon, the keys and modifiers the compositor read sent as it tells them, and the keymap one sealed memfd handed to every client: the compositor reads keys, as Mutter's `MetaWaylandKeyboard` does, and no client can change the keymap under another
 - `smithay:src/wayland/seat/mod.rs` -> `src/seat/mod.rs` -- the protocol and the foci alone, the seats, keyboards and pointers bounded per client, and the selections offered by the seat's one move of the keyboard's focus: grabs, key repeat and focus policy are the compositor's, every event goes to each instance, and no compositor can move the focus and forget the selections; not-forwarded: waits for the owner
 - `smithay:src/wayland/seat/pointer.rs` -> `src/seat/pointer.rs` -- no grabs, and a gesture under way ended for its client as the focus leaves it (`src/seat/gestures.rs`): grabs are the compositor's, and a client the pointer left is told nothing more
-- `smithay:src/wayland/seat/touch.rs` -> `src/seat/touch.rs` -- no touch capability, a `wl_touch` asked for ending its client with `missing_capability`: the seat has no touch screen
+- `smithay:src/wayland/seat/touch.rs` -> `src/seat/touch.rs` -- the touch capability while a touch screen is plugged, each point held by the surface it went down on, and no grabs: grabs are the compositor's, as the pointer's are
 - `smithay:src/wayland/selection/data_device/device.rs` -> `src/data_device.rs` -- `wl_data_device`'s requests, a drag granted by the compositor for a press on the client's own surface: no client can start a drag it was not asked for by the person
 - `smithay:src/wayland/selection/data_device/mod.rs` -> `src/data_device.rs` -- the manager alone, the offers, the clipboard served through the module `selection`, and drag and drop with version 3's negotiation of actions atomos's own: one implementation of a selection serves the clipboard and the primary selection, and drag and drop follows the protocol and Mutter's choice of an action
 - `smithay:src/wayland/selection/data_device/source.rs` -> `src/data_device.rs` -- a source's mime types bounded, through the module `selection`, and every refusal the protocol names made where Smithay logged it: a client could make the compositor hold mime types without end, and a request the protocol refuses must end its client; not-forwarded: waits for the owner
@@ -393,6 +393,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_desktop_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
 - own -> `src/single_pixel_buffer.rs`
+- own -> `src/tablet.rs` -- tablet-v2, from its specification: each tablet, tool and pad handed to every tablet seat, a tool's and a pad's focus, bounded per client
 - own -> `src/tearing_control.rs`
 - own -> `src/text_input.rs`
 - own -> `src/toplevel_tag.rs`

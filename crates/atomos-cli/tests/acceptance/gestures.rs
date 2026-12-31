@@ -28,6 +28,11 @@
 //!
 //! And a page in a kiosk, pinched, is zoomed by Chromium: its visual
 //! viewport's scale grows, which the page shows as its colour.
+//!
+//! The harness's touch screen and pen (its `drawing` claim, roadmap
+//! M22.155) are read the same way: the kiosk's GTK 4 window hears the finger
+//! through `wl_touch` and the pen through tablet-v2, its pressure growing as
+//! the pen presses harder.
 
 #![expect(
     clippy::print_stdout,
@@ -36,6 +41,7 @@
 
 use std::path::Path;
 
+use atomos_hardware_harness::claims::drawing::CLAIM as DRAWING;
 use atomos_hardware_harness::claims::gestures::CLAIM as GESTURES;
 use atomos_hardware_harness::record::{Record, Verdict};
 use atomos_palette::BACKGROUND;
@@ -411,6 +417,71 @@ pub(crate) fn every_gesture_reaches_a_kiosk_s_program(kiosk: &OneProgram) {
             .count(),
         2,
         "the two swipes did not each end, not cancelled: {gestures:?}"
+    );
+}
+
+/// What libwayland writes as a tablet's tool leaves its client's surface:
+/// the pen taken away, the last the claim `drawing` plays.
+const TOOL_LEFT: &str = "zwp_tablet_tool_v2#[0-9]*\\.proximity_out(";
+
+/// The harness's touch screen and pen, played on the kiosk `kiosk` of a
+/// GTK 4 window ([`a_kiosk_of_a_gtk_window`]) by the claim `drawing`
+/// (roadmap M22.155): the window hears the finger through `wl_touch`,
+/// put down, moved and lifted, and the pen through tablet-v2, brought near,
+/// its tip put down, moved pressing, lifted and taken away -- a GTK 4
+/// program binds a tablet seat, so the pen is no pointer to it.
+pub(crate) fn a_kiosk_s_program_is_touched_and_drawn_on(kiosk: &OneProgram) {
+    // Started again with libwayland's record of what it hears, as above,
+    // and waited for until it asked for the seat's tablets.
+    let _ = kiosk.as_root(&format!(
+        "systemctl set-environment WAYLAND_DEBUG=client && \
+         systemctl restart {KIOSK_PROGRAM}; started=$?; \
+         systemctl unset-environment WAYLAND_DEBUG; exit $started"
+    ));
+    let program = format!("_SYSTEMD_UNIT={KIOSK_PROGRAM}");
+    let _ = kiosk.as_root(&first_heard(&program, "get_tablet_seat"));
+    let _ = kiosk.as_root(&first_heard(&program, FIRST_CONFIGURED));
+    let _ = the_harness_ran(kiosk.port, &kiosk.root, DRAWING);
+    let _ = kiosk.as_root(&first_heard(&program, TOOL_LEFT));
+    let journal = kiosk.as_root(&format!(
+        "journalctl --output=cat _SYSTEMD_UNIT={KIOSK_PROGRAM}"
+    ));
+    let heard: Vec<&str> = journal
+        .lines()
+        .filter(|line| !line.contains(" -> "))
+        .filter(|line| line.contains("wl_touch#") || line.contains("zwp_tablet_"))
+        .collect();
+    println!(
+        "what the kiosk's compositor said:\n{}",
+        kiosk.as_root("journalctl --boot --output=cat --unit=atomos-kiosk.service | tail -n 60")
+    );
+    for (interface, event) in [
+        ("wl_touch", "down"),
+        ("wl_touch", "motion"),
+        ("wl_touch", "up"),
+        ("zwp_tablet_seat_v2", "tablet_added"),
+        ("zwp_tablet_seat_v2", "tool_added"),
+        ("zwp_tablet_tool_v2", "proximity_in"),
+        ("zwp_tablet_tool_v2", "down"),
+        ("zwp_tablet_tool_v2", "motion"),
+        ("zwp_tablet_tool_v2", "pressure"),
+        ("zwp_tablet_tool_v2", "up"),
+        ("zwp_tablet_tool_v2", "proximity_out"),
+    ] {
+        assert!(
+            !received(&journal, interface, event).is_empty(),
+            "the kiosk's program heard no {interface}.{event}: {heard:#?}"
+        );
+    }
+    // The tool's pressure grew as the pen pressed harder: libwayland writes
+    // the last argument of pressure as the number it is.
+    let pressures: Vec<u32> = received(&journal, "zwp_tablet_tool_v2", "pressure")
+        .iter()
+        .filter_map(|line| last_argument(line).parse().ok())
+        .collect();
+    assert!(
+        pressures.windows(2).any(|pair| pair[1] > pair[0]),
+        "the pen's pressure did not grow: {pressures:?}"
     );
 }
 
