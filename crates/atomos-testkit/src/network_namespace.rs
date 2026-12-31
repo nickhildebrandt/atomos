@@ -86,6 +86,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tcp;
+use atomos_interface_name::InterfaceName;
 use atomos_netlink::attributes::{self, Writer};
 use atomos_netlink::route::{
     AddressMessage, LinkMessage, ROUTE_ANNOUNCEMENTS, RouteNetlinkMessage, address_attribute,
@@ -270,7 +271,9 @@ fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
 fn loopback() -> Result<(Rtnetlink, u32), Error> {
     let mut kernel = Rtnetlink::new().map_err(failed("a route netlink socket"))?;
     let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
-        .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
+        .and_then(|asking| {
+            atomos_syscall_process::netdevice::name_to_index(asking, &InterfaceName::LOOPBACK)
+        })
         .map_err(failed("the loopback's index"))?;
     kernel
         .asked(&RouteNetlinkMessage::SetLink(up(loopback)), 0, drop)

@@ -1241,6 +1241,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
          external, guests -- not by the socket it will end up on",
     )?;
     super::units::not_a_pod_s(path, "networks.name", name)?;
+    super::units::an_interface_s(path, "networks.name", name)?;
     if !name.value.ends_with("-wg") {
         return Ok(());
     }

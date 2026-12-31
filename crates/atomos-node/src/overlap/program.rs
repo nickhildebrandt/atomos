@@ -27,6 +27,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Personal};
@@ -73,7 +74,7 @@ pub trait Kernel {
     /// # Errors
     ///
     /// Where it could not be asked.
-    fn link(&mut self, name: &str) -> Result<Option<u32>, kernel::Error>;
+    fn link(&mut self, name: &InterfaceName) -> Result<Option<u32>, kernel::Error>;
 
     /// Until an address changes, or `longest` passes where it is one:
     /// whether one changed.
@@ -111,7 +112,7 @@ impl Kernel for Machine {
         super::kernel::addresses()
     }
 
-    fn link(&mut self, name: &str) -> Result<Option<u32>, kernel::Error> {
+    fn link(&mut self, name: &InterfaceName) -> Result<Option<u32>, kernel::Error> {
         kernel::link(name)
     }
 
@@ -161,9 +162,10 @@ impl Observer {
         kernel: &mut dyn Kernel,
         out: &mut dyn atomos_journal::Journal,
     ) -> Result<(), kernel::Error> {
-        let mut ways: Vec<(&str, Option<u32>)> = Vec::with_capacity(self.settings.ways.len());
+        let mut ways: Vec<(&InterfaceName, Option<u32>)> =
+            Vec::with_capacity(self.settings.ways.len());
         for way in &self.settings.ways {
-            ways.push((way.as_str(), kernel.link(way)?));
+            ways.push((way, kernel.link(way)?));
         }
         let addresses = kernel.addresses()?;
         let carried: Vec<_> = self.settings.carried().collect();
@@ -347,6 +349,7 @@ mod tests {
     use std::collections::VecDeque;
     use std::time::{Duration, Instant};
 
+    use atomos_interface_name::InterfaceName;
     use atomos_journal::notify::{RESTING, Told};
     use atomos_netlink::route::KernelAddress;
     use atomos_syscall_process::Errno;
@@ -377,7 +380,7 @@ mod tests {
             self.rounds.pop_front().unwrap_or_else(|| Ok(Vec::new()))
         }
 
-        fn link(&mut self, _name: &str) -> Result<Option<u32>, kernel::Error> {
+        fn link(&mut self, _name: &InterfaceName) -> Result<Option<u32>, kernel::Error> {
             Ok(self.link)
         }
 
@@ -606,7 +609,12 @@ mod tests {
         let mut machine = Machine::joined().expect("joined");
         machine.waited(Some(Duration::ZERO)).expect("waited");
         assert!(machine.now() <= Instant::now());
-        assert!(machine.link("lo").expect("asked").is_some());
+        assert!(
+            machine
+                .link(&InterfaceName::LOOPBACK)
+                .expect("the loopback's link asked")
+                .is_some()
+        );
         assert!(
             machine
                 .addresses()

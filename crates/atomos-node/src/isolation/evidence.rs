@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::IpAddr;
 
+use atomos_interface_name::InterfaceName;
 use atomos_netlink::route::KernelNeighbour;
 use atomos_netlink::route::NeighbourState;
 
@@ -182,7 +183,7 @@ pub fn leak(kept: &Kept, link: u32, neighbours: &[KernelNeighbour]) -> Verdict {
 pub fn leaks(
     networks: &[(&Kept, Option<u32>)],
     neighbours: &[KernelNeighbour],
-) -> BTreeMap<String, Verdict> {
+) -> BTreeMap<InterfaceName, Verdict> {
     networks
         .iter()
         .map(|(kept, link)| {
@@ -198,14 +199,14 @@ pub enum Change {
     /// The network leaks, where it did not.
     Raised {
         /// The network.
-        network: String,
+        network: InterfaceName,
         /// Its leak.
         leak: Leak,
     },
     /// The network leaks no more.
     Cleared {
         /// The network.
-        network: String,
+        network: InterfaceName,
     },
 }
 
@@ -213,13 +214,13 @@ pub enum Change {
 /// was raised in until a round finds the network apart.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Findings {
-    open: BTreeSet<String>,
+    open: BTreeSet<InterfaceName>,
 }
 
 impl Findings {
     /// The networks whose finding is open.
     pub fn open(&self) -> impl Iterator<Item = &str> {
-        self.open.iter().map(String::as_str)
+        self.open.iter().map(InterfaceName::as_str)
     }
 
     /// The findings moved to `now`, a round's [`leaks`]: what is to be said
@@ -228,7 +229,7 @@ impl Findings {
     /// leaks on is said nothing of, whichever neighbour proves it now: one
     /// finding for one cause (Q-338); nor is one unjudged, whose finding
     /// stays as it was.
-    pub fn moved(&mut self, now: BTreeMap<String, Verdict>) -> Vec<Change> {
+    pub fn moved(&mut self, now: BTreeMap<InterfaceName, Verdict>) -> Vec<Change> {
         let mut changes = Vec::new();
         for (network, verdict) in now {
             match verdict {
@@ -254,6 +255,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+    use atomos_interface_name::InterfaceName;
     use atomos_netlink::route::KernelNeighbour;
     use atomos_netlink::route::NeighbourState;
     use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
@@ -263,6 +265,9 @@ mod tests {
 
     /// The interface the network is on.
     const LINK: u32 = 3;
+
+    /// The network's name, its interface's.
+    const LAN: InterfaceName = InterfaceName::new("lan");
 
     /// The provider's address on it.
     const PROVIDER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 168, 10, 1));
@@ -275,7 +280,7 @@ mod tests {
 
     fn lan() -> Kept {
         Kept {
-            network: "lan".to_owned(),
+            network: LAN,
             answers: Vec::new(),
             providers: vec![PROVIDER],
         }
@@ -421,7 +426,7 @@ mod tests {
     #[test]
     fn a_neighbour_answered_for_by_the_provider_or_on_another_link_is_no_leak() {
         let kept = Kept {
-            network: "lan".to_owned(),
+            network: LAN,
             answers: Vec::new(),
             providers: vec![
                 PROVIDER,
@@ -452,7 +457,7 @@ mod tests {
         // And no interface, no neighbour: nothing of the network is judged.
         assert_eq!(
             leaks(&[(&kept, None)], &[the_provider(), elsewhere]),
-            BTreeMap::from([("lan".to_owned(), Verdict::Unjudged)])
+            BTreeMap::from([(LAN, Verdict::Unjudged)])
         );
     }
 
@@ -531,7 +536,7 @@ mod tests {
         ];
         let found = leaks(&[(&kept, Some(LINK))], &table);
         assert_eq!(found.len(), 1);
-        let leak = found["lan"].leak().expect("a leak");
+        let leak = found[&LAN].leak().expect("a leak");
         assert_eq!(
             (leak.peer, leak.hardware.to_string(), leak.peers),
             (peer(30), "02:00:00:00:00:1e".to_owned(), 3)
@@ -553,7 +558,7 @@ mod tests {
         let changes = findings.moved(leaks(&[(&kept, Some(LINK))], &first));
         assert!(
             matches!(changes.as_slice(), [Change::Raised { network, leak }]
-            if network == "lan" && leak.peer == peer(23))
+            if *network == LAN && leak.peer == peer(23))
         );
         let other = [
             the_provider(),
@@ -567,9 +572,7 @@ mod tests {
         assert_eq!(findings.open().collect::<Vec<_>>(), ["lan"]);
         assert_eq!(
             findings.moved(leaks(&[(&kept, Some(LINK))], &[the_provider()])),
-            [Change::Cleared {
-                network: "lan".to_owned()
-            }]
+            [Change::Cleared { network: LAN }]
         );
         assert_eq!(findings.moved(BTreeMap::new()), []);
         assert_eq!(findings.open().count(), 0);
@@ -603,9 +606,7 @@ mod tests {
         assert_eq!(findings.open().collect::<Vec<_>>(), ["lan"]);
         assert_eq!(
             findings.moved(leaks(&[(&kept, Some(LINK))], &[the_provider()])),
-            [Change::Cleared {
-                network: "lan".to_owned()
-            }]
+            [Change::Cleared { network: LAN }]
         );
         // And unjudged from the start, nothing is raised.
         let mut fresh = Findings::default();
@@ -654,7 +655,7 @@ mod tests {
                 .collect();
             assert_eq!(
                 leaks(&[(&lan(), Some(LINK))], &into),
-                BTreeMap::from([("lan".to_owned(), Verdict::Apart)])
+                BTreeMap::from([(LAN, Verdict::Apart)])
             );
         }
 
@@ -667,7 +668,7 @@ mod tests {
             table in prop::collection::vec(any_neighbour(), 0..24),
         ) {
             let office = Kept {
-                network: "office".to_owned(),
+                network: InterfaceName::new("office"),
                 answers: Vec::new(),
                 providers: vec![peer(1)],
             };
@@ -680,7 +681,7 @@ mod tests {
                 .iter()
                 .filter_map(|(network, verdict)| Some((network, verdict.leak()?)))
             {
-                let link = if network == "lan" { LINK } else { LINK + 1 };
+                let link = if *network == LAN { LINK } else { LINK + 1 };
                 assert!(table.iter().any(|neighbour| {
                     neighbour.link == link
                         && neighbour.address == leak.peer
@@ -701,7 +702,7 @@ mod tests {
         ) {
             let kept = lan();
             let mut findings = Findings::default();
-            let mut open: BTreeSet<String> = BTreeSet::new();
+            let mut open: BTreeSet<InterfaceName> = BTreeSet::new();
             for round in rounds {
                 let mut table = round;
                 table.push(the_provider());
@@ -712,14 +713,14 @@ mod tests {
                         Change::Cleared { network } => assert!(open.remove(&network)),
                     }
                 }
-                let leaking: BTreeSet<String> = now
+                let leaking: BTreeSet<InterfaceName> = now
                     .iter()
                     .filter(|(_, verdict)| verdict.leak().is_some())
                     .map(|(network, _)| network.clone())
                     .collect();
                 assert_eq!(open, leaking);
             }
-            let cleared = findings.moved(BTreeMap::from([("lan".to_owned(), Verdict::Apart)]));
+            let cleared = findings.moved(BTreeMap::from([(LAN, Verdict::Apart)]));
             assert_eq!(cleared.len(), open.len());
             assert_eq!(findings, Findings::default());
         }

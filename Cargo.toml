@@ -168,6 +168,7 @@ members = [
     "crates/atomos-report-oracles",
     "crates/atomos-textdomain",
     "crates/atomos-ip-address",
+    "crates/atomos-interface-name",
     "crates/atomos-intrusion-rules",
     "crates/atomos-packet",
     "crates/atomos-quantity-notation",
@@ -878,6 +879,7 @@ atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0"
 atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
 atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.1.0" }
 atomos-ip-address = { path = "crates/atomos-ip-address", version = "0.1.0" }
+atomos-interface-name = { path = "crates/atomos-interface-name", version = "0.1.0" }
 atomos-packet = { path = "crates/atomos-packet", version = "0.1.0" }
 atomos-intrusion-rules = { path = "crates/atomos-intrusion-rules", version = "0.1.0" }
 atomos-traffic-synthesis = { path = "crates/atomos-traffic-synthesis", version = "0.1.0" }

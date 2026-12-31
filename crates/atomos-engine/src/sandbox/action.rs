@@ -16,6 +16,7 @@ use std::io::Write as _;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 
+use atomos_interface_name::InterfaceName;
 use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
 use atomos_syscall_process::netdevice::{self, InterfaceFlags};
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
@@ -121,15 +122,15 @@ pub(super) fn loopback_raised(channel: impl AsFd) -> Result<(), Error> {
         .or_unavailable("the build could not bring the programs' loopback up")
 }
 
-/// The loopback's name: the one card the build raises.
-const LOOPBACK: &str = "lo";
-
 /// Why [`raise`] raised nothing, each step by its name.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(super) enum NotRaised {
-    /// The card named [`LOOPBACK`] says no `IFF_LOOPBACK`: it is not the
-    /// namespace's loopback, and nothing was set.
-    #[error("the card named {LOOPBACK} is no loopback: its flags lack IFF_LOOPBACK")]
+    /// The card named [`InterfaceName::LOOPBACK`] says no `IFF_LOOPBACK`:
+    /// it is not the namespace's loopback, and nothing was set.
+    #[error(
+        "the card named {} is no loopback: its flags lack IFF_LOOPBACK",
+        InterfaceName::LOOPBACK
+    )]
     NoLoopback,
     /// Its flags could not be read (`SIOCGIFFLAGS`), before the set or
     /// after it.
@@ -161,14 +162,15 @@ pub(super) enum NotRaised {
 /// what the kernel answered to the read or the set.
 pub(super) fn raise(socket: impl AsFd) -> Result<InterfaceFlags, NotRaised> {
     let socket = socket.as_fd();
+    let loopback = InterfaceName::LOOPBACK;
     let flags =
-        a_loopback(netdevice::interface_flags(socket, LOOPBACK).map_err(NotRaised::Reading)?)?;
+        a_loopback(netdevice::interface_flags(socket, &loopback).map_err(NotRaised::Reading)?)?;
     if flags.contains(InterfaceFlags::UP) {
         return Ok(flags);
     }
-    netdevice::set_interface_flags(socket, LOOPBACK, flags | InterfaceFlags::UP)
+    netdevice::set_interface_flags(socket, &loopback, flags | InterfaceFlags::UP)
         .map_err(NotRaised::Setting)?;
-    raised(netdevice::interface_flags(socket, LOOPBACK).map_err(NotRaised::Reading)?)
+    raised(netdevice::interface_flags(socket, &loopback).map_err(NotRaised::Reading)?)
 }
 
 /// The card's `flags` as read before anything is set: a loopback's, or
@@ -197,7 +199,7 @@ pub(super) fn raised(read: InterfaceFlags) -> Result<InterfaceFlags, NotRaised> 
 pub(super) fn loopback_is_up() -> Result<(), Error> {
     let socket = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
         .or_unavailable("the programs' network could not be opened")?;
-    let flags = netdevice::interface_flags(&socket, LOOPBACK)
+    let flags = netdevice::interface_flags(&socket, &InterfaceName::LOOPBACK)
         .or_unavailable("the programs' loopback could not be read (SIOCGIFFLAGS)")?;
     up_or_refused(flags)
 }

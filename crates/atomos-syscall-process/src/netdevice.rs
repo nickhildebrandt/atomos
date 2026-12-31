@@ -8,10 +8,9 @@
 //! brought up among them --, and its MTU read and set -- a PPP unit's,
 //! which the kernel leaves at 1500 whatever its session carries.
 
-use std::ffi::OsStr;
 use std::os::fd::AsFd;
-use std::os::unix::ffi::OsStrExt as _;
 
+use atomos_interface_name::InterfaceName;
 use bitflags::bitflags;
 
 use crate::{Errno, raw};
@@ -50,13 +49,9 @@ bitflags! {
 ///
 /// # Errors
 ///
-/// [`Errno::NODEV`] for no such card, or a name no card can have: 16
-/// bytes or more, or with a NUL.
-pub fn interface_flags(
-    socket: impl AsFd,
-    name: impl AsRef<OsStr>,
-) -> Result<InterfaceFlags, Errno> {
-    raw::netdevice::interface_flags(socket.as_fd(), name.as_ref().as_bytes())
+/// [`Errno::NODEV`] for no such card.
+pub fn interface_flags(socket: impl AsFd, name: &InterfaceName) -> Result<InterfaceFlags, Errno> {
+    raw::netdevice::interface_flags(socket.as_fd(), name)
         .map(|flags| InterfaceFlags::from_bits_retain(u32::from(flags)))
 }
 
@@ -67,17 +62,16 @@ pub fn interface_flags(
 /// # Errors
 ///
 /// [`Errno::INVAL`] for a flag beyond the 16 bits the request carries,
-/// before the kernel is asked; [`Errno::NODEV`] for a name no card can
-/// have: 16 bytes or more, or with a NUL; what the kernel answered:
-/// [`Errno::PERM`] without `CAP_NET_ADMIN` in the socket's network
-/// namespace, [`Errno::NODEV`] for no such card.
+/// before the kernel is asked; what the kernel answered: [`Errno::PERM`]
+/// without `CAP_NET_ADMIN` in the socket's network namespace,
+/// [`Errno::NODEV`] for no such card.
 pub fn set_interface_flags(
     socket: impl AsFd,
-    name: impl AsRef<OsStr>,
+    name: &InterfaceName,
     flags: InterfaceFlags,
 ) -> Result<(), Errno> {
     let flags = u16::try_from(flags.bits()).map_err(|_| Errno::INVAL)?;
-    raw::netdevice::set_interface_flags(socket.as_fd(), name.as_ref().as_bytes(), flags)
+    raw::netdevice::set_interface_flags(socket.as_fd(), name, flags)
 }
 
 /// `ioctl(SIOCGIFMTU)`: a card's MTU by its name, asked through any
@@ -85,10 +79,9 @@ pub fn set_interface_flags(
 ///
 /// # Errors
 ///
-/// [`Errno::NODEV`] for no such card, or a name no card can have: 16
-/// bytes or more, or with a NUL.
-pub fn interface_mtu(socket: impl AsFd, name: impl AsRef<OsStr>) -> Result<u32, Errno> {
-    raw::netdevice::interface_mtu(socket.as_fd(), name.as_ref().as_bytes())
+/// [`Errno::NODEV`] for no such card.
+pub fn interface_mtu(socket: impl AsFd, name: &InterfaceName) -> Result<u32, Errno> {
+    raw::netdevice::interface_mtu(socket.as_fd(), name)
 }
 
 /// `ioctl(SIOCSIFMTU)`: a card's MTU set by its name, through any socket.
@@ -96,16 +89,11 @@ pub fn interface_mtu(socket: impl AsFd, name: impl AsRef<OsStr>) -> Result<u32, 
 /// # Errors
 ///
 /// [`Errno::INVAL`] for an MTU beyond an `int`, before the kernel is
-/// asked; [`Errno::NODEV`] for a name no card can have: 16 bytes or more,
-/// or with a NUL; what the kernel answered: [`Errno::PERM`] without
+/// asked; what the kernel answered: [`Errno::PERM`] without
 /// `CAP_NET_ADMIN` in the socket's network namespace, [`Errno::NODEV`] for
 /// no such card, [`Errno::INVAL`] for an MTU the card does not take.
-pub fn set_interface_mtu(
-    socket: impl AsFd,
-    name: impl AsRef<OsStr>,
-    mtu: u32,
-) -> Result<(), Errno> {
-    raw::netdevice::set_interface_mtu(socket.as_fd(), name.as_ref().as_bytes(), mtu)
+pub fn set_interface_mtu(socket: impl AsFd, name: &InterfaceName, mtu: u32) -> Result<(), Errno> {
+    raw::netdevice::set_interface_mtu(socket.as_fd(), name, mtu)
 }
 
 /// `ioctl(SIOCGIFINDEX)`: a card's index by its name, asked through any
@@ -113,16 +101,17 @@ pub fn set_interface_mtu(
 ///
 /// # Errors
 ///
-/// [`Errno::NODEV`] for no such card, or a name no card can have: 16
-/// bytes or more, or with a NUL.
-pub fn name_to_index(socket: impl AsFd, name: &str) -> Result<u32, Errno> {
-    raw::netdevice::interface_index(socket.as_fd(), name.as_bytes())
+/// [`Errno::NODEV`] for no such card.
+pub fn name_to_index(socket: impl AsFd, name: &InterfaceName) -> Result<u32, Errno> {
+    raw::netdevice::interface_index(socket.as_fd(), name)
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::UdpSocket;
     use std::os::unix::fs::MetadataExt as _;
+
+    use atomos_interface_name::InterfaceName;
 
     use super::InterfaceFlags;
     use crate::Errno;
@@ -133,58 +122,42 @@ mod tests {
         UdpSocket::bind("127.0.0.1:0").expect("a socket")
     }
 
+    /// A name no card of a build machine has.
+    fn none() -> InterfaceName {
+        InterfaceName::read(b"atomos-none").expect("a name")
+    }
+
     #[test]
     fn the_loopback_is_the_first_card_and_another_name_none() {
         let socket = socket();
-        assert_eq!(super::name_to_index(&socket, "lo"), Ok(1));
         assert_eq!(
-            super::name_to_index(&socket, "atomos-none"),
-            Err(Errno::NODEV)
+            super::name_to_index(&socket, &InterfaceName::LOOPBACK),
+            Ok(1)
         );
-        assert_eq!(
-            super::name_to_index(&socket, "a-name-too-long-x"),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(super::name_to_index(&socket, "l\0o"), Err(Errno::NODEV));
+        assert_eq!(super::name_to_index(&socket, &none()), Err(Errno::NODEV));
     }
 
     #[test]
     fn the_loopback_s_flags_say_a_loopback_up_without_multicast_and_another_name_none() {
         let socket = socket();
-        let flags = super::interface_flags(&socket, "lo").expect("its flags");
+        let flags = super::interface_flags(&socket, &InterfaceName::LOOPBACK).expect("its flags");
         assert!(
             flags.contains(InterfaceFlags::LOOPBACK | InterfaceFlags::UP),
             "{flags:?}"
         );
         assert!(!flags.contains(InterfaceFlags::MULTICAST), "{flags:?}");
-        assert_eq!(
-            super::interface_flags(&socket, "atomos-none"),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(
-            super::interface_flags(&socket, "a-name-too-long-x"),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(super::interface_flags(&socket, "l\0o"), Err(Errno::NODEV));
+        assert_eq!(super::interface_flags(&socket, &none()), Err(Errno::NODEV));
     }
 
     #[test]
-    fn flags_are_set_on_no_card_a_name_cannot_be_nor_beyond_the_request_s_bits() {
-        // Each refused before the kernel is asked, whatever this process may
-        // do: no card has such a name, and no `short` holds such a bit. The
-        // machine's own loopback is never changed by a test.
+    fn flags_beyond_the_request_s_bits_are_refused_before_the_kernel_is_asked() {
+        // Refused whatever this process may do: no `short` holds such a
+        // bit. The machine's own loopback is never changed by a test.
         let socket = socket();
         let up = InterfaceFlags::LOOPBACK | InterfaceFlags::UP;
-        for name in ["a-name-too-long-x", "l\0o"] {
-            assert_eq!(
-                super::set_interface_flags(&socket, name, up),
-                Err(Errno::NODEV),
-                "{name:?}"
-            );
-        }
         let beyond = InterfaceFlags::from_bits_retain(1 << 16);
         assert_eq!(
-            super::set_interface_flags(&socket, "lo", up | beyond),
+            super::set_interface_flags(&socket, &InterfaceName::LOOPBACK, up | beyond),
             Err(Errno::INVAL)
         );
     }
@@ -200,7 +173,7 @@ mod tests {
         let root = std::fs::metadata("/proc/self").expect("this process").uid() == 0;
         let expected = if root { Errno::NODEV } else { Errno::PERM };
         assert_eq!(
-            super::set_interface_flags(&socket, "atomos-none", InterfaceFlags::UP),
+            super::set_interface_flags(&socket, &none(), InterfaceFlags::UP),
             Err(expected)
         );
     }
@@ -208,35 +181,22 @@ mod tests {
     #[test]
     fn the_loopback_s_mtu_is_read_and_set_only_with_the_right_to_and_on_a_card_that_is() {
         // The machine's loopback answers its MTU to anybody; setting one is
-        // refused before the kernel is asked for a name no card can have
-        // or an MTU no `int` holds, and by the kernel without
-        // `CAP_NET_ADMIN`. That it is set where the right is held is the
-        // claim of `tests/own.rs`.
+        // refused before the kernel is asked for an MTU no `int` holds, and
+        // by the kernel without `CAP_NET_ADMIN`. A name no card can have is
+        // never asked: the one reader of a network card's name refuses it.
+        // That the MTU is set where the right is held is the claim of
+        // `tests/own.rs`.
         let socket = socket();
-        assert!(super::interface_mtu(&socket, "lo").expect("its MTU") > 0);
+        assert!(super::interface_mtu(&socket, &InterfaceName::LOOPBACK).expect("its MTU") > 0);
+        assert_eq!(super::interface_mtu(&socket, &none()), Err(Errno::NODEV));
         assert_eq!(
-            super::interface_mtu(&socket, "atomos-none"),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(
-            super::interface_mtu(&socket, "a-name-too-long-x"),
-            Err(Errno::NODEV)
-        );
-        for name in ["a-name-too-long-x", "l\0o"] {
-            assert_eq!(
-                super::set_interface_mtu(&socket, name, 1280),
-                Err(Errno::NODEV),
-                "{name:?}"
-            );
-        }
-        assert_eq!(
-            super::set_interface_mtu(&socket, "lo", u32::MAX),
+            super::set_interface_mtu(&socket, &InterfaceName::LOOPBACK, u32::MAX),
             Err(Errno::INVAL)
         );
         let root = std::fs::metadata("/proc/self").expect("this process").uid() == 0;
         let expected = if root { Errno::NODEV } else { Errno::PERM };
         assert_eq!(
-            super::set_interface_mtu(&socket, "atomos-none", 1280),
+            super::set_interface_mtu(&socket, &none(), 1280),
             Err(expected)
         );
     }

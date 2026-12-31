@@ -735,6 +735,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-image-names",
  "atomos-intake",
+ "atomos-interface-name",
  "atomos-journal-export",
  "atomos-json",
  "atomos-lexical-path",
@@ -1112,6 +1113,7 @@ dependencies = [
  "atomos-fnmatch",
  "atomos-graph",
  "atomos-hexadecimal",
+ "atomos-interface-name",
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-objects",
@@ -1238,6 +1240,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-image",
  "atomos-ingress-definition",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
@@ -1735,6 +1738,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-packet",
  "atomos-publicsuffix",
@@ -1953,6 +1957,7 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-netlink",
@@ -2077,6 +2082,7 @@ dependencies = [
  "atomos-init",
  "atomos-initramfs",
  "atomos-installer",
+ "atomos-interface-name",
  "atomos-journal",
  "atomos-json",
  "atomos-kernel-modules",
@@ -3095,6 +3101,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-interface-name"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-intrusion-detection"
 version = "0.1.0"
 dependencies = [
@@ -3103,6 +3121,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-dhcp",
  "atomos-error",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-journal-export",
@@ -3722,6 +3741,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-netlink",
  "atomos-syscall",
@@ -3895,6 +3915,7 @@ dependencies = [
  "atomos-init-interface",
  "atomos-initramfs",
  "atomos-installer",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
@@ -4053,6 +4074,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-hexadecimal",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
@@ -4103,6 +4125,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-network-plan",
  "atomos-packet",
@@ -4140,6 +4163,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-init-interface",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-journal-export",
@@ -5328,6 +5352,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-http",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
@@ -6334,6 +6359,7 @@ name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-interface-name",
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
@@ -6350,6 +6376,7 @@ name = "atomos-syscall-process"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
+ "atomos-interface-name",
  "atomos-testkit",
  "bitflags",
  "libc",
@@ -6708,6 +6735,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",
+ "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-journal-export",
@@ -6797,6 +6825,7 @@ dependencies = [
  "atomos-initramfs",
  "atomos-installer",
  "atomos-intake",
+ "atomos-interface-name",
  "atomos-journal",
  "atomos-journal-export",
  "atomos-json",

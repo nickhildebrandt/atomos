@@ -83,6 +83,10 @@ atomos-https = { workspace = true }
 # by the one reader atomos-init lays the layers by (decision 0152), in what
 # PID 1 shares with the programs after it (§5d rule 4).
 atomos-init-interface = { workspace = true }
+# A kept network's interface, a way out's and a tunnel's, each name read
+# where the observers' settings are read by the one reader of a network
+# card's name, which the kernel's call that asks its index takes.
+atomos-interface-name = { workspace = true }
 # A way out's network and what a tunnel carries, compared as prefixes
 # (`overlap`, attack-r7-1).
 atomos-ip-address = { workspace = true }

@@ -226,6 +226,11 @@ atomos-ingress-definition = { workspace = true }
 # What an image declares its installation lays out, which the setup module
 # writes into every image for atomos Setup (roadmap M8.29).
 atomos-installer = { workspace = true }
+# The card the dyndns program reads its address on, its name read by the
+# one reader of a network card's name as the plan writes it; so are the
+# names the observers' settings and the reflector's table hold; the IPv6
+# oracle's wire's end in the tests too.
+atomos-interface-name = { workspace = true }
 # The prefixes of the local networks a service is held to, and the scopes
 # the firewall and the resolver refuse addresses by (decision 0364).
 atomos-ip-address = { workspace = true }
