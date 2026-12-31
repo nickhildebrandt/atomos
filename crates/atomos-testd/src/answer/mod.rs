@@ -28,6 +28,7 @@ pub(crate) use running::{
 
 mod attack;
 mod command;
+mod kernel_setting;
 mod password;
 mod running;
 
@@ -578,7 +579,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("machine-id-kept", []) => id_kept(),
 
-        _ => return None,
+        // A kernel setting is a file of the kernel's own, under /proc/sys.
+        _ => return kernel_setting::of_the_machine(kind, fields),
     })
 }
 

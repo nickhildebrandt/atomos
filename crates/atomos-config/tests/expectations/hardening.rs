@@ -338,13 +338,16 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
         .iter()
         .find(|expectation| expectation.id == "hardening:ip_forward")
         .expect("the forwarding claim");
-    let Check::CommandOutputContains { needle, .. } = &claim.check else {
-        panic!("expected a command check");
-    };
     assert_eq!(
-        needle, "0",
+        claim.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "0".to_owned(),
+            held: true,
+        },
         "a machine that runs no network does not forward"
     );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
 
     let router = claims_on(
         indoc! {"
@@ -371,10 +374,15 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
         .iter()
         .find(|expectation| expectation.id == "hardening:ip_forward")
         .expect("the forwarding claim");
-    let Check::CommandOutputContains { needle, .. } = &claim.check else {
-        panic!("expected a command check");
-    };
-    assert_eq!(needle, "1", "a machine that runs a network is a router");
+    assert_eq!(
+        claim.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "1".to_owned(),
+            held: true,
+        },
+        "a machine that runs a network is a router"
+    );
 }
 
 /// The claim that no snakeoil pair is there, as every image derives it.
@@ -464,8 +472,9 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
 
 /// Verifies: REQ-SEC-251. Technique: partition. Oracle: specification.
 ///
-/// Every image holds the kernel's `io_uring` switch at 2 -- read back with
-/// `sysctl -n`, broken by another value -- and claims its effect for each
+/// Every image holds the kernel's `io_uring` switch at 2 -- read back under
+/// `/proc/sys` by the test daemon, broken by another value as its kind is
+/// -- and claims its effect for each
 /// kind of process the switch tells apart: root's transient unit, holding
 /// every capability, and the overflow user's (65534), holding none, each
 /// asking the kernel through the test daemon, each broken by the switch at
@@ -479,20 +488,13 @@ fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_t
     assert_eq!(switch.level, Level::Three);
     assert_eq!(
         switch.check,
-        Check::CommandOutputContains {
-            argv: ["sysctl", "-n", "kernel.io_uring_disabled"]
-                .map(str::to_owned)
-                .to_vec(),
-            needle: "2".to_owned(),
+        Check::KernelSetting {
+            name: "kernel.io_uring_disabled".to_owned(),
+            value: "2".to_owned(),
+            held: true,
         }
     );
-    assert_eq!(
-        switch.breaker,
-        Breaker::Commands {
-            breaks: "sysctl -q -w 'kernel.io_uring_disabled=1'".to_owned(),
-            mends: "sysctl -q -w 'kernel.io_uring_disabled=2'".to_owned(),
-        }
-    );
+    assert_eq!(switch.breaker, Breaker::OfItsKind);
     for (side, argv) in [
         (
             "privileged",
@@ -535,8 +537,8 @@ fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_t
         assert_eq!(
             refused.breaker,
             Breaker::Commands {
-                breaks: "sysctl -q -w 'kernel.io_uring_disabled=0'".to_owned(),
-                mends: "sysctl -q -w 'kernel.io_uring_disabled=2'".to_owned(),
+                breaks: "echo '0' > '/proc/sys/kernel/io_uring_disabled'".to_owned(),
+                mends: "echo '2' > '/proc/sys/kernel/io_uring_disabled'".to_owned(),
             }
         );
     }
@@ -2249,11 +2251,16 @@ fn a_configuration_of(parts: &[Part]) -> String {
 fn ptrace_claim(source: &str) -> (String, Breaker) {
     let claims = claims(source);
     let ptrace = claim(&claims, "hardening:ptrace");
-    let Check::CommandOutputContains { argv, needle } = &ptrace.check else {
-        panic!("a sysctl claim: {:?}", ptrace.check);
+    let Check::KernelSetting {
+        name,
+        value,
+        held: true,
+    } = &ptrace.check
+    else {
+        panic!("a kernel setting's claim: {:?}", ptrace.check);
     };
-    assert_eq!(argv, &["sysctl", "-n", PTRACE_SCOPE]);
-    (needle.clone(), ptrace.breaker.clone())
+    assert_eq!(name, PTRACE_SCOPE);
+    (value.clone(), ptrace.breaker.clone())
 }
 
 /// Verifies: REQ-SEC-131, REQ-SEC-132. Technique: partition. Oracle:
@@ -2307,9 +2314,9 @@ fn the_ptrace_claims_name_the_desktop_block_that_decided_them_and_break_by_anoth
     // the block that asked for it -- a block is placed where its first
     // entry begins, line 6 below `desktop:` -- and so does the claim of the
     // forced writes, whose word the scope chose; elsewhere both are the
-    // default nobody wrote. Either way the scope's breaker sets another
-    // value and sets it back (Q-230): Yama lets root lower and raise a
-    // scope below 3.
+    // default nobody wrote. Either way the scope is broken as its kind is
+    // (Q-230): the test daemon writes another value -- one less -- and the
+    // one it held back; Yama lets root lower and raise a scope below 3.
     let source = a_configuration_of(&[Part::DesktopSession]);
     let desktop = claims(&source);
     for id in ["hardening:ptrace", "hardening:kernel/proc_mem"] {
@@ -2320,13 +2327,7 @@ fn the_ptrace_claims_name_the_desktop_block_that_decided_them_and_break_by_anoth
             "{id}: {source}"
         );
     }
-    assert_eq!(
-        ptrace_claim(&source).1,
-        Breaker::Commands {
-            breaks: "sysctl -q -w 'kernel.yama.ptrace_scope=0'".to_owned(),
-            mends: "sysctl -q -w 'kernel.yama.ptrace_scope=1'".to_owned(),
-        }
-    );
+    assert_eq!(ptrace_claim(&source).1, Breaker::OfItsKind);
 
     let nothing = claims("");
     for id in ["hardening:ptrace", "hardening:kernel/proc_mem"] {
@@ -2337,13 +2338,7 @@ fn the_ptrace_claims_name_the_desktop_block_that_decided_them_and_break_by_anoth
             "{id}"
         );
     }
-    assert_eq!(
-        ptrace_claim("").1,
-        Breaker::Commands {
-            breaks: "sysctl -q -w 'kernel.yama.ptrace_scope=1'".to_owned(),
-            mends: "sysctl -q -w 'kernel.yama.ptrace_scope=2'".to_owned(),
-        }
-    );
+    assert_eq!(ptrace_claim("").1, Breaker::OfItsKind);
 }
 
 /// Verifies: REQ-SEC-131, REQ-SEC-227. Technique: partition. Oracle: the

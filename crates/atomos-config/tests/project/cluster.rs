@@ -181,6 +181,31 @@ fn a_service_of_a_member_keeps_its_state_in_no_directory_of_k3s_s() {
     }
 }
 
+/// That the claim of the kernel setting `key` among `claims` is broken by
+/// its kind, and holds a count above one: what the test daemon gives it
+/// instead, one less, is a count the kernel takes.
+fn broken_by_one_less(claims: &[atomos_config::expectations::Expectation], key: &str) {
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == format!("hardening:{key}"))
+        .expect("claimed");
+    assert!(
+        matches!(
+            &claim.breaker,
+            atomos_config::expectations::Breaker::OfItsKind
+        ),
+        "{:?}",
+        claim.breaker
+    );
+    let atomos_config::expectations::Check::KernelSetting { value, .. } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert!(
+        value.parse::<u64>().is_ok_and(|held| held > 1),
+        "{key}: {value}"
+    );
+}
+
 #[test]
 fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
     let files = members();
@@ -196,23 +221,12 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         .expect("k3s's dataset");
     assert_eq!(dataset.path, project::CLUSTER_DATA);
     assert!(node.forwards(), "a member forwards its pods' packets");
-    // Each broken by a value the kernel takes: the keyring's counts by one,
-    // as none of either it refuses.
+    // Each broken by its kind: the test daemon gives a count one less
+    // (`atomos_testd::setting::another`), which neither refuses while the
+    // count held is above one.
     let claims = atomos_config::expectations::derive(node);
     for key in ["kernel.keys.root_maxkeys", "kernel.keys.root_maxbytes"] {
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == format!("hardening:{key}"))
-            .expect("claimed");
-        assert!(
-            matches!(
-                &claim.breaker,
-                atomos_config::expectations::Breaker::Commands { breaks, .. }
-                    if *breaks == format!("sysctl -q -w '{key}=1'")
-            ),
-            "{:?}",
-            claim.breaker
-        );
+        broken_by_one_less(&claims, key);
     }
     let desk = machines
         .iter()
@@ -314,25 +328,21 @@ fn a_member_reserves_no_huge_page_and_each_count_is_claimed_whole() {
             .iter()
             .find(|claim| claim.id == format!("hardening:{key}"))
             .expect("claimed");
-        assert!(
-            matches!(
-                &claim.check,
-                atomos_config::expectations::Check::CommandSucceeds { argv }
-                    if *argv == [
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!("test \"$(sysctl -n {key}; echo .)\" = '0\n.'"),
-                    ]
-            ),
-            "{:?}",
-            claim.check
+        // The whole of what the kernel holds, word by word: a count of 10
+        // is no 0.
+        assert_eq!(
+            claim.check,
+            atomos_config::expectations::Check::KernelSetting {
+                name: key.to_owned(),
+                value: "0".to_owned(),
+                held: true,
+            }
         );
+        // Broken by its kind: the test daemon gives it one more.
         assert!(
             matches!(
                 &claim.breaker,
-                atomos_config::expectations::Breaker::Commands { breaks, mends }
-                    if *breaks == format!("sysctl -q -w '{key}=1'")
-                        && *mends == format!("sysctl -q -w '{key}=0'")
+                atomos_config::expectations::Breaker::OfItsKind
             ),
             "{:?}",
             claim.breaker
