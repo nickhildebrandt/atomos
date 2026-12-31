@@ -15,8 +15,8 @@ Read [`atomos.project.yaml`](atomos.project.yaml) first, then
 ## From a checkout to its image
 
 In this directory, the project is given its keys, which a checkout does not
-hold: its Secure Boot db key, in its keys, and the machine's PCR policy key.
-Then the project is checked and built.
+hold: its Secure Boot db key, in its keys, and the machine's two PCR policy
+keys. Then the project is checked and built.
 
 ```console
 $ atomos key create secure-boot-db

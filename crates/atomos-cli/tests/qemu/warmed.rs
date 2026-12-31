@@ -400,8 +400,8 @@ fn steps_its_test_takes(example: Example, source: &Path, answers: &[Answer]) -> 
 
 /// The steps that give the build of `example`, whose files are at
 /// `source`, its keys -- as a checkout holds none: the project's one Secure
-/// Boot db key, made once in its keys (REQ-SIGN-62), and the PCR policy key
-/// of each machine it builds.
+/// Boot db key, made once in its keys (REQ-SIGN-62), and the two PCR policy
+/// keys of each machine it builds.
 fn keys_made(example: Example, source: &Path) -> Vec<CheckoutStep> {
     let mut steps = vec![CheckoutStep::atomos(
         &["key", "create", "secure-boot-db"],

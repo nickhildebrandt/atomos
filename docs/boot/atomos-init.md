@@ -392,7 +392,11 @@ never does, so `atomos-init` copies both, read-only, to the new root's
 the initramfs (`atomos_init::policy`), as systemd's own `tmpfiles.d` line
 does in an initramfs of systemd's. There `systemd-creds` and the service
 manager find them: the signature that opens what is sealed to the key, and
-the key a secret is sealed to. Both at the system's start; the key alone
+the key a secret is sealed to; and beside them, as
+`tpm2-pcr-ready-public-key.pem`, the public half of the machine's second
+key, the `ready` phase's, which the build laid at the end of the initramfs
+(`/atomos/tpm2-pcr-ready-public-key.pem`) and a person's wraps are sealed
+to. All three at the system's start; the first key alone
 at atomos Setup's -- told by the kernel's line, which ends in Setup's
 parameter, never by which files are there -- whose profile of the UKI is
 handed the base's `.pcrpkey` and not the system's own `.pcrsig`: the key
@@ -400,7 +404,8 @@ Setup seals the vault to for the system's next start, said at the info level
 ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md));
 neither where the image carries none, said at the notice level (a test's
 carries a policy of the run's own, decision 0065). The key without its
-signature at the system's start, a signature without its key, or a file
+signature at the system's start, a signature without its key, at atomos
+Setup's start (REQ-BOOT-255) or without the `ready` phase's key, or a file
 that cannot be copied is said as a warning, hands nothing on and stops
 nothing: what is sealed to the policy does not open then, and says so where
 it is asked.

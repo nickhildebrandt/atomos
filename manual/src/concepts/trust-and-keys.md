@@ -236,14 +236,14 @@ runs later cannot ask the TPM for the key.
 
 ## The keys an image is signed with
 
-Two keys sign a machine's images: the project's db key, in the project's
-keys directory `atomos.project.keys/`, and the machine's own PCR policy
-key, in its keys directory `atomos.project.keys/<machine>/` beneath it.
-`atomos init` makes both, the PCR policy key for the project's first
-machine. `atomos key create secure-boot-db` makes the db key and its
-certificate for a project that has none, and `atomos key create pcr-policy
---machine <name>` makes the PCR policy key for another machine of the
-project:
+Three keys sign a machine's images: the project's db key, in the
+project's keys directory `atomos.project.keys/`, and the machine's own two
+PCR policy keys, in its keys directory `atomos.project.keys/<machine>/`
+beneath it. `atomos init` makes them all, the PCR policy keys for the
+project's first machine. `atomos key create secure-boot-db` makes the db
+key and its certificate for a project that has none, and `atomos key
+create pcr-policy --machine <name>` makes the PCR policy keys for another
+machine of the project:
 
 - **The Secure Boot db key and its certificate**, `secure-boot-db.key` and
   `secure-boot-db.crt`. The key is RSA-2048, stored as PKCS #8. The
@@ -252,11 +252,13 @@ project:
   firmware trusts what the certificate's key signed. A project has one db
   key, made once and kept in one place, which every machine's build reads;
   no machine's directory holds a copy.
-- **The PCR policy key**, `pcr-policy.key`, an RSA-2048 key with the
-  exponent 65537, stored as PKCS #8. It is the machine's own and never
-  copied to another machine. It signs the PCR policy each image carries:
-  the policy the machine's secrets are sealed to, as the preceding section
-  says.
+- **The PCR policy keys**, `pcr-policy.key` and `pcr-policy-ready.key`,
+  each an RSA-2048 key with the exponent 65537, stored as PKCS #8. They are
+  the machine's own and never copied to another machine. They sign the PCR
+  policy each image carries: the first for the start's early moment, which
+  the machine's vault is sealed to, as the preceding section says, and the
+  second for the running system's `ready` phase, which a person's data is
+  to be sealed to.
 
 Planned besides: the db key signs a policy for the kernel's Integrity
 Policy Enforcement (IPE), in the same step as the image, on every machine

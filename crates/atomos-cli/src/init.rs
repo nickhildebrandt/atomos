@@ -7,8 +7,9 @@
 //! its words shown once -- or written to the file named -- and kept nowhere else; the
 //! project's vault beside it, encrypted to both; the project's keys
 //! directory, with its one Secure Boot db key and certificate in it (Q-405,
-//! D-20261213-0062), and the machine's own below it, with its PCR policy key
-//! (decision 0065); and the line `.gitignore` needs so that the keys are not.
+//! D-20261213-0062), and the machine's own below it, with its two PCR policy
+//! keys (decision 0065); and the line `.gitignore` needs so that the keys are
+//! not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -113,7 +114,7 @@ pub(crate) fn init(
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
     let secure_boot = secure_boot_keys(&keys, &name)?;
-    let policy = policy_key(&keys.join(&name))?;
+    let policy = policy_keys(&keys.join(&name))?;
     let ignored = keys_ignored(&project)?;
     let agents = agents_written(&agents_file, agents_planned(&agents_file)?)?;
 
@@ -326,24 +327,23 @@ fn secure_boot_keys(keys: &Path, project: &str) -> Result<String, Error> {
     })
 }
 
-/// The machine's PCR policy key in `keys`, its own keys directory (decision
-/// 0065): the key its images sign the PCR policy with, which the machine
-/// seals its secrets to -- never the db key, which is the project's, above
-/// it. One there already is kept. What was done, as the summary says it.
+/// The machine's PCR policy keys in `keys`, its own keys directory
+/// (decision 0065): the keys its images sign the PCR policy with -- the
+/// first, which the machine seals its vault to, and the `ready` phase's,
+/// which a person's data is sealed to -- never the db key, which is the
+/// project's, above it. One there already is kept. What was done, as the
+/// summary says it.
 ///
 /// # Errors
 ///
 /// A directory that cannot be trusted, or a key that cannot be made or
 /// kept.
-fn policy_key(keys: &Path) -> Result<String, Error> {
-    Ok(if crate::material::pcr_policy_key_made(keys)? {
-        format!(
-            "{} made in {}",
-            crate::material::PCR_POLICY_KEY,
-            keys.display()
-        )
-    } else {
+fn policy_keys(keys: &Path) -> Result<String, Error> {
+    let made = crate::material::pcr_policy_keys_made(keys)?;
+    Ok(if made.is_empty() {
         format!("kept in {}", keys.display())
+    } else {
+        format!("{} made in {}", made.join(" and "), keys.display())
     })
 }
 
@@ -791,7 +791,7 @@ mod tests {
 
     use super::{
         AGENTS, Agents, Facts, administrator_named, agents_after, agents_planned, agents_written,
-        held, ignored, image_file, keys_directory, named, policy_key, project_file,
+        held, ignored, image_file, keys_directory, named, policy_keys, project_file,
         secure_boot_keys, taken_back,
     };
     use crate::vault::{Guard, beside};
@@ -1138,8 +1138,9 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-81. Technique: state-transition. Oracle: specification.
     #[test]
-    fn the_pcr_policy_key_is_made_once_and_kept_after() {
+    fn the_pcr_policy_keys_are_made_once_and_kept_after() {
         // Decision 0065: init makes the first machine's, so that no build
         // has to; one there already is kept as it is.
         let temporary = tempfile::Builder::new()
@@ -1149,18 +1150,38 @@ mod tests {
         let keys = temporary.path().join("office");
         keys_directory(&keys).unwrap();
         assert_eq!(
-            policy_key(&keys).unwrap(),
-            format!("pcr-policy.key made in {}", keys.display())
+            policy_keys(&keys).unwrap(),
+            format!(
+                "pcr-policy.key and pcr-policy-ready.key made in {}",
+                keys.display()
+            )
         );
-        let made = std::fs::read_to_string(keys.join("pcr-policy.key")).unwrap();
-        assert!(made.starts_with("-----BEGIN PRIVATE KEY-----"));
+        let made = ["pcr-policy.key", "pcr-policy-ready.key"]
+            .map(|file| std::fs::read_to_string(keys.join(file)).unwrap());
+        assert!(
+            made.iter()
+                .all(|made| made.starts_with("-----BEGIN PRIVATE KEY-----"))
+        );
+        assert_ne!(made[0], made[1]);
         assert_eq!(
-            policy_key(&keys).unwrap(),
+            policy_keys(&keys).unwrap(),
             format!("kept in {}", keys.display())
         );
         assert_eq!(
-            std::fs::read_to_string(keys.join("pcr-policy.key")).unwrap(),
+            ["pcr-policy.key", "pcr-policy-ready.key"]
+                .map(|file| std::fs::read_to_string(keys.join(file)).unwrap()),
             made
+        );
+        // A machine of an earlier init, its first key alone: the `ready`
+        // phase's is made beside it, the first kept.
+        std::fs::remove_file(keys.join("pcr-policy-ready.key")).unwrap();
+        assert_eq!(
+            policy_keys(&keys).unwrap(),
+            format!("pcr-policy-ready.key made in {}", keys.display())
+        );
+        assert_eq!(
+            std::fs::read_to_string(keys.join("pcr-policy.key")).unwrap(),
+            made[0]
         );
     }
 

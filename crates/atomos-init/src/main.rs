@@ -968,14 +968,16 @@ fn told_of_the_slot(slot: &Path, run: bool) {
 }
 
 /// The image's signed PCR policy, which systemd's stub laid into the
-/// initramfs, handed to systemd in the new root ([`atomos_init::policy`]):
-/// the key alone where the kernel's line is atomos Setup's, `setup`.
+/// initramfs, and the `ready` phase's key the build laid there, handed to
+/// systemd in the new root ([`atomos_init::policy`]): the first key alone
+/// where the kernel's line is atomos Setup's, `setup`.
 /// Never a reason to stop the boot: nothing sealed to the policy opens
 /// without it, and that is said where it is asked.
 fn handed_the_policy(setup: bool) {
     use atomos_init::policy;
     match policy::hand(
         Path::new(atomos_init_interface::policy::FROM),
+        Path::new(policy::READY_FROM),
         Path::new(MERGED),
         setup,
     ) {

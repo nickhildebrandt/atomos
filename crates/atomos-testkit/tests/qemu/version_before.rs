@@ -95,7 +95,7 @@ fn evidence(said: String) -> String {
 /// as one build writes both -- naming a root hash no slot's verity
 /// partition hashes to; and the version before's line.
 fn two_versions(parts: &Parts, at: &Path) -> (std::path::PathBuf, String) {
-    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
     let (archive, line, system, written) =
         the_shipped_init_starting(parts, &root_probing_the_entries(parts, &[]));
     let before = every_image_s_uki(parts, &archive, &line, &policy);
