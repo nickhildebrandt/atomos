@@ -148,9 +148,11 @@ type Planned = (String, BTreeMap<String, String>, Vec<String>);
 /// module's, which keeps it as the network that must survive -- by their
 /// module, the packages of the hardening module's step, which installs
 /// `AppArmor`'s parser where a unit's profile is enforced (roadmap M4.9),
-/// sorted and said as one, and the profiles the one loader of the enforced
-/// profiles loads, where its step is laid, sorted and said as one; and
-/// every other step with those taken out.
+/// sorted and said as one, the profiles the one loader of the enforced
+/// profiles loads, where its step is laid, sorted and said as one, and
+/// whether the keyring's step answers the atomos Network Manager its
+/// networks' secrets (decision 0032 as amended 2026-12-31); and every other
+/// step with those taken out.
 fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) {
     let (backend, rest): (Vec<_>, Vec<_>) = steps
         .into_iter()
@@ -182,6 +184,11 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
                 named.insert(module, unit);
             }
         }
+        if summary.starts_with(KEYRING)
+            && let Some(answered) = inputs.remove(NETWORK_SECRETS)
+        {
+            named.insert("keyring", answered);
+        }
     }
     (backend, named, rest)
 }
@@ -194,6 +201,15 @@ const LOADING: &str = "hardening: Load the enforced AppArmor profiles";
 /// (`atomos_modules::unbound::FRONT_UNIT`), enforced wherever the gateway
 /// serves its network's DNS, whichever subsystem owns its links.
 const FRONT: &str = "atomos-resolver-tls";
+
+/// The summary of the keyring module's step that writes its units, which
+/// says whether the keyring answers the atomos Network Manager its
+/// networks' secrets (decision 0032 as amended 2026-12-31).
+const KEYRING: &str = "keyring: Write the units that run atomos-keyring";
+
+/// The input of [`KEYRING`]'s step that says the keyring answers the
+/// networks' secrets, and what it says where it does.
+const NETWORK_SECRETS: &str = "networks' secrets";
 
 /// What the steps that name the service owning the links say, by module.
 type Named = BTreeMap<&'static str, String>;
@@ -241,10 +257,12 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // once for each subsystem: every step but the backend's the same, its
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
-    // (the review's finding 1), and the profiles the one loader loads: the
+    // (the review's finding 1), the profiles the one loader loads: the
     // atomos Network Manager's, enforced (roadmap M4.9), beside the status
-    // agent's, which every machine runs enforced (decision 0302). Oracle:
-    // the relation itself, and the decision's words for what differs.
+    // agent's, which every machine runs enforced (decision 0302), and the
+    // keyring's answer of the networks' secrets to it (decision 0032 as
+    // amended 2026-12-31). Oracle: the relation itself, and the decision's
+    // words for what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -274,6 +292,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
+                ("keyring", "answered".to_owned()),
                 (
                     "loader",
                     format!("atomos-network-manager atomos-node-status {FRONT}")
@@ -322,7 +341,9 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
     // back, the network the memory module keeps, and AppArmor's parser,
     // installed for the atomos Network Manager's enforced profile where it
     // owns a network and no other unit's profile is enforced already
-    // (roadmap M4.9).
+    // (roadmap M4.9), and the keyring's answer of the networks' secrets to
+    // it where the machine runs a keyring (decision 0032 as amended
+    // 2026-12-31).
     //
     // Read twice, the configuration being no value to copy: one of each
     // pair planned as it is, the other with the parameter. A machine the
@@ -403,6 +424,11 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
         }
         if !loading.is_empty() {
             wanted.1.insert("loader", loading.join(" "));
+        }
+        // The keyring, where the machine runs one, answers the atomos
+        // Network Manager its networks' secrets where it owns links.
+        if !config.networks.is_empty() && summaries.iter().any(|step| step == KEYRING) {
+            wanted.1.insert("keyring", "answered".to_owned());
         }
         assert_eq!((named, previewed_named), wanted, "{name}");
     }

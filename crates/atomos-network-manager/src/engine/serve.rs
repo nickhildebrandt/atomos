@@ -6,8 +6,9 @@
 //! reconciler ends the connection.
 //!
 //! Nothing of the link is read before the engine is confined: the call and
-//! its descriptors are the reconciler's -- and a line's password, read from
-//! the engine's credentials directory --, and the first frame is read after
+//! its descriptors are the reconciler's -- a line's password among them,
+//! the memory file the keyring answered the reconciler's request with
+//! (roadmap M21.25), read and closed --, and the first frame is read after
 //! the last layer is laid. The loop waits on the connection and the slots
 //! together, on the next neighbour's time to live and on the next timer a
 //! line's client set, never on a time of its own (research section 4.7: no
@@ -233,11 +234,8 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
         }
     }
     let dialled = match line.map(|line| {
-        dialled(
-            &line,
-            atomos_secret::credential::directory().as_deref(),
-            || unit_of(&mut slots),
-        )
+        let password = secret_of(&mut slots);
+        dialled(&line, password, || unit_of(&mut slots))
     }) {
         None => None,
         Some(Ok(dialled)) => Some(dialled),
@@ -258,9 +256,13 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
 /// Why a line cannot be dialled: what its call is refused for.
 #[derive(Debug, thiserror::Error)]
 enum Undialled {
-    /// Its password could not be read from the engine's credentials.
+    /// No descriptor came at the secret's slot.
+    #[error("the line's password was not handed over")]
+    NoSecret,
+    /// What came at the secret's slot could not be read as a password:
+    /// longer than [`LONGEST_SECRET`], or no file.
     #[error("the line's password cannot be read")]
-    Password(#[source] atomos_secret::credential::Error),
+    Password(#[source] std::io::Error),
     /// The client refuses its settings.
     #[error("the line cannot be dialled")]
     Settings(#[source] atomos_network_pppoe::Error),
@@ -280,16 +282,29 @@ fn unit_of(slots: &mut BTreeMap<Slot, OwnedFd>) -> Result<Box<dyn UnitIdle>, Und
         .map_err(Undialled::NotAUnit)
 }
 
+/// The longest password a line's secret may hold, in bytes: far past
+/// PAP's 255 octets (RFC 1334, its length one octet) -- CHAP's secret has
+/// no bound of the protocol's, and none a provider issues comes near.
+pub const LONGEST_SECRET: usize = 1024;
+
+/// The line's password, read from the memory file handed at its slot --
+/// taken from `slots` and closed once read: no call on it is allowed once
+/// the engine is confined.
+fn secret_of(slots: &mut BTreeMap<Slot, OwnedFd>) -> Result<atomos_secret::Bytes, Undialled> {
+    let handed = slots.remove(&Slot::Secret).ok_or(Undialled::NoSecret)?;
+    let mut file = std::fs::File::from(handed);
+    atomos_secret::whole(&mut file, LONGEST_SECRET).map_err(Undialled::Password)
+}
+
 /// The line `line` the engine dials, made before it is confined: its
-/// password read from `credentials`, the engine's credentials directory,
-/// and its unit taken by `unit`.
+/// password `password`, read from its slot ([`secret_of`]), and its unit
+/// taken by `unit`.
 fn dialled(
     line: &interface::Line,
-    credentials: Option<&std::path::Path>,
+    password: Result<atomos_secret::Bytes, Undialled>,
     unit: impl FnOnce() -> Result<Box<dyn UnitIdle>, Undialled>,
 ) -> Result<Dialled, Undialled> {
-    let password = atomos_secret::credential::text(credentials, line.password.word())
-        .map_err(Undialled::Password)?;
+    let password = password?;
     // CHAP's MD5 computed once before the engine is confined: OpenSSL
     // initialises itself at its first use, reading its configuration's file
     // (`openat`), which the engine's filter ends it for once it is confined
@@ -305,7 +320,7 @@ fn dialled(
         left_behind: line.left_behind,
         larger_payload: line.larger_payload,
         account: line.account.as_bytes().to_vec(),
-        password: password.into(),
+        password,
         authentication: line.authentication,
         watch: Watch {
             interval: atomos_network_plan::WATCH_INTERVAL,
@@ -538,10 +553,12 @@ impl Engine {
         for (slot, socket) in slots_ready {
             match slot {
                 Slot::Neighbours => changes.extend(self.frames(slot, socket, journal)),
-                // A line's discovery or session: its unit is never among
-                // the slots waited on, taken out of them as the line's
-                // (`unit_of`), asked and never read.
-                Slot::Discovery | Slot::Session | Slot::Unit => {
+                // A line's discovery or session: its unit and its secret
+                // are never among the slots waited on, taken out of them as
+                // the line's (`unit_of`, `secret_of`) -- the unit asked and
+                // never read, the secret read and closed before the engine
+                // is confined.
+                Slot::Discovery | Slot::Session | Slot::Unit | Slot::Secret => {
                     out.extend(self.line_frames(slot, socket, journal)?);
                 }
             }
@@ -1052,7 +1069,7 @@ mod tests {
         use std::os::unix::net::UnixStream;
         use std::time::Duration;
 
-        use atomos_network_plan::{Authentication, SecretReference};
+        use atomos_network_plan::Authentication;
         use atomos_network_pppoe::Established;
         use atomos_packet::ethernet;
         use atomos_pppoe::discovery::{self, Code};
@@ -1063,7 +1080,8 @@ mod tests {
         use atomos_varlink::connection::{Connection, Descriptors};
 
         use super::super::{
-            Dialled, Engine, LONGEST_LINE_FRAME, Undialled, UnitIdle, dialled, unit_of,
+            Dialled, Engine, LONGEST_LINE_FRAME, LONGEST_SECRET, Undialled, UnitIdle, dialled,
+            secret_of, unit_of,
         };
         use super::said;
         use crate::engine::interface::{self, LONGEST_CALL};
@@ -1098,8 +1116,6 @@ mod tests {
                 network: "uplink".to_owned().try_into().expect("a name"),
                 hardware: CARD,
                 account: "atomos".to_owned(),
-                password: SecretReference::try_from("pppoe_password".to_owned())
-                    .expect("an entry's name"),
                 authentication: Authentication::Chap,
                 larger_payload: false,
                 preferred: None,
@@ -1108,11 +1124,18 @@ mod tests {
             }
         }
 
-        /// A credentials directory holding the line's password.
-        fn credentials() -> tempfile::TempDir {
-            let directory = tempfile::tempdir().expect("a directory");
-            std::fs::write(directory.path().join("pppoe_password"), b"secret\n").expect("written");
-            directory
+        /// The line's password, as the engine reads it from a sealed memory
+        /// file at its slot.
+        fn password() -> Result<atomos_secret::Bytes, Undialled> {
+            let mut slots = BTreeMap::from([(Slot::Secret, sealed(b"secret"))]);
+            secret_of(&mut slots)
+        }
+
+        /// `bytes` in a memory file sealed as the keyring seals a secret.
+        fn sealed(bytes: &[u8]) -> OwnedFd {
+            OwnedFd::from(
+                atomos_syscall::fs::memfd_sealed(c"a line's secret", bytes).expect("sealed"),
+            )
         }
 
         /// The test's ends: the reconciler's, the discovery wire's, the
@@ -1128,11 +1151,8 @@ mod tests {
         fn started(
             resumed: Option<Established>,
         ) -> (Engine, Connection, BTreeMap<Slot, OwnedFd>, Ends) {
-            let credentials = credentials();
-            let dialled = dialled(&line(resumed), Some(credentials.path()), || {
-                Ok(Box::new(Quiet(None)))
-            })
-            .expect("dialled");
+            let dialled =
+                dialled(&line(resumed), password(), || Ok(Box::new(Quiet(None)))).expect("dialled");
             let pair = || {
                 net::socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a pair")
             };
@@ -1329,31 +1349,40 @@ mod tests {
         /// specification (decision 0145, as amended 2026-12-30).
         ///
         /// Partition of what a line needs before it is confined: its
-        /// password, a client that takes its settings, and its unit.
+        /// password -- handed, not handed, longer than any --, a client
+        /// that takes its settings, and its unit.
         #[test]
         fn a_line_without_its_password_its_settings_or_its_unit_is_refused_naming_why() {
-            let credentials = credentials();
-            let refused = |line: &interface::Line, directory: Option<&std::path::Path>| {
+            let refused = |line: &interface::Line, password| {
                 atomos_error::said(
-                    &dialled(line, directory, || Ok(Box::new(Quiet(None)))).expect_err("refused"),
+                    &dialled(line, password, || Ok(Box::new(Quiet(None)))).expect_err("refused"),
                 )
             };
-            let missing = tempfile::tempdir().expect("a directory");
+            let mut none = BTreeMap::new();
             assert!(
-                refused(&line(None), Some(missing.path()))
+                refused(&line(None), secret_of(&mut none))
+                    .starts_with("the line's password was not handed over"),
+            );
+            let mut longer = BTreeMap::from([(Slot::Secret, sealed(&[b'x'; LONGEST_SECRET + 1]))]);
+            assert!(
+                refused(&line(None), secret_of(&mut longer))
                     .starts_with("the line's password cannot be read"),
+            );
+            assert!(longer.is_empty(), "the slot taken, and closed once read");
+            let mut longest = BTreeMap::from([(Slot::Secret, sealed(&[b'x'; LONGEST_SECRET]))]);
+            assert_eq!(
+                secret_of(&mut longest)
+                    .expect("the longest read")
+                    .expose_secret()
+                    .len(),
+                LONGEST_SECRET
             );
             let unanswerable = interface::Line {
                 account: "a".repeat(256),
                 ..line(None)
             };
-            assert!(
-                refused(&unanswerable, Some(credentials.path()))
-                    .starts_with("the line cannot be dialled")
-            );
-            let unit = dialled(&line(None), Some(credentials.path()), || {
-                Err(Undialled::NoUnit)
-            });
+            assert!(refused(&unanswerable, password()).starts_with("the line cannot be dialled"));
+            let unit = dialled(&line(None), password(), || Err(Undialled::NoUnit));
             assert!(matches!(unit, Err(Undialled::NoUnit)), "{unit:?}");
             let mut slots = BTreeMap::new();
             assert!(matches!(unit_of(&mut slots), Err(Undialled::NoUnit)));

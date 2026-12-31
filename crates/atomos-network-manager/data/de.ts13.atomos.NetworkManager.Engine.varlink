@@ -10,8 +10,11 @@ interface de.ts13.atomos.NetworkManager.Engine
 # A slot of a descriptor handed to an engine: the link's LLDP frames, which
 # it receives alone; a PPPoE line's discovery and session frames, which it
 # receives and sends by the link alone; the line's unit, which it asks how
-# long nothing was received.
-type Slot (neighbours, discovery, session, unit)
+# long nothing was received; and the line's secret, a memory file sealed
+# against every change that holds its password, as the keyring answered
+# the reconciler's request for it (roadmap M21.25), which the engine reads
+# before it confines itself and closes.
+type Slot (neighbours, discovery, session, unit, secret)
 
 # A session a concentrator confirmed (RFC 2516): its number, the
 # concentrator's hardware address in hexadecimal, its name made safe to
@@ -29,16 +32,15 @@ type Session (
 type LeftBehind (session: int, concentrator: string)
 
 # A PPPoE line the engine dials (decision 0145): its network, the card's
-# hardware address in hexadecimal, the account, the credential its
-# password is in, the methods it admits -- chap, or pap where PAP is
-# acknowledged --, whether a payload of 1500 is offered, the concentrator
+# hardware address in hexadecimal, the account -- its password is the
+# descriptor at the slot secret, never in the call --, the methods it
+# admits -- chap, or pap where PAP is acknowledged --, whether a payload of 1500 is offered, the concentrator
 # that carried IP last, the session the kernel still carries, taken up in
 # place of a dial, and a session left behind.
 type Line (
   network: string,
   hardware: string,
   account: string,
-  password: string,
   authentication: string,
   largerPayload: bool,
   preferred: ?string,
@@ -130,7 +132,7 @@ type Fact (
 # the facts that changed, the first those the engine holds when it is
 # confined. A call that wants no stream, a link's name the plan could not
 # hold, a slot named twice, descriptors of another count than its slots, or
-# a line without its three slots or they without it is answered with
+# a line without its four slots or they without it is answered with
 # org.varlink.service.InvalidParameter.
 method Serve(link: string, slots: []Slot, line: ?Line) -> (facts: []Fact)
 

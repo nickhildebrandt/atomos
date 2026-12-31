@@ -1,12 +1,21 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A bus's socket waited for until it listens, for a program that starts
-//! before its bus ([`crate::connection::Connection::open_when_listening`]):
-//! sd-bus's "watch bind" (`sd_bus_set_watch_bind(3)`), which
-//! systemd-networkd and systemd-resolved open the system bus with for the
-//! same reason (`bus_open_system_watch_bind_with_description`,
+//! atomos's own.
+//!
+//! A Unix socket waited for until it listens, for a program that may start
+//! before the program that listens there: sd-bus's "watch bind"
+//! (`sd_bus_set_watch_bind(3)`), which systemd-networkd and
+//! systemd-resolved open the system bus with for the same reason
+//! (`bus_open_system_watch_bind_with_description`,
 //! src/shared/bus-util.c:722-758 of systemd v257.13, the version the images
-//! run).
+//! run) -- for atomos-dbus's `Connection::open_when_listening` alone, the
+//! synchronous client with no loop to take a `FileWatch`: [`watched`] makes
+//! an inotify instance of its own, past the one watch of the file system
+//! (decision 0149), so ci/owners.tsv grants it to that file and no other.
+//! A program with a loop waits for a socket by the loop's `FileWatch` of
+//! its file, as the atomos Network Manager waits for the keyring's
+//! (roadmap M21.25; the coordinator's ruling of 2026-12-31 on
+//! netaround2-review2).
 //!
 //! **What is waited on.** A connection to a socket at a path fails with
 //! `ENOENT` while the socket's file or a directory above it is not there,
@@ -55,14 +64,14 @@ use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::path::{Component, Path, PathBuf};
 
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall_process::Errno;
+
+use crate::fs::inotify::{self, CreateFlags, WatchFlags};
 
 /// The most symbolic links followed on the way to a socket: sd-bus's
 /// (`max_follow`, bus-socket.c:795) and the kernel's own bound on a path's
 /// links (`MAXSYMLINKS`, 40) alike leave a cycle refused.
-pub(crate) const LINKS_FOLLOWED: usize = 32;
+pub const LINKS_FOLLOWED: usize = 32;
 
 /// What a component that is there is watched for: its own removal or move
 /// -- the path then leads elsewhere --, a symbolic link watched as itself.
@@ -82,7 +91,8 @@ const TOUCHED: WatchFlags = WatchFlags::ATTRIB;
 /// socket does not listen yet: its file or a directory above it not there
 /// (`ENOENT`), or nothing listening on it (`ECONNREFUSED`) -- the two
 /// sd-bus waits on (bus-socket.c:1118).
-pub(crate) fn not_listening(errno: Errno) -> bool {
+#[must_use]
+pub fn not_listening(errno: Errno) -> bool {
     errno == Errno::NOENT || errno == Errno::CONNREFUSED
 }
 
@@ -95,10 +105,10 @@ pub(crate) fn not_listening(errno: Errno) -> bool {
 /// component that is there could not be watched -- [`Errno::ACCESS`] where
 /// it may not be read, [`Errno::NOTDIR`] where a component above the socket
 /// is no directory -- and [`Errno::LOOP`] past [`LINKS_FOLLOWED`] links.
-pub(crate) fn watched(path: &Path) -> Result<OwnedFd, Errno> {
+pub fn watched(path: &Path) -> Result<OwnedFd, Errno> {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the synchronous client's wait for its bus's socket, which has no loop to take a FileWatch: one of the three places that keep an inotify instance of their own (decision 0150, ci/owners.tsv)"
+        reason = "the synchronous client's wait for its bus's socket, which has no loop to take a FileWatch (atomos-dbus's, moved here with its grant): one of the three places that keep an inotify instance of their own (decision 0150, ci/owners.tsv)"
     )]
     let watch = inotify::init(CreateFlags::empty())?;
     let mut at = PathBuf::from(if path.is_absolute() { "/" } else { "." });
@@ -120,12 +130,10 @@ pub(crate) fn watched(path: &Path) -> Result<OwnedFd, Errno> {
         };
         let there = inotify::add_watch(&watch, &at, GONE | MADE)
             .and_then(|_| inotify::add_watch(&watch, &next, own))
-            .and_then(
-                |_| match atomos_syscall::fs::readlinkat(atomos_syscall::fs::CWD, &next) {
-                    Err(Errno::INVAL) => Ok(None),
-                    read => read.map(Some),
-                },
-            )
+            .and_then(|_| match crate::fs::readlinkat(crate::fs::CWD, &next) {
+                Err(Errno::INVAL) => Ok(None),
+                read => read.map(Some),
+            })
             .and_then(|link| inotify::add_watch(&watch, &at, GONE).map(|_| link));
         match there {
             Ok(Some(target)) => {
@@ -161,21 +169,11 @@ fn names(path: &Path) -> VecDeque<OsString> {
         .collect()
 }
 
-/// Waits until `watch` ([`watched`]) is told something, for as long as
-/// that takes: no clock, as the event alone ends the wait.
-///
-/// # Errors
-///
-/// What the kernel answered: poll(2) fails for its memory alone here.
+#[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a wait of its own over poll(2), standing when the row came, granted until 03-watchkinds takes it onto atomos-event-loop's FileWatch, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    reason = "the wait's own tests, of the function granted to atomos-dbus's synchronous client alone (ci/owners.tsv)"
 )]
-pub(crate) fn told(watch: &OwnedFd) -> Result<(), Errno> {
-    atomos_syscall::event::poll(&mut [PollFd::new(watch, PollFlags::IN)], None).map(drop)
-}
-
-#[cfg(test)]
 mod tests {
     //! Requirement: the bus's socket waited for by its event (decision 0032
     //! as amended 2026-12-28). Technique: partition over the path's states
@@ -186,15 +184,15 @@ mod tests {
 
     use std::ffi::OsString;
     use std::os::fd::OwnedFd;
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::DirBuilderExt as _;
     use std::path::Path;
 
-    use atomos_syscall::fs::inotify::{self, WatchFlags};
-    use atomos_syscall::fs::{AtFlags, CWD, Timestamps};
-    use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
 
     use super::{LINKS_FOLLOWED, names, not_listening, watched};
+    use crate::fs::inotify::{self, WatchFlags};
+    use crate::fs::{AtFlags, CWD, Timestamps};
+    use crate::time::Timespec;
 
     /// A directory of the test's own, the kit's (§5d rule 31), whose path
     /// is short wherever it lies: the code under test watches the way to a
@@ -254,7 +252,7 @@ mod tests {
             tv_sec: 1_700_000_000,
             tv_nsec: 0,
         };
-        atomos_syscall::fs::utimensat(
+        crate::fs::utimensat(
             CWD,
             path,
             &Timestamps {
@@ -385,24 +383,17 @@ mod tests {
             watched(&at.path().join("file/bus")).err(),
             Some(Errno::NOTDIR)
         );
-        if atomos_syscall::process::geteuid().is_root() {
-            // Root reads whatever the mode says.
-            return;
-        }
+        // Made shut as it arises -- no mode set again -- and removed empty,
+        // which its parent's bits alone allow.
         let shut = at.path().join("shut");
-        std::fs::create_dir(&shut).expect("made");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "made here: the test closes the directory it just made to provoke a refusal"
-        )]
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).expect("shut");
+        std::fs::DirBuilder::new()
+            .mode(0o000)
+            .create(&shut)
+            .expect("made shut");
         let refused = watched(&shut.join("dbus/bus")).err();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "made here: the test opens its own directory again, to be removed"
-        )]
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
-        assert_eq!(refused, Some(Errno::ACCESS));
+        std::fs::remove_dir(&shut).expect("removed empty");
+        // Root reads whatever the mode says.
+        let root = crate::process::geteuid().is_root();
+        assert_eq!(refused, (!root).then_some(Errno::ACCESS));
     }
 }
