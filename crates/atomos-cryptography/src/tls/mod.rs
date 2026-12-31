@@ -93,7 +93,7 @@ pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use exceptions::{EXCEPTIONS, Exceptions, Unread};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
-pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
+pub use nts::{Dates, Ends, NTS_PROTOCOL, NtsClient, NtsServer, Untimely, Validity, Window};
 pub use resolver::{DOT_PROTOCOL, ResolverClient, ResolverServer};
 pub use server::Server;
 pub use stream::Stream;
@@ -258,6 +258,16 @@ pub enum Error {
         /// Why: the certificate's verdict where that refused it, else
         /// OpenSSL's.
         why: String,
+    },
+    /// A [`ResolverClient`] refused for a certificate's dates (decision 0392, REQ-TIME-288).
+    #[error("TLS with {host}: {why}")]
+    OutOfTime {
+        /// The host asked for.
+        host: String,
+        /// Why, as the certificate's verdict says it.
+        why: String,
+        /// The certificate refused, its dates and the moment judged at.
+        certificate: Untimely,
     },
     /// NTS's key exchange came to a connection without the protocol it
     /// asks for ([`NtsClient`], RFC 8915 section 4).
