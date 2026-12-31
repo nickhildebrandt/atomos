@@ -25,6 +25,13 @@ requests a processor second; reading once a readiness, as the bare loop
 does, it is 4.0 and 6.6 % behind on a build VM at 0.6 to 0.9 load a
 core: **outside the 3 % bar there, an open finding**, not the table
 below, whose load generator and harness were the prototype's.
+*(Amended 2026-12-31, block reactorbar: measured again with this
+harness, [measurement 0568](0568-the-reactor-s-cost-a-request-against-bare-epoll.md): still outside, -5.52 % at the median of
+eight runs at 0.4 to 1.9 load a core, the distance the reactor's own
+code. Since the coordinator's ruling of 2026-12-31 08:18 the bar is no
+condition of the reactor's landing but a dated claim before 1.0, against
+a bare loop that keeps a deadline and a bound for each connection, on a
+quiet host: roadmap M4.328.)*
 **Decision:** [0381](../decisions/0381-atomos-reactor-the-one-i-o-engine.md).
 
 ## Setup
