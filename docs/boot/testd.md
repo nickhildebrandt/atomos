@@ -1587,12 +1587,15 @@ of the daemon's own, `<pool>/atomos-full`, mounted at
 the fill held or not. Never the ESP, and never one of atomos's own datasets,
 named `atomos-`, whose reservations are what a full pool leaves them. Each
 is filled as root, a mebibyte of the kernel's randomness at a time, which no
-compression makes smaller, until a write is refused for want of space;
-held full five seconds, for what runs to meet it -- a pool's room watch
-first, below; and emptied. A pool is then settled: its transaction groups
-written (`zpool sync`), from which on OpenZFS counts the removed file's
-blocks free, and what a destroyed dataset left to free freed (`zpool wait
--t free`).
+compression makes smaller, until a write is refused for want of space --
+a pool through as many files as it takes, `.atomos-full-1`,
+`.atomos-full-2` and on, each of at most `zfs_delete_blocks` blocks of its
+size, which OpenZFS frees with the file's removal, where it frees a larger
+one after, in the background, past any sync; held full five seconds, for
+what runs to meet it -- a pool's room watch first, below; and emptied. A
+pool is then settled: its transaction groups written (`zpool sync`), from
+which on OpenZFS counts the removed files' blocks free, and what a
+destroyed dataset left to free freed (`zpool wait -t free`).
 
 A pool is watched as well (Q-296). Once it is full, its room watch,
 `atomos-pool-room-<pool>`, is started once: it has to fail with its act's

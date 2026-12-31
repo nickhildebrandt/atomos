@@ -1142,7 +1142,7 @@ fn asked_again(
         prober,
         dialled,
         &report::left_to_the_prober(round),
-        ("again", RECOVERING),
+        "again",
     )?);
     Ok(said)
 }
@@ -1151,12 +1151,19 @@ fn asked_again(
 /// networks -- once it is told where the machine is on each it dials -- and
 /// of the operator's `tests` it asks, once each: nothing where there is no
 /// prober. `when` the round is, as a wait that ends without it says --
-/// `meanwhile` or `again` -- and how long it is waited for, `patience`.
+/// `meanwhile` or `again`. Its round is waited for as long as its round of
+/// the boot is ([`super::PROBING`]): it asks the same of the machine after
+/// a disturbance as at its start, and on a degraded link more slowly. A
+/// machine's [`RECOVERING`] is how long the machine is given, and the
+/// prober's round of a gateway of four networks takes about as long by
+/// itself: some 300 s at the boot and on a delayed link alike (the release
+/// tier's `atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one`,
+/// 2026-12-31).
 fn asked_across(
     prober: Option<&mut dyn Asked>,
     dialled: &[(&str, &Concentrator)],
     tests: &[String],
-    (when, patience): (&str, Duration),
+    when: &str,
 ) -> Result<String, Error> {
     let Some(prober) = prober else {
         return Ok(String::new());
@@ -1164,10 +1171,14 @@ fn asked_across(
     told_where(prober, dialled)?;
     let from = prober.said()?.len();
     prober.tell("ask")?;
-    let said = prober.until(&format!("the prober's round {when}"), patience, &|said| {
-        said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD probed "))
-    })?;
+    let said = prober.until(
+        &format!("the prober's round {when}"),
+        super::PROBING,
+        &|said| {
+            said.get(from..)
+                .is_some_and(|since| report::summed_up(since, "TESTD probed "))
+        },
+    )?;
     let mut round = said.get(from..).unwrap_or_default().to_owned();
     for id in tests {
         let line = prober.told(&format!("ask {id}"), A_TEST, &|line| {
@@ -1256,7 +1267,8 @@ fn degraded(
 /// it reads of the machine itself, the prober's round and the operator's
 /// `tests` it asks; then the image's round, to its summary. What both said,
 /// the image's round first. `when` the round is -- `meanwhile` or `again`
-/// -- and how long each machine's round is waited for, `patience`.
+/// -- and how long the image's round is waited for, `patience`; the
+/// prober's is waited for as [`asked_across`] says.
 fn asked_beside(
     image: &mut dyn Asked,
     prober: Option<&mut dyn Asked>,
@@ -1265,7 +1277,7 @@ fn asked_beside(
 ) -> Result<String, Error> {
     let from = image.said()?.len();
     image.tell("ask")?;
-    let across = asked_across(prober, dialled, tests, (when, patience))?;
+    let across = asked_across(prober, dialled, tests, when)?;
     let said = image.until(&format!("every claim answered {when}"), patience, &|said| {
         said.get(from..)
             .is_some_and(|since| report::summed_up(since, "TESTD "))

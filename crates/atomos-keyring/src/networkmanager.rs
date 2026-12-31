@@ -90,6 +90,7 @@ use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
 use atomos_serving::Backoff;
 use atomos_vault::Vault;
 
+use crate::device_vault::Status;
 use crate::dials::{self, ACTIVATING, Act, DEACTIVATED, Dials, PPPOE};
 use crate::secrets::Table;
 use crate::state::Cause;
@@ -648,10 +649,11 @@ struct Unanswered(#[source] Error);
 /// The secret agent for as long as it lasts: [`answer`] on the bus at
 /// `address` -- the system bus where none is named -- from `secrets`, a
 /// refused `PPPoE` session waited out by the one rule's waits
-/// (`atomos_pppoe::redial`), with `systemd` told each status it gives
-/// after `open`, what it says as it stands -- which the start's word on the
-/// device vault may change while the agent runs; and, once it ended, why:
-/// told `systemd` after `open`, and said once in `journal`: at
+/// (`atomos_pppoe::redial`), with `systemd` told each status it gives as
+/// the second part of `status`, after what the vault says as it stands --
+/// which the start's word on the device vault may change while the agent
+/// runs, keeping the agent's part ([`Status`]); and, once it ended, why:
+/// told `systemd` so too, and said once in `journal`: at
 /// [`Priority::Notice`] where the bus closed the connection in order, at
 /// [`Priority::Error`] with what answers NetworkManager again otherwise.
 /// What it says while it answers goes to `journal` too.
@@ -666,23 +668,26 @@ pub fn agent(
     address: Option<&str>,
     secrets: Secrets,
     table: Table,
-    open: &Mutex<String>,
+    status: &Mutex<Status>,
     systemd: &mut dyn Supervisor,
     journal: &mut dyn Journal,
 ) {
-    let standing = || open.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    // The whole told while the status is held, so that what the start's
+    // word tells is never told before it and then covered.
+    let mut tell = |said: &str| {
+        let mut standing = status.lock().unwrap_or_else(PoisonError::into_inner);
+        systemd.tell(&format!("STATUS={}", standing.agent_says(said)));
+    };
     let Err(ended) = answer(
         address,
         secrets,
         table,
         Backoff::new(REFUSED_FIRST, REFUSED_LONGEST).spread(SPREAD),
-        (&mut || {}, &mut |status| {
-            systemd.tell(&format!("STATUS={}; {status}", standing()));
-        }),
+        (&mut || {}, &mut tell),
         journal,
     );
-    let (priority, message, status, line) = ending(ended);
-    systemd.tell(&format!("STATUS={}; {status}", standing()));
+    let (priority, message, said, line) = ending(ended);
+    tell(&said);
     journal.say(priority, message, line);
 }
 

@@ -1909,7 +1909,8 @@ fn a_machine_is_asked_round_after_round_until_what_held_holds_again_or_the_bound
     // held is asked again until it holds again, within a bound.
     // Technique: state transition -- a round that finds one lost, then
     // one that finds it again; and a bound already over after the
-    // first. Each round after a disturbance is waited for RECOVERING.
+    // first. The image's round after a disturbance is waited for
+    // RECOVERING, the prober's for its round of the boot's PROBING.
     // Oracle: the daemons' own lines, and the waits each was given.
     let (held, lost, again, round) = a_settling();
     let mut image = Scripted::saying(&[lost, again]);
@@ -1919,10 +1920,12 @@ fn a_machine_is_asked_round_after_round_until_what_held_holds_again_or_the_bound
         super::settled((&mut image, Some(&mut prober)), &[], &held, timing).expect("settled");
     assert!(settled.is_empty(), "{settled:?}");
     assert_eq!(image.told, ["ask", "ask"]);
-    let waits = [super::RECOVERING, super::RECOVERING];
     assert_eq!(
         (image.waited, prober.waited),
-        (waits.to_vec(), waits.to_vec())
+        (
+            vec![super::RECOVERING, super::RECOVERING],
+            vec![crate::testing::PROBING, crate::testing::PROBING]
+        )
     );
     let mut image = Scripted::saying(&[lost]);
     let mut prober = Scripted::saying(&[round]);
@@ -1964,10 +1967,12 @@ fn a_first_round_of_the_boot_longer_than_the_bound_is_asked_again_after_it() {
     .expect("settled");
     assert!(settled.is_empty(), "{settled:?}");
     assert_eq!(image.told, ["ask", "ask"]);
-    let waits = [crate::testing::PROBING, super::RECOVERING];
     assert_eq!(
         (image.waited, prober.waited),
-        (waits.to_vec(), waits.to_vec())
+        (
+            vec![crate::testing::PROBING, super::RECOVERING],
+            vec![crate::testing::PROBING, crate::testing::PROBING]
+        )
     );
 }
 

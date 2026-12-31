@@ -89,7 +89,7 @@ use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
-use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal};
+use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal, Status};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
@@ -339,7 +339,7 @@ fn main() -> ExitCode {
             .and_then(|status| {
                 hold(
                     &Secrets::Shut(cause),
-                    &Mutex::new(status),
+                    &Mutex::new(Status::new(status)),
                     answering,
                     &mut systemd,
                     journal,
@@ -1010,7 +1010,7 @@ fn answer(
     kept_in: Option<&Path>,
     systemd: &Systemd,
     journal: &mut dyn Journal,
-) -> Result<(Arc<Vault>, Arc<Mutex<String>>), Failure> {
+) -> Result<(Arc<Vault>, Arc<Mutex<Status>>), Failure> {
     let marks = Some(PathBuf::from(MARKS));
     let mut kept = match place(kept_in, on_a_pool, journal) {
         Ok(place) => Kept::open(place, vault.device_vault_key()?, &vault, marks)?,
@@ -1030,7 +1030,7 @@ fn answer(
     }
     let watching = issued.watched();
     let vault = Arc::new(vault);
-    let open = Arc::new(Mutex::new(kept.status(entries)));
+    let open = Arc::new(Mutex::new(Status::new(kept.status(entries))));
     let kept = Arc::new(Mutex::new(kept));
     let giving = UnixListener::bind(give::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(give::SOCKET), error))?;
@@ -1149,13 +1149,17 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 /// word on its device vault changes it ([`decided`]).
 fn hold(
     secrets: &Secrets,
-    open: &Mutex<String>,
+    open: &Mutex<Status>,
     (table, bus): (&Path, &str),
     systemd: &mut dyn Supervisor,
     journal: &mut dyn Journal,
 ) -> Result<Infallible, Failure> {
-    let said = open.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    systemd.tell(&format!("READY=1\nSTATUS={said}"));
+    // Told while the status is held, as every change of it is: the start's
+    // word never told before it and then covered.
+    {
+        let standing = open.lock().unwrap_or_else(PoisonError::into_inner);
+        systemd.tell(&format!("READY=1\nSTATUS={}", standing.whole()));
+    }
     let table = match std::fs::read_to_string(table) {
         Ok(text) => secrets::read(&text)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
@@ -1195,7 +1199,7 @@ mod tests {
         KEYRING_VAULT_OPENED_BY_TPM,
     };
     use atomos_journal::{Priority, Recording};
-    use atomos_keyring::device_vault::{self, Place, Refusal};
+    use atomos_keyring::device_vault::{self, Place, Refusal, Status};
     use atomos_keyring::early;
     use atomos_keyring::state::Cause;
     use atomos_secret::{SecretBox, SecretString};
@@ -2962,7 +2966,7 @@ mod tests {
                 };
                 hold(
                     &Secrets::Shut(Cause::NoCredential),
-                    &Mutex::new("The vault did not open".to_owned()),
+                    &Mutex::new(Status::new("The vault did not open".to_owned())),
                     (&table, &address),
                     &mut systemd,
                     &mut Recording::default(),

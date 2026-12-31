@@ -403,9 +403,15 @@ the machine's started holding `CAP_BPF`, mended by its stop; for
 `ingress:dhcp_flood_double_tagged/<n>`, the limit lifted on the network --
 its unit started again by a runtime drop-in with an attachment limiting no
 DHCP, so that the program still protects it and its Kea serves it --
-mended by that Kea's leases forgotten, which the unlimited flood took, and
-both started again. For `ingress:dhcp_alone/<n>/<vlan>`, the
-VLAN's DHCP messages heard on the port untagged as well: at the port's
+mended by that Kea's leases put back as they were before the break -- kept
+under `/run` while Kea was stopped, and put in place while it is stopped
+again -- so that the unlimited flood's leases go and every lease a client
+held before the break is held again, and both started again. Forgetting
+them all would hand an address its holder still uses to the next client
+that asks, and a starvation's own new client declines it, finding it
+answering (beside's desk on 2026-12-31, roadmap M0.768). For
+`ingress:dhcp_alone/<n>/<vlan>`, the VLAN's DHCP messages heard on the
+port untagged as well: at the port's
 `tc` ingress, which the kernel runs after the port's packet taps and
 before the VLAN's interface or a link above the port, each has its tag
 taken off, a copy handed to the port again as an untagged frame, and the
