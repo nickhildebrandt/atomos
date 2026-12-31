@@ -966,9 +966,9 @@ const BLUEZ: atomos_namespace::ReverseDomainName =
 
 /// Every call `bluetoothd` 5.82 makes of the programs registered with it
 /// on an atomos machine that the policy grants -- one member of each
-/// interface, at an object the agent, PipeWire or WirePlumber serves it at,
-/// and the object managers at each root they register -- as interface,
-/// member and path.
+/// interface, at an object the agent or PipeWire's Bluetooth plugin serves
+/// it at, and the object managers at each root they register -- as
+/// interface, member and path.
 const BLUEZ_CALLS: &[(&str, &str, &str)] = &[
     (
         "org.bluez.Agent1",
@@ -981,7 +981,6 @@ const BLUEZ_CALLS: &[(&str, &str, &str)] = &[
         "/MediaEndpoint/A2DPSink/sbc",
     ),
     ("org.bluez.Profile1", "NewConnection", "/Profile/HFPAG"),
-    ("org.bluez.GattProfile1", "Release", "/midi/profile"),
     (
         "org.freedesktop.DBus.ObjectManager",
         "GetManagedObjects",
@@ -997,17 +996,13 @@ const BLUEZ_CALLS: &[(&str, &str, &str)] = &[
         "GetManagedObjects",
         "/org/freedesktop/pipewire/battery",
     ),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/midi",
-    ),
 ];
 
 /// What the policy grants `bluetoothd` no longer, as [`BLUEZ_CALLS`]: another
-/// service's properties and object tree, the BLE-MIDI server atomos
-/// switches off, a profile no registered program serves, and the
-/// interfaces no program of an atomos machine registers.
+/// service's properties and object tree, BLE-MIDI, which no program of an
+/// atomos machine registers since WirePlumber left the image
+/// (D-20261229-1411), and the interfaces no program of an atomos machine
+/// registers.
 const BLUEZ_REFUSED: &[(&str, &str, &str)] = &[
     // Another service's state, read or rewritten.
     (
@@ -1031,9 +1026,15 @@ const BLUEZ_REFUSED: &[(&str, &str, &str)] = &[
         "GetManagedObjects",
         "/",
     ),
-    // WirePlumber's BLE-MIDI server, switched off -- as first made,
-    // and made again -- and its characteristics and descriptors; and a
-    // profile's release elsewhere than WirePlumber's profile.
+    // BLE-MIDI: the profile and the device enumeration WirePlumber
+    // registered, its server -- as first made, and made again -- and its
+    // characteristics and descriptors; and a profile's release anywhere.
+    ("org.bluez.GattProfile1", "Release", "/midi/profile"),
+    (
+        "org.freedesktop.DBus.ObjectManager",
+        "GetManagedObjects",
+        "/midi",
+    ),
     (
         "org.freedesktop.DBus.ObjectManager",
         "GetManagedObjects",
@@ -1198,36 +1199,6 @@ fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
     drop(outsider);
     drop(bus);
     serving.join().expect("the program served");
-}
-
-#[test]
-fn where_a_sound_server_meets_bluetooth_wireplumber_makes_no_ble_midi_server() {
-    // Roadmap M4.179: the server, which offers the machine as a Bluetooth
-    // MIDI instrument, is numbered anew as the session comes back to the
-    // front, past what `bluetoothd`'s exact grants name -- so it is not
-    // made, its list emptied over whatever was read before. Its device
-    // enumeration is no part of the list, and stays. Where nothing plays
-    // through Bluetooth, nothing of WirePlumber's is told anything.
-    use atomos_modules::drivers::MIDI_SERVER;
-
-    let (image, _) = build_asking("hardware: [audio, bluetooth]\n");
-    let fragment = text_of(&image, MIDI_SERVER);
-    assert!(
-        fragment.starts_with("# Written by atomos: no BLE-MIDI server"),
-        "{fragment}"
-    );
-    assert_eq!(
-        fragment
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect::<Vec<_>>(),
-        ["override.monitor.bluez-midi.servers = []"],
-        "{fragment}"
-    );
-    for alone in ["hardware: [bluetooth]\n", "hardware: [audio]\n"] {
-        let (image, _) = build_asking(alone);
-        assert!(!image.exists(MIDI_SERVER), "{alone}");
-    }
 }
 
 #[test]
@@ -1446,7 +1417,7 @@ fn bluez_s_bus_policy_compiles_and_grants_its_user_its_name_and_its_calls_but_no
         ("/agent", "org.bluez.MediaEndpoint1", "SetConfiguration"),
         ("/agent", "org.bluez.Profile1", "NewConnection"),
         (
-            "/midi",
+            "/MediaEndpoint",
             "org.freedesktop.DBus.ObjectManager",
             "GetManagedObjects",
         ),
@@ -1466,6 +1437,13 @@ fn bluez_s_bus_policy_compiles_and_grants_its_user_its_name_and_its_calls_but_no
             "GetManagedObjects",
         ),
         ("/agent", "org.freedesktop.DBus.Properties", "Get"),
+        // BLE-MIDI's, which left the image with WirePlumber.
+        (
+            "/midi",
+            "org.freedesktop.DBus.ObjectManager",
+            "GetManagedObjects",
+        ),
+        ("/midi/profile", "org.bluez.GattProfile1", "Release"),
     ] {
         let decision = policy.send(bluetoothd, &call(path, interface, member), &agent);
         assert!(!decision.allows(), "{path} {interface}: {decision}");

@@ -33,17 +33,23 @@
 //! through PipeWire's `PulseAudio` server, and the Settings move onto it
 //! in 03-pipewirestream (the owner, 2026-12-29: one client to PipeWire).
 //!
-//! A session policy -- which devices the daemon hosts, with which profile
-//! and route, which stream is linked to which sink, which sink is the
-//! default -- is a client of this protocol too: PipeWire's daemon hosts
-//! the device plugins itself (`spa-device-factory`), so that the policy
-//! loads no plugin of PipeWire's and needs no binding to it.
+//! A session policy -- which devices there are, with which profile and
+//! route, which stream is linked to which sink, which sink is the default
+//! -- is a client of this protocol too. It hosts each sound card in its
+//! own process (the owner's D-20261229-1411) and exports it to the daemon
+//! through its `client-device` factory, as WirePlumber does
+//! ([`client_device`], [`connection::Connection::export_device`]): every
+//! client then sees the card as a device of the daemon's and enumerates
+//! and sets its profiles and routes through the daemon, which hands each
+//! call to the policy.
 //!
 //! It depends on nothing of this project but the kernel's interface and
 //! the one JSON, which the `default` metadata's values are written in; the
 //! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`]
 //! -- is pure, and so is [`sound`]'s model, and only [`connection`] makes a
-//! system call.
+//! system call. Under the feature `scripted`, which a dev-dependency alone
+//! turns on and no program enables, `scripted` is the daemon a test
+//! scripts, the one every crate's tests share.
 //!
 //! ## The standard
 //!
@@ -56,6 +62,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod client_device;
 pub mod connection;
 pub mod message;
 pub mod param;
@@ -64,4 +71,6 @@ pub mod pod;
 pub mod properties;
 pub mod protocol;
 pub mod registry;
+#[cfg(feature = "scripted")]
+pub mod scripted;
 pub mod sound;

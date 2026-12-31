@@ -181,6 +181,16 @@ pub enum Unannotated {
         /// How many it holds.
         count: usize,
     },
+    /// A block of foreign declarations in a plugin interface's binding,
+    /// which links nothing.
+    #[error(
+        "bindgen's output holds {count} blocks of foreign declarations, where a plugin \
+         interface's declares no function: its plugins are loaded by their path, never linked"
+    )]
+    Linked {
+        /// How many it holds.
+        count: usize,
+    },
 }
 
 /// Where a binding's headers are: the directories that hold the library's
@@ -198,7 +208,9 @@ pub struct Directories {
 impl Directories {
     /// `binding`'s, a sysroot's headers laid below `root`: for a package,
     /// its directory of the library's headers, and the system's include
-    /// directories; for a component of the sysroot, its directories below
+    /// directories; for a plugin interface, its directory of the
+    /// interface's headers, and its directories searched before the
+    /// system's; for a component of the sysroot, its directories below
     /// `root`, searched before the system's, as clang is handed them
     /// ([`super::generator::arguments`]).
     #[must_use]
@@ -208,6 +220,16 @@ impl Directories {
             Source::Package { headers, .. } => Self {
                 own: vec![headers.to_owned()],
                 included: system.collect(),
+            },
+            Source::Interface {
+                headers, include, ..
+            } => Self {
+                own: vec![headers.to_owned()],
+                included: include
+                    .iter()
+                    .map(|directory| (*directory).to_owned())
+                    .chain(system)
+                    .collect(),
             },
             Source::Sysroot { include, .. } => {
                 let root = root.to_string_lossy();
@@ -287,13 +309,32 @@ fn field<'a>(parts: &[(&str, &'a str)], key: &str) -> Option<&'a str> {
         .find_map(|(name, value)| (*name == key).then_some(*value))
 }
 
+/// The records of `index`, `c-index-test -index-file`'s output, one each:
+/// a line it begins with `[` and the kind of the record, and, where a
+/// declaration carries a documentation comment -- whose tree it writes
+/// on lines of their own between the declaration's cursor and the rest of
+/// its fields, each line `// CHECK:` --, those fields, from ` | loc: ` on,
+/// taken from the line that ends the tree (SPA's headers, documented
+/// for Doxygen, D-20261229-1411).
+fn records(index: &str) -> Vec<String> {
+    let mut records: Vec<String> = Vec::new();
+    for line in index.lines() {
+        if line.starts_with('[') {
+            records.push(line.to_owned());
+        } else if let (Some(record), Some(at)) = (records.last_mut(), line.find(" | loc: ")) {
+            record.push_str(&line[at..]);
+        }
+    }
+    records
+}
+
 /// The names `index` -- `c-index-test -index-file`'s output -- declares,
 /// each with its header and whether it is defined there: a definition is
 /// kept before a mere declaration, and the first of each otherwise.
 #[must_use]
 pub fn declared(index: &str) -> BTreeMap<String, (String, bool)> {
     let mut declared: BTreeMap<String, (String, bool)> = BTreeMap::new();
-    for line in index.lines() {
+    for line in &records(index) {
         if !line.starts_with("[indexDeclaration]:") {
             continue;
         }
@@ -898,11 +939,7 @@ pub fn annotated(
             }
         }
         out.append(&mut pending);
-        if line.contains(CALLBACK) {
-            let indent = &line[..line.len() - line.trim_start().len()];
-            out.push(format!("{indent}{callback}"));
-        }
-        out.push(line);
+        placed(&mut out, line, &callback);
         number += 1;
     }
     if !pending.is_empty() {
@@ -919,8 +956,73 @@ pub fn annotated(
             symbol: symbol.clone(),
         });
     }
-    let text = out.join("\n");
+    with_safety(binding, header, safety, &out.join("\n"))
+}
+
+/// `line` put after `out`, with `callback`, the callback's `SAFETY:` line,
+/// directly above the `unsafe extern "C" fn` it holds, if it holds one. A
+/// field whose type bindgen's rustfmt broke after its colon -- `pub clear:`
+/// on one line, `::core::option::Option<unsafe extern "C" fn(..) -> ..>,`
+/// on the next -- is opened within its `Option` first, the form rustfmt
+/// keeps: a comment between a field's colon and its type is one rustfmt
+/// 1.12 drops, and the callback's `SAFETY:` line would go with it.
+fn placed(out: &mut Vec<String>, line: String, callback: &str) {
+    if !line.contains(CALLBACK) {
+        out.push(line);
+        return;
+    }
+    let indent = |text: &str| text[..text.len() - text.trim_start().len()].to_owned();
+    let opened = out.last().and_then(|field| {
+        let name = field
+            .trim_end()
+            .strip_suffix(':')
+            .filter(|name| name.trim_start().starts_with("pub "))?;
+        let (option, rest) = line.trim().split_once('<')?;
+        let inner = rest.strip_suffix(">,")?;
+        (option.ends_with("Option") && inner.starts_with(CALLBACK)).then(|| {
+            (
+                format!("{name}: {option}<"),
+                inner.to_owned(),
+                indent(field),
+            )
+        })
+    });
+    if let Some((field, inner, outer)) = opened {
+        out.pop();
+        out.push(field);
+        out.push(format!("{outer}    {callback}"));
+        out.push(format!("{outer}    {inner},"));
+        out.push(format!("{outer}>,"));
+    } else {
+        out.push(format!("{}{callback}", indent(&line)));
+        out.push(line);
+    }
+}
+
+/// `text`, the binding's declarations annotated, after `header`, with
+/// `safety` said once: before its one block of foreign declarations, or,
+/// for a plugin interface, which links nothing and declares no function,
+/// before the declarations.
+///
+/// # Errors
+///
+/// [`Unannotated::Blocks`] for a library's binding with no block of
+/// foreign declarations or more than one; [`Unannotated::Linked`] for a
+/// plugin interface's with any.
+fn with_safety(
+    binding: &Binding,
+    header: &str,
+    safety: &str,
+    text: &str,
+) -> Result<String, Unannotated> {
     let count = text.matches(EXTERN_BLOCK).count();
+    if let Source::Interface { .. } = binding.source {
+        return if count == 0 {
+            Ok(format!("{header}{safety}{text}"))
+        } else {
+            Err(Unannotated::Linked { count })
+        };
+    }
     if count != 1 {
         return Err(Unannotated::Blocks { count });
     }
@@ -957,7 +1059,7 @@ pub fn header(
     licence: &str,
 ) -> String {
     let release = match binding.source {
-        Source::Package { release, .. } => release.to_owned(),
+        Source::Package { release, .. } | Source::Interface { release, .. } => release.to_owned(),
         Source::Sysroot { .. } => format!("{} {}", binding.library, headers.version),
     };
     let mut lines = vec![
@@ -1001,6 +1103,11 @@ pub fn header(
 fn source(binding: &Binding, headers: &Headers) -> Vec<String> {
     match binding.source {
         Source::Package {
+            package,
+            headers: directory,
+            ..
+        }
+        | Source::Interface {
             package,
             headers: directory,
             ..
@@ -1093,6 +1200,13 @@ fn steps(binding: &Binding, argued: bool) -> Vec<String> {
             "6. directly above its one `unsafe extern \"C\"` block, the link attributes",
             "   and the `SAFETY:` comment of `generate/safety.txt`, and, directly",
             "   above each callback's `unsafe extern \"C\" fn` type, the line",
+        ],
+        Source::Interface { .. } => &[
+            "6. no block of foreign declarations -- nothing is linked: the plugins",
+            "   that implement the interface are loaded at run time from the path the",
+            "   image fixes --; below these lines the `SAFETY:` comment of",
+            "   `generate/safety.txt`, and, directly above each callback's",
+            "   `unsafe extern \"C\" fn` type, the line",
         ],
         Source::Sysroot { .. } => &[
             "6. directly above its one `unsafe extern \"C\"` block, the `SAFETY:`",
@@ -1781,6 +1895,186 @@ mod tests {
              }\n";
         assert_eq!(written.as_deref(), Ok(expected));
         assert!(!expected.contains("#[link("), "no link attribute");
+    }
+
+    /// Verifies: REQ-CI-640. Technique: a worked example of c-index-test's
+    /// output for a declaration with a documentation comment, as it writes
+    /// SPA's. Oracle: c-index-test 19's own output, read from SPA 1.4.2's
+    /// `plugin.h` (its typedef of a plugin's entry point): the comment's
+    /// tree on lines of their own, and the declaration's place after it.
+    #[test]
+    fn a_documented_declaration_is_placed_by_the_line_that_ends_its_comment() {
+        let index = "[indexDeclaration]: kind: typedef | name: spa_enum_t | USR: c:@T@spa_enum_t | \
+             lang: C | cursor: TypedefDecl=spa_enum_t:212:15 (Definition) RawComment=[/**] \
+             FullCommentAsXML=[<Typedef>]\n\
+             // CHECK:  CommentAST=[\n\
+             // CHECK:    (CXComment_FullComment\n\
+             // CHECK:       (CXComment_Text Text=[ the entry point]))] | loc: \
+             /usr/include/spa-0.2/spa/support/plugin.h:212:15 | semantic-container: [TU] | \
+             lexical-container: [TU] | isRedecl: 0 | isDef: 1 | isContainer: 0 | isImplicit: 0\n\
+             [indexEntityReference]: kind: typedef | name: uint32_t | loc: /usr/include/stdint.h:26:20\n\
+             // CHECK: a stray line with no place\n";
+        let found = declared(index);
+        assert_eq!(
+            found.get("spa_enum_t"),
+            Some(&("/usr/include/spa-0.2/spa/support/plugin.h".to_owned(), true))
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(declared("// CHECK: before any record | loc: /x.h:1:1\n").is_empty());
+    }
+
+    /// Verifies: REQ-CI-640. Technique: a worked example of a plugin
+    /// interface's binding, and error guessing, a block of foreign
+    /// declarations where none may be. Oracle: the module's specification,
+    /// steps 2 and 6, written out by hand -- each item said from the
+    /// interface's own directory, a callback's line above its type, the
+    /// `SAFETY:` comment once before the declarations, and no block and no
+    /// link attribute; and its header's step 6 and source said as the
+    /// source is.
+    #[test]
+    fn a_plugin_interface_s_binding_declares_no_function_and_links_nothing() {
+        let spa = BINDINGS[4];
+        let directories = Directories::of(&spa, Path::new("/"));
+        assert_eq!(
+            directories.include("/usr/include/spa-0.2/spa/support/plugin.h"),
+            Ok("<spa/support/plugin.h>".to_owned())
+        );
+        assert_eq!(
+            directories.owner("SPA", "/usr/include/spa-0.2/spa/support/plugin.h"),
+            "SPA's"
+        );
+        assert_eq!(
+            directories.include("/usr/include/stdint.h"),
+            Ok("<stdint.h>".to_owned())
+        );
+        let index = indexed(
+            "spa_handle",
+            "/usr/include/spa-0.2/spa/support/plugin.h:30:8",
+            true,
+        );
+        let body = "pub struct spa_handle {\n\
+                    \x20   pub clear: ::std::option::Option<\n\
+                    \x20       unsafe extern \"C\" fn(handle: *mut spa_handle) -> ::std::os::raw::c_int,\n\
+                    \x20   >,\n\
+                    }\n";
+        let safety = "// SAFETY: SP-1: SPA's own.\n";
+        let written = annotated(
+            &spa,
+            &directories,
+            &Said {
+                body,
+                index: &index,
+                defines: "",
+            },
+            "HEADER\n",
+            safety,
+            &List::default(),
+        );
+        let expected = "HEADER\n\
+             // SAFETY: SP-1: SPA's own.\n\
+             /// SPA's `spa_handle`, defined in `<spa/support/plugin.h>`.\n\
+             pub struct spa_handle {\n\
+             \x20   pub clear: ::std::option::Option<\n\
+             \x20       // SAFETY: SP-1: a function SPA calls back, typed as its header declares it.\n\
+             \x20       unsafe extern \"C\" fn(handle: *mut spa_handle) -> ::std::os::raw::c_int,\n\
+             \x20   >,\n\
+             }\n";
+        assert_eq!(written.as_deref(), Ok(expected));
+        let declaring = format!("{body}unsafe extern \"C\" {{\n}}\n");
+        assert_eq!(
+            annotated(
+                &spa,
+                &directories,
+                &Said {
+                    body: &declaring,
+                    index: &index,
+                    defines: "",
+                },
+                "",
+                safety,
+                &List::default(),
+            ),
+            Err(Unannotated::Linked { count: 1 })
+        );
+        let said = header(
+            &spa,
+            &Headers {
+                version: "1.4.2-1".to_owned(),
+                pin: None,
+                root: PathBuf::from("/"),
+            },
+            &Made {
+                libclang: "19.1.7".to_owned(),
+                rustfmt: "1.8.0-stable (ded5c06cf2 2025-08-04)".to_owned(),
+            },
+            &List::default(),
+            "MIT",
+        );
+        for part in [
+            "// Generated by bindgen 0.73.2 from PipeWire 1.4's headers,\n\
+             // under the MIT licence,\n",
+            "// from the headers this package installs:\n\
+             // libspa-0.2-dev 1.4.2-1, /usr/include/spa-0.2\n",
+            "//     -- \\\n//     -I/usr/include/spa-0.2\n",
+            "// 6. no block of foreign declarations -- nothing is linked: the plugins\n",
+            "//    `// SAFETY: SP-1: a function SPA calls back, typed as its header",
+        ] {
+            assert!(said.contains(part), "{part}\n---\n{said}");
+        }
+        assert!(!said.contains("the link attributes"), "{said}");
+        for line in said.lines() {
+            assert!(line.len() <= 100, "a line of at most 100 bytes: {line}");
+            assert_eq!(line, line.trim_end(), "no trailing blank: {line:?}");
+        }
+    }
+
+    /// Verifies: REQ-CI-640. Technique: error guessing, a callback field
+    /// whose type bindgen's rustfmt broke after its colon, beside one it
+    /// did not. Oracle: rustfmt 1.12's own output over the two forms, read
+    /// by hand -- it drops a comment between a field's colon and its type
+    /// and keeps one within the field's `Option` -- and C-UNSAFE-1, which
+    /// wants the `SAFETY:` line directly above the callback's type.
+    #[test]
+    fn a_callback_broken_after_its_field_s_colon_is_opened_within_its_option() {
+        let spa = BINDINGS[4];
+        let directories = Directories::of(&spa, Path::new("/"));
+        let index = indexed(
+            "spa_handle",
+            "/usr/include/spa-0.2/spa/support/plugin.h:30:8",
+            true,
+        );
+        let body = "pub struct spa_handle {\n\
+                    \x20   pub clear:\n\
+                    \x20       ::core::option::Option<unsafe extern \"C\" fn(h: *mut spa_handle) -> i32>,\n\
+                    \x20   pub removed: ::core::option::Option<unsafe extern \"C\" fn(h: *mut spa_handle)>,\n\
+                    }\n";
+        let written = annotated(
+            &spa,
+            &directories,
+            &Said {
+                body,
+                index: &index,
+                defines: "",
+            },
+            "",
+            "// SAFETY: SP-1: SPA's own.\n",
+            &List::default(),
+        );
+        let callback =
+            "// SAFETY: SP-1: a function SPA calls back, typed as its header declares it.";
+        let expected = format!(
+            "// SAFETY: SP-1: SPA's own.\n\
+             /// SPA's `spa_handle`, defined in `<spa/support/plugin.h>`.\n\
+             pub struct spa_handle {{\n\
+             \x20   pub clear: ::core::option::Option<\n\
+             \x20       {callback}\n\
+             \x20       unsafe extern \"C\" fn(h: *mut spa_handle) -> i32,\n\
+             \x20   >,\n\
+             \x20   {callback}\n\
+             \x20   pub removed: ::core::option::Option<unsafe extern \"C\" fn(h: *mut spa_handle)>,\n\
+             }}\n"
+        );
+        assert_eq!(written.as_deref(), Ok(expected.as_str()));
     }
 
     /// Verifies: REQ-CI-640. Technique: error guessing, one construct a

@@ -310,7 +310,11 @@ pub enum Class {
     /// holder of a session's console: a program on a console's screen or
     /// holding one, on a person's bus, among a person's own or in a
     /// person's slice (Q-576, refined 20:05). Its profile is the same compiler's, written with
-    /// what a session holds (roadmap M4.9's second part).
+    /// what a session holds (roadmap M4.9's second part): compiled, loaded and enforced as a
+    /// system service's where its manifest enforces it ([`Enforcement::Enforced`]), the places
+    /// of the person's it is shown bound beneath its own runtime directory, which the profile
+    /// grants it as its own (the coordinator's ruling D-20261230-0038-3: a new unit brings
+    /// its own profile).
     Session,
     /// A, an app: a web browser (§15.6), which the atomos sandbox confines
     /// (M22.3) and `AppArmor` holds by one coarse backstop at exec alone
@@ -328,6 +332,19 @@ pub enum Class {
     /// capability, the profiles and the ABI it reads, no socket -- and no
     /// profile of its own.
     PolicyLoader,
+}
+
+impl Class {
+    /// Whether a program of the class may have a profile of its own compiled
+    /// from its manifest: a system service always; a trusted service of a
+    /// person's session where its manifest enforces it as well
+    /// ([`ProgramManifest::enforced`]; M4.9's second part, begun by the units
+    /// that enforce theirs); an app, the container host and a profile's
+    /// loader never.
+    #[must_use]
+    pub const fn profiled(self) -> bool {
+        matches!(self, Self::System | Self::Session)
+    }
 }
 
 /// Whether a system service's `AppArmor` profile holds it (roadmap M4.9;
@@ -1299,13 +1316,14 @@ impl ProgramManifest {
         }
     }
 
-    /// Whether its profile is enforced: a system service's whose
+    /// Whether its profile is enforced: a system service's, or a trusted
+    /// service's of a person's session ([`Class::profiled`]), whose
     /// enforcement says so ([`Enforcement::Enforced`]), which the profiles'
     /// loader ([`crate::facts::PROFILES_LOADER`]) loads before it starts;
     /// no other program's, whose profile, if it has one, is laid alone.
     #[must_use]
     pub fn enforced(&self) -> bool {
-        self.apparmor == Enforcement::Enforced && self.class() == Class::System
+        self.apparmor == Enforcement::Enforced && self.class().profiled()
     }
 
     /// Its `AppArmor` profile ([`Profile::of`]).

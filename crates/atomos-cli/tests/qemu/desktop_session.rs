@@ -266,11 +266,11 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // holds, the media stack's among them; her session's apps autoplug none
     // of the decoders R22.18 refuses. Before any of that, her PulseAudio
     // server's socket is bound before her session's first client starts
-    // (measurement 0232). The sound stack, once WirePlumber has made the
-    // card's sink the default, said nothing at `warning` or worse since the
-    // boot (M22.420): read before the tone, so that a stream a loaded build
+    // (measurement 0232). The sound stack, once the session's policy made
+    // the card's sink the default, said nothing at `warning` or worse since
+    // the boot (M22.420): read before the tone, so that a stream a loaded build
     // machine interrupts is the tone's oracle's to judge, and before the
-    // faults. Then the faults: PipeWire, then WirePlumber, killed by SIGKILL
+    // faults. Then the faults: PipeWire, then the policy, killed by SIGKILL
     // under a player that goes on or says why it ended, each started again
     // as a new process, and the tone plays again; PipeWire ended by her own
     // SIGTERM, a clean exit, started again all the same. Then, the grant
@@ -316,8 +316,8 @@ fn a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence() {
     // Roadmap M22.86, measurement 0447: on `ada`'s session, with the card
     // hers by her seat and its sink the default, PipeWire reads the media
     // module's clock and holds the graph at its rate, its one allowed rate
-    // and its default quantum, and the card's node carries WirePlumber's
-    // seconds of silence; a player asking for 256 frames is given at most
+    // and its default quantum, and the card's node carries no seconds of
+    // silence but the session's policy's; a player asking for 256 frames is given at most
     // 256 or the graph's floor (1024 on a virtual machine), one asking for
     // 1024 is given at most 1024, and `pw-play`'s own ask at
     // least the default, each stream running on the card at the graph's
@@ -363,8 +363,8 @@ fn a_card_following_each_stream_s_rate_measured() {
 
 #[test]
 fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
-    // Roadmap M22.619 (decision 0332's "WirePlumber stays the session
-    // manager" under test): WirePlumber stopped, ALSA's enumerator hosted
+    // Roadmap M22.619 (decision 0332's amendment of 2026-12-29): the
+    // session's policy stopped, ALSA's enumerator hosted
     // by PipeWire's own daemon with netlink allowed (under the image's
     // confinement its udev monitor is refused, which fails the machine),
     // and what the daemon makes of it by itself held to what the runs
@@ -375,8 +375,8 @@ fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
     // `link-factory`, moved to another sink when the card's goes and back;
     // a USB headset plugged in over QMP while the stream plays, the stream
     // moved to it and back when it is pulled out; the daemon's memory set
-    // beside WirePlumber's; and nothing refused by the sound services'
-    // confinement.
+    // beside the policy's and WirePlumber's recorded number; and nothing
+    // refused by the sound services' confinement.
     use crate::acceptance::hosted_sound::{
         a_desktop_with_a_usb_port, hosted_by_pipewire_s_own_daemon,
     };
@@ -393,8 +393,8 @@ fn a_sound_card_s_first_sight_measured() {
     let _machines = qemu::declared(desktops(1, Display::Vga));
     // Measurement 0405: the desktop session's sound card as the boot leaves
     // it, then taken from its driver and given back without and with the
-    // udev rules that initialise it, its controls, WirePlumber's volume of
-    // it and a tone's level read at each, on lines that start with
+    // udev rules that initialise it, its controls, its output route's
+    // volume and a tone's level read at each, on lines that start with
     // MEASURED 0405.
     let at = workspace();
     let desktop = crate::acceptance::media::a_desktop_with_a_sound_card(&at);

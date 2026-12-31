@@ -14,7 +14,7 @@ use atomos_program_manifest::facts::{
     PARSER, PARSER_NAME, POLICY_PROFILES, POLICY_REMOVE, PROFILES,
 };
 
-use super::{enforced_on, parser_on, profiles_loader_unit};
+use super::{ENFORCED, enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 use crate::schema::desktop::CONSOLES_HALTED_UNIT;
@@ -43,9 +43,10 @@ const STARTED_BY_A_CONNECTION: [&str; 1] = [crate::project::FOUNDING_UNIT];
 
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
-/// 2026-12-29 09:55): its profile loaded and enforcing, and the unit
-/// ordered after the one loader of the machine's enforced profiles
-/// ([`profiles_loader_unit`]).
+/// 2026-12-29 09:55) that runs from its start -- not the sound stack's,
+/// which runs once its person logs in: its profile loaded and enforcing,
+/// and the unit ordered after the one loader of the machine's enforced
+/// profiles ([`profiles_loader_unit`]).
 ///
 /// - `hardening:apparmor/enforced/<profile>`: the kernel's policy holds the
 ///   profile in enforce mode ([`Check::ProfileEnforced`]); broken by taking
@@ -82,12 +83,20 @@ const STARTED_BY_A_CONNECTION: [&str; 1] = [crate::project::FOUNDING_UNIT];
 ///
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
 pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
+    // A unit of the sound stack runs once its person logs in, and is not
+    // running when the boot's claims are told: its profile's are the QEMU
+    // claims' that log in, though the one loader loads it at the start.
+    let logged_in = super::sound(config);
+    let enforced: Vec<String> = enforced_on(config)
+        .into_iter()
+        .filter(|unit| !logged_in.contains(unit))
+        .collect();
     let mut out = Vec::new();
     if parser_on(config) {
         out.push(parser_run_by_the_loader_alone());
     }
     let loader = profiles_loader_unit();
-    for unit in enforced_on(config) {
+    for unit in enforced {
         if ON_DEMAND.contains(&unit.as_str()) {
             out.extend(on_demand(&unit, &loader));
             continue;
@@ -354,3 +363,15 @@ fn parser_run_by_the_loader_alone() -> Expectation {
 /// and, on a cluster's member, k3s's containerd alone.
 pub const PARSER_RUN_BY_THE_LOADER_ALONE: &str =
     "hardening:apparmor/parser_run_by_the_loader_alone";
+
+/// Whether the profile of `unit` is enforced: a row of [`ENFORCED`] names it,
+/// or names its template, for an instance (`<name>@<instance>.service`).
+#[must_use]
+pub fn is_enforced(unit: &str) -> bool {
+    let template = unit
+        .split_once('@')
+        .and_then(|(name, rest)| Some(format!("{name}@.{}", rest.rsplit_once('.')?.1)));
+    ENFORCED
+        .iter()
+        .any(|row| *row == unit || template.as_deref() == Some(*row))
+}

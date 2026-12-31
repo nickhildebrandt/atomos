@@ -76,6 +76,7 @@ pub(crate) mod login;
 pub(crate) mod machine_id_lost;
 pub(crate) mod manual;
 pub(crate) mod media;
+pub(crate) mod media_policy;
 pub(crate) mod memory_budgets;
 pub(crate) mod mirrored;
 pub(crate) mod natives;
@@ -120,6 +121,7 @@ pub(crate) mod slots;
 pub(crate) mod slotted;
 pub(crate) mod sound_cards;
 pub(crate) mod sound_clock;
+pub(crate) mod sound_continuity;
 pub(crate) mod starts;
 pub(crate) mod stop_ends;
 pub(crate) mod testd_held;
@@ -139,3 +141,12 @@ pub(crate) mod zone_change;
 /// desktop and on a kiosk alike.
 pub(crate) const SESSION_VARIABLES: &str =
     "(RUNTIME_DIRECTORY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)";
+
+/// The sound session policy's unit of `ada`, the person of the machines
+/// these tests boot, as the system's manager names it:
+/// `atomos-media-policy@<uid>.service` by her account's id, which her
+/// entry, written without one, leads to by her name (Q-125).
+pub(crate) fn ada_s_policy() -> String {
+    let uid = atomos_config::accounts::derived("ada", atomos_config::accounts::PEOPLE);
+    atomos_peer::unit::MEDIA_POLICY.instance(uid)
+}

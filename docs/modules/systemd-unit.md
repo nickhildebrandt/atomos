@@ -466,6 +466,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-kiosk-program.service` | the machine's | kiosk | when another unit or a program asks for it |  |
 | `atomos-kiosk.service` | the machine's | kiosk | at every boot, `multi-user.target` | the kiosk's screen is shown from the start |
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
+| `atomos-media-policy@36398.service` | the machine's | media | with `pipewire@36398.service` | a client of the person's sound server starts with it, after a crash too |
 | `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
 | `atomos-node-security.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
@@ -547,7 +548,6 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `systemd-boot-check-no-failures.service` | the machine's | updates | as its package's `[Install]` says, enabled by the image's preset | a version on trial is marked good only after a start in which no unit failed (decision 0067) |
 | `systemd-pstore.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what a crash left in the firmware's store is kept, and the store emptied for the next |
 | `unbound.service` | the machine's | networks | at every boot, `multi-user.target` | names are answered for this machine and its networks from the start |
-| `wireplumber@36398.service` | the machine's | media | with `pipewire@36398.service` | a client of the person's sound server starts with it, after a crash too |
 | `wpa_supplicant.service` | the machine's | drivers | as its package's `[Install]` says, enabled by the image's preset | a wireless network is joined through it, which NetworkManager asks for as it starts |
 | `zfs-zed.service` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | it says in the journal what the pools go through, as ZFS finds it |
 | `zfs.target` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | the pools' units and zed are wanted by it, and it by every start |

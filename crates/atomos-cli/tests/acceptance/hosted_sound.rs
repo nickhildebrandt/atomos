@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A sound card hosted by PipeWire's own daemon, with no session manager
-//! (roadmap M22.619; decision 0332's line "WirePlumber stays the session
-//! manager" under test): on a desktop session with an
-//! Intel HD Audio card, WirePlumber is stopped, and what WirePlumber does
-//! for the card is asked of the daemon by a client of its native protocol
-//! -- the guest's own `pw-cli` and `pw-play`, as atomos's own
-//! policy would ask it through `atomos-pipewire`:
+//! (roadmap M22.619; what decision 0332's amendment of 2026-12-29 put
+//! atomos's own policy, `atomos-media-policy`, in WirePlumber's place on):
+//! on a desktop session with an Intel HD Audio card, the session's policy
+//! is stopped, and what a policy does for the card is asked of the daemon
+//! by a client of its native protocol -- the guest's own `pw-cli` and
+//! `pw-play`, as the policy asks it through `atomos-pipewire`:
 //!
 //! - ALSA's enumerator (`api.alsa.enum.udev`) hosted in the daemon through
 //!   `spa-device-factory`, no card's device made by hand, under the image's
@@ -27,10 +27,11 @@
 //! - a USB headset (QEMU's `usb-audio`) plugged in over QMP while the
 //!   stream plays: hosted as the card is, the stream moved to it, and back
 //!   to the card once it is pulled out;
-//! - the `default` metadata the daemon itself holds, as PipeWire's own
-//!   `minimal.conf` makes it, left once WirePlumber is gone and written;
-//! - the daemon's memory with the card hosted, beside the daemon's and
-//!   WirePlumber's before; and the sound services' journal;
+//! - the `default` metadata the daemon itself holds, as the image's
+//!   drop-in makes it, left once the policy is gone and written;
+//! - the daemon's memory with the card hosted, beside the daemon's and the
+//!   policy's before, and WirePlumber's recorded number; and the sound
+//!   services' journal;
 //! - and on a machine with two virtual Bluetooth controllers (the machine
 //!   of `bluetooth.rs`, its one boot tested here as that module tests its
 //!   own), BlueZ's enumerator (`api.bluez5.enum.dbus`) hosted by the
@@ -52,7 +53,7 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use atomos_config::schema::Target;
 use atomos_json::Value;
@@ -117,19 +118,19 @@ const STREAM_PORTS: &str = "{ \"direction\": \"Output\", \"mode\": \"dsp\", \
 
 /// The file of the stream's tone: [`tone`]'s samples, its WAVE header's 44
 /// bytes left off.
-const TONE_FILE: &str = "hosted-tone.raw";
+pub(crate) const TONE_FILE: &str = "hosted-tone.raw";
 
 /// The stream: the tone played as raw samples from its input (`pw-play
 /// --raw /dev/stdin`; `-` without `--raw` goes to `sndfile`, which refused
 /// it in run 10), its file given again each time it ends, so that it plays
 /// however long the steps take; each pass said on the errors, whose write
 /// ends the loop -- and with it the stream -- once the login is gone.
-const PLAYER: &str = "while cat hosted-tone.raw; do echo again >&2; done | \
+pub(crate) const PLAYER: &str = "while cat hosted-tone.raw; do echo again >&2; done | \
      pw-play --raw --format s16 --rate 48000 --channels 1 /dev/stdin";
 
 /// The daemon's graph, as one `pw-dump --monitor` tells it: every object
 /// by its id, each as it was last listed.
-struct Graph<'a> {
+pub(crate) struct Graph<'a> {
     /// The machine.
     desktop: &'a Desktop,
     /// What the clients the test started said, by name: said where a wait
@@ -145,7 +146,7 @@ struct Graph<'a> {
 
 impl<'a> Graph<'a> {
     /// The graph of `ada`'s daemon, followed from now on.
-    fn followed(desktop: &'a Desktop) -> Self {
+    pub(crate) fn followed(desktop: &'a Desktop) -> Self {
         let mut follower = desktop.started("ada", "exec stdbuf -oL pw-dump --monitor --no-colors");
         let output = follower.stdout.take().expect("its output");
         let errors = Arc::new(Mutex::new(Vec::new()));
@@ -178,7 +179,7 @@ impl<'a> Graph<'a> {
     }
 
     /// What `session` says, said where a wait fails, as `name`.
-    fn hear(&mut self, name: &str, session: &PwCli) {
+    pub(crate) fn hear(&mut self, name: &str, session: &PwCli) {
         self.heard
             .push((name.to_owned(), Arc::clone(&session.said)));
     }
@@ -203,13 +204,23 @@ impl<'a> Graph<'a> {
 
     /// What `found` finds in the graph, waited for as the graph changes,
     /// an answer's timeout at most; the graph said where it does not come.
-    fn until<T>(&mut self, what: &str, found: impl Fn(&Self) -> Option<T>) -> T {
-        match self.within(found) {
+    pub(crate) fn until<T>(&mut self, what: &str, found: impl Fn(&Self) -> Option<T>) -> T {
+        self.until_within(what, Timeout::Answer.duration(), found)
+    }
+
+    /// [`Self::until`], waited for `patience` at most: for what follows a
+    /// start, which a boot's bound holds.
+    pub(crate) fn until_within<T>(
+        &mut self,
+        what: &str,
+        patience: Duration,
+        found: impl Fn(&Self) -> Option<T>,
+    ) -> T {
+        match self.within_for(patience, found) {
             Ok(found) => found,
             Err(why) => panic!(
-                "{what}: not within {:?} ({why}); the graph:\n{self}\n{}\nthe sound services' \
-                 journal:\n{}",
-                Timeout::Answer.duration(),
+                "{what}: not within {patience:?} ({why}); the graph:\n{self}\n{}\nthe sound \
+                 services' journal:\n{}",
                 self.heard
                     .iter()
                     .map(|(name, said)| format!("{name} said:\n{}", collected(said)))
@@ -223,8 +234,17 @@ impl<'a> Graph<'a> {
     /// What `found` finds in the graph, waited for as the graph changes,
     /// an answer's timeout at most; where it does not come, why: the
     /// timeout, or `pw-dump`'s listing that could not be read.
-    fn within<T>(&mut self, found: impl Fn(&Self) -> Option<T>) -> Result<T, String> {
-        let deadline = Instant::now() + Timeout::Answer.duration();
+    pub(crate) fn within<T>(&mut self, found: impl Fn(&Self) -> Option<T>) -> Result<T, String> {
+        self.within_for(Timeout::Answer.duration(), found)
+    }
+
+    /// [`Self::within`], waited for `patience` at most.
+    fn within_for<T>(
+        &mut self,
+        patience: Duration,
+        found: impl Fn(&Self) -> Option<T>,
+    ) -> Result<T, String> {
+        let deadline = Instant::now() + patience;
         loop {
             if let Some(found) = found(self) {
                 return Ok(found);
@@ -239,12 +259,12 @@ impl<'a> Graph<'a> {
     }
 
     /// The object `id`.
-    fn get(&self, id: u64) -> Option<&Value> {
+    pub(crate) fn get(&self, id: u64) -> Option<&Value> {
         self.objects.get(&id)
     }
 
     /// The objects of the interface `kind` (`Node`, `Port`), with their ids.
-    fn of<'g>(&'g self, kind: &'g str) -> impl Iterator<Item = (u64, &'g Value)> + 'g {
+    pub(crate) fn of<'g>(&'g self, kind: &'g str) -> impl Iterator<Item = (u64, &'g Value)> + 'g {
         self.objects
             .iter()
             .filter(move |(_, object)| interface(object) == kind)
@@ -252,7 +272,7 @@ impl<'a> Graph<'a> {
     }
 
     /// The nodes of the media class `class` the device `device` holds.
-    fn nodes_of(&self, class: &str, device: u64) -> Vec<u64> {
+    pub(crate) fn nodes_of(&self, class: &str, device: u64) -> Vec<u64> {
         self.of("Node")
             .filter(|(_, node)| {
                 text(node, "media.class").as_deref() == Some(class)
@@ -263,7 +283,7 @@ impl<'a> Graph<'a> {
     }
 
     /// The node of `class` whose `key` is `value`.
-    fn node_with(&self, class: &str, key: &str, value: &str) -> Option<u64> {
+    pub(crate) fn node_with(&self, class: &str, key: &str, value: &str) -> Option<u64> {
         self.of("Node")
             .find(|(_, node)| {
                 text(node, "media.class").as_deref() == Some(class)
@@ -274,7 +294,7 @@ impl<'a> Graph<'a> {
 
     /// The ports of the node `node` of the direction `direction` (`input`,
     /// `output`), its monitor's left out.
-    fn ports(&self, node: u64, direction: &str) -> Vec<u64> {
+    pub(crate) fn ports(&self, node: u64, direction: &str) -> Vec<u64> {
         self.of("Port")
             .filter(|(_, port)| {
                 number(port, "node.id") == Some(node)
@@ -287,7 +307,7 @@ impl<'a> Graph<'a> {
     }
 
     /// Every port of the node `node`, its monitor's too.
-    fn all_ports(&self, node: u64) -> usize {
+    pub(crate) fn all_ports(&self, node: u64) -> usize {
         self.of("Port")
             .filter(|(_, port)| number(port, "node.id") == Some(node))
             .count()
@@ -295,7 +315,7 @@ impl<'a> Graph<'a> {
 
     /// The links from the node `from` -- into `into` where it names one --
     /// with their states.
-    fn links(&self, from: u64, into: Option<u64>) -> Vec<(u64, String)> {
+    pub(crate) fn links(&self, from: u64, into: Option<u64>) -> Vec<(u64, String)> {
         self.of("Link")
             .filter(|(_, link)| {
                 link.pointer("/info/output-node-id").and_then(Value::as_u64) == Some(from)
@@ -316,7 +336,7 @@ impl<'a> Graph<'a> {
     }
 
     /// The node's state, as the daemon says it.
-    fn state(&self, node: u64) -> Option<String> {
+    pub(crate) fn state(&self, node: u64) -> Option<String> {
         self.get(node)
             .and_then(|node| node.pointer("/info/state"))
             .and_then(Value::as_str)
@@ -325,7 +345,7 @@ impl<'a> Graph<'a> {
 
     /// Who made `object`, as the daemon says: the application of its
     /// `client.id`'s client, and the name of its `factory.id`'s factory.
-    fn made_by(&self, object: &Value) -> (Option<String>, Option<String>) {
+    pub(crate) fn made_by(&self, object: &Value) -> (Option<String>, Option<String>) {
         let client = number(object, "client.id")
             .and_then(|client| self.get(client))
             .and_then(|client| text(client, "application.name"));
@@ -338,7 +358,7 @@ impl<'a> Graph<'a> {
     }
 
     /// The device's parameter `param`, every value of it.
-    fn params(&self, device: u64, param: &str) -> Vec<Value> {
+    pub(crate) fn params(&self, device: u64, param: &str) -> Vec<Value> {
         self.get(device)
             .and_then(|device| device.pointer(&format!("/info/params/{param}")))
             .and_then(Value::as_array)
@@ -360,6 +380,8 @@ impl std::fmt::Display for Graph<'_> {
                     "device.id",
                     "node.id",
                     "port.name",
+                    "audio.channel",
+                    "client.id",
                     "application.name",
                     "metadata.name",
                 ]
@@ -370,7 +392,9 @@ impl std::fmt::Display for Graph<'_> {
                     "error",
                     "direction",
                     "output-node-id",
+                    "output-port-id",
                     "input-node-id",
+                    "input-port-id",
                 ]
                 .into_iter()
                 .filter_map(|key| {
@@ -417,7 +441,7 @@ fn prop<'a>(object: &'a Value, key: &str) -> Option<&'a Value> {
 
 /// `object`'s property `key` as text: a string as it is, any other value
 /// as JSON writes it.
-fn text(object: &Value, key: &str) -> Option<String> {
+pub(crate) fn text(object: &Value, key: &str) -> Option<String> {
     prop(object, key).map(|value| match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
@@ -425,7 +449,7 @@ fn text(object: &Value, key: &str) -> Option<String> {
 }
 
 /// `object`'s property `key` as a number, listed as one or as text.
-fn number(object: &Value, key: &str) -> Option<u64> {
+pub(crate) fn number(object: &Value, key: &str) -> Option<u64> {
     prop(object, key).and_then(|value| {
         value
             .as_u64()
@@ -460,7 +484,7 @@ fn collected(said: &Mutex<Vec<u8>>) -> String {
 /// `spa-device-factory` binds a device's life to its creator's
 /// (`module-spa-device-factory.c`, `resource_destroy`; `object.linger` is
 /// not read there).
-struct PwCli {
+pub(crate) struct PwCli {
     /// Its login.
     cli: Child,
     /// What it said.
@@ -469,7 +493,7 @@ struct PwCli {
 
 impl PwCli {
     /// `pw-cli` started in `ada`'s desktop session, running `command`.
-    fn started(desktop: &Desktop, command: &str) -> Self {
+    pub(crate) fn started(desktop: &Desktop, command: &str) -> Self {
         println!("{MEASURED} pw-cli, staying: {command}");
         Self::of(desktop.started("ada", &format!("exec pw-cli --monitor {command}")))
     }
@@ -477,7 +501,7 @@ impl PwCli {
     /// A client as `cli`'s login runs it -- `pw-cli`, or the stream's
     /// player --, its output and errors piped and kept, its login ended
     /// when it is dropped.
-    fn of(mut cli: Child) -> Self {
+    pub(crate) fn of(mut cli: Child) -> Self {
         drop(cli.stdin.take());
         let said = Arc::new(Mutex::new(Vec::new()));
         drained(
@@ -492,7 +516,7 @@ impl PwCli {
     }
 
     /// What it said so far.
-    fn said(&self) -> String {
+    pub(crate) fn said(&self) -> String {
         collected(&self.said)
     }
 }
@@ -532,7 +556,7 @@ fn memory(desktop: &Desktop, units: &[&str]) -> Vec<(String, u64, u64)> {
 
 /// `command` run by a `pw-cli` of its own, one login's, which ends with
 /// it: what it said, where it refused nothing.
-fn pw_cli(desktop: &Desktop, command: &str) -> String {
+pub(crate) fn pw_cli(desktop: &Desktop, command: &str) -> String {
     println!("{MEASURED} pw-cli {command}");
     let said = desktop.as_ada(&format!("pw-cli {command} 2>&1"));
     assert!(
@@ -543,22 +567,24 @@ fn pw_cli(desktop: &Desktop, command: &str) -> String {
 }
 
 /// A parameter set on the object `id` by `pw-cli`, one login of its own.
-fn set(desktop: &Desktop, id: u64, param: &str, value: &str) {
+pub(crate) fn set(desktop: &Desktop, id: u64, param: &str, value: &str) {
     pw_cli(desktop, &format!("set-param {id} {param} '{value}'"));
 }
 
 /// What the daemon is given beside the image's configuration, as a
-/// drop-in of `pipewire.conf.d` -- what PipeWire's own configuration for a
+/// drop-in of `pipewire.conf.d`, what PipeWire's own configuration for a
 /// daemon with no session manager holds (`minimal.conf`): the library of
 /// the adapter a hosted device's nodes are wrapped in (`impl-device.c`
 /// loads `node.adapter`'s factory by its name, and the image's
-/// configuration names no library for `audio.adapt`), and a `default`
-/// metadata the daemon implements itself. Laid in `ada`'s configuration,
-/// which the daemon reads beside the image's; the sound services are
-/// started again on it.
+/// configuration names no library for `audio.adapt`). The `default`
+/// metadata the daemon implements itself is the image's own, laid by the
+/// media module for the session's policy. Laid in the system's
+/// configuration, on this machine of the test's alone -- the person's
+/// daemon, a unit of the system's manager, sees nothing of the person's
+/// home but its runtime directory --; the sound services are started again
+/// on it.
 const DAEMON_CONFIGURATION: &str = "\
 context.spa-libs = { audio.adapt = audioconvert/libspa-audioconvert }
-context.objects = [ { factory = metadata args = { metadata.name = default } } ]
 ";
 
 /// [`DAEMON_CONFIGURATION`] laid, and the sound services started again on
@@ -567,12 +593,12 @@ fn the_daemon_configured(desktop: &Desktop) {
     // Where the person's daemon, a unit of the system's manager that sees
     // nothing of the person's home but its runtime directory, reads its
     // configuration: the system's, on this machine of the test's alone.
-    let [pipewire, wireplumber, pulse] = sound_units(desktop);
+    let [pipewire, policy, pulse] = sound_units(desktop);
     let said = desktop.as_root(&format!(
         "mkdir -p {DAEMON_DROP_INS} && cat > {DAEMON_DROP_INS}/80-atomos-hosted.conf <<'EOF'\n\
          {DAEMON_CONFIGURATION}EOF\n\
-         systemctl restart {pipewire} {wireplumber} {pulse} 2>&1 && \
-         systemctl show -p ActiveState --value {pipewire} {wireplumber}"
+         systemctl restart {pipewire} {policy} {pulse} 2>&1 && \
+         systemctl show -p ActiveState --value {pipewire} {policy}"
     ));
     println!(
         "{MEASURED} the daemon configured as minimal.conf hosts devices:\n{DAEMON_CONFIGURATION}{said}"
@@ -590,8 +616,8 @@ pub(crate) fn hosted_by_pipewire_s_own_daemon(desktop: &Desktop, at: &Path) {
     the_daemon_configured(desktop);
     the_card_is_the_default(desktop);
     let mut graph = Graph::followed(desktop);
-    let before = under_wireplumber(desktop, &mut graph);
-    without_wireplumber(desktop, &mut graph);
+    let before = under_the_policy(desktop, &mut graph);
+    without_the_policy(desktop, &mut graph);
     drop(graph);
     enumerated_under_each_confinement(desktop);
     // What the confinement refuses from here on is the daemon's hosting
@@ -608,19 +634,20 @@ pub(crate) fn hosted_by_pipewire_s_own_daemon(desktop: &Desktop, at: &Path) {
     let after = memory(desktop, &[pipewire.as_str()]);
     let together: u64 = before.iter().map(|(_, pss, _)| pss).sum();
     println!(
-        "{MEASURED} memory before (WirePlumber hosting the card): {before:?}, Pss together \
-         {together} KiB; after (the daemon hosting it, a stream linked): {after:?}"
+        "{MEASURED} memory before (the session's policy hosting the card): {before:?}, Pss \
+         together {together} KiB; after (the daemon hosting it, a stream linked): {after:?}; \
+         WirePlumber held 8.9 MiB Pss at rest in its place (measurement 0389, run 2)"
     );
     println!("{MEASURED} pw-cli said:\n{}", session.said());
     drop(session);
     journal_refuses_nothing(desktop, refusals_from);
 }
 
-/// Under WirePlumber, as the image runs it: the card's device exported by
-/// WirePlumber's process -- its client's -- and the memory of the daemon
-/// and of WirePlumber.
-fn under_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u64, u64)> {
-    let device = graph.until("WirePlumber's card", |graph| {
+/// Under the session's policy, as the image runs it: the card's device
+/// exported by the policy's process -- its client's -- and the memory of
+/// the daemon and of the policy.
+fn under_the_policy(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u64, u64)> {
+    let device = graph.until("the policy's card", |graph| {
         graph
             .of("Device")
             .find(|(_, device)| text(device, "media.class").as_deref() == Some("Audio/Device"))
@@ -630,59 +657,70 @@ fn under_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) -> Vec<(String, u
     // factory of `factory.id` -- `client-device` where a client exports it.
     let (client, factory) = graph.made_by(&device.1);
     println!(
-        "{MEASURED} under WirePlumber: device {} of the client of {client:?}, made by the \
-         factory {factory:?}; its properties: {}",
+        "{MEASURED} under the session's policy: device {} of the client of {client:?}, made \
+         by the factory {factory:?}; its properties: {}",
         device.0,
         device.1.pointer("/info/props").cloned().unwrap_or_default()
     );
     assert_eq!(
         (client.as_deref(), factory.as_deref()),
-        (Some("WirePlumber [export]"), Some("client-device")),
-        "the card's device is not WirePlumber's export"
+        (
+            Some(atomos_programs::MEDIA_POLICY.name),
+            Some("client-device")
+        ),
+        "the card's device is not the policy's export"
     );
-    let [pipewire, wireplumber, _] = sound_units(desktop);
-    let memory = memory(desktop, &[pipewire.as_str(), wireplumber.as_str()]);
-    println!("{MEASURED} memory under WirePlumber (unit, Pss KiB, Rss KiB): {memory:?}");
+    let [pipewire, policy, _] = sound_units(desktop);
+    let memory = memory(desktop, &[pipewire.as_str(), policy.as_str()]);
+    println!("{MEASURED} memory under the policy (unit, Pss KiB, Rss KiB): {memory:?}");
     memory
 }
 
-/// WirePlumber stopped for the session, kept from starting again: the
-/// card's device and its nodes, WirePlumber's, go with it.
-fn without_wireplumber(desktop: &Desktop, graph: &mut Graph<'_>) {
-    // Held by a drop-in of the test's own whose condition never holds: a
-    // mask under /run would lie beneath the instance's own unit file, which
-    // the media module writes under /etc, and PipeWire's start would start
-    // it again with the next reload; every directory's drop-ins are read.
-    let [_, wireplumber, _] = sound_units(desktop);
+/// The session's policy stopped, kept from starting again for the boot:
+/// the card's device goes with it, its nodes linger in the daemon, as they
+/// do through the policy's restart (REQ-MEDIAPOLICY-18), and are taken
+/// away here, so that the daemon may host the card by itself.
+fn without_the_policy(desktop: &Desktop, graph: &mut Graph<'_>) {
+    let [_, unit, _] = sound_units(desktop);
     let said = desktop.as_root(&format!(
-        "mkdir -p /run/systemd/system/{wireplumber}.d && \
-         printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \
-         > /run/systemd/system/{wireplumber}.d/95-atomos-test-held.conf && \
-         systemctl daemon-reload 2>&1 && systemctl stop {wireplumber} 2>&1; \
-         systemctl show -p ActiveState --value {wireplumber}"
+        "{}systemctl stop {unit} 2>&1; systemctl show -p ActiveState --value {unit}",
+        held_away(&unit)
     ));
-    println!("{MEASURED} WirePlumber stopped: {said}");
-    assert!(said.contains("inactive"), "WirePlumber still runs: {said}");
-    graph.until(
-        "the card's device and nodes gone with WirePlumber",
-        |graph| {
-            let devices = graph
-                .of("Device")
-                .any(|(_, device)| text(device, "media.class").as_deref() == Some("Audio/Device"));
-            let nodes = graph.of("Node").any(|(_, node)| {
+    println!("{MEASURED} the session's policy stopped: {said}");
+    assert!(said.contains("inactive"), "the policy still runs: {said}");
+    let card_nodes = |graph: &Graph<'_>| -> Vec<u64> {
+        graph
+            .of("Node")
+            .filter(|(_, node)| {
                 matches!(
                     text(node, "media.class").as_deref(),
                     Some("Audio/Sink" | "Audio/Source")
                 )
-            });
-            (!devices && !nodes).then_some(())
+            })
+            .map(|(id, _)| id)
+            .collect()
+    };
+    let lingering = graph.until(
+        "the card's device gone with the policy, its nodes lingering",
+        |graph| {
+            let devices = graph
+                .of("Device")
+                .any(|(_, device)| text(device, "media.class").as_deref() == Some("Audio/Device"));
+            let nodes = card_nodes(graph);
+            (!devices && !nodes.is_empty()).then_some(nodes)
         },
     );
+    for node in lingering {
+        pw_cli(desktop, &format!("destroy {node}"));
+    }
+    graph.until("the card's nodes taken away", |graph| {
+        card_nodes(graph).is_empty().then_some(())
+    });
     let defaults: Vec<String> = graph
         .of("Metadata")
         .filter_map(|(_, metadata)| text(metadata, "metadata.name"))
         .collect();
-    println!("{MEASURED} metadata left without WirePlumber: {defaults:?}");
+    println!("{MEASURED} metadata left without the policy: {defaults:?}");
 }
 
 /// The test's own drop-in of the person's `pipewire@<uid>.service`, over
@@ -696,8 +734,24 @@ fn test_drop_in(pipewire: &str) -> String {
 /// configuration, which the person's unit sees.
 const DAEMON_DROP_INS: &str = "/etc/pipewire/pipewire.conf.d";
 
+/// What keeps `unit`, a person's sound unit of the system's manager, from
+/// starting again for the boot: a drop-in of the test's own under `/run`
+/// whose condition never holds -- a mask under /run would lie beneath the
+/// instance's own unit file, which the media module writes under /etc, and
+/// PipeWire's start would start it again with the next reload; every
+/// directory's drop-ins are read -- and the manager told to read its units
+/// again: a shell's lines, each ended.
+fn held_away(unit: &str) -> String {
+    format!(
+        "mkdir -p /run/systemd/system/{unit}.d && \
+         printf '[Unit]\\nConditionPathExists=/run/atomos-test-{unit}-wanted\\n' \
+         > /run/systemd/system/{unit}.d/95-atomos-test-held.conf && \
+         systemctl daemon-reload 2>&1 && "
+    )
+}
+
 /// The person `ada`'s sound units, in [`atomos_config::media::sound_units`]'s
-/// order: PipeWire's, WirePlumber's and the PulseAudio server's.
+/// order: PipeWire's, the session's policy's and the PulseAudio server's.
 fn sound_units(desktop: &Desktop) -> [String; 3] {
     crate::acceptance::media::ada_s_sound_units(desktop)
         .try_into()
@@ -819,9 +873,10 @@ fn enumerated_under_each_confinement(desktop: &Desktop) {
 
 /// `pipewire@<uid>.service` confined by its unit and `drop_in` --
 /// none where it is empty -- and started again on it, with the PulseAudio
-/// server, WirePlumber still masked: said, as systemd holds the unit.
+/// server, the session's policy still held away: said, as systemd holds the
+/// unit.
 fn confined(desktop: &Desktop, what: &str, drop_in: &str) {
-    let [pipewire, wireplumber, pulse] = sound_units(desktop);
+    let [pipewire, policy, pulse] = sound_units(desktop);
     let drop_in_path = test_drop_in(&pipewire);
     let laid = if drop_in.is_empty() {
         desktop.as_root(&format!("rm -f {drop_in_path} && echo none laid"))
@@ -834,11 +889,12 @@ fn confined(desktop: &Desktop, what: &str, drop_in: &str) {
         "systemctl daemon-reload 2>&1 && \
          systemctl restart {pipewire} {pulse} 2>&1 && \
          systemctl show -p ActiveState -p RestrictAddressFamilies -p PrivateNetwork \
-         {pipewire} && systemctl show -p ActiveState --value {wireplumber}"
+         {pipewire}"
     ));
+    let policy = desktop.as_root(&format!("systemctl show -p ActiveState --value {policy}"));
     println!("{MEASURED} {what}: the drop-in laid:\n{laid}\n{pipewire}:\n{said}");
     assert!(
-        said.contains("ActiveState=active") && said.lines().last() == Some("inactive"),
+        said.contains("ActiveState=active") && policy.trim() == "inactive",
         "{what}: PipeWire did not start again alone: {said}"
     );
 }
@@ -1381,7 +1437,7 @@ const HEADSET: &str = "atomos-test-headset";
 
 /// The headset's playback stream, as the kernel says it: the machine's
 /// second card's.
-const HEADSET_PLAYBACK: &str = "/proc/asound/card1/pcm0p/sub0/status";
+pub(crate) const HEADSET_PLAYBACK: &str = "/proc/asound/card1/pcm0p/sub0/status";
 
 /// A desktop session for `ada` on the test machine's own hardware -- its
 /// screen and its sound card, named in its configuration as every machine
@@ -1491,8 +1547,10 @@ fn a_headset_plugged_while_it_plays(
 
 /// The headset plugged in over QMP, the kernel announcing a second card --
 /// the control: none before it --; QMP's connection, for the headset to
-/// be pulled out by.
-fn the_headset_plugged_in(desktop: &Desktop) -> Qmp {
+/// be pulled out by. Always into the controller's second port, the stick
+/// on its first: QEMU gives a freed xHCI port to no later device of its
+/// own accord, so a headset plugged in again lands in the same socket.
+pub(crate) fn the_headset_plugged_in(desktop: &Desktop) -> Qmp {
     let bound = Timeout::Answer.duration().as_secs();
     let cards = desktop.as_root("cat /proc/asound/cards; ls /dev/snd");
     println!("{MEASURED} the kernel's cards before the headset:\n{cards}");
@@ -1502,7 +1560,7 @@ fn the_headset_plugged_in(desktop: &Desktop) -> Qmp {
     );
     let mut qmp = desktop.machine.monitor().expect("QMP");
     qmp.execute(&format!(
-        r#"{{"execute": "device_add", "arguments": {{"driver": "usb-audio", "id": "{HEADSET}", "bus": "usb.0", "audiodev": "sound"}}}}"#
+        r#"{{"execute": "device_add", "arguments": {{"driver": "usb-audio", "id": "{HEADSET}", "bus": "usb.0", "port": "2", "audiodev": "sound"}}}}"#
     ))
     .unwrap_or_else(|why| panic!("the headset was not plugged in: {}", atomos_error::said(&why)));
     let announced = desktop.as_root(&format!(
@@ -1522,7 +1580,7 @@ fn the_headset_plugged_in(desktop: &Desktop) -> Qmp {
 
 /// The headset pulled out over QMP: QEMU says it gone, and the kernel's
 /// second card is gone.
-fn the_headset_pulled_out(desktop: &Desktop, qmp: &mut Qmp) {
+pub(crate) fn the_headset_pulled_out(desktop: &Desktop, qmp: &mut Qmp) {
     let bound = Timeout::Answer.duration().as_secs();
     qmp.execute(&format!(
         r#"{{"execute": "device_del", "arguments": {{"id": "{HEADSET}"}}}}"#
@@ -1705,9 +1763,9 @@ fn moved_to(
 }
 
 /// The `default` metadata the daemon holds itself -- made by its own
-/// configuration (`context.objects`, [`DAEMON_CONFIGURATION`]), the
+/// configuration (`context.objects`, the image's drop-in), the
 /// `resource == NULL` path of `module-metadata.c`, so implemented in the
-/// daemon and not by a client that may go -- left once WirePlumber is
+/// daemon and not by a client that may go -- left once the policy is
 /// gone, the card's sink `sink` written to it as the default by a client
 /// (`pw-metadata`, `Metadata::SetProperty`) and read back both by that
 /// tool and by the graph.
@@ -1719,7 +1777,7 @@ fn the_default_written(desktop: &Desktop, graph: &mut Graph<'_>, sink: u64) {
     // Each answer within an answer's bound, as every wait here.
     let bound = Timeout::Answer.duration().as_secs();
     let listed = desktop.as_ada(&format!("timeout {bound} pw-metadata --list 2>&1"));
-    println!("{MEASURED} metadata without WirePlumber, pw-metadata --list:\n{listed}");
+    println!("{MEASURED} metadata without the policy, pw-metadata --list:\n{listed}");
     let value = format!("{{ \"name\": \"{name}\" }}");
     let written = desktop.as_ada(&format!(
         "timeout {bound} pw-metadata --name default 0 default.audio.sink '{value}' \
@@ -1777,31 +1835,25 @@ fn journal_refuses_nothing(desktop: &Desktop, from: usize) {
     );
 }
 
-/// `ada`'s PipeWire started alone, WirePlumber kept from starting, and the
-/// first controller's service UUIDs read: the control -- none of PipeWire's
-/// Bluetooth endpoints. Run by root: her sound stack's units are the
-/// system's manager's, and WirePlumber's is held by a drop-in of the
-/// test's own whose condition never holds, as [`without_wireplumber`]
-/// holds it -- a mask under /run would lie beneath the unit's own file
-/// under /etc. The daemon is made the host of Bluetooth's enumerator,
-/// which the image's own configuration never makes it: it is granted, by
-/// a drop-in of the test's own, what the host opens, as WirePlumber's unit
-/// is where the image lays the plugin -- Bluetooth's sockets, in the
-/// machine's network namespace, the one the kernel opens them in
-/// (`bt_sock_create`) --, and started again on it.
+/// `ada`'s PipeWire started alone -- no session manager on the machine:
+/// no WirePlumber, and ada's sound session policy kept from starting
+/// ([`her_policy_kept_away`]) -- and the first controller's service UUIDs
+/// read: the control -- none of PipeWire's Bluetooth endpoints. Run by
+/// root: her sound stack's units are the system's manager's. The daemon is
+/// made the host of Bluetooth's enumerator, which the image's own
+/// configuration never makes it: it is granted, by a drop-in of the test's
+/// own, what the host opens -- Bluetooth's sockets, in the machine's
+/// network namespace, the one the kernel opens them in (`bt_sock_create`)
+/// --, and started again on it.
 const PIPEWIRE_ALONE: &str = "\
 uid=$(id -u ada)
-mkdir -p /run/systemd/system/wireplumber@$uid.service.d
-printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \\
-  > /run/systemd/system/wireplumber@$uid.service.d/95-atomos-test-held.conf
 mkdir -p /run/systemd/system/pipewire@$uid.service.d
 printf '[Service]\\nRestrictAddressFamilies=AF_BLUETOOTH\\nPrivateNetwork=no\\n' \\
   > /run/systemd/system/pipewire@$uid.service.d/95-atomos-test-bluetooth-host.conf
 systemctl daemon-reload 2>&1
-systemctl stop wireplumber@$uid.service 2>&1
 systemctl restart pipewire@$uid.service 2>&1
 echo pipewire: $(systemctl show -P ActiveState pipewire@$uid.service)
-echo wireplumber: $(systemctl show -P ActiveState wireplumber@$uid.service)
+echo manager: $(systemctl show -P ActiveState atomos-media-policy@$uid.service) $(command -v wireplumber || echo no-wireplumber)
 echo uuids: $(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
 ";
 
@@ -1810,7 +1862,7 @@ echo uuids: $(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.A
 /// `bluetooth.rs` awaits them).
 const STATES: &str = "\
 echo pipewire: $(systemctl show -P ActiveState pipewire@$(id -u).service)
-echo wireplumber: $(systemctl show -P ActiveState wireplumber@$(id -u).service)
+echo manager: $(systemctl show -P ActiveState atomos-media-policy@$(id -u).service) $(command -v wireplumber || echo no-wireplumber)
 ";
 
 /// The UUIDs of the services PipeWire's endpoints give the controller,
@@ -1821,24 +1873,45 @@ const ENDPOINT_UUIDS: [(&str, &str); 3] = [
     ("0000111f", "HFP's audio gateway"),
 ];
 
+/// `ada`'s sound session policy, which the media module lays for every
+/// person of a machine with sound (REQ-MEDIAPOLICY-20), stopped and kept
+/// from starting for the boot by root: no session manager of any kind runs.
+fn her_policy_kept_away(port: u16, root: &Path) {
+    let unit = super::ada_s_policy();
+    let (stopped, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("{}systemctl stop {unit} 2>&1", held_away(&unit)),
+    );
+    assert!(
+        stopped,
+        "ada's sound session policy was not stopped: {said}"
+    );
+}
+
 /// Bluetooth's enumerator hosted by PipeWire's own daemon, with no session
 /// manager (roadmap M22.619): on a machine with two virtual controllers,
-/// in one login of `ada`'s held throughout -- so that her service manager,
-/// WirePlumber's mask with it, outlives every step --, her PipeWire
+/// in one login of `ada`'s held throughout -- so that her service manager
+/// outlives every step --, her PipeWire
 /// started alone -- PipeWire's endpoints not registered with BlueZ, the
 /// control -- then `api.bluez5.enum.dbus` made in the daemon through
 /// `spa-device-factory` at `pw-cli`'s word, as a policy would ask for it:
 /// the daemon holds it as a device of `pw-cli`'s client, BlueZ holds the
-/// daemon's A2DP endpoints and HFP's audio gateway, and WirePlumber still
-/// does not run. A headset's switch between A2DP and HFP needs a headset,
+/// daemon's A2DP endpoints and HFP's audio gateway, and no session manager
+/// runs. A headset's switch between A2DP and HFP needs a headset,
 /// which BlueZ's emulator is not: that is the test laptop's.
 fn the_bluetooth_enumerator_hosted_by_the_daemon(port: u16, ada: &Path, root: &Path) {
     let held = HeldLogin::opened("ada", port, ada);
+    her_policy_kept_away(port, root);
     let (ran, alone) = logged_in_as("root", port, root, PIPEWIRE_ALONE);
     println!("{MEASURED} PipeWire alone:\n{alone}");
     assert!(ran, "PipeWire did not start alone: {alone}");
     assert!(alone.contains("pipewire: active"), "{alone}");
-    assert!(alone.contains("wireplumber: inactive"), "{alone}");
+    assert!(
+        alone.contains("manager: inactive no-wireplumber"),
+        "{alone}"
+    );
     let control = words_after(&alone, "uuids:").join(" ");
     for (uuid, what) in ENDPOINT_UUIDS {
         assert!(
@@ -1869,8 +1942,8 @@ fn the_bluetooth_enumerator_hosted_by_the_daemon(port: u16, ada: &Path, root: &P
     );
     println!("{MEASURED} the enumerator hosted by the daemon:\n{said}");
     assert!(
-        said.contains("wireplumber: inactive"),
-        "WirePlumber runs again, and may hold the endpoints: {said}"
+        said.contains("manager: inactive no-wireplumber"),
+        "a session manager runs, and may hold the endpoints: {said}"
     );
     let (dumped, dump) = logged_in_as(
         "ada",

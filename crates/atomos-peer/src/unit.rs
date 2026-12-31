@@ -358,10 +358,13 @@ pub const PIPEWIRE: SessionService = match SessionService::named("pipewire.servi
     None => panic!("PipeWire's is a session service"),
 };
 
-/// WirePlumber's session service, PipeWire's session manager.
-pub const WIREPLUMBER: SessionService = match SessionService::named("wireplumber.service") {
+/// The session service of atomos's own sound session policy,
+/// `atomos-media-policy`, which holds the person's sound in WirePlumber's
+/// place (decision 0332's amendment of 2026-12-29, D-20261229-1411).
+pub const MEDIA_POLICY: SessionService = match SessionService::named("atomos-media-policy.service")
+{
     Some(service) => service,
-    None => panic!("WirePlumber's is a session service"),
+    None => panic!("the sound session policy's is a session service"),
 };
 
 /// The session service of PipeWire's server of PulseAudio's protocol.

@@ -531,7 +531,7 @@ fn the_kiosk_whose_session_needs_the_same_package_comes_after() {
 
 #[test]
 fn the_media_stack_whose_packages_bring_the_same_package_comes_after() {
-    // WirePlumber, `pipewire-pulse` and GStreamer's plugins depend on
+    // `pipewire-pulse` and GStreamer's plugins depend on
     // libpam-systemd (Debian 13). Installed before the memory module's step,
     // they bring it without the profile, its script runs then, and the
     // memory module's install of it later does nothing: no login has a

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	8a5a871d19264708
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -203,6 +203,7 @@ workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-manual-pictures 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
+workspace	atomos-media-policy 0.1.0	-
 workspace	atomos-metadata 0.1.0	-
 workspace	atomos-metrics 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
@@ -334,6 +335,7 @@ workspace	atomos-shell-model 0.1.0	-
 workspace	atomos-signer 0.1.0	-
 workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
+workspace	atomos-spa 0.1.0	-
 workspace	atomos-statement 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
@@ -923,6 +925,7 @@ workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-manual-pictures 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
+workspace-tests	atomos-media-policy 0.1.0	-
 workspace-tests	atomos-metadata 0.1.0	-
 workspace-tests	atomos-metrics 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
@@ -970,7 +973,7 @@ workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
 workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
-workspace-tests	atomos-pipewire 0.1.0	-
+workspace-tests	atomos-pipewire 0.1.0	scripted
 workspace-tests	atomos-pki 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
 workspace-tests	atomos-plugin-registries 0.1.0	-
@@ -1054,6 +1057,7 @@ workspace-tests	atomos-shell-model 0.1.0	-
 workspace-tests	atomos-signer 0.1.0	-
 workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
+workspace-tests	atomos-spa 0.1.0	-
 workspace-tests	atomos-statement 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
@@ -1598,6 +1602,7 @@ release	atomos-manual-build 0.1.0	-
 release	atomos-manual-pictures 0.1.0	-
 release	atomos-matching 0.1.0	-
 release	atomos-mdns 0.1.0	-
+release	atomos-media-policy 0.1.0	-
 release	atomos-metadata 0.1.0	-
 release	atomos-metrics 0.1.0	-
 release	atomos-microphones 0.1.0	-
@@ -1634,6 +1639,7 @@ release	atomos-pdf-write 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
+release	atomos-pipewire 0.1.0	-
 release	atomos-pki 0.1.0	-
 release	atomos-places 0.1.0	-
 release	atomos-plugin-registries 0.1.0	-
@@ -1693,6 +1699,7 @@ release	atomos-shell-model 0.1.0	-
 release	atomos-signer 0.1.0	-
 release	atomos-sound-recorder 0.1.0	-
 release	atomos-sound-recorder-model 0.1.0	-
+release	atomos-spa 0.1.0	-
 release	atomos-statement 0.1.0	-
 release	atomos-statistics 0.1.0	-
 release	atomos-status 0.1.0	-

@@ -6,7 +6,7 @@
 //! every unit, and GStreamer's plugins where a desktop session is.
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind, under_its_ceiling};
-use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, sound_units};
+use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, sound_units};
 use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claim, claims, claims_on};
@@ -17,11 +17,11 @@ const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
 
 /// How many claims the sound stack makes for a configuration of one
 /// person: its start for the person, the person's own manager hidden from
-/// each of the three units and each unit's realtime limit, the graph's
-/// clock's three settings, realtime asked and no raised nice level by each
-/// of PipeWire's three configurations that load its `module-rt`, and its
-/// silence.
-const SOUND: usize = 17;
+/// each of the three units, the realtime limit of PipeWire's two, the
+/// graph's clock's three settings, and realtime asked and no raised nice
+/// level by each of PipeWire's three configurations that load its
+/// `module-rt`.
+const SOUND: usize = 15;
 
 /// The ids of the media stack's claims.
 fn media(claims: &[atomos_config::expectations::Expectation]) -> Vec<&str> {
@@ -62,8 +62,8 @@ fn ada(claimed: &[atomos_config::expectations::Expectation]) -> u32 {
 fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() {
     // Requirement (decision 0220, D-20261223-0822): the sound stack starts
     // for each person who logs in, by the unit logind starts at the first
-    // login; no person, no start claimed -- the graph's clock and its
-    // silence are claimed wherever the stack is (measurement 0447).
+    // login; no person, no start claimed -- the graph's clock is claimed
+    // wherever the stack is (measurement 0447).
     // Technique: partition by persons, none and one. Oracle:
     // systemd.unit(5): a unit in `<unit>.wants/` is started with it.
     assert_eq!(
@@ -80,16 +80,15 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
             "media:sound/nice_unasked/pipewire-pulse",
             "media:sound/realtime_asked/client",
             "media:sound/nice_unasked/client",
-            "media:sound/suspended_after_silence",
         ]
     );
     let claimed = claims(SOUNDING);
     let uid = ada(&claimed);
-    let hidden: Vec<String> = ["pipewire", "wireplumber", "pipewire-pulse"]
+    let hidden: Vec<String> = ["pipewire", "atomos-media-policy", "pipewire-pulse"]
         .iter()
         .map(|name| format!("media:sound/manager_hidden/{name}@{uid}.service"))
         .collect();
-    let limited: Vec<String> = ["pipewire", "wireplumber", "pipewire-pulse"]
+    let limited: Vec<String> = ["pipewire", "pipewire-pulse"]
         .iter()
         .map(|name| format!("media:sound/realtime_limited/{name}@{uid}.service"))
         .collect();
@@ -102,7 +101,6 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
             &hidden[2],
             &limited[0],
             &limited[1],
-            &limited[2],
             "media:sound/clock/rate",
             "media:sound/clock/allowed_rates",
             "media:sound/clock/quantum",
@@ -112,7 +110,6 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
             "media:sound/nice_unasked/pipewire-pulse",
             "media:sound/realtime_asked/client",
             "media:sound/nice_unasked/client",
-            "media:sound/suspended_after_silence",
         ]
     );
     // Each sound unit says, as written, that the person's own service
@@ -120,7 +117,7 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
     // sees (the coordinator, 2026-12-29: the line held by a claim).
     for (id, name) in hidden
         .iter()
-        .zip(["pipewire", "wireplumber", "pipewire-pulse"])
+        .zip(["pipewire", "atomos-media-policy", "pipewire-pulse"])
     {
         let held = claim(&claimed, id);
         assert_eq!(
@@ -167,7 +164,7 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
 /// Verifies: REQ-SEC-255 (nothing a sound unit's filter refuses is asked).
 /// Technique: partition over PipeWire's configurations that load
 /// `module-rt` (the server's, its PulseAudio server's and its clients', as
-/// `pw-config` merges them; WirePlumber's, none) and over the settings
+/// `pw-config` merges them; the session's policy loads none) and over the settings
 /// (realtime asked, the nice level left). Oracle: PipeWire 1.4.2's
 /// `module-rt.c` (`module.rt.args`, `rlimits.enabled`, `nice.level`'s 20,
 /// "don't change") and the coordinator's rulings of 2026-12-29 and
@@ -226,13 +223,12 @@ fn realtime_is_claimed_asked_by_every_configuration_that_loads_module_rt() {
             );
         }
     }
-    // WirePlumber loads `module-rt` through its own reader, which a section
-    // of `wireplumber.conf.d` did not reach on a desktop boot: no claim of
-    // it, and no drop-in.
+    // The session's policy loads no `module-rt`: no claim of it, and no
+    // drop-in.
     assert!(
         !claimed
             .iter()
-            .any(|claim| claim.id == "media:sound/realtime_asked/wireplumber")
+            .any(|claim| claim.id == "media:sound/realtime_asked/atomos-media-policy")
     );
 }
 
@@ -253,7 +249,10 @@ fn each_sound_unit_s_realtime_limit_is_claimed_as_the_system_s_manager_reads_it(
     );
     let claimed = claims(SOUNDING);
     let uid = ada(&claimed);
-    for name in ["pipewire", "wireplumber", "pipewire-pulse"] {
+    // The session's policy loads no `module-rt`, and is held to none.
+    assert!(claimed.iter().all(|claim| claim.id
+        != format!("media:sound/realtime_limited/atomos-media-policy@{uid}.service")));
+    for name in ["pipewire", "pipewire-pulse"] {
         let unit = format!("{name}@{uid}.service");
         let limited = claim(&claimed, &format!("media:sound/realtime_limited/{unit}"));
         assert_eq!(limited.level, Level::Three);
@@ -284,9 +283,9 @@ fn each_sound_unit_s_realtime_limit_is_claimed_as_the_system_s_manager_reads_it(
     }
 }
 
-/// Verifies: REQ-SOUND-1, REQ-SOUND-3. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SOUND-1. Technique: partition. Oracle: specification.
 #[test]
-fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence_by_its_rule() {
+fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration() {
     let claimed = claims("hardware: [audio]\n");
     for (setting, merged) in [
         ("rate", "\"default.clock.rate\": 48000"),
@@ -328,22 +327,14 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
             }
         );
     }
-    let silence = claim(&claimed, "media:sound/suspended_after_silence");
-    assert_eq!(silence.level, Level::One);
-    assert_eq!(
-        silence.check,
-        Check::FileContains {
-            path: SILENCE_DROP_IN.to_owned(),
-            needle: "session.suspend-timeout-seconds = 5".to_owned(),
-        }
-    );
-    assert_eq!(
-        silence.breaker,
-        Breaker::Commands {
-            breaks: format!("mv {SILENCE_DROP_IN} /run/atomos-broken-61-atomos-silence.conf"),
-            mends: format!("mv /run/atomos-broken-61-atomos-silence.conf {SILENCE_DROP_IN}"),
-            outcome: Outcome::Otherwise,
-        }
+    // A card's node suspended after its silence is the session policy's
+    // own rule, in no file: no claim of a file says it.
+    assert!(
+        !media(&claimed)
+            .iter()
+            .any(|id| id.contains("silence") || id.contains("suspended")),
+        "{:?}",
+        media(&claimed)
     );
 }
 

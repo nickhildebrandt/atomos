@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The person's sound read and changed on a connection that never waits,
-//! against PipeWire's own daemon (`common::daemon`, of the configuration
-//! [`POLICY`], which holds the `default` metadata): two sinks of SPA's null
+//! against PipeWire's own daemon (`common::daemon`, of the testkit's
+//! configuration, which holds the `default` metadata): two sinks of SPA's null
 //! sink and a stream, made by a second client of the test's as a session
 //! manager would host them, read by a [`Session`] whose program waits on
 //! the connection's descriptor alone; each change a person makes written
@@ -24,7 +24,7 @@ use atomos_pipewire::sound::session::{self, Session};
 use atomos_pipewire::sound::{CONFIGURED_SINK, Change, DEFAULT_SINK, Direction, JSON, Sound};
 use atomos_testkit::timeout::Timeout;
 
-use common::daemon::{Daemon, MANAGER, POLICY, RESTRICTED, client_named, named, properties, text};
+use common::daemon::{CLIENTS, Daemon, MANAGER, client_named, named, properties, text};
 
 /// A node of SPA's null sink in SPA's converter, of the class `class`,
 /// named `name`, made by `maker` through the `adapter` factory, its ports
@@ -168,7 +168,7 @@ fn session_started(daemon: &Daemon) -> (Connection, Session) {
 /// the default metadata a second client is told).
 #[test]
 fn sinks_a_stream_and_the_default_are_read_and_changed_without_a_wait() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut maker = daemon.client(MANAGER, "a session manager");
     let _first = node_made(
         &mut maker,
@@ -277,7 +277,7 @@ fn sinks_a_stream_and_the_default_are_read_and_changed_without_a_wait() {
 /// ended). Oracle: specification.
 #[test]
 fn a_daemon_gone_ends_the_session_and_a_new_one_is_read_afresh() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut maker = daemon.client(MANAGER, "a session manager");
     let _sink = node_made(&mut maker, "Audio/Sink", "only", &[]);
     let (mut connection, mut session) = session_started(&daemon);
@@ -306,7 +306,7 @@ fn a_daemon_gone_ends_the_session_and_a_new_one_is_read_afresh() {
         "{failed:?}"
     );
     // A daemon started again is read as a new one, from nothing.
-    let again = Daemon::started_with(POLICY);
+    let again = Daemon::started();
     let (mut connection, mut session) = session_started(&again);
     assert_eq!(session.sound(), None);
     let sound = sound_until(
@@ -323,7 +323,7 @@ fn a_daemon_gone_ends_the_session_and_a_new_one_is_read_afresh() {
 /// Oracle: specification.
 #[test]
 fn a_start_where_no_daemon_listens_fails_at_once() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let refused = Connection::start(daemon.directory(), "pipewire-9", &named("nobody"));
     assert!(matches!(refused, Err(Error::Connect(_))), "{refused:?}");
     let named_wrongly = Connection::start(daemon.directory(), "a/b", &named("nobody"));
@@ -366,7 +366,7 @@ fn property(global: &Global, key: &str) -> Option<String> {
 /// name): the policy's default still read after it, and changed after it.
 #[test]
 fn a_default_metadata_another_client_makes_is_never_read() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut maker = daemon.client(MANAGER, "a session manager");
     let metadata = default_metadata_bound(&mut maker);
     let said = |maker: &mut Connection, name: &str| {
@@ -396,7 +396,7 @@ fn a_default_metadata_another_client_makes_is_never_read() {
     let app = std::thread::spawn(move || {
         Connection::open(
             directory.as_fd(),
-            RESTRICTED,
+            CLIENTS,
             &properties(&[
                 ("application.name", "an app"),
                 ("pipewire.sec.socket", MANAGER),
@@ -411,7 +411,7 @@ fn a_default_metadata_another_client_makes_is_never_read() {
     // whatever it said of itself.
     assert_eq!(
         property(&app_client, "pipewire.sec.socket").as_deref(),
-        Some(RESTRICTED)
+        Some(CLIENTS)
     );
     assert_eq!(
         property(&policy, "pipewire.sec.socket").as_deref(),

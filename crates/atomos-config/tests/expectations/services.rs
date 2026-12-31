@@ -774,7 +774,7 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
         // The holder of a desktop's or a kiosk's session's console.
         "atomos-*-console.service",
         "pipewire@*.service",
-        "wireplumber@*.service",
+        "atomos-media-policy@*.service",
         "pipewire-pulse@*.service",
     ];
     // A pattern run as shipped is a row of its own, or split into rows of

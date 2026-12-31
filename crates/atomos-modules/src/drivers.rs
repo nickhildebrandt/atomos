@@ -341,33 +341,27 @@ pub const BLUEZ_POLICY: &str = "/etc/dbus-1/system.d/atomos-bluetoothd.conf";
 /// nothing.
 ///
 /// - **Each interface `bluetoothd` calls a program registered on an atomos
-///   machine on**: the pairing agent's (`Agent1`), and PipeWire's media
-///   endpoints (`MediaEndpoint1`) and headset profiles (`Profile1`). Those
-///   programs are known by their unique names alone, so these reach every
-///   destination -- and only an object serving one of BlueZ's own
-///   interfaces answers them.
-/// - **`GattProfile1`'s `Release`** on WirePlumber's BLE-MIDI profile
-///   (`/midi/profile`), sent as the profile is let go: what lets BlueZ
-///   connect a Bluetooth MIDI device in range, which WirePlumber then plays
-///   through BlueZ's own objects.
-/// - **The object managers**, by `GetManagedObjects` alone, at the roots
-///   of what PipeWire and WirePlumber register (PipeWire 1.4, WirePlumber
-///   0.5, read 2026-12-24): the media applications (`/MediaEndpoint`,
-///   `/MediaEndpointLE`), the battery provider
-///   (`/org/freedesktop/pipewire/battery`), and BLE-MIDI's device
-///   enumeration (`/midi`). A grant of the interface alone, as Debian's
-///   root has it, would read the whole tree of every service on the bus, a
-///   user's grant overriding what another service's policy denies everyone;
-///   `dbus-daemon` matches a path only whole.
-/// - **No BLE-MIDI server**: WirePlumber's, which offers the machine itself
-///   as a Bluetooth MIDI instrument, is switched off where it would run
-///   ([`MIDI_SERVER`]). It is numbered anew each time the person's session
-///   comes back to the front (`/midiserver0`, `/midiserver1`, ...), a path
-///   no exact grant can follow, and its characteristics and descriptors are
-///   the only GATT objects a program of an atomos machine serves --
-///   `GattCharacteristic1` and `GattDescriptor1` are granted no one. So
-///   until atomos's broker grants by the registration itself (roadmap
-///   M22.105), a known limit the manual names.
+///   machine on**: the pairing agent's (`Agent1`), and the media endpoints
+///   (`MediaEndpoint1`) and headset profiles (`Profile1`) of PipeWire's
+///   Bluetooth plugin, which registers them from the process that hosts it.
+///   Those programs are known by their unique names alone, so these reach
+///   every destination -- and only an object serving one of BlueZ's own
+///   interfaces answers them. No program hosts the plugin yet: the
+///   session's policy, `atomos-media-policy`, hosts the sound cards alone
+///   (D-20261229-1411), and Bluetooth's sound devices are roadmap M22.20's.
+/// - **The object managers**, by `GetManagedObjects` alone, at the roots of
+///   what PipeWire's Bluetooth plugin registers (PipeWire 1.4, read
+///   2026-12-24): the media applications (`/MediaEndpoint`,
+///   `/MediaEndpointLE`) and the battery provider
+///   (`/org/freedesktop/pipewire/battery`). A grant of the interface alone,
+///   as Debian's root has it, would read the whole tree of every service on
+///   the bus, a user's grant overriding what another service's policy
+///   denies everyone; `dbus-daemon` matches a path only whole.
+/// - **No BLE-MIDI**: WirePlumber's BLE-MIDI profile (`/midi/profile`), its
+///   device enumeration (`/midi`) and its server (`/midiserver0`, ...)
+///   left the image with WirePlumber (D-20261229-1411), and no program of
+///   an atomos machine registers one: `GattProfile1`,
+///   `GattCharacteristic1` and `GattDescriptor1` are granted no one.
 /// - **No `org.freedesktop.DBus.Properties`**: `bluetoothd` sets or reads a
 ///   registered program's properties only where it serves what neither
 ///   PipeWire nor the agent serves (an advertisement's `TxPower`, a GATT
@@ -401,25 +395,11 @@ const BLUEZ_POLICY_TEXT: &str = "<?xml version=\"1.0\"?>\n\
      <allow send_interface=\"org.bluez.Agent1\"/>\n    \
      <allow send_interface=\"org.bluez.MediaEndpoint1\"/>\n    \
      <allow send_interface=\"org.bluez.Profile1\"/>\n    \
-     <allow send_interface=\"org.bluez.GattProfile1\" send_member=\"Release\" send_path=\"/midi/profile\"/>\n    \
      <allow send_interface=\"org.freedesktop.DBus.ObjectManager\" send_member=\"GetManagedObjects\" send_path=\"/MediaEndpoint\"/>\n    \
      <allow send_interface=\"org.freedesktop.DBus.ObjectManager\" send_member=\"GetManagedObjects\" send_path=\"/MediaEndpointLE\"/>\n    \
-     <allow send_interface=\"org.freedesktop.DBus.ObjectManager\" send_member=\"GetManagedObjects\" send_path=\"/org/freedesktop/pipewire/battery\"/>\n    \
-     <allow send_interface=\"org.freedesktop.DBus.ObjectManager\" send_member=\"GetManagedObjects\" send_path=\"/midi\"/>\n  \
+     <allow send_interface=\"org.freedesktop.DBus.ObjectManager\" send_member=\"GetManagedObjects\" send_path=\"/org/freedesktop/pipewire/battery\"/>\n  \
      </policy>\n\
      </busconfig>\n";
-
-/// Where WirePlumber is told to make no BLE-MIDI server: a fragment of its
-/// configuration in the system's directory, read after the package's.
-pub const MIDI_SERVER: &str = "/etc/wireplumber/wireplumber.conf.d/atomos-bluetooth-midi.conf";
-
-/// No BLE-MIDI server ([`BLUEZ_POLICY_TEXT`]): the list of servers
-/// WirePlumber makes emptied, whatever a fragment read before it said
-/// (`override.`). Its device enumeration (`/midi`) is another part of the
-/// same script, and stays: a Bluetooth MIDI device connected to the machine
-/// still plays. A person's own fragment that lists a server again gets one
-/// `bluetoothd` cannot read, and so cannot register.
-const MIDI_SERVER_TEXT: &str = "override.monitor.bluez-midi.servers = []\n";
 
 /// Where udev is told to give `bluetoothd`'s user the devices it needs.
 pub const BLUEZ_DEVICES: &str = "/etc/udev/rules.d/70-atomos-bluetoothd.rules";
@@ -506,8 +486,9 @@ pub const ALSA_INIT: &str = "/etc/udev/rules.d/90-atomos-alsa-init.rules";
 ///   otherwise ALSA's own initialisation database. alsa-utils' rule ran
 ///   `alsactl restore`, which on an atomos machine finds no stored state
 ///   (the writable layer is memory, decision 0094) and so does the same
-///   after an error; the person's levels are WirePlumber's, which PipeWire
-///   sets as it opens the card (decision 0220).
+///   after an error; the person's levels are the session policy's,
+///   `atomos-media-policy`, which sets them as it hosts the card (decision
+///   0332's amendment of 2026-12-29).
 /// - **An AMD ACP digital microphone's card: every card.** The HD-audio
 ///   card's UCM profile takes the microphone into its own once the
 ///   microphone's card exists (alsa-ucm-conf's `HDA-Intel.conf`), so the
@@ -635,18 +616,6 @@ pub fn support(
     }
     if hardware.contains(&Hardware::Bluetooth) {
         bluetooth(build)?;
-    }
-    if bluetooth_sound(hardware) {
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: MIDI_SERVER.to_owned(),
-                contents: MIDI_SERVER_TEXT.to_owned(),
-                because: "no BLE-MIDI server, whose objects bluetoothd's bus policy cannot name \
-                          (M4.179)"
-                    .to_owned(),
-            },
-        )?;
     }
     Ok(())
 }
@@ -910,9 +879,7 @@ fn together(hardware: &[Hardware]) -> &'static [&'static str] {
 
 /// Whether a machine with `hardware` has `PipeWire`'s Bluetooth plugin,
 /// which the drivers lay with what two categories need together: a sound
-/// card and Bluetooth both. The media module tells
-/// WirePlumber the same, so that its Bluetooth monitors run where the plugin
-/// is and nowhere else.
+/// card and Bluetooth both.
 #[must_use]
 pub fn bluetooth_sound(hardware: &[Hardware]) -> bool {
     hardware.contains(&Hardware::Audio) && hardware.contains(&Hardware::Bluetooth)

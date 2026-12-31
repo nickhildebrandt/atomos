@@ -643,9 +643,12 @@ lua5.4:
 mpg123:
   planned: {row: M24.23}
 # roadmap M24.23 names PipeWire; brief 02-audiostack builds PipeWire 1.6.12;
-# Q-593 one sound stack
+# Q-593 one sound stack; its SPA headers atomos-spa's binding is generated
+# from (D-20261229-1411): no program of atomos links a library of it, the
+# sound policy loads its plugins by their paths
 pipewire:
   planned: {row: M24.23}
+  development: [libspa-0.2-dev]
 # brief 02-audiostack (M24.23): the PulseAudio client library only; 0300
 # point 3: libpulse stays, Chromium loads it for sound
 pulseaudio:

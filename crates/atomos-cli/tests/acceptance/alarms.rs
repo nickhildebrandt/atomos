@@ -230,6 +230,52 @@ impl Desktop {
             numbers.next().expect("the boot clock"),
         )
     }
+
+    /// The machine started again from within, as a person restarts it --
+    /// `systemctl reboot`, every unit stopped first --, asked of a timer of
+    /// its own so that root's login that asks ends before the stop: waited
+    /// for until the kernel says it starts again and the new boot's test
+    /// daemon has told its claims, as one of them restarts the session;
+    /// then until `ada` logs in again, her session held by a new login as
+    /// the first was. The boot's ID before and after, which differ.
+    pub(crate) fn rebooted(&mut self) -> (String, String) {
+        const BOOT_ID: &str = "cat /proc/sys/kernel/random/boot_id";
+        let before = self.as_root(BOOT_ID).trim().to_owned();
+        // Where the new boot begins in the daemon's transcript.
+        let from = self.machine.transcript().len();
+        self.as_root("systemd-run -q --no-block --on-active=1 systemctl reboot");
+        let said = self.machine.waiting_for(
+            "the reboot, and the claims of the new boot told",
+            Timeout::Boot.duration() * 2,
+            |said| {
+                said.contains(super::pooled::RESTARTING)
+                    && said
+                        .transcript()
+                        .get(from..)
+                        .is_some_and(|own| own.contains("TESTD summary"))
+            },
+        );
+        // The new boot's own words, after the kernel's restart: handed
+        // over, and every claim it makes held -- as its daemon's transcript
+        // since the reboot says them --, as at the first.
+        let console = plain(&said);
+        let new = console
+            .rsplit_once(super::pooled::RESTARTING)
+            .map_or(console.as_str(), |(_, new)| new);
+        it_handed_over(new);
+        every_claim_it_makes_about_itself(&said.transcript().since(from), &[], 20);
+        self.reachable(Timeout::Boot.duration());
+        let _ = self.session.kill();
+        let _ = self.session.wait();
+        // A connection of its own, its turn in the firewall's limit taken
+        // first, held until the login stands.
+        let turn = super::connection::admitted_by_its_firewall(self.port);
+        self.session = a_login_held(self.port, &self.key);
+        let after = self.as_root(BOOT_ID).trim().to_owned();
+        drop(turn);
+        assert_ne!(before, after, "the machine did not start again");
+        (before, after)
+    }
 }
 
 /// `configuration`, the bounded machine's, its `users` list -- `ada`'s
@@ -294,22 +340,34 @@ pub(crate) fn a_desktop_installed_to_log_in_to(at: &Path) -> Desktop {
     .0
 }
 
-/// The disk a desktop built for `target` starts from ([`a_desktop_with`]):
+/// The disk a machine built for `target` starts from ([`a_machine_saying`]):
 /// its fixture saying `also` besides, `others` the people beside `ada`,
-/// `public` the key its administrator logs in with; the disk its installer
-/// wrote, or one around its test image.
-fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Target) -> PathBuf {
+/// `public` the key its administrator logs in with, with `ada`'s desktop
+/// session or none (`with`); the disk its installer wrote, or one around
+/// its test image.
+fn desktop_disk(
+    at: &Path,
+    (others, also, with): (&str, &str, With),
+    public: &str,
+    target: Target,
+) -> PathBuf {
     let fixture = match target {
         Target::Vm => BOUNDED_CONFIGURATION,
         Target::Installation => HELD_CONFIGURATION,
     };
     let configuration = changed_in_its_project(at, fixture, |fixture| {
+        let desktop = match with {
+            With::Desktop => format!("desktop:\n  users: [ada]\n{SLEEPS}"),
+            With::NoDesktop => String::new(),
+        };
         format!(
-            "{}\ndesktop:\n  users: [ada]\n{SLEEPS}{also}",
+            "{}\n{desktop}{also}",
             with_people(&edited(&fixture, EXAMPLE_KEY, public), others)
         )
     });
-    looked_up_as_recommended(at);
+    if with == With::Desktop {
+        looked_up_as_recommended(at);
+    }
     let image = build_from(at, &configuration.display().to_string());
     match target {
         Target::Vm => started_from(at),
@@ -342,6 +400,39 @@ pub(crate) fn a_desktop_with(
     judged_apart: &[&str],
     target: Target,
 ) -> (Desktop, Said) {
+    a_machine_saying(
+        at,
+        (others, also, With::Desktop),
+        hardware,
+        judged_apart,
+        target,
+    )
+}
+
+/// Whether a machine of [`a_machine_saying`] has a desktop session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum With {
+    /// `ada`'s desktop session, which asks where the machine is: its
+    /// project chooses whom (`looked_up_as_recommended`).
+    Desktop,
+    /// None: its project chooses nobody to ask where it is, which a
+    /// project with no desktop may not.
+    NoDesktop,
+}
+
+/// The machine of [`BOUNDED_CONFIGURATION`] (of [`HELD_CONFIGURATION`] for
+/// hardware's `target`), its people `ada` and `others` (as
+/// [`a_desktop_with`] has them), its file saying `also` besides, with
+/// `ada`'s desktop session or none, built and booted on `hardware` as
+/// [`a_desktop_with`] boots a desktop: `ada` logged in for as long as the
+/// value lives.
+pub(crate) fn a_machine_saying(
+    at: &Path,
+    (others, also, with): (&str, &str, With),
+    hardware: impl Fn(machine::Network) -> machine::Machine,
+    judged_apart: &[&str],
+    target: Target,
+) -> (Desktop, Said) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -350,7 +441,7 @@ pub(crate) fn a_desktop_with(
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let disk = desktop_disk(at, others, also, public.trim(), target);
+    let disk = desktop_disk(at, (others, also, with), public.trim(), target);
     let (machine, port) = with_ssh_forwarded(|network| {
         let given = hardware(network);
         Machine::start(
@@ -365,37 +456,88 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-    let told = machine.claims_told();
-    let said = told.said().plain();
-    it_handed_over(&said);
-    let failed: Vec<(&str, &str)> = judged_apart
-        .iter()
-        .filter(|claim| !claim_held(&said, claim))
-        .map(|claim| (*claim, "judged by the test that asked for it apart"))
-        .collect();
-    every_claim_it_makes_about_itself(&said, &failed, 20);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("ada", port, &key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "nobody could log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
+    Desktop::held(machine, port, (key, at.join("keys/ssh-root")), judged_apart)
+}
+
+impl Desktop {
+    /// The desktop `machine` started, reached over SSH at `port` by `ada`'s
+    /// key and root's, `keys`: its claims told and every one held but those
+    /// `judged_apart` names, which the caller reads in what the machine said
+    /// as they were told, returned beside it; `ada` logged in, her session
+    /// online, for as long as the value lives.
+    pub(crate) fn held(
+        machine: Machine,
+        port: u16,
+        (key, root): (PathBuf, PathBuf),
+        judged_apart: &[&str],
+    ) -> (Self, Said) {
+        let told = machine.claims_told();
+        let said = told.said().plain();
+        it_handed_over(&said);
+        let failed: Vec<(&str, &str)> = judged_apart
+            .iter()
+            .filter(|claim| !claim_held(&said, claim))
+            .map(|claim| (*claim, "judged by the test that asked for it apart"))
+            .collect();
+        every_claim_it_makes_about_itself(&said, &failed, 20);
+        let until = std::time::Instant::now() + Timeout::Boot.duration();
+        while !logged_in_as("ada", port, &key, "true").0 {
+            assert!(
+                std::time::Instant::now() < until,
+                "nobody could log in:\n{}",
+                tail(&plain(&machine.said()))
+            );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
+            )]
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        // A connection of its own, its turn in the firewall's limit taken
+        // first.
+        let turn = super::connection::admitted_by_its_firewall(port);
+        let session = a_login_held(port, &key);
+        let desktop = Desktop {
+            machine,
+            port,
+            key,
+            root,
+            session,
+            _told: told,
+        };
+        // Her session there: logind says she is logged in, which is what the
+        // broker asks of it.
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        loop {
+            let state = desktop.as_root("loginctl show-user ada -p State --value || true");
+            if matches!(state.trim(), "online" | "active") {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "ada's session is {state}"
+            );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): logind's state of ada's user, online or active, asked again over ssh every second; the event it should wait on instead: logind's UserNew signal for her, or her user's PropertiesChanged, on the system bus, watched by one `busctl monitor` over a single ssh session"
+            )]
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        // Logged in, logind says: counted by now.
+        drop(turn);
+        (desktop, said)
     }
-    // On a terminal of its own (`-tt`), so that its program is hung up as
-    // its connection ends: a session's processes outlive its end
-    // otherwise (`KillUserProcesses=no`, logind's default), and her session
-    // with them. A connection of its own, its turn in the firewall's limit
-    // taken first.
-    let turn = super::connection::admitted_by_its_firewall(port);
-    let session = atomos_testkit::run::command("ssh")
+}
+
+/// A login of `ada`'s, by `key` through `port`, that does nothing and stays
+/// until it is killed: what keeps her session there. On a terminal of its
+/// own (`-tt`), so that its program is hung up as its connection ends: a
+/// session's processes outlive its end otherwise (`KillUserProcesses=no`,
+/// logind's default), and her session with them.
+fn a_login_held(port: u16, key: &Path) -> Child {
+    atomos_testkit::run::command("ssh")
         .args(["-q", "-n", "-tt", "-i"])
-        .arg(&key)
+        .arg(key)
         .args([
             "-o",
             "StrictHostKeyChecking=no",
@@ -411,36 +553,7 @@ pub(crate) fn a_desktop_with(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .expect("ssh runs");
-    let desktop = Desktop {
-        machine,
-        port,
-        key,
-        root: at.join("keys/ssh-root"),
-        session,
-        _told: told,
-    };
-    // Her session there: logind says she is logged in, which is what the
-    // broker asks of it.
-    let until = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        let state = desktop.as_root("loginctl show-user ada -p State --value || true");
-        if matches!(state.trim(), "online" | "active") {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < until,
-            "ada's session is {state}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): logind's state of ada's user, online or active, asked again over ssh every second; the event it should wait on instead: logind's UserNew signal for her, or her user's PropertiesChanged, on the system bus, watched by one `busctl monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
-    // Logged in, logind says: counted by now.
-    drop(turn);
-    (desktop, said)
+        .expect("ssh runs")
 }
 
 /// QMP's timestamp of an event's line, in seconds of the host's wall

@@ -1575,6 +1575,7 @@ dependencies = [
  "atomos-machine-record",
  "atomos-matching",
  "atomos-mdns",
+ "atomos-media-policy",
  "atomos-metadata",
  "atomos-metrics",
  "atomos-migrate-simulator",
@@ -1673,6 +1674,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-signer",
  "atomos-sound-recorder-model",
+ "atomos-spa",
  "atomos-statement",
  "atomos-status",
  "atomos-syscall",
@@ -2443,6 +2445,28 @@ dependencies = [
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-media-policy"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-output",
+ "atomos-pipewire",
+ "atomos-spa",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-tsv",
+ "atomos-version",
  "thiserror",
 ]
 
@@ -3897,6 +3921,15 @@ dependencies = [
  "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-spa"
+version = "0.1.0"
+dependencies = [
+ "atomos-pipewire",
+ "libc",
  "thiserror",
 ]
 

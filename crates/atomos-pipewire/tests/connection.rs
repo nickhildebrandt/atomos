@@ -19,14 +19,15 @@ use atomos_pipewire::permissions::{Permission, Permissions, Target};
 use atomos_pipewire::pod::Value;
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{CoreMethod, Event, Interface, Refusal};
+use atomos_pipewire::scripted::{
+    OWN_CLIENT, Peer, VERSION, dictionary, event, global, refusal_of, string, word,
+};
 use atomos_pipewire::sound::session::{MOST_EVENTS, Session};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_syscall_process::Errno;
 
-use common::fake::{
-    ANSWER, Fake, OWN_CLIENT, Peer, SOCKET, VERSION, event, global, graph, refusal_of, word,
-};
+use common::fake::{ANSWER, Fake, SOCKET, graph};
 
 /// Verifies: REQ-PIPEWIRE-5. Technique: scenario. Oracle: specification.
 #[test]
@@ -87,6 +88,51 @@ fn a_ping_is_answered_with_a_pong_of_its_object_and_sequence() {
 }
 
 /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.
+/// Two messages come in one read: the first the connection answers itself
+/// (a ping), the second an event to hand on. A program that waits on the
+/// descriptor and then receives without waiting gets the second at once:
+/// its bytes were read with the first, and the socket says nothing of
+/// them any more (found by `atomos-media-policy`'s loop, whose graph
+/// stood still until the next message came).
+#[test]
+fn a_message_read_beside_one_answered_is_received_without_a_wait() {
+    let fake = Fake::serve(|peer| {
+        peer.welcome(&[]);
+        let mut both = event(0, 2, vec![Value::Int(0), Value::Int(-9)])
+            .encode()
+            .expect("a ping");
+        both.extend(
+            global(40, "PipeWire:Interface:Node", &[("node.name", "speakers")])
+                .encode()
+                .expect("a global"),
+        );
+        peer.send_bytes(&both);
+        assert_eq!(peer.method(0, 3), vec![Value::Int(0), Value::Int(-9)]);
+        assert!(peer.closed());
+    });
+    let mut connection = fake.opened();
+    // As an event loop waits: on the descriptor, unless the connection
+    // says something waits already -- the bytes may have come with the
+    // opening's last read.
+    if !connection.pending() {
+        assert!(atomos_testkit::peers::readable_within(&connection, ANSWER));
+    }
+    let mut received = Vec::new();
+    while let Some(event) = connection.receive(Duration::ZERO).expect("received") {
+        received.push(event);
+    }
+    assert!(
+        received
+            .iter()
+            .any(|event| matches!(event, Event::Global(global) if global.id == 40)),
+        "{received:?}"
+    );
+    assert!(!connection.pending());
+    drop(connection);
+    fake.ended();
+}
+
+/// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.
 #[test]
 fn a_done_of_another_object_with_the_sync_s_sequence_does_not_end_the_sync() {
     let fake = Fake::serve(|peer| {
@@ -134,7 +180,7 @@ fn a_client_is_bound_and_given_its_permissions_in_one_message_and_a_sync() {
             peer.method(2, 1),
             vec![
                 Value::Int(36),
-                common::fake::string("PipeWire:Interface:Client"),
+                string("PipeWire:Interface:Client"),
                 Value::Int(3),
                 Value::Int(3),
             ],
@@ -179,7 +225,7 @@ fn a_refusal_of_the_permissions_set_is_the_call_s_error_and_another_s_is_handed_
                     Value::Int(3),
                     Value::Int(word(sequence)),
                     Value::Int(-13),
-                    common::fake::string(text),
+                    string(text),
                 ],
             )
         };
@@ -331,10 +377,7 @@ fn the_registry_s_generation_read_is_told_once_in_the_next_message_s_footer() {
 fn only_a_seen_global_of_the_interface_asked_for_is_bound() {
     let fake = Fake::serve(|peer| {
         peer.welcome(&graph());
-        assert_eq!(
-            peer.method(2, 1)[1],
-            common::fake::string("PipeWire:Interface:Node")
-        );
+        assert_eq!(peer.method(2, 1)[1], string("PipeWire:Interface:Node"));
         peer.synchronise(Footer::default());
         peer.send(&event(
             3,
@@ -348,7 +391,7 @@ fn only_a_seen_global_of_the_interface_asked_for_is_bound() {
                 Value::Int(1),
                 Value::Id(3),
                 Value::None,
-                common::fake::dictionary(&[]),
+                dictionary(&[]),
                 Value::Struct(vec![Value::Int(0)]),
             ],
         ));
@@ -407,11 +450,7 @@ fn a_released_proxy_s_events_are_passed_over_and_its_id_is_given_out_once_given_
         peer.send(&event(
             3,
             0,
-            vec![
-                Value::Int(36),
-                Value::Long(0),
-                common::fake::dictionary(&[]),
-            ],
+            vec![Value::Int(36), Value::Long(0), dictionary(&[])],
         ));
         peer.send(&event(0, 4, vec![Value::Int(3)]));
         peer.synchronise(Footer::default());
@@ -688,7 +727,7 @@ fn more_descriptors_than_the_daemon_s_bound_waiting_end_the_connection() {
         let many = vec![null.as_fd(); MOST_DESCRIPTORS + 1];
         peer.method(0, 2);
         atomos_syscall::net::sendmsg(
-            &peer.stream,
+            peer.stream(),
             &[0],
             &many,
             atomos_syscall::net::SendFlags::NOSIGNAL,
@@ -929,7 +968,7 @@ fn a_daemon_that_never_stops_sending_ends_the_wait_at_its_bound() {
             let bytes = event(object, 1, vec![Value::Int(40)])
                 .encode()
                 .expect("short");
-            while std::io::Write::write_all(&mut peer.stream, &bytes).is_ok() {}
+            while std::io::Write::write_all(&mut peer.stream(), &bytes).is_ok() {}
         });
         let mut connection = fake.opened();
         let within = Duration::from_millis(200);
@@ -1118,10 +1157,7 @@ fn posted_calls_wait_for_nothing_and_are_laid_out_as_the_waiting_ones() {
             panic!("no proxy id: {bound:?}");
         };
         let key = peer.method(metadata.cast_unsigned(), 1);
-        assert_eq!(
-            key[1],
-            common::fake::string("default.configured.audio.sink")
-        );
+        assert_eq!(key[1], string("default.configured.audio.sink"));
         peer.synchronise(Footer::default());
         assert_eq!(peer.method(0, 7), vec![Value::Int(word(node))]);
         peer.send(&event(0, 4, vec![Value::Int(word(node))]));
@@ -1320,10 +1356,7 @@ fn a_change_the_daemon_refuses_is_handed_back_by_the_session() {
                 Value::Int(0),
                 Value::Id(2),
                 Value::None,
-                common::fake::dictionary(&[
-                    ("media.class", "Audio/Sink"),
-                    ("node.name", "speakers"),
-                ]),
+                dictionary(&[("media.class", "Audio/Sink"), ("node.name", "speakers")]),
                 Value::Struct(vec![Value::Int(1), Value::Id(2), Value::Int(0b110)]),
             ],
         ));

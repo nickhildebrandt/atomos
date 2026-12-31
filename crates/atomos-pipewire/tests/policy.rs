@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a session policy of atomos's own does in place of WirePlumber's,
-//! against PipeWire's own daemon (`common::daemon`, of the configuration
-//! [`POLICY`]): a device a plugin of the daemon's hosts, made through
-//! `spa-device-factory` and gone with its proxy or its global; a node's
-//! ports laid out, its volumes set and read back, and it suspended; a
+//! against PipeWire's own daemon (`common::daemon`, of the testkit's
+//! configuration, `atomos_testkit::pipewire::configuration`): a device a
+//! plugin of the daemon's hosts, made through `spa-device-factory` and
+//! gone with its proxy or its global; a node's ports laid out, its volumes
+//! set and read back, and it suspended; a
 //! stream linked to the default sink through `link-factory`, the default
 //! said in the `default` metadata the daemon holds, and the stream moved
 //! to another sink
@@ -26,7 +27,7 @@ use atomos_pipewire::registry::Global;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::daemon::{Daemon, Logged, MANAGER, POLICY, Session, properties, text};
+use common::daemon::{Daemon, Logged, MANAGER, Session, properties, text};
 
 /// The type of the `default` metadata's values: JSON, as `pipewire-pulse`
 /// and WirePlumber write them.
@@ -254,10 +255,11 @@ fn volumes(policy: &mut Connection, node: &Proxy) -> Vec<Props> {
 }
 
 /// The `default` metadata the daemon holds itself -- its configuration
-/// makes it ([`POLICY`]) --, bound by `policy`. The `metadata` factory
-/// makes one the client that asks implements in its own process, as
-/// WirePlumber does today (`module-metadata.c`): a client can write no
-/// key of one it made itself through its proxy.
+/// makes it (`atomos_testkit::pipewire::configuration`) --, bound by
+/// `policy`. The `metadata` factory makes one the client that asks
+/// implements in its own process, as WirePlumber does today
+/// (`module-metadata.c`): a client can write no key of one it made itself
+/// through its proxy.
 fn default_metadata(daemon: &dyn Logged, policy: &mut Connection) -> Proxy {
     let global = until(daemon, policy, "the default metadata", |connection, _| {
         globals_where(connection, Interface::Metadata, "metadata.name", "default")
@@ -300,7 +302,7 @@ fn named(name: &str) -> Text {
 /// Verifies: REQ-PIPEWIRE-10. Technique: scenario. Oracle: observation.
 #[test]
 fn a_device_the_daemon_hosts_is_made_by_its_factory_and_destroyed_with_its_proxy_or_its_global() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut policy = daemon.client(MANAGER, "atomos-test-policy");
     let factory = globals_where(
         &policy,
@@ -405,7 +407,7 @@ fn a_device_the_daemon_hosts_is_made_by_its_factory_and_destroyed_with_its_proxy
 /// Verifies: REQ-PIPEWIRE-11, REQ-PIPEWIRE-13. Technique: scenario. Oracle: observation.
 #[test]
 fn a_node_s_ports_are_laid_out_and_read_back_and_its_volumes_read() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut policy = daemon.client(MANAGER, "atomos-test-policy");
     let node = sink(&mut policy, "atomos-test-unported", false);
     let global = node.global();
@@ -493,7 +495,7 @@ fn heard_default(
 /// Verifies: REQ-PIPEWIRE-10, REQ-PIPEWIRE-12. Technique: scenario. Oracle: observation.
 #[test]
 fn a_stream_is_linked_to_the_default_sink_and_moved_to_another_when_its_sink_goes() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut policy = daemon.client(MANAGER, "atomos-test-policy");
     let mut watcher = daemon.client(MANAGER, "atomos-test-watcher");
     // The stream: a null sink's monitor, two channels of what is played
@@ -587,7 +589,7 @@ fn a_stream_is_linked_to_the_default_sink_and_moved_to_another_when_its_sink_goe
 #[test]
 #[ignore = "an oracle: needs pipewire and pw-metadata, and the mechanism stage runs it"]
 fn the_default_the_policy_sets_is_what_pw_metadata_reads() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut policy = daemon.client(MANAGER, "atomos-test-policy");
     let metadata = default_metadata(&daemon, &mut policy);
     set_default(&mut policy, &metadata, "atomos-test-sink");
@@ -636,7 +638,7 @@ fn running(daemon: &dyn Logged, policy: &mut Connection) -> (Proxy, Proxy, Proxy
 /// Verifies: REQ-PIPEWIRE-11. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_stream_that_runs_is_suspended_by_the_command_a_policy_sends() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut policy = daemon.client(MANAGER, "atomos-test-policy");
     // An idle stream suspended, as WirePlumber's suspend-node does: the
     // player runs while linked (the control), and the command suspends it.
@@ -657,7 +659,7 @@ fn a_stream_that_runs_is_suspended_by_the_command_a_policy_sends() {
 /// Verifies: REQ-PIPEWIRE-11, REQ-PIPEWIRE-13. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_running_node_s_volumes_set_are_told_to_its_subscriber_and_read_back() {
-    let daemon = Daemon::started_with(POLICY);
+    let daemon = Daemon::started();
     let mut policy = daemon.client(MANAGER, "atomos-test-policy");
     let (player, _bound, _target) = running(&daemon, &mut policy);
     let player_global = player.global();

@@ -6,8 +6,9 @@
 //!
 //! - **The clock as set**: PipeWire reads the media module's drop-in
 //!   ([`CLOCK_DROP_IN`]), and its settings say the graph's rate, the one
-//!   rate a card is opened at, and the quantum where no client asks;
-//!   WirePlumber's rule gives the card's node its seconds of silence.
+//!   rate a card is opened at, and the quantum where no client asks; the
+//!   card's node carries no other seconds of silence than the session's
+//!   policy's own rule.
 //! - **The quantum a player asks for**: a player that asks for 256 frames is
 //!   given at most 256 while it plays -- or the graph's least quantum, which
 //!   PipeWire raises to 1024 on a virtual machine -- one that asks for 1024 is given at most 1024,
@@ -24,8 +25,8 @@
 //!   anew after an xrun is said, as every xrun is.
 //! - **Silence costs nothing**: once the last stream ended, the card's node
 //!   is suspended -- its stream closed -- no sooner than its seconds of
-//!   silence, and then no thread of PipeWire, WirePlumber or the PulseAudio
-//!   server is woken at all.
+//!   silence, and then no thread of PipeWire, the session's policy
+//!   (`atomos-media-policy`) or the PulseAudio server is woken at all.
 //!
 //! What is held here is order and liveness: whether a stream at 256 frames
 //! plays ten minutes under load without an xrun is a speed bound, which a
@@ -51,6 +52,7 @@ use super::media::{
     pw_top_ended, pw_top_reading, sampled, the_sound_stack_s_account, tone_samples_at,
     until_running, wave_at,
 };
+use super::media_policy::the_default_node;
 
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0447";
@@ -110,16 +112,18 @@ fn sound_service_processes(units: &[String]) -> String {
 /// The clock as the running sound stack holds it: PipeWire reads the media
 /// module's drop-in among its configuration's files; its settings say the
 /// graph's rate, the one rate a card is opened at, and the quantum where no
-/// client asks, each the media module's; and the card's node carries
-/// WirePlumber's seconds of silence from the module's rule. The versions of
-/// both are said.
+/// client asks, each the media module's; and the card's sink carries no
+/// seconds of silence of its own (`session.suspend-timeout-seconds`), which
+/// would take the place of the policy's rule, [`SUSPENDED_AFTER`] -- held
+/// by [`silence_wakes_nothing_of_the_sound_stack`]'s timing. The versions
+/// of PipeWire and of the policy are said.
 pub(crate) fn the_graph_s_clock_is_the_media_module_s(desktop: &Desktop) {
-    let said = desktop.as_ada(
-        "pipewire --version; wireplumber --version; \
+    let said = desktop.as_ada(&format!(
+        "pipewire --version; {} --version; \
          echo '== paths'; pw-config --name pipewire.conf paths; \
-         echo '== settings'; pw-metadata -n settings 0; \
-         echo '== sink'; wpctl inspect @DEFAULT_AUDIO_SINK@",
-    );
+         echo '== settings'; pw-metadata -n settings 0",
+        atomos_programs::MEDIA_POLICY.path
+    ));
     println!("{MEASURED} clock\n{said}");
     assert!(
         said.contains(&format!("\"{CLOCK_DROP_IN}\"")),
@@ -141,11 +145,16 @@ pub(crate) fn the_graph_s_clock_is_the_media_module_s(desktop: &Desktop) {
         Some(ALLOWED_RATES.to_vec()),
         "the rates a card is opened at:\n{said}"
     );
+    let (_, sink, _) = the_default_node(desktop, "default.audio.sink")
+        .unwrap_or_else(|| panic!("no default sink:\n{said}"));
+    println!("{MEASURED} the default sink: {sink}");
     assert!(
-        said.contains(&format!(
-            "session.suspend-timeout-seconds = \"{SUSPENDED_AFTER}\""
-        )),
-        "the card's node does not carry its {SUSPENDED_AFTER} s of silence:\n{said}"
+        sink.get("node.name")
+            .and_then(atomos_json::Value::as_str)
+            .is_some_and(|name| name.starts_with("alsa_output."))
+            && sink.get("session.suspend-timeout-seconds").is_none(),
+        "the default sink is not the card's, or carries seconds of silence of its own in place \
+         of the policy's {SUSPENDED_AFTER}: {sink}"
     );
 }
 
@@ -748,8 +757,8 @@ fn played_back_to_back(desktop: &Desktop) -> Switch {
 /// The card's node, once the last stream ended, is suspended -- its stream
 /// closed -- no sooner than its [`SUSPENDED_AFTER`] seconds of silence and
 /// within the liveness bound after them; and over the [`QUIET_FOR`] seconds
-/// after, no thread of PipeWire, WirePlumber or the PulseAudio server is
-/// woken. Read from `/proc` alone, which no sound service answers: nothing
+/// after, no thread of PipeWire, the session's policy or the PulseAudio
+/// server is woken. Read from `/proc` alone, which no sound service answers: nothing
 /// of the reading wakes one. Then a tone played from the suspended graph
 /// runs on the card, the time it took said: the card's resume.
 pub(crate) fn silence_wakes_nothing_of_the_sound_stack(desktop: &Desktop) {
@@ -988,8 +997,8 @@ mod tests {
                     thread 100 pipewire 50 3\n\
                     thread 101 data-loop.0 900 1\n\
                     thread 102 gone 1 1\n\
-                    == woken wireplumber uptime=10.01\n\
-                    thread 200 wireplumber 7 0\n\
+                    == woken atomos-media-policy uptime=10.01\n\
+                    thread 200 atomos-media-po 7 0\n\
                     == woken pipewire uptime=20.00\n\
                     thread 100 pipewire 50 3\n\
                     thread 101 data-loop.0 947 2\n\
@@ -1012,7 +1021,7 @@ mod tests {
                 .within_cycles(1, 1)
                 .is_err_and(|why| why.contains("woke 47 times over 10.00 s, more than its 10"))
         );
-        let alone = Woken::over(said, "wireplumber");
+        let alone = Woken::over(said, "atomos-media-policy");
         assert!(!alone.read());
         assert!(
             alone

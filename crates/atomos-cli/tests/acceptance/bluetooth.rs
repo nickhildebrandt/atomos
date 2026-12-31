@@ -131,8 +131,8 @@ done
 echo monitoring: $(systemctl is-active atomos-test-busmonitor)
 ";
 
-/// What [`MONITOR`] saw, once PipeWire's endpoints are held: how many
-/// times WirePlumber registered BLE-MIDI's device enumeration (`/midi`),
+/// What [`MONITOR`] saw, once a session's PipeWire runs: how many times
+/// anything registered BLE-MIDI's device enumeration (`/midi`),
 /// how many times `bluetoothd` read it back, how often a BLE-MIDI server's
 /// root went by, and how many errors `bluetoothd` answered with.
 const MIDI: &str = "\
@@ -801,40 +801,33 @@ done
 echo uuids: $uuids
 ";
 
-/// WirePlumber told to hold Bluetooth whatever seat the session is on --
-/// an SSH session is on none --, in the machine's own configuration, which
-/// its unit reads (it sees no home): written by root, and ada's WirePlumber
-/// started again where it runs still, so that it reads it; where it does
-/// not, her next login starts it with it.
-const SEATLESS: &str = "\
-mkdir -p /etc/wireplumber/wireplumber.conf.d
-printf 'wireplumber.profiles = {\\n  main = {\\n    monitor.bluez.seat-monitoring = disabled\\n  }\\n}\\n' \\
-  > /etc/wireplumber/wireplumber.conf.d/80-atomos-test.conf
-systemctl try-restart wireplumber@$(id -u ada).service
-";
-
-/// The sound services' states and their journal -- ada's units of the
-/// system's manager --, once PipeWire's endpoints are awaited.
-const PIPEWIRE_SAID: &str = "\
+/// The sound services of `ada` -- her units of the system's manager, which
+/// her login starts -- awaited until PipeWire's is active, as long as a
+/// unit's start ([`within_a_start`]); then their states and journal, and
+/// the first controller's service UUIDs read once PipeWire runs. No session
+/// manager is there to host Bluetooth's plugin: WirePlumber is in no image,
+/// and atomos's policy names Bluetooth's plugin but does not load it yet
+/// (D-20261229-1411; roadmap M22.20).
+const PIPEWIRE: &str = "\
+ends=$(($(date +%s) + WITHIN))
+until [ \"$(systemctl show -P ActiveState pipewire@$(id -u).service)\" = active ] || [ $(date +%s) -ge $ends ]; do sleep 0.5; done
 echo pipewire: $(systemctl show -P ActiveState pipewire@$(id -u).service)
-echo wireplumber: $(systemctl show -P ActiveState wireplumber@$(id -u).service)
-journalctl -b --no-pager -o short-monotonic -u wireplumber@$(id -u).service -u pipewire@$(id -u).service | tail -n 60
+echo uuids: $(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
+echo wireplumber: $(command -v wireplumber || echo none)
+journalctl -b --no-pager -o short-monotonic -u pipewire@$(id -u).service -u atomos-media-policy@$(id -u).service | tail -n 60
 ";
 
-/// PipeWire's media endpoints held by the confined `bluetoothd`, once a
-/// session's PipeWire runs: WirePlumber told [`SEATLESS`] by root's `root`,
-/// then what [`ENDPOINTS_AWAITED`] and [`PIPEWIRE_SAID`] say, as `ada` by
-/// `key`: her login starts her sound stack's units.
-pub(crate) fn pipewire_s_endpoints_held(port: u16, root: &Path, key: &Path) {
-    let (told, said) = super::login::logged_in_as("root", port, root, SEATLESS);
-    assert!(told, "WirePlumber was not told to hold Bluetooth:\n{said}");
-    let (_, said) = super::login::logged_in_as(
-        "ada",
-        port,
-        key,
-        &within_a_start(&format!("{ENDPOINTS_AWAITED}{PIPEWIRE_SAID}")),
-    );
+/// No sound endpoint registered with BlueZ while a session's PipeWire runs
+/// with nothing to host Bluetooth's plugin, as `ada` by `key`: A2DP's
+/// source and sink and HFP's audio gateway are among none of the
+/// controller's services. Registering them is a session manager's, which
+/// the daemon does not do of itself, so one read once PipeWire is active
+/// tells it, as `hosted_sound.rs`'s control reads it.
+pub(crate) fn no_sound_endpoints_held(port: u16, key: &Path) {
+    let (_, said) = super::login::logged_in_as("ada", port, key, &within_a_start(PIPEWIRE));
     println!("{said}");
+    assert!(said.contains("pipewire: active"), "{said}");
+    assert!(said.contains("wireplumber: none"), "{said}");
     let uuids = words_after(&said, "uuids:");
     for (uuid, what) in [
         ("0000110a", "A2DP's source"),
@@ -842,10 +835,10 @@ pub(crate) fn pipewire_s_endpoints_held(port: u16, root: &Path, key: &Path) {
         ("0000111f", "HFP's audio gateway"),
     ] {
         assert!(
-            uuids
+            !uuids
                 .iter()
                 .any(|said| said.trim_matches('"').starts_with(uuid)),
-            "{what} ({uuid}) is not among the controller's services:\n{said}"
+            "{what} ({uuid}) is among the controller's services, with no session manager:\n{said}"
         );
     }
 }
@@ -921,29 +914,29 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     }
     // The crate over the machine's own bus: a phone invited, a Just Works
     // bond undone, the invitation ended at its time; and a session's
-    // PipeWire, its endpoints held by BlueZ.
+    // PipeWire, no endpoint of its held by BlueZ while Bluetooth's plugin
+    // is hosted by nothing (D-20261229-1411).
     invited_over_the_machine_s_bus(port, &root);
     let (_, monitoring) = logged_in_as("root", port, &root, MONITOR);
     says(&monitoring, "monitoring: active");
-    pipewire_s_endpoints_held(port, &root, &ada);
-    // BLE-MIDI (M4.179): WirePlumber's server is off, its device
-    // enumeration not -- registered on each controller and read back by
-    // `bluetoothd`, which answered none of it with an error -- so a
-    // Bluetooth MIDI device in range is still found; no server's root
-    // went by.
+    no_sound_endpoints_held(port, &ada);
+    // BLE-MIDI (M4.179): WirePlumber registered its device enumeration on
+    // each controller; with WirePlumber in no image and Bluetooth's plugin
+    // not yet hosted by the policy, nothing registers it, and `bluetoothd`
+    // reads nothing back and answers no error; no server's root went by.
     let (_, midi) = logged_in_as("root", port, &root, MIDI);
     println!("{midi}");
     for line in [
-        "midi-registered: 2",
-        "midi-read: 2",
+        "midi-registered: 0",
+        "midi-read: 0",
         "midi-server: 0",
         "bluez-errors: 0",
     ] {
         says(&midi, line);
     }
     // Its policy grants each call bluez makes of what registered with it
-    // -- the bus refused none of `bluetoothd`'s while PipeWire's endpoints
-    // were held and a headset paired -- and no other service's properties
+    // -- the bus refused none of `bluetoothd`'s while a session's PipeWire
+    // ran and a headset paired -- and no other service's properties
     // (roadmap M4.179): the one service that trusts its bus policy alone
     // refuses the account, and Debian's grant to every destination, laid
     // in, would let it in.

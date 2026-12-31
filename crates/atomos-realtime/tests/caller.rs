@@ -243,15 +243,16 @@ fn anybody_else_is_refused_and_said() {
         slice: "app.slice",
         name: "app-org.example.Player.service",
     };
-    // WirePlumber, which asks as well and moves no sound.
-    let wireplumber = atomos_peer::SystemUnit::Person(atomos_peer::unit::WIREPLUMBER);
+    // The session's sound policy, which decides where sound goes and moves
+    // none: a unit of the system's manager in the person's session slice.
+    let policy = atomos_peer::SystemUnit::Person(atomos_peer::unit::MEDIA_POLICY);
     let neither = format!(
         "process {pid} of user {uid} is neither the compositor of a session at a seat's screen \
          nor that person's sound server"
     );
-    // A process of another unit of the person's, and a process in a
-    // session of another PAM service's -- a login over SSH.
-    for group in [wireplumber.group(uid), group_of(uid, &other)] {
+    // A process of the policy's, of another unit of the person's, and a
+    // process in a session of another PAM service's -- a login over SSH.
+    for group in [policy.group(uid), group_of(uid, &other)] {
         let roots = rooted(directory.path(), &group, SEATED);
         let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
         assert_eq!(atomos_error::said(&refused), neither, "{group}");

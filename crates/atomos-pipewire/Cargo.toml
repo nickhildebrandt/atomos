@@ -14,11 +14,17 @@ domain = "desktop/libraries"
 # main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
 # holds over what cargo resolves.
 fuzzing-only = ["harness"]
+# The features only a dev-dependency may turn on: the daemon a test
+# scripts, which no root a program is built in may (C-CRYPTO-3).
+testing-only = ["scripted"]
 
 [package.metadata.atomos.origin]
 kind = "own"
 
 [dependencies]
+# A scripted daemon's failure said with every cause under it (§5d rule
+# 39), under `scripted` alone.
+atomos-error = { optional = true, workspace = true }
 # The `default` metadata's values, `{"name": ...}`, read and written by
 # the one JSON (decision 0007).
 atomos-json = { workspace = true }
@@ -35,6 +41,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The crate's own tests: the daemon they script (`scripted`). The fuzz
+# targets' way in (`harness`) is the fuzz workspace's alone; the unit test
+# of its greeting compiles it under `cfg(test)`, as atomos-acme's does.
+atomos-pipewire = { features = ["scripted"], workspace = true }
 # The timeouts a test waits by (§5d rule 35), the daemon's shallow runtime
 # directory (§5d rule 31) and the programs it runs.
 atomos-testkit = { workspace = true }
@@ -47,6 +57,9 @@ tempfile = { workspace = true }
 # The fuzz targets' way in (`Connection::greeted_on`), a connection greeted
 # on a socket the target holds the other end of: no program enables it.
 harness = []
+# The daemon a test scripts (`scripted`), which every crate's tests share,
+# turned on by a dev-dependency alone: no program enables it.
+scripted = ["dep:atomos-error"]
 
 [lints]
 workspace = true

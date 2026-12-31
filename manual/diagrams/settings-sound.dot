@@ -2,18 +2,20 @@
 //
 // The Settings' Sound page (manual/src/desktop/settings.md, decision 0241):
 // the page speaks the PulseAudio protocol to PipeWire's PulseAudio server,
-// which hands it the devices PipeWire has; WirePlumber keeps the device
-// chosen as the default.
+// which hands it the devices PipeWire has; atomos's sound policy hosts the
+// card and keeps the device chosen as the default (decision 0332, amended
+// 2026-12-29).
 
 digraph "How the Sound page reaches the sound card" {
     page [label="Sound page\nin Settings", class="accent"];
     pulse [label="pipewire-pulse\nPipeWire's PulseAudio server"];
     pipewire [label="PipeWire\nthe sound server"];
-    wireplumber [label="WirePlumber\nthe session manager"];
+    policy [label="atomos-media-policy\nthe sound policy"];
     card [label="Sound card\nspeakers, microphone", class="external"];
 
     page -> pulse [label="PulseAudio protocol"];
     pulse -> pipewire;
-    wireplumber -> pipewire [label="keeps the default"];
+    policy -> pipewire [label="keeps the default"];
+    policy -> card [label="hosts"];
     pipewire -> card;
 }

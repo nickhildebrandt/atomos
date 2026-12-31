@@ -813,6 +813,7 @@ mod tests {
                 ("atomos-pdf-interpret", "network", super::Builder::Testing),
                 ("atomos-pdf-syntax", "network", super::Builder::Testing),
                 ("atomos-pipewire", "harness", super::Builder::Fuzzing),
+                ("atomos-pipewire", "scripted", super::Builder::Testing),
                 ("atomos-pki", "network", super::Builder::Testing),
                 ("atomos-recovery", "harness", super::Builder::Fuzzing),
                 ("atomos-scan", "network", super::Builder::Testing),

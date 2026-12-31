@@ -7,16 +7,14 @@
 //!
 //! - **The one sound stack** (R18.7, Q-593) wherever a person's programs
 //!   make sound -- a desktop session, or a machine whose hardware names a
-//!   sound card: PipeWire, its session manager WirePlumber, and its own
-//!   compatibility layers for programs written for another interface,
-//!   PulseAudio's protocol (`pipewire-pulse`) and ALSA's default device
-//!   (`pipewire-alsa`). atomos lays no other sound server, and no image
+//!   sound card: PipeWire, and its own compatibility layers for programs
+//!   written for another interface, PulseAudio's protocol
+//!   (`pipewire-pulse`) and ALSA's default device (`pipewire-alsa`). atomos
+//!   lays no other sound server, and no image
 //!   carries one ([`atomos_config::media::OTHER_SERVERS`], M22.147): a
 //!   project's `packages` naming one is refused at its line, and the build
-//!   refuses one a package needs. WirePlumber, which hosts Bluetooth's
-//!   enumerator in its own process, opens Bluetooth's sockets where the
-//!   image lays PipeWire's Bluetooth plugin, and nowhere else
-//!   ([`SoundProgram::bluetooth`]).
+//!   refuses one a package needs. The
+//!   bluetooth family the policy will need for headsets is M22.20's to add.
 //! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
 //!   with a realtime priority limit of 95 would hand that limit to every
 //!   program of every person in it. atomos's one realtime mechanism is the
@@ -25,31 +23,38 @@
 //!   front of a seat, on RealtimeKit's interface, with no RTKit and no
 //!   polkit. Without a desktop session, PipeWire's threads run at an
 //!   ordinary priority, its quantum the margin.
-//! - **WirePlumber told what the image has** ([`FEATURES_DROP_IN`]): no
-//!   portal's permission store, which decision 0274 replaces with the one
-//!   permission service -- its module, which would ask a store no image
-//!   has, and the script that needs it are off --, and no Bluetooth where
-//!   the image lays no Bluetooth plugin of
-//!   PipeWire's ([`crate::drivers::bluetooth_sound`]), so that its
-//!   Bluetooth monitors make no node they have no plugin for.
+//! - **No WirePlumber, no Lua**: the session's policy -- which card is
+//!   hosted with which profile and route, where a stream goes, the
+//!   defaults, the person's volumes, a node suspended when idle -- is
+//!   `atomos-media-policy`, atomos's own, its rules compiled into it and
+//!   read from no file the person may write ([decision 0332's amendment of
+//!   2026-12-29](../../../docs/decisions/0332-atomos-pipewire-the-one-native-protocol-client.md),
+//!   D-20261229-1411), one for each person of a machine with sound, a
+//!   desktop's or not (the coordinator's ruling 2 of 2026-12-29), in the
+//!   sound stack's own form below: which session is at the seat's screen is
+//!   the policy's own to follow, by logind's word. Its `AppArmor` profile is
+//!   its own and enforced (D-20261230-0038-3), loaded by the one loader of
+//!   every enforced profile (D-20261230-1133). Bluetooth's sound devices
+//!   are hosted by no program yet (M22.20).
 //! - **The sound stack a person's, as the system's manager runs it**
-//!   (D-20261223-0720-3, D-20261223-0822): PipeWire, WirePlumber and the
-//!   PulseAudio server, for each person the configuration declares, are
+//!   (D-20261223-0720-3, D-20261223-0822): PipeWire, the session's policy
+//!   and the PulseAudio server, for each person the configuration declares,
+//!   are
 //!   each a unit of the system's service manager run as the person in the
 //!   person's root-owned session slice ([`sound_units`]):
-//!   `pipewire@<uid>.service`, `wireplumber@<uid>.service` and
+//!   `pipewire@<uid>.service`, `atomos-media-policy@<uid>.service` and
 //!   `pipewire-pulse@<uid>.service`, the person's instances of the session
 //!   services (`atomos_peer::unit::person_instance`). Each is started with
 //!   the person's first login of any kind and ended with the last
 //!   (`user-runtime-dir@<uid>.service`, which logind starts and stops for
 //!   every person, its `.wants` and `BindsTo=`), confined by the baseline
-//!   every unit of atomos's carries -- realtime scheduling refused by its
-//!   realtime limit at 0 in place of the baseline's filter
+//!   every unit of atomos's carries -- the servers' realtime scheduling
+//!   refused by their realtime limit at 0 in place of the baseline's filter
 //!   ([`REALTIME_LIMITED`]), so that no service takes it for itself and
 //!   none is refused a record --, and sees of the person's own their
 //!   runtime directory -- where PipeWire makes its sockets and their locks
-//!   as upstream's do, `pipewire-0` and `pulse/native` -- and WirePlumber
-//!   its state. Debian's units of them for the person's own service
+//!   as upstream's do, `pipewire-0` and `pulse/native` -- and the policy
+//!   the person's sound choices. Debian's units of them for the person's own service
 //!   manager are not unpacked (`apt`'s settings of dpkg): one unit for each
 //!   program, and the person's manager runs none of the sound stack.
 //! - **Realtime asked, never tried by itself**: every configuration of
@@ -64,10 +69,17 @@
 //!   measurement 0447): PipeWire's drop-in ([`CLOCK_DROP_IN`]) holds the graph
 //!   at one rate, 48 kHz, every card opened at it alone and every other
 //!   rate resampled, and its quantum at 1024 frames where no client asks
-//!   for another; WirePlumber's ([`SILENCE_DROP_IN`]) suspends a card's node
-//!   after 5 s with nothing playing or recording, its stream closed, so that
-//!   nothing of the sound stack wakes for silence. Each value is
-//!   [`atomos_config::media`]'s, which the claims read too.
+//!   for another. The session's policy suspends a card's node itself after
+//!   [`atomos_config::media::SUSPENDED_AFTER`] seconds with nothing playing
+//!   or recording, its stream closed, so that nothing of the sound stack
+//!   wakes for silence: a rule of its own (`atomos_media_policy::idle`),
+//!   written in no file. Each value is [`atomos_config::media`]'s, which the
+//!   claims read too.
+//! - **The session's defaults, the daemon's own** ([`METADATA_DROP_IN`]):
+//!   PipeWire's drop-in has the daemon make the `default` metadata, which
+//!   PipeWire's own configuration leaves to the session manager -- the
+//!   policy binds it and writes into it, and it outlasts the policy's
+//!   restart, living with the daemon.
 //! - **GStreamer, with a desktop session** (R22.18): its base and good sets,
 //!   its PipeWire elements, GTK 4's paintable sink and GTK's own media
 //!   backend -- and the bad, ugly and libav sets, which carry codecs under
@@ -79,19 +91,18 @@
 //!   every player's choice ([`NEVER_PLAYED_BY`]).
 
 use atomos_config::media::{
-    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, REALTIME_ASKED, REALTIME_ASKED_BY,
-    REALTIME_LIMITED, SILENCE_DROP_IN, SUSPENDED_AFTER,
+    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_METADATA, DEFAULT_QUANTUM, GRAPH_RATE, METADATA_DROP_IN,
+    REALTIME_ASKED, REALTIME_ASKED_BY, REALTIME_LIMITED,
 };
 use atomos_config::schema::Config;
-use atomos_config::schema::hardware::chosen;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
+use atomos_peer::unit::{MEDIA_POLICY, PIPEWIRE, PIPEWIRE_PULSE, SessionService};
 use atomos_program_manifest::{
-    BluetoothAccess, Device, Kind, Network, PersonsOwn, ProgramManifest, Realtime, Restart, Slice,
+    Device, Enforcement, Kind, Network, PersonsOwn, ProgramManifest, Realtime, Restart, Slice,
     SystemCalls, User,
 };
 use atomos_programs::HomePlace;
@@ -104,7 +115,7 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: ModuleId = ModuleId::new("media");
 
 /// The one sound stack.
-pub const SOUND: &[&str] = &["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"];
+pub const SOUND: &[&str] = &["pipewire", "pipewire-pulse", "pipewire-alsa"];
 
 /// GStreamer's sets, its sink and source into PipeWire, GTK 4's paintable
 /// sink, and GTK's media backend, which `GtkMediaFile` and `GtkVideo` play
@@ -146,71 +157,20 @@ pub fn clock() -> String {
     )
 }
 
-/// What [`SILENCE_DROP_IN`] holds: WirePlumber's ALSA monitor's rule that
-/// gives every card's node its [`SUSPENDED_AFTER`], appended to WirePlumber's
-/// own rules, as its fragments' arrays are.
+/// What [`METADATA_DROP_IN`] holds: the `default` metadata, one object of
+/// the daemon's `metadata` factory, appended to `pipewire.conf`'s own
+/// `context.objects` as a fragment's arrays are.
 #[must_use]
-pub fn silence() -> String {
+pub fn metadata() -> String {
     format!(
-        "monitor.alsa.rules = [\n  {{\n    \
-         # Every card's node suspended after its seconds of silence, its stream\n    \
-         # closed, so that nothing wakes for silence (measurement 0447).\n    \
-         matches = [ {{ node.name = \"~alsa_.*\" }} ]\n    \
-         actions = {{ update-props = {{ session.suspend-timeout-seconds = {SUSPENDED_AFTER} }} }}\n  \
-         }}\n]\n"
+        "context.objects = [\n    \
+         # The session's defaults, made by the daemon itself and living with it: the\n    \
+         # session's policy reads the person's choice there and writes the effective one.\n    \
+         {{ factory = metadata\n        \
+         args = {{ metadata.name = {DEFAULT_METADATA} }}\n    \
+         }}\n\
+         ]\n"
     )
-}
-
-/// WirePlumber's configuration from the media stack: the features of its
-/// main profile the image turns off ([`wireplumber`]). A fragment of the
-/// directory WirePlumber reads from the system's configuration, beside the
-/// package's own file, which stays as it ships.
-pub const FEATURES_DROP_IN: &str = "/etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf";
-
-/// The input that carries the features [`FEATURES_DROP_IN`] turns off.
-const TURNED_OFF: &str = "wireplumber-off";
-
-/// WirePlumber's features no image has: the portal's permission store
-/// (`org.freedesktop.impl.portal.PermissionStore`), which decision 0274
-/// replaces with the one permission service, so that its module would ask
-/// a store no image has, and the script that sets a portal's client's
-/// access from it, which needs the module. WirePlumber's own mixin for an
-/// instance without a person's session bus (`mixin.systemwide-session`)
-/// turns off the same two.
-pub const WITHOUT_PERMISSION_STORE: [&str; 2] = [
-    "support.portal-permissionstore",
-    "script.client.access-portal",
-];
-
-/// WirePlumber's Bluetooth: its monitors of Bluetooth's devices and of its
-/// MIDI, which make nodes of PipeWire's Bluetooth plugin.
-pub const BLUETOOTH: &str = "hardware.bluetooth";
-
-/// The features of WirePlumber's main profile an image turns off: always
-/// [`WITHOUT_PERMISSION_STORE`]; [`BLUETOOTH`] too where the image lays no
-/// Bluetooth plugin of PipeWire's.
-#[must_use]
-pub fn turned_off(bluetooth: bool) -> Vec<&'static str> {
-    let mut off = WITHOUT_PERMISSION_STORE.to_vec();
-    if !bluetooth {
-        off.push(BLUETOOTH);
-    }
-    off
-}
-
-/// What [`FEATURES_DROP_IN`] holds: each of `off` disabled in
-/// WirePlumber's main profile, in its configuration's syntax (SPA-JSON),
-/// which merges a fragment's profile into the package's.
-#[must_use]
-pub fn wireplumber(off: &[&str]) -> String {
-    let mut written = String::from("wireplumber.profiles = {\n  main = {\n");
-    for feature in off {
-        written.push_str("    ");
-        written.push_str(feature);
-        written.push_str(" = disabled\n");
-    }
-    written.push_str("  }\n}\n");
-    written
 }
 
 /// GStreamer's ranks of its features, as the desktop session tells every
@@ -239,7 +199,7 @@ pub fn packages(framework: bool) -> Vec<&'static str> {
 
 /// The sound stack's three programs, each run for a person
 /// ([`sound_units`]): what it is, what it reaches beyond the baseline,
-/// and what it is a client of.
+/// what it is a client of, and how its `AppArmor` profile holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SoundProgram {
     /// Its session service, named as upstream's unit for the person's
@@ -250,31 +210,65 @@ pub struct SoundProgram {
     pub description: &'static str,
     /// Its program, by its path.
     pub program: &'static str,
-    /// How it is up: none of the three tells systemd (upstream's units are
-    /// `Type=simple`; PipeWire 1.4.2 started as `Type=notify` sent no
-    /// `READY=1` within the start's 90 seconds, QEMU, 2026-12-27), so each
-    /// is up once its program was executed (`Type=exec`).
+    /// How it is up: neither of PipeWire's two tells systemd (upstream's
+    /// units are `Type=simple`; PipeWire 1.4.2 started as `Type=notify` sent
+    /// no `READY=1` within the start's 90 seconds, QEMU, 2026-12-27), so each
+    /// is up once its program was executed (`Type=exec`); the session's
+    /// policy says so itself once every card there is hosted
+    /// (`Type=notify`), so that what is ordered after it finds the sinks
+    /// and sources.
     pub kind: Kind,
-    /// What it reaches: local sockets, or, for the one that hears udev's
-    /// announcements, the kernel's netlink in the machine's namespace.
+    /// What it reaches: local sockets, and, for the one that hears the
+    /// kernel's announcements of its cards, the kernel's netlink in the
+    /// machine's namespace -- a namespace of its own hears none.
     pub network: Network,
-    /// Whether it opens Bluetooth's sockets where the image lays
-    /// PipeWire's Bluetooth plugin ([`crate::drivers::bluetooth_sound`]):
-    /// the session manager, whose Bluetooth monitor makes the plugin's
-    /// enumerator in its own process (WirePlumber 0.5.8's
-    /// `monitors/bluez.lua`), and whose headset backend listens on a
-    /// controller's audio channel (SCO) there. Neither the server nor its
-    /// PulseAudio server makes the enumerator.
-    pub bluetooth: bool,
-    /// The devices it opens: the sound cards and the cameras for those
-    /// that drive them.
+    /// The devices it opens: the sound cards and the cameras for the server
+    /// that drives them, the cards to read and write for the policy, which
+    /// opens each card's control device through ALSA's card plugin and
+    /// probes its profiles' PCMs.
     pub devices: &'static [Device],
     /// The places of the person's home it sees.
     pub places: &'static [HomePlace],
     /// The session service it is a client of, started before it and
     /// stopped with it; none for the server itself.
     pub client_of: Option<SessionService>,
+    /// How its `AppArmor` profile holds it: the policy's enforced, its own
+    /// (D-20261230-0038-3: a new unit brings its own profile), loaded by the
+    /// one loader of every enforced profile (D-20261230-1133); PipeWire's
+    /// two laid alone, as every unit's that came before the rule.
+    pub apparmor: Enforcement,
+    /// What it reads whole, read-only, beyond what its trace records: for
+    /// the policy, what depends on the machine's cards ([`POLICY_READS`]).
+    pub readable: &'static [&'static str],
 }
+
+/// What the sound session policy reads that depends on the machine's cards,
+/// read-only, each whole: ALSA's configuration -- its library's own, its
+/// cards' and the use-case manager's for each make of card
+/// (`/usr/share/alsa`, `/etc/alsa`, which Debian's packages may leave out,
+/// said with systemd's `-`) -- and ACP's profile sets and mixer paths
+/// (`/usr/share/alsa-card-profile`), which SPA's ALSA plugin reads as it
+/// opens a card; the kernel's devices' attributes beneath which each card
+/// and camera lies -- its number, its product -- and udev's database of
+/// them (`/sys/devices`, `/run/udev/data`). A trace of one guest's card
+/// records the few files that card reads, never another make's, so these
+/// are declared whole and a card of another make finds its configuration
+/// readable too.
+pub const POLICY_READS: [&str; 5] = [
+    "/usr/share/alsa",
+    "-/etc/alsa",
+    "/usr/share/alsa-card-profile",
+    "/sys/devices",
+    "-/run/udev/data",
+];
+
+/// What the session's policy opens: the sound cards that may capture, the
+/// device vocabulary's row that holds those that play too. The files are
+/// the person's by logind's access lists while the person's session is at
+/// the seat's screen; the policy joins no group of the cards'.
+const CARDS: [Device; 1] = [atomos_config::schema::devices::Device::Microphone
+    .grant()
+    .admits];
 
 /// What the server and its session manager open: the sound cards and the
 /// cameras, as the device vocabulary's `audio` and `camera` rows admit them
@@ -295,21 +289,24 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/pipewire",
         kind: Kind::Exec,
         network: Network::Unix,
-        bluetooth: false,
         devices: &SOUND_AND_CAMERAS,
         places: &[],
         client_of: None,
+        apparmor: Enforcement::Laid,
+        readable: &[],
     },
     SoundProgram {
-        service: WIREPLUMBER,
-        description: "WirePlumber, the person's sound and video session manager",
-        program: "/usr/bin/wireplumber",
-        kind: Kind::Exec,
-        network: Network::Kernel,
-        bluetooth: true,
-        devices: &SOUND_AND_CAMERAS,
+        service: MEDIA_POLICY,
+        description: "the person's sound session policy: the sound cards hosted, every stream \
+                      linked, the person's volumes kept",
+        program: atomos_programs::MEDIA_POLICY.path,
+        kind: Kind::Notify,
+        network: Network::KernelAndUnix,
+        devices: &CARDS,
         places: &atomos_programs::SOUND_HOME_PLACES,
         client_of: Some(PIPEWIRE),
+        apparmor: Enforcement::Enforced,
+        readable: &POLICY_READS,
     },
     SoundProgram {
         service: PIPEWIRE_PULSE,
@@ -317,10 +314,11 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/pipewire-pulse",
         kind: Kind::Exec,
         network: Network::Unix,
-        bluetooth: false,
         devices: &[],
         places: &[],
         client_of: Some(PIPEWIRE),
+        apparmor: Enforcement::Laid,
+        readable: &[],
     },
 ];
 
@@ -342,11 +340,9 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
 /// ([`crate::desktop::session_environment`]) -- on a machine with no
 /// desktop too, where it names a display nobody serves: one list for every
 /// unit of a person's session, and none of its variables is one a sound
-/// program reads. Where `bluetooth` -- the image lays PipeWire's Bluetooth
-/// plugin --, the one that hosts its enumerator opens Bluetooth's sockets
-/// ([`SoundProgram::bluetooth`]).
+/// program reads.
 #[must_use]
-pub fn sound_units(person: &str, uid: u32, bluetooth: bool) -> Vec<Service> {
+pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
     let runtime = format!("user-runtime-dir@{uid}.service");
     let manager = format!("user@{uid}.service");
     SOUND_PROGRAMS
@@ -355,15 +351,18 @@ pub fn sound_units(person: &str, uid: u32, bluetooth: bool) -> Vec<Service> {
             let name = sound.service.instance_stem(uid);
             let mut program =
                 ProgramManifest::new(name.clone(), sound.description).reaching(sound.network);
-            if bluetooth && sound.bluetooth {
-                program.bluetooth = BluetoothAccess::Sockets;
-            }
             program.start = vec![sound.program.to_owned()];
             program.environment = crate::desktop::session_environment()
                 .variables()
                 .into_iter()
                 .collect();
             program.kind = sound.kind;
+            program.apparmor = sound.apparmor;
+            program.readable = sound
+                .readable
+                .iter()
+                .map(|path| (*path).to_owned())
+                .collect();
             program.user = User::Fixed(person.to_owned());
             program.slice = Slice::Session(uid);
             program.restart = Restart::Always;
@@ -386,7 +385,7 @@ pub fn sound_units(person: &str, uid: u32, bluetooth: bool) -> Vec<Service> {
             // Not its user namespace: beside the baseline's
             // `ProtectProc=invisible`, which no unit of the person's manager
             // had, it hides every client from the server, which then holds
-            // each, WirePlumber too, as a sandboxed app (docs/modules/media.md).
+            // each, the policy too, as a sandboxed app (docs/modules/media.md).
             program.private_ipc = true;
             program.refused_calls = vec![SystemCalls::Privileged];
             // The server passes a buffer to every client: it, and the
@@ -472,13 +471,27 @@ impl Module for Media {
 
     fn after(&self) -> &'static [ModuleId] {
         // The unit module, which the sound services are written through, and
-        // the system file's, which lays the clock's and silence's fragments.
+        // the system file's, which lays the clock's and the defaults'
+        // fragments.
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::MEDIA_POLICY,
+            mode: 0o755,
+        }]
+    }
+
+    /// Wherever there is sound and somebody to hear it: a person of a
+    /// machine with sound ([`atomos_config::media::sound_persons`]).
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        !atomos_config::media::sound_persons(config).is_empty()
+    }
+
     fn same_machine(&self) -> &'static [ModuleId] {
-        // The memory module, before it: WirePlumber, `pipewire-pulse` and
-        // GStreamer's plugins depend on `libpam-systemd`, whose script puts
+        // The memory module, before it: `pipewire-pulse` and GStreamer's
+        // plugins depend on `libpam-systemd`, whose script puts
         // the memory module's profile into every login's session -- were
         // they installed first, that script would run before the profile is
         // there, and never again (Q-229).
@@ -501,7 +514,6 @@ impl Legacy for Media {
             return Ok(Vec::new());
         };
         let framework = atomos_config::media::framework(config);
-        let bluetooth = crate::drivers::bluetooth_sound(&chosen(&config.hardware));
         let installed = packages(framework);
         let persons = atomos_config::media::sound_persons(config);
         let step = apt::installing(
@@ -517,8 +529,6 @@ impl Legacy for Media {
             ),
             installed.iter().copied(),
         )
-        .with(TURNED_OFF, turned_off(bluetooth).join(" "))
-        .writes(Place::path(FEATURES_DROP_IN))
         .with(
             PERSONS,
             persons
@@ -530,14 +540,14 @@ impl Legacy for Media {
         .declared(brought.field(), brought.at());
         let mut units = Vec::new();
         for (person, uid) in &persons {
-            units.extend(sound_units(person, *uid, bluetooth));
+            units.extend(sound_units(person, *uid));
         }
         Ok(vec![
             units
                 .iter()
                 .flat_map(systemd::written_by)
                 .chain(
-                    [CLOCK_DROP_IN, SILENCE_DROP_IN]
+                    [CLOCK_DROP_IN, METADATA_DROP_IN]
                         .into_iter()
                         .chain(REALTIME_ASKED_BY.map(|(_, drop_in)| drop_in))
                         .map(Place::path),
@@ -547,31 +557,15 @@ impl Legacy for Media {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let Some(off) = step.inputs.get(TURNED_OFF) else {
+        let Some(persons) = step.inputs.get(PERSONS) else {
             return Err(Error::Unsupported {
                 module: ID,
-                problem: "a step without WirePlumber's features to turn off, which the planner \
-                          does not produce"
+                problem: "a step without the persons the sound stack runs for, which the \
+                          planner does not produce"
                     .to_owned(),
             });
         };
         apt::install(build, &Request::declared(step)?)?;
-        let off: Vec<&str> = off.split(' ').collect();
-        // PipeWire's Bluetooth plugin is laid where WirePlumber's Bluetooth
-        // is not turned off ([`turned_off`]), the one line the planner
-        // writes of it.
-        let bluetooth = !off.contains(&BLUETOOTH);
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: FEATURES_DROP_IN.to_owned(),
-                contents: wireplumber(&off),
-                because: "what WirePlumber is told of the image: no portal's permission store, \
-                          and Bluetooth where PipeWire's plugin is (media)"
-                    .to_owned(),
-            },
-        )?;
-        let persons = step.inputs.get(PERSONS).map_or_default(String::as_str);
         for line in persons.lines() {
             let (person, uid) = line
                 .split_once(':')
@@ -583,7 +577,7 @@ impl Legacy for Media {
                          not write"
                     ),
                 })?;
-            for unit in sound_units(person, uid, bluetooth) {
+            for unit in sound_units(person, uid) {
                 systemd::install(build.image, ID, &unit)?;
             }
         }
@@ -595,10 +589,10 @@ impl Legacy for Media {
                  quantum where no client asks (media, measurement 0447)",
             ),
             (
-                SILENCE_DROP_IN,
-                silence(),
-                "a card's node suspended after its seconds of silence, so that nothing of the \
-                 sound stack wakes for silence (media, measurement 0447)",
+                METADATA_DROP_IN,
+                metadata(),
+                "the session's defaults, made by the daemon itself, which the session's sound \
+                 policy reads and writes (media, D-20261229-1411)",
             ),
         ]
         .into_iter()

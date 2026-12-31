@@ -72,6 +72,7 @@ pub mod keyring;
 pub mod lease_names;
 pub mod location;
 pub mod login;
+pub mod media_policy;
 pub mod microphones;
 pub mod network_manager;
 pub mod node;
@@ -312,6 +313,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-network-manager",
         messages: network_manager::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-media-policy",
+        messages: media_policy::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

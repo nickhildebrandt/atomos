@@ -666,7 +666,7 @@ d /home/ada/.config/dconf :0700 - - -
 d /home/ada/.local :0700 - - -
 d /home/ada/.local/state :0700 - - -
 d /home/ada/.local/state/atomos-compositor :0700 - - -
-d /home/ada/.local/state/wireplumber :0700 - - -
+d /home/ada/.local/state/atomos-media-policy :0700 - - -
 == /etc/atomos/zfs-arc-share  file, 0644, 0:0
 # Written by atomos: the ARC's share of the memory, 50 %.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1606,9 +1606,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the media module runs:
+enable atomos-media-policy@.service 36398
 enable pipewire-pulse@.service 36398
 enable pipewire@.service 36398
-enable wireplumber@.service 36398
 
 # The units the setup module runs:
 enable atomos-setup-installed.path

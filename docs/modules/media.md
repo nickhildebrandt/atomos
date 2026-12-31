@@ -6,8 +6,8 @@ The machine's sound and media stack ([decision
 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), roadmap
 M22.21). Wherever a person's programs make sound -- a desktop session, or a
 machine whose `hardware` names `audio` -- it installs the one sound stack,
-PipeWire (rulebook R18.7, Q-593), with its session manager WirePlumber, its
-PulseAudio and ALSA faces, and confines each of its services. With
+PipeWire (rulebook R18.7, Q-593), with its PulseAudio and ALSA faces, and
+confines each of its services. With
 a desktop session it adds GStreamer, the framework every app plays and
 records through (R22.18), with GStreamer's bad, ugly and libav sets, the
 codecs under patent pools among them, which every image with a desktop
@@ -17,7 +17,7 @@ amended; the owner, 2026-12-29). Its players autoplug none of the decoders R22.1
 
 | Where | What it installs |
 | --- | --- |
-| A desktop session, or `hardware: [audio]` | `pipewire`, `wireplumber`, `pipewire-pulse`, `pipewire-alsa` |
+| A desktop session, or `hardware: [audio]` | `pipewire`, `pipewire-pulse`, `pipewire-alsa` |
 | A desktop session | `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly`, `gstreamer1.0-libav`, `gstreamer1.0-pipewire`, `gstreamer1.0-gtk4`, `libgtk-4-media-gstreamer` |
 
 The graphics card's own decoders, the VA-API drivers, are the graphics
@@ -36,20 +36,161 @@ encoders keep theirs. VP8 and VP9 then play through FFmpeg's or the
 graphics card's decoders, and AV1 through the bad set's. atomos deletes no
 plugin from Debian's packages; each app's own allow-list is M22.84's.
 
-WirePlumber is told what the image has, in a fragment of the directory it
-reads from the system's configuration,
-`/etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf`, beside the
-package's own file: its main profile's `support.portal-permissionstore` and
-`script.client.access-portal` are disabled on every machine -- the portal's
-permission store is replaced by the one permission service (decision 0274),
-so the module would ask a store no image has, and the script needs the
-module; WirePlumber's own mixin for an instance without a person's session
-bus, `mixin.systemwide-session`, turns off the same two -- and
-`hardware.bluetooth` where the image
-lays no Bluetooth plugin of PipeWire's (`libspa-0.2-bluetooth`, laid by the
-[`drivers`](drivers.md) for a sound card and Bluetooth both), so that its
-Bluetooth monitors, the MIDI server's among them, make no node they have no
-plugin for (it said `can't create node` at warning at every start).
+### The session's policy: atomos-media-policy, not WirePlumber
+
+No image carries WirePlumber, its configuration or its Lua: PipeWire stays,
+controlled by atomos's own policy in Rust (D-20261229-1411; [decision
+0332's amendment of
+2026-12-29](../decisions/0332-atomos-pipewire-the-one-native-protocol-client.md),
+which says who does what and is not repeated here). The boundary, in
+short: PipeWire's daemon is the one way to every device; `atomos-pipewire`
+is the one client of its protocol; `atomos-media-policy` hosts the sound
+cards and decides profiles, routes, volumes, defaults and where each stream
+goes. It also has each camera made a node in the daemon, as WirePlumber's
+V4L2 monitor did: a video device the kernel has and udev's database says
+captures (`ID_V4L_CAPABILITIES`), while the person may open its file and
+the session is at its seat's screen, becomes one node of SPA's V4L2 source
+through the daemon's `spa-node-factory`, named `v4l2_input.<place>` as
+WirePlumber names it (REQ-MEDIAPOLICY-16, REQ-MEDIAPOLICY-19). The plugin
+runs in the daemon; the policy opens no video device, so its walls name
+none.
+
+The policy is a unit of the system's manager in the person's session
+slice (D-20261223-0720-3, D-20261223-0822), one more of the sound stack's
+units below (**Hardening**), one for every person the
+machine's file declares wherever there is sound -- a desktop's, or a
+machine's whose hardware names a sound card and which has no desktop (the
+coordinator's ruling 2 of 2026-12-29; REQ-MEDIAPOLICY-20) -- and none for a
+service account. This module lays it, the [`desktop`](desktop.md) module
+none of its own: `atomos-media-policy@<uid>.service`, run as the person, a
+client of the person's PipeWire -- started with it and bound to it
+(`pipewire@<uid>.service`, itself started with the person's first login of
+any kind), whatever session the person opens. `Type=notify`: ready once every card
+there is hosted, so that the session's programs find the sinks. Its walls
+([decision
+0323](../decisions/0323-one-description-per-program-on-systemd.md)): the machine's
+network namespace with local sockets and netlink alone (`AF_UNIX
+AF_NETLINK`) -- the kernel's announcements of its cards reach no namespace
+of its own --, the sound cards its one device (`DeviceAllow=char-alsa rw`;
+the files are the person's by logind's access lists at the seat), the
+person's runtime directory bound in below its own
+(`BindPaths=/run/user/<uid>:/run/atomos-media-policy-<uid>/runtime`, told
+by `XDG_RUNTIME_DIR`, the shell parts' way), through which it reaches the
+daemon's manager socket `pipewire-0-manager`, the system bus for logind,
+and the person's choices in their home, `~/.local/state/atomos-media-policy`,
+made theirs and closed at boot by their places unit
+(`atomos-session-places-<person>.service`, the [`storage`](storage.md)
+module's, which makes that place alone for a person of no desktop) and
+bound in below its own runtime directory (`XDG_STATE_HOME`), as the
+compositor's state is (decision 0361: one way, the person's own) -- kept
+with the home, never in `/var/lib`, which a machine without a pool loses at
+every start; read-only everywhere else, SPA's plugins among it, which it
+loads from their fixed place. Its own `AppArmor` profile, compiled from
+its manifest and its trace, is enforced (the coordinator's ruling
+D-20261230-0038-3: a new unit brings its own profile): loaded by the one
+loader of every enforced profile of the machine,
+`atomos-apparmor-profiles.service` (D-20261230-1133), which the unit wants
+and starts after, so that it never runs unconfined; the person's
+places it is shown lie beneath its own runtime directory, which the profile
+grants it as its own. Its program is shipped beside the command
+line, not with the Desktop, as this module runs it. It waits in atomos's
+one event loop (`atomos-event-loop`, decision 0149) on all it hears -- the
+daemon, the system bus, the kernel's announcements, SPA's loop of the
+cards -- and on the devices' files, `/dev/snd` and the video devices'
+directory, through the loop's one watch of the file system (`FileWatch`):
+no wait and no inotify instance of its own.
+
+**Which session hears the cards.** The policy takes the cards while the
+person's session is at the seat's screen, by logind's word, as a desktop
+session's is: the user's `Display` session and its `Active`, and logind's
+access lists (`uaccess`) on the cards' devices. A console session -- a
+login on a virtual console, `login`'s PAM service registering it with
+`pam_systemd` -- is a session of the class `user` on `seat0`, and logind
+elects it the user's `Display` as it elects a graphical one, a graphical
+session ranked above it and a session of the same type kept once elected
+(`user_elect_display`, systemd 257): a person logged in over SSH first
+keeps that session as her `Display`. A session with no seat is always
+`Active` to logind, so the access lists decide then: logind gives them to
+the active session at the seat, whatever its type, and takes them from it
+when its console leaves the screen -- a login over SSH alone hosts no card.
+The QEMU claim
+`a_person_s_console_session_at_the_seat_of_a_machine_with_no_desktop_plays_through_the_card`
+holds this on a machine with a sound card and no desktop: the card not the
+person's with her SSH logins alone, hers once her console session is at
+the seat, hosted, and a stream played.
+
+**Away from the screen, nothing records.** When the person's session
+leaves the seat's screen -- another session switched to, the greeter
+shown -- the policy takes away every node of a card's that records, which
+closes the card's capture device in the person's daemon, takes down every
+link into a stream that records -- from a microphone, from a sink's
+monitor, or of video --, whoever made it, and lets go of the cameras; until
+the session is back it makes none of them again and hosts no card or camera
+newly there (REQ-MEDIAPOLICY-23). logind's access lists alone would not do
+it: logind takes them as the session leaves, but a device already open
+stays open. What plays plays on: the card stays hosted with its nodes of
+playback, so music at a switch is heard on; the access lists logind takes
+first, before it says the session left, the policy reads as the switch
+they are and asks logind, so it does not let go of the card for them. Once
+the session is back, each node that records is made anew and each
+recording stream linked where it is to go; each step is said in the
+journal (`media-policy-capture-closed`, `media-policy-capture-opened`).
+
+**The first volume.** A route of a card the person's choices keep no
+volume of is set to 40 per cent on the cubic scale (`0.064` on the linear
+scale of `channelVolumes`) for output and whole for input
+(REQ-MEDIAPOLICY-17): a fresh home hears a normal volume, never what the
+card's mixer held; a value of atomos's own, which the laptop round
+confirms. The QEMU claim moves the card's mixer to its full volume before
+the policy hosts the card, and finds the route at its first volume, kept as
+no choice.
+
+**A restart of the policy.** The cards' nodes and their links linger in
+the daemon while the policy is ended and started again, and the new
+process knows them by their names (REQ-MEDIAPOLICY-18): it links streams
+to them and hosts their card only once the daemon has closed their device
+-- ACP probes each profile's PCMs as it opens a card, and finds a PCM a
+lingering node holds busy and the profile none --, making them anew in
+their place, with the device it exported then. A listener
+recording a playing sink through a `SIGABRT` of the policy hears no run of
+silence of a millisecond, its recording short of the graph's clock by no
+more than two quanta beyond what it is short over the same readings with no
+restart, and the card's kernel stream is never started anew.
+
+**Every client of the programs' socket is whole at once.** The daemon's
+`module-access` is in its legacy mode -- Debian's `pipewire.conf` sets no
+`access.socket` -- and the policy grants no client anything: a client of
+`pipewire-0` is `unrestricted` as it connects, never held for a manager's
+grant, which the socket mode with `pipewire-0 = "default"` would do with
+no manager granting. No account of an app's exists yet, so no rule by uid
+is needed (REQ-MEDIAPOLICY-21; QEMU claim
+`a_client_on_the_programs_socket_plays_with_no_manager_granting_it`).
+
+**Its memory.** The policy holds 4,741 to 4,761 KiB of proportional set
+size with a card hosted, at rest or playing (WirePlumber held 8.9 MiB on
+the same desktop): held to 10 MiB (REQ-MEDIAPOLICY-22), the margin of every
+regression budget of the desktop's memory, and counted in WirePlumber's
+former place among the person's processes of `memory-budgets.tsv`.
+
+It suspends a card's node itself after 5 s with nothing playing or
+recording through it (`atomos_media_policy::idle`), a rule compiled into
+it and written in no file.
+
+**The session's defaults are the daemon's own.** PipeWire's
+`pipewire.conf` leaves the `default` metadata -- the person's chosen
+default sink and source, and the effective ones -- to the session manager,
+its entry in `context.objects` commented out. The module writes
+`/etc/pipewire/pipewire.conf.d/62-atomos-metadata.conf`, appended to that
+list: `{ factory = metadata args = { metadata.name = default } }`, so the
+daemon makes the object as it starts, the policy binds it and writes into
+it, and it outlasts a restart of the policy. The other modules the policy
+asks of the daemon -- `module-client-device`, `module-adapter`,
+`module-link-factory`, `module-metadata` and `module-access` -- are loaded
+by PipeWire's own `context.modules`, which the module leaves as it is.
+
+**Known limits.** No program hosts PipeWire's Bluetooth plugin, laid by
+the [`drivers`](drivers.md) for a sound card and Bluetooth both:
+Bluetooth's sound devices are roadmap M22.20's.
 
 ## Parameters
 
@@ -64,7 +205,7 @@ None of its own. It reads:
 
 [`apt`](apt.md) installs the packages, after the [`memory`](memory.md)
 module, which media needs on its machine ([`atomos module show
-media`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)): WirePlumber, `pipewire-pulse` and GStreamer's plugins depend on
+media`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)): `pipewire-pulse` and GStreamer's plugins depend on
 `libpam-systemd`, whose script must find the memory module's login profile
 there. The module writes each person's units of the sound stack itself,
 with the unit module's writer ([`systemd-unit`](systemd-unit.md)).
@@ -77,13 +218,13 @@ open no internet socket at all.
 
 ## Hardening
 
-**PipeWire, WirePlumber and the PulseAudio server run for each person as
-units of the system's service manager** (D-20261223-0720-3,
+**PipeWire, the session's policy and the PulseAudio server run for each
+person as units of the system's service manager** (D-20261223-0720-3,
 D-20261223-0822; roadmap M22.238): `pipewire@<uid>.service`,
-`wireplumber@<uid>.service` and `pipewire-pulse@<uid>.service`, each the
-person's instance of its session service
+`atomos-media-policy@<uid>.service` and `pipewire-pulse@<uid>.service`,
+each the person's instance of its session service
 (`atomos_peer::unit::SessionService`, each name checked as the build
-compiles it: `atomos_peer::unit::{PIPEWIRE, WIREPLUMBER, PIPEWIRE_PULSE}`,
+compiles it: `atomos_peer::unit::{PIPEWIRE, MEDIA_POLICY, PIPEWIRE_PULSE}`,
 the one name of each that the media module's units and the realtime
 grant's callers take),
 written by the media module through the one unit writer for every person
@@ -93,7 +234,7 @@ runs as the person (`User=`) in the person's root-owned session slice,
 person's can join; it starts with the person's first login of any kind --
 `user-runtime-dir@<uid>.service`, which logind starts for it, wants it --
 and stops with the last, before the runtime directory goes (`BindsTo=`,
-`After=`); WirePlumber and the PulseAudio server start after PipeWire and
+`After=`); the policy and the PulseAudio server start after PipeWire and
 stop with it; each is started again whenever its process ends, a crash
 or a clean exit -- the person's own `pkill pipewire`, the usual first
 remedy for broken sound, which PipeWire answers by exiting 0
@@ -104,9 +245,10 @@ passed on through `BindsTo=` -- is a stop, and starts nothing again.
 Each starts after the person's own manager, whose socket the person's
 bus is until the bus leaves it, and the desktop's session unit after the
 PulseAudio server, so that it is started before any app. None says when
-it is up -- upstream's units are `Type=simple`, and PipeWire 1.4.2 sent
-no `READY=1` as `Type=notify` -- so each is up once its program was
-executed (`Type=exec`), and the order is of the server's execution, not
+it is up but the policy, which says so once every card is hosted
+(`Type=notify`) -- upstream's units are `Type=simple`, and PipeWire 1.4.2
+sent no `READY=1` as `Type=notify` -- so PipeWire's two are up once their
+program was executed (`Type=exec`), and the order is of the server's execution, not
 of its socket. What an app's sound rests on is a margin, measured on the
 booted desktop and held by the QEMU test: the socket is bound 140 to
 250 ms after the server's execution, some 600 to 700 ms before the
@@ -119,22 +261,24 @@ as every unit of a person's session is.
 Each carries the baseline every unit of atomos's carries (§12): the file
 system read-only, the home hidden, no capability, `@system-service` and no
 write-and-execute memory, realtime scheduling refused to its own calls --
-by its realtime limit of 0, soft and hard (`LimitRTPRIO=0`), in place of
-the baseline's `RestrictRealtime=yes`, as below --, a
-device list -- `char-alsa` and `char-video4linux` for PipeWire and
-WirePlumber, which open the sound cards and the cameras, the person's by
-the seat's access lists; none for the PulseAudio server -- and what it
+for PipeWire's two by their realtime limit of 0, soft and hard
+(`LimitRTPRIO=0`), in place of the baseline's `RestrictRealtime=yes`, as
+below; the policy, which loads no `module-rt`, keeps the filter --, a
+device list -- `char-alsa` and `char-video4linux` for PipeWire, which
+opens the sound cards and the cameras, `char-alsa` alone for the policy,
+the person's by the seat's access lists; none for the PulseAudio server --
+and what it
 sees of the person's own (`atomos_program_manifest::PersonsOwn`): their
 runtime directory, bound at `/run/<unit>/runtime` and named by
 `XDG_RUNTIME_DIR`, where PipeWire makes `pipewire-0` and
 `pipewire-0-manager` and the locks beside them, and the PulseAudio server
-`pulse/native`, as upstream's do; and, for WirePlumber, its state in the
-person's home, `~/.local/state/wireplumber` (`XDG_STATE_HOME`,
+`pulse/native`, as upstream's do; and, for the policy, the person's
+choices in their home, `~/.local/state/atomos-media-policy` (`XDG_STATE_HOME`,
 `atomos_programs::SOUND_HOME_PLACES`), which the storage module makes the
 person's before the first login. PipeWire and its PulseAudio server speak
 unix sockets alone and get an empty network of their own
-(`PrivateNetwork=yes`); WirePlumber hears udev's announcements in the
-machine's network namespace (`AF_NETLINK`, and `AF_UNIX` for the bus and
+(`PrivateNetwork=yes`); the policy hears the kernel's announcements of
+its cards in the machine's network namespace (`AF_NETLINK`, and `AF_UNIX` for the bus and
 PipeWire's socket), and, where the image lays PipeWire's Bluetooth plugin,
 opens Bluetooth's sockets (`AF_BLUETOOTH`): its Bluetooth monitor makes the
 plugin's enumerator in its own process, whose headset backend listens on a
@@ -154,7 +298,8 @@ own (`PrivateUsers=yes`). A unit of the system's manager sees `/proc` as
 the baseline's `ProtectProc=invisible` shows it, which hides each process
 the reader may not inspect, and the kernel lets a process inspect another
 only in the same user namespace (security/commoncap.c,
-`cap_ptrace_access_check`): no client of PipeWire's -- WirePlumber, the
+`cap_ptrace_access_check`): no client of PipeWire's -- the session's
+policy (WirePlumber when this was measured), the
 PulseAudio server, the person's programs -- is in PipeWire's own, and
 PipeWire's access module, which reads each client's `/proc/<pid>` to tell
 a sandboxed app, finds none. Measured on 2026-12-30 in QEMU, with the
@@ -168,7 +313,8 @@ system's manager without a user namespace of their own say none of it.
 **One unit for each program.** Debian's units of the three for a person's
 own service manager, and PipeWire's filter chain beside them, which
 Debian enables for every person and nothing configures a chain of, are not
-unpacked (`path-exclude /usr/lib/systemd/user/pipewire*`, `wireplumber*`,
+unpacked (`path-exclude /usr/lib/systemd/user/pipewire*`, `wireplumber*` for
+an image that would still carry it,
 `filter-chain.service` in the apt module's dpkg settings): their
 packages' scripts, which enable them for every person
 (`deb-systemd-helper --user enable`), then enable nothing -- measured in
@@ -218,7 +364,8 @@ the filter's place, its reason above it
 manager reads it, and the QEMU test of realtime scheduling runs a probe as
 each unit's own program, which asks every realtime policy. The units'
 exposure score rises by exactly that one check, `RestrictRealtime=`: 0.6
-to 0.7 for PipeWire and its PulseAudio server, 1.1 to 1.2 for WirePlumber,
+to 0.7 for PipeWire and its PulseAudio server (the policy keeps the
+filter, and its score its own),
 as atomos's derivation of systemd 257's score says them in each unit
 (`X-AtomosExposure=`), which the score's oracle holds to `systemd-analyze
 security`.
@@ -246,12 +393,10 @@ claimed as `pw-config` merges them, each setting of each:
 `media:sound/nice_unasked/<configuration>` (the coordinator's rulings of
 2026-12-29 and 2026-12-30 on denialsall's review).
 
-WirePlumber loads `module-rt` through its own reader of its
-configuration, which a section of `wireplumber.conf.d` did not reach (a
-desktop boot of 2026-12-30), and no drop-in of its says otherwise: it
-still tries `SCHED_FIFO` itself, which its realtime limit of 0 has the
-kernel refuse without a record, and asks its nice level raised, which
-`atomos-realtime` refuses on the bus and says once a start.
+The session's policy loads no `module-rt`: it asks neither realtime
+scheduling nor a raised nice level, and `atomos-realtime` says nothing of
+it (WirePlumber, in its place until D-20261229-1411, asked its nice level
+raised once a start).
 
 ### What starts them
 
@@ -259,13 +404,14 @@ Debian's scripts enable PipeWire's units for every person as the packages
 are installed (`systemctl --global enable`: links under
 `/etc/systemd/user`), and its filter chain too. The package facility takes
 every such link back after the install, as it takes back a system unit's
-(Q-398), and this module enables the five it runs itself, through the unit
+(Q-398), and this module enables the four it runs itself, through the unit
 builder (`systemd::enable_for_people`), so each is in the image's record
 of units -- its link beside the unit under `/usr/lib/systemd/user`, as
 everything an image lays for a person's manager is (decision 0219):
 `pipewire.socket` and `pipewire-pulse.socket` with `sockets.target`, `pipewire.service` and `pipewire-pulse.service` with
-`default.target`, `wireplumber.service` with `pipewire.service`, as
-Debian's own `[Install]` sections say. `filter-chain.service`, which
+`default.target`, as Debian's own `[Install]` sections say. WirePlumber's
+`wireplumber.service`, which Debian's enabled with `pipewire.service`, is
+no more: no image installs it. `filter-chain.service`, which
 nothing here confines or configures, stays disabled (archreview-r16 R16-5,
 its review's fix round).
 
@@ -309,12 +455,12 @@ writes `/etc/pipewire/pipewire.conf.d/61-atomos-clock.conf`, merged into
 Each value is PipeWire 1.4.2's own default, written down so that the
 graph keeps it whatever a later PipeWire's defaults are (the one built by
 atomos, 1.6.12, roadmap M24.23), and claimed: the claims read it as
-PipeWire reads its configuration, every drop-in merged. And it writes
-`/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf`, appended to
-WirePlumber's `monitor.alsa.rules`: every card's node is suspended after 5 s
-with nothing playing or recording through it
-(`session.suspend-timeout-seconds`, WirePlumber's own default too) -- its
-stream is closed, and from then on no thread of PipeWire, WirePlumber or the
+PipeWire reads its configuration, every drop-in merged. And the session's
+policy suspends every card's node after 5 s with nothing playing or
+recording through it (WirePlumber's default, which this module wrote into
+WirePlumber's rules until the policy took its place, a rule of the
+policy's own now, in no file) -- its stream is
+closed, and from then on no thread of PipeWire, the policy or the
 PulseAudio server is woken at all while the machine is silent. 0 would keep
 each card open and PipeWire waking every quantum for as long as the machine
 runs.
@@ -325,7 +471,7 @@ place of Debian's user units under drop-ins (decided 2026-12-21,
 whose scores were of those, and whose amendment of 2026-12-27 scores
 these). Each scored by `systemd-analyze security` as the system's manager
 reads it, under the ceiling its unit says (`X-AtomosExposure=`) --
-PipeWire and its PulseAudio server 0.8, WirePlumber 1.2 -- where
+PipeWire and its PulseAudio server 0.8, the policy its own -- where
 upstream's unit of the same program, read as the system's, is over it
 (6.9, 7.6, 6.9).
 
@@ -341,10 +487,9 @@ that records what it is asked: nothing without sound, the sound stack alone
 for a sound card, GStreamer with a desktop session and the codecs under
 patent pools with it, each person's sound units as described
 (the slice, the user, the binds, the devices, the start with the person's
-login), the place of WirePlumber's state made before it, the decoders
-R22.18 refuses ranked NONE in the session's environment, WirePlumber's
-fragment for a sound card alone, with Bluetooth and for a desktop session,
-and the step pointing at the line that brought the stack.
+login), the place of the policy's state made before it, the decoders
+R22.18 refuses ranked NONE in the session's environment, no word of
+WirePlumber's in any image, and the step pointing at the line that brought the stack.
 `crates/atomos-config/tests/expectations/media.rs` holds the claims: each
 pointed at the line that brought it -- the desktop session's, the codecs
 under patent pools among it, and the sound card's.
@@ -358,12 +503,11 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `media:sound/starts_for_a_person/<person>` | L1 | The link `/etc/systemd/system/user-runtime-dir@<uid>.service.wants/pipewire@<uid>.service` exists, to the person's PipeWire | The sound stack starts with each person's first login; WirePlumber and the PulseAudio server are bound to PipeWire. Each unit is held under its ceiling as every unit of the machine's is (`hardening:confined/<unit>`), and is not asked running, as it runs while the person is logged in |
+| `media:sound/starts_for_a_person/<person>` | L1 | The link `/etc/systemd/system/user-runtime-dir@<uid>.service.wants/pipewire@<uid>.service` exists, to the person's PipeWire | The sound stack starts with each person's first login; the session's policy and the PulseAudio server are bound to PipeWire. Each unit is held under its ceiling as every unit of the machine's is (`hardening:confined/<unit>`), and is not asked running, as it runs while the person is logged in |
 | `media:sound/manager_hidden/<unit>` | L1 | Each sound unit of a person's, `/etc/systemd/system/<unit>`, has the line `InaccessiblePaths=-/run/<name>-<uid>/runtime/systemd` | A sound service sees the person's runtime directory, where it makes its sockets, but not the person's own service manager's sockets in it: that manager would start a program of the person's unconfined, and the hardening of the person's manager's units hid it before the sound stack became units of the system's manager |
 | `media:sound/clock/<setting>` | L3 | `pw-config --no-colors --name pipewire.conf merge context.properties` -- PipeWire's own reader of its configuration, every drop-in merged as the server merges them -- says `"default.clock.rate": 48000` (`rate`), `"default.clock.allowed-rates": [ 48000 ]` (`allowed_rates`) and `"default.clock.quantum": 1024` (`quantum`) | The graph's clock is the media module's, as PipeWire reads it. The breaker moves the drop-in aside: PipeWire's own configuration writes none of the three, and each claim fails |
 | `media:sound/realtime_asked/<configuration>`, `media:sound/nice_unasked/<configuration>` | L3 | `pw-config --no-colors --name <configuration>.conf merge module.rt.args`, for `pipewire`, `pipewire-pulse` and `client`, says `"rlimits.enabled": false` (`realtime_asked`) and `"nice.level": 20` (`nice_unasked`) | Each configuration of PipeWire's that loads `module-rt` asks realtime of RealtimeKit's interface alone and no raised nice level, as PipeWire reads it. The breaker moves the configuration's drop-in aside: its own `module-rt` arguments |
 | `media:sound/realtime_limited/<unit>` | L3 | For each sound unit of a person's, `systemctl show -p LimitRTPRIO -p LimitRTPRIOSoft <unit>` says `LimitRTPRIO=0` and `LimitRTPRIOSoft=0` | The unit runs under a realtime limit of 0, soft and hard, as the system's manager reads it and sets it on its process (decision 0253, amended 2026-12-30). The breaker lays a drop-in in `/run/systemd/system/<unit>.d` that says `LimitRTPRIO=1` and has the manager read its units again; the mender takes it away |
-| `media:sound/suspended_after_silence` | L1 | `/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf` holds `session.suspend-timeout-seconds = 5` | WirePlumber is given the seconds of silence after which it suspends a card's node; that it does so, and that nothing wakes after, is the QEMU test's. The breaker moves the file aside |
 | `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4`, `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |
 
 QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
@@ -384,7 +528,7 @@ an ordinary priority (no missed period is M22.86's); each service's confinement 
 applied, scored live under its ceiling, and the one the kernel holds its
 process to -- the person's user, no new privileges, a system call filter,
 no capability, a read-only root with the person's runtime directory bound
-in writable, (but for WirePlumber) a network namespace of its own, no
+in writable, (but for the session's policy) a network namespace of its own, no
 thread at a realtime policy but the `SCHED_RR` `atomos-realtime` grants
 PipeWire's data loops -- its group root's in the person's session slice,
 which a process of the person's that writes itself into it is refused
@@ -392,7 +536,7 @@ with `EACCES`,
 the session's socket and its locks PipeWire's own, with nothing in its
 journal, read by root, that the confinement refused; the session's
 environment, as an app's unit says it to its manager, ranks the refused
-decoders NONE; PipeWire, then WirePlumber, killed by `SIGKILL` under a
+decoders NONE; PipeWire, then the session's policy, killed by `SIGKILL` under a
 player that goes on or says why it ended, each comes back as a new
 process by its unit's `Restart=`, all three serving, and the tone plays
 again; PipeWire ended by her own `SIGTERM`, a clean exit, is started
@@ -411,8 +555,7 @@ QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
 `a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence`,
 measurement 0447), on the same machine with an Intel HD Audio card: PipeWire's
 configuration holds the clock's drop-in, and its `settings` say the rate,
-the one allowed rate and the default quantum; the card's node carries
-WirePlumber's 5 s; a player asking for 256 frames is given at most 256 or
+the one allowed rate and the default quantum; a player asking for 256 frames is given at most 256 or
 the graph's floor, whichever is higher -- 1024 on the test machine, a
 virtual one -- one asking for 1024 at most 1024, and `pw-play`'s own ask at least the
 default, each stream running on the card at 48 kHz as `pw-top` reads the
@@ -421,7 +564,7 @@ quantum the player is given, or the default's where that is smaller -- and
 the wakeups of its other threads and the card's xruns said beside it; a 44.1 kHz stream and a 48 kHz one played back to back reach the
 card at 48 kHz alone; and once the last stream ended the card's node is
 suspended no sooner than 5 s after, its stream closed, and over the 10 s
-after no thread of PipeWire, WirePlumber or the PulseAudio server is woken,
+after no thread of PipeWire, the session's policy or the PulseAudio server is woken,
 as the kernel counts each thread's switches. Whether a stream at 256 frames
 plays ten minutes under load without an xrun is a speed bound a QEMU guest
 cannot hold: its xruns there are said, and the bound is the test laptop's
@@ -434,6 +577,30 @@ a second, once a cycle -- and no xrun over 60 s of it, and the silence
 waking nothing. The ignored `a_card_following_each_stream_s_rate_measured`
 takes measurement 0447's comparison again: the same two streams with the
 card let follow each stream's rate, and as shipped.
+
+Sound that goes on (QEMU, `crates/atomos-cli/tests/acceptance/sound_continuity.rs`;
+D-20261224-0540, roadmap M22.400): a tone played without end by a unit of
+the person's, a stream with no target of its own, read back from the graph
+the daemon holds as it changes, the kernel's state of each card's stream
+(running, its pointer moving) and the default sink's monitor:
+
+- `a_playing_stream_follows_the_usb_card_the_person_chooses_and_falls_back_when_it_is_pulled_out`:
+  a USB sound card plugged in over QMP while the tone plays, ranked above
+  the machine's card (a USB card's nodes above one inside), becomes the
+  default with nobody's choice and takes the tone; the person chooses the
+  machine's card (`default.configured.audio.sink`), and the tone moves
+  back to it, her choice above every rank; she chooses the USB card, and
+  the policy writes it as the default and moves the tone to it, the
+  machine's card suspended and closed; pulled out, the tone is back on the machine's card as the
+  default, her choice still written; plugged into the same port again,
+  named alike, the tone moves to it by itself; pulled out at the end, the
+  machine's card carries the tone.
+- `a_playing_stream_plays_on_after_each_of_a_hundred_wakes`: a hundred
+  times the machine sleeps as logind puts it to sleep and is woken over
+  QMP; each time the tone is on the card's sink again, which runs unmuted
+  at a volume above none, the card's stream runs with its pointer moving,
+  the sink's monitor carries the tone, and the card's source runs again as
+  it is recorded from.
 
 ## Pitfalls
 

@@ -1157,33 +1157,43 @@ fn a_program_s_class_is_the_browser_s_the_container_host_s_a_session_s_or_a_syst
 /// enforcement and the class. Oracle: specification (decision 0323 as
 /// amended 2026-12-29: attached by `AppArmorProfile=` without `-`).
 ///
-/// A system service whose profile is enforced is enforced -- loaded by the
-/// profiles' one loader -- and names its profile in its unit without `-`;
-/// one whose profile is laid alone, and a program of any other class
-/// whatever its enforcement says, neither.
+/// A system service whose profile is enforced, and a trusted service of a
+/// person's session whose profile is (the coordinator's ruling
+/// D-20261230-0038-3), is enforced -- loaded by the profiles' one loader --
+/// and names its profile in its unit without `-`; one whose profile is
+/// laid alone, and a program of any other class whatever its enforcement
+/// says, neither.
 #[test]
-fn an_enforced_system_service_names_its_profile_and_no_other_program_does() {
+fn an_enforced_system_or_session_service_names_its_profile_and_no_other_program_does() {
     let enforced = ProgramManifest {
         apparmor: Enforcement::Enforced,
         ..ProgramManifest::new("atomos-thing", "A thing")
     };
-    assert!(enforced.enforced());
-    let lines = enforced.walls().reach();
-    assert_eq!(
-        lines
-            .iter()
-            .filter(|line| line.starts_with("AppArmorProfile="))
-            .collect::<Vec<_>>(),
-        ["AppArmorProfile=atomos-thing"]
-    );
+    let session = ProgramManifest {
+        slice: Slice::Session(1000),
+        ..enforced.clone()
+    };
+    assert_eq!(session.class(), Class::Session);
+    for program in [&enforced, &session] {
+        assert!(program.enforced(), "{program:?}");
+        let lines = program.walls().reach();
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.starts_with("AppArmorProfile="))
+                .collect::<Vec<_>>(),
+            ["AppArmorProfile=atomos-thing"],
+            "{program:?}"
+        );
+    }
     for program in [
         ProgramManifest {
             apparmor: Enforcement::Laid,
             ..enforced.clone()
         },
         ProgramManifest {
-            slice: Slice::Account(1000),
-            ..enforced.clone()
+            apparmor: Enforcement::Laid,
+            ..session.clone()
         },
         ProgramManifest {
             user: User::Root(Root::Policy),

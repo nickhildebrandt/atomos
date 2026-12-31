@@ -1,6 +1,6 @@
 # 0332 -- atomos-pipewire: atomos's one client of PipeWire's native protocol
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 (the lane
+**Date:** 2026-12-24 · **Status:** amended 2026-12-29 (D-20261229-1411, D-20261229-1411-2: atomos-media-policy in WirePlumber's place, one way to every device); accepted 2026-12-24 (the lane
 pipewireaccess1's, within the owner's permission decision 0274 and its
 roadmap row M22.175; implementation details are the lane's, decided and
 reported; amended 2026-12-29 by the owner's ruling D-20261229-0241-2:
@@ -11,7 +11,11 @@ the person's sound, and calls that never wait) · **Paragraphs:** §3,
 [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
 [0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
 [Q-593](../QUESTIONS.md#settled) ·
-[specification](../specification/pipewire.md)
+[specification](../specification/pipewire.md) ·
+**Amended by:** D-20261229-1411 and D-20261229-1411-2 (the owner,
+2026-12-29: atomos's own session policy in WirePlumber's place, its one
+binding of SPA's plugins granted, and one way to every device -- the
+amendment below; [specification](../specification/media-policy.md))
 
 ## Context
 
@@ -199,3 +203,103 @@ it; the Settings, `atomos-pulseaudio`'s one caller left, move in
   cubic one (`channels`), so the levels shown are the ones GNOME's and
   libpulse's programs show. The streams a program plays or records
   itself are no part of it: they are the stream module's.
+
+## Amendment (2026-12-29): atomos's own session policy, and one way to every device
+
+The owner decided (D-20261229-1411, 14:11): "PipeWire stays, controlled by
+atomos's own policy in Rust; WirePlumber, GLib and Lua go", and granted the
+one crate that binds PipeWire's C plugin interface (SPA) for the sound
+cards, "complete, stable, fast, safe, its unsafe code in that crate alone".
+And (D-20261229-1411-2): "One owner for each thing in media: PipeWire is
+the one way to every microphone, loudspeaker, camera and screen, for
+atomos's programs and for the browser alike; atomos's media library reads,
+writes, decodes, encodes and edits media and never opens a device. No
+second way beside it."
+
+So this record's "WirePlumber stays the session manager" falls. What
+stands in its place:
+
+1. **The session manager is `atomos-media-policy`**, a program of atomos's
+   own in Rust, a unit of the system manager in the person's session slice
+   (D-20261223-0720-3, D-20261223-0822), its rules compiled into it and read
+   from no file the person may write -- this record's reason 2 against
+   WirePlumber's scripts, met. It hosts each sound card's device, names its
+   nodes as WirePlumber names them, keeps the person's profiles, routes and
+   volumes, writes the effective defaults beside the person's choice in the
+   `default` metadata, links every stream and moves it when its node goes,
+   and suspends what stands idle.
+2. **It hosts the cards in its own process** -- the one place a plugin of
+   another author's is loaded into a program of atomos's, which decision
+   [0311](0311-no-plugins-and-no-webassembly.md) otherwise refuses, by the
+   owner's grant D-20261229-1411 --, through ALSA's card plugin
+   (ACP, `api.alsa.acp.device`) loaded by `atomos-spa`, the binding the
+   owner granted -- as WirePlumber does -- and exports each card's device to
+   the daemon through `client-device`, making the card's nodes through the
+   daemon's `adapter`. The spike's other way, the daemon hosting the cards
+   itself through `spa-device-factory` (roadmap M22.619), was measured and
+   read and does not do: the nodes a device hosted in the daemon makes have
+   no name and no description, and no client can give them one (PipeWire
+   1.6.12, `impl-device.c` `device_add_object`, `alsa-acp-device.c`
+   `emit_node`); PipeWire's PulseAudio server then calls every sink
+   "unknown" and finds no default by name; and such a device dies with the
+   client that made it (`module-spa-device-factory.c`, no
+   `object.linger`) -- the mediapolicy lane's report of 2026-12-28.
+3. **atomos-pipewire stays the one client of the protocol**: the policy,
+   the access agent (08-pipewireaccess), the settings daemon and the
+   Settings (D-20261229-0241-2, the lane pipewireonly), the compositor's
+   screen casts and atomos Media's streams (03-pipewirestream) speak it, and
+   no program of atomos links libpipewire. The binding to SPA reaches the
+   cards' plugin and nothing of the protocol.
+4. **The access agent's question, as the images stand**: with no
+   WirePlumber, no access script of its sets a permission, and the policy
+   grants none. 08-pipewireaccess's restricted socket and agent are not on
+   the line yet (no image has a `pipewire-0-apps`): the person's daemon
+   runs Debian's `pipewire.conf`, whose `module-access` stands in its legacy
+   mode (`/usr/share/pipewire/pipewire.conf`, the module's arguments left
+   commented out), so that every client on `pipewire-0` is given its
+   permissions whole at once and plays with no manager granting it -- the
+   policy's acceptance claim
+   `a_client_on_the_programs_socket_plays_with_no_manager_granting_it`
+   holds it, and fails where the socket is put in `default` mode with
+   nobody granting. No app account exists yet, so no rule by uid is
+   needed. Once 08-pipewireaccess lands, its restricted socket and agent are
+   the one way a confined app reaches a node, and its agent, not the
+   policy, grants.
+
+### Who does what (D-20261229-1411-2)
+
+| what | who | how |
+| --- | --- | --- |
+| a sound card's device: its control device, mixer, jack detection, UCM | `atomos-media-policy` | ALSA's card plugin (ACP) through `atomos-spa`, in the policy's own process |
+| a sound card's PCM, playing and recording | PipeWire's daemon | the card's nodes, made by the policy through the daemon's `adapter` |
+| a Bluetooth headset's device, and BLE-MIDI's enumeration | `atomos-media-policy`, once it loads BlueZ's plugin, which `atomos-spa` names and does not build yet (D-20261229-1411) | none until then: with WirePlumber gone, no sound endpoint and no BLE-MIDI enumeration is registered with BlueZ (roadmap M22.20) |
+| profiles, routes, volumes and mute of a card; a stream's volume kept | `atomos-media-policy` | the card's `Profile` and `Route`, the person's choices kept in its state directory |
+| which sink and source are the defaults | `atomos-media-policy` | the `default` metadata: the person's choice (`default.configured.*`) read, the effective one written |
+| where a stream goes, and its ports laid out | `atomos-media-policy` | links through the daemon's `link-factory`; `PortConfig` in the target's channels |
+| a program's volume slider, the Settings' and the shell's | atomos-settingsd and the Settings through `atomos-pipewire` | the card's route or the node's `Props`, as PipeWire's PulseAudio server writes them |
+| resampling to the graph's rate | atomos Media: libswresample in its worker (04-samplerateconversion), so that PipeWire converts nothing for atomos's own programs; a foreign program's stream: PipeWire's adapter (`audioconvert`) | one conversion per stream, never two |
+| mixing within one app (an editor's tracks, a player's sound) | atomos Media | in f32, at the playback's rate (05-mediaengine2) |
+| mixing between apps | PipeWire's daemon | the graph |
+| a camera's formats | `atomos-pipewire`'s stream's offers (03-pipewirestream) | the camera's node, through the Camera portal's remote |
+| a camera's node: V4L2's device found, its node made | `atomos-media-policy` (the coordinator's ruling of 2026-12-29 on the review, point 2) | each capture device the kernel announces or sysfs lists (`video4linux`), that udev's database says captures (`ID_V4L_CAPABILITIES`), while the person may open its file and the session is at its seat's screen: one node of SPA's V4L2 source asked of the daemon's `spa-node-factory`, named as WirePlumber names it, the plugin running in the daemon; taken away as the device, the access or the seat goes (REQ-MEDIAPOLICY-16, REQ-MEDIAPOLICY-19). `atomos-spa` is not widened: D-20261229-1411 grants it for the sound cards alone, and the policy opens no video device |
+| a camera behind an image signal processor: libcamera's device | nobody in 1.0, unless a machine of the hardware scope needs it (the same ruling) | no machine the repository names needs it: the test laptop's camera is a UVC one on `uvcvideo` (measurement 0184), which V4L2's plugin serves. A laptop of the scope's families (D-20261227-1240, normal and business laptops) whose sensor sits behind Intel's IPU6 -- the kernel keeps `VIDEO_INTEL_IPU6` -- would need libcamera; none is named, and whether one must be is the coordinator's to rule |
+| a camera's or a screen cast's picture linked to the stream that shows it | `atomos-media-policy` | the stream's `target.object`, else the video source of the highest priority (REQ-MEDIAPOLICY-15) |
+| a picture's rotation and colour | atomos Media's renderer | -- |
+| reading, decoding, encoding, writing media | atomos Media (`atomos-media`, decision 0399) | it opens no device and knows no sound card |
+| the screen | the compositor | a node of its own through `client-node` (screencast2) |
+
+No program but PipeWire's daemon and the policy opens `/dev/snd`, and no
+program but PipeWire's daemon opens `/dev/video*`.
+
+### Where develop still breaks it, and what removes it
+
+| place | what it does | removed by |
+| --- | --- | --- |
+| atomos-camera `src/devices.rs` | GStreamer's `pipewiredeviceprovider` and `pipewiresrc` for the picture | 03-pipewirestream (the stream) and uiportcamera2 (the port), then 09-gstreamerexit |
+| atomos-camera `src/devices.rs:206-231` | its microphone by `pulsesrc`, its sound by `pulsesink`: the PulseAudio protocol | 03-pipewirestream and uiportcamera2 |
+| atomos-sound-recorder `src/devices.rs` | records by `pulsesrc`, plays by `autoaudiosink` | uiportrecorder1 and uiportrecorder2 on 04-mediaengine1 |
+| atomos-microphones `src/provider/` | lists the microphones by the PulseAudio protocol's names for `pulsesrc` | uiportmicrophones (04-mediaengine1's addendum) |
+| atomos-clocks-alarms' bell, the Clocks' preview | GStreamer's playback | uiportclocksalarms (07-uiportclocksalarms), uiportclocks3 |
+| atomos-system-settings' meter and speaker test | `atomos-pulseaudio` | 03-pipewirestream (pipewireonly's amendment of 0241) |
+| Chromium | the PulseAudio protocol through PipeWire's PulseAudio server | 08-browsersound (held, after 03-pipewirestream) |
+| atomos-hardware-harness `claims/sound.rs` | lists `/dev/snd`'s names on the test laptop (reads names, opens none) | no break: a test tool of the laptop, no program of an image |

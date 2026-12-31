@@ -382,7 +382,7 @@ path-exclude /usr/lib/systemd/system/zfs-trim-monthly@.timer
 # that state, with their links: an atomos machine keeps no mixer state
 # across a boot -- its writable layer is memory -- and the drivers module's
 # own rule sets each card to its initial state as it appears (M4.165,
-# measurement 0405). The person's levels are WirePlumber's.
+# measurement 0405). The person's levels are the session's sound policy's.
 path-exclude /usr/lib/udev/rules.d/90-alsa-restore.rules
 path-exclude /usr/lib/systemd/system/alsa-restore.service
 path-exclude /usr/lib/systemd/system/alsa-state.service

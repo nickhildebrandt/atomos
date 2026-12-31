@@ -890,6 +890,32 @@ pub const LOGIN: Program = Program {
     changes: &[],
 };
 
+/// `atomos-media-policy`, built by `crates/atomos-media-policy`.
+pub const MEDIA_POLICY: Program = Program {
+    name: "atomos-media-policy",
+    package: "atomos-media-policy",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-media-policy",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    recommends: &[],
+    command: None,
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+    session: None,
+    acts: &[],
+    changes: &[],
+};
+
 /// `atomos-network-manager`, built by `crates/atomos-network-manager`.
 pub const NETWORK_MANAGER: Program = Program {
     name: "atomos-network-manager",
@@ -1836,6 +1862,7 @@ pub const PROGRAMS: &[Program] = &[
     LEASE_NAMES,
     LOCATION,
     LOGIN,
+    MEDIA_POLICY,
     NETWORK_MANAGER,
     NODE,
     NODE_HEALTH,

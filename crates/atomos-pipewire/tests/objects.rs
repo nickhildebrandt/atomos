@@ -18,11 +18,10 @@ use atomos_pipewire::param::{NodeCommand, ParamId};
 use atomos_pipewire::pod::{Elements, Value};
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{Event, Interface, Param};
+use atomos_pipewire::scripted::{Peer, dictionary, event, global, refusal_of, string, word};
 
 use common::daemon::text;
-use common::fake::{
-    ANSWER, Fake, Peer, dictionary, event, global, graph, refusal_of, string, word,
-};
+use common::fake::{ANSWER, Fake, graph};
 
 /// The properties a test's factory is told.
 fn told() -> Properties {
@@ -503,7 +502,7 @@ fn a_made_object_whose_destruction_cannot_be_written_fails_still_as_not_answered
         peer.method(0, 2);
         // Never answered, and nothing more read: the client's
         // destruction of the object cannot be written (EPIPE).
-        peer.stream
+        peer.stream()
             .shutdown(std::net::Shutdown::Read)
             .expect("shut for reading");
         until_done.recv().expect("the client's call ended");
@@ -559,7 +558,7 @@ fn an_enumeration_answered_without_end_ends_at_its_bound() {
         // Values of the call's own sequence, each taken, without end:
         // until the client goes.
         let bytes = param(3, asked, 0, Value::Int(10)).encode().expect("short");
-        while std::io::Write::write_all(&mut peer.stream, &bytes).is_ok() {}
+        while std::io::Write::write_all(&mut peer.stream(), &bytes).is_ok() {}
     });
     let mut connection = fake.opened();
     let device = connection
