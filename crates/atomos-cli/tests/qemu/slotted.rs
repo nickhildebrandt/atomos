@@ -26,9 +26,11 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::power_cuts::{UPDATE_WRITES, starts_either_version_after_a_cut_in_a_push};
 use crate::acceptance::slots::{
-    Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
-    pushed_started_and_marked_good, started_into_once_the_version_before_was_chosen, until_said,
-    updated, updated_on, with_its_system_spoiled,
+    HELD, Laying, Started, Update, a_pin_made_at_the_menu_or_on_the_esp_is_said_at_every_start,
+    a_version_offered_while_an_older_one_chosen_at_the_menu_runs_waits,
+    fell_back_after_three_tries, in_its_slot, pushed_started_and_marked_good,
+    started_into_once_the_version_before_was_chosen, until_said, updated, updated_on,
+    with_its_system_spoiled,
 };
 use crate::acceptance::vaulted::PASSPHRASE;
 
@@ -261,6 +263,23 @@ fn a_version_written_and_passed_over_at_the_menu_once_is_started_into_by_the_nex
     started_into_once_the_version_before_was_chosen(&workspace());
 }
 
+/// Verifies: Q-383, decision 0067 as amended 2026-12-30 (M9.107).
+/// Technique: scenario with a breaker. Oracle: observation.
+#[test]
+fn a_pin_made_at_the_menu_or_on_the_esp_is_said_at_every_start_and_lifted_by_its_removal() {
+    // The menu's `d` measured: it writes LoaderEntryDefault, which the
+    // next start, nothing pressed, follows and says.
+    a_pin_made_at_the_menu_or_on_the_esp_is_said_at_every_start(&workspace());
+}
+
+/// Verifies: decision 0067 as amended 2026-12-30 (realuse-r10-1, the
+/// coordinator's ruling of 2026-12-30). Technique: scenario. Oracle:
+/// observation.
+#[test]
+fn a_version_offered_while_an_older_one_chosen_at_the_menu_runs_waits_for_the_next_start() {
+    a_version_offered_while_an_older_one_chosen_at_the_menu_runs_waits(&workspace());
+}
+
 #[test]
 fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     // Decisions 0061, 0067 and 0098, stage 3: a version spoiled past its
@@ -271,7 +290,9 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     let _machines = qemu::declared(super::flipped_as_updated());
     let at = workspace();
     let update = updated(&at, Update::Spoiled);
-    let Started { machine, port } = update.started(&at);
+    // Fallen back, the version out of tries holds it back: told, so that
+    // its daemon waits for it no longer than for any other.
+    let Started { machine, port } = update.started_failing(&at, HELD);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     fell_back_after_three_tries(&update, &machine);

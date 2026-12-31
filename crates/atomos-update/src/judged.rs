@@ -288,12 +288,7 @@ pub fn judged(
             own_machine: settings.machine.clone(),
         });
     }
-    if today > manifest.expires {
-        return Err(Refusal::Expired {
-            expires: manifest.expires,
-            today,
-        });
-    }
+    within_its_days(manifest.expires, today)?;
     let tomorrow = today.days_later(1);
     let latest = tomorrow.days_later(crate::manifest::VALID_DAYS);
     if manifest.expires > latest {
@@ -358,6 +353,22 @@ pub fn judged(
             running: version.to_owned(),
         }),
     }
+}
+
+/// Whether something taken until `expires` is still taken on `today`: the
+/// one judgement of a release's days -- of a manifest offered, until the
+/// day it was signed to expire on ([`judged`]), and of the version that
+/// runs, until [`crate::manifest::VALID_DAYS`] days after the day it was
+/// built ([`crate::held_back`], Q-383).
+///
+/// # Errors
+///
+/// [`Refusal::Expired`] past `expires`.
+pub fn within_its_days(expires: Day, today: Day) -> Result<(), Refusal> {
+    if today > expires {
+        return Err(Refusal::Expired { expires, today });
+    }
+    Ok(())
 }
 
 #[cfg(test)]

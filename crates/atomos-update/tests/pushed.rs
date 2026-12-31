@@ -165,6 +165,195 @@ fn served(machine: &Machine, update: &Update) -> Served {
 }
 
 #[test]
+fn a_version_pushed_while_an_older_one_chosen_at_the_menu_runs_waits_and_asks_no_restart() {
+    // realuse-r10 upd1, as the coordinator's ruling of 2026-12-30 has it:
+    // the version that runs was chosen at the boot loader's menu, and a
+    // newer one marked good is on the ESP, in the free slot. Oracle: a
+    // version written then never goes over the newest version marked good;
+    // nothing is written, the push's answer says why it waits, and no
+    // reason to start the machine again is left -- it starts the newest
+    // version marked good at its next start of any cause (D-20261229-2152-4).
+    const GOOD: &str = "20261205t0800z";
+    const BETWEEN: &str = "20261203t0800z";
+    let machine = Machine::new(None);
+    machine.write(
+        &format!("efi/loader/entries/atomos_{GOOD}.conf"),
+        b"title atomos\n",
+    );
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let update = Update::of(NEWER, &machine.key);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(
+        verdict,
+        Ok(Verdict::Refused {
+            said: format!(
+                "{NEWER} is not written now: {RUNNING} runs, chosen at the boot loader's menu, \
+                 and {GOOD}, newer and marked good, is in the free slot, which a version written \
+                 would take away -- the machine starts {GOOD} at its next start, whatever its \
+                 cause, and the pass after it writes {NEWER}"
+            ),
+            held: None,
+        })
+    );
+    // The version marked good itself pushed again, and one older than it:
+    // nothing written either, each said as what it is to the version
+    // marked good.
+    let (status, verdict) = pushed(
+        &machine,
+        "b",
+        served(&machine, &Update::of(GOOD, &machine.key)),
+    );
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(
+        verdict,
+        Ok(Verdict::Refused {
+            said: format!(
+                "{GOOD} is written already and marked good, and {RUNNING} runs, chosen at the \
+                 boot loader's menu: nothing is written while it runs, and the machine starts \
+                 {GOOD} at its next start, whatever its cause"
+            ),
+            held: None,
+        })
+    );
+    let (status, verdict) = pushed(
+        &machine,
+        "b",
+        served(&machine, &Update::of(BETWEEN, &machine.key)),
+    );
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(
+        verdict,
+        Ok(Verdict::Refused {
+            said: format!(
+                "{BETWEEN} is not written: {RUNNING} runs, chosen at the boot loader's menu, and \
+                 {GOOD}, newer than it and marked good, is in the free slot, which a version \
+                 written would take away -- the machine starts {GOOD} at its next start, \
+                 whatever its cause, and {BETWEEN}, older than {GOOD}, is not written then either"
+            ),
+            held: None,
+        })
+    );
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    for restart in [Restart::Written, Restart::Risked, Restart::Trial] {
+        assert!(
+            !machine
+                .path(atomos_update::machine::RESTART)
+                .join(restart.file())
+                .exists(),
+            "{restart:?} left"
+        );
+    }
+    // The breaker: the newer version marked good taken off the ESP, the
+    // state gone -- the version pushed is written over the slot, as it was
+    // before the state was judged.
+    std::fs::remove_file(machine.path(&format!("efi/loader/entries/atomos_{GOOD}.conf")))
+        .expect("taken away");
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, 0, "{verdict:?}");
+}
+
+#[test]
+fn a_version_pushed_while_an_entry_under_another_version_s_name_was_started_is_not_written() {
+    // The coordinator's ruling of 2026-12-30 20:45 on the review's finding
+    // 5 (b): the boot loader started an entry under a later version's name
+    // than the one that runs, which it would start before any version
+    // written. Oracle: nothing written, the answer names the entry and its
+    // next step; breaker: started under its own name, the push writes.
+    const FORGED: &str = "20991231t0000z";
+    let machine = Machine::new(None);
+    let selected = |entry: &str| {
+        let mut variable = vec![7, 0, 0, 0];
+        for unit in entry.encode_utf16().chain([0]) {
+            variable.extend_from_slice(&unit.to_le_bytes());
+        }
+        machine.write(
+            &format!(
+                "{}/{}",
+                atomos_uefi_variables::EFIVARS.trim_start_matches('/'),
+                atomos_uefi_identifiers::Variable::LOADER_ENTRY_SELECTED.file_name()
+            ),
+            variable,
+        );
+    };
+    machine.write(
+        &format!("efi/loader/entries/atomos_{FORGED}.conf"),
+        b"title atomos\n",
+    );
+    selected(&format!("atomos_{FORGED}.conf"));
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let update = Update::of(NEWER, &machine.key);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    let Ok(Verdict::Refused { said, .. }) = &verdict else {
+        panic!("refused: {verdict:?}");
+    };
+    assert!(
+        said.contains(&format!(
+            "the boot loader started atomos_{FORGED}.conf, the name of {FORGED}, and the version \
+             that runs is {RUNNING}"
+        )) && said.contains("take the file of that name off the ESP"),
+        "{said}"
+    );
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    // The breaker: started under its own name, and the forged entry gone.
+    std::fs::remove_file(machine.path(&format!("efi/loader/entries/atomos_{FORGED}.conf")))
+        .expect("taken away");
+    selected(&format!("atomos_{RUNNING}.conf"));
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, 0, "{verdict:?}");
+}
+
+#[test]
+fn a_machine_below_its_floor_says_so_in_its_answer_to_a_push() {
+    // The TPM records a version of a later day marked good than the one
+    // that runs: started from the menu, or from an ESP changed. Oracle:
+    // item 3 of the brief pinheld -- the answer says so, whatever it is.
+    let machine = Machine::new(None);
+    let proven = atomos_update::floor::day_of("20261205t0800z").expect("a day");
+    machine.proven(common::Left::Record(atomos_version_floor::count(
+        proven.number(),
+    )));
+    let update = Update::of(NEWER, &machine.key);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, 0, "{verdict:?}");
+    let Ok(Verdict::Written {
+        version,
+        held: Some(held),
+    }) = verdict
+    else {
+        panic!("written, and the floor said: {verdict:?}");
+    };
+    assert_eq!(version, NEWER);
+    assert!(
+        held.starts_with(&format!(
+            "{RUNNING} runs, and this machine's TPM records 2026-12-05 as the day of the last \
+             version this machine ran and marked good"
+        )),
+        "{held}"
+    );
+    // Refused, it says so too: a version older than the one that runs.
+    let older = Update::of("20261130t0800z", &machine.key);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &older));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    // The state beside the verdict, as on a version written, for `atomos
+    // publish` to raise as its warning (the review of 2026-12-30, finding
+    // 3); the refusal's own words unchanged.
+    let Ok(Verdict::Refused { said, held }) = verdict else {
+        panic!("refused: {verdict:?}");
+    };
+    assert!(!said.contains("this machine's TPM records"), "{said}");
+    assert!(
+        held.as_deref().is_some_and(
+            |held| held.starts_with(&format!("{RUNNING} runs, and this machine's TPM records"))
+        ),
+        "{held:?}"
+    );
+}
+
+#[test]
 fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
@@ -178,7 +367,8 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     assert_eq!(
         verdict,
         Ok(Verdict::Written {
-            version: NEWER.to_owned()
+            version: NEWER.to_owned(),
+            held: None,
         })
     );
     let (system, verity) = machine.slot_b();
@@ -215,7 +405,8 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     assert_eq!(
         verdict,
         Ok(Verdict::Written {
-            version: NEWER.to_owned()
+            version: NEWER.to_owned(),
+            held: None,
         })
     );
     assert_eq!(
@@ -373,7 +564,7 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     restart_mode(0o755);
     assert_eq!(status, 1);
-    let Ok(Verdict::Failed { said }) = &verdict else {
+    let Ok(Verdict::Failed { said, .. }) = &verdict else {
         panic!("{verdict:?}");
     };
     assert!(
@@ -400,7 +591,7 @@ fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_a
     std::fs::remove_dir(machine.path(atomos_update::machine::RESTART)).expect("taken away");
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, 1);
-    let Ok(Verdict::Failed { said }) = &verdict else {
+    let Ok(Verdict::Failed { said, .. }) = &verdict else {
         panic!("{verdict:?}");
     };
     assert!(
@@ -439,7 +630,7 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, REFUSED, "{verdict:?}");
     assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said })
+        matches!(&verdict, Ok(Verdict::Refused { said, .. })
             if said.contains("the velocity brake holds it until an approval names its acts")),
         "{verdict:?}"
     );
@@ -470,7 +661,7 @@ fn a_push_following_an_older_read_is_refused_uncounted_naming_the_publication_ta
     let (status, verdict) = pushed(&machine, "b", read_before);
     assert_eq!(status, REFUSED, "{verdict:?}");
     assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said })
+        matches!(&verdict, Ok(Verdict::Refused { said, .. })
             if said.starts_with(&format!(
                 "{later} was signed following no publication, and nick published \
                  {NEWER} at "
@@ -516,6 +707,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
     );
     let written = Ok(Verdict::Written {
         version: NEWER.to_owned(),
+        held: None,
     });
     // The machine's four gibibytes are short of the version's 64: refused,
     // and the version that runs stays.
@@ -528,7 +720,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
     );
     assert_eq!(status, REFUSED);
     assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("needs more than this machine has")),
+        matches!(&verdict, Ok(Verdict::Refused { said, .. }) if said.contains("needs more than this machine has")),
         "{verdict:?}"
     );
     assert_eq!(machine.slot_b(), before);
@@ -846,7 +1038,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         let (status, verdict) = pushed(&machine, "b", served);
         assert_eq!(status, REFUSED, "{verdict:?}");
         assert!(
-            matches!(&verdict, Ok(Verdict::Refused { said })
+            matches!(&verdict, Ok(Verdict::Refused { said, .. })
                 if said.contains("the velocity brake holds it until an approval names its acts")),
             "{verdict:?}"
         );
@@ -874,7 +1066,8 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         (
             0,
             Ok(Verdict::Written {
-                version: later.to_owned()
+                version: later.to_owned(),
+                held: None,
             })
         ),
         "released"
@@ -908,7 +1101,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     );
     assert_eq!(status, 1, "{verdict:?}");
     assert!(
-        matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("the velocity brake could not judge")),
+        matches!(&verdict, Ok(Verdict::Failed { said, .. }) if said.contains("the velocity brake could not judge")),
         "{verdict:?}"
     );
 }
@@ -928,7 +1121,7 @@ fn refused_as_begun_anew(machine: &Machine, served: Served) {
     let (status, verdict) = pushed(machine, "b", served);
     assert_eq!(status, REFUSED, "{verdict:?}");
     assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said })
+        matches!(&verdict, Ok(Verdict::Refused { said, .. })
             if said.contains("gw holds no publication now: its velocity brake's ledger was begun anew")),
         "{verdict:?}"
     );
@@ -1064,7 +1257,8 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
     assert_eq!(
         verdict.expect("a verdict"),
         Verdict::Refused {
-            said: atomos_update::program::UNSET_CLOCK.to_owned()
+            said: atomos_update::program::UNSET_CLOCK.to_owned(),
+            held: None,
         }
     );
     assert_eq!(machine.slot_b(), before);
@@ -1076,7 +1270,8 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
     assert_eq!(
         verdict,
         Ok(Verdict::Written {
-            version: NEWER.to_owned()
+            version: NEWER.to_owned(),
+            held: None,
         })
     );
 }
@@ -1089,7 +1284,7 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     theirs.manifest.machine = "nas".to_owned();
     let (status, verdict) = pushed(&machine, "b", served(&machine, &theirs));
     assert_eq!(status, REFUSED);
-    let Ok(Verdict::Refused { said }) = verdict else {
+    let Ok(Verdict::Refused { said, .. }) = verdict else {
         panic!("refused: {verdict:?}");
     };
     assert!(
@@ -1103,13 +1298,13 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     let (status, verdict) = pushed(&machine, "a", served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("runs from")),
+        matches!(&verdict, Ok(Verdict::Refused { said, .. }) if said.contains("runs from")),
         "{verdict:?}"
     );
     let (status, verdict) = pushed(&machine, "c", served(&machine, &update));
     assert_eq!(status, 1);
     assert!(
-        matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("which is no slot")),
+        matches!(&verdict, Ok(Verdict::Failed { said, .. }) if said.contains("which is no slot")),
         "{verdict:?}"
     );
 }
@@ -1248,7 +1443,7 @@ fn a_changed_rest_under_the_same_name_is_refused_and_never_stitched() {
     let (status, verdict) = pushed(&machine, "b", changed);
     assert_eq!(status, 1, "{verdict:?}");
     assert!(
-        matches!(&verdict, Ok(Verdict::Failed { said }) if *said == atomos_error::said(&refusal)),
+        matches!(&verdict, Ok(Verdict::Failed { said, .. }) if *said == atomos_error::said(&refusal)),
         "{verdict:?}"
     );
     let (system, verity) = machine.slot_b();
@@ -1444,8 +1639,10 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let (status, unread, said) = reported(&context);
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
+    // Followed by what holds the machine back where anything does: a
+    // version of 2026-12-01 past its days by the clock the test reads.
     assert!(
-        said.ends_with(
+        said.contains(
             "\nminimum unread\nadmission none\nrejoin none\npublished none\npending none\n"
         ),
         "{said}"
@@ -1460,6 +1657,27 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     assert!(
         unfloored.minimum.is_none() && unfloored.settled_on(RUNNING),
         "{unfloored:?}"
+    );
+    // An ESP whose list of refused versions is not read -- a directory
+    // where the file is: the report as well, and a held line that says so,
+    // never no held line, which would read as nothing holding it back.
+    let refused = format!("efi/{}", atomos_update::esp::REFUSED);
+    std::fs::create_dir_all(machine.path(&refused)).expect("a directory");
+    let (status, unread, said) = reported(&context);
+    assert_eq!(status, 0, "{said}");
+    assert!(
+        unread
+            .held
+            .iter()
+            .any(|held| held
+                .starts_with("what holds this machine back from its updates is not read: ")),
+        "{said}"
+    );
+    std::fs::remove_dir(machine.path(&refused)).expect("taken away");
+    let (_, read, said) = reported(&context);
+    assert!(
+        read.held.iter().all(|held| !held.contains("is not read")),
+        "{said}"
     );
 }
 
@@ -1582,7 +1800,8 @@ fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
     assert_eq!(
         verdict.expect("connected"),
         Ok(Verdict::Written {
-            version: NEWER.to_owned()
+            version: NEWER.to_owned(),
+            held: None,
         })
     );
     let (system, verity) = machine.slot_b();
@@ -1659,6 +1878,7 @@ fn a_second_publication_while_one_is_under_way_is_refused_at_once_with_who_began
     let receiving = Receiving::new();
     let refusal = Verdict::Refused {
         said: atomos_update::receive::under_way("gw", Some("ada")),
+        held: None,
     };
     let held = under_way_for(&machine, "ada");
     assert_eq!(publication_named(&machine), "ada\n");
@@ -1962,7 +2182,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     assert!(
         matches!(
             Verdict::read(&said),
-            Some(Verdict::Failed { said: words })
+            Some(Verdict::Failed { said: words, .. })
                 if words == "asked to write into \"c\", which is no slot"
         ),
         "{said}"

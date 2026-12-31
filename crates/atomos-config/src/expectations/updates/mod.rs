@@ -41,6 +41,13 @@
 //!   of this start, as only a start of atomos's writes it -- and what it
 //!   held written back; where no record is there yet, as `updates:floor`
 //!   is broken.
+//! - `updates:unheld`: nothing holds the machine back from its updates, as
+//!   the machine judges it itself and says at every start
+//!   (`atomos-update held-back`): no pin, no version that did not start
+//!   here, no line of the refused list, no version below its floor, no
+//!   entry started under another version's name, no older version chosen
+//!   at the menu; inputs older than a release's days are said but fail it
+//!   not. Broken by a `loader.conf` that pins the entry chosen last.
 //! - `updates:brake_<class>`, a claim for each class of the velocity brake
 //!   (decision 0097): `/etc/atomos/brake`, which the writer counts every
 //!   publish by, holds the class's limits over an hour and a day as the
@@ -63,7 +70,7 @@
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
 use atomos_cryptography::tpm_policy::nv::NvIndex;
-use atomos_uefi_identifiers::{Variable, Vendor};
+use atomos_uefi_identifiers::Variable;
 use atomos_uefi_variables::EFIVARS;
 
 use super::delivery::THE_COMMAND_LINE;
@@ -72,8 +79,8 @@ use crate::schema::Config;
 use crate::schema::update::{
     BRAKE, BRAKE_CLOCK, CHECK_FAILED, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
     FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_REFUSED,
-    FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, RAISE, RAISE_TIMEOUT,
-    RECOVERY,
+    FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, PROGRAM, RAISE,
+    RAISE_TIMEOUT, RECOVERY,
 };
 
 mod pushed;
@@ -259,7 +266,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: origin.clone(),
             check: Check::CommandSucceeds { argv: marked_argv },
         },
-        pinned_to_nothing(origin),
     ];
     let published = config.published.as_ref();
     if let Some(published) = published {
@@ -314,6 +320,7 @@ fn published_claims(
     claims.push(results::floor_passed(origin.clone()));
     claims.push(results::trial_restarts_by_its_reason(origin.clone()));
     claims.push(recorded(origin.clone(), settable));
+    claims.push(unheld(origin.clone()));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
     // asks the kernel itself whether the clock is set, as `updates:units`
@@ -968,65 +975,21 @@ fn selected(file: &str) -> String {
     )
 }
 
-/// What `updates:unpinned` asks, the firmware's variables under `efivars`
-/// and the ESP at `esp`: that nothing tells systemd-boot to start an entry
-/// by its name rather than the newest version by itself -- no
-/// `LoaderEntryOneShot` nor `LoaderEntryDefault` but one empty or leaving
-/// the choice to the versions' order, and no `default` in its `loader.conf`
-/// but such a one. A pattern leaves it where it takes every version's
-/// system entry and no Setup entry, as atomos's own does
-/// ([`atomos_image::entries::DEFAULT`]): judged as the one judge judges it
-/// ([`atomos_image::entries::unpinned`]), over its probes
-/// ([`atomos_image::entries::SYSTEM_PROBES`] and `SETUP_PROBES`), folded
-/// to lower case as systemd-boot folds it. The guest's shell matches by
-/// fnmatch(3), which `efi_fnmatch` follows in `*` and `?` but not in a set,
-/// which may be negated there and not in systemd-boot: a pattern with a set
-/// or an escape other than atomos's own is said as a pin, never let pass.
-/// `*` and `atomos_*` take Setup's entries too, which systemd-boot would
-/// start unasked where no system entry has a try left: pins. A pin left
-/// from long ago would keep every version written from being started, or
-/// kept; the writer refuses to write while there is one, and this says so
-/// on the first version already. What it found, said.
-fn unpinned(efivars: &str, esp: &str) -> String {
-    use atomos_image::entries::{DEFAULT, SETUP_PROBES, SYSTEM_PROBES};
-    let (systems, setups) = (SYSTEM_PROBES.join(" "), SETUP_PROBES.join(" "));
-    format!(
-        "unpinned() {{ p=$(printf %s \"$1\" | tr '[:upper:]' '[:lower:]'); \
-         [ \"$p\" = '{DEFAULT}' ] && return 0; \
-         case \"$p\" in *'['*|*'\\'*) return 1;; esac; \
-         for id in {systems}; do case \"$id\" in $p) ;; *) return 1;; esac; done; \
-         for id in {setups}; do case \"$id\" in $p) return 1;; esac; done; }}; \
-         for name in {} {}; do \
-         file={efivars}/$name-{}; \
-         [ -e \"$file\" ] || continue; \
-         entry=$({}); \
-         [ -z \"$entry\" ] || unpinned \"$entry\" || \
-         {{ echo \"$name names $entry, which the boot loader starts rather than the newest \
-         version\"; exit 1; }}; done; \
-         entry=$(sed -n 's/^[[:space:]]*default[[:space:]]*//p' {esp}/loader/loader.conf \
-         2>/dev/null | tail -n 1); \
-         if [ -z \"$entry\" ]; then \
-         ! grep -qs '^[[:space:]]*default' {esp}/loader/loader.conf || \
-         {{ echo 'loader.conf names an empty default'; exit 1; }}; \
-         elif ! unpinned \"$entry\"; then \
-         echo \"loader.conf names $entry as the default, which the boot loader starts \
-         rather than the newest version\"; exit 1; fi",
-        Variable::LOADER_ENTRY_ONE_SHOT.name(),
-        Variable::LOADER_ENTRY_DEFAULT.name(),
-        Vendor::BOOT_LOADER_INTERFACE.word(),
-        variable("$file")
-    )
-}
-
-/// The claim `updates:unpinned` ([`unpinned`]), on the machine's own: broken
-/// by a `default` that pins the entry chosen last, put after any the
-/// machine's `loader.conf` holds -- atomos's own on an ESP it owns;
-/// systemd-boot reads the last -- and mended by the file as it was, kept
-/// under `/run` as the other breakers keep what they change, or by none
-/// where there was none. Nothing is kept on the ESP, whose readers would
-/// find a file they do not know.
-fn pinned_to_nothing(origin: Origin) -> Expectation {
-    let (id, check) = bash(Scripted::UpdatesUnpinned, &unpinned(EFIVARS, "/efi"));
+/// The claim `updates:unheld`, on a machine whose administrators sign its
+/// versions: nothing holds it back from its updates, as the machine judges
+/// it itself and says at every start -- `atomos-update held-back`, the one
+/// judgement the writer refuses and waits by too (`atomos_update::held_back`,
+/// decision 0067 as amended 2026-12-30), which exits
+/// [`crate::schema::update::HELD_BACK_STATUS`] where something does, each
+/// state said. A pin left from long ago, a line of the refused list naming
+/// a version to come, an older version chosen at the menu: each would keep
+/// versions from being written, or started. Broken by a `default` that pins
+/// the entry chosen last, put after any the machine's `loader.conf` holds --
+/// atomos's own on an ESP it owns; systemd-boot reads the last -- and mended
+/// by the file as it was, kept under `/run` as the other breakers keep what
+/// they change, or by none where there was none. Nothing is kept on the ESP,
+/// whose readers would find a file they do not know.
+fn unheld(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: "[ ! -e /run/atomos-loader-conf.kept ] && mkdir -p /efi/loader && \
@@ -1041,10 +1004,12 @@ fn pinned_to_nothing(origin: Origin) -> Expectation {
                 .to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id,
+        id: "updates:unheld".to_owned(),
         level: Level::Two,
         origin,
-        check,
+        check: Check::CommandSucceeds {
+            argv: Argv::new([PROGRAM, "held-back"]),
+        },
     }
 }
 
