@@ -2182,6 +2182,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
     systemd::change(
         image,
         &Changed {
+            out_of_memory: None,
             unit: ZED,
             slice: None,
             name: "20-atomos",

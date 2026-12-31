@@ -305,6 +305,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             start_before: &[],
             reloaded: &[],
             reload_cleared: true,
+            out_of_memory: None,
         },
     )?;
     systemd::presets::enable(
