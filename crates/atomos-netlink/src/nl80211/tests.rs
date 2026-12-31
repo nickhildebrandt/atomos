@@ -35,7 +35,7 @@ fn first_part(index: u32) -> Vec<u8> {
     writer.u32(1, index).string(2, "phy0");
     flags(&mut writer, 32, &[2, 3, 6]);
     flags(&mut writer, 121, &[6]);
-    writer.bytes().expect("written")
+    writer.bytes().expect("written").into_vec()
 }
 
 /// A later part: its index and name again, its commands, combinations and
@@ -67,7 +67,7 @@ fn later_part(index: u32) -> Vec<u8> {
     features[5] = 1 << 1;
     features[6] = 1 << 1;
     writer.put(217, &features).flag(216);
-    writer.bytes().expect("written")
+    writer.bytes().expect("written").into_vec()
 }
 
 /// Verifies: REQ-NETLINK-24. Technique: partition. Oracle: specification.
@@ -699,7 +699,7 @@ fn a_beacon_hint_among_the_regulatory_announcements_is_passed_over() {
             .expect("written")
             .to(0x1c);
         crate::Requests::default()
-            .framed(message, 0)
+            .framed(&message, 0)
             .bytes()
             .to_vec()
     };
@@ -737,7 +737,7 @@ fn a_beacon_hint_among_the_regulatory_announcements_is_passed_over() {
 fn the_fuzzers_seeds_are_read() {
     let read = |name: &str| {
         let request = wiphys().expect("written").to(0x15);
-        let mut answer = crate::Requests::default().framed(request, 0).answer();
+        let mut answer = crate::Requests::default().framed(&request, 0).answer();
         let mut said = Vec::new();
         let heard = answer.read(
             &crate::seed("read_nl80211_message", name),

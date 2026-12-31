@@ -20,17 +20,13 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_netlink::diagnostics::{Asked, Diagnostics, KernelSocket};
-use atomos_netlink::{
-    AddressMessage, Answer, Heard, LinkMessage, NetlinkDeserializable, NetlinkSerializable,
-    Requests, RouteMessage, RouteNetlinkMessage,
-};
+use atomos_netlink::flags::DUMP;
+use atomos_netlink::route::{AddressMessage, LinkMessage, RouteMessage, RouteNetlinkMessage};
+use atomos_netlink::{Answer, Heard, Payload, Readable, Requests};
 use atomos_syscall::net::netlink::{ROUTE, SOCK_DIAG, SocketAddrNetlink};
 use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
 
 use super::{BusName, Facts, Holder, Listening};
-
-/// `NLM_F_DUMP`: every object of a kind (netlink(7)).
-const DUMP: u16 = 0x300;
 
 /// Room for one part of a dump: the kernel makes none longer than 32 KiB
 /// (`netlink_dump`).
@@ -189,10 +185,10 @@ pub(crate) fn every_route() -> Result<Vec<atomos_netlink::route::KernelRoute>, S
     dumped(
         ROUTE,
         || {
-            let mut asked = RouteMessage::default();
-            asked.header.address_family =
-                atomos_netlink::route::address_family(atomos_ip_address::Family::Ipv4);
-            RouteNetlinkMessage::GetRoute(asked)
+            RouteNetlinkMessage::GetRoute(RouteMessage {
+                family: atomos_netlink::route::address_family(atomos_ip_address::Family::Ipv4),
+                ..RouteMessage::default()
+            })
         },
         |message| match message {
             RouteNetlinkMessage::NewRoute(route) => atomos_netlink::route::route(&route),
@@ -425,7 +421,7 @@ pub(crate) fn names(listed: &str) -> Vec<BusName> {
     clippy::disallowed_methods,
     reason = "the test daemon asks the kernel's netlink families for the machine's sockets, a netlink request (ci/raw-datagram-senders.tsv)"
 )]
-fn dumped<Q: NetlinkSerializable, A: NetlinkDeserializable, T>(
+fn dumped<Q: Payload, A: Readable, T>(
     protocol: Protocol,
     asked: impl Fn() -> Q,
     read: impl Fn(A) -> Option<T>,
@@ -434,7 +430,7 @@ fn dumped<Q: NetlinkSerializable, A: NetlinkDeserializable, T>(
     let mut requests = Requests::default();
     let mut buffer = vec![0u8; PART];
     let dumped = atomos_netlink::redumped(|| -> Result<(Vec<T>, Answer), std::io::Error> {
-        let request = requests.framed(asked(), DUMP);
+        let request = requests.framed(&asked(), DUMP);
         atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
         let mut answer = request.answer();
         let mut found = Vec::new();
@@ -660,7 +656,7 @@ mod tests {
     // part. Technique: partition. Oracle: netlink(7), `MSG_TRUNC`.
     #[test]
     fn a_dump_s_other_messages_are_passed_over_and_a_cut_datagram_refused() {
-        use atomos_netlink::{AddressMessage, LinkMessage, RouteNetlinkMessage};
+        use atomos_netlink::route::{AddressMessage, LinkMessage, RouteNetlinkMessage};
         assert_eq!(
             super::link(RouteNetlinkMessage::NewAddress(AddressMessage::default())),
             None
