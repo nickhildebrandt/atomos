@@ -8,7 +8,9 @@
 //! again every [`AGAIN`]. The latch is kept in the runtime directory, so a
 //! restart changes nothing of it; a `delay` inhibitor of sleep is held so
 //! that the round that remembers what is admitted at the sleep runs before
-//! the machine sleeps.
+//! the machine sleeps -- and since logind waits for it then, its own program
+//! and libraries are held in memory while it serves a seat, so that the
+//! round reads none of them from a disk that sleeps (decision 0400).
 
 use std::ffi::OsString;
 use std::os::fd::{AsFd, OwnedFd};
@@ -26,9 +28,12 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
-    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_RUNTIME_DIRECTORY_UNUSABLE,
+    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_OWN_FILE_UNHELD, USB_OWN_FILES_HELD,
+    USB_RUNTIME_DIRECTORY_UNUSABLE,
 };
 use atomos_journal::{Journal, Priority};
+use atomos_quantity_notation::{Memory, Notation};
+use atomos_resident_interface::held::Held;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -88,6 +93,25 @@ const MODULES: &str = "usr/lib/modules";
 /// until the machine stops.
 const RUNTIME: &str = "run/atomos-hotplug";
 
+/// Its own program and libraries held in memory (decision 0400), said in
+/// `journal`: what it holds, and each file it could not hold, with why.
+fn held(journal: &mut dyn Journal) -> Held {
+    let (held, unheld) = Held::of_the_process();
+    for why in &unheld {
+        journal.say(Priority::Warning, &USB_OWN_FILE_UNHELD, said(why));
+    }
+    journal.say(
+        Priority::Info,
+        &USB_OWN_FILES_HELD,
+        format_args!(
+            "holds its own {} files, {}, in memory while logind waits for it",
+            held.files(),
+            Memory(held.bytes()).written(&Notation::ENGLISH)
+        ),
+    );
+    held
+}
+
 /// The program run as `invocation` asks, its command line read by its tree
 /// ([`command_line`]), on the machine whose root is `root` (`/` on a
 /// machine): `open`, every gate opened ([`opening::open`]); or
@@ -123,6 +147,9 @@ pub fn started<A: Announcements>(
         .value::<String>(&command_line::SEAT)
         .ok()
         .flatten();
+    // Where a person sits, logind waits for its delay lock on the way to
+    // sleep: its own pages held for as long as it serves.
+    let _held = seat.as_ref().map(|_| held(journal));
     let announcements = match listen() {
         Ok(announcements) => announcements,
         Err(error) => {
