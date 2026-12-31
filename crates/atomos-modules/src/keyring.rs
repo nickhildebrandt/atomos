@@ -442,10 +442,20 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
             // `atomos-init` hands on what the UKI carries, and an image
             // that carries no policy hands on none
             // (`atomos_init::policy::Handed::Nothing`), which the program
-            // says as the seal that does not open, naming the file.
+            // says as the seal that does not open, naming the file. And the
+            // sets of the vault's files `atomos-init` hands on from the ESPs'
+            // machine record, which it tries before the seal of the ESP's
+            // tree (decision 0304 §3): left out where none was handed, as on
+            // a machine whose record was never begun.
             program = TpmRole::VaultOpener.granted(program);
             program.start_patience = Some(Patience::Span("1min"));
-            program.own_run = Some(PCR_POLICY.into_iter().map(Shown::read).collect());
+            program.own_run = Some(
+                PCR_POLICY
+                    .into_iter()
+                    .chain([atomos_machine_record::handed::VAULTS])
+                    .map(Shown::read)
+                    .collect(),
+            );
         }
         Unlock::Passphrase => {
             // A person at the console may be a while.
@@ -970,8 +980,10 @@ mod tests {
         }
         // Where the TPM opens the vault, each opens the seal itself by the
         // image's signed PCR policy, which both read and neither writes
-        // (decision 0258 as amended 2026-12-23).
-        let policy = atomos_program_manifest::PCR_POLICY.map(Shown::read);
+        // (decision 0258 as amended 2026-12-23), and tries first the sets of
+        // the vault's files the machine record hands on (decision 0304 §3).
+        let [key, signature] = atomos_program_manifest::PCR_POLICY;
+        let policy = [key, signature, atomos_machine_record::handed::VAULTS].map(Shown::read);
         assert_eq!(held(Root::Vault, Unlock::Tpm), policy);
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }

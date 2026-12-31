@@ -38,10 +38,19 @@
 //! Setup installs again, with a new key. A device sealed again -- a new
 //! Secure Boot state, a recovery -- keeps its key: [`vault::seal`] of the
 //! same key, never a new one.
+//!
+//! **And the machine record begun** (decision 0304 §3): once the key is
+//! kept, the vault's files -- the seal or the key wrap, the master wrap and
+//! the escrow -- put into the record on every ESP that keeps them, found
+//! as a partition, and the record's counter begun ([`crate::record`]). A
+//! record not written is said ([`Installed::record`]) and undoes nothing:
+//! until the writers move the vault's files into the record, the ESP's
+//! tree keeps them too, and the vault opens from there.
 
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::Tpm;
+use atomos_machine_record::entry::{Entry, File};
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::{Escrow, SOURCE, UnlockKey, Vault};
@@ -176,6 +185,9 @@ pub struct Begun {
     lacking: Vec<(PathBuf, std::io::Error)>,
     /// Whether the key is escrowed.
     escrowed: bool,
+    /// The master wrap's text and the escrow's, as each ESP keeps them:
+    /// what the machine record holds of the vault beside its seal.
+    wraps: (String, Option<String>),
 }
 
 impl std::fmt::Debug for Begun {
@@ -208,6 +220,37 @@ pub struct Installed {
     /// seal or the key wrap, or the master wrap and escrow beside it, were
     /// not written.
     pub places: Vec<(PathBuf, Result<(), std::io::Error>)>,
+    /// The machine record begun on the ESPs that keep the key, the vault's
+    /// files in it (decision 0304 §3), or why not.
+    pub record: Result<crate::record::Written, Unrecorded>,
+}
+
+/// Why an installation wrote no machine record: said, and never a reason
+/// to undo it -- until the writers move the vault's files into the record,
+/// the ESP's tree keeps them, and the vault opens from there.
+#[derive(Debug, thiserror::Error)]
+pub enum Unrecorded {
+    /// No ESP that keeps the key was found as a partition.
+    #[error(
+        "no ESP that keeps the device's key was found as a partition: {}",
+        unfound(.0)
+    )]
+    Unfound(Vec<(PathBuf, atomos_init_interface::partition::Unfound)>),
+    /// The record's key could not be derived.
+    #[error("the machine record's key: {0}")]
+    Key(atomos_vault::Error),
+    /// The record was not written.
+    #[error(transparent)]
+    Unwritten(#[from] crate::record::Unwritten),
+}
+
+/// `unfound` said, each place with why.
+fn unfound(unfound: &[(PathBuf, atomos_init_interface::partition::Unfound)]) -> String {
+    unfound
+        .iter()
+        .map(|(place, why)| format!("{}: {}", place.display(), atomos_error::said(why)))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// The device's key made on `tpm` under `parent`, the image's vault
@@ -281,6 +324,7 @@ pub fn begin(
         whole,
         lacking,
         escrowed: escrow.is_some(),
+        wraps: (master, escrow),
     })
 }
 
@@ -344,11 +388,15 @@ impl Begun {
     pub fn end(self, tpm: &mut Tpm, parent: &StorageParent) -> Result<Installed, Failure> {
         let key = self.vault.unlock_key();
         let fingerprint = key.fingerprint()?;
-        let (how, places) = match &self.ending {
-            Ending::Sealed(moment) => (
-                "sealed",
-                vault::seal(tpm, parent, moment, key.expose_secret(), &self.whole)?.places,
-            ),
+        let (how, places, kept) = match &self.ending {
+            Ending::Sealed(moment) => {
+                let written = vault::seal(tpm, parent, moment, key.expose_secret(), &self.whole)?;
+                (
+                    "sealed",
+                    written.places,
+                    (File::VaultSeal, written.sealed.to_bytes()),
+                )
+            }
             Ending::Wrapped(wrap) => (
                 "wrapped",
                 self.whole
@@ -358,6 +406,7 @@ impl Begun {
                         (place.clone(), written)
                     })
                     .collect(),
+                (File::VaultUnlock, wrap.as_bytes().to_vec()),
             ),
         };
         if !places.iter().any(|(_, result)| result.is_ok()) {
@@ -367,6 +416,19 @@ impl Begun {
                 .collect();
             return Err(Failure::KeptNowhere(how, lacking));
         }
+        let keeping: Vec<&PathBuf> = places
+            .iter()
+            .filter(|(_, result)| result.is_ok())
+            .map(|(place, _)| place)
+            .collect();
+        let (master, escrow) = &self.wraps;
+        let mut files = vec![kept, (File::VaultMaster, master.as_bytes().to_vec())];
+        files.extend(
+            escrow
+                .iter()
+                .map(|escrow| (File::VaultEscrow, escrow.as_bytes().to_vec())),
+        );
+        let record = recorded((tpm, parent), &self.vault, &keeping, files);
         let places = self
             .lacking
             .into_iter()
@@ -377,6 +439,51 @@ impl Begun {
             fingerprint,
             escrowed: self.escrowed,
             places,
+            record,
         })
     }
+}
+
+/// The machine record begun on the ESP of each of `places` -- the seal's
+/// place on each ESP that keeps the device's key, found as a partition on
+/// the running machine --, holding `files`, the vault's as those ESPs keep
+/// them, under the record's key `vault` derives and its counter in `tpm`
+/// begun (decision 0304 §3).
+fn recorded(
+    (tpm, parent): (&mut Tpm, &StorageParent),
+    vault: &Vault,
+    places: &[&PathBuf],
+    files: Vec<(File, Vec<u8>)>,
+) -> Result<crate::record::Written, Unrecorded> {
+    let mut esps = Vec::new();
+    let mut unfound = Vec::new();
+    for place in places {
+        let volume = place.parent().unwrap_or(place);
+        match atomos_init_interface::partition::behind(volume, Path::new("/sys"), Path::new("/dev"))
+        {
+            Ok(behind) => esps.push(crate::record::Esp {
+                name: behind.device.display().to_string(),
+                medium: behind.file,
+                partition: behind.guid,
+                length: behind.length,
+            }),
+            Err(why) => unfound.push(((*place).clone(), why)),
+        }
+    }
+    if esps.is_empty() {
+        return Err(Unrecorded::Unfound(unfound));
+    }
+    let key = vault.machine_record_key().map_err(Unrecorded::Key)?;
+    Ok(crate::record::written(
+        (tpm, parent),
+        &key,
+        &esps,
+        true,
+        |record| {
+            for (file, bytes) in files {
+                record.put(Entry::File(file, bytes))?;
+            }
+            Ok(())
+        },
+    )?)
 }

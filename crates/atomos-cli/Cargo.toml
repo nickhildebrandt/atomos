@@ -417,6 +417,10 @@ atomos-init-interface = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
+# The ESP's machine record's two rooms and the place its sets of the
+# vault's files are handed on at, by which the QEMU claim zeroes both
+# copies and reads where the vault opened from (decision 0304 §3).
+atomos-machine-record = { workspace = true }
 # The one table of Unicode's default-ignorable code points, which a text
 # engine draws as nothing: the characters of a catalogue that need no
 # glyph, in the desktop's acceptance of its faces.

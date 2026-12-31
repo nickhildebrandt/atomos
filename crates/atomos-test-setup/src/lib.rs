@@ -64,6 +64,7 @@ use atomos_journal::message::test_setup::{
     TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FOREIGN_INDEX,
     TEST_SETUP_INDEX_RESTORED, TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND,
     TEST_SETUP_INSTALLED, TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
+    TEST_SETUP_MACHINE_RECORD_UNWRITTEN, TEST_SETUP_MACHINE_RECORD_WRITTEN,
     TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
 };
 use atomos_journal::{Journal, Priority};
@@ -267,6 +268,38 @@ fn installation_said(
                 ),
             ),
         }
+    }
+    match &installed.record {
+        Ok(written) => {
+            for (esp, taken) in &written.esps {
+                match taken {
+                    Ok(region) => journal.say(
+                        Priority::Info,
+                        &TEST_SETUP_MACHINE_RECORD_WRITTEN,
+                        format!(
+                            "the machine record is begun on {esp}, {region}, generation {}",
+                            written.generation
+                        ),
+                    ),
+                    Err(why) => journal.say(
+                        Priority::Warning,
+                        &TEST_SETUP_MACHINE_RECORD_UNWRITTEN,
+                        format!(
+                            "the machine record is not begun on {esp}: {}",
+                            atomos_error::said(why)
+                        ),
+                    ),
+                }
+            }
+        }
+        Err(why) => journal.say(
+            Priority::Warning,
+            &TEST_SETUP_MACHINE_RECORD_UNWRITTEN,
+            format!(
+                "the machine record is not begun: {}",
+                atomos_error::said(why)
+            ),
+        ),
     }
     if !installed.escrowed {
         journal.say(

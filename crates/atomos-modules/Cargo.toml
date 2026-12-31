@@ -185,6 +185,10 @@ atomos-journal = { workspace = true }
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
+# Where atomos-init hands on the sets of the vault's files the ESPs'
+# machine record holds, which the keyring and the early unit are shown
+# to read of their own `/run` (decision 0304 §3).
+atomos-machine-record = { workspace = true }
 # Multicast DNS's port, and the window and pace of a browse, which the
 # firewall keeps the scan service's browse open for (decision 0224) -- one
 # place, as the service's own.

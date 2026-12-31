@@ -1,0 +1,42 @@
+[package]
+name = "atomos-machine-record"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The ESP's machine record (decision 0304 §3, roadmap M7.61): two copies on every ESP outside its FAT tree, in the reserved sectors and beyond the volume, each a generation of typed, bounded entries -- the machine's files and the intent of the ESP's content -- under a checksum, the vault's tag and an anchor in the TPM; which copy counts before the vault opens and after it; one reader and writer, linking no cryptography, so that PID 1 reads it"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The room every ESP keeps for the record's two copies, laid by the FAT
+# writer's one geometry, and the one rule of a name on FAT the intent holds
+# every path to (decision 0304 §3, D-20261223-0355).
+atomos-fat = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# SHA-256 and HMAC-SHA-256 a test computes its copies' checksums and tags
+# by, independent of this crate's code (FIPS 180-4, RFC 2104).
+atomos-cryptography = { workspace = true }
+# The one anti-rollback protocol the record's anchor is an instance of,
+# driven through every interleaving of copy writes, counter raises and cuts
+# (decision 0307).
+atomos-ledger = { workspace = true }
+# The record's key a test tags its copies under, held as the library holds
+# an HMAC key (decision 0156).
+atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A record's laws over any entries, and the reader over any region (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
