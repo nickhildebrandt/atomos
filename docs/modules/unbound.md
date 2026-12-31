@@ -449,6 +449,29 @@ have devices other than the project's machines (D-20261231-0725-3).
   protocols alone is refused with the fatal `no_application_protocol`
   (RFC 7301 section 3.2), and one that offers none -- Unbound's own client
   offers none -- is served without a protocol, as RFC 7301 has it.
+- **No certificate outside its validity** ([decision
+  0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md),
+  the coordinator's ruling D-20261231-2226): the dates of `dns.pem` and of
+  the chain above it are read once, as the server is made, and each
+  connection is judged by the machine's clock as it is taken, before a byte
+  of TLS -- the keyring never issues past the issuing intermediate's end,
+  and in the intermediate's last cycle a running front would otherwise
+  show a certificate that has ended. Outside the window -- ended, not
+  begun, or no certificate given at all (systemd's words for a credential
+  the keyring did not give) -- the connection is closed with nothing sent,
+  and the front does not end: a clock wrong at its start, a dead battery or
+  one not synchronised yet, makes a good certificate look ended or not
+  begun, and once the clock is set right the next connection is served. It
+  says so once at critical as it stops serving
+  (`dns-over-tls-no-valid-certificate`, the certificate's dates and what
+  the clock says) and once as it serves again
+  (`dns-over-tls-serving-again`), nothing between. A step of the wall clock,
+  which the loop's monotonic timers never see, is judged at the next
+  connection. A new certificate reaches the front only as it starts: the
+  keyring restarts it when it issues one anew, and the front judges it as
+  it is given. Tested in `atomos-resolver-tls`'s tests of its front: the
+  clock past the end and set right, before the start and set right, a new
+  certificate given, and none given.
 - **Each connection to Unbound begins with the client's address** in a
   PROXY v2 header (an IPv4-mapped address as IPv4), and then carries the
   client's queries and Unbound's answers, framed as DNS over TCP, one by
