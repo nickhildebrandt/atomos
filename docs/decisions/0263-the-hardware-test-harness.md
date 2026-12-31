@@ -17,6 +17,10 @@ its SSH controller gone with the block labagent;
 [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27): the claim
 `undriven-graphics`
 
+> **Amended 2026-12-31** (block laptoplatency, roadmap M22.253): the
+> claims `pointer-latency-under-load` and `touchpad-latency-under-load`,
+> FL-10's motion under a load of the harness's own (below).
+
 > **Amended 2026-12-31** (block devicehwclaims, roadmap M22.33): `suspend`
 > judges each cycle's processor package in C10 beside the platform's S0ix
 > and names the first cycle that failed with what woke it, for M22.33's 200
@@ -263,7 +267,14 @@ it first (`Claim::headline`), the rest in the order measured. The
 controller reads the file back too: a latency claim's runs on the machine
 and image are combined by the product of the e-values each stopped at, so
 a claim run again after a red cannot pass by chance (decision 0343,
-point 8).
+point 8). *(Amended 2026-12-31, block laptoplatency:)* only the runs whose
+samples were judged -- `held`, `failed` or `undecided` -- are combined.
+An `invalid` run (its recording untrusted, its renderer unknown, or a
+claim under load whose load was not there), an `unmet` one (its scene
+busy) and a `recorded` one keep the e-values they stopped at, but those
+judge nothing, and a product of them would let a run that proves nothing
+decide the claim; 0343's point 8, "a claim's runs are one test", is read
+as the runs that were a test.
 
 **What drew the frames.** A figure of a claim that judges a GPU's frames is
 a GPU's only where a GPU drew them. The session's compositor says once, as
@@ -293,6 +304,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `renderer` | the lines each running compositor wrote to the journal in this boot, read by its process and the boot's id with the shipper's reader of the format (decision 0095): held where each says a GPU's driver on the card logind hands it (`draws with ... on /dev/dri/card..., on the GPU`, since this decision's amendment of 2026-12-28) and Mesa says nothing of a shader cache; any line of Mesa's about one fails it, as does a renderer named on another node than a card's; a compositor drawn by the processor leaves it unmet, answered on a machine with a GPU, never held | M22.285, R22.57, measurement 0237 |
 | `cursor-plane` | the virtual pointer moved so that it shows, then each cursor plane i915 says shown in `i915_display_info` (debugfs, read-only) held to 64x64 pixels, the smallest size its planes recommend, which holds the ordinary pointer up to scale 8/3 -- a plane of 256x256 cost the lit, idle laptop 267 to 277 mW (measurement 0391); a pointer of the accessibility sizes takes a larger plane on purpose; no plane shown is unmet | M22.419 |
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
+| `pointer-latency-under-load`, `touchpad-latency-under-load` | the same motions and judgement while the harness's own threads spin every processor, from before the idle baseline to after the device is taken away; the record says each thread's share of its processor, and a run whose threads held less than half of it is invalid (amendment of 2026-12-31) | FL-10, FL-8, M22.253 |
 | `gestures` | the virtual touchpad of up to four fingers (four multitouch slots, the `BTN_TOOL_*` key of each count of fingers) played through libinput: two fingers moved together (scrolling), a pinch of two drawn apart, a hold of two kept still past libinput's hold timeout, a swipe of three and of four fingers, a frame every 10 ms and 700 ms between gestures; recorded, its client's side judged by the test that asks it -- the QEMU tests that put the program on a machine's `/run` over SSH: the desktop machine's, where a GTK program under the pointer hears the scroll, the pinch and the hold and no swipe of the desktop's, a kiosk's GTK window, which hears every swipe too, and a kiosk's page, which Chromium zooms by the pinch (added 2026-12-25, touchgestures) | M22.425, M22.33 |
 | `pointer-motions` | the virtual pointer, a uinput mouse of relative motions, moved through libinput: `--samples` steps (10 by default) of 4 pixels one way and back, a refresh at 60 Hz apart, the device taken away after; recorded, its client's side judged by the test that asks it -- the QEMU test of a kiosk's page that locks the pointer, which hears the steps as `movementX` through the lock; the act alone, reading nothing of the display, so that the test leans on no other claim's order (added 2026-12-29, pointerlock) | M22.373 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
@@ -1659,3 +1671,63 @@ the dock and Thunderbolt cases (block devicehwclaims).
 - **The word.** The desktop shell's `dock` is the glossary's; the device
   is a `docking station` throughout.
 
+
+## Amended 2026-12-31: a motion under the harness's own load (desktop-quality FL-10)
+
+FL-10 asks the pointer's input to latch of a refresh and a millisecond at
+the 95th percentile at rest, during an animation and under load (roadmap
+M22.102). The claims `pointer-latency-under-load` and
+`touchpad-latency-under-load` (roadmap M22.253) ask the third:
+
+- **The same measure.** The motions, their phases, their recordings, the
+  idle baseline and the judgement are `pointer-latency`'s and
+  `touchpad-latency`'s, unchanged: a scene that drew by itself under the
+  load -- a meter of it -- leaves the claim unmet as any busy scene does,
+  and in an idle scene the first commit after a motion's mark is its own
+  answer, so the answer found by its time is right under load as at rest.
+  The injector's thread runs under the load too: one taken off its processor
+  between its mark and its write lengthens the latency, never shortens it.
+  Both claims act in the session and wait for a quiet seat as
+  `pointer-latency` does (amendment of 2026-12-24).
+- **No "scene under load" of decision 0289.** No frame is drawn while the
+  pointer moves over the idle desktop, so the cursor plane's `Carried` and
+  `Busy` turns, which 0289 leaves unmeasured, are not reached: a held record
+  closes nothing of D-15.
+- **The load is the harness's own** (`atomos_hardware_harness::load`): a
+  thread on every processor, each spinning the integer count the `thermal`
+  claim's load spins -- the same code, moved out of that claim --, in the
+  harness's unit, at its priority and scheduling class. It is begun before
+  the idle baseline and ended after the device is taken away. No other
+  program is started and nothing is written.
+- **The load proves itself.** Each thread reads its own processor time as it
+  ends (`CLOCK_THREAD_CPUTIME_ID`, the scheduler's count), and the record
+  says the threads, the load's time and the least and the mean share of a
+  processor a thread held (`load-threads`, `load-held-least`,
+  `load-held-mean`). It proves the load held the processors; what it took
+  from the compositor is said beside it, not judged: the time the
+  compositor's threads ran and waited on a run queue for a processor while
+  the load ran, from their `schedstat` read before and after it
+  (`compositor-ran`, `compositor-waited`). The compositor runs in the
+  person's slice, whose weight the harness's unit does not share, so the
+  load may take little from it; a load in the person's own slice would need
+  the harness to start a unit there, which this decision grants the `storm`
+  claim alone; where the load runs is decided after the laptop's run by its
+  `compositor-waited` (the coordinator's ruling of 2026-12-31; roadmap
+  M22.253). A load a thread of which held less than half of its processor's
+  time -- starved, or never run -- was not there: the run is invalid, its
+  motions' figures kept and said as measured under no load the claim can
+  name, and its e-values combined with no other run's (an invalid or unmet
+  run's never are: the general paragraph's amendment of 2026-12-31 above).
+- **What it leaves out.** A GPU load of the harness's own would link Mesa's
+  libraries, which a machine under test may lack, against this decision's
+  amendment of 2026-12-29 (the harness links no library a machine under test
+  may lack): it comes as a small tool program of the test domain beside the
+  harness, started by it as `storm`'s processes are, in a later block that
+  amends this decision so (the coordinator's ruling of 2026-12-31; roadmap
+  M22.253). FL-10's second mode, a motion measured while an animation runs,
+  needs the motion's answer found by content -- the cursor plane's `CRTC_X`
+  and `CRTC_Y` -- which the frame recorder does not yet probe (roadmap
+  M22.102; decision 0289's departure from R22.28), a block of its own ahead
+  of the latency suites (the coordinator's ruling of 2026-12-31): until it
+  does, an animation's frames make the answer found by its time wrong, and
+  no claim measures it.

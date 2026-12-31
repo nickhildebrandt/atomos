@@ -297,9 +297,11 @@ const IN_SOFTWARE: &str = ", in software";
 /// test already gives in software, and the Camera's frames on their way to
 /// the screen and while it records (roadmap M22.33, M22.299; decision
 /// 0223), whose way is the graphics processor's.
-pub const ON_A_GPU: [&str; 6] = [
+pub const ON_A_GPU: [&str; 8] = [
     "pointer-latency",
     "touchpad-latency",
+    "pointer-latency-under-load",
+    "touchpad-latency-under-load",
     "files-resize",
     "files-resize-reference",
     "camera-path",

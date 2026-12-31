@@ -16,7 +16,7 @@
 
 use atomos_statistics::{Evidence, Level, Runs};
 
-use super::record::{Record, Row};
+use super::record::{Record, Row, Verdict};
 
 /// The measure of a run's stopped e-value against its quantile being
 /// within the budget, as the harness names it
@@ -30,9 +30,19 @@ pub const EVIDENCE_AGAINST_ABOVE: &str = "evidence-against-above";
 /// judged at: 95 % (decision 0225).
 pub const CONFIDENCE: Level = Level::percent::<95>();
 
-/// The evidence `record` kept, where it keeps both its stopped e-values.
+/// The evidence `record` kept, where it keeps both its stopped e-values
+/// and its samples were judged: held, failed or undecided. An invalid run
+/// -- its recording untrusted, or a latency claim under load whose load
+/// was not there -- and an unmet one -- its scene busy -- keep the figures
+/// they measured, which judge nothing and are combined with nothing.
 #[must_use]
 pub fn evidence(record: &Record) -> Option<Evidence> {
+    if !matches!(
+        record.verdict,
+        Verdict::Held | Verdict::Failed | Verdict::Undecided
+    ) {
+        return None;
+    }
     let measure = |name: &str| {
         record
             .measures
@@ -155,6 +165,21 @@ mod tests {
         assert_eq!(runs.decided(), Some(Standing::Within));
         assert_eq!(combined(&earlier, &earlier[2]), None);
         assert_eq!(evidence(&earlier[2].record), None);
+        // A run that judged nothing keeps its e-values all the same --
+        // an invalid one, a latency claim under a load that was not there,
+        // or an unmet one, its scene busy --, and they are combined with
+        // nothing: neither alone nor with the runs before it.
+        for unjudged in [Verdict::Invalid, Verdict::Unmet, Verdict::Recorded] {
+            let kept = row("pointer-latency", "aaaa", unjudged, Some((-500, 5_000)));
+            assert_eq!(evidence(&kept.record), None, "{unjudged:?}");
+            assert_eq!(combined(&earlier, &kept), None, "{unjudged:?}");
+            let runs = combined(&[kept], &undecided("aaaa")).expect("evidence");
+            assert_eq!(runs.count(), 1, "{unjudged:?}");
+        }
+        for judged in [Verdict::Held, Verdict::Failed] {
+            let kept = row("pointer-latency", "aaaa", judged, Some((-500, 2_000)));
+            assert!(evidence(&kept.record).is_some(), "{judged:?}");
+        }
         let text = format!("{}{}", earlier[0].line(), first.line());
         assert_eq!(rows(&text), Ok(vec![earlier[0].clone(), first.clone()]));
         assert_eq!(rows(""), Ok(Vec::new()));

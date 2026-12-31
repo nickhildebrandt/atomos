@@ -45,8 +45,10 @@ pub mod undriven_graphics;
 pub mod unlock_policy;
 pub mod wifi;
 
+use self::latency::Mode;
 use crate::command::{Claim, Settings};
 use crate::guard;
+use crate::injection::Device;
 use crate::machine::Machine;
 use crate::record::Record;
 
@@ -98,9 +100,13 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Gpu => gpu::run(machine, settings),
         Claim::Renderer => renderer::run(machine, settings),
         Claim::CursorPlane => cursor::run(machine, settings),
-        Claim::PointerLatency => latency::run(crate::injection::Device::Pointer, machine, settings),
-        Claim::TouchpadLatency => {
-            latency::run(crate::injection::Device::Touchpad, machine, settings)
+        Claim::PointerLatency => latency::run(Device::Pointer, Mode::Idle, machine, settings),
+        Claim::TouchpadLatency => latency::run(Device::Touchpad, Mode::Idle, machine, settings),
+        Claim::PointerLatencyUnderLoad => {
+            latency::run(Device::Pointer, Mode::UnderLoad, machine, settings)
+        }
+        Claim::TouchpadLatencyUnderLoad => {
+            latency::run(Device::Touchpad, Mode::UnderLoad, machine, settings)
         }
         Claim::Gestures => gestures::run(machine, settings),
         Claim::Clicks => clicks::run(machine, settings),
@@ -162,6 +168,8 @@ mod tests {
             (Claim::CursorPlane, include_str!("cursor.rs")),
             (Claim::PointerLatency, include_str!("latency.rs")),
             (Claim::TouchpadLatency, include_str!("latency.rs")),
+            (Claim::PointerLatencyUnderLoad, include_str!("latency.rs")),
+            (Claim::TouchpadLatencyUnderLoad, include_str!("latency.rs")),
             (Claim::Gestures, include_str!("gestures.rs")),
             (Claim::Clicks, include_str!("clicks.rs")),
             (Claim::PointerMotions, include_str!("pointer_motions.rs")),

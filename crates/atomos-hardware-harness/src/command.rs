@@ -21,10 +21,12 @@ use atomos_arguments::{Flag, Invocation};
 
 use crate::capture::{self, Topic};
 use crate::claims::at_once::App;
+use crate::claims::latency::{self, Mode};
 use crate::command_line::{
     APP, BOMB, BOMB_FED, CAPTURE, CLAIMS, COMMAND_LINE, CYCLES, LIST, ROOT_DIRECTORY, SAMPLES,
     SCRIPT, SECONDS, SLEEP_SECONDS, SWEEP, TOPICS,
 };
+use crate::injection::Device;
 use crate::journal;
 use crate::machine::Machine;
 use crate::record::{self, Record};
@@ -70,6 +72,12 @@ pub enum Claim {
     PointerLatency,
     /// A touchpad's motion reaches the screen within its budget.
     TouchpadLatency,
+    /// A pointer's motion reaches the screen within its budget under the
+    /// harness's own load on every processor.
+    PointerLatencyUnderLoad,
+    /// A touchpad's motion reaches the screen within its budget under the
+    /// harness's own load on every processor.
+    TouchpadLatencyUnderLoad,
     /// A touchpad's gestures -- scrolling, a pinch, a hold, swipes of three
     /// and four fingers -- played through libinput.
     Gestures,
@@ -171,7 +179,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 45] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -180,6 +188,8 @@ impl Claim {
         Self::CursorPlane,
         Self::PointerLatency,
         Self::TouchpadLatency,
+        Self::PointerLatencyUnderLoad,
+        Self::TouchpadLatencyUnderLoad,
         Self::Gestures,
         Self::Clicks,
         Self::PointerMotions,
@@ -227,8 +237,10 @@ impl Claim {
             Self::Gpu => "gpu",
             Self::Renderer => "renderer",
             Self::CursorPlane => "cursor-plane",
-            Self::PointerLatency => "pointer-latency",
-            Self::TouchpadLatency => "touchpad-latency",
+            Self::PointerLatency => latency::claim(Device::Pointer, Mode::Idle),
+            Self::TouchpadLatency => latency::claim(Device::Touchpad, Mode::Idle),
+            Self::PointerLatencyUnderLoad => latency::claim(Device::Pointer, Mode::UnderLoad),
+            Self::TouchpadLatencyUnderLoad => latency::claim(Device::Touchpad, Mode::UnderLoad),
             Self::Gestures => "gestures",
             Self::Clicks => crate::claims::clicks::CLAIM,
             Self::PointerMotions => crate::claims::pointer_motions::CLAIM,
@@ -282,6 +294,8 @@ impl Claim {
             Self::Gpu
                 | Self::PointerLatency
                 | Self::TouchpadLatency
+                | Self::PointerLatencyUnderLoad
+                | Self::TouchpadLatencyUnderLoad
                 | Self::Overview
                 | Self::WindowSwitcher
                 | Self::AppMotion
@@ -323,7 +337,10 @@ impl Claim {
             Self::Gpu => &["render-engine-grown", "render-cycles-grown"],
             Self::Renderer => &["shader-cache-lines"],
             Self::CursorPlane => &["cursor-plane-pixels"],
-            Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
+            Self::PointerLatency
+            | Self::TouchpadLatency
+            | Self::PointerLatencyUnderLoad
+            | Self::TouchpadLatencyUnderLoad => &["latency-p95"],
             Self::Gestures => &["gestures-played"],
             Self::Clicks => &["clicks-played"],
             Self::PointerMotions => &["motions-played"],
@@ -747,7 +764,7 @@ mod tests {
     fn the_claims_that_act_in_a_session_are_guarded() {
         // The claims by their words; `data/guards` holds them for the
         // controller too (`guard`'s test).
-        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches";
+        const ACTING: &str = "gpu pointer-latency touchpad-latency pointer-latency-under-load touchpad-latency-under-load overview window-switcher app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches";
         const RESTARTING: &str =
             "app-motion click-after-drag app-memory app-starts app-starts-uncached app-searches";
         let acting: Vec<&str> = Claim::ALL
