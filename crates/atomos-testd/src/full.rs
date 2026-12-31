@@ -28,8 +28,9 @@
 //! emptied is as full as it was, and the next dataset made on it is
 //! refused. That holds of a file ZFS frees at once, one of at most
 //! `zfs_delete_blocks` blocks of its size; a larger one it frees after, in
-//! the background, past any sync, and a fill that wrote one is said as not
-//! emptied, never as done.
+//! the background, past any sync. So a pool is filled through as many
+//! files as it takes, each within that bound, and a pool of any size is
+//! empty once synced.
 //!
 //! And a pool held full is watched (Q-296, roadmap M19.61): its room watch,
 //! `atomos-pool-room-<pool>`, started once while nothing more can be
@@ -85,7 +86,8 @@ const HELD: Duration = Duration::from_secs(5);
 /// one a test fills.
 const FILLING: Duration = Duration::from_mins(5);
 
-/// The file a place is filled with, at its root.
+/// The files a place is filled with, at its root, each named so and
+/// numbered ([`Files`]).
 const FILE: &str = ".atomos-full";
 
 /// The prefix of atomos's own datasets, which the configuration's never
@@ -238,7 +240,7 @@ fn through(
 
 /// `pool` settled once a place of it is emptied: the transaction group
 /// that emptied it written (`zpool sync`), from which on the blocks of the
-/// file removed count as free, and what a dataset destroyed left to free
+/// files removed count as free, and what a dataset destroyed left to free
 /// freed (`zpool wait -t free`) -- each within [`FILLING`], what writing it
 /// was given: nothing, or why it did not settle.
 fn settled(programs: Programs<'_>, pool: &str) -> Result<(), String> {
@@ -260,67 +262,145 @@ fn settled(programs: Programs<'_>, pool: &str) -> Result<(), String> {
 
 /// How many blocks of a file's size ZFS frees at once on its removal, as
 /// the module's parameter at `parameter` says: a larger file it frees after,
-/// in the background -- or why that is not known.
+/// in the background -- or why that is not known, or is none: a parameter
+/// of 0 frees every file that holds anything after, and no fill of a pool
+/// could be emptied.
 fn freed_at_once(parameter: &str) -> Result<u64, String> {
     let read = std::fs::read_to_string(parameter)
         .map_err(|error| format!("{parameter}: {}", said(&error)))?;
-    read.trim()
-        .parse()
-        .map_err(|_| format!("{parameter}: not a count of blocks: {}", read.trim()))
+    match read.trim().parse() {
+        Ok(0) => Err(format!(
+            "{parameter}: 0, so ZFS frees no file that holds anything with its removal"
+        )),
+        Ok(blocks) => Ok(blocks),
+        Err(_) => Err(format!(
+            "{parameter}: not a count of blocks: {}",
+            read.trim()
+        )),
+    }
 }
 
-/// Whether a file of `written` bytes in blocks of `block` bytes, as its
-/// stat said, was one ZFS freed at once on its removal, with `blocks` the
-/// most it frees so ([`freed_at_once`]): nothing, or that it was larger, or
-/// why its block size is not known.
-fn freed_with_removal(
-    written: u64,
-    block: Result<u64, std::io::Error>,
-    blocks: u64,
-) -> Result<(), String> {
-    let block = block.map_err(|error| {
-        format!(
-            "{written} bytes in, emptied, and its block size not read: {}",
-            said(&error)
-        )
-    })?;
-    if written > block.saturating_mul(blocks) {
-        return Err(format!(
-            "{written} bytes in, emptied, and larger than what ZFS frees at once, \
-             {blocks} blocks of {block} bytes: it frees the rest after, in the background"
-        ));
+/// The files a place is filled with, at its root, one after another, each
+/// made anew: `.atomos-full-1`, `.atomos-full-2`, and so on. Where the place
+/// is a pool's and ZFS frees a removed file of at most `at_once` blocks of
+/// its size at once, each takes no more than that, and the next is made
+/// once it holds it: OpenZFS frees a larger file after its removal, in the
+/// background and past any sync (`zfs_remove`, its size against its block
+/// size times `zfs_delete_blocks`), and a pool of a few gibibytes filled
+/// through one file would not be empty once synced. Each file is closed
+/// once the next is made, so that none is held open when it is removed,
+/// which ZFS would free later as well; and written down (`fsync`) before,
+/// as the last one is before the place is said full ([`met_full`]).
+struct Files {
+    at: PathBuf,
+    at_once: Option<u64>,
+    /// Each file made, in order; the last is `current`.
+    made: Vec<PathBuf>,
+    current: std::fs::File,
+    /// The bytes `current` holds.
+    holds: u64,
+}
+
+impl Files {
+    /// The first file made at `at`, with ZFS freeing at most `at_once`
+    /// blocks of a file's size at once where `at` is a pool's -- or why it
+    /// could not be made: there already, another fill's, or otherwise.
+    fn first(at: &Path, at_once: Option<u64>) -> Result<Self, String> {
+        let file = named(at, 1);
+        let current =
+            made(&file).map_err(|error| format!("{}: {}", file.display(), said(&error)))?;
+        Ok(Self {
+            at: at.to_owned(),
+            at_once,
+            made: vec![file],
+            current,
+            holds: 0,
+        })
     }
-    Ok(())
+
+    /// How many of `wanted` bytes the current file takes still: all of
+    /// them where ZFS frees any file at once, or as many as keep it within
+    /// `at_once` blocks of its size -- the size its stat says now, which
+    /// only grows as the file does, so that the file is within the bound
+    /// at its removal too.
+    fn room(&self, wanted: usize) -> Result<usize, std::io::Error> {
+        let Some(blocks) = self.at_once else {
+            return Ok(wanted);
+        };
+        let bound = self.current.metadata()?.blksize().saturating_mul(blocks);
+        let left = usize::try_from(bound.saturating_sub(self.holds)).unwrap_or(usize::MAX);
+        Ok(left.min(wanted))
+    }
+
+    /// The next file made, the current one written down before and closed
+    /// once it is. A place full already refuses the next file for want of
+    /// space as it refuses a write.
+    fn next(&mut self) -> Result<(), std::io::Error> {
+        self.current.sync_all()?;
+        let file = named(&self.at, self.made.len() + 1);
+        self.current = made(&file)?;
+        self.made.push(file);
+        self.holds = 0;
+        Ok(())
+    }
+}
+
+impl std::io::Write for Files {
+    /// As much of `bytes` written as the current file takes, the next one
+    /// made first where it takes nothing more.
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let mut room = self.room(bytes.len())?;
+        if room == 0 && !bytes.is_empty() {
+            self.next()?;
+            room = self.room(bytes.len())?;
+        }
+        let taken = self.current.write(bytes.get(..room).unwrap_or(bytes))?;
+        self.holds += taken as u64;
+        Ok(taken)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.current.flush()
+    }
+}
+
+/// The `nth` file a place at `at` is filled with.
+fn named(at: &Path, nth: usize) -> PathBuf {
+    at.join(format!("{FILE}-{nth}"))
+}
+
+/// `file` made, never one there already, to write to.
+fn made(file: &Path) -> Result<std::fs::File, std::io::Error> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)
 }
 
 /// `at` filled until a write is refused, `full` done once it is, held
 /// full, and emptied: how many bytes it took -- or why it was not filled,
-/// or, where it is a pool's with ZFS freeing at most `at_once` blocks at
-/// once, not freed with its removal ([`freed_with_removal`]).
+/// or not emptied again. Where it is a pool's with ZFS freeing at most
+/// `at_once` blocks of a file's size at once, through files of at most
+/// that each ([`Files`]), each freed with its removal.
 pub(crate) fn filled(
     at: &Path,
     at_once: Option<u64>,
     full: &mut dyn FnMut(),
 ) -> Result<u64, String> {
-    let file = at.join(FILE);
-    let mut opened = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&file)
-        .map_err(|error| format!("{}: {}", file.display(), said(&error)))?;
-    let met = until_full(&mut opened, FILLING);
-    met_full(&opened, &met, full);
+    let mut files = Files::first(at, at_once)?;
+    let met = until_full(&mut files, FILLING);
+    met_full(&files.current, &met, full);
     #[expect(
         clippy::disallowed_methods,
         reason = "the place held full for HELD, the time what runs is given to meet a full \
                   disk: the duration is the disturbance itself, and no event ends it"
     )]
     std::thread::sleep(HELD);
-    emptied(opened, &file, met, at_once)
+    emptied(files, met)
 }
 
-/// Where `opened` was filled as `met` says and is full: what it took
-/// written down, and `full` done while it is.
+/// Where `opened`, the last file of a place filled as `met` says, is full:
+/// what it took written down, and `full` done while it is.
 fn met_full(opened: &std::fs::File, met: &Result<u64, String>, full: &mut dyn FnMut()) {
     if met.is_ok() {
         let _ = opened.sync_all();
@@ -328,22 +408,21 @@ fn met_full(opened: &std::fs::File, met: &Result<u64, String>, full: &mut dyn Fn
     }
 }
 
-/// `file`, `opened` and filled as `met` says, closed and removed: the bytes
-/// it took -- or why it was not full, or not removed, or, with ZFS freeing
-/// at most `at_once` blocks of its size at once, not freed with its removal
-/// ([`freed_with_removal`]). Removed whether it was full or not.
-fn emptied(
-    opened: std::fs::File,
-    file: &Path,
-    met: Result<u64, String>,
-    at_once: Option<u64>,
-) -> Result<u64, String> {
-    let block = opened.metadata().map(|metadata| metadata.blksize());
-    drop(opened);
-    let removed = std::fs::remove_file(file);
+/// `files`, filled as `met` says, closed and each removed: the bytes they
+/// took -- or why they were not full, or one was not removed. Removed
+/// whether they were full or not.
+fn emptied(files: Files, met: Result<u64, String>) -> Result<u64, String> {
+    let Files { made, current, .. } = files;
+    drop(current);
+    let removed = made
+        .iter()
+        .map(|file| {
+            std::fs::remove_file(file)
+                .map_err(|error| format!("{}: {}", file.display(), said(&error)))
+        })
+        .fold(Ok(()), Result::and);
     let written = met?;
-    removed.map_err(|error| format!("full, and not emptied again: {}", said(&error)))?;
-    at_once.map_or(Ok(()), |blocks| freed_with_removal(written, block, blocks))?;
+    removed.map_err(|why| format!("full, and not emptied again: {why}"))?;
     Ok(written)
 }
 
@@ -586,12 +665,13 @@ fn watched_through(
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::MetadataExt as _;
     use std::path::PathBuf;
     use std::time::Duration;
 
     use super::{
-        Place, Programs, each_filled, filled, freed_at_once, freed_with_removal, met_full,
-        one_filled, passes_again, places, places_in, pools, through, watched, watched_through,
+        Files, Place, Programs, each_filled, filled, freed_at_once, met_full, named, one_filled,
+        passes_again, places, places_in, pools, through, watched, watched_through,
     };
     use crate::journal::tests::counting;
 
@@ -1360,35 +1440,74 @@ mod tests {
             freed_at_once(&parameter),
             Err(format!("{parameter}: not a count of blocks: many"))
         );
+        std::fs::write(&parameter, "0\n").expect("written");
+        assert_eq!(
+            freed_at_once(&parameter),
+            Err(format!(
+                "{parameter}: 0, so ZFS frees no file that holds anything with its removal"
+            ))
+        );
         let gone = format!("{}/gone", directory.path().display());
         let why = freed_at_once(&gone).expect_err("not there");
         assert!(why.starts_with(&format!("{gone}: ")), "{why}");
     }
 
+    /// The block size of the first file a fill made at `at`, as its stat
+    /// says: on the file systems a test's directory is on -- ext4, btrfs,
+    /// tmpfs -- the same however large the file grows, which ZFS's is not.
+    fn block_of(at: &std::path::Path) -> usize {
+        let block = std::fs::metadata(named(at, 1)).expect("made").blksize();
+        usize::try_from(block).expect("a block's length")
+    }
+
+    /// The sizes of the files a fill wrote at `at`, in order.
+    fn sizes(at: &std::path::Path) -> Vec<u64> {
+        let mut sizes = Vec::new();
+        while let Ok(metadata) = std::fs::metadata(named(at, sizes.len() + 1)) {
+            sizes.push(metadata.len());
+        }
+        sizes
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: boundary values. Oracle: OpenZFS's
+    /// `zfs_remove`, which frees a file of at most its block size times
+    /// `zfs_delete_blocks` with its removal.
     #[test]
-    fn a_file_larger_than_what_zfs_frees_at_once_is_said_and_never_emptied() {
-        // Boundary values of the bound, 20480 blocks of 128 KiB: at it,
-        // freed with the removal; a byte past it, said. A bound past what
-        // a count holds is no bound. A block size the stat did not give:
-        // the stat's own error said.
-        let block = 128 * 1024;
-        let bound = block * 20480;
-        assert_eq!(freed_with_removal(bound, Ok(block), 20480), Ok(()));
+    fn a_pool_is_filled_through_files_each_within_what_zfs_frees_at_once() {
+        use std::io::Write as _;
+        let temporary = tempfile::tempdir().expect("a directory");
+        let at = temporary.path();
+        // Two blocks a file: five blocks and a byte go into three files, at
+        // the bound, at it, and a block and a byte; a write at a file's
+        // bound is taken by the next file whole.
+        let mut files = Files::first(at, Some(2)).expect("made");
+        let length = block_of(at);
+        let block = length as u64;
         assert_eq!(
-            freed_with_removal(bound + 1, Ok(block), 20480),
-            Err(format!(
-                "{} bytes in, emptied, and larger than what ZFS frees at once, 20480 blocks \
-                 of 131072 bytes: it frees the rest after, in the background",
-                bound + 1
-            ))
+            files.write(&vec![7; 3 * length]).expect("written"),
+            2 * length
         );
-        assert_eq!(freed_with_removal(u64::MAX, Ok(u64::MAX), 2), Ok(()));
-        let why = freed_with_removal(5, Err(std::io::Error::from_raw_os_error(9)), 20480)
-            .expect_err("no block size");
-        assert!(
-            why.starts_with("5 bytes in, emptied, and its block size not read: "),
-            "{why}"
-        );
+        files.write_all(&vec![7; 3 * length + 1]).expect("written");
+        files.flush().expect("flushed");
+        assert_eq!(sizes(at), vec![2 * block, 2 * block, block + 1]);
+        assert_eq!(super::emptied(files, Ok(5 * block + 1)), Ok(5 * block + 1));
+        assert_eq!(sizes(at), Vec::<u64>::new());
+        // A place that is no pool's: one file, however much it takes.
+        let mut files = Files::first(at, None).expect("made");
+        files.write_all(&vec![7; 5 * length]).expect("written");
+        assert_eq!(sizes(at), vec![5 * block]);
+        assert_eq!(super::emptied(files, Ok(5 * block)), Ok(5 * block));
+        assert_eq!(sizes(at), Vec::<u64>::new());
+        // The next file not made -- there already, another fill's: the
+        // write refused as its making was, nothing more written.
+        let mut files = Files::first(at, Some(1)).expect("made");
+        std::fs::write(named(at, 2), b"another's").expect("written");
+        files.write_all(&vec![7; length]).expect("written");
+        let refused = files.write(&[7]).expect_err("the next is there");
+        assert_eq!(refused.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(sizes(at), vec![block, 9]);
+        std::fs::remove_file(named(at, 2)).expect("removed");
+        assert_eq!(super::emptied(files, Ok(block)), Ok(block));
     }
 
     /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
@@ -1417,7 +1536,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        std::fs::write(at.join(super::FILE), b"").expect("written");
+        std::fs::write(named(at, 1), b"").expect("written");
         let mut full = false;
         let why = filled(at, None, &mut || full = true).expect_err("there already");
         assert!(why.contains(".atomos-full"), "{why}");
@@ -1425,42 +1544,31 @@ mod tests {
     }
 
     #[test]
-    fn a_filled_file_is_removed_whether_it_was_full_or_not_and_said_where_zfs_frees_it_later() {
+    fn filled_files_are_removed_whether_they_were_full_or_not() {
+        use std::io::Write as _;
         let temporary = tempfile::tempdir().expect("a directory");
-        // `file` made and opened with `bytes` in it, then emptied as the
-        // fill `met` says: what it answered, and whether the file is gone.
-        let removed_after = |bytes: &[u8], met: Result<u64, String>, at_once: Option<u64>| {
-            let file = temporary.path().join(super::FILE);
-            std::fs::write(&file, bytes).expect("written");
-            let opened = std::fs::File::open(&file).expect("opened");
-            let answered = super::emptied(opened, &file, met, at_once);
-            (answered, !file.exists())
-        };
-        // Partitions: full, in a place that is no pool's; full, within what
-        // ZFS frees at once; full, and larger than that -- no blocks at all;
-        // not full. Removed in each.
-        assert_eq!(removed_after(b"full", Ok(4), None), (Ok(4), true));
-        assert_eq!(removed_after(b"full", Ok(4), Some(20480)), (Ok(4), true));
-        let (answered, gone) = removed_after(b"full", Ok(4), Some(0));
-        let why = answered.expect_err("larger than nothing");
-        assert!(
-            why.starts_with(
-                "4 bytes in, emptied, and larger than what ZFS frees at once, 0 blocks"
-            ),
-            "{why}"
-        );
-        assert!(gone);
-        assert_eq!(
-            removed_after(b"", Err("not full".to_owned()), Some(20480)),
-            (Err("not full".to_owned()), true)
-        );
-        // Full, and gone already: not emptied by this fill.
-        let file = temporary.path().join(super::FILE);
-        std::fs::write(&file, b"full").expect("written");
-        let opened = std::fs::File::open(&file).expect("opened");
-        std::fs::remove_file(&file).expect("removed");
-        let why = super::emptied(opened, &file, Ok(4), None).expect_err("gone already");
-        assert!(why.starts_with("full, and not emptied again: "), "{why}");
+        let at = temporary.path();
+        // Partitions: full, and not full -- removed in each, every file of
+        // the fill.
+        for met in [Ok(3), Err("not full".to_owned())] {
+            let mut files = Files::first(at, Some(1)).expect("made");
+            files
+                .write_all(&vec![7; block_of(at) + 1])
+                .expect("written");
+            assert_eq!(super::emptied(files, met.clone()), met);
+            assert_eq!(sizes(at), Vec::<u64>::new());
+        }
+        // Full, and one file gone already: not emptied by this fill, and the
+        // rest removed all the same.
+        let mut files = Files::first(at, Some(1)).expect("made");
+        files
+            .write_all(&vec![7; block_of(at) + 1])
+            .expect("written");
+        std::fs::remove_file(named(at, 1)).expect("removed");
+        let why = super::emptied(files, Ok(4)).expect_err("gone already");
+        let gone = format!("full, and not emptied again: {}: ", named(at, 1).display());
+        assert!(why.starts_with(&gone), "{why}");
+        assert!(!named(at, 2).exists());
     }
 
     /// A writer that takes `room` bytes and then answers as `then`.
