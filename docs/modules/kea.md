@@ -85,9 +85,10 @@ Each refusal of the last four is said in the journal once, at warning, as
 the catalogue's message `lease-name-refused` (decision 0256) with the name,
 the hardware address that asked and the address it was handed in fields of
 their own (`ATOMOS_LEASE_NAME`, `ATOMOS_HARDWARE`, `ATOMOS_ADDRESS`,
-`ATOMOS_REASON`) --
-`refused wpad.private.home.arpa to 02:00:00:00:4e:04 at 192.168.10.120: a name no
-client is given` -- and said again only once it has stopped and come back.
+`ATOMOS_REASON`), its text naming the refusal's kind and nothing of the
+client, as a record's text never names what its fields carry of a person
+(`refused a lease the name its client asked for: a name no client is
+given`), and said again only once it has stopped and come back.
 
 What it tells Unbound is a record it writes itself, never a byte of the file:
 an `A` record, the `PTR` record for the address, and the aliases below, each
