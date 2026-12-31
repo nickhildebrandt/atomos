@@ -308,7 +308,9 @@ carl's signature over the use and the reason
 (`atomos-recovery-confirmation`): one written by hand is refused, and so
 is one by an administrator who does not hold `full`. Confirming ends the
 warning, never the telling: every other administrator is told of the use,
-confirmed or not, with who confirmed it and why. A confirmation is its
+confirmed or not, with who confirmed it and why -- each computer's next
+command says a confirmed use once, as the note
+[`recovery-key-use-confirmed`](../warnings/recovery-key-use-confirmed.md). A confirmation is its
 administrator's word: removed, they take it with them, and the use is said
 again until one who stays confirms it; renewed, they sign it again with
 the new key.
