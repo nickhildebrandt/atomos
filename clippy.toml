@@ -585,6 +585,10 @@ disallowed-types = [
     # where the door to an instance is granted, and in the loop's watch, which
     # chooses it.
     { path = "atomos_syscall::fs::inotify::WatchFlags", reason = "what an inotify watch is told is chosen by atomos-event-loop's FileWatch (decision 0149, roadmap M22.622): the mask is named where atomos_syscall::fs::inotify::init is granted, each file until its mover as that row names it, and in the loop's watch alone", allow-invalid = true },
+    # The watch of Kea's state directory hands on the granted call to make
+    # an inotify instance: whoever takes the type takes the call, so the type
+    # is granted where the call was, and a new user asks.
+    { path = "atomos_syscall::fs::inotify::Directory", reason = "the one watch of Kea's state directory, atomos-syscall's, which hands on atomos_syscall::fs::inotify::init: the ingress program's alone, beside its own module, until 04-servingusers4 takes it onto atomos-event-loop's FileWatch, free to every program (the coordinator's ruling of 2026-12-31 on foldtraint's p1a; decision 0149, roadmap M22.622)", allow-invalid = true },
     # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
     # clone upgrades it for a moment, and where the object's other references
     # go meanwhile, its dispose runs on the worker, which GLib's thread guard

@@ -483,6 +483,10 @@ method	libc::fanotify_init	crates/atomos-syscall/src/raw/fs.rs	where-depended	a 
 # where the door to an instance is granted, and in the loop's watch, which
 # chooses it.
 type	atomos_syscall::fs::inotify::WatchFlags	crates/atomos-compositor/src/drawing.rs,crates/atomos-dbus/src/listening.rs,crates/atomos-event-loop/src/watch/files.rs,crates/atomos-event-loop/src/watch/instance.rs,crates/atomos-hardware-harness/src/injection.rs,crates/atomos-hardware-harness/src/journal_reader.rs,crates/atomos-init/src/main.rs,crates/atomos-node/src/pods.rs,crates/atomos-node/src/watching.rs,crates/atomos-pools/src/acted/import.rs,crates/atomos-syscall/src/fs/inotify.rs,crates/atomos-testkit/src/watched.rs,crates/atomos-time-record/src/waiting.rs,crates/atomos-time/src/hypervisor.rs	where-depended	what an inotify watch is told is chosen by atomos-event-loop's FileWatch (decision 0149, roadmap M22.622): the mask is named where atomos_syscall::fs::inotify::init is granted, each file until its mover as that row names it, and in the loop's watch alone
+# The watch of Kea's state directory hands on the granted call to make
+# an inotify instance: whoever takes the type takes the call, so the type
+# is granted where the call was, and a new user asks.
+type	atomos_syscall::fs::inotify::Directory	crates/atomos-ingress/src/clients.rs,crates/atomos-syscall/src/fs/inotify.rs	where-depended	the one watch of Kea's state directory, atomos-syscall's, which hands on atomos_syscall::fs::inotify::init: the ingress program's alone, beside its own module, until 04-servingusers4 takes it onto atomos-event-loop's FileWatch, free to every program (the coordinator's ruling of 2026-12-31 on foldtraint's p1a; decision 0149, roadmap M22.622)
 
 # The compression libraries hold a decoder beside each encoder (coretech-r10
 # (3)). The crates' rows of ci/formats.tsv keep every other crate off the
