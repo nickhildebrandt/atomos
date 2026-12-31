@@ -122,6 +122,19 @@ with:
   said as done but not yet durable, never as nothing done. The writer
   holds a lock on the journal and on each new text while it runs, so that
   a second command never takes a running write for a crashed one.
+  *Amended 2026-12-29* (roadmap M0.646): "held to what it was when it was
+  read" is one step with the rename. The writer locks every directory it
+  writes in -- `flock(2)` on the directory, in the order of the canonical
+  paths, so that two writes of several directories never wait for each
+  other -- from its recovery of the directory to its last rename: of two
+  writes at once of one file one is put in place whole, the other refused
+  whole with nothing written; recovery leaves a directory a write holds,
+  which recovered it as it began. A write that finds a directory held
+  waits for it, and never writes without it: a write holds one for a few
+  file system steps, so that one waited for past two seconds is a command
+  stopped in the middle of its write -- by Ctrl-Z -- and the person is
+  told which, by its process and name as the kernel records the lock
+  (`/proc/locks`), while the write waits on.
 - **The journal is authenticated per user, because a project's content is
   untrusted.** A project's directory comes from a repository, and recovery
   runs before every read: a committed `.atomos-edit.<id>.journal` beside a
