@@ -422,22 +422,27 @@ impl fmt::Display for Held {
 
 /// What holding a release's file to its tag's tree found, kept beside its
 /// build: the comparison's record, or the recipe's reason it names no tree
-/// ([`atomos_recipe::tag_tree::TagTree::Absent`]) -- never nothing, so that
-/// a release held to no tree says so.
+/// ([`atomos_recipe::tag_tree::TagTree::Absent`]), or, where the project
+/// keeps no repository, what its second holder held ([`crate::holder`]) --
+/// never nothing, so that a release held to no tree says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Record {
     /// Held to its tag's tree.
     Held(Held),
     /// No tree to hold it to, for this reason.
     Absent(String),
+    /// No repository: held to its second holder.
+    Holder(crate::holder::Held),
 }
 
 impl fmt::Display for Record {
-    /// [`Held`]'s lines, or one that says there is no tree and why.
+    /// [`Held`]'s lines, one that says there is no tree and why, or the
+    /// second holder's line.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Held(held) => held.fmt(formatter),
             Self::Absent(reason) => writeln!(formatter, "no tag's tree: {reason}"),
+            Self::Holder(held) => held.fmt(formatter),
         }
     }
 }

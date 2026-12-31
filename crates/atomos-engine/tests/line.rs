@@ -90,8 +90,10 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
 }
 
 /// What `recipe`'s build would install: each declared output as declared
-/// -- a file holding its path and `salt`, a directory holding one header
-/// -- and each path left out: a package's own tree, its units among them.
+/// -- a file holding its path and `salt`, one declared to open no
+/// libraries an object that takes nothing, its path and `salt` its
+/// comment, a directory holding one header -- and each path left out: a
+/// package's own tree, its units among them.
 #[expect(
     clippy::disallowed_methods,
     reason = "a recipe's destination is a package's own tree, holding its units as a package does (ci/owners.tsv)"
@@ -101,6 +103,20 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
     for output in recipe.outputs.all() {
         let path = output.path.to_string();
         match &output.kind {
+            Kind::File {
+                opens_no_libraries: Some(_),
+                ..
+            } => tree
+                .put(
+                    &path,
+                    Entry::file(
+                        atomos_testkit::elf::Builder::new()
+                            .comment(&format!("{path}{salt}"))
+                            .bytes(),
+                        0o644,
+                    ),
+                )
+                .expect("a library"),
             Kind::File { .. } => tree
                 .put(
                     &path,

@@ -1,0 +1,7 @@
+# Every file the release and its second holder's archive differ in, written from the two by the engine's measurement of the nearest holders, never by hand (atomos_engine::holder).
+release	ef0ee722abb46d79dab82071dbf4440fd53a679cad16dd17818ff22e8c944b70	x-1.0.tar.gz
+holder	9160c13b833cab0721ad9401a3e13d212bcb9921699c7eac30226c512e7cafcd	x_1.0+dfsg.orig.tar.xz
+new	README.source	-	file:ca3b81d6c5c8fe87ebdc8581def381cc8659afe89756a35fbf12ba521eef3eb2
+removed	nonfree.bin	file:909c9c43994bd2c721fda2aef9bee475c1eff44df040ef86ecd23fb73b380183	-
+changed	run.sh	executable:a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf	file:a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf
+changed	src/a.c	file:386593f1475dc210d45a5f3d4b6bb11c065fc6fe2e08ebdd00ab4cf3a0848744	file:9d07c367d06748536f30772d389a4ae61f326393880dd835c59cf870f2f99875

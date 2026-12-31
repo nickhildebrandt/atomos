@@ -116,3 +116,125 @@ outputs:
       reason: {decision: D-20261223-0556-4}
     - path: /usr/lib/libgslcblas.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GSL's tag release-2-9 of its repository on Savannah, a lightweight tag,
+# named by its commit; Savannah's cgit makes the export, which is the
+# commit's own tree (atomos's reader and git write-tree over it,
+# 2026-12-31; its answer was a 502 once that day, and the content pins what
+# it serves). The release adds 79 files to the tree and changes none: 78
+# of its autotools build, each trusted by its SHA-256 until M24.87 makes it
+# from the tag's sources -- gsl_version.h among them, which configure
+# writes anew from gsl_version.h.in (configure.ac:743) -- and one note of
+# its authors'. The tag names the commit and the commit that tree (git
+# cat-file, 2026-12-31).
+tag_tree:
+  object: 7bb3425396c9d8b039af3fe02759e5f9fce12224
+  commit: 7bb3425396c9d8b039af3fe02759e5f9fce12224
+  tree: 34c2519fe331c1fb66a0ce0807d3bd6f2e2c30e8
+  export_tree: 34c2519fe331c1fb66a0ce0807d3bd6f2e2c30e8
+  url: https://git.savannah.gnu.org/cgit/gsl.git/snapshot/gsl-release-2-9.tar.gz
+  content: 02deaf8972ed7e153d366a47d8de868f9f2ebc4c0009b6e46bd2cb0518d85064
+  trusted:
+    - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 0ccff2763ea1c065ae1a732390e684ad78c52649e1b4137764285f5bff9cec3c}
+    - why: "made by autoconf 2.71 from configure.ac (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 3b897a76faaae846fea80385f18b88cd312e4438d6240d55406cf2d310e6ca6f}
+    - why: "made by autoheader of autoconf 2.71 from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: d584a30641ada51753a4edc037177272baa8824271225187dd1a53944410da31}
+    - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 58191cefef9778602ca77c86952643e0e7322eec6158025bef38bdf3b53a3a6f}
+        - {path: blas/Makefile.in, sha256: c4085e0d2f19d8e5b9f81118de3371e362d96f53fd8d69e31b0b993ab428864e}
+        - {path: block/Makefile.in, sha256: b61a6f1564feffc0eab3dcf2607a58e2187559fcb8e8052a5e927570c7967cab}
+        - {path: bspline/Makefile.in, sha256: d348f5d378838547740f06b8ec22e5604eb6b7704bd2fce2609784ee1b5e8659}
+        - {path: bst/Makefile.in, sha256: 91eff4591d932a42dc543c72acf67a564eb0f4f57b36f4b147aa8de0dd97c9ae}
+        - {path: cblas/Makefile.in, sha256: fdd3f6e03360435bea20dedae999b250dc83c84c1e08f0a32e2c3862d39c3cc0}
+        - {path: cdf/Makefile.in, sha256: 374d7994da284165813eb94530f66379153b4a60f4402aa34e3508dbe2903fab}
+        - {path: cheb/Makefile.in, sha256: 2182aaf582f30f7273d0db1062b5c5dd0ab85dc898eb23c2f09adf462e8f0868}
+        - {path: combination/Makefile.in, sha256: 9c0e87dfed861d7ad8ceffb140b47e5607a83e50d4aa209b991dc373a725e097}
+        - {path: complex/Makefile.in, sha256: a55746850bc0fd29b86f95a1745efb78fa454604b3df1978caa4cea5a18718f2}
+        - {path: const/Makefile.in, sha256: 808b62bc93d36d1ed84b22653b9838cdcd09e3c1d5f36acb9a500cb537adf0c7}
+        - {path: dd/Makefile.in, sha256: 3062af027e8f468d2beb0c87e58be84f59d35cdcdc9fafc62045523e202ddec7}
+        - {path: deriv/Makefile.in, sha256: abf940f63d5bc0de149bd8d854b24048c24629dc99e7353d4a14973fd7137f7b}
+        - {path: dht/Makefile.in, sha256: d8848f01c7992bbc8567a87e16b296a0b1dd85cbc033c996174102046305b919}
+        - {path: diff/Makefile.in, sha256: 76ba8ef745eb3981e53f20e0b499cd2b7b87224818dc8b41cf550b872bd96d80}
+        - {path: doc/Makefile.in, sha256: 40e28b8a3db2e3dfa2644863fcc7b6980544e77c961c0c5f465e6aecd815b555}
+        - {path: doc/examples/Makefile.in, sha256: 9ab0570bd68773bdaf7c2c8dbc5627bbe887bffe166d3d6b23b8132c2a2d49e8}
+        - {path: eigen/Makefile.in, sha256: 7c09c84691f7ca72e73c24b4ceb03152638ae9a48b5c2aa0d48ebc00bafd43db}
+        - {path: err/Makefile.in, sha256: 2bc9820af9de9783d2d7f52f28ea65be2879ae8fcb9f75af26d40079046442c9}
+        - {path: fft/Makefile.in, sha256: adcf270d69d1d9c88cba223be841484d2942a58513b552c3547f26905fabddab}
+        - {path: filter/Makefile.in, sha256: f847966bba55fc924157e5243f260add39eff8ad35465dba7939d0e8b2c162b3}
+        - {path: fit/Makefile.in, sha256: 96243e55cd25eb1c6f4a556ad0a372fdee42a6e6c0e253a1d5ee7f5c104cdb4e}
+        - {path: gsl/Makefile.in, sha256: a161b2ca11c6dd3bf8095dac97f8788f887a20b377c3e0d06478e32d5583f5e1}
+        - {path: histogram/Makefile.in, sha256: 5bb7da53db51744bdfa4d970551a1068bab7c922c7c8f6369c1504cff7c1f1f7}
+        - {path: ieee-utils/Makefile.in, sha256: f7ae26833fc54ab8d3500d7dc50ec1fd7f994c6e7f1e19d3ca3149da4bfb2293}
+        - {path: integration/Makefile.in, sha256: d787912e02cdd13f4e9dc3cf7cf9ba4d04d31c0a63e34deafe83eaa0b8afe927}
+        - {path: interpolation/Makefile.in, sha256: 2d7fbe6c0638436194c3058fc04a2f77426dc61003e7962b1776b4c8e6001029}
+        - {path: linalg/Makefile.in, sha256: e2c467333b6b6add435126f1f887a977e42b46db555113fddb1c904cbcb823e4}
+        - {path: matrix/Makefile.in, sha256: b4c7eb1ff46a71d6bb2a83f4c9f4f7e549933c7fe9b01be2901d890dfe413279}
+        - {path: min/Makefile.in, sha256: 6757805abe1a3d04c6034cdd08328e7a6fb47feab09af0d4bbc36484054c5451}
+        - {path: monte/Makefile.in, sha256: 402f59b6e11487e70bf16e6c23a656818fda82c33bcd179e38a390945e1dfe10}
+        - {path: movstat/Makefile.in, sha256: b3aa0ae3260a3a33965e536e5d598143139dba52dcc9dfaad047cc1edcde85f4}
+        - {path: multifit/Makefile.in, sha256: 6ae5ff2d76001022b8e7adcf74a8d55d6c09fc218716e0f45fcc4ecd9dd3d999}
+        - {path: multifit_nlinear/Makefile.in, sha256: a44e3a7818c5308c87c80735c9b842511c403881c98a69c687d6dcc38ac04e0e}
+        - {path: multilarge/Makefile.in, sha256: ebb1b793f90ffb5cd40351f0b1a625a109d4903c65e868d5131b137f881f002c}
+        - {path: multilarge_nlinear/Makefile.in, sha256: f2b171846d362388b893c29d0a67dcb22c87880bb570d19daa761a37004cef9d}
+        - {path: multimin/Makefile.in, sha256: 8c584fb963f2636f1adb7a45ade767ffc70175279a0fc6f5ae1874dc507b419d}
+        - {path: multiroots/Makefile.in, sha256: 8754e3ae11aa227076489a5216cd251aca291fb9236a1a9472098081b898d649}
+        - {path: multiset/Makefile.in, sha256: f0034a0234a05b47be4e052744e333ecae6b04f091329870c1cf74925a0b3c5d}
+        - {path: ntuple/Makefile.in, sha256: 918389da2fb0016b4f1afe0caf4f41b43e020349bfb0980b40b9c5db97e43985}
+        - {path: ode-initval/Makefile.in, sha256: 3f29492c31640d4555cd0096558faac75727edb9e213c7ee5b2b92e6f3fb5b6b}
+        - {path: ode-initval2/Makefile.in, sha256: 957066ec64336b5b1e5e075b8b5e9340178ebdfa8ccac6e47ae2a2faf38daf35}
+        - {path: permutation/Makefile.in, sha256: 93cbe43c3de9bcc33fd70afa2df8f97b1d951df524d9b3af083a18594c567e57}
+        - {path: poly/Makefile.in, sha256: d29c5d0a03918f74107e22c586b9f79c2281346661aa7b8eb30c729e6b394f72}
+        - {path: qrng/Makefile.in, sha256: 456a2b261ac081b7712a7f9630ae7c43a5b9bf3d970d44280bec139902e60a3e}
+        - {path: randist/Makefile.in, sha256: 925b95ec9230e9ae144a1a4813a8150cba4c41b3e9955a275165936683408409}
+        - {path: rng/Makefile.in, sha256: ae28cc1d4568510686da33b7042b09fc2297d32baf51855f3ff9043705dd52cb}
+        - {path: roots/Makefile.in, sha256: 81fbb0c954985bcf3be956128f42bf8f523db59a4e93de493c13c897b5874db2}
+        - {path: rstat/Makefile.in, sha256: 18b771527d8ecefea0d8f36626e348bd991afe0d786335f017e339b087495b0c}
+        - {path: siman/Makefile.in, sha256: 472de42747518575880000eac1ae0ad25ee36ed3ce8ede9c00a22523f1a1c56d}
+        - {path: sort/Makefile.in, sha256: 0c8649ddaaf3943f03ee7d809f2318999eaf527aac9230b7ed78320d9257121d}
+        - {path: spblas/Makefile.in, sha256: 1f41816e182b5e35db8de44990fd646190ea355fd7e9551295488f1d3284edae}
+        - {path: specfunc/Makefile.in, sha256: c7035dd13fb3f23087a69496c9155915cd714b0ff089224b06f138c49de3d7f9}
+        - {path: splinalg/Makefile.in, sha256: 8f2544e4f078e17b5e34d7309cff7e3e4f4974df1e93f08631e7d2fbca7a8eec}
+        - {path: spmatrix/Makefile.in, sha256: bfb9d46d187d2fbf1f82933cc25dc92a817725a0815e5117be38a7d79e8c7690}
+        - {path: statistics/Makefile.in, sha256: 93d320fcbb0a4de4fb0c2062049cef6157c1237d71d9eeefb0dd068bb2197eed}
+        - {path: sum/Makefile.in, sha256: a52dd55b7ce44cfc1fd6b2ec75c403d052ca67b0f297d79f36a48b14365a3f96}
+        - {path: sys/Makefile.in, sha256: 30cb318ddf5da3d2afa89a2016ce833891e61b48cb95bd1ec80747997bec6ac4}
+        - {path: test/Makefile.in, sha256: dd03b0ff60cd5e498392dd9e717735babd54240a68cb16daaaba450a93d6ec97}
+        - {path: utils/Makefile.in, sha256: 891bcf491c7a84719232affecdf8d12eda176d35ec4b8e6518615eafcf281fdf}
+        - {path: vector/Makefile.in, sha256: 99f09aae01ab9d7b622c4db99510b9a5cc53ff9013025e38ea1c4013f04b645d}
+        - {path: wavelet/Makefile.in, sha256: c853832000c3fcebacde1a7cfedc46bb72ec0b399258e5b67d58a423e6415996}
+    - why: "copied by libtoolize of libtool 2.4.7 (ltmain.sh's VERSION, ltversion.m4's serial 4245)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: 579a1445e6a9a8b0809a44aa9f908387d4a43a2a440c9b84ea979f2b4f17816c}
+        - {path: m4/libtool.m4, sha256: 38a99c1d5072c1e0e1f45da415d39143d529b1052b73a60477e1bd6badf7e99f}
+        - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+        - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+        - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+        - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+    - why: "copied by automake 1.16.5's --add-missing (each script's scriptversion or timestamp line)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: c207b390aac6323062b982214a6c63448e53e6911107993abe96f35fe7a30a18}
+        - {path: config.guess, sha256: cf610daf8afdedbf2110abd79bdd4121d59080cab5ec46deaf67f97273bb6bda}
+        - {path: config.sub, sha256: deb02c26f43b2ea64276c9ede77ec0f53d08e6256710f3c0a12275712085c348}
+        - {path: depcomp, sha256: e44b49f71b265788187993090027193a6cd2b4718f9aa7be34412f537bce6873}
+        - {path: test-driver, sha256: 08ff8986c3a0ce8bf32d25ec7e4752ffbce9c89589f018836c97a08b6573ac2c}
+    - why: "made by configure from gsl_version.h.in (configure.ac:743), its version filled in; configure writes it anew before the build reads it"
+      row: M24.87
+      files:
+        - {path: gsl_version.h, sha256: c15d968cade34f660caa5a586a2f6decd7c1dd18d33d635d623fe3922e4c27fa}
+  exceptions:
+    - reason: "a working note of the numerical derivatives' authors (\"technical working note?\"), which automake distributes as it distributes every directory's TODO, and which no commit of the tag holds; the build neither reads nor installs it"
+      files:
+        - deriv/TODO

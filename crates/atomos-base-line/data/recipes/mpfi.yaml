@@ -93,3 +93,58 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libmpfi.la
       reason: {decision: D-20261223-0556-4}
+# The release is `make dist` of commit 44b3c2313 of 2022-04-01, the
+# project's last before the release's date: its files are that commit's
+# but for what Autotools and makeinfo made, each accounted for below, and
+# the files the commit holds that no Makefile.am distributes (autogen.sh,
+# README.dev, the intmax sources not yet built). Upstream's tag 1.5.4
+# names another tree, commit 58036100cb1 of 2018, which departs from the
+# release in 57 files; so the tree is pinned by the commit, its archive
+# taken from the project's GitLab (the coordinator's word of 2026-12-31).
+tag_tree:
+  object: 44b3c2313ec79376a197c38d307a01458cd436f1
+  commit: 44b3c2313ec79376a197c38d307a01458cd436f1
+  tree: 5a3c6cfac24d768bcaeb88aab3776fbc915b43de
+  export_tree: 5a3c6cfac24d768bcaeb88aab3776fbc915b43de
+  url: https://gitlab.inria.fr/mpfi/mpfi/-/archive/44b3c2313ec79376a197c38d307a01458cd436f1/mpfi-44b3c2313ec79376a197c38d307a01458cd436f1.tar.gz
+  content: 0df4dfac08bb641dfe2f99a1529522203c4dbed0914e11a6ad4d2985f50ab9c7
+  directory: mpfi
+  trusted:
+    - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 15372fdedb12f04a74f44c893695d7322cba375ff4a7d8fd69fbea93be4634a7}
+    - why: "made by autoconf 2.71 from configure.ac (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: e3ad53c0eeb7e606f8b8349943638a1f8c7de0b3699e9ef122143bfc0143d44f}
+    - why: "made by autoheader of autoconf 2.71 from configure.ac (first line says so); the commit holds an older make of it"
+      row: M24.87
+      files:
+        - {path: mpfi_config.h.in, sha256: 86b05dbdbc6682668bf9f1470915736aaab930ceba7bea3eaa0ed2efa6c2f2bb}
+    - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: f0be8178fd5b10510fba112eea4672fe518e504433a483b76c987ea9e54639b6}
+        - {path: doc/Makefile.in, sha256: 6774f050071c667ea99b780fefc756db7d56f2ae6644bdc23aff0a02d94afa9e}
+        - {path: src/Makefile.in, sha256: 823d0a63d2667107a5bdbda3db72b536ccf7f1247f6d20415ebb4df5b40298ff}
+        - {path: tests/Makefile.in, sha256: f930e8f4b0b81f972bba7296f8ff4f27dc3e7a38dbddbb67ceccf6939e129475}
+    - why: "copied by libtoolize of libtool 2.4.6 (ltmain.sh's VERSION, ltversion's serial 4179 in aclocal.m4)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: 32bc8cf70c01a1739011535053276866fbe3059ff7bddce61ed9acd19e45644e}
+    - why: "copied by automake 1.16.5's --add-missing (each script's scriptversion or timestamp line)"
+      row: M24.87
+      files:
+        - {path: ar-lib, sha256: 84416b321e061e716c917c0f733079c050781588d0381d7dfb6cc9aefd7b0f37}
+        - {path: compile, sha256: c207b390aac6323062b982214a6c63448e53e6911107993abe96f35fe7a30a18}
+        - {path: config.guess, sha256: af8a1922c9b3c240bf2119d4ec0965a0b5ec36b1016017ba66db44b3b53e9cea}
+        - {path: config.sub, sha256: d611751fba98e807c9684d253bb02aa73d6825fe0e0b9ae3cbf258a59171c9b0}
+        - {path: depcomp, sha256: e44b49f71b265788187993090027193a6cd2b4718f9aa7be34412f537bce6873}
+        - {path: install-sh, sha256: 3d7488bebd0cfc9b5c440c55d5b44f1c6e2e3d3e19894821bae4a27f9307f1d2}
+        - {path: missing, sha256: a9865db4f39574ff128c0312c367f070d20f81847817021ecce95fd70a610c9d}
+        - {path: test-driver, sha256: 08ff8986c3a0ce8bf32d25ec7e4752ffbce9c89589f018836c97a08b6573ac2c}
+  exceptions:
+    - reason: "the manual as makeinfo 6.8 made it from doc/mpfi.texi for the release, where the commit holds an older make of it; the build installs it at /usr/share/info, which the recipe leaves out, and reads it not"
+      files:
+        - doc/mpfi.info

@@ -844,6 +844,12 @@ fn nothing_carried(_: &str) -> Option<&'static [u8]> {
     None
 }
 
+/// No file of differences to a second holder: the fixtures' recipes have
+/// tags or no tree.
+fn no_differences(_: &str) -> Option<&'static str> {
+    None
+}
+
 /// A recipe of the line (GMP's, with its outputs and check) given the
 /// fixture's tag and moment, `source` as its release and `build` -- the
 /// YAML of one build system -- as its build.
@@ -884,6 +890,7 @@ fn answering(
 const FIXTURES_CARRIED: atomos_engine::facility::Carried = atomos_engine::facility::Carried {
     keys: fixtures_carried,
     tags: fixtures_carried,
+    holders: no_differences,
 };
 
 /// A build system that unpacks no release beside the recipe's own.
@@ -988,6 +995,101 @@ fn a_recipe_s_releases_come_its_own_first_then_those_beside_it() {
         assert_eq!(had[0].1, fixture(file), "{how}");
         assert_eq!(had[1].1, fixture("release-1.0.tar.xz"), "{how}");
     }
+}
+
+/// The fixtures' key of a second holder, and its file of differences,
+/// as the line carries its own (`tests/fixtures/holder`).
+fn holder_carried(name: &str) -> Option<&'static [u8]> {
+    (name == "holder.asc").then_some(include_bytes!("fixtures/holder/holder.asc").as_slice())
+}
+
+/// The fixtures' file of differences, `x.tsv`, which `tests/holder.rs`
+/// holds to what the two archives make.
+fn holder_differences(name: &str) -> Option<&'static str> {
+    (name == "x.tsv").then_some(include_str!("fixtures/holder/x.tsv"))
+}
+
+/// Verifies: M24.86. Technique: one positive, cold and warm, then a
+/// breaker for each thing the line carries or the facility fetches: no
+/// file of differences, no key, no description. Oracle: the fixtures signed
+/// by gpg (`tests/fixtures/holder/make-fixtures.sh`).
+/// A release whose project keeps no repository comes to its build held to
+/// its second holder, its record saying so; the holder's archive is kept
+/// in the source store once it held to the description, so that the next
+/// build fetches neither; what is not carried or not had refuses it,
+/// saying which.
+#[test]
+fn a_release_without_a_repository_comes_held_to_its_second_holder() {
+    let holder = |name: &str| common::fixture("holder", name);
+    let release = holder("x-1.0.tar.gz");
+    let mut recipe = fixture_recipe(
+        source_of(
+            "x-1.0.tar.gz",
+            &release,
+            "unsigned:\n  reason: the project signs nothing\n  announced: https://example.org/news\n",
+        ),
+        ALONE,
+    );
+    let mut keyring = Keyring::default();
+    keyring.read(&holder("holder.asc")).expect("a key");
+    recipe.tag_tree = Some(
+        atomos_yaml::read(&format!(
+            "no_repository:\n  page: https://example.org/download.html\n  read: 2026-12-31\n\
+             holder:\n  description: https://example.org/x_1.0+dfsg-1.dsc\n  key: {{file: \
+             holder.asc, sha256: {}}}\n  archive: https://example.org/x_1.0+dfsg.orig.tar.xz\n  \
+             sha256: {}\n  differences: x.tsv\n",
+            keyring.pins().remove(0),
+            Sha256::of(&holder("x_1.0+dfsg.orig.tar.xz"))
+        ))
+        .expect("a tag's tree"),
+    );
+    let mut answers = std::collections::BTreeMap::new();
+    for name in ["x-1.0.tar.gz", "x_1.0+dfsg-1.dsc", "x_1.0+dfsg.orig.tar.xz"] {
+        answers.insert(format!("https://example.org/{name}"), holder(name));
+    }
+    let carried = atomos_engine::facility::Carried {
+        keys: holder_carried,
+        tags: nothing_carried,
+        holders: holder_differences,
+    };
+    let (_kept, cache) = fresh_store();
+    let cold = releases_from(&cache, &recipe, carried, &answers).expect("held");
+    let [(name, atomos_engine::tagged::Record::Holder(record))] = &cold.tagged[..] else {
+        panic!("{:?}", cold.tagged);
+    };
+    assert_eq!(name, "x-1.0.tar.gz");
+    assert_eq!(record.counted, (1, 2, 1));
+    // Warm: the archive comes from the store, and no description is read.
+    let mut stored = answers.clone();
+    stored.remove("https://example.org/x_1.0+dfsg.orig.tar.xz");
+    stored.remove("https://example.org/x_1.0+dfsg-1.dsc");
+    let warm = releases_from(&cache, &recipe, carried, &stored).expect("held warm");
+    assert_eq!(warm, cold);
+    refused_saying(
+        &recipe,
+        atomos_engine::facility::Carried {
+            holders: no_differences,
+            ..carried
+        },
+        &answers,
+        "the line carries no file of differences x.tsv",
+    );
+    refused_saying(
+        &recipe,
+        atomos_engine::facility::Carried {
+            keys: nothing_carried,
+            ..carried
+        },
+        &answers,
+        "the line carries no key holder.asc",
+    );
+    answers.remove("https://example.org/x_1.0+dfsg-1.dsc");
+    refused_saying(
+        &recipe,
+        carried,
+        &answers,
+        "its second holder's https://example.org/x_1.0+dfsg-1.dsc",
+    );
 }
 
 /// Verifies: M24.86. Technique: partition. Oracle: specification.
@@ -1097,6 +1199,7 @@ fn a_release_is_refused_where_its_word_cannot_be_had() {
     let carrying_nothing = atomos_engine::facility::Carried {
         keys: nothing_carried,
         tags: nothing_carried,
+        holders: no_differences,
     };
     refused_saying(
         &signed,
@@ -1107,6 +1210,7 @@ fn a_release_is_refused_where_its_word_cannot_be_had() {
     let carrying_keys = atomos_engine::facility::Carried {
         keys: fixtures_carried,
         tags: nothing_carried,
+        holders: no_differences,
     };
     refused_saying(
         &tagged,
@@ -1402,7 +1506,8 @@ fn the_line() -> Vec<atomos_recipe::Recipe> {
 
 /// Every address `recipe`'s releases are had from by the facility: each
 /// release's file, its project's word where it is fetched, its tag's
-/// export where that is not the release, and each crate.
+/// export where that is not the release, its second holder's description
+/// and archive, and each crate.
 fn addresses(recipe: &atomos_recipe::Recipe) -> Vec<String> {
     let own = std::iter::once((&recipe.source, recipe.tag_tree.as_ref()));
     let beside =
@@ -1417,6 +1522,10 @@ fn addresses(recipe: &atomos_recipe::Recipe) -> Vec<String> {
         }
         if let Some(pinned) = tree.and_then(|tree| tree.pinned()) {
             addresses.push(pinned.url.to_string());
+        }
+        if let Some(holder) = tree.and_then(|tree| tree.holder()) {
+            addresses.push(holder.description.to_string());
+            addresses.push(holder.archive.to_string());
         }
     }
     if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
@@ -1452,6 +1561,58 @@ fn the_line_s_releases_are_had_from_the_addresses_its_recipes_name() {
     std::fs::write(std::path::Path::new(&place).join("wanted"), wanted).expect("written");
 }
 
+/// Verifies: M24.86. Technique: exhaustive, over every recipe of the line
+/// held to a second holder. Oracle: reference (the release and the
+/// holder's archive as their hosts serve them, under the SHA-256s the
+/// recipe pins).
+/// Every file of differences the line carries is what its release and its
+/// second holder's archive make (`atomos_engine::holder::differences`),
+/// read from the files fetched into the directory [`LINE_FILES`] names;
+/// `ATOMOS_BLESS=1` writes each anew -- the one way it is written, never by
+/// hand. Nothing where it names no directory, as in every ordinary run of
+/// the tests.
+#[test]
+#[ignore = "a measurement: run it with --ignored when ATOMOS_LINE_FILES names a directory of \
+            the files the line's recipes fetch; ATOMOS_BLESS=1 writes the files of differences"]
+fn every_nearest_holder_s_differences_are_the_line_s() {
+    let Some(place) = std::env::var_os(LINE_FILES) else {
+        return;
+    };
+    let place = std::path::PathBuf::from(place);
+    let holders =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-base-line/data/holders");
+    let mut measured = 0;
+    for recipe in the_line() {
+        let Some(holder) = recipe.tag_tree.as_ref().and_then(|tree| tree.holder()) else {
+            continue;
+        };
+        let read = |url: String| {
+            std::fs::read(place.join(under(&url))).unwrap_or_else(|_| panic!("{url}: not fetched"))
+        };
+        let (release, archive) = (
+            read(recipe.source.url.to_string()),
+            read(holder.archive.to_string()),
+        );
+        assert_eq!(
+            Sha256::of(&archive),
+            holder.sha256,
+            "{}: the holder's archive",
+            recipe.name
+        );
+        let made = atomos_engine::holder::differences(
+            (recipe.source.url.file(), &release),
+            (holder.archive.file(), &archive),
+        )
+        .unwrap_or_else(|error| panic!("{}: {}", recipe.name, atomos_error::said(&error)));
+        atomos_testkit::golden::held(holders.join(holder.differences.as_str()), made.to_string());
+        measured += 1;
+    }
+    assert!(
+        measured > 0,
+        "no recipe of the line is held to a second holder"
+    );
+}
+
 /// Each release of `recipe` held to its tag's tree alone, from the files in
 /// `place` -- what the tree says of a release the facility refused before
 /// it came to the tree: `<file>: held` or why not, for each that pins one.
@@ -1474,6 +1635,20 @@ fn trees_alone(place: &std::path::Path, recipe: &atomos_recipe::Recipe) -> Strin
         })
         .collect();
     said.join(", ")
+}
+
+/// A record of a release's file, `name`, as the line's measurement says it
+/// in its table: a tree's by its lines, an absent one, a holder's line.
+fn cell((name, record): &(String, atomos_engine::tagged::Record)) -> String {
+    use atomos_engine::tagged::Record;
+    match record {
+        Record::Held(_) => format!("{name}: {} lines", record.to_string().lines().count()),
+        Record::Absent(_) => format!("{name}: absent"),
+        Record::Holder(held) => format!(
+            "{name}: held by its holder, {}",
+            held.to_string().trim_end()
+        ),
+    }
 }
 
 /// Verifies: M24.86. Technique: exhaustive, over every recipe of the line,
@@ -1513,6 +1688,7 @@ fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
     let carried = atomos_engine::facility::Carried {
         keys: atomos_base_line::key,
         tags: atomos_base_line::tag,
+        holders: atomos_base_line::holder,
     };
     let (_kept, cache) = fresh_store();
     let mut records = String::new();
@@ -1569,15 +1745,7 @@ fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
             recipe.name
         );
         assert_eq!(warm, cold, "{}: the same releases and records", recipe.name);
-        let said: Vec<String> = (cold.tagged.iter())
-            .map(|(name, record)| {
-                let lines = record.to_string().lines().count();
-                match record {
-                    atomos_engine::tagged::Record::Held(_) => format!("{name}: {lines} lines"),
-                    atomos_engine::tagged::Record::Absent(_) => format!("{name}: absent"),
-                }
-            })
-            .collect();
+        let said: Vec<String> = cold.tagged.iter().map(cell).collect();
         let _ = writeln!(
             table,
             "{}\t{}\t{}\t{:.2}\t{:.2}\t{}",

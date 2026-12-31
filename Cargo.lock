@@ -484,6 +484,7 @@ dependencies = [
  "atomos-calculator-model",
  "atomos-confinement",
  "atomos-error",
+ "atomos-giac",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",

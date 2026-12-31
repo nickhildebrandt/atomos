@@ -265,7 +265,7 @@ const COMPONENT_LISTS: [(&str, &str); 1] =
 pub const UNBUILT: usize = 21;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 32] = [
+const KEYS: [(&str, &[u8]); 33] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
@@ -273,6 +273,10 @@ const KEYS: [(&str, &[u8]); 32] = [
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
     ("ffmpeg.asc", include_bytes!("../data/keys/ffmpeg.asc")),
     ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
+    (
+        "giac-debian.asc",
+        include_bytes!("../data/keys/giac-debian.asc"),
+    ),
     ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
     (
         "gnupg-dist-2020.asc",
@@ -317,6 +321,12 @@ const KEYS: [(&str, &[u8]); 32] = [
     ("zlib-rs.asc", include_bytes!("../data/keys/zlib-rs.asc")),
     ("zstd.asc", include_bytes!("../data/keys/zstd.asc")),
 ];
+
+/// Every file of differences to a second holder the recipes name, by its
+/// file's name: written by the engine's measurement of the nearest holders
+/// from a release and its holder's archive, never by hand
+/// (`atomos_engine::holder`).
+const HOLDERS: [(&str, &str); 1] = [("giac.tsv", include_str!("../data/holders/giac.tsv"))];
 
 /// Every tag object the recipes name, by its file's name.
 const TAGS: [(&str, &[u8]); 4] = [
@@ -639,11 +649,21 @@ pub fn tag(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// The names of the files of each of the line's four compiled places --
-/// `recipes`, `keys`, `tags` and `components`: what the data directory
-/// must hold there, no more and no less.
+/// The file of differences to a second holder carried as `file`, if the
+/// line carries it.
 #[must_use]
-pub fn files() -> [Vec<String>; 4] {
+pub fn holder(file: &str) -> Option<&'static str> {
+    HOLDERS
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, text)| *text)
+}
+
+/// The names of the files of each of the line's five compiled places --
+/// `recipes`, `keys`, `tags`, `components` and `holders`: what the data
+/// directory must hold there, no more and no less.
+#[must_use]
+pub fn files() -> [Vec<String>; 5] {
     [
         {
             let mut names: Vec<String> = (RECIPES.iter().chain(&TOOLCHAIN_RECIPES))
@@ -658,6 +678,7 @@ pub fn files() -> [Vec<String>; 4] {
             .iter()
             .map(|(name, _)| format!("{name}.yaml"))
             .collect(),
+        HOLDERS.iter().map(|(name, _)| (*name).to_owned()).collect(),
     ]
 }
 
