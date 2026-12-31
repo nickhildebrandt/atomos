@@ -176,7 +176,10 @@ pub struct Limits {
     /// ends one.
     pub requests: u64,
     /// The interim responses (`1xx`) a stream's response may be preceded
-    /// by.
+    /// by; one more resets the stream with `ENHANCE_YOUR_CALM`. The machine
+    /// holds at most one at a time: each is an event the caller takes
+    /// before the next frame is read, so they are bounded in number, and
+    /// each in its field list by `field_list`.
     pub interim: usize,
     /// The bytes written and not yet transmitted past which `send` takes
     /// no more content, however open the peer's windows, and the machine
