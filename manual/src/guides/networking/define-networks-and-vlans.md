@@ -105,7 +105,11 @@ network takes that network's name. A socket that carries VLANs as well
 is named after its untagged network, `staff_port` for `staff`, and the
 untagged network is a link of its own on top of it, which no VLAN's frame
 reaches. The switch port the socket is plugged into carries the same:
-the untagged network as its native VLAN, the others tagged.
+the untagged network as its native VLAN, the others tagged. `uplink` has a
+socket of its own: were it the untagged network of the office's socket,
+in place of `staff`, the provider's side of the line would be the switch
+port's native VLAN, open to [double
+tagging](../../foundations/networking/vlans.md#caveats).
 
 ## Verify
 
