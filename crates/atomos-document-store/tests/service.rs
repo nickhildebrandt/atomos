@@ -38,6 +38,7 @@ use atomos_document_store::service::{
 };
 use atomos_document_store::view::VALID;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_peer::{Refusal, Stranger};
 use atomos_syscall::fs::{CWD, Mode, OFlags};
 use atomos_syscall::mount::{
     MountAttributes, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount, fsopen,
@@ -1235,12 +1236,16 @@ fn a_caller_of_another_user_is_refused() {
         ),
         NOT_ALLOWED
     );
-    // Refused as a stranger: the bus named the caller's own user, not the
-    // store's.
+    // Refused by the person's-user bound: the bus named the caller's own
+    // user, not the store's person -- root or another user, never a number.
     let journal = stopped(bus, store);
     let (caller, _) = common::person();
+    let unserved = Refusal::Unserved {
+        rule: 0,
+        user: Stranger::of(caller),
+    };
     assert!(
-        journal.contains(&format!("it runs as user {caller}, not the store's")),
+        journal.contains(&format!("it may not ask the store: {unserved}")),
         "{journal}"
     );
 }
