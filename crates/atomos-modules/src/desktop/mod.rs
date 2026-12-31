@@ -1121,13 +1121,13 @@ fn consoles_first() -> Vec<String> {
 /// The unit that puts every console back on the screen of a desktop
 /// machine, whose kernel line keeps them off it until the compositor shows
 /// the session (decision 0269): `atomos-init`'s one word, run once as root
-/// with no capability and the first framebuffer alone of the devices
-/// ([`Root::Consoles`]), what it says on the console as well, and none of
-/// systemd's default dependencies -- emergency mode, which runs where the
-/// boot's own units failed, starts it all the same. What starts it is a
-/// failure -- emergency and rescue mode ([`RESCUE_UNITS`]) and the session
-/// once it failed for good -- and atomos Setup's start, by the drop-in
-/// [`CONSOLES_DROP_IN`].
+/// with no capability and the first framebuffer alone of the devices, by
+/// its number ([`Root::Consoles`]), what it says on the console as well,
+/// and none of systemd's default dependencies -- emergency mode, which runs
+/// where the boot's own units failed, starts it all the same. What starts
+/// it is a failure -- emergency and rescue mode ([`RESCUE_UNITS`]) and the
+/// session once it failed for good -- and atomos Setup's start, by the
+/// drop-in [`CONSOLES_DROP_IN`].
 #[must_use]
 pub fn consoles() -> Service {
     let mut service = Service::declared(ProgramManifest {

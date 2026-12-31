@@ -462,7 +462,7 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
         ),
         (Device::PtpClocks, &["char-ptp r"]),
         (Device::SerialLine, &["/dev/ttyS0 rw"]),
-        (Device::Framebuffer, &["/dev/fb0 w"]),
+        (Device::Framebuffer, &["/dev/char/29:0 w"]),
         (Device::VerifiedSystem, &["block-device-mapper r"]),
         (Device::Slot("b"), &[]),
     ];

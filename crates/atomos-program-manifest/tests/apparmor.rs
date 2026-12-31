@@ -608,7 +608,8 @@ fn a_name_no_mount_holds_is_attached_and_read_at_its_one_place_in_walls_of_its_o
 
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
 #[test]
-fn each_device_granted_is_its_nodes_by_name_or_by_its_class_s_paths_with_its_access() {
+fn each_device_granted_is_its_nodes_by_name_by_its_number_or_by_its_class_s_paths_with_its_access()
+{
     let devices = |devices: Vec<Device>| {
         let program = ProgramManifest { devices, ..plain() };
         grant(&profile_of(&program), "DeviceAllow=").to_vec()
@@ -810,6 +811,14 @@ fn a_device_class_the_table_does_not_name_or_an_access_it_cannot_say_is_refused_
             "an access to a device other than r, w and rw",
         ),
         ("block-sd", "a device's line without its access"),
+        (
+            "/dev/char/29:1 w",
+            "a device by a number the profile's table does not name",
+        ),
+        (
+            "/dev/block/8:0 r",
+            "a device by a number the profile's table does not name",
+        ),
     ] {
         let program = ProgramManifest {
             devices: vec![Device::Word(Box::leak(Box::new([line])))],

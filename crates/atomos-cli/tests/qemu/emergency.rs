@@ -172,6 +172,83 @@ fn a_broken_mount() -> Vec<Laid> {
     ]
 }
 
+/// What systemd says in the journal as it starts the consoles' unit, each
+/// time.
+const CONSOLES_STARTING: &str = "systemd[1]: Starting atomos-consoles.service";
+
+/// What systemd says in the journal each time the consoles' unit's program
+/// ended with status 0.
+const CONSOLES_FINISHED: &str = "systemd[1]: Finished atomos-consoles.service";
+
+/// What systemd says in the journal each time the consoles' unit's program
+/// ended with another status.
+const CONSOLES_FAILED: &str = "systemd[1]: Failed to start atomos-consoles.service";
+
+/// Where the test keeps the machine's GPU driver, QEMU's standard VGA's
+/// `bochs`, from loading as udev finds the card at the start.
+const GPU_HELD: &str = "/etc/modprobe.d/atomos-emergency-test.conf";
+
+/// The test's drop-in over the consoles' unit: the firmware's framebuffer
+/// gone before it starts, the GPU driver's loaded as it starts, and its
+/// program run ten seconds after its start -- the driver's framebuffer
+/// there long before.
+const CONSOLES_LATE: &str = "/etc/systemd/system/atomos-consoles.service.d/50-emergency-test.conf";
+
+/// The test's unit that takes the firmware's framebuffer away, once.
+const FIRMWARE_GONE: &str = "/etc/systemd/system/atomos-emergency-test-efifb.service";
+
+/// The test's unit that loads the GPU driver, once, two seconds after the
+/// firmware's framebuffer went, as the consoles' unit started.
+const GPU_COMES: &str = "/etc/systemd/system/atomos-emergency-test-gpu.service";
+
+/// The window a GPU's driver opens as it takes the screen from the
+/// firmware's framebuffer, held open for the consoles' unit's start: no
+/// `/dev/fb0` as the unit starts -- the firmware's framebuffer unbound from
+/// its driver, the GPU's driver held back ([`GPU_HELD`]) -- and the
+/// driver's framebuffer there by the time its program opens it. A start
+/// that failed as the driver loaded had its consoles' unit start in that
+/// window by chance, and was refused the device ("Operation not
+/// permitted"); here its first start does each time.
+fn a_framebuffer_between_two_drivers() -> Vec<Laid> {
+    let unit = |path: &str, text: &str| {
+        Laid::file(path, 0o644, text.as_bytes().to_vec()).expect("a place")
+    };
+    vec![
+        unit(GPU_HELD, "blacklist bochs\n"),
+        unit(
+            FIRMWARE_GONE,
+            "[Unit]\nDescription=The emergency test: the firmware's framebuffer taken away\n\
+             DefaultDependencies=no\n\
+             ConditionPathExists=/sys/bus/platform/drivers/efi-framebuffer/efi-framebuffer.0\n\n\
+             [Service]\nType=oneshot\nRemainAfterExit=yes\n\
+             StandardInputText=efi-framebuffer.0\nStandardOutput=null\n\
+             ExecStart=/usr/bin/tee /sys/bus/platform/drivers/efi-framebuffer/unbind\n",
+        ),
+        unit(
+            GPU_COMES,
+            "[Unit]\nDescription=The emergency test: the GPU driver loaded\n\
+             DefaultDependencies=no\nAfter=atomos-emergency-test-efifb.service\n\n\
+             [Service]\nType=oneshot\nRemainAfterExit=yes\nExecStartPre=/usr/bin/sleep 2\n\
+             ExecStart=/usr/sbin/modprobe bochs\n",
+        ),
+        unit(
+            CONSOLES_LATE,
+            "[Unit]\nWants=atomos-emergency-test-efifb.service \
+             atomos-emergency-test-gpu.service\nAfter=atomos-emergency-test-efifb.service\n\n\
+             [Service]\nExecStartPre=/usr/bin/sleep 10\n",
+        ),
+    ]
+}
+
+/// The breaker's drop-in over the consoles' unit: the framebuffer granted
+/// by its path again, as systemd resolves it as the unit starts.
+const BY_ITS_PATH: &str =
+    "/etc/systemd/system/atomos-consoles.service.d/60-emergency-test-path.conf";
+
+/// What the consoles' unit says where it was refused the framebuffer
+/// (`atomos-init`'s `consoles_onto`, the kernel's `EPERM`).
+const REFUSED: &str = "the consoles could not be put on the screen: Operation not permitted";
+
 /// The bounded fixture built in `at` for a test, its key the test's: the
 /// machine's file.
 fn the_bounded_machine_built(at: &Path) -> PathBuf {
@@ -345,14 +422,30 @@ fn a_machine_whose_file_systems_do_not_mount_says_what_failed_and_invites_no_log
 /// Verifies: REQ-BOOT-229, REQ-BOOT-175.
 #[test]
 fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
-    // Technique: scenario. Oracle: decision 0269 point 3 -- no failure
-    // leaves the firmware's logo standing: the consoles put on the screen
-    // before the mode says anything -- and the brief's words, on the
-    // screen in as many lines and characters of its console as they take
-    // at the least (clarity round 49, N49-2: a screen mostly black and not
-    // wholly, which its cursor alone makes, stood for them before).
+    // Technique: scenario, and the breaker. Oracle: decision 0269 point 3
+    // -- no failure leaves the firmware's logo standing: the consoles put
+    // on the screen before the mode says anything -- and the brief's
+    // words, on the screen in as many lines and characters of its console
+    // as they take at the least (clarity round 49, N49-2: a screen mostly
+    // black and not wholly, which its cursor alone makes, stood for them
+    // before). Each start of the consoles' unit puts the consoles on the
+    // screen, the first started where no framebuffer is there yet and run
+    // once the GPU driver's is ([`a_framebuffer_between_two_drivers`]): it
+    // is granted the first framebuffer by its number, which needs no file
+    // to be there as it starts. Granted `/dev/fb0` by its path, such a
+    // start was refused it, "Operation not permitted", and the screen
+    // stayed black to the end (the breaker).
     let at = workspace();
-    acceptance::desktop::a_desktop_built_laying(&at, "", (&a_broken_mount(), false));
+    let mut laid = a_broken_mount();
+    laid.extend(a_framebuffer_between_two_drivers());
+    acceptance::desktop::a_desktop_built_laying(&at, "", (&laid, false));
+    // The machine's file the desktop was built of, as its project holds
+    // it: the breaker's image is laid again from it.
+    let configuration = at.join(
+        Path::new(acceptance::login::BOUNDED_CONFIGURATION)
+            .file_name()
+            .expect("the machine's file's name"),
+    );
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
@@ -362,14 +455,58 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
             ..acceptance::desktop::its_hardware(&at, user_network())
         },
     );
-    let said = said_in_emergency_mode(&machine);
+    said_in_emergency_mode(&machine);
+    // systemd's lines reach the serial line through journald, which may
+    // say them after the mode's own: waited for, its first start's end.
+    let said = plain(&machine.waiting_for(
+        "the consoles' unit's first start ended",
+        Timeout::Boot.duration(),
+        |said| times(said, CONSOLES_FINISHED) + times(said, CONSOLES_FAILED) >= 1,
+    ));
     assert!(
-        said.contains("atomos-init: every console is on the screen"),
-        "the consoles were not put on the screen:\n{}",
+        times(&said, CONSOLES_STARTING) >= 1
+            && times(&said, CONSOLES_FINISHED) >= 1
+            && times(&said, CONSOLES_FAILED) == 0,
+        "a start of the consoles' unit did not end with status 0:\n{}",
         tail(&said)
     );
     let screen = the_words_on_the_screen(&machine, &said);
     // What the screen shows is the mode's: Enter changes it.
     enter_tried_again(&machine, &said, &screen);
     drop(machine);
+
+    // Breaker: the framebuffer granted by its path, as before, and the
+    // first start of the consoles' unit is refused it.
+    laid.push(
+        Laid::file(
+            BY_ITS_PATH,
+            0o644,
+            b"[Service]\nDeviceAllow=\nDeviceAllow=/dev/fb0 w\n".to_vec(),
+        )
+        .expect("a place"),
+    );
+    laying(&at, &configuration, &laid);
+    std::fs::create_dir_all(at.join("breaker")).expect("a directory for the machine");
+    let breaker = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at.join("breaker")),
+        &at.join("breaker"),
+        &machine::Machine {
+            disks: vec![booted_from(&started_from(&at))],
+            display: machine::Display::Vga,
+            ..acceptance::desktop::its_hardware(&at.join("breaker"), user_network())
+        },
+    );
+    let said = plain(&breaker.waiting_for(
+        "the consoles' unit's first start ended",
+        Timeout::Boot.duration(),
+        |said| {
+            plain(said).contains(REFUSED)
+                || times(said, CONSOLES_FINISHED) + times(said, CONSOLES_FAILED) >= 1
+        },
+    ));
+    assert!(
+        said.contains(REFUSED),
+        "the consoles' unit granted the framebuffer by its path was not refused it:\n{}",
+        tail(&said)
+    );
 }
