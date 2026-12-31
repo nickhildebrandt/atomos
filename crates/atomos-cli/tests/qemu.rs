@@ -135,6 +135,10 @@ mod app_starts_killed;
 // twenty times (REQ-COMPOSITOR-10, roadmap M22.636).
 #[path = "qemu/apps_opened_and_closed.rs"]
 mod apps_opened_and_closed;
+// A folder Files copies, moves or renames on a FAT stick, whole on it once
+// the stick is pulled out after Files said done (REQ-FILE-10).
+#[path = "qemu/fat_stick.rs"]
+mod fat_stick;
 // The session road: the daemon opening the Calculator as a person opens
 // it (D-20261227-1526-4, roadmap M22.709).
 #[path = "qemu/session_road.rs"]
