@@ -472,7 +472,7 @@ pub(crate) fn plan_of(example: &str) -> atomos_engine::plan::Plan {
 }
 
 /// The plan of `config`, the machine `example`, whose build reads `sources`.
-fn planned(
+pub(crate) fn planned(
     example: &str,
     config: &atomos_config::schema::Config,
     sources: &Sources,

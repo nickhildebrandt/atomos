@@ -343,7 +343,6 @@ impl Legacy for Media {
             ),
             installed.iter().copied(),
         )
-        .with("packages", installed.join(" "))
         .with(TURNED_OFF, turned_off(bluetooth).join(" "))
         .writes(Place::path(WIREPLUMBER))
         .declared(brought.field(), brought.at());

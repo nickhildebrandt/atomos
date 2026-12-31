@@ -9,7 +9,7 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use atomos_config::schema::Config;
@@ -17,6 +17,7 @@ use atomos_engine::plan;
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_testkit::read_only::ReadOnly;
@@ -46,6 +47,16 @@ impl CacheDir {
 
 /// One build, against one cache.
 fn build_cached(config: &Config, cache: &Cache) -> (Rootfs, run::Report) {
+    let (image, _, report) = build_cached_in(config, cache, &common::sandboxes::Nothing);
+    (image, report)
+}
+
+/// [`build_cached`] in `sandbox`, with the plan it ran.
+fn build_cached_in(
+    config: &Config,
+    cache: &Cache,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> (Rootfs, plan::Plan, run::Report) {
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new("/nonexistent");
     let asked = plan::Answers::of(config, &registry, &Generated::unknown()).expect("its steps");
@@ -53,16 +64,9 @@ fn build_cached(config: &Config, cache: &Cache) -> (Rootfs, run::Report) {
     let plan = asked.derive(&registry, &aux).expect("a plan");
 
     let mut image = common::image();
-    let report = run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &sources,
-        &common::sandboxes::Nothing,
-        cache,
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    (image, report)
+    let report = run::run(&plan, &registry, &mut image, &sources, sandbox, cache)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (image, plan, report)
 }
 
 /// The gateway of a project in Berlin, called `name`: the machine every
@@ -179,6 +183,228 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
         Some("Set hostname: gw02"),
         "and what ran again begins with what changed: {report:?}"
     );
+}
+
+/// The summary of `plan`'s one step of `module`, and the summaries of
+/// every step before it.
+fn the_step_of(plan: &plan::Plan, module: ModuleId) -> (&str, Vec<&str>) {
+    let at = plan
+        .steps
+        .iter()
+        .position(|planned| planned.module == module)
+        .unwrap_or_else(|| panic!("a step of {module}"));
+    let summaries: Vec<&str> = plan
+        .steps
+        .iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
+    (summaries[at], summaries[..at].to_vec())
+}
+
+/// That `second`'s hardening step, alike in its inputs to `first`'s and
+/// planned after the same steps, installs `AppArmor`'s parser where
+/// `first`'s does not, has a key of its own other than `first`'s, and ran
+/// in the build `report` says of, where every step before it came from the
+/// cache `first`'s build filled -- handing dpkg `procps` and `apparmor` in
+/// one call, the hardening's (`installs`: what dpkg was handed each time
+/// the second build asked the sandbox).
+fn hardening_ran_with_the_parser(
+    first: &plan::Plan,
+    second: &plan::Plan,
+    report: &run::Report,
+    installs: &[Vec<String>],
+) {
+    let id = atomos_modules::hardening::ID;
+    let ([one], [other]) = (
+        &plan::steps_of(first, id)[..],
+        &plan::steps_of(second, id)[..],
+    ) else {
+        panic!("one hardening step each");
+    };
+    assert_eq!(
+        one.step.inputs, other.step.inputs,
+        "alike but for what they install"
+    );
+    assert_eq!(one.step.installs, ["procps"]);
+    assert_eq!(other.step.installs, ["procps", "apparmor"]);
+    assert_ne!(one.own, other.own, "and two keys");
+
+    let (hardening, before) = the_step_of(second, id);
+    assert_eq!(
+        the_step_of(first, id),
+        (hardening, before.clone()),
+        "the two plan the hardening after the same steps"
+    );
+    assert_ne!(before, Vec::<&str>::new(), "steps before the hardening");
+    for summary in before {
+        assert!(
+            report.reused.iter().any(|reused| reused == summary),
+            "{summary}: {report:?}"
+        );
+    }
+    assert!(report.ran.iter().any(|ran| ran == hardening), "{report:?}");
+    let handed = |call: &Vec<String>, name: &str| call.iter().any(|handed| handed == name);
+    assert!(
+        installs
+            .iter()
+            .any(|call| handed(call, "procps") && handed(call, "apparmor")),
+        "{installs:?}"
+    );
+}
+
+/// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
+///
+/// What a step installs is in its key, so that a machine whose hardening
+/// installs `AppArmor`'s parser never takes the layer of one whose
+/// hardening does not: the example company's file server, refused by its
+/// shipping audit in QA's effect run of develop d2e9486d5de, after its
+/// laptop filled the cache (stepkeyinstalls). The audit itself needs the
+/// packages' files, which a build in process has none of: the QEMU test
+/// `warmed::the_example_company_is_built_from_a_checkout` holds it.
+#[test]
+fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without() {
+    // The order a build of the project ran them in: the laptop, which has
+    // no pool, first, then the file server, whose pool's units are enforced.
+    let workspace = CacheDir::new("installs");
+    let built = |example: &str| {
+        let (config, sources) = common::assembled_as_built(example);
+        let plan = common::planned(example, &config, &sources);
+        let registry = atomos_modules::registry().expect("it registers");
+        let sandbox = common::sandboxes::Recording::default();
+        let report = run::run(
+            &plan,
+            &registry,
+            &mut common::image(),
+            &sources,
+            &sandbox,
+            &workspace.cache(),
+        )
+        .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
+        (plan, report, sandbox.installs())
+    };
+    let (laptop, _, _) = built("company/laptop.atomos.yaml");
+    let (files, report, installs) = built("company/files.atomos.yaml");
+    hardening_ran_with_the_parser(&laptop, &files, &report, &installs);
+}
+
+/// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
+///
+/// The same, on one machine built once without a pool and then with one,
+/// into one cache: the way an administrator takes who gives a machine
+/// without a pool one (realuse-r23, finding realuse-r23-5, on a desktop).
+#[test]
+fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
+    let workspace = CacheDir::new("pooled");
+    let (_, without, _) = build_cached_in(
+        &office_gateway("gw01"),
+        &workspace.cache(),
+        &common::sandboxes::Nothing,
+    );
+    let pooled = common::projects::machine(
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+         - name: gw01\n    instances: one\n    site: berlin\n",
+        "gw01",
+        "users:\n  - name: ada\n    service: false\npools:\n  - name: data\n    disks: 1\n    \
+         datasets:\n      - name: srv\n        path: /srv\n",
+    )
+    .expect("the fixture reads");
+    let sandbox = common::sandboxes::Recording::default();
+    let (_, with, report) = build_cached_in(&pooled, &workspace.cache(), &sandbox);
+    hardening_ran_with_the_parser(&without, &with, &report, &sandbox.installs());
+}
+
+/// What of a step its key holds, read from the step's fields rather than
+/// from the rendering the key is made of (`Step::canonical`): its module,
+/// its inputs, what it reads of the project, the packages it installs and
+/// the paths it takes over, each list as a set.
+type Keyed<'s> = (
+    ModuleId,
+    &'s BTreeMap<String, String>,
+    BTreeSet<&'s atomos_modulekit::sources::Need>,
+    BTreeSet<&'s str>,
+    BTreeSet<&'s str>,
+);
+
+/// [`Keyed`] of `planned`.
+fn keyed(planned: &plan::Planned) -> Keyed<'_> {
+    let step = &planned.step;
+    (
+        planned.module,
+        &step.inputs,
+        step.needs.iter().collect(),
+        step.installs.iter().map(String::as_str).collect(),
+        step.takes_over.iter().map(String::as_str).collect(),
+    )
+}
+
+/// That every two steps of `plans`, each by its name, whose own keys
+/// (`Planned::own`) are one, are one step in every field [`Keyed`] names.
+fn one_key_is_one_step(plans: &[(String, plan::Plan)]) {
+    let mut first: BTreeMap<atomos_engine::keys::Key, (&str, Keyed<'_>)> = BTreeMap::new();
+    for (name, plan) in plans {
+        for planned in &plan.steps {
+            let step = keyed(planned);
+            if let Some((earlier, its)) = first.get(&planned.own) {
+                assert_eq!(*its, step, "{earlier} and {name}: one key, {}", planned.own);
+            } else {
+                first.insert(planned.own, (name.as_str(), step));
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-MODULE-252. Technique: property. Oracle: relation.
+///
+/// Two steps that agree as data have one key, and two that differ never
+/// the same one (`Step::canonical`), on the plans of every machine of every
+/// example, and on two copies of a file alike but for whether they take
+/// over what atomos writes there: a field of a step that decides its result
+/// and is not in its key gives two such steps one key.
+#[test]
+fn every_two_planned_steps_of_one_own_key_are_one_step() {
+    let mut plans: Vec<(String, plan::Plan)> = common::example_machines()
+        .into_iter()
+        .map(|example| {
+            let plan = common::plan_of(&example);
+            (example, plan)
+        })
+        .collect();
+    let workspace = CacheDir::new("taking-over");
+    fs::write(workspace.path().join("motd"), b"The office's gateway.\n").expect("a source");
+    let sources = Sources::new(workspace.path());
+    let registry = atomos_modules::registry().expect("it registers");
+    for (named, replaces) in [
+        ("a copy", ""),
+        ("a copy over", "    replaces_atomos: true\n"),
+    ] {
+        let config = common::alone(&format!(
+            "files:\n  - from: motd\n    to: /etc/motd\n{replaces}"
+        ));
+        let asked =
+            plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
+        let aux = asked.gather(&sources).expect("its source");
+        plans.push((
+            named.to_owned(),
+            asked.derive(&registry, &aux).expect("a plan"),
+        ));
+    }
+    let [.., (_, alone), (_, over)] = &plans[..] else {
+        panic!("the two copies' plans");
+    };
+    let copy = |plan: &plan::Plan| {
+        plan::steps_of(plan, atomos_modules::files::ID)
+            .into_iter()
+            .map(|planned| (planned.step.inputs.clone(), planned.step.takes_over.clone()))
+            .collect::<Vec<_>>()
+    };
+    let ([(inputs, none)], [(also, taken)]) = (&copy(alone)[..], &copy(over)[..]) else {
+        panic!("one copy each");
+    };
+    assert_eq!(inputs, also, "alike but for taking over");
+    assert_eq!(*none, Vec::<String>::new());
+    assert_eq!(*taken, ["/etc/motd"]);
+
+    one_key_is_one_step(&plans);
 }
 
 #[test]

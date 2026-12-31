@@ -236,10 +236,7 @@ impl Legacy for Installs {
                 .writes_anything()
                 .bounded(self.room)
                 .installs(std::iter::empty::<String>()),
-            // What it installs is an input, as a package module's is: a
-            // step that installs other packages is another step.
             Step::new(INSTALLS, INSTALLING, self.limit)
-                .with("packages", self.names.join(" "))
                 .installs(self.names.iter().copied())
                 .reads_nothing()
                 .writes_anything()

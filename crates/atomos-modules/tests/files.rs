@@ -775,11 +775,7 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
     .with("mode", "the source's executable bit")
     .with("recursive", "false")
     .reading(atomos_modulekit::sources::Need::file("thing"));
-    if replaces {
-        step.with("replaces atomos", "true").taking_over(to)
-    } else {
-        step
-    }
+    if replaces { step.taking_over(to) } else { step }
 }
 
 /// Run one copy step on an image in which the apt module wrote `written`.

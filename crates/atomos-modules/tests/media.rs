@@ -89,8 +89,8 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
         "Install the sound stack, and confine the sound services"
     );
     assert_eq!(
-        step.inputs.get("packages").map(String::as_str),
-        Some("pipewire wireplumber pipewire-pulse pipewire-alsa")
+        step.installs,
+        ["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"]
     );
     for service in &SOUND_SERVICES {
         assert!(image.exists(&service.drop_in()), "{}", service.unit);
@@ -183,10 +183,7 @@ fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone(
         step.summary,
         "Install the sound stack and GStreamer, and confine the sound services"
     );
-    assert_eq!(
-        step.inputs.get("packages").cloned(),
-        Some(packages(true, true).join(" "))
-    );
+    assert_eq!(step.installs, packages(true, true));
 
     let (_, asked) = asked_and_written("proprietary: false\n", DESKTOP);
     for name in SOUND.iter().chain(FRAMEWORK) {

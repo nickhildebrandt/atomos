@@ -379,10 +379,7 @@ impl Legacy for Kiosk {
             .with("plain", plain.join(" "))
             .with("administrator_key", key.clone())
             .with("blank_after", blank.clone())
-            .with("graphics", if graphics { "yes" } else { "no" })
-            // Into the key: what it installs follows the locale, which is
-            // no input of its own. The run installs what the step declared.
-            .with("packages", packages.join(" "));
+            .with("graphics", if graphics { "yes" } else { "no" });
         // And the account held to what every login together may hold, once
         // it is made (Q-229, measurement 0193): the kiosk is a seat session.
         let held = crate::memory::held_step(

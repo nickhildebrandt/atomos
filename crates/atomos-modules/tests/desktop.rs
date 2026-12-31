@@ -1189,7 +1189,6 @@ fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("person", "ada")
-    .with("packages", "")
     .with("part", "secrets");
     let error = atomos_modules::desktop::Desktop
         .run(
@@ -2051,9 +2050,10 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
         let asked: BTreeSet<&str> = steps
             .iter()
             .find(|step| step.inputs.contains_key("programs"))
-            .and_then(|step| step.inputs.get("packages"))
-            .expect("the session's step and its packages")
-            .split_whitespace()
+            .expect("the session's step")
+            .installs
+            .iter()
+            .map(String::as_str)
             .collect();
         assert_eq!(
             declared

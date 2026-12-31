@@ -542,10 +542,7 @@ mod scanning {
     fn the_scan_service_s_step_lays_its_account_its_unit_and_its_socket() {
         let step = scans_step("ada", Location { line: 1, column: 1 });
         assert_eq!(step.inputs.get("person").map(String::as_str), Some("ada"));
-        assert_eq!(
-            step.inputs.get("packages").map(String::as_str),
-            Some(SCAN_PACKAGES.join(" ").as_str())
-        );
+        assert_eq!(step.installs, SCAN_PACKAGES);
         let mut image = Rootfs::new();
         Desktop
             .run(
