@@ -336,6 +336,23 @@ pub enum Error {
         /// The block it was said to answer in.
         block: u32,
     },
+    /// A recorded disk on SATA or `NVMe`, whose devices in QEMU take a
+    /// write the guest sent with Force Unit Access and hand it to the block
+    /// layer as a plain write, with no flush after it (measured on QEMU
+    /// 10.0.13, roadmap M0.136): a record beneath them would lose the
+    /// moment that write was made durable. virtio and USB disks offer the
+    /// guest no FUA, so that it flushes after the write, and SCSI's device
+    /// flushes after it itself: each records what the guest made durable.
+    #[error(
+        "disk {disk} is recorded on {bus:?}, whose device in QEMU drops a write's Force Unit \
+         Access before its record: record it on virtio, USB or SCSI"
+    )]
+    RecordedUnfaithfully {
+        /// The disk, by its place among the machine's.
+        disk: usize,
+        /// The bus it is on.
+        bus: Bus,
+    },
     /// Monitors told a screen other than a virtio GPU's: QEMU tells the
     /// size of a monitor to a virtio GPU alone.
     #[error(
@@ -790,13 +807,27 @@ pub enum Bus {
 }
 
 /// Whether what a machine writes to a disk is kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Written {
     /// Written to the file, as a machine's disk is.
     Kept,
     /// Written to a file of QEMU's that it throws away: the file is never
     /// written.
     Discarded,
+    /// Written to the file, and every write, flush and discard the disk's
+    /// device hands QEMU's block layer recorded in `log`, in that order,
+    /// by QEMU's block driver `blklogwrites` beneath the device -- in the
+    /// kernel's dm-log-writes format, which [`crate::write_log`] reads:
+    /// from outside the machine, so that the disk stays the device it is
+    /// for the machine (roadmap M0.136, D-20261230-0810). The log is laid
+    /// in sectors of the disk's logical block ([`Disk::block`]) and its
+    /// superblock written after every entry, so that it counts each one it
+    /// holds. QEMU's file driver opens a file that is there: the harness
+    /// makes it empty before the machine starts.
+    Recorded {
+        /// The file the log is written to.
+        log: PathBuf,
+    },
 }
 
 /// The serial number a disk answers with: 1 to [`SERIAL_NUMBER_LENGTH`]

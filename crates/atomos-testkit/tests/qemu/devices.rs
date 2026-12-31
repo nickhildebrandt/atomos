@@ -12,8 +12,9 @@ use atomos_hardware::level::Level;
 use atomos_qemu::machine::{self, Bus};
 
 /// The disks of `kinds` in `at`, each file made: each its kind -- a
-/// qcow2 on virtio, a directory, a raw file on SATA, on `NVMe` or on
-/// virtio -- whether what the machine writes is thrown away, whether it is
+/// qcow2 on virtio, a directory, a raw file on SATA, on `NVMe`, on USB or
+/// on virtio -- whether what the machine writes is thrown away (a raw file
+/// on virtio or USB that keeps it is recorded), whether it is
 /// first in the firmware's order, and whether it is bound to a slot of its
 /// own, from 0x18 up, where its bus has slots; every other one of virtio
 /// and `NVMe` of 4096-byte sectors.
@@ -64,10 +65,16 @@ pub(super) fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machi
                     .then(|| 0x18 + u8::try_from(index).expect("few")),
                 serial: (bus == Bus::Nvme || index % 2 == 0)
                     .then(|| atomos_testkit::qemu::serial_number(&format!("ATOMOS-{index}"))),
-                written: if *discarded {
-                    Written::Discarded
-                } else {
-                    Written::Kept
+                // A raw disk kept on a bus whose device hands the block
+                // layer its FUA writes and flushes, recorded beneath it
+                // (`blklogwrites`, roadmap M0.136): its log made by the
+                // start, its path one QEMU must read whole.
+                written: match (*discarded, format, bus) {
+                    (true, _, _) => Written::Discarded,
+                    (false, Format::Raw, Bus::Virtio | Bus::Usb) => Written::Recorded {
+                        log: at.join(format!("{index}.log")),
+                    },
+                    (false, _, _) => Written::Kept,
                 },
                 // QEMU takes a boot index once.
                 boot_order: (*first && index == 0).then_some(0),

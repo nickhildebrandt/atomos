@@ -8,7 +8,10 @@
 //! it is started in, which its sockets are named in, the [`verdict`] its
 //! kernel says of Secure Boot, held to what its variables say, and the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given.
+//! where their run admits machines by what they are given; and a recorded
+//! disk's [`write_log`], every write, flush and discard its device handed
+//! QEMU, and the disk rebuilt from it to each point a power cut may leave
+//! it at.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -41,6 +44,7 @@ pub mod tpm;
 pub mod tpm_commands;
 pub mod variables;
 pub mod verdict;
+pub mod write_log;
 
 /// The firmware built for Secure Boot, read-only: Debian's `ovmf` with no
 /// shell, keeping its variables where only its system management mode
