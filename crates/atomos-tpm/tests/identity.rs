@@ -10,22 +10,24 @@
 //! Oracles, run by the mechanism stage: each needs `swtpm` and tpm2-tools,
 //! the endorsement key's `swtpm_setup` and `swtpm_localca` -- the
 //! manufacturer whose certificates the key is held to -- and the usage
-//! keys' approvals `openssl`.
+//! keys' approvals and the H-6 key's certificate `openssl`.
 
 use std::cell::RefCell;
 use std::path::Path;
 
 use atomos_attestation::attest::{Attest, Attested, PcrSelection, Signature};
 use atomos_attestation::credential::{self, Credential};
-use atomos_attestation::endorsement::{Template, certificate};
+use atomos_attestation::endorsement::{Template, certificate, differences};
 use atomos_attestation::public::Public;
+use atomos_cryptography::key::PublicKey;
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::signature::Namespace;
 use atomos_cryptography::tpm::{self as binding, Tpm};
 use atomos_cryptography::tpm_policy::Pcr;
 use atomos_ledger::key::{self as ledger, Distrusted, Signer as _};
 use atomos_testkit::tpm::{
-    Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_READ_PUBLIC,
+    Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_GET_CAPABILITY,
+    TPM_CC_NV_READ_PUBLIC, TPM_RC_FAILURE,
 };
 use atomos_tpm::attestation::{self, ATTRIBUTES};
 use atomos_tpm::endorsement::{self, Departure, Endorsement, KEPT, NoCertificate, Unreadable};
@@ -93,6 +95,15 @@ fn certified(der: &[u8]) -> Vec<u8> {
         .expect("a certificate's key")
 }
 
+/// `openssl`, run with `arguments`, which must succeed.
+fn openssl(arguments: &[&str]) {
+    let out = atomos_testkit::run::command("openssl")
+        .args(arguments)
+        .output()
+        .expect("openssl runs");
+    assert!(out.status.success(), "openssl {arguments:?}: {out:?}");
+}
+
 /// Verifies: REQ-TPM-24. Technique: differential. Oracle: reference
 /// (`swtpm_setup` makes the endorsement keys from the EK Credential
 /// Profile's templates and certifies them; the key atomos makes from its
@@ -150,12 +161,6 @@ fn the_endorsement_key_is_the_one_its_maker_certified_made_from_the_profile_s_te
     assert_eq!((found.departures, departures), (Vec::new(), Vec::new()));
 }
 
-/// `TPM2_GetCapability` (TPM 2.0 Part 2, section 6.5.2), which the stand-in
-/// below fails, and `TPM_RC_FAILURE` it fails it with (section 6.6).
-const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
-/// `TPM_RC_FAILURE`: the TPM is in failure mode.
-const TPM_RC_FAILURE: u32 = 0x0000_0101;
-
 /// Verifies: REQ-TPM-24. Technique: fault-injection -- norms-r4-7 (b): the
 /// TPM's answer to `TPM_PT_NV_BUFFER_MAX` failed by a stand-in on its
 /// channel. Oracle: specification -- the TCG PC Client Platform TPM
@@ -190,12 +195,39 @@ fn a_tpm_that_does_not_say_how_much_it_reads_has_its_certificates_read_by_512_an
     );
 }
 
-/// Verifies: REQ-TPM-24. Technique: partition. Oracle: specification (the
-/// device identity, as proposed for M18.4: a TPM without a certificate is said
-/// as such, and its key is the profile's L-2).
+/// The public area of the key kept at the endorsement key's handle of
+/// `machine`'s TPM, as `tpm2_readpublic` reads it into `file` of
+/// `directory`.
+fn kept_at_the_handle(machine: &Bench, directory: &Path, file: &str) -> Public {
+    let file = directory.join(file);
+    machine.emulator.tool(
+        "tpm2_readpublic",
+        &[
+            "-c",
+            &format!("{KEPT:#x}"),
+            "-o",
+            &file.display().to_string(),
+        ],
+    );
+    Public::read_sized(&std::fs::read(&file).expect("read")).expect("a TPM2B_PUBLIC")
+}
+
+/// Verifies: REQ-TPM-24. Technique: partition. Oracle: reference
+/// (tpm2-tools' `tpm2_createek` as an independent maker of the keys kept
+/// at `0x81010001`, as systemd keeps one; TPM 2.0 Part 1, §14.3 and §26.4:
+/// a key of the owner's hierarchy ends with `TPM2_Clear`). A TPM without a
+/// certificate is said as such and is named by the profile's L-2 key it
+/// makes, never by a key kept at `0x81010001` (D-20261230-1444-2): the
+/// same key, made and not kept, with nothing kept there, with the RSA-2048
+/// key `tpm2_createek` keeps there, after that key's eviction, with the
+/// P-256 key `tpm2_createek` keeps there, and with a P-256 key of the
+/// owner's hierarchy made from L-2's template kept there. Breaker: a kept
+/// key taken where the TPM makes it from one of the profile's templates --
+/// the TPM is then named by the RSA key, and by L-2's kept rather than
+/// made.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
-fn a_tpm_without_a_certificate_is_said_as_such_and_its_key_is_l_2() {
+fn a_tpm_without_a_certificate_is_named_by_the_l_2_key_it_makes_whatever_is_kept() {
     let directory = atomos_testkit::shallow::directory("tpm-uncertified").expect("a directory");
     let mut machine = Bench::uncertified(directory.path());
     let found = machine.endorsement();
@@ -206,6 +238,91 @@ fn a_tpm_without_a_certificate_is_said_as_such_and_its_key_is_l_2() {
     let (curve, x, _) = found.key.public().point().expect("a point");
     assert_eq!((curve, x.len()), (Curve::P256, 32));
     // Made again, it is the same key.
+    assert_eq!(machine.endorsement().key, found.key);
+    let handle = format!("{KEPT:#x}");
+    let kept_by_tpm2_createek = |machine: &Bench, algorithm: &str| {
+        let public = directory.path().join(format!("ek-{algorithm}.pub"));
+        machine.emulator.tool(
+            "tpm2_createek",
+            &[
+                "-c",
+                &handle,
+                "-G",
+                algorithm,
+                "-u",
+                &public.display().to_string(),
+            ],
+        );
+        machine.emulator.tool("tpm2_flushcontext", &["-t"]);
+    };
+    // The RSA-2048 key kept, the very one the TPM makes from L-1's
+    // template.
+    kept_by_tpm2_createek(&machine, "rsa");
+    let made_l_1 = machine
+        .tpm
+        .endorsement_public(machine.parent.handle(), &Template::Rsa2048.marshalled())
+        .expect("made");
+    assert_eq!(
+        kept_at_the_handle(&machine, directory.path(), "kept-rsa.pub"),
+        Public::read_sized(&made_l_1).expect("read")
+    );
+    assert_eq!(machine.endorsement().key, found.key);
+    // Evicted: nothing is kept.
+    machine
+        .emulator
+        .tool("tpm2_evictcontrol", &["-C", "o", "-c", &handle]);
+    let persistent = machine
+        .emulator
+        .asked("tpm2_getcap", &["handles-persistent"]);
+    assert!(
+        !String::from_utf8_lossy(&persistent.stdout).contains(&handle),
+        "{persistent:?}"
+    );
+    assert_eq!(machine.endorsement().key, found.key);
+    // L-2's own key kept: the same public key, and still made.
+    kept_by_tpm2_createek(&machine, "ecc");
+    assert_eq!(
+        &kept_at_the_handle(&machine, directory.path(), "kept-ecc.pub"),
+        found.key.public()
+    );
+    assert_eq!(machine.endorsement().key, found.key);
+    machine
+        .emulator
+        .tool("tpm2_evictcontrol", &["-C", "o", "-c", &handle]);
+    // A key of the owner's hierarchy, made from L-2's template, kept.
+    let policy = directory.path().join("policy-a");
+    std::fs::write(&policy, Template::EccP256.public().policy).expect("written");
+    let context = directory.path().join("owner.ctx").display().to_string();
+    machine.emulator.tool(
+        "tpm2_createprimary",
+        &[
+            "-C",
+            "o",
+            "-g",
+            "sha256",
+            "-G",
+            "ecc256:null:aes128cfb",
+            "-a",
+            "fixedtpm|fixedparent|sensitivedataorigin|adminwithpolicy|restricted|decrypt",
+            "-L",
+            &policy.display().to_string(),
+            "-c",
+            &context,
+        ],
+    );
+    machine
+        .emulator
+        .tool("tpm2_evictcontrol", &["-C", "o", "-c", &context, &handle]);
+    // The tools reach the TPM without a resource manager: the primary they
+    // made stays loaded until flushed.
+    machine.emulator.tool("tpm2_flushcontext", &["-t"]);
+    let owner_s = kept_at_the_handle(&machine, directory.path(), "kept-owner.pub");
+    assert_eq!(
+        differences(&owner_s, &Template::EccP256.public()),
+        Vec::<&str>::new(),
+        "of L-2's template, as the profile writes it"
+    );
+    assert_ne!(&owner_s, found.key.public());
     assert_eq!(machine.endorsement().key, found.key);
 }
 
@@ -685,6 +802,106 @@ fn an_owner_s_index_answered_as_its_maker_s_on_the_bus_is_not_read_under_the_nam
     );
 }
 
+/// `TPM_CC_ReadPublic` (TPM 2.0 Part 2, section 6.5.2).
+const TPM_CC_READ_PUBLIC: u32 = 0x0000_0173;
+
+/// `answer`, the TPM's answer to `command`, as a stand-in on the channel
+/// hands it back: `TPM_RC_FAILURE` (TPM 2.0 Part 2, section 6.6.3) where
+/// `command` is `TPM2_ReadPublic` of the endorsement key's handle, every
+/// other answer as the TPM gave it.
+fn failing_at_the_handle(command: &[u8], answer: Vec<u8>) -> Vec<u8> {
+    let asked = [TPM_CC_READ_PUBLIC.to_be_bytes(), KEPT.to_be_bytes()].concat();
+    if command.get(6..14) == Some(&asked[..]) {
+        [
+            0x8001_u16.to_be_bytes().as_slice(),
+            &10_u32.to_be_bytes(),
+            &TPM_RC_FAILURE.to_be_bytes(),
+        ]
+        .concat()
+    } else {
+        answer
+    }
+}
+
+/// Verifies: REQ-TPM-24. Technique: fault-injection -- a stand-in on the
+/// TPM's channel ([`Interposed`]) answers `TPM2_ReadPublic` of
+/// `0x81010001` with `TPM_RC_FAILURE`, where `tpm2_createek` keeps the
+/// RSA-2048 key. Oracle: specification (D-20261230-1444-2: a TPM without a
+/// certificate is named by the L-2 key it makes, so its key is read whatever
+/// the handle answers; a certified TPM's key kept there is its endorsement
+/// key where it is the certificate's, so a TPM that does not answer for it
+/// is said). Without a certificate the endorsement is the made L-2 key; with
+/// H-6's certificate, made by OpenSSL, the read is refused naming
+/// `TPM2_ReadPublic`.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_kept_key_the_tpm_does_not_answer_for_refuses_a_certified_tpm_s_read_alone() {
+    let directory =
+        atomos_testkit::shallow::directory("tpm-endorsement-kept-failing").expect("a directory");
+    let mut machine = Bench::uncertified(directory.path());
+    let made = machine.endorsement().key;
+    let public = directory.path().join("ek-rsa.pub").display().to_string();
+    machine.emulator.tool(
+        "tpm2_createek",
+        &["-c", &format!("{KEPT:#x}"), "-G", "rsa", "-u", &public],
+    );
+    machine.emulator.tool("tpm2_flushcontext", &["-t"]);
+    let Bench { emulator, tpm, .. } = machine;
+    drop(tpm);
+    let interposed = Interposed::before(&emulator);
+    interposed.rewriting(failing_at_the_handle);
+    let mut tpm = Tpm::open(binding::Device::Emulator {
+        port: interposed.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    let found = endorsement::read(&mut tpm, &parent).expect("the endorsement");
+    assert!(!found.certified);
+    assert_eq!(found.key, made);
+    // H-6's key certified: the kept key is asked for, and refused.
+    let context = directory.path().join("h6.ctx").display().to_string();
+    let pem = directory.path().join("h6.pem");
+    let bench = Bench {
+        emulator,
+        tpm,
+        parent,
+    };
+    h_6_made_by_tpm2_createprimary(&bench, directory.path(), &context);
+    bench.emulator.tool(
+        "tpm2_readpublic",
+        &[
+            "-c",
+            &context,
+            "-f",
+            "pem",
+            "-o",
+            &pem.display().to_string(),
+        ],
+    );
+    bench.emulator.tool("tpm2_flushcontext", &["-t"]);
+    let der = certified_by_openssl(&pem, directory.path());
+    stored(
+        &bench,
+        Template::Rsa3072.certificate_index(),
+        &der,
+        directory.path(),
+    );
+    let Bench {
+        mut tpm, parent, ..
+    } = bench;
+    let refused = endorsement::read(&mut tpm, &parent).expect_err("refused");
+    assert!(
+        matches!(
+            &refused,
+            Error::Tpm(binding::Error::Refused {
+                command: "TPM2_ReadPublic",
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+}
+
 /// Verifies: REQ-TPM-24. Technique: fault-injection. Oracle: specification
 /// (the device identity, as proposed for M18.4: a certificate is of the key
 /// the TPM makes from its index's template, or the TPM is said to be
@@ -743,54 +960,6 @@ fn an_index_of_nothing_is_read_past_and_said_and_another_tpm_s_certificate_is_re
         endorsement::read(&mut machine.tpm, &machine.parent),
         Err(Error::Uncertified { index: at, template: "H-3" }) if at == index
     ));
-}
-
-/// Verifies: REQ-TPM-24. Technique: fault-injection. Oracle: specification
-/// (TPM 2.0 Part 1, §14.3 and §26.4: an endorsement key is the endorsement
-/// seed's, and a primary key of the owner's hierarchy ends with
-/// `TPM2_Clear`; Addendum E: systemd's key is taken where it is the TPM's).
-/// Breaker: a key of the owner's hierarchy, made from L-2's template, kept
-/// at the endorsement key's handle.
-#[test]
-#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
-fn a_key_of_another_hierarchy_kept_at_the_endorsement_key_s_handle_is_not_taken() {
-    let directory =
-        atomos_testkit::shallow::directory("tpm-endorsement-owner").expect("a directory");
-    let mut machine = Bench::uncertified(directory.path());
-    let made = machine.endorsement().key;
-    let policy = directory.path().join("policy-a");
-    std::fs::write(&policy, Template::EccP256.public().policy).expect("written");
-    let context = directory.path().join("owner.ctx").display().to_string();
-    machine.emulator.tool(
-        "tpm2_createprimary",
-        &[
-            "-C",
-            "o",
-            "-g",
-            "sha256",
-            "-G",
-            "ecc256:null:aes128cfb",
-            "-a",
-            "fixedtpm|fixedparent|sensitivedataorigin|adminwithpolicy|restricted|decrypt",
-            "-L",
-            &policy.display().to_string(),
-            "-c",
-            &context,
-        ],
-    );
-    machine.emulator.tool(
-        "tpm2_evictcontrol",
-        &["-C", "o", "-c", &context, &format!("{KEPT:#x}")],
-    );
-    // The tools reach the TPM without a resource manager: the primary they
-    // made stays loaded until flushed.
-    machine.emulator.tool("tpm2_flushcontext", &["-t"]);
-    let kept = Public::read_sized(&machine.tpm.public_area(KEPT).expect("kept")).expect("read");
-    // Of L-2's template, as the profile writes it.
-    assert_eq!(Template::of(&kept), Some(Template::EccP256));
-    let found = machine.endorsement();
-    assert!(!found.key.kept());
-    assert_eq!(found.key, made);
 }
 
 /// Verifies: REQ-TPM-25. Technique: partition. Oracle: specification
@@ -878,12 +1047,15 @@ fn a_credential_made_without_a_tpm_is_opened_by_the_endorsement_key_s_tpm_for_it
 
 /// Verifies: REQ-TPM-26. Technique: partition. Oracle: specification (the
 /// EK Credential Profile's L-2: `userWithAuth` clear, so the USER role is
-/// `PolicyA`'s alone). The low range's key made each time and the same
-/// key kept at `0x81010001` -- by `tpm2_createek`, as systemd keeps one --
-/// each open a credential by `PolicySecret` of the endorsement hierarchy.
+/// `PolicyA`'s alone). The low range's key, made each time, opens a
+/// credential by `PolicySecret` of the endorsement hierarchy -- and so it
+/// does, still made, where the same key is kept at `0x81010001` by
+/// `tpm2_createek`, as systemd keeps one: a TPM without a certificate is
+/// named by the key it makes, never by one kept there
+/// (D-20261230-1444-2).
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
-fn a_credential_for_the_low_range_key_is_opened_by_policy_a_made_or_kept() {
+fn a_credential_for_the_low_range_key_is_opened_by_policy_a_made_whatever_is_kept() {
     let directory = atomos_testkit::shallow::directory("tpm-credential-l2").expect("a directory");
     let mut machine = Bench::uncertified(directory.path());
     let (blob, area) = machine.attestation_key();
@@ -900,12 +1072,13 @@ fn a_credential_for_the_low_range_key_is_opened_by_policy_a_made_or_kept() {
         "tpm2_createek",
         &["-c", &format!("{KEPT:#x}"), "-G", "ecc", "-u", &kept],
     );
-    let kept_key = machine.endorsement().key;
-    assert!(kept_key.kept());
-    assert_eq!(kept_key.template(), Template::EccP256);
-    assert_eq!(kept_key.public(), made_key.public());
+    assert_eq!(
+        &kept_at_the_handle(&machine, directory.path(), "kept.pub"),
+        made_key.public()
+    );
+    assert_eq!(machine.endorsement().key, made_key);
     let made =
-        credential::make(kept_key.public(), &area.name().expect("a Name"), &[9; 16]).expect("made");
+        credential::make(made_key.public(), &area.name().expect("a Name"), &[9; 16]).expect("made");
     assert_eq!(
         activated(&mut machine, &blob, &made).expect("opened"),
         [9; 16]
@@ -985,26 +1158,13 @@ fn a_credential_for_the_rsa_key_alone_certified_is_opened_kept_or_made() {
     );
 }
 
-/// Verifies: REQ-TPM-26. Technique: partition. Oracle: relation (TPM 2.0
-/// Part 1, §24 and Annex B.10.3: the TPM decrypts the seed by its RSA
-/// endorsement key under OAEP of SHA-384, its name algorithm, and opens
-/// the credential, AES-256's, for the Name it was made for alone; the TPM
-/// decides). The high range's H-6 key (RSA 3072, SHA-384, AES-256,
-/// `userWithAuth` set), made in the endorsement hierarchy from the
-/// profile's template and kept at `0x81010001`, opens a credential of a
-/// digest's length of SHA-384 by the empty password. Breaker: a
-/// credential made for another Name.
-#[test]
-#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
-fn a_credential_for_the_high_range_rsa_key_is_opened_by_the_empty_password() {
-    let directory = atomos_testkit::shallow::directory("tpm-credential-h6").expect("a directory");
-    let mut machine = Bench::uncertified(directory.path());
-    let (blob, area) = machine.attestation_key();
-    let name = area.name().expect("a Name");
+/// H-6's key made in the endorsement hierarchy of `machine`'s TPM from the
+/// profile's template by `tpm2_createprimary`, loaded, its context in
+/// `context`.
+fn h_6_made_by_tpm2_createprimary(machine: &Bench, directory: &Path, context: &str) {
     let template = Template::Rsa3072.public();
-    let policy = directory.path().join("policy-b");
+    let policy = directory.join("policy-b");
     std::fs::write(&policy, &template.policy).expect("written");
-    let context = directory.path().join("h6.ctx").display().to_string();
     machine.emulator.tool(
         "tpm2_createprimary",
         &[
@@ -1019,17 +1179,94 @@ fn a_credential_for_the_high_range_rsa_key_is_opened_by_the_empty_password() {
             "-L",
             &policy.display().to_string(),
             "-c",
-            &context,
+            context,
         ],
     );
+}
+
+/// A certificate, DER, of the key in `pem` by a maker of the bench's,
+/// OpenSSL: a P-384 key of its own, made in `directory`, signs it.
+fn certified_by_openssl(pem: &Path, directory: &Path) -> Vec<u8> {
+    let maker = directory.join("maker.pem").display().to_string();
+    let certificate = directory.join("certified.der");
+    openssl(&[
+        "genpkey",
+        "-algorithm",
+        "EC",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-384",
+        "-out",
+        &maker,
+    ]);
+    openssl(&[
+        "x509",
+        "-new",
+        "-subj",
+        "/CN=the bench's endorsement key",
+        "-key",
+        &maker,
+        "-force_pubkey",
+        &pem.display().to_string(),
+        "-days",
+        "1",
+        "-outform",
+        "DER",
+        "-out",
+        &certificate.display().to_string(),
+    ]);
+    std::fs::read(&certificate).expect("read")
+}
+
+/// Verifies: REQ-TPM-26. Technique: partition. Oracle: relation (TPM 2.0
+/// Part 1, §24 and Annex B.10.3: the TPM decrypts the seed by its RSA
+/// endorsement key under OAEP of SHA-384, its name algorithm, and opens
+/// the credential, AES-256's, for the Name it was made for alone; the TPM
+/// decides). The high range's H-6 key (RSA 3072, SHA-384, AES-256,
+/// `userWithAuth` set), made in the endorsement hierarchy from the
+/// profile's template by `tpm2_createprimary` and certified at H-6's index
+/// by a maker of the bench's, OpenSSL -- so that it is the TPM's
+/// endorsement key --, opens a credential of a digest's length of SHA-384
+/// by the empty password, made at each use and, once kept at
+/// `0x81010001`, kept. Breaker: a credential made for another Name.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_credential_for_the_high_range_rsa_key_is_opened_by_the_empty_password() {
+    let directory = atomos_testkit::shallow::directory("tpm-credential-h6").expect("a directory");
+    let mut machine = Bench::uncertified(directory.path());
+    let (blob, area) = machine.attestation_key();
+    let name = area.name().expect("a Name");
+    let context = directory.path().join("h6.ctx").display().to_string();
+    let pem = directory.path().join("h6.pem");
+    h_6_made_by_tpm2_createprimary(&machine, directory.path(), &context);
     machine.emulator.tool(
-        "tpm2_evictcontrol",
-        &["-C", "o", "-c", &context, &format!("{KEPT:#x}")],
+        "tpm2_readpublic",
+        &[
+            "-c",
+            &context,
+            "-f",
+            "pem",
+            "-o",
+            &pem.display().to_string(),
+        ],
     );
     machine.emulator.tool("tpm2_flushcontext", &["-t"]);
-    let key = machine.endorsement().key;
+    let made_by_tpm2 = PublicKey::read_pem(&std::fs::read(&pem).expect("read")).expect("a key");
+    let der = certified_by_openssl(&pem, directory.path());
+    stored(
+        &machine,
+        Template::Rsa3072.certificate_index(),
+        &der,
+        directory.path(),
+    );
+    let found = machine.endorsement();
+    assert!(found.certified);
+    let key = found.key;
     assert_eq!(key.template(), Template::Rsa3072);
-    assert!(key.kept());
+    assert!(!key.kept());
+    assert_eq!(
+        key.public().subject_public_key_info().expect("a key"),
+        made_by_tpm2.der().expect("DER")
+    );
     let made = credential::make(key.public(), &name, &[6; 48]).expect("made");
     assert_eq!(
         activated(&mut machine, &blob, &made).expect("opened"),
@@ -1045,6 +1282,22 @@ fn a_credential_for_the_high_range_rsa_key_is_opened_by_the_empty_password() {
             ..
         }))
     ));
+    // Kept at `0x81010001` as well, the certified key is the one kept, and
+    // opens a credential by the empty password as made.
+    h_6_made_by_tpm2_createprimary(&machine, directory.path(), &context);
+    machine.emulator.tool(
+        "tpm2_evictcontrol",
+        &["-C", "o", "-c", &context, &format!("{KEPT:#x}")],
+    );
+    machine.emulator.tool("tpm2_flushcontext", &["-t"]);
+    let kept = machine.endorsement().key;
+    assert!(kept.kept());
+    assert_eq!(kept.public(), key.public());
+    let made = credential::make(kept.public(), &name, &[5; 48]).expect("made");
+    assert_eq!(
+        activated(&mut machine, &blob, &made).expect("opened"),
+        [5; 48]
+    );
 }
 
 /// Verifies: REQ-TPM-27. Technique: partition. Oracle: specification (TPM
