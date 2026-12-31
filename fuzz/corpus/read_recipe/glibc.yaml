@@ -10,6 +10,11 @@
 # library sets itself (the constraints below): its own fortification,
 # stack protector and binding at load (--enable-fortify-source,
 # --enable-stack-protector=strong, --enable-bind-now), and its own links.
+# The profile's hash style (--hash-style=gnu) stands: the library's link
+# lines name $(hashstyle-LDFLAGS) (Makeconfig:438, 507, 548), which nothing
+# at this commit defines, and take the environment's $(LDFLAGS)
+# (Makeconfig:437) -- the form is the driver's unless said, as Debian's
+# GCC says it by its specs.
 # The dynamic loader's code that runs before it has checked the processor
 # is built for x86-64's first level, so that an older processor is told it
 # is not supported rather than crashing (--with-rtld-early-cflags,
@@ -147,6 +152,12 @@ profile:
       verified_in: [Makeconfig:628-629, Makeconfig:721]
     - remove: -Wl,--gc-sections
       verified_in: [Makeconfig:438, Makeconfig:507]
+    # It packs its relative relocations itself where the linker can, and
+    # leaves them unpacked where an object of its own asks
+    # ($(@F)-no-dt-relr): the profile's flag, given after its own, would
+    # undo that.
+    - remove: -Wl,-z,pack-relative-relocs
+      verified_in: [configure.ac:1320-1323, Makeconfig:384-389, Makeconfig:435-437]
 outputs:
   runtime:
     - file: /usr/lib/ld-linux-x86-64.so.2

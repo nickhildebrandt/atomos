@@ -1060,17 +1060,70 @@ releases.
   flags after the environment's, so a `CFLAGS` level would change nothing.
 - **atomos's common part**, `atomos_recipe::profile::PROFILE`, for C and
   C++: `-g`, separated after the install into a debug artefact that is
-  never shipped; the OpenSSF compiler-hardening set --
-  `-D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`,
-  `-fstack-clash-protection`, `-fcf-protection=full`,
-  `-ftrivial-auto-var-init=zero`, `-fstrict-flex-arrays=3`, and not its
-  `-D_GLIBCXX_ASSERTIONS`, which only libstdc++ reads: the line's C++
-  library is libc++, whose checks are its hardening mode, built into it
-  (`docs/build/toolchain.md`, the runtime); `-ffunction-sections -fdata-sections` and
-  `-Wl,--gc-sections`; `-Wl,-z,relro,-z,now,-z,noexecstack` and
-  `-Wl,--as-needed`. It names no optimisation: that is the project's. LTO
-  and PGO as the project's release has them; any other only by a measured
-  departure.
+  never shipped ("The debug artefact", below); a subset of the OpenSSF
+  compiler-hardening set -- `-D_FORTIFY_SOURCE=3`,
+  `-fstack-protector-strong`, `-fstack-clash-protection`,
+  `-fcf-protection=full`, `-ftrivial-auto-var-init=zero`,
+  `-fstrict-flex-arrays=3`, `-Wl,-z,relro,-z,now,-z,noexecstack` -- and
+  `-Wformat -Werror=format-security`, which turns a format-string fault (a
+  string the program was given printed as the format, with nothing beside
+  it) from a warning into a failed build, as even Debian's
+  `dpkg-buildflags` has it; `-ffunction-sections -fdata-sections` and
+  `-Wl,--gc-sections`; `-Wl,--as-needed`; and `-Wl,--hash-style=gnu`, the
+  dynamic symbols' hash table in GNU's form alone, said rather than left
+  to the driver that links -- Clang's chooses it by its own code, Debian's
+  GCC by its specs, and LLD, the line's linker, writes both tables by its
+  own default; and `-Wl,-z,pack-relative-relocs`, the relative
+  relocations packed (`DT_RELR`, which glibc's loader reads since 2.36):
+  each a bit in a word rather than a 24-byte entry, the C's programs and
+  libraries measured 1.6 to 12.2 % smaller, 5.4 % over the nine, at the
+  same instructions ([measurement
+  0571](../measurements/0571-frame-pointers-and-packed-relocations.md); the
+  coordinator, 2026-12-31). Frame pointers (`-fno-omit-frame-pointer
+  -mno-omit-leaf-frame-pointer`) are not taken: they cost OpenSSL's,
+  systemd's and Mesa's C 4 to 5 % of their instructions, over Q-340's
+  1 %. Whether the C takes them waits for the coordinator's ruling on
+  those figures; whether atomos's own Rust programs do waits for
+  04-debugtrace. It names no
+  optimisation: that is the project's. LTO and PGO as the project's release
+  has them; any other only by a measured departure. Of the OpenSSF guide
+  it does not take, each with its reason (`PROFILE`'s documentation says
+  them whole):
+  - the flags for production code, `-fno-delete-null-pointer-checks`,
+    `-fno-strict-overflow` and `-fno-strict-aliasing`: each takes from the
+    optimiser what the C standard lets it assume, a project's own choice
+    where its code needs it (Linux's Makefile passes all three), and for
+    every recipe a measured departure from its release, not measured;
+  - `-fzero-call-used-regs=used-gpr`: a cost on every call that no
+    measurement has judged under the rule below; the kernel takes it by
+    its own configuration;
+  - `-Wl,-z,nodlopen`: one `LDFLAGS` reaches every library, and a library
+    so marked cannot be opened by `dlopen` -- how systemd opens its
+    optional libraries, PAM and NSS their modules, Mesa its drivers and
+    OpenSSL its providers;
+  - `-fexceptions` for C with threads, a project's own where its C meets
+    C++ exceptions;
+  - `-Werror=implicit`, `-Werror=incompatible-pointer-types` and
+    `-Werror=int-conversion`: errors by both compilers' own defaults
+    already (GCC 14, Clang 16), but Clang's incompatible data pointers;
+  - the warnings that make no code (`-Wall`, `-Wextra`), a project's own;
+  - `-D_GLIBCXX_ASSERTIONS`, which only libstdc++ reads: the line's C++
+    library is libc++, whose checks are its hardening mode, built into it
+    (`docs/build/toolchain.md`, the runtime);
+  - `-fPIE` and `-pie`, the toolchain's default (below).
+
+  The C a crate of the workspace compiles through the `cc` crate -- a
+  bundled library, an assembly file -- takes the same compile half:
+  `.cargo/config.toml`'s `CFLAGS_x86_64_unknown_linux_gnu` is the
+  baseline's `-march` and `PROFILE`'s compile flags, which a test holds
+  equal; in a test build cargo compiles that C unoptimised, where
+  `_FORTIFY_SOURCE` does nothing and glibc's headers warn of it, while a
+  release build takes it. atomos's own programs link with the same hash
+  style (`-C link-arg=-Wl,--hash-style=gnu`). What else Debian's GCC
+  driver adds to a Rust program's link rustc says itself: `--as-needed`,
+  `-z relro -z now`, `-z noexecstack`, a position-independent program.
+  The driver and the linker themselves -- the line's Clang with LLD -- are
+  named with the base SDK (roadmap M24.8), which lays them.
 - **Go**: the go command builds one way, optimised, with no release
   configuration to ask for, so a Go recipe names no release flags. The
   common part is `go build -buildmode=pie`, a position-independent program,
@@ -1165,6 +1218,37 @@ its own build files say so; it needs no measurement, so it never removes
 the project's own release flags or a level. A test
 holds every compile line to exactly the baseline, the release flags, the
 profile, and the recipe's departures and constraints.
+
+### The debug artefact
+
+The plan's last step separates the debug information of every ELF file
+and static library the build installed (`atomos_recipe_runner::debug`,
+roadmap M24.66) by the official LLVM's `llvm-objcopy`: its debug sections
+are kept in `/debug/<path>.debug`, an artefact of its own that is never
+shipped, and the file is given a `.gnu_debuglink` to it.
+
+- **Compressed with zstd** (`--compress-debug-sections=zstd`, ELF's
+  `SHF_COMPRESSED`): the artefact is never shipped and its readers --
+  gdb, elfutils, LLVM's tools -- read zstd, which wrote the files measured
+  6.0 % smaller than zlib in less than half its time ([measurement
+  0571](../measurements/0571-frame-pointers-and-packed-relocations.md)).
+  The workspace's own test programs keep zlib, which the Rust standard
+  library's backtrace reads where it runs ([measurement
+  0495](../measurements/0495-the-test-programs-debug-information.md)).
+- **One rule for the symbol table:** a program or a shared library is
+  stripped of its `.symtab` (`--strip-all`), as REQ-BUILD-210 asks of
+  every program a release ships and as atomos's own Rust programs are by
+  the release profile's `strip = "symbols"`; its debug file keeps it, for
+  symbolising on the host. The one exception is the C library's loader
+  and the C library (`atomos_recipe_runner::debug::SYMBOLS_KEPT`, held to
+  glibc's outputs by a test), which keep theirs: valgrind sets its
+  mandatory redirections on the loader by its symbols, and gdb's thread
+  debugging finds the C library's own by them, as distributions keep them
+  (measurement 0571; the coordinator, 2026-12-31). A relocatable object
+  and a static library keep their symbol table (`--strip-debug`): a linker
+  links them by it. The section `.comment` stays
+  (`--keep-section=.comment`): what made the file, which the toolchain's
+  leak check reads (`atomos_engine::contamination`).
 
 ## The plan and its key
 

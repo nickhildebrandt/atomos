@@ -118,9 +118,9 @@ pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
-environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
-environment LDFLAGS=
+environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,--hash-style=gnu
 environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
 hold /build/config.log, autoconf's config.log, to the switches asked, and /build/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -187,9 +187,9 @@ pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
-environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
-environment LDFLAGS=
+environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,--hash-style=gnu
 environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
 hold /build/config.log, autoconf's config.log, to the switches asked, and /build/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -263,10 +263,10 @@ environment SOURCE_DATE_EPOCH=1797335171
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source/runtimes -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DLLVM_INCLUDE_TESTS=OFF -DLLVM_ENABLE_RUNTIMES=compiler-rt -DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_CRT=ON -DCOMPILER_RT_INSTALL_PATH=/usr/lib/clang/23 -DCOMPILER_RT_BUILD_SANITIZERS=OFF -DCOMPILER_RT_BUILD_XRAY=OFF -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -DCOMPILER_RT_BUILD_PROFILE=OFF -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF -DCOMPILER_RT_BUILD_MEMPROF=OFF -DCOMPILER_RT_BUILD_ORC=OFF -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON
@@ -309,10 +309,10 @@ environment SOURCE_DATE_EPOCH=1797335171
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source/runtimes -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_ENABLE_RUNTIMES=llvm-libgcc -DLLVM_LIBGCC_EXPLICIT_OPT_IN=Yes -DLIBUNWIND_ENABLE_CET=ON -DCOMPILER_RT_BUILD_CRT=OFF -DCOMPILER_RT_BUILD_SANITIZERS=OFF -DCOMPILER_RT_BUILD_XRAY=OFF -DCOMPILER_RT_BUILD_LIBFUZZER=OFF -DCOMPILER_RT_BUILD_PROFILE=OFF -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF -DCOMPILER_RT_BUILD_MEMPROF=OFF -DCOMPILER_RT_BUILD_ORC=OFF -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON
@@ -351,10 +351,10 @@ environment SOURCE_DATE_EPOCH=1797335171
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source/runtimes -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DLLVM_INCLUDE_TESTS=OFF '-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi' -DLIBCXXABI_USE_LLVM_UNWINDER=OFF -DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON -DLIBCXXABI_ENABLE_SHARED=OFF -DLIBCXXABI_INSTALL_STATIC_LIBRARY=OFF -DLIBCXX_ENABLE_STATIC=OFF -DLIBCXX_INSTALL_MODULES=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXX_HARDENING_MODE=extensive
@@ -382,10 +382,10 @@ environment SOURCE_DATE_EPOCH=1797335171
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source/llvm -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_SYSROOT=/destination -DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu -DCMAKE_C_COMPILER_WORKS=ON -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DLLVM_INCLUDE_TESTS=OFF -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=X86
@@ -490,7 +490,7 @@ write /build/probe.c:
                version, result == PTHREAD_CANCELED, walked, shadow_stack());
         return strcmp(version, "2.44") == 0 && result == PTHREAD_CANCELED && walked > 1 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/probe-c /build/probe.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/probe-c /build/probe.c
 run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/probe-c
 write /build/probe.cpp:
     // SPDX-License-Identifier: Apache-2.0
@@ -579,7 +579,7 @@ write /build/probe.cpp:
                   << cancelled << ", one unwinder " << one << std::endl;
         return caught == 1000 && unwound == 21 * 1000 && destroyed && cancelled && one ? 0 : 1;
     }
-run in /build: clang++ --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/probe-cpp /build/probe.cpp
+run in /build: clang++ --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/probe-cpp /build/probe.cpp
 run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/probe-cpp
 write /build/breaker.c:
     /* SPDX-License-Identifier: Apache-2.0 */
@@ -706,6 +706,6 @@ write /build/breaker.c:
         }
         return held ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/breaker-c /build/breaker.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/destination -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /build/breaker-c /build/breaker.c
 run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/breaker-c /destination/usr/lib /destination/usr/lib/ld-linux-x86-64.so.2 /build/probe-c /build/probe-cpp
 effective switches: no record is read

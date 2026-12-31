@@ -358,8 +358,10 @@ const ET_REL: u16 = 1;
 const ET_EXEC: u16 = 2;
 const ET_DYN: u16 = 3;
 
-/// The size of ELF64's file header (`sizeof (Elf64_Ehdr)`).
-const HEADER: usize = 64;
+/// The size of ELF64's file header (`sizeof (Elf64_Ehdr)`): what a reader
+/// that sorts files by their first bytes reads of each, which holds every
+/// field [`is_relocatable`] reads.
+pub const HEADER: usize = 64;
 
 /// What [`judged`] finds a file this reads to be: a relocatable object
 /// (`ET_REL`), which has no program headers to read, or a program or a
@@ -407,6 +409,32 @@ pub const MAGIC: [u8; 4] = *b"\x7fELF";
 #[must_use]
 pub fn is_elf(bytes: &[u8]) -> bool {
     bytes.starts_with(&MAGIC)
+}
+
+/// Whether `header`, a file's first bytes ([`HEADER`] of them suffice), is
+/// a relocatable object (`ET_REL`) of either class and either byte order,
+/// whatever its machine: an object, a static library's member, or a module
+/// a loader links by its symbols (GRUB's ELF32 `*.mod`, a kernel's
+/// modules), each of which keeps its symbol table. `e_type` stands at the
+/// same place in ELF32's file header and ELF64's, after the 16 bytes of
+/// `e_ident`, in the byte order `e_ident[EI_DATA]` names (the System V
+/// ABI, "ELF Header"); a file that names neither class, or neither byte
+/// order, is none.
+#[must_use]
+pub fn is_relocatable(header: &[u8]) -> bool {
+    // ELF32 or ELF64 (`e_ident[EI_CLASS]`), and nothing else.
+    if !is_elf(header) || !matches!(header.get(4), Some(1 | 2)) {
+        return false;
+    }
+    let Some(&[first, second]) = header.get(16..18) else {
+        return false;
+    };
+    let kind = match header.get(5) {
+        Some(1) => u16::from_le_bytes([first, second]),
+        Some(2) => u16::from_be_bytes([first, second]),
+        _ => return false,
+    };
+    kind == ET_REL
 }
 
 /// The one judgement of `binary`'s file header and of the tables the
@@ -954,8 +982,8 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, ET_DYN, ET_REL, Error, Hardening, Loadable, Object, Symbols, comments, dlopen,
-        hardening, measured, read, symbols,
+        COUNTERS, ET_DYN, ET_EXEC, ET_REL, Error, HEADER, Hardening, Loadable, Object, Symbols,
+        comments, dlopen, hardening, is_relocatable, measured, read, symbols,
     };
 
     /// Where the `nth` program header of the type `kind` begins in
@@ -1112,6 +1140,51 @@ mod tests {
         let mut core = Builder::new();
         core.file_type(4).comment("GCC: (GNU) 16.2.0");
         assert_eq!(comments(&core.bytes()), Err(Error::NotObject));
+    }
+
+    /// Requirement: a relocatable object is told by its file header alone,
+    /// of either class and either byte order (the debug step keeps its
+    /// symbol table). Technique: equivalence partitioning by file type,
+    /// class, byte order and length. Oracle: the file header's `e_type`, in
+    /// the byte order `e_ident[EI_DATA]` names.
+    #[test]
+    fn a_relocatable_object_is_told_by_its_header() {
+        let mut object = Builder::new();
+        object.file_type(ET_REL);
+        let object = object.bytes();
+        assert!(is_relocatable(&object[..HEADER]));
+        assert!(is_relocatable(&object));
+        assert!(is_relocatable(&object[..18]));
+        assert!(!is_relocatable(&object[..17]));
+        for kind in [ET_EXEC, ET_DYN, 4] {
+            let mut other = Builder::new();
+            other.file_type(kind);
+            assert!(!is_relocatable(&other.bytes()), "{kind}");
+        }
+        // ELF32 (GRUB's i386-pc modules): the same place, the same order.
+        let mut narrow = object.clone();
+        narrow[4] = 1;
+        assert!(is_relocatable(&narrow));
+        // Big-endian: the same field, its bytes the other way round.
+        let mut big = object.clone();
+        big[5] = 2;
+        assert!(!is_relocatable(&big), "0x0100 is no ET_REL");
+        big[16..18].copy_from_slice(&ET_REL.to_be_bytes());
+        assert!(is_relocatable(&big));
+        big[16..18].copy_from_slice(&ET_DYN.to_be_bytes());
+        assert!(!is_relocatable(&big));
+        // A byte order that is neither, and a class that is neither.
+        for order in [0, 3] {
+            let mut unnamed = object.clone();
+            unnamed[5] = order;
+            assert!(!is_relocatable(&unnamed), "{order}");
+        }
+        for class in [0, 3, 7] {
+            let mut unknown = object.clone();
+            unknown[4] = class;
+            assert!(!is_relocatable(&unknown), "class {class}");
+        }
+        assert!(!is_relocatable(b"!<arch>\n"));
     }
 
     /// What every reader of the crate answers of `binary`, but [`read`],
