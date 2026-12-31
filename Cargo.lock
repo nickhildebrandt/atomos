@@ -109,6 +109,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-aosh-fallback"
+version = "0.1.0"
+dependencies = [
+ "atomos-aosh-widecharwidth",
+ "atomos-aosh-widestring",
+]
+
+[[package]]
+name = "atomos-aosh-feature-flags"
+version = "0.1.0"
+dependencies = [
+ "atomos-aosh-widestring",
+]
+
+[[package]]
+name = "atomos-aosh-printf"
+version = "0.1.0"
+dependencies = [
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+ "unicode-segmentation",
+ "widestring",
+]
+
+[[package]]
+name = "atomos-aosh-util"
+version = "0.1.0"
+dependencies = [
+ "atomos-aosh-widestring",
+]
+
+[[package]]
+name = "atomos-aosh-wcstringutil"
+version = "0.1.0"
+dependencies = [
+ "atomos-aosh-fallback",
+ "atomos-aosh-widestring",
+]
+
+[[package]]
+name = "atomos-aosh-widecharwidth"
+version = "0.1.0"
+
+[[package]]
+name = "atomos-aosh-widestring"
+version = "0.1.0"
+dependencies = [
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "widestring",
+]
+
+[[package]]
 name = "atomos-app-id"
 version = "0.1.0"
 dependencies = [
@@ -9924,6 +9980,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-segmentation"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+
+[[package]]
 name = "utf8_iter"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10071,6 +10133,12 @@ dependencies = [
  "string_cache",
  "string_cache_codegen",
 ]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "windows-link"

@@ -1,0 +1,63 @@
+# Attribution
+
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| fish-shell | git+https://github.com/fish-shell/fish-shell | 4.10.0 | 4.10.0 | GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0 |
+
+This crate is adopted code: fish's `crates/fallback`, part of fish 4.10.0 (released 2026-12-21; the release tarball
+`https://github.com/fish-shell/fish-shell/releases/download/4.10.0/fish-4.10.0.tar.xz`,
+SHA-256 `bb9e3147840f6160f0e45c495981ae78409e699df1f99df81f93f0b408482e98`),
+"Copyright (C) 2005-2009 Axel Liljencrantz, Copyright (C) 2009- fish-shell
+contributors", a
+sub-crate of the atomos Shell (`atomos-aosh`), whose `ATTRIBUTION.md` says
+what of fish was taken and cut, and why.
+
+## Licence
+
+fish is free software. Its `COPYING` says: "Most of fish is licensed
+under the GNU General Public License version 2, and you can redistribute it
+and/or modify it under the terms of the GNU GPL as published by the Free
+Software Foundation. fish also includes software licensed under the Python
+Software Foundation License version 2, the MIT license, and the GNU Library
+General Public License version 2." The text of the GNU General Public
+License, version 2, is kept word for word in the repository's
+`LICENSES/GPL-2.0-only.txt`.
+
+This crate is conveyed under the GNU General Public License, version 2
+only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
+Shell keeps fish's licence). It links of atomos's crates, through
+atomos-aosh-widestring, only its shared parts, each offered under MIT
+beside Apache-2.0 (D-20261223-0532 as D-20261230-0011-4 amends it), and
+nothing of atomos links it. Every file atomos changed carries, as section
+2(a) of that licence asks, a notice that it was changed and the date; the
+list below marks each changed file.
+
+## What atomos changed
+
+It is fish 4.10.0's `fallback` crate under atomos's name, its items named by
+atomos's rules (C-NAMES-1), each renamed item in `## Names`; its errors
+typed (§6); and what else changed, each file's line in `## Files` says.
+
+## Changes taken
+
+- `fish-shell` issue 2652 -> `src/lib.rs` -- the emoji presentation selector VS16 counted as width 1 so sums work
+- `fish-shell` issue 4539 -> `src/lib.rs` -- the width of emoji made configurable, since terminals disagree on it
+- `fish-shell` issue 8275 -> `src/lib.rs` -- the Fitzpatrick emoji modifiers counted as width 0
+
+## Upstream tests
+
+- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `fish-shell` documentation examples: 0 -- upstream has none in these files
+
+## Names
+
+- `fish-shell:crates/fallback/src/lib.rs` `fish_wcswidth_canonicalizing` -> `src/lib.rs` `fish_wcswidth_canonicalising`
+- `fish-shell:crates/fallback/src/lib.rs` `test_wcscasecmp` -> `src/lib.rs` `strings_compare_by_their_full_lowercase_mappings`
+
+## Not taken
+
+None.
+
+## Files
+
+- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); its items renamed and documented; the width table widecharwidth's `LOOKUP_TABLE`, built at compile time, in place of one built lazily at the first use; its test named as the sentence it proves, beside new tests of widths and of the lowercase iterators: names follow atomos's naming rules (C-NAMES-1, British spelling), one table of widths serves the Shell, and tests are named by what they show

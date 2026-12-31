@@ -1,0 +1,39 @@
+[package]
+name = "atomos-aosh-widestring"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's text: wide strings of Unicode scalar values and the bytes that are not text kept in them, to and from the system's bytes (adopted from fish)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.10.0"
+licence = "GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0"
+name = "fish-shell"
+source = "git+https://github.com/fish-shell/fish-shell"
+version = "4.10.0"
+
+[dependencies]
+# The columns a decoded text takes on a terminal: atomos's one width table, a
+# shared part (decision 0441 as the coordinator's ruling of 2026-12-29 18:41
+# reads it: no width table of the Shell's own beside it).
+atomos-terminal-text = { workspace = true }
+# UTF-32 strings.
+widestring = { workspace = true }
+
+[dev-dependencies]
+# The property tests' one configuration: the tier's case count and the failing cases kept beside the test (§5d rules 34 and 51); a development edge alone, which the licence boundary lets a crate of the Shell's take (D-20261230-0340).
+atomos-testkit = { workspace = true }
+# The property tests' strategies and runner.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
