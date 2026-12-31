@@ -487,25 +487,25 @@ mod tests {
     }
 
     #[test]
-    fn the_keyring_s_rule_is_written_and_read_back_and_matches_its_signal() {
+    fn a_watch_on_a_name_s_owner_is_written_and_read_back_and_matches_its_signal() {
         let rule = MatchRule::new()
             .kind(Kind::Signal)
             .sender("org.freedesktop.DBus")
             .and_then(|rule| rule.interface("org.freedesktop.DBus"))
             .and_then(|rule| rule.member("NameOwnerChanged"))
             .and_then(|rule| rule.path(crate::specified::BUS_PATH))
-            .and_then(|rule| rule.argument(0, "org.freedesktop.NetworkManager"))
+            .and_then(|rule| rule.argument(0, "de.ts13.atomos.Clocks"))
             .expect("a rule");
         let written = rule.to_string();
         assert_eq!(
             written,
             "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',\
              member='NameOwnerChanged',path='/org/freedesktop/DBus',\
-             arg0='org.freedesktop.NetworkManager'"
+             arg0='de.ts13.atomos.Clocks'"
         );
         assert_eq!(MatchRule::read(&written), Ok(rule.clone()));
-        assert!(rule.matches(&name_owner_changed("org.freedesktop.NetworkManager")));
-        assert!(!rule.matches(&name_owner_changed("org.freedesktop.login1")));
+        assert!(rule.matches(&name_owner_changed("de.ts13.atomos.Clocks")));
+        assert!(!rule.matches(&name_owner_changed("de.ts13.atomos.Clocks.Alarms")));
         let call =
             Message::method_call(crate::specified::BUS_PATH, "NameOwnerChanged").expect("a call");
         assert!(!rule.matches(&call));

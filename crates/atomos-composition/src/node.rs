@@ -1110,12 +1110,12 @@ mod tests {
                 "object:unit:99-default.link#Link.NamePolicy",
             ),
             (
-                Node::Object(object("dbus:system:org.freedesktop.NetworkManager")),
-                "object:dbus:system:org.freedesktop.NetworkManager",
+                Node::Object(object("dbus:system:org.freedesktop.login1")),
+                "object:dbus:system:org.freedesktop.login1",
             ),
             (
-                Node::Object(object("dbus:session:org.gnome.Shell")),
-                "object:dbus:session:org.gnome.Shell",
+                Node::Object(object("dbus:session:de.ts13.atomos.Clocks")),
+                "object:dbus:session:de.ts13.atomos.Clocks",
             ),
             (
                 Node::Object(object("kmod:usb_storage")),
