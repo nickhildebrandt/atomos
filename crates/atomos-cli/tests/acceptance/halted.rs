@@ -7,10 +7,10 @@
 //! unit that puts them back (`OnFailure=atomos-consoles-halted.service`), and
 //! they are on the screen, their text on them, before the machine stops --
 //! which of their lines stand there at the halt is the console lines' own
-//! matter, not this claim's. The unit failed here
-//! is the early key's (Q-399), handed a passphrase that does not open the
-//! vault the image carries: at the first start it makes no early key, and
-//! fails.
+//! matter, not this claim's. The unit failed here is decision 0065's
+//! barrier at `sysinit`, the one such unit left since the early key fails
+//! as the vault's gate does and halts nothing (decision 0152 §7 as amended
+//! 2026-12-30, Q-499, attack-r20-1).
 
 #![expect(
     clippy::print_stdout,
@@ -21,18 +21,14 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{Machine, booted_from, credential, plain};
+use atomos_testkit::qemu::{Machine, booted_from, plain};
 use atomos_testkit::screen::{Picture, Region};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::building::{
-    built_answering, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
-};
+use super::building::{enrolled_firmware, laying, started_from};
 use super::desktop::{SLACK, a_desktop_built, first_screen_that, its_hardware};
-use super::kept::{kept_in_its_project, with_ssh_forwarded};
-use super::vaulted::PASSPHRASE;
-use crate::common::fixtures::{kept_encrypted, session_acknowledged};
+use super::kept::with_ssh_forwarded;
 
 /// How a test watches the machine it halts beside the halt: what it
 /// provokes ([`Machine::provoking`]).
@@ -48,19 +44,9 @@ pub(crate) const HALTED: &str = "reboot: System halted";
 /// display turned off rather than what the machine left on it.
 const HALTING: &str = "systemd-shutdown[1]: Halting system.";
 
-/// The unit whose failure halts the machine here: the early key's.
-const EARLY_UNIT: &str = atomos_config::schema::vault::EARLY_UNIT;
-
 /// The unit that puts the consoles back on the screen as a unit whose
 /// failure halts the machine fails.
 const CONSOLES_UNIT: &str = atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
-
-/// The credential the hypervisor hands the vault's passphrase over as.
-const VAULT_CREDENTIAL: &str = "atomos.vault";
-
-/// What the machine is handed for its vault's passphrase: not the one that
-/// opens the vault its image carries.
-const NOT_THE_PASSPHRASE: &str = "not the passphrase of this machine's vault";
 
 /// The least share of the screen the consoles' text lights, two full lines
 /// of it at the least: a line, a hundred and sixty characters of eight by
@@ -148,47 +134,6 @@ pub(crate) struct Halted {
     pub(crate) said: String,
 }
 
-/// The kept fixture with its pool encrypted (the early key) and a desktop
-/// session for `ada` on its screen -- its project admitted with the choices
-/// recommended for it, whom a desktop asks where it is among them -- built
-/// in `at`: the configuration's file.
-pub(crate) fn a_desktop_on_an_encrypted_pool(at: &Path) -> PathBuf {
-    let configuration = kept_in_its_project(at, |fixture| {
-        format!("{}desktop:\n  users: [ada]\n", kept_encrypted(&fixture))
-    });
-    session_acknowledged(at, "kept.atomos.yaml");
-    signing_keys(&at.join("keys"));
-    built_answering(
-        at,
-        &configuration.display().to_string(),
-        (true, None),
-        &[PASSPHRASE],
-    );
-    its_raw_disk(at);
-    configuration
-}
-
-/// The machine of [`a_desktop_on_an_encrypted_pool`] built in `at` from
-/// `configuration`, its test image laying `laid` beside
-/// [`screen_is_its_console`], started in a workspace `name` of its own
-/// under `at`, handed a passphrase that does not open its vault, `watched`
-/// as the test says -- what it provokes, how it is judged -- and watched
-/// until it halts.
-pub(crate) fn halted_by_its_early_key(
-    at: &Path,
-    configuration: &Path,
-    (laid, watched): (&[Laid], Watched<'_>),
-    name: &str,
-) -> Halted {
-    halted_by(
-        at,
-        (configuration, laid, watched),
-        name,
-        &[credential(VAULT_CREDENTIAL, NOT_THE_PASSPHRASE)],
-        EARLY_UNIT,
-    )
-}
-
 /// A desktop machine that seals its SSH host key to its TPM -- SSH on, no
 /// pool (decision 0065) -- so that its SSH step lays decision 0065's
 /// barrier, atomos's drop-in over [`BARRIER_UNIT`], whose failure halts
@@ -212,17 +157,18 @@ pub(crate) fn a_desktop_sealing_its_host_key(at: &Path) -> PathBuf {
 /// The machine of [`a_desktop_sealing_its_host_key`] built in `at` from
 /// `configuration`, its test image laying [`the_barrier_fails`] and `laid`
 /// beside [`screen_is_its_console`], started in a workspace `name` of its
-/// own under `at`, and watched until it halts.
+/// own under `at`, `watched` as the test says -- what it provokes, how it
+/// is judged -- and watched until it halts.
 pub(crate) fn halted_by_its_barrier(
     at: &Path,
     configuration: &Path,
-    laid: &[Laid],
+    (laid, watched): (&[Laid], Watched<'_>),
     name: &str,
 ) -> Halted {
     let laid: Vec<Laid> = std::iter::once(the_barrier_fails())
         .chain(laid.iter().cloned())
         .collect();
-    halted_by(at, (configuration, &laid, &|_| ()), name, &[], BARRIER_UNIT)
+    halted_by(at, (configuration, &laid, watched), name, BARRIER_UNIT)
 }
 
 /// The unit of decision 0065's barrier, which systemd ships and atomos's
@@ -247,13 +193,12 @@ fn the_barrier_fails() -> Laid {
 
 /// The machine built in `at` from `configuration`, its test image laying
 /// `laid` beside [`screen_is_its_console`], started in a workspace `name`
-/// of its own under `at`, handed `credentials`, `watched` as the test says,
+/// of its own under `at`, `watched` as the test says,
 /// and watched until `failed` fails and halts it.
 fn halted_by(
     at: &Path,
     (configuration, laid, watched): (&Path, &[Laid], Watched<'_>),
     name: &str,
-    credentials: &[machine::Credential],
     failed: &str,
 ) -> Halted {
     let laid: Vec<Laid> = std::iter::once(screen_is_its_console())
@@ -268,7 +213,6 @@ fn halted_by(
             &workspace,
             &machine::Machine {
                 disks: vec![booted_from(&started_from(at))],
-                credentials: credentials.to_vec(),
                 ..its_hardware(&workspace, network)
             },
         )

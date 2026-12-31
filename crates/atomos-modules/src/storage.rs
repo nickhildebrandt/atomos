@@ -251,6 +251,11 @@ const GIVEN: &str = "given:";
 /// every start of the machine.
 const OWNED: &str = "owned:";
 
+/// What the key of each input of the pools' step begins with whose state
+/// place's unit asks whether its dataset is mounted, its path after it
+/// ([`systemd::on_its_dataset`]).
+const ASKING: &str = "asking:";
+
 /// Where the owner and mode of each place the services keep state in are
 /// given at every start, by `systemd-tmpfiles-setup.service`, once the
 /// local filesystems -- the places' datasets among them -- are mounted:
@@ -337,7 +342,8 @@ fn device_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
             .map_err(|error| Error::tree(ID, format!("making {directory}"), error))?;
     }
     let mut needs = vec![import_unit(pool)];
-    if keyed == EARLY_KEYED {
+    let early = keyed == EARLY_KEYED;
+    if early {
         needs.push(EARLY_KEY_UNIT.to_owned());
     }
     systemd::dataset(
@@ -349,6 +355,7 @@ fn device_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
             options: vec!["noexec".to_owned()],
             needs,
             keyed: false,
+            started: early.then(|| started(EARLY_KEY_UNIT)),
             held: held(&dataset(pool, DEVICE_VAULT_DATASET)),
             because: "The device vault, on this machine's first pool (Q-128)".to_owned(),
         },
@@ -456,6 +463,26 @@ const HELD_FACTS: &str = "/run/atomos-pools/held";
 /// written as `+`, as `atomos_pools_model::datasets::held::path` names it.
 fn held(dataset: &str) -> String {
     format!("{HELD_FACTS}/{}", dataset.replace('/', "+"))
+}
+
+/// Where systemd makes the runtime directory of each act of a pool that
+/// loads a key as it starts that act ([`started`]).
+const STARTED: &str = "/run/atomos-pools/started";
+
+/// The runtime directory systemd makes for the act `unit`, which loads a
+/// pool's key -- the pool's own or the early key -- as it starts it, and
+/// keeps for the start (`RuntimeDirectoryPreserve=`, systemd.exec(5)): there
+/// exactly where that act was started at this start, by systemd alone, and
+/// never where its condition skipped it -- the vault or the early key shut,
+/// for any cause. Each dataset that key opens is mounted only where it is
+/// there and that act succeeded (Q-499; attack-r20-2, the coordinator's
+/// R28-9 point 1): never where its key was not loaded, so that a dataset
+/// put plain under its name is never mounted; and what keeps its state
+/// there is skipped by the unit module's rule ([`systemd::Keyed`]), but the
+/// services Q-499 keeps running ([`systemd::IN_MEMORY`]), whose directory
+/// is then on the root's writable layer, which is memory, for that start.
+fn started(unit: &str) -> String {
+    format!("{STARTED}/{}", unit.trim_end_matches(".service"))
 }
 
 /// OpenZFS's parameter of the ARC's most, which the ARC's unit alone may
@@ -639,6 +666,22 @@ fn with_the_barrier(step: Step, config: &Config) -> Step {
     }
 }
 
+/// The early key's unit and the datasets it loads, where a pool's key is
+/// loaded early.
+fn with_the_early_key(step: Step, config: &Config) -> Step {
+    let Some(pool) = config.early_key_pool() else {
+        return step;
+    };
+    step.with(
+        format!("{EARLY}{}", pool.name.value),
+        config.early_datasets().join(" "),
+    )
+    .writes(Place::path(format!(
+        "{}/{EARLY_KEY_UNIT}",
+        systemd::DIRECTORY
+    )))
+}
+
 /// The step that sets the pools up, on a machine whose pools are made for
 /// it: each created at its first start, imported, its key loaded, its
 /// datasets made and mounted, and looked after.
@@ -670,7 +713,6 @@ fn pools(config: &Config) -> Option<Step> {
     .declared("pools.name", at(&first.name))
     .reads_nothing()
     .with(ARC, share.to_string());
-    let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
     for directory in [KernelDirectory::ModulesLoad, KernelDirectory::Modprobe] {
         step = step.writes(Place::path(directory.file(ZFS_SETTINGS)));
     }
@@ -691,15 +733,11 @@ fn pools(config: &Config) -> Option<Step> {
         );
     }
     step = with_the_device_vault(with_the_received_tree(step, config), config);
-    if let Some(pool) = config.early_key_pool() {
-        step = systemd::Halted::carried(step, config)
-            .with(
-                format!("{EARLY}{}", pool.name.value),
-                config.early_datasets().join(" "),
-            )
-            .writes(unit(EARLY_KEY_UNIT));
-    }
+    step = with_the_early_key(step, config);
     step = with_room(step, config, first);
+    // What an early key that does not load does, as a failed check does on
+    // this machine (Q-499).
+    step = systemd::Failed::carried(step, config);
     for one in &datasets {
         step = systemd::written_by_a_mount(&one.path)
             .into_iter()
@@ -739,6 +777,7 @@ fn pools(config: &Config) -> Option<Step> {
     for (path, user, group, mode) in owned {
         step = step.with(format!("{OWNED}{path}"), format!("{user} {group} {mode:o}"));
     }
+    step = asking(step, config);
     Some(with_mounts(step, &datasets))
 }
 
@@ -761,6 +800,37 @@ fn with_mounts(mut step: Step, datasets: &[MountedDataset<'_>]) -> Step {
         );
     }
     step
+}
+
+/// `step`, with each unit that keeps a place on a dataset a key opens on a
+/// machine of `config` asking whether it is mounted, by the unit module's
+/// rule (Q-499; [`systemd::on_its_dataset`]).
+fn asking(step: Step, config: &Config) -> Step {
+    systemd::asking_places(config)
+        .into_iter()
+        .fold(step, |step, place| {
+            let step = step.with(format!("{ASKING}{}", place.path), "");
+            systemd::asking_written(place)
+                .into_iter()
+                .fold(step, Step::writes)
+        })
+}
+
+/// Each unit `step` names, that keeps a place on a dataset a key opens,
+/// asking whether it is mounted ([`asking`]).
+fn asked(step: &Step, image: &mut Rootfs) -> Result<(), Error> {
+    for path in step
+        .inputs
+        .keys()
+        .filter_map(|key| key.strip_prefix(ASKING))
+    {
+        let place = atomos_config::state::PLACES
+            .iter()
+            .find(|place| place.path == path)
+            .ok_or_else(|| unplanned(&format!("a state place at {path}")))?;
+        systemd::on_its_dataset(image, place)?;
+    }
+    Ok(())
 }
 
 /// `step`, with what it writes for `pool` of `config`, and how the pool is
@@ -923,7 +993,9 @@ fn places(config: &Config) -> Option<Step> {
             }
         }
     }
-    Some(step)
+    // Each person's unit made only where a key that opens the home has
+    // opened it (Q-499).
+    Some(systemd::Keyed::carried(step, config))
 }
 
 /// Write the rules of [`SESSION_PLACES`] -- each place a directory of its
@@ -948,8 +1020,11 @@ fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             persons.push(person);
         }
     }
+    let keyed = systemd::Keyed::declared(step)?;
     for person in persons {
-        systemd::install(build.image, ID, &places_made(person))?;
+        let mut made = places_made(person);
+        made.keyed = keyed.clone();
+        systemd::install(build.image, ID, &made)?;
     }
     systemfile::install(
         build.image,
@@ -1210,8 +1285,8 @@ fn each_mounted(
 ) -> Result<(), Error> {
     for one in datasets {
         let mut needs = vec![import_unit(one.pool)];
-        match one.encrypted {
-            Some(Key::Pool) => needs.push(
+        let key = match one.encrypted {
+            Some(Key::Pool) => Some(
                 pools
                     .iter()
                     .find(|declared| declared.name == one.pool)
@@ -1224,9 +1299,10 @@ fn each_mounted(
                     })?
                     .to_owned(),
             ),
-            Some(Key::Early) => needs.push(EARLY_KEY_UNIT.to_owned()),
-            None => {}
-        }
+            Some(Key::Early) => Some(EARLY_KEY_UNIT.to_owned()),
+            None => None,
+        };
+        needs.extend(key.clone());
         systemd::dataset(
             image,
             ID,
@@ -1242,12 +1318,53 @@ fn each_mounted(
                 // The early key's are among the local filesystems: what
                 // gives it waits for nothing that waits for them.
                 keyed: one.encrypted == Some(Key::Pool),
+                started: key.as_deref().map(started),
                 held: held(&dataset(one.pool, one.name)),
                 because: one.because.to_owned(),
             },
         )?;
     }
     Ok(())
+}
+
+/// What the import of the pool `declared` is told: what has no key of its
+/// own, which it makes where it is not there yet; and, on an encrypted pool,
+/// every dataset the image names -- the declared, the places', the early
+/// key's -- which it proves the pool against before anything of it is
+/// mounted (attack-r20-2), in order and once each. A hub's tree, `apart`,
+/// is among the first, below a container the proof passes over.
+fn imported_lists(
+    step: &Step,
+    (datasets, apart): (&[Mounted<'_>], &[String]),
+    declared: &Declared<'_>,
+) -> (Vec<String>, Vec<String>) {
+    let pool = declared.name;
+    // Each marked where it holds people's files, which the act makes with
+    // names in form D.
+    let plain = datasets
+        .iter()
+        .filter(|one| one.pool == pool && one.encrypted.is_none())
+        .map(|one| named(pool, one))
+        .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
+        .chain(apart.iter().cloned())
+        .collect();
+    if !declared.encrypted {
+        return (plain, Vec::new());
+    }
+    let mut named: Vec<String> = datasets
+        .iter()
+        .filter(|one| one.pool == pool)
+        .map(|one| dataset(pool, one.name))
+        .chain(
+            step.inputs
+                .get(&format!("{EARLY}{pool}"))
+                .into_iter()
+                .flat_map(|early| early.split(' ').map(str::to_owned)),
+        )
+        .collect();
+    named.sort();
+    named.dedup();
+    (plain, named)
 }
 
 /// Load ZFS at boot with the ARC's share, and set up each pool: created at
@@ -1267,6 +1384,8 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         ));
     };
     let datasets = mounted(step)?;
+    let failed = systemd::Failed::declared(step)?;
+    asked(step, build.image)?;
     loaded(build.image, share)?;
     arc_limited(build.image, &pools)?;
     hostid_given(build.image, &pools)?;
@@ -1284,21 +1403,12 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let pool = declared.name;
         created(build.image, declared, barrier, &planned(step, pool))?;
         let apart = received_tree(step, pool);
-        // What has no key of its own: made by the import, where it is not
-        // there yet; each marked where it holds people's files, which the
-        // act makes with names in form D.
-        let plain: Vec<String> = datasets
-            .iter()
-            .filter(|one| one.pool == pool && one.encrypted.is_none())
-            .map(|one| named(pool, one))
-            .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
-            .chain(apart.iter().cloned())
-            .collect();
-        imported(build.image, declared, (&plain, &apart), barrier)?;
+        let (plain, proven) = imported_lists(step, (&datasets, &apart), declared);
+        imported(build.image, declared, (&plain, &apart, &proven), barrier)?;
         // After every act of the pool that gives it datasets.
         let mut acts = vec![import_unit(pool)];
         if let Some(unit) = declared.key {
-            own_key_loaded(build.image, step, (pool, unit), &datasets)?;
+            own_key_loaded(build.image, step, (pool, unit, failed), &datasets)?;
             let _ = writeln!(table, "pool\t{unit}\t{KEY}\t{pool}");
             acts.push(unit.to_owned());
         }
@@ -1310,7 +1420,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     }
     for (key, value) in &step.inputs {
         if let Some(pool) = key.strip_prefix(EARLY) {
-            early_loaded(build.image, pool, value, systemd::Halted::declared(step)?)?;
+            early_loaded(build.image, (pool, value), failed)?;
         } else if let Some(pool) = key.strip_prefix(RESERVE) {
             reserving_as_said(build.image, step, pool, value)?;
         }
@@ -1346,7 +1456,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 fn own_key_loaded(
     image: &mut Rootfs,
     step: &Step,
-    (pool, unit): (&str, &str),
+    (pool, unit, failed): (&str, &str, systemd::Failed),
     datasets: &[Mounted<'_>],
 ) -> Result<(), Error> {
     let keyed: Vec<String> = datasets
@@ -1366,8 +1476,9 @@ fn own_key_loaded(
             pool,
             what: format!("Load the pool {pool}'s key"),
             datasets: &keyed,
-            early: None,
+            early: false,
             beside_the_early: step.inputs.contains_key(&format!("{EARLY}{pool}")),
+            failed,
         },
     )
 }
@@ -1714,7 +1825,16 @@ fn create(declared: &Declared<'_>, planned: &[String]) -> Vec<String> {
 /// they are made; said where the pool lost it, never
 /// made again, empty (the owner's D-20261225-0413-3), its mount held
 /// ([`holds`]) and nothing that keeps its state there started, while the
-/// rest starts. Run
+/// rest starts. Where the pool is encrypted, `named` -- every dataset the
+/// image names on it -- proven before anything of it is mounted, whether
+/// or not any key opens at this start: each its own encryption root, of
+/// [`ENCRYPTION`] under a raw key, and no plain dataset of the pool but
+/// its root and the containers atomos makes plain on it ([`containers`])
+/// with what lies below them; where one is not, it is said at its name and
+/// every one of
+/// `named` held, nothing set back and nothing made
+/// (`atomos_pools_model::datasets::proven`; attack-r20-2, the
+/// coordinator's ruling R28-9 point 1). Run
 /// as root ([`Root::Storage`]), so that each dataset's root is root's,
 /// holding the right to administer alone, with `/dev/zfs` and the disks
 /// alone of the devices: root owns every disk's node, and every file of the
@@ -1722,7 +1842,7 @@ fn create(declared: &Declared<'_>, planned: &[String]) -> Vec<String> {
 fn imported(
     image: &mut Rootfs,
     declared: &Declared<'_>,
-    (plain, apart): (&[String], &[String]),
+    (plain, apart, named): (&[String], &[String], &[String]),
     barrier: Option<&str>,
 ) -> Result<(), Error> {
     let pool = declared.name;
@@ -1733,7 +1853,7 @@ fn imported(
     let share = declared.headroom.word();
     let mut start = vec![CHECKER, "import", pool, carried(declared.external), &share];
     start.extend(properties.iter().map(String::as_str));
-    let named: Vec<String> = plain
+    let marked: Vec<String> = plain
         .iter()
         .map(|one| {
             if apart.contains(one) {
@@ -1743,9 +1863,16 @@ fn imported(
             }
         })
         .collect();
-    start.extend(named.iter().map(String::as_str));
+    start.extend(marked.iter().map(String::as_str));
     let things = planned_with(pool, plain);
     start.extend(things.iter().map(String::as_str));
+    let containers = containers(pool);
+    if !named.is_empty() {
+        start.extend([atomos_pools_model::acts::ENCRYPTED, ENCRYPTION]);
+        start.extend(named.iter().map(String::as_str));
+        start.push(atomos_pools_model::acts::BESIDE);
+        start.extend(containers.iter().map(String::as_str));
+    }
     let mut program = ProgramManifest::new(
         import_unit(pool).trim_end_matches(".service"),
         format!("Import the pool {pool}"),
@@ -1920,13 +2047,11 @@ fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64, recorded: &s
 /// The early key's unit (Q-399), for the datasets of `pool` that `early`
 /// names, apart by spaces: before the local filesystems, given the key by
 /// the early unit, which derives the same one at every start -- the first
-/// (Q-370) included, where the datasets are made with it. Its failure halts
-/// the machine, which says why as `halted` says.
+/// (Q-370) included, where the datasets are made with it.
 fn early_loaded(
     image: &mut Rootfs,
-    pool: &str,
-    early: &str,
-    halted: systemd::Halted,
+    (pool, early): (&str, &str),
+    failed: systemd::Failed,
 ) -> Result<(), Error> {
     let early: Vec<String> = early.split(' ').map(str::to_owned).collect();
     key_loaded(
@@ -1936,8 +2061,9 @@ fn early_loaded(
             pool,
             what: format!("Load the pool {pool}'s early key"),
             datasets: &early,
-            early: Some(halted),
+            early: true,
             beside_the_early: false,
+            failed,
         },
     )
 }
@@ -1954,13 +2080,15 @@ struct Loading<'a> {
     datasets: &'a [String],
     /// Whether it is the early key (Q-399): given by the early unit, and
     /// loaded before the local filesystems are mounted -- two of them need
-    /// it -- rather than a key the keyring gives once the vault is open; its
-    /// failure halts the machine, which says why as it says.
-    early: Option<systemd::Halted>,
+    /// it -- rather than a key the keyring gives once the vault is open.
+    early: bool,
     /// Whether the pool's early key is loaded too, by a unit of its own:
     /// this one runs after it, so that the two never write the pool's
     /// record of its datasets at once.
     beside_the_early: bool,
+    /// What it does where it fails, as a failed check does on the machine:
+    /// the early key's alone (Q-499).
+    failed: systemd::Failed,
 }
 
 /// A key loaded into each of the `datasets` that does not have it yet:
@@ -1969,12 +2097,14 @@ struct Loading<'a> {
 /// systemd takes away as the unit ends, read by `atomos-pools` ([`load`]) into
 /// memory it wipes, handed to ZFS's library from there, and written
 /// nowhere. A oneshot, so that it does end. Where what gives it opened
-/// nothing, it does not start, and the datasets it opens stay shut; nothing
-/// else stops (Q-499): the early key's waits for the early unit alone --
-/// never for the vault, which needs the datasets it opens first -- and a key
-/// the vault derives for the vault opened, as every unit the keyring gives a
-/// secret does. An early key given and not loaded halts the machine
-/// (decision 0152 §7).
+/// nothing, it does not start, the datasets it opens stay unmounted --
+/// their mounts skipped, conditioned on its [`started`] directory -- and
+/// nothing else stops (Q-499): the early key's waits for the early unit
+/// alone -- never for the vault, which needs the datasets it opens first --
+/// and a key the vault derives for the vault opened, as every unit the
+/// keyring gives a secret does. An early key given and not loaded fails as
+/// the vault's gate does, a version on trial falling back, never a halt
+/// (decision 0152 §7 as amended 2026-12-30).
 ///
 /// Each dataset is given to the pool as the pool's record of its datasets
 /// says (`atomos_pools_model::datasets`): one the record never had -- the
@@ -1990,11 +2120,7 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let start = load(loading);
     let start: Vec<&str> = start.iter().map(String::as_str).collect();
     let import = import_unit(loading.pool);
-    let socket = if loading.early.is_some() {
-        EARLY_GIVE
-    } else {
-        GIVE
-    };
+    let socket = if loading.early { EARLY_GIVE } else { GIVE };
     let mut program = ProgramManifest::new(
         loading.unit.trim_end_matches(".service"),
         loading.what.clone(),
@@ -2007,18 +2133,23 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
     program.credentials = vec![(KEY.to_owned(), socket.to_owned())];
-    if loading.early.is_some() {
-        // An early key that does not load stops the machine, the reason on
-        // its console (decision 0152 §7: the journal's dataset left shut,
-        // journald would write beneath it). An early key that opened and
-        // does not load is said on the console too, as one that does not
-        // open is: the device vault's and the journal's datasets stay shut
-        // (Q-499).
-        program.failing = Failing::Halts;
+    if loading.early {
+        // An early key that does not load fails as the vault's gate does
+        // (Q-499; decision 0152 §7 as amended 2026-12-30): a version on
+        // trial falls back, one that ran well runs on without the datasets
+        // it opens -- never a halt -- said on the console as one that does
+        // not open is.
+        program.failing = Failing::from(loading.failed);
         program.standard_error = Output::JournalAndConsole;
     }
     program.limits.time = Some(KEY_LIMIT.to_owned());
     holds(&mut program);
+    // There, as systemd starts it, for the start: what its datasets' mounts
+    // are conditioned on ([`started`]).
+    program
+        .directories
+        .runtime
+        .push(started(loading.unit).trim_start_matches("/run/").to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Storage);
     // Nothing of a pool's in atomos Setup, where it is not imported.
     service.conditions = vec![systemd::outside_setup()];
@@ -2027,8 +2158,13 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     if loading.beside_the_early {
         service.after.push(EARLY_KEY_UNIT.to_owned());
     }
-    if loading.early.is_some() {
-        service.requires.push(EARLY_UNIT.to_owned());
+    if loading.early {
+        // Wanted, never required: an early unit that fails leaves this one
+        // skipped by its condition, not failed by the dependency -- which
+        // would fail every mount and every service that keeps its state on
+        // the early key's datasets with it, where they are to run on in
+        // memory (Q-499).
+        service.wants.push(EARLY_UNIT.to_owned());
         service.after.push(EARLY_UNIT.to_owned());
         // Not started where the early unit gives nothing: its socket is
         // there once it is ready, and never where the machine's measured
@@ -2038,12 +2174,11 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
             .conditions
             .push(("ConditionPathExists".to_owned(), EARLY_GIVE.to_owned()));
     }
-    service.ordering = if loading.early.is_some() {
+    service.ordering = if loading.early {
         systemd::Ordering::Early
     } else {
         systemd::Ordering::Default
     };
-    service.halted = loading.early;
     systemd::install(image, ID, &service)
 }
 
@@ -2098,20 +2233,29 @@ fn lost_said(image: &mut Rootfs, pool: &str, after: Vec<String>) -> Result<(), E
 /// counted done while it still ran leaves a pool half restored --, and
 /// `atomos-pools early-key` for the early key, whose datasets no restore
 /// puts back; the datasets, then the things made in them, each planned
-/// with its dataset where the record never had it ([`planned_with`]).
+/// with its dataset where the record never had it ([`planned_with`]), then
+/// the containers atomos makes plain on the pool ([`containers`]).
 fn load(loading: &Loading<'_>) -> Vec<String> {
-    let verb = if loading.early.is_some() {
-        "early-key"
-    } else {
-        "key"
-    };
+    let verb = if loading.early { "early-key" } else { "key" };
     let mut start: Vec<String> = [CHECKER, verb, loading.pool, ENCRYPTION]
         .into_iter()
         .map(str::to_owned)
         .collect();
     start.extend(loading.datasets.iter().cloned());
     start.extend(planned_with(loading.pool, loading.datasets));
+    start.push(atomos_pools_model::acts::BESIDE.to_owned());
+    start.extend(containers(loading.pool));
     start
+}
+
+/// The containers atomos makes plain on the pool `pool`, as ZFS names them
+/// (`atomos_config::schema::storage::CONTAINERS`): what its acts prove no
+/// difference, with what lies below them.
+fn containers(pool: &str) -> Vec<String> {
+    atomos_config::schema::storage::CONTAINERS
+        .iter()
+        .map(|container| dataset(pool, container))
+        .collect()
 }
 
 /// The things made in each of `datasets` of the pool `pool` -- each an
@@ -2572,7 +2716,7 @@ mod tests {
     /// early key, a key the vault derives). Oracle: specification.
     #[test]
     fn a_pool_s_key_act_names_its_datasets_then_the_things_planned_with_them() {
-        let loading = |datasets: &[String], early: Option<crate::systemd::Halted>| {
+        let loading = |datasets: &[String], early: bool| {
             super::load(&super::Loading {
                 unit: "",
                 pool: "data",
@@ -2580,6 +2724,7 @@ mod tests {
                 datasets,
                 early,
                 beside_the_early: false,
+                failed: crate::systemd::Failed::Said,
             })
         };
         let journal = vec!["data/atomos-journal".to_owned()];
@@ -2591,7 +2736,7 @@ mod tests {
                     "data/atomos-journal".to_owned(),
                     "data/atomos-k3s".to_owned()
                 ],
-                Some(crate::systemd::Halted::OnItsConsoles)
+                true
             ),
             [
                 super::CHECKER,
@@ -2600,17 +2745,19 @@ mod tests {
                 super::ENCRYPTION,
                 "data/atomos-journal",
                 "data/atomos-k3s",
-                "data/atomos-k3s#etcd"
+                "data/atomos-k3s#etcd",
+                "beside",
+                "data/atomos-backups",
+                "data/atomos-restore",
+                "data/atomos-replaced",
+                "data/atomos-headroom"
             ]
         );
         // The early key and a key the vault derives are loaded alike: the
         // early key is kept nowhere (decision 0258 as amended 2026-12-23).
         // The pool's own key's act alone waits for the pool's restore
         // (earlydone D8): no restore puts the early key's datasets back.
-        for (early, verb) in [
-            (Some(crate::systemd::Halted::OnItsConsoles), "early-key"),
-            (None, "key"),
-        ] {
+        for (early, verb) in [(true, "early-key"), (false, "key")] {
             assert_eq!(
                 loading(&journal, early),
                 [
@@ -2618,12 +2765,17 @@ mod tests {
                     verb,
                     "data",
                     super::ENCRYPTION,
-                    "data/atomos-journal"
+                    "data/atomos-journal",
+                    "beside",
+                    "data/atomos-backups",
+                    "data/atomos-restore",
+                    "data/atomos-replaced",
+                    "data/atomos-headroom"
                 ]
             );
             assert!(matches!(
                 atomos_pools_model::acts::Act::of(&loading(&journal, early)[1..]),
-                Some(atomos_pools_model::acts::Act::Key { restored, .. }) if restored != early.is_some()
+                Some(atomos_pools_model::acts::Act::Key { restored, .. }) if restored != early
             ));
         }
     }

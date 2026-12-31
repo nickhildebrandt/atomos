@@ -698,7 +698,7 @@ fn a_service_is_started_after_what_it_requires_and_requires_it() {
 #[test]
 fn a_word_whose_group_the_image_lacks_is_refused_naming_both() {
     let step = |devices: &str| {
-        Step::new(
+        let step = Step::new(
             atomos_modules::services::ID,
             "Run the service sensors",
             Limit::seconds(30),
@@ -713,7 +713,8 @@ fn a_word_whose_group_the_image_lacks_is_refused_naming_both() {
         .with("kept", "")
         .with("capabilities", "")
         .with("families", "")
-        .with("root", "no")
+        .with("root", "no");
+        atomos_modules::systemd::Keyed::default().carry(step)
     };
     let mut image = common::image();
     let why =
