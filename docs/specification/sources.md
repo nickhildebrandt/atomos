@@ -2563,6 +2563,7 @@ entered by the block that adds it.
 | M8.65 | - | in force | REQ-DOCS-276, REQ-INSTALL-176 |
 | M22.774 | - | in force | REQ-PERM-292 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
+| M3.383 | - | in force | REQ-LOGIN-178, REQ-LOGIN-179 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 
