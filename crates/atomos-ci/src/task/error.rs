@@ -99,6 +99,10 @@ pub enum Error {
     /// Unicode Character Database the working tree holds.
     #[error("the width table could not be generated from the Unicode Character Database")]
     Table(#[source] atomos_conformance::character_database::Error),
+    /// A table of the terminal emulator's could not be made from VTE's
+    /// lists or X.Org's `rgb.txt` the working tree holds.
+    #[error("a table of the terminal emulator's could not be made from its sources")]
+    TerminalTable(#[source] atomos_conformance::terminal_tables::Error),
     /// The build directories could not be held against a sweep.
     #[error("the build directories could not be held for the run")]
     Unheld(#[source] crate::sweep::Unheld),

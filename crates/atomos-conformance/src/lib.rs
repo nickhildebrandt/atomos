@@ -150,6 +150,7 @@ pub mod syntax;
 pub mod target_gates;
 pub mod technologies;
 pub mod technology_register;
+pub mod terminal_tables;
 mod test_code;
 mod testing;
 mod transient;
@@ -669,6 +670,7 @@ pub const RULES: &[Rule] = &[
     written_ports::RULE,
     markers::RULE,
     character_database::RULE,
+    terminal_tables::RULE,
     reached::RULE,
     records::RULE,
     places::RULE,
@@ -1241,6 +1243,7 @@ mod tests {
         "C-PORTS-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
+        "C-TERMINAL-1",
         "C-SCHEMA-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",
