@@ -5,7 +5,7 @@
 //! the refusals a read says.
 
 mod stamps {
-    use super::super::{identity_in, stamp_of};
+    use super::super::{identity_in, stamp_after_failure, stamp_of, wrote_nothing};
 
     /// A file's description as GIO gives it of a local file, of
     /// `inode`, where given.
@@ -65,6 +65,55 @@ mod stamps {
             "tag 42 20a9:131",
         ] {
             assert_eq!(identity_in(unstamped), None, "{unstamped:?}");
+        }
+    }
+
+    /// Verifies: roadmap M22.785 (clarity round 68, V68-2), the stamp a
+    /// document takes of its own file after a write of it failed.
+    /// Technique: decision table over the stamp before the write (one with
+    /// an identity, one without, the file not there) and the stamp read
+    /// after the failure (the same file cut, another file in its place, one
+    /// without an identity, none). Oracle: specification of
+    /// `stamp_after_failure` -- the file the document wrote into is taken
+    /// as it stands, anything else leaves the stamp kept.
+    #[test]
+    fn a_failed_write_takes_the_stamp_of_the_file_it_wrote_into_alone() {
+        let before = Some("1765000000:0 204800 2049:131");
+        let cut = || Some("1765000060:5 204800 2049:131".to_owned());
+        let replaced = || Some("1765000060:5 204800 2049:132".to_owned());
+        assert_eq!(stamp_after_failure(before, cut()), cut());
+        assert_eq!(stamp_after_failure(before, replaced()), None);
+        assert_eq!(stamp_after_failure(before, None), None);
+        assert_eq!(
+            stamp_after_failure(before, Some("\"5f3a\" 204800".to_owned())),
+            None
+        );
+        assert_eq!(
+            stamp_after_failure(Some("\"5f3a\" 42"), Some("\"5f3b\" 42".to_owned())),
+            None
+        );
+        // A file the failed write made: gone, or never there.
+        assert_eq!(stamp_after_failure(None, cut()), cut());
+        assert_eq!(stamp_after_failure(None, None), None);
+    }
+
+    /// Verifies: roadmap M22.785, the failures after which no stamp is
+    /// taken. Technique: equivalence partitioning -- refused before the
+    /// write (permissions, the administrator's password cancelled, a
+    /// cancellation) and failed as it wrote (a full disk, an error of
+    /// the device). Oracle: specification of `wrote_nothing`.
+    #[test]
+    fn a_write_refused_before_it_began_wrote_nothing() {
+        let failed = |kind| glib::Error::new(kind, "failed");
+        for refused in [
+            gio::IOErrorEnum::PermissionDenied,
+            gio::IOErrorEnum::Cancelled,
+            gio::IOErrorEnum::FailedHandled,
+        ] {
+            assert!(wrote_nothing(&failed(refused)), "{refused:?}");
+        }
+        for written in [gio::IOErrorEnum::NoSpace, gio::IOErrorEnum::Failed] {
+            assert!(!wrote_nothing(&failed(written)), "{written:?}");
         }
     }
 }
