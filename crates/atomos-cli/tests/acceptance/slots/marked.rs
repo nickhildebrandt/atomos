@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use atomos_image::sector::Size;
+use atomos_boot_disk::sector::Size;
 use atomos_testkit::timeout::Timeout;
 
 use super::{

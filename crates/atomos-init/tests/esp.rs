@@ -117,12 +117,12 @@ proptest::proptest! {
             return Ok(());
         };
         let _ = volume.file("EFI/atomos/atomos_20261213t1200z.efi", WHOLE);
-        for directory in [atomos_init::esp::ENTRIES, atomos_init::esp::BOOT_IMAGES] {
+        for directory in [atomos_boot_disk::esp::ENTRIES, atomos_boot_disk::esp::BOOT_IMAGES] {
             let Ok(sharing) = volume.sharing(directory) else {
                 continue;
             };
             for set in &sharing {
-                for name in atomos_init::esp::forgotten(set, &atomos_init::esp::Started::default()) {
+                for name in atomos_boot_disk::esp::forgotten(set, &atomos_boot_disk::esp::Started::default()) {
                     let _ = volume.forgotten(&format!("{directory}/{name}"));
                 }
             }
@@ -133,13 +133,13 @@ proptest::proptest! {
 
 /// Verifies: the names `atomos install --beside` stages its entries under
 /// (`atomos_image::entries::STAGED`) are the ones the start's repair takes
-/// away where a cut left them (`atomos_init::esp::STAGED_ENTRIES`), so that
+/// away where a cut left them (`atomos_boot_disk::esp::STAGED_ENTRIES`), so that
 /// none stays for the update to refuse on for ever (setupentry review,
 /// finding 5). Technique: equivalence of the two lists. Oracle:
 /// specification.
 #[test]
 fn every_entry_an_install_stages_is_one_the_repair_takes_away() {
-    let repaired = atomos_init::esp::STAGED_ENTRIES
-        .map(|name| format!("{}/{name}", atomos_init::esp::ENTRIES));
+    let repaired = atomos_boot_disk::esp::STAGED_ENTRIES
+        .map(|name| format!("{}/{name}", atomos_boot_disk::esp::ENTRIES));
     assert_eq!(atomos_image::entries::STAGED.map(str::to_owned), repaired);
 }

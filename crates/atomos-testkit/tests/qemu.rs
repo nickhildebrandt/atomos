@@ -176,6 +176,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::uki::{self, Payload, Section};
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_debian::relation::{self, Relation};
 use atomos_engine::index::{Catalogue, Entry as Indexed};
@@ -186,7 +187,6 @@ use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
-use atomos_image::uki::{self, Payload, Section};
 use atomos_oci::digest::{Digest, verified};
 use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};
@@ -771,10 +771,10 @@ fn the_guests_carry_every_driver_atomos_init_loads() {
         .iter()
         .map(|relative| atomos_kernel_modules::Name::of_path(relative))
         .collect();
-    for module in atomos_init::boot::MODULES
+    for module in atomos_boot_disk::boot::MODULES
         .iter()
-        .chain(atomos_init::verity::MODULES)
-        .chain([&atomos_init::esp::EFIVARS_MODULE])
+        .chain(atomos_boot_disk::verity::MODULES)
+        .chain([&atomos_boot_disk::esp::EFIVARS_MODULE])
     {
         assert!(
             carried.contains(&atomos_kernel_modules::Name::new(module)),
@@ -994,7 +994,7 @@ fn slot_disk(
     let mut file = std::fs::File::create(&disk).expect("a writable disk file");
     atomos_image::disk::write(
         &atomos_image::disk::Layout {
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             guid: guid(0),
             esp: guid(1),
             uki,
@@ -1551,7 +1551,8 @@ const VENDOR_DATA: [u8; 24] = [
 fn firmware_with_an_entry(at: &Path, enforced: bool, file: &str, optional: &[u8]) -> Firmware {
     use atomos_image::load_option::{ACTIVE, HardDrive, LoadOption, Node};
     use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, SECURE_BOOT_ENABLE_DISABLE, SETTING};
-    let (first, sectors) = atomos_image::disk::place(&[], atomos_image::sector::Size::Bytes512).esp;
+    let (first, sectors) =
+        atomos_image::disk::place(&[], atomos_boot_disk::sector::Size::Bytes512).esp;
     let entry = LoadOption {
         attributes: ACTIVE,
         description: "the test's own".to_owned(),
@@ -1591,7 +1592,7 @@ fn utf_16(text: &str) -> Vec<u8> {
 fn the_uki_s_path() -> String {
     format!(
         "\\{}",
-        atomos_image::disk::boot_image(VERSION).replace('/', "\\")
+        atomos_boot_disk::disk::boot_image(VERSION).replace('/', "\\")
     )
 }
 
@@ -1744,7 +1745,7 @@ fn add_these_modules(modules: Vec<(String, Vec<u8>)>, fs: &mut Initramfs) {
         fs.add(
             &format!(
                 "{}/{path}",
-                atomos_init::boot::MODULE_DIRECTORY.trim_start_matches('/')
+                atomos_boot_disk::boot::MODULE_DIRECTORY.trim_start_matches('/')
             ),
             0o644,
             Entry::File(bytes),
@@ -1862,7 +1863,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     // gibibyte, on every disk (Q-403).
     assert_eq!(
         probe["esp"],
-        (atomos_image::disk::ESP / 512).to_string(),
+        (atomos_boot_disk::disk::ESP / 512).to_string(),
         "{said}"
     );
 }
@@ -1939,10 +1940,10 @@ fn busybox_guest_said(
 }
 
 /// A partition's or a disk's identifier, the same on every run.
-fn guid(last: u8) -> atomos_image::gpt::Guid {
+fn guid(last: u8) -> atomos_boot_disk::gpt::Guid {
     let mut bytes = [0x33; 16];
     bytes[15] = last;
-    atomos_image::gpt::Guid::from_bytes(bytes)
+    atomos_boot_disk::gpt::Guid::from_bytes(bytes)
 }
 
 /// The disk the `vm` target writes around `uki`, with `data` behind its ESP,
@@ -1952,7 +1953,7 @@ fn vm_disk(at: &Path, uki: &[u8], data: Vec<atomos_image::disk::Data>) -> PathBu
     let mut file = std::fs::File::create(&disk).expect("a writable disk file");
     atomos_image::disk::write(
         &atomos_image::disk::Layout {
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             guid: guid(0),
             esp: guid(1),
             uki,
@@ -1982,7 +1983,7 @@ const BEFORE: u8 = 0xee;
 const STALE: [(u64, usize); 2] = [
     (512 << 20, 1 << 20),
     (
-        atomos_image::disk::BOOT_DISK - (1 << 20),
+        atomos_boot_disk::disk::BOOT_DISK - (1 << 20),
         (1 << 20) - (64 << 10),
     ),
 ];
@@ -2006,20 +2007,20 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
     let sectors = (24u64 << 30) / 512;
     let file = std::fs::File::create(at).expect("a disk");
     file.set_len(sectors * 512).expect("its size");
-    let table = atomos_image::gpt::write(&atomos_image::gpt::Table {
-        sector: atomos_image::sector::Size::Bytes512,
+    let table = atomos_boot_disk::gpt::write(&atomos_boot_disk::gpt::Table {
+        sector: atomos_boot_disk::sector::Size::Bytes512,
         guid: guid(10),
         sectors,
         partitions: vec![
-            atomos_image::gpt::Partition {
-                kind: atomos_image::gpt::Kind::EfiSystem,
+            atomos_boot_disk::gpt::Partition {
+                kind: atomos_boot_disk::gpt::Kind::EfiSystem,
                 guid: guid(11),
                 first: THEIR_ESP.0,
                 sectors: THEIR_ESP.1,
                 name: "EFI system partition".to_owned(),
             },
-            atomos_image::gpt::Partition {
-                kind: atomos_image::gpt::Kind::LinuxData,
+            atomos_boot_disk::gpt::Partition {
+                kind: atomos_boot_disk::gpt::Kind::LinuxData,
                 guid: guid(12),
                 first: THEIRS.0,
                 sectors: THEIRS.1,

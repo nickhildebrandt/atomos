@@ -406,7 +406,7 @@ fn handed_tests(at: &Path, package: &str, target: &[&str], name: &str) -> Handed
         format!(
             "LLVM_PROFILE_FILE={}/{} ",
             atomos_engine::measured::IN_THE_SYSTEM,
-            atomos_init::measurement::RECORD
+            atomos_boot_disk::measurement::RECORD
         )
     } else {
         cargo_test.env("CARGO_TARGET_DIR", at.join(format!("{package}-tests")));
@@ -564,7 +564,7 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
             vec![
                 "-o".to_owned(),
                 theirs_id.display().to_string(),
-                format!("::/{}", atomos_init::esp::ID_FILE),
+                format!("::/{}", atomos_boot_disk::esp::ID_FILE),
             ],
         )],
     );

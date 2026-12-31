@@ -498,7 +498,7 @@ pub const ON_TRIAL: &str = "/usr/lib/atomos/on-trial.conf";
 
 /// The name [`ON_TRIAL`] is laid over a unit under, in
 /// `/run/systemd/generator/<unit>.d/`: after every drop-in atomos writes,
-/// so that what it says holds (`atomos_init::slot::ON_TRIAL_NAMED`).
+/// so that what it says holds (`atomos_boot_disk::slot::ON_TRIAL_NAMED`).
 pub const ON_TRIAL_NAMED: &str = "99-atomos-on-trial.conf";
 
 /// What [`TRIAL_GENERATOR`] lays over emergency and rescue mode on a boot

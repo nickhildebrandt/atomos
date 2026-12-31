@@ -68,7 +68,7 @@ pub enum Unrecorded {
     },
     /// The record could not be written as on a read-only file system, the
     /// kernel naming its directory otherwise than the unit's place
-    /// ([`atomos_init::esp::spelt_otherwise`]).
+    /// ([`atomos_boot_disk::esp::spelt_otherwise`]).
     #[error("{path} is refused as on a read-only file system, because {misspelt}")]
     Misspelt {
         /// The record.
@@ -76,7 +76,7 @@ pub enum Unrecorded {
         /// What the system said.
         source: std::io::Error,
         /// The directory as the kernel names it.
-        misspelt: atomos_init::esp::Misspelt,
+        misspelt: atomos_boot_disk::esp::Misspelt,
     },
     /// A line of the record is no pool's and its GUID.
     #[error(
@@ -175,7 +175,7 @@ fn unwritten<'a>(
             .then(mounts)
             .flatten()
             .and_then(|points| {
-                atomos_init::esp::spelt_otherwise(points.iter().map(PathBuf::as_path))
+                atomos_boot_disk::esp::spelt_otherwise(points.iter().map(PathBuf::as_path))
             });
         match misspelt {
             Some(misspelt) => Unrecorded::Misspelt {
@@ -286,7 +286,7 @@ pub fn record(esp: &Directory, pool: &str, guid: u64) -> Result<(), Unrecorded> 
         match esp.replace(
             OsStr::new(FILE),
             (Attributes::masked(0o600), existing),
-            atomos_init::esp::STAGING_PREFIX,
+            atomos_boot_disk::esp::STAGING_PREFIX,
             |content| content.write_all(written.as_bytes()),
         ) {
             Ok(()) => return Ok(()),
@@ -329,16 +329,16 @@ mod tests {
 
     #[test]
     fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
+        let (directory, _) = atomos_boot_disk::esp::ID_FILE
             .rsplit_once('/')
             .expect("a directory");
         assert_eq!(directory, atomos_syscall_process::kept::ESP);
         let (stem, extension) = FILE.split_once('.').expect("eight and three");
         assert!(stem.len() <= 8 && extension.len() <= 3, "{FILE}");
         // Where PID 1 asks whether the machine ran (D-20261225-0413-3).
-        assert_eq!(FILE, atomos_init::esp::POOLS);
+        assert_eq!(FILE, atomos_boot_disk::esp::POOLS);
         assert_eq!(
-            atomos_init::esp::POOLS_FILE,
+            atomos_boot_disk::esp::POOLS_FILE,
             format!("{}/{FILE}", atomos_syscall_process::kept::ESP)
         );
     }
@@ -353,11 +353,11 @@ mod tests {
         let directory = volume.path().join(atomos_syscall_process::kept::ESP);
         std::fs::create_dir_all(&directory).expect("made");
         let esp = place(volume.path()).expect("its place");
-        assert!(!atomos_init::esp::names_a_pool(volume.path()).expect("asked"));
+        assert!(!atomos_boot_disk::esp::names_a_pool(volume.path()).expect("asked"));
         std::fs::write(directory.join(FILE), b"").expect("written");
-        assert!(!atomos_init::esp::names_a_pool(volume.path()).expect("asked"));
+        assert!(!atomos_boot_disk::esp::names_a_pool(volume.path()).expect("asked"));
         record(&esp, "data", 1234).expect("recorded");
-        assert!(atomos_init::esp::names_a_pool(volume.path()).expect("asked"));
+        assert!(atomos_boot_disk::esp::names_a_pool(volume.path()).expect("asked"));
         assert_eq!(recorded(&esp, "data").expect("read"), Some(1234));
     }
 
@@ -539,7 +539,7 @@ mod tests {
                 let name = entry.expect("an entry").file_name();
                 let name = name.to_string_lossy();
                 if name != "pools.id" {
-                    assert!(atomos_init::esp::staged(&name), "{case}: {name}");
+                    assert!(atomos_boot_disk::esp::staged(&name), "{case}: {name}");
                     assert_eq!(
                         std::fs::read_to_string(directory.path().join(&*name)).expect("read"),
                         "data 17\nsystem 18\n",

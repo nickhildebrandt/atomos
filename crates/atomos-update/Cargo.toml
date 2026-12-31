@@ -19,6 +19,11 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.
 atomos-brake = { workspace = true }

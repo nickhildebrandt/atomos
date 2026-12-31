@@ -46,7 +46,7 @@
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
-use atomos_image::sector;
+use atomos_boot_disk::sector;
 use atomos_syscall::fs::{FileType, Mode, OFlags};
 
 use crate::device::Device;
@@ -419,7 +419,7 @@ pub fn reopened(
 mod tests {
     use std::path::Path;
 
-    use atomos_image::sector;
+    use atomos_boot_disk::sector;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Admitted, Disk, Found, SharedDiskBeside, WholeDiskExclusive, admitted};

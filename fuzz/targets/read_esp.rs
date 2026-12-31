@@ -30,7 +30,7 @@
 //! `zio_checksum_label_verifier` takes over the block, recomputed by
 //! `sealed_labels`.
 
-use atomos_init::esp;
+use atomos_boot_disk::esp;
 use atomos_pools_model as pools;
 
 /// Where a label's configuration lies, `vl_vdev_phys`.

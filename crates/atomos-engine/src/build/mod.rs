@@ -465,7 +465,7 @@ pub enum Error {
     Unversioned,
 
     /// A version asked for that is not written as a version is
-    /// (`atomos_init::esp::is_version`, REQ-BOOT-207): no image is stamped
+    /// (`atomos_boot_disk::esp::is_version`, REQ-BOOT-207): no image is stamped
     /// with it, as no machine would read it.
     #[error(
         "the version asked for, {0:?}, is no version: a version is its moment to the minute in \
@@ -867,7 +867,7 @@ pub fn build(
 /// [`Error::Misversioned`] where the one asked for is no version.
 fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
     if let Some(version) = asked {
-        return atomos_init::esp::is_version(version)
+        return atomos_boot_disk::esp::is_version(version)
             .then(|| version.to_owned())
             .ok_or_else(|| Error::Misversioned(version.to_owned()));
     }

@@ -754,7 +754,7 @@ pub(crate) fn the_build_said_what_it_built(
     // The system is in its slot (decisions 0061, 0063), which the command
     // line names by its root hash.
     let cmdline = String::from_utf8_lossy(
-        atomos_image::uki::carried(image, atomos_image::uki::Section::Cmdline)
+        atomos_boot_disk::uki::carried(image, atomos_boot_disk::uki::Section::Cmdline)
             .expect("a command line"),
     )
     .into_owned();
@@ -778,8 +778,8 @@ pub(crate) fn the_build_said_what_it_built(
     // processors at the least, four recommended (decision 0148, measurement
     // 0136).
     let processors = if member { "2; 4 recommended" } else { "1" };
-    let world =
-        atomos_image::uki::carried(image, atomos_image::uki::Section::World).expect("a world");
+    let world = atomos_boot_disk::uki::carried(image, atomos_boot_disk::uki::Section::World)
+        .expect("a world");
     let floor = atomos_config::expectations::wire::world_read(
         std::str::from_utf8(world).expect("its world is text"),
     )

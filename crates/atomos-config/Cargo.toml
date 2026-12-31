@@ -302,6 +302,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The layout of a boot disk the installer writes -- its partitions' names
+# and sizes (decisions 0061, 0067) -- that a claim about the disk is held
+# to: one truth, not a fixture's copy of it.
+atomos-boot-disk = { workspace = true }
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
 # The language a test's project recovery key is written in, as the vault
