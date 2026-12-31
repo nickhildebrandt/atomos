@@ -491,7 +491,8 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # `read_nftables_table`; decision 0360), a table's sets and elements and
 # the answer to a transaction of them (`read_nftables_sets`,
 # `read_nftables_commit`; roadmap M21.19); a WireGuard device's dump
-# (`read_wireguard_device`; roadmap M21.10).
+# (`read_wireguard_device`; roadmap M21.10); a route lookup, written and
+# read back, and the kernel's answer to it (`read_route_lookup`).
 atomos-netlink = { path = "../crates/atomos-netlink" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
 # power service's socket (`read_power_call`), as atomos-power reads them.
@@ -1109,9 +1110,6 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # A typed reading of atomos's YAML, the shapes serde derives -- a table of
 # fields, a choice, a value with its place (`read_yaml`).
 serde = { version = "1.0.228", features = ["derive"] }
-# The requests whose answers the route netlink target reads, at the
-# workspace's version.
-netlink-packet-route = { version = "0.34.0", default-features = false }
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration
 # (`read_keyring_configuration`, Q-266).
