@@ -52,7 +52,7 @@ fn a_receiver_over_https_is_taken_with_its_host_port_and_path() {
         let config = on(&received_at(to), POOLED)
             .unwrap_or_else(|error| panic!("{to} is taken:\n{}", atomos_error::said(&error)));
         let telemetry = config.telemetry.as_ref().expect("copied into the machine");
-        assert_eq!(telemetry.value.to.value, to);
+        assert_eq!(telemetry.value.to.value.as_written(), to);
         assert!(config.ships_its_journal(), "{to}");
     }
 }
@@ -79,23 +79,26 @@ fn a_receiver_named_by_an_address_is_refused_with_its_name_to_write() {
     // and however the address is written: each form a resolver reads as
     // one (WHATWG URL, "ends in a number"; inet_aton), and IPv6's literal.
     let authority = another_authority();
-    for to in [
-        "https://192.0.2.10:4318",
-        "https://167772674:4318",
-        "https://010.0.2.2:4318",
-        "https://10.2",
-        "https://0xa.0.2.2:4318",
-        "https://logs.example.0x1f",
-        "https://192.0.2.10./otlp",
-        "https://[2001:db8::1]:4318",
-        "https://[2001:db8::1]",
+    // What the one reader read, or its fault at the host, unquoted.
+    let numeric = "the host ends in a number and is no IPv4 address written as four decimal \
+                   numbers without leading zeros, at byte 8";
+    for (to, found) in [
+        ("https://192.0.2.10:4318", "https://192.0.2.10:4318"),
+        ("https://167772674:4318", numeric),
+        ("https://010.0.2.2:4318", numeric),
+        ("https://10.2", numeric),
+        ("https://0xa.0.2.2:4318", numeric),
+        ("https://logs.example.0x1f", numeric),
+        ("https://192.0.2.10./otlp", "https://192.0.2.10/otlp"),
+        ("https://[2001:db8::1]:4318", "https://[2001:db8::1]:4318"),
+        ("https://[2001:db8::1]", "https://[2001:db8::1]"),
     ] {
         for blocks in [received_at(to), received_with(to, &authority)] {
             let refused = expect_invalid_on(&blocks, POOLED);
             assert_eq!(refused.field, "telemetry.to", "{to}");
             assert_eq!(refused.location.line, 3, "{to}");
             assert_eq!(refused.problem, "a receiver named by an address", "{to}");
-            assert_eq!(refused.found, format!("{to:?}"));
+            assert_eq!(refused.found, found, "{to}");
             assert_eq!(
                 refused.expected,
                 "the receiver's name: https://telemetry.office.example.com:4318"
@@ -225,29 +228,54 @@ fn an_authority_that_is_no_root_alone_is_refused() {
     }
 }
 
+/// Verifies: REQ-CONFIG-727. Technique: partition, each way an address is
+/// no receiver's over HTTPS -- its scheme, no host, its port, an account, a
+/// query, a host no name, a byte the reader refuses, nothing at all.
+/// Oracle: the brief foundaddress's forms: `found:` names what is refused,
+/// part by part, and quotes no user, password or query.
 #[test]
 fn a_receiver_that_is_no_https_address_is_refused_with_what_to_write() {
-    for (written, read) in [
-        ("http://telemetry.office.example.com:4318", None),
-        ("telemetry.office.example.com", None),
-        ("https://", None),
-        ("https://:4318", None),
-        ("https://telemetry.office.example.com:0", None),
-        ("https://telemetry.office.example.com:65536", None),
-        ("https://telemetry.office.example.com:otlp", None),
-        ("https://ship:secret@telemetry.office.example.com", None),
+    for (written, found) in [
+        (
+            "http://telemetry.office.example.com:4318",
+            "http://telemetry.office.example.com:4318",
+        ),
+        (
+            "telemetry.office.example.com",
+            "telemetry.office.example.com",
+        ),
+        ("https://", "https://"),
+        ("https://:4318", "https://:4318"),
+        (
+            "https://telemetry.office.example.com:0",
+            "https://telemetry.office.example.com:0",
+        ),
+        (
+            "https://telemetry.office.example.com:65536",
+            "the port is no number from 0 to 65535, at byte 37",
+        ),
+        (
+            "https://telemetry.office.example.com:otlp",
+            "the port is no number from 0 to 65535, at byte 37",
+        ),
+        (
+            "https://ship:secret@telemetry.office.example.com",
+            "an address with a user and a password before its host (not shown)",
+        ),
         (
             "https://telemetry.office.example.com/v1?tenant=office",
-            None,
+            "https://telemetry.office.example.com/v1, with a query (not shown)",
         ),
-        ("https://telemetry_office.example.com", None),
+        (
+            "https://telemetry_office.example.com",
+            "https://telemetry_office.example.com",
+        ),
         (
             "'https://telemetry.office.example.com/a path'",
-            Some("https://telemetry.office.example.com/a path"),
+            "the path holds the byte 0x20, a byte it does not take, at byte 38",
         ),
-        ("''", Some("")),
+        ("''", "an empty address"),
     ] {
-        let read = read.unwrap_or(written);
         let refused = expect_invalid_on(&received_at(written), POOLED);
         assert_eq!(refused.path, "atomos.project.yaml", "{written}");
         assert_eq!(refused.field, "telemetry.to", "{written}");
@@ -263,7 +291,7 @@ fn a_receiver_that_is_no_https_address_is_refused_with_what_to_write() {
             "{written}: {}",
             refused.expected
         );
-        assert_eq!(refused.found, format!("{read:?}"), "{written}");
+        assert_eq!(refused.found, found, "{written}");
         assert!(
             refused.remedy.contains("no account or password in it")
                 && refused
@@ -422,7 +450,7 @@ fn a_class_s_devices_neither_ship_nor_carry_one_certificate_between_them() {
             config
                 .telemetry
                 .as_ref()
-                .map(|telemetry| telemetry.value.to.value.as_str()),
+                .map(|telemetry| telemetry.value.to.value.as_written()),
             Some(RECEIVER),
             "{}",
             config.name.value

@@ -17,9 +17,12 @@
 //! [`EVERY`] seconds: atomos's standard and the providers' etiquette, asked
 //! often and updated only on a change, which no field changes (Q-518).
 
+use std::fmt;
+
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::address::Url;
 use super::removed::{DyndnsEvery, Removed};
 use super::{VaultRef, at};
 use crate::error::Error;
@@ -78,6 +81,52 @@ pub fn url_at(url: &str) -> Option<(String, u16, String)> {
     Some((page.site.name(), page.site.port, page.target))
 }
 
+/// Where the record is kept, as the block writes it: what its protocol's
+/// field holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Server {
+    /// `dyndns2`'s update URL, read as written: shown without what may be
+    /// a secret ([`Url`]).
+    Update(Url),
+    /// `rfc2136`'s zone's primary server, `host[:port]`.
+    Primary(String),
+}
+
+impl Server {
+    /// The text as written, for the program that keeps the record alone:
+    /// the URL whole, a token in its query included.
+    #[must_use]
+    pub fn as_written(&self) -> &str {
+        match self {
+            Self::Update(url) => url.as_written(),
+            Self::Primary(server) => server,
+        }
+    }
+
+    /// The host the record is kept at, in lower case: none where the field
+    /// names no host the check takes.
+    #[must_use]
+    pub fn host(&self) -> Option<String> {
+        match self {
+            Self::Update(url) => super::address::Page::of(url.reference()?)
+                .filter(|page| page.secure)
+                .map(|page| page.site.name()),
+            Self::Primary(server) => primary_at(server).map(|(host, _)| host),
+        }
+    }
+}
+
+impl fmt::Display for Server {
+    /// As a line names it: the URL as a refusal shows it ([`Url`]), the
+    /// primary server as written.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Update(url) => write!(formatter, "{url}"),
+            Self::Primary(server) => formatter.write_str(server),
+        }
+    }
+}
+
 /// Where `rfc2136`'s zone's primary server is reached: its host, in lower
 /// case, and its port, DNS over TLS's ([`super::dns::TLS_PORT`]) where it
 /// names none.
@@ -102,7 +151,7 @@ pub struct Dyndns {
     /// `https://…/nic/update`. This or `rfc2136`, the kind as the field's
     /// name (Q-337).
     #[serde(default)]
-    pub dyndns2: Option<Spanned<String>>,
+    pub dyndns2: Option<Spanned<Url>>,
 
     /// The record kept by a DNS UPDATE (RFC 2136) over TLS (RFC 7858) to
     /// this server, the zone's primary: a name or an IPv4 address, which its
@@ -118,7 +167,7 @@ pub struct Dyndns {
 
     /// Where: what that field says -- set as the file is read.
     #[serde(skip_deserializing, default = "unset")]
-    pub server: Spanned<String>,
+    pub server: Spanned<Server>,
 
     /// The account, for `dyndns2`.
     #[serde(default)]
@@ -137,9 +186,10 @@ pub struct Dyndns {
     pub key: Option<Spanned<VaultRef>>,
 
     /// Where to ask what the public address is, behind somebody else's NAT:
-    /// an HTTPS URL that answers with the address alone.
+    /// an HTTPS URL that answers with the address alone, read as written
+    /// ([`Url`]).
     #[serde(default)]
-    pub address_from: Option<Spanned<String>>,
+    pub address_from: Option<Spanned<Url>>,
 
     /// How often to ask `address_from`: removed, and refused where written
     /// ([`DyndnsEvery`]).
@@ -257,8 +307,11 @@ fn unkept() -> Spanned<Protocol> {
 }
 
 /// A server not yet read, as [`unkept`] is a protocol.
-fn unset() -> Spanned<String> {
-    Spanned::new(String::new(), atomos_text_location::Location::UNKNOWN)
+fn unset() -> Spanned<Server> {
+    Spanned::new(
+        Server::Primary(String::new()),
+        atomos_text_location::Location::UNKNOWN,
+    )
 }
 
 impl Dyndns {
@@ -272,8 +325,8 @@ impl Dyndns {
     /// [`Error::Invalid`] where neither is.
     pub(crate) fn settle(&mut self, path: &str) -> Result<(), Error> {
         let (protocol, server) = match (&self.dyndns2, &self.rfc2136) {
-            (Some(url), None) => (Protocol::Dyndns2, url),
-            (None, Some(server)) => (Protocol::Rfc2136, server),
+            (Some(url), None) => (Protocol::Dyndns2, url.clone().map(Server::Update)),
+            (None, Some(server)) => (Protocol::Rfc2136, server.clone().map(Server::Primary)),
             (Some(url), Some(server)) => {
                 return Err(crate::error::Contradiction {
                     path: path.to_owned(),
@@ -308,7 +361,7 @@ impl Dyndns {
             }
         };
         self.protocol = Spanned::new(protocol, server.defined);
-        self.server = server.clone();
+        self.server = server;
         Ok(())
     }
 }
@@ -402,43 +455,40 @@ fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
 
 /// The server, as its protocol reaches it.
 fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
-    let protocol = dyndns.protocol.value;
-    let server_fine = match protocol {
-        Protocol::Dyndns2 => super::https_url(&dyndns.server.value, false),
-        Protocol::Rfc2136 => server(&dyndns.server.value),
-    };
-    if !server_fine {
-        let (expected, remedy) = match protocol {
-            Protocol::Dyndns2 => (
-                "https://, a host, and the path: https://dyndns.example.net/nic/update",
-                "HTTPS, because the request carries the password; no user, password or query in \
-                 it -- the service writes those itself",
-            ),
-            Protocol::Rfc2136 => (
-                "the zone's primary server, a name or an IPv4 address, and :port where it is not \
-                 853, never 53: ns1.example.net, 192.0.2.53:8853",
-                "the server the zone's updates go to over DNS over TLS (RFC 7858), as its \
-                 certificate names it -- a DNS name, or an IPv4 address in full among its \
-                 certificate's address names -- on 853 or the port its TLS listens on, never \
-                 53, DNS's port in the clear; where the zone's provider takes no update over \
-                 TLS, keep the domain by `dyndns2` over HTTPS where it offers that, or with a \
-                 provider that does",
-            ),
-        };
-        return Err(invalid(
+    /// What is wrong with either.
+    const PROBLEM: &str = "not a server the record can be kept through";
+    match (&dyndns.server.value, &dyndns.dyndns2) {
+        (Server::Update(_), Some(url)) if !super::https_url(&url.value, false) => {
+            Err(crate::error::Invalid::of_address(
+                path,
+                "dyndns.dyndns2",
+                url,
+                (
+                    PROBLEM,
+                    "https://, a host, and the path: https://dyndns.example.net/nic/update",
+                    "HTTPS, because the request carries the password; no user, password or \
+                     query in it -- the service writes those itself",
+                ),
+            )
+            .at())
+        }
+        (Server::Primary(primary), _) if !server(primary) => Err(invalid(
             path,
             at(&dyndns.server),
-            match protocol {
-                Protocol::Dyndns2 => "dyndns.dyndns2",
-                Protocol::Rfc2136 => "dyndns.rfc2136",
-            },
-            "not a server the record can be kept through",
-            expected,
-            format!("{:?}", dyndns.server.value),
-            remedy,
-        ));
+            "dyndns.rfc2136",
+            PROBLEM,
+            "the zone's primary server, a name or an IPv4 address, and :port where it is not \
+             853, never 53: ns1.example.net, 192.0.2.53:8853",
+            format!("{primary:?}"),
+            "the server the zone's updates go to over DNS over TLS (RFC 7858), as its \
+             certificate names it -- a DNS name, or an IPv4 address in full among its \
+             certificate's address names -- on 853 or the port its TLS listens on, never 53, \
+             DNS's port in the clear; where the zone's provider takes no update over TLS, keep \
+             the domain by `dyndns2` over HTTPS where it offers that, or with a provider that \
+             does",
+        )),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// The account's name, the key's name and the secrets.
@@ -491,15 +541,17 @@ fn asking(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     if let Some(from) = &dyndns.address_from
         && !super::https_url(&from.value, true)
     {
-        return Err(invalid(
+        return Err(crate::error::Invalid::of_address(
             path,
-            at(from),
             "dyndns.address_from",
-            "not a URL the address can be asked of",
-            "https://, a host and a path: https://checkip.example.net",
-            format!("{:?}", from.value),
-            "HTTPS, so that nobody between can tell the machine another address",
-        ));
+            from,
+            (
+                "not a URL the address can be asked of",
+                "https://, a host and a path: https://checkip.example.net",
+                "HTTPS, so that nobody between can tell the machine another address",
+            ),
+        )
+        .at());
     }
     Ok(())
 }

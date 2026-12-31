@@ -1112,6 +1112,32 @@ fn a_project_s_allowances_are_held_to_the_project() {
     assert_eq!(name.field, "allowances.name");
 }
 
+/// Verifies: REQ-CONFIG-727. Technique: example, the organisation's
+/// collection beside a feed, a free feed left out. Oracle: the brief
+/// foundaddress -- a line names a URL as atomos-uri shows one a person
+/// wrote.
+#[test]
+fn a_free_feed_left_out_beside_the_collection_names_it_by_its_url() {
+    let fed = "  - name: x.example.net\n    because: one\n";
+    let collecting = "threats:\n  - feed: drop\n  - collection: \
+                      https://CTI.partner.example.net/taxii2/api1/collections/\
+                      91a7b528-80eb-42ed-a74d-c6fbd5a26116/\n    key: vault:cti\n";
+    let config = gw_of(&club_with(fed, collecting, false))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let left = atomos_config::caveats::derive(&config)
+        .into_iter()
+        .find(|warning| warning.id() == "threat-feed-left-out")
+        .expect("the free feed left out");
+    let facts = left.facts.as_deref().unwrap_or_default();
+    assert!(
+        facts.starts_with(
+            "threats: drop, https://cti.partner.example.net/taxii2/api1/collections/\
+             91a7b528-80eb-42ed-a74d-c6fbd5a26116/"
+        ),
+        "{facts}"
+    );
+}
+
 #[test]
 fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     // Unacknowledged, a build error at the project's line: Feodo Tracker,

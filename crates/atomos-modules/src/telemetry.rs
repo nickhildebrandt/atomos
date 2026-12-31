@@ -403,7 +403,7 @@ impl Legacy for Telemetry {
         .writes(Place::path(FILE))
         .writes(Place::path(table()))
         .declared("telemetry.to", at(to))
-        .with(TO, to.value.as_str())
+        .with(TO, to.value.as_written())
         .with(JOURNAL, journal)
         .with(ENTRY, entry(&config.name.value))
         .with(

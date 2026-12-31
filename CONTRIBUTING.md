@@ -8646,7 +8646,17 @@ number. The words of a refusal quote the value of
 the field it is about only where the schema knows that field holds no secret,
 and name what was typed when it is a name -- a key, a variable, a module;
 never the text after `vault:` of a refused reference, where a person who
-mistypes pastes the secret itself. Every refusal a reading can tell apart is
+mistypes pastes the secret itself. A field that holds a URL holds it read,
+as `atomos_config::schema::address::Url` (the schema's value `url`) over
+`atomos_uri::Written`, whose `Display` and
+`Debug` show no user, password, query or fragment, no text at all of an
+address that holds an `@` -- a password holding `/`, `?` or `#` reads as a
+host and a port -- and a fault by its part and byte without the text
+(REQ-FORMAT-290); its text as written goes only to what sends to it, a
+refusal at the field is built by `Invalid::of_address` from the address
+read, and any other line that names it formats the read address
+(REQ-CONFIG-727), so that no `format!` of the field can quote it. Every
+refusal a reading can tell apart is
 said -- every file of a project read whatever another says, every key nobody
 knows in one file, every machine assembled whatever another's assembly says
 -- and their count after the last; a refusal that follows from one said, a

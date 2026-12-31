@@ -17,12 +17,14 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_backup_moment::Moment;
-use atomos_config::error::Error;
+use atomos_config::error::{Error, Invalid};
 use atomos_config::project;
 use atomos_config::schema::backup::{List, Listed, Mislisted, Order, Request, Scope, Sender};
+use atomos_config::schema::registry::{File, Shape};
 use atomos_config::schema::{Config, parse_mode};
 use proptest::prelude::*;
 
+use common::addresses::url_fields;
 use common::projects::{alone, machine, on};
 
 // --- modes -------------------------------------------------------------
@@ -832,5 +834,281 @@ proptest! {
             text,
             short
         );
+    }
+}
+
+/// The project's blocks and the machine's file in which `line` -- a field
+/// that holds a URL, `key: value` -- is the field of the block `block`
+/// names, written in `file`; each a block as its own tests write it, so that
+/// the field is read and checked. None for a block no context is written for.
+fn context_of(file: File, block: &str, key: &str, line: &str) -> Option<(String, String)> {
+    let tests = |indent: &str| format!("tests:\n  - name: page\n{indent}{line}\n    from: lan\n");
+    let (blocks, machine) = match (file, block) {
+        (File::Project, "Telemetry") => (
+            format!("domain: office.example.com\ntelemetry:\n  {line}\n"),
+            String::new(),
+        ),
+        (File::Project, "Threat") => (
+            format!("threats:\n  - {line}\n    key: vault:cti\n"),
+            String::new(),
+        ),
+        (File::Project, "Test") => (tests("    "), String::new()),
+        (File::Project, "Step") => (
+            format!("tests:\n  - name: page\n    steps:\n      - {line}\n    from: lan\n"),
+            String::new(),
+        ),
+        (File::Image, "Dyndns") => {
+            let update = if key == "dyndns2" {
+                String::new()
+            } else {
+                "  dyndns2: https://dyndns.example.net/nic/update\n".to_owned()
+            };
+            (
+                "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n"
+                    .to_owned(),
+                format!(
+                    "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\ndyndns:\n\
+                     {update}  {line}\n  username: office\n  password: vault:dyndns\n"
+                ),
+            )
+        }
+        (File::Image, "Kiosk") => {
+            let page = if key == "url" {
+                String::new()
+            } else {
+                "  url: https://intranet.example.com/\n".to_owned()
+            };
+            (
+                String::new(),
+                format!(
+                    "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n\
+                     {page}  {line}\n"
+                ),
+            )
+        }
+        (File::Image, "Test") => (String::new(), tests("    ")),
+        (File::Image, "Step") => (
+            String::new(),
+            format!("tests:\n  - name: page\n    steps:\n      - {line}\n    from: lan\n"),
+        ),
+        _ => return None,
+    };
+    Some((blocks, machine))
+}
+
+/// An address with a user and a password, a token in its query and a
+/// fragment, each there or not, as a URL field's YAML writes it.
+fn an_address(
+    (user, password): (Option<&str>, &str),
+    token: Option<&str>,
+    fragment: Option<&str>,
+) -> String {
+    let mut text = "https://".to_owned();
+    if let Some(user) = user {
+        write!(text, "{user}:{password}@").expect("written");
+    }
+    text.push_str("example.com:8443/a");
+    if let Some(token) = token {
+        write!(text, "?token={token}").expect("written");
+    }
+    if let Some(fragment) = fragment {
+        write!(text, "#{fragment}").expect("written");
+    }
+    text
+}
+
+/// A secret of RFC 3986's general delimiters and capital letters, or of
+/// digits alone.
+fn secret() -> impl Strategy<Value = String> {
+    prop_oneof!["[A-Z:/?#\\[\\]@]{3,10}", "[0-9]{3,8}"]
+}
+
+/// `secret` with each letter and digit another of its kind -- a letter
+/// thirteen on, a digit five on -- and each delimiter as it is: a secret of
+/// the same shape, which the reader reads alike, none of whose letters or
+/// digits stands where `secret`'s does.
+fn turned(secret: &str) -> String {
+    secret
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' => char::from(b'A' + (byte - b'A' + 13) % 26),
+            b'0'..=b'9' => char::from(b'0' + (byte - b'0' + 5) % 10),
+            other => char::from(other),
+        })
+        .collect()
+}
+
+/// Three characters in a row of `secret`, one of them a letter or a digit,
+/// that `said` -- what a person reads of `secret`'s case -- holds more often
+/// than `turned_said`, the same case of the [`turned`] secret: the secret's
+/// own text, rather than words or numbers of a refusal it happens to share.
+fn betrayed(secret: &str, said: &str, turned_said: &str) -> Option<String> {
+    (0..secret.len().saturating_sub(2)).find_map(|at| {
+        let three = &secret[at..at + 3];
+        (three.bytes().any(|byte| byte.is_ascii_alphanumeric())
+            && said.matches(three).count() > turned_said.matches(three).count())
+        .then(|| three.to_owned())
+    })
+}
+
+/// What a person reads of the refusal of `blocks` and `machine`, where they
+/// are refused: its words said whole, and each diagnostic as rendered with
+/// its line; and the refusal at `path`'s field, where it is one.
+fn refusal_read(blocks: &str, machine: &str, path: &str) -> Option<(String, Option<Box<Invalid>>)> {
+    let refused = on(blocks, machine).err()?;
+    let project = common::projects::project_of(blocks);
+    let source = |name: &str| {
+        if name.ends_with("project.yaml") {
+            Some(project.clone())
+        } else {
+            Some(machine.to_owned())
+        }
+    };
+    let mut said = atomos_error::said(&refused);
+    for diagnostic in refused.diagnostics() {
+        said.push('\n');
+        said.push_str(&diagnostic.rendered(&source).laid_out(None).join("\n"));
+    }
+    let at_the_field = match refused {
+        Error::Invalid(invalid) if invalid.field == path => Some(invalid),
+        _ => None,
+    };
+    Some((said, at_the_field))
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-CONFIG-727. Technique: property, every field the
+    /// registry finds holds a URL, written with a user and a password of
+    /// RFC 3986's general delimiters or of digits alone, or a token in its
+    /// query, and a fragment or not. Oracle: relation -- what a person reads
+    /// of the refusal, its words said whole and its rendered lines, holds no
+    /// three characters in a row of a secret more often than the same
+    /// refusal of the turned secret does; and where the field itself is refused,
+    /// `found:` names the part refused as the one reader read it, and is no
+    /// `expected:`'s example. At least one field is refused at itself.
+    #[test]
+    fn no_refusal_of_a_url_shows_three_characters_of_its_secrets(
+        user in proptest::option::of(secret()),
+        password in secret(),
+        token in proptest::option::of("[A-Z0-9]{3,10}"),
+        fragment in proptest::option::of("[A-Z0-9]{3,10}"),
+    ) {
+        prop_assume!(user.is_some() || token.is_some());
+        let text = an_address(
+            (user.as_deref(), &password),
+            token.as_deref(),
+            fragment.as_deref(),
+        );
+        let (turned_user, turned_password) = (user.as_deref().map(turned), turned(&password));
+        let (turned_token, turned_fragment) =
+            (token.as_deref().map(turned), fragment.as_deref().map(turned));
+        let other = an_address(
+            (turned_user.as_deref(), &turned_password),
+            turned_token.as_deref(),
+            turned_fragment.as_deref(),
+        );
+        let secrets: Vec<&str> = [
+            user.as_deref().map(|_| password.as_str()),
+            user.as_deref(),
+            token.as_deref(),
+            fragment.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let fields = url_fields();
+        prop_assert!(!fields.is_empty());
+        let mut at_themselves = 0;
+        for (file, path, block, field) in fields {
+            let line = |text: &str| {
+                let quoted = format!("'{}'", text.replace('\'', "''"));
+                match field.shape {
+                    Shape::List(_) => format!("{}: [{quoted}]", field.key),
+                    _ => format!("{}: {quoted}", field.key),
+                }
+            };
+            let (Some((blocks, machine)), Some((other_blocks, other_machine))) = (
+                context_of(file, block.name, field.key, &line(&text)),
+                context_of(file, block.name, field.key, &line(&other)),
+            ) else {
+                return Err(TestCaseError::fail(format!(
+                    "{path}: no context written for the block {}",
+                    block.name
+                )));
+            };
+            let Some((said, at_the_field)) = refusal_read(&blocks, &machine, &path) else {
+                continue;
+            };
+            let other_said = refusal_read(&other_blocks, &other_machine, &path)
+                .map_or_else(String::new, |(said, _)| said);
+            for secret in &secrets {
+                let three = betrayed(secret, &said, &other_said);
+                prop_assert!(three.is_none(), "{path}: {text:?} shows {three:?}:\n{said}");
+            }
+            if let Some(invalid) = at_the_field {
+                at_themselves += 1;
+                let written = atomos_uri::Written::read(text.as_str());
+                prop_assert!(!invalid.expected.contains(&invalid.found), "{path}: {invalid:?}");
+                let userinfo = written
+                    .reference()
+                    .and_then(atomos_uri::Reference::authority)
+                    .and_then(atomos_uri::Authority::userinfo);
+                match (written.reference(), written.refusal()) {
+                    (Some(_), _) if userinfo.is_some() => {
+                        prop_assert!(invalid.found.contains("a user"), "{path}: {invalid:?}");
+                    }
+                    (Some(reference), _) if reference.query().is_some() && !text.contains('@') => {
+                        prop_assert!(
+                            invalid.found.contains("with a query (not shown)"),
+                            "{path}: {invalid:?}"
+                        );
+                    }
+                    (None, Some(refusal)) => {
+                        prop_assert!(
+                            invalid.found.starts_with(&refusal.to_string()),
+                            "{path}: {invalid:?}"
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+        prop_assert!(at_themselves > 0, "{text:?}: no field refused at itself");
+    }
+
+    /// Verifies: REQ-CONFIG-727. Technique: property, every URL field of the
+    /// keeper's block the registry finds, written with a token in its
+    /// query, and each that takes one (`address_from`) read. Oracle:
+    /// relation -- what the machine's claims say, every word of every
+    /// expectation derived, holds no three characters in a row of the token
+    /// more often than the claims of the turned token do; and at least one
+    /// field takes a token.
+    #[test]
+    fn no_claim_shows_three_characters_of_a_token_in_an_address(
+        token in "[A-Z0-9]{3,10}",
+    ) {
+        let mut taken = 0;
+        for (file, path, block, field) in url_fields() {
+            if file != File::Image || block.name != "Dyndns" {
+                continue;
+            }
+            let claims = |token: &str| {
+                let line = format!("{}: https://checkip.example.net/?token={token}", field.key);
+                let (blocks, machine) =
+                    context_of(file, block.name, field.key, &line).expect("a context");
+                on(&blocks, &machine)
+                    .ok()
+                    .map(|config| format!("{:?}", atomos_config::expectations::derive(&config)))
+            };
+            let (Some(said), Some(other)) = (claims(&token), claims(&turned(&token))) else {
+                continue;
+            };
+            taken += 1;
+            let three = betrayed(&token, &said, &other);
+            prop_assert!(three.is_none(), "{path}: {three:?}:\n{said}");
+        }
+        prop_assert!(taken > 0, "no URL field of the keeper takes a token");
     }
 }

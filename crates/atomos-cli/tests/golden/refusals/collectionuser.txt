@@ -1,0 +1,9 @@
+error[value-refused]: threats.collection: it names a user before its host, where only the vault holds the credentials
+  --> ./atomos.project.yaml:55:17
+   |
+55 |   - collection: **************************************************************************************************
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = expected: a TAXII 2.1 collection's URL: https://<host>/<api root>/collections/<UUID>/
+   = found:    an address with a user and a password before its host (not shown)
+   = help: write the URL the server gives the collection: its API root, `collections/` and its id (TAXII 2.1, section 5.2)
+error: refused: 1 refusal above

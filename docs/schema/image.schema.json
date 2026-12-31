@@ -406,7 +406,7 @@
         "dyndns2": {
           "description": "The record kept by `dyndns2`, at this update URL: `https://…/nic/update`. This or `rfc2136`, the kind as the field's name (Q-337).",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `dyndns2` and `rfc2136` is written"
         },
@@ -448,7 +448,7 @@
         "address_from": {
           "description": "Where to ask what the public address is, behind somebody else's NAT: an HTTPS URL that answers with the address alone.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "the exposed network's own address"
         },
@@ -904,7 +904,7 @@
         "url": {
           "description": "The page it shows: an absolute `http` or `https` address. This or `command`.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `url` and `command` is written"
         },
@@ -923,7 +923,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "x-atomos-value": "text"
+            "x-atomos-value": "url"
           },
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none: a page goes to its own origin alone"
@@ -933,7 +933,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "x-atomos-value": "text"
+            "x-atomos-value": "url"
           },
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "none: nothing is denied that `allow` or a page's own origin lets it reach"
@@ -1842,7 +1842,7 @@
         "http": {
           "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: a kind of test, one of which each test writes"
         },
@@ -2212,7 +2212,7 @@
         "http": {
           "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: a kind of test, one of which each test writes"
         },
