@@ -104,6 +104,9 @@ thiserror = { workspace = true }
 # A database packed with gzip, as DB-IP packs it, by the one encoder
 # (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # A Varlink call's parameters.
 atomos-json = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and

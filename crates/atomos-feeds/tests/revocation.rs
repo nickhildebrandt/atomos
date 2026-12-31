@@ -94,18 +94,19 @@ impl Signer {
     /// code signing.
     fn made() -> Self {
         use atomos_cryptography::certificate::{Issuer, Request, Role, Serial, issue};
-        use atomos_cryptography::key::Kind as KeyKind;
+        use atomos_cryptography::key::Kind;
+        use atomos_cryptography::policy::keys::KeyKind;
 
-        let key = || PrivateKey::generate(KeyKind::EcdsaP384).expect("a key");
+        let key = || PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let (root_key, middle_key, key) = (key(), key(), key());
         let root = issue(
             &Request {
-                subject: "a test root of content signatures",
+                subject: Some("a test root of content signatures"),
                 serial: Serial::Fixed(1),
                 from: VALID[0].0,
                 until: VALID[1].0,
                 role: Role::Authority { path_length: 1 },
-                purpose: None,
+                usage: None,
                 names: &[],
                 permitted: None,
             },
