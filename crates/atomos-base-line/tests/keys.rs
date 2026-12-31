@@ -137,9 +137,10 @@ fn an_input_is_linked_or_run_once_and_cited() {
     assert!(recipe.inputs.of("expat").is_some() && recipe.inputs.of("pcre2").is_none());
     assert!(!text_of("xz").contains("inputs:"), "the line's xz has none");
     // The line's inputs a build loads: Mesa runs wayland-scanner and
-    // mesa_clc, wayland-protocols runs wayland-scanner, and MPFR's
-    // configure runs a program printing libgmp's version (the review of
-    // 02-giacfamily, finding 1).
+    // mesa_clc, wayland-protocols runs wayland-scanner, MPFR's configure
+    // runs a program printing libgmp's version (the review of
+    // 02-giacfamily, finding 1), and NSS's shlibsign loads NSPR as the
+    // build signs its libraries (roadmap M24.18).
     let line = atomos_base_line::recipes().expect("the line");
     let loaded: Vec<(&str, &str)> = (line.iter())
         .flat_map(|each| {
@@ -154,6 +155,7 @@ fn an_input_is_linked_or_run_once_and_cited() {
             ("mesa", "wayland"),
             ("mesa", "mesa-clc"),
             ("mpfr", "gmp"),
+            ("nss", "nspr"),
             ("wayland-protocols", "wayland")
         ]
     );
