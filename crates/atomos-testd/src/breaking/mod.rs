@@ -115,9 +115,8 @@ enum Module {
 /// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
 /// `<id>\twireguard-peer-removed\t<device>\t<key>`,
 /// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
-/// the units that require them are left running, `stopped-by-script`
-/// where the script that breaks stops them; the units a space apart, at
-/// least one, a script empty where there is none -- each with the
+/// the units that require them are left running; the units a space apart,
+/// at least one, a script empty where there is none -- each with the
 /// outcome's word after it ([`Outcome::word`], M3.226), a line with any
 /// other or none a line the build does not write, and `\tvoter` after that
 /// where the breaking takes this server's voter, the one word the build
@@ -220,7 +219,6 @@ fn stop_of(kind: &str) -> Option<Stop> {
     match kind {
         "stopped" => Some(Stop::WithWhatRequiresThem),
         "stopped-alone" => Some(Stop::Alone),
-        "stopped-by-script" => Some(Stop::ByTheScript),
         _ => None,
     }
 }

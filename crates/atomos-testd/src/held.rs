@@ -107,8 +107,6 @@ pub(crate) enum Stop {
     /// By systemd, the units that require them left running:
     /// `stopped-alone`.
     Alone,
-    /// By the module's script, run after the hold: `stopped-by-script`.
-    ByTheScript,
 }
 
 /// A unit's drop-in laid by the daemon: its file, and its directory where
@@ -239,7 +237,6 @@ fn hold(stop: Stop, units: Units<'_>, held: &mut Held) -> Result<(), String> {
             held.dependents = active_dependents(&held.units, &held.triggers, units)?;
         }
         Stop::Alone => argv.push("--job-mode=ignore-dependencies"),
-        Stop::ByTheScript => return Ok(()),
     }
     argv.push("--");
     argv.extend(held.units.iter().map(String::as_str));
@@ -866,28 +863,6 @@ pub(crate) mod tests {
         );
         assert!(manager.stopped("agent.service").exists());
         held.released(manager.units()).expect("released");
-    }
-
-    #[test]
-    fn units_the_module_s_script_stops_are_held_and_not_stopped_by_the_daemon() {
-        let manager = StandIn::reading("");
-        let held = held(
-            &stopped(&["home.mount"], Stop::ByTheScript),
-            manager.units(),
-        )
-        .expect("held");
-        assert!(manager.drop_in("home.mount").is_file());
-        assert_eq!(
-            of_the_manager(&manager.calls()),
-            [
-                "show --property=Id --value -- home.mount",
-                "daemon-reload",
-                "show --property=DropInPaths --value -- home.mount",
-                "show --property=TriggeredBy --value -- home.mount",
-            ]
-        );
-        held.released(manager.units()).expect("released");
-        assert!(of_the_manager(&manager.calls()).contains(&"start -- home.mount"));
     }
 
     #[test]

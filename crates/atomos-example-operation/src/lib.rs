@@ -4,8 +4,9 @@
 //! administrator is operated to its first build, as one data: the studio,
 //! whose router names a key and two passwords of the project's vault; the
 //! office, whose gateway carries a vault of its own made from the
-//! project's; and the company, whose gateways carry the keys of the links
-//! between its sites in vaults of their own -- each a project an
+//! project's; the company, whose gateways carry the keys of the links
+//! between its sites in vaults of their own; and the laptop, whose vault
+//! gives the pool its person's home lies on its key -- each a project an
 //! administrator pushes versions to, whose networked machines say where
 //! their updates come from.
 //!
@@ -55,7 +56,7 @@
 //!     .ok_or("the change applies")?;
 //! assert!(written.starts_with("name: router\n\nupdates: { reachable_from: "));
 //! // An example that builds without an administrator is operated by none.
-//! assert!(of("laptop-desktop").is_none());
+//! assert!(of("lobby").is_none());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -327,9 +328,24 @@ pub const OFFICE_SETTINGS: [Settings; 2] = [
     },
 ];
 
+/// The laptop: where versions reach it from. Its vault is made from the
+/// project's, and gives the pool its home and its work lie on its key at
+/// boot (D-20261229-1348): no entry is put in by hand.
+pub const LAPTOP_DESKTOP: Operation = Operation {
+    validated: None,
+    writes: &[Write {
+        asked: &["error[choice-not-written]: ./kq7zvx.atomos.yaml:"],
+        probe: Probe::Validated,
+        file: "kq7zvx.atomos.yaml",
+        change: Change::Appended("\nupdates: { reachable_from: [home] }\n"),
+    }],
+    entries: &[],
+};
+
 /// Every example operated, by its directory under `examples/`.
-pub const EXAMPLES: [(&str, &Operation); 3] = [
+pub const EXAMPLES: [(&str, &Operation); 4] = [
     ("company", &COMPANY),
+    ("laptop-desktop", &LAPTOP_DESKTOP),
     ("office", &OFFICE),
     ("studio", &STUDIO),
 ];

@@ -92,22 +92,13 @@ fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
 }
 
 /// Verifies: REQ-RESOURCE-50. Technique: equivalence partitioning, one copy
-/// under each kind of filesystem mounted over it at boot -- one mounted by
-/// its identity, a pool's dataset, one the kernel mounts fresh -- and one
-/// beside each. Oracle: specification (decision 0276 point 6: a mount's
+/// under each kind of filesystem mounted over it at boot -- a pool's
+/// dataset, one the kernel mounts fresh -- and one beside each. Oracle: specification (decision 0276 point 6: a mount's
 /// claim on everything below its path takes effect at every boot over the
 /// copy's; the addendum of archreview-r19: one relation, one text, a
 /// remedy per cause).
 #[test]
 fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
-    let identity = expect_contradiction(indoc! {"
-        files:
-          - from: ./x
-            to: /srv/media/x
-        mounts:
-          - path: /srv/media
-            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
-    "});
     let dataset = expect_contradiction(indoc! {"
         files:
           - from: ./x
@@ -121,12 +112,6 @@ fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
     "});
     let kernel = expect_contradiction("files:\n  - from: ./x\n    to: /run/x\n");
     for (refused, to, field, remedy) in [
-        (
-            &identity,
-            "/srv/media/x",
-            Some("mounts.path"),
-            "onto the filesystem that is mounted there",
-        ),
         (
             &dataset,
             "/srv/media/x",
@@ -162,9 +147,12 @@ fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
         files:
           - from: ./x
             to: /srv/mediax
-        mounts:
-          - path: /srv/media
-            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: media
+                path: /srv/media
     "});
 }
 

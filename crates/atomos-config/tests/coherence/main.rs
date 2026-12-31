@@ -18,7 +18,6 @@ mod dyndns;
 mod files;
 mod firewall;
 mod kiosk;
-mod mounts;
 mod networks;
 mod operator_tests;
 mod ssh;

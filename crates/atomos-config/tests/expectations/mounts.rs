@@ -1,116 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A mount: the filesystem it names, mounted where it says. It holds no
-//! person's home, which is refused (`coherence::mounts`); a home a dataset
-//! holds is asked among the storage claims
-//! (`storage::a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed`).
-//! Every machine's mounts, a declared one's among them: held to the
-//! machine's table of mounts.
+//! Every machine's mounts: held to the machine's table of mounts. What
+//! outlives a start is a pool's dataset, asked among the storage claims
+//! (`storage::a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed`);
+//! `mounts` is no key any more (D-20261229-1348).
 
 use atomos_config::expectations::{Breaker, Check, Held, MACHINE_MOUNTS};
 use atomos_mounts::Reach;
-use atomos_test_world::answer::Outcome;
 
-use super::{built, decides};
-
-#[test]
-fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says() {
-    let config = built(
-        "target: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
-         0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
-         subvolume: data/builds\n",
-    );
-    let claims = atomos_config::expectations::derive(&config);
-    let claim = |id: &str| {
-        claims
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("no claim {id}"))
-    };
-    for (id, field, says) in [
-        ("mounts:mounted/srv/cache", "mounts.path", "TARGET"),
-        (
-            "mounts:filesystem/srv/cache",
-            "mounts.uuid",
-            "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b",
-        ),
-        (
-            "mounts:filesystem/var/lib/builds",
-            "mounts.label",
-            "scratch",
-        ),
-        (
-            "mounts:subvolume/var/lib/builds",
-            "mounts.subvolume",
-            "/data/builds",
-        ),
-    ] {
-        let found = claim(id);
-        assert_eq!(found.origin.field(), field, "{id}");
-        assert!(
-            format!("{:?}", found.check).contains(says),
-            "{id}: {:?}",
-            found.check
-        );
-    }
-    assert!(
-        !claims
-            .iter()
-            .any(|claim| claim.id == "mounts:subvolume/srv/cache"),
-        "a filesystem's top is no subvolume"
-    );
-    // Each the whole of what `findmnt` answers, at both ends.
-    let label = &claim("mounts:filesystem/var/lib/builds").check;
-    assert!(decides(label, "findmnt", "scratch"));
-    assert!(!decides(label, "findmnt", "myscratch"));
-    assert!(!decides(label, "findmnt", "scratch2"));
-    let subvolume = &claim("mounts:subvolume/var/lib/builds").check;
-    assert!(decides(subvolume, "findmnt", "/data/builds"));
-    assert!(!decides(subvolume, "findmnt", "/old/data/builds"));
-    // Broken by its unit, as systemd names it, held stopped while the
-    // claim is asked -- taken away lazily from under whatever holds a file
-    // in it, which a stop of the unit refuses.
-    for (path, unit) in [
-        ("/srv/cache", "srv-cache.mount"),
-        ("/var/lib/builds", "var-lib-builds.mount"),
-    ] {
-        assert_eq!(
-            claim(&format!("mounts:mounted{path}")).breaker,
-            atomos_config::expectations::Breaker::Stopped(
-                atomos_config::expectations::Stopped::units([unit], Outcome::Otherwise)
-                    .stopped_by(format!("umount --lazy '{path}'"))
-            ),
-            "{path}"
-        );
-    }
-}
-
-/// Verifies: REQ-STORAGE-350. Technique: scenario. Oracle: specification.
-/// A filesystem declared at `/home` is asked past the root's own `/home`,
-/// the overlay atomos-init binds there under it: each of its claims asks
-/// `findmnt` of no overlay, so that the bind neither adds a line to what
-/// is compared nor answers for the filesystem when it is gone.
-#[test]
-fn a_filesystem_declared_at_home_is_asked_past_the_root_s_own() {
-    let config =
-        built("target: vm\nmounts:\n  - path: /home\n    label: homes\n    subvolume: homes\n");
-    let claims = atomos_config::expectations::derive(&config);
-    for id in [
-        "mounts:mounted/home",
-        "mounts:filesystem/home",
-        "mounts:subvolume/home",
-    ] {
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("no claim {id}"));
-        let asked = format!("{:?}", claim.check);
-        assert!(
-            asked.contains("--types nooverlay") || asked.contains(r#""--types", "nooverlay""#),
-            "{id}: {asked}"
-        );
-    }
-}
+use super::built;
 
 /// Verifies: REQ-STORAGE-350, REQ-STORAGE-351. Technique: partition. Oracle: specification.
 /// Every machine holds each of its mounts to the machine's table, tries

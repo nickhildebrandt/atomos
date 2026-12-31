@@ -4,10 +4,12 @@
 //! how a test build of one is made: the flipped machine of nothing else
 //! ([`FLIPPED`]), the same machine with a service keeping its data on a
 //! pool, as its version before and after an update builds it ([`KEEPING`],
-//! [`KEPT`]), the flipped machine with a desktop session ([`DESKTOP`]),
-//! and the one member of its site's cluster ([`MEMBER`]), each
-//! its fixture, the names its project gives it, and what a build of it that
-//! takes pushed versions carries beside the fixture's own lines.
+//! [`KEPT`]), the same machine with a person's home on a pool, before and
+//! after a newcomer is added ([`HOME_WRITTEN`], [`HOME_KEPT`]), the flipped
+//! machine with a desktop session ([`DESKTOP`]), and the one member of its
+//! site's cluster ([`MEMBER`]), each its fixture, the names its project
+//! gives it, and what a build of it that takes pushed versions carries
+//! beside the fixture's own lines.
 
 use crate::common::administrator::Acknowledged;
 use crate::common::fixtures;
@@ -105,6 +107,25 @@ pub(crate) const DESKTOP: Slotted = Slotted {
     wired: fixtures::flipped_project_of_a_desktop,
     acknowledges: fixtures::ROOT_READS_THE_DESKTOP,
     ..FLIPPED
+};
+
+/// [`FLIPPED`] taking pushed versions, `ada`'s home a dataset of its pool,
+/// the project's test writing a file of hers there
+/// ([`fixtures::flipped_home_written`]): the version before a newcomer
+/// whose name leads to her id is added.
+pub(crate) const HOME_WRITTEN: Slotted = Slotted {
+    carried: |fixture, _| fixtures::flipped_home_written(&fixture),
+    acknowledges: fixtures::HOME_ON_A_POOL,
+    pooled: true,
+    ..FLIPPED
+};
+
+/// [`HOME_WRITTEN`]'s version after: the newcomer written apart, and the
+/// project's tests that her file is still hers and not his
+/// ([`fixtures::flipped_home_kept`]).
+pub(crate) const HOME_KEPT: Slotted = Slotted {
+    carried: |fixture, _| fixtures::flipped_home_kept(&fixture),
+    ..HOME_WRITTEN
 };
 
 /// The one member of its site's cluster (decision 0148): etcd's data on the

@@ -301,20 +301,20 @@
 //! **State set again at every start** (D-20261226-1659, D-20261226-1701).
 //! `systemd-tmpfiles` applies every line of a `tmpfiles.d` file at every
 //! start: on a place in memory that is how the place comes to be, and on a
-//! place that outlives the start -- a dataset, a filesystem of `mounts`, the
-//! ESP -- it puts back an owner or a mode a person changed, and makes a
-//! place again that was deleted or lost with its dataset, without a word:
-//! the repair of a departure atomos never makes by itself
-//! (D-20261223-0423-2). Every file systemd reads is read, by its grammar
-//! ([`crate::tmpfiles`]), and every command whose program is directly one
-//! that changes a place's state of a service a package brings that runs
-//! -- enabled by a link of the machine's or of the packages' own, with the
-//! packages' drop-ins -- or of a person's `services:`; atomos's own units
-//! are its modules' decisions, held by their tests. A line, of its kind
-//! but `C` and the recursive `Z`, `A`, `T`, `H` and `K`, acts at its path's
-//! own mount: systemd's cleaning and removal skip every other one. A line or a
-//! command that reaches a persistent place of the machine is refused,
-//! naming the file, the line and the place, unless the closed list
+//! place that outlives the start -- a dataset, the ESP -- it puts back an
+//! owner or a mode a person changed, and makes a place again that was
+//! deleted or lost with its dataset, without a word: the repair of a
+//! departure atomos never makes by itself (D-20261223-0423-2). Every file
+//! systemd reads is read, by its grammar ([`crate::tmpfiles`]), and every
+//! command whose program is directly one that changes a place's state of a
+//! service a package brings that runs -- enabled by a link of the machine's
+//! or of the packages' own, with the packages' drop-ins -- or of a person's
+//! `services:`; atomos's own units are its modules' decisions, held by
+//! their tests. A line, of its kind but `C` and the recursive `Z`, `A`,
+//! `T`, `H` and `K`, acts at its path's own mount: systemd's cleaning and
+//! removal skip every other one. A line or a command that reaches a
+//! persistent place of the machine is refused, naming the file, the line
+//! and the place, unless the closed list
 //! [`atomos_config::repairs::RepairDebt`] still names it -- or it is a
 //! person's own, `files:` or `services:`, which the build says. A security
 //! invariant of class S (decision 0279): a package's file is not written
