@@ -17,6 +17,7 @@ mod secret_mark;
 use std::cell::Cell;
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::os::fd::AsFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
@@ -38,6 +39,7 @@ use gtk::prelude::{
 };
 
 use common::keyboard::{de, us};
+use common::session_loop::SessionLoop;
 use common::world::at_scale;
 
 /// Set in the client process.
@@ -198,32 +200,30 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
         &runtime,
         "a_gtk_window_is_shown_on_the_headless_screen",
     );
-    let start = Instant::now();
     let mut centre = [0; 4];
-    while start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
-        let mapped = session
-            .desktop()
-            .windows()
-            .iter()
-            .any(|window| window.location.is_some());
-        if mapped {
-            let pixels = session.screen().read().expect("the screen read back");
-            let at = (120 * 320 + 160) * 4;
-            centre = pixels[at..at + 4].try_into().expect("four bytes");
-            if centre == RED {
-                break;
+    // Until the window is red at the centre, or the client ended.
+    let _shown = turned_within(
+        &mut session,
+        &listener,
+        None,
+        Instant::now() + PATIENCE,
+        |session| {
+            let mapped = session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|window| window.location.is_some());
+            if mapped {
+                let pixels = session.screen().read().expect("the screen read back");
+                let at = (120 * 320 + 160) * 4;
+                centre = pixels[at..at + 4].try_into().expect("four bytes");
+                if centre == RED {
+                    return true;
+                }
             }
-        }
-        if child.try_wait().expect("the client's state").is_some() {
-            break;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+            child.try_wait().expect("the client's state").is_some()
+        },
+    );
     let _killed = child.kill();
     let status = child.wait();
     let mut said = String::new();
@@ -313,15 +313,7 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
         &runtime,
         "text_typed_and_a_click_reach_a_gtk_window",
     );
-    let stdout = child.stdout.take().expect("the client's output");
-    let (said, heard) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if said.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    let (heard, reader) = lines_of(&mut child);
     let mut lines = Vec::new();
     let wait_for = |session: &mut Session<Headless>, line: &str, lines: &mut Vec<String>| {
         turned_until(session, &listener, &heard, lines, |_, lines| {
@@ -355,22 +347,21 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
         }
     }
     let typed = ready && wait_for(&mut session, &format!("typed {TYPED}"), &mut lines);
-    // A click needs the window drawn, which typing did not.
-    let start = Instant::now();
-    while session
-        .desktop()
-        .visible(session.desktop().areas()[0])
-        .next()
-        .is_none()
-        && start.elapsed() < PATIENCE
-    {
-        turn(&mut session, &listener);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+    // A click needs the window drawn, which typing did not; one not drawn
+    // takes no click, which the assertion says.
+    let _drawn = turned_within(
+        &mut session,
+        &listener,
+        Some(&heard.said),
+        Instant::now() + PATIENCE,
+        |session| {
+            session
+                .desktop()
+                .visible(session.desktop().areas()[0])
+                .next()
+                .is_some()
+        },
+    );
     // The window, 200x120, is centred at (60, 60); the button is its lower
     // half.
     if typed {
@@ -943,13 +934,13 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
 }
 
 /// The scene's client started on `display`, handed `launched` where it is
-/// given, and a channel of the lines it says.
+/// given, and the lines it says ([`lines_of`]).
 fn scene_started(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     backdrop: &str,
     launched: Option<&str>,
-) -> (Child, mpsc::Receiver<String>) {
+) -> (Child, Heard) {
     let mut child = rerun_as_client(
         runtime,
         display,
@@ -957,15 +948,7 @@ fn scene_started(
         (SCENE, backdrop),
         launched,
     );
-    let stdout = child.stdout.take().expect("the client's output");
-    let (said, heard) = mpsc::channel();
-    thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if said.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    let (heard, _reader) = lines_of(&mut child);
     (child, heard)
 }
 
@@ -1002,32 +985,31 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
         backdrop,
         Some(&token),
     );
-    let start = Instant::now();
-    let mut ready = false;
-    while !ready && start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
-        // Shown on no ground of the focus's, the scene's window lies beneath
-        // the backdrop (R22.88), where Mutter's reference pictures show it
-        // above: the person switches to it, Alt+Tab -- a key, so that no
-        // pointer is drawn, tapped before the switcher's popup is due --,
-        // each window of a client of no app's unit an application alone.
-        if let Some(scene) = titled(&session, "scene")
-            && session.desktop().active() != Some(&scene)
-        {
-            handed_chord(&mut session, &[KEY_LEFTALT, KEY_TAB]);
-        }
-        ready = heard.try_iter().any(|line| line == "ready");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+    let ready = turned_within(
+        &mut session,
+        &listener,
+        Some(&heard.said),
+        Instant::now() + PATIENCE,
+        |session| {
+            // Shown on no ground of the focus's, the scene's window lies
+            // beneath the backdrop (R22.88), where Mutter's reference
+            // pictures show it above: the person switches to it, Alt+Tab --
+            // a key, so that no pointer is drawn, tapped before the
+            // switcher's popup is due --, each window of a client of no
+            // app's unit an application alone.
+            if let Some(scene) = titled(session, "scene")
+                && session.desktop().active() != Some(&scene)
+            {
+                handed_chord(session, &[KEY_LEFTALT, KEY_TAB]);
+            }
+            heard.try_iter().any(|line| line == "ready")
+        },
+    );
     let rgba = steady(|| {
         turn(&mut session, &listener);
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+            reason = "debt (ci/pauses.tsv): the screen read every 2 ms, the session turned between, until it holds still once the scene's client is ready; the event would be the scene's client's last frame presented, a frame callback the client would pass on, or its word that it commits no more"
         )]
         thread::sleep(Duration::from_millis(2));
         session.screen().read().expect("the screen read back")
@@ -1063,6 +1045,7 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
     let until = Instant::now() + PATIENCE;
     let ready = std::iter::from_fn(|| {
         heard
+            .lines
             .recv_timeout(until.saturating_duration_since(Instant::now()))
             .ok()
     })
@@ -1443,42 +1426,109 @@ fn entry_client(wanted: &'static str) {
     main.run();
 }
 
+/// The lines a client says, as they come ([`lines_of`]), each counted on
+/// an eventfd as it is sent, so that a wait in the session's loop wakes
+/// for it ([`turned_within`]).
+struct Heard {
+    /// The lines.
+    lines: mpsc::Receiver<String>,
+    /// Where each line is counted as it is sent.
+    said: File,
+}
+
+impl Heard {
+    /// The lines come since the last call, taken.
+    fn try_iter(&self) -> mpsc::TryIter<'_, String> {
+        self.lines.try_iter()
+    }
+}
+
 /// The output lines of `child`, as they come, read in a thread of their
-/// own.
-fn lines_of(child: &mut Child) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
-    let stdout = child.stdout.take().expect("the client's output");
-    let (said, heard) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if said.send(line).is_err() {
-                break;
-            }
+/// own, which counts each as it sends it ([`Heard`]).
+fn lines_of(child: &mut Child) -> (Heard, thread::JoinHandle<()>) {
+    let said = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::empty())
+        .map(File::from)
+        .expect("an eventfd the client's lines are counted on");
+    let (lines, reader) = counted_lines_of(child, said.try_clone().expect("a copy of the eventfd"));
+    (Heard { lines, said }, reader)
+}
+
+/// Turns `session` until `done` holds of it or `until` passed: whether it
+/// held. Between turns it waits in the session's own loop
+/// ([`SessionLoop::wait`]) for a client's request, a client at `listener`,
+/// a count on `said` where it is given -- a client's line, a peer's word
+/// ([`Heard`]) -- or the session's deadline, never for a while (§5d rule
+/// 44).
+fn turned_within(
+    session: &mut Session<Headless>,
+    listener: &UnixListener,
+    said: Option<&File>,
+    until: Instant,
+    mut done: impl FnMut(&mut Session<Headless>) -> bool,
+) -> bool {
+    let mut session_loop = SessionLoop::new(session);
+    session_loop.woken_by(
+        listener
+            .as_fd()
+            .try_clone_to_owned()
+            .expect("a copy of the listener"),
+    );
+    if let Some(said) = said {
+        session_loop.woken_by_count(said.try_clone().expect("a copy of the eventfd"));
+    }
+    loop {
+        turn(session, listener);
+        if done(session) {
+            return true;
         }
-    });
-    (heard, reader)
+        if Instant::now() >= until {
+            return false;
+        }
+        session_loop.wait(session, until);
+    }
 }
 
 /// Turns `session` until `done` holds of it and the client's lines,
 /// gathered into `lines` from `heard`, or the patience runs out: whether
-/// it held.
+/// it held ([`turned_within`]).
 fn turned_until(
     session: &mut Session<Headless>,
     listener: &UnixListener,
-    heard: &mpsc::Receiver<String>,
+    heard: &Heard,
     lines: &mut Vec<String>,
     mut done: impl FnMut(&Session<Headless>, &[String]) -> bool,
 ) -> bool {
-    let start = Instant::now();
-    while !done(session, lines) && start.elapsed() < PATIENCE {
-        turn(session, listener);
-        lines.extend(heard.try_iter());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the GTK client's lines, the session turned every 2 ms; the event it should wait on instead: the session's display socket, its listener or the client's channel readable, polled with the remaining bound, a turn as either has something"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    done(session, lines)
+    turned_within(
+        session,
+        listener,
+        Some(&heard.said),
+        Instant::now() + PATIENCE,
+        |session| {
+            lines.extend(heard.try_iter());
+            done(session, lines)
+        },
+    )
+}
+
+/// Turns `session` for `long`, the client's lines gathered into `lines`
+/// from `heard` meanwhile ([`turned_within`]).
+fn turned_for(
+    session: &mut Session<Headless>,
+    listener: &UnixListener,
+    heard: &Heard,
+    lines: &mut Vec<String>,
+    long: Duration,
+) {
+    let _passed = turned_within(
+        session,
+        listener,
+        Some(&heard.said),
+        Instant::now() + long,
+        |_| {
+            lines.extend(heard.try_iter());
+            false
+        },
+    );
 }
 
 /// The key `code` pressed or released, handed to `session` as the seat's.
@@ -1781,11 +1831,9 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
     // Left alone for a second, it draws not a frame more: its ticks are
     // counted once the lines its last frame said have come.
     let alone = |session: &mut Session<Headless>, lines: &mut Vec<String>, long: Duration| {
-        let start = Instant::now();
-        let _left = covered
-            && turned_until(session, &listener, &heard, lines, |_, _| {
-                start.elapsed() >= long
-            });
+        if covered {
+            turned_for(session, &listener, &heard, lines, long);
+        }
         ticks(lines)
     };
     let hidden_at = alone(&mut session, &mut lines, Duration::from_millis(250));
@@ -1957,7 +2005,7 @@ fn counted(lines: &[String], line: &str) -> usize {
 struct MenuSession<'a> {
     session: Session<Headless>,
     listener: &'a UnixListener,
-    heard: &'a mpsc::Receiver<String>,
+    heard: &'a Heard,
     lines: Vec<String>,
 }
 
@@ -1978,8 +2026,13 @@ impl MenuSession<'_> {
     /// motions, each a frame apart -- the case's subject --, by the pump
     /// of [`turned_until`].
     fn refresh(&mut self) {
-        let start = Instant::now();
-        let _paced = self.until(|_| start.elapsed() >= Duration::from_micros(16_667));
+        turned_for(
+            &mut self.session,
+            self.listener,
+            self.heard,
+            &mut self.lines,
+            Duration::from_micros(16_667),
+        );
     }
 
     /// Turns the session until `held` holds of its menus, or an answer's

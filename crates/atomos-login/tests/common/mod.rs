@@ -22,6 +22,7 @@ use atomos_cryptography::tpm::Lockout;
 use atomos_journal::{Recorded, Recording, Sending};
 use atomos_json::Value;
 use atomos_login::caller::Caller;
+use atomos_login::places::Places;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
@@ -386,8 +387,8 @@ impl Bed {
                     .pop_front()
                     .unwrap_or(Caller::Other)
             }),
-            served: AtomicUsize::new(0),
-            running: Arc::default(),
+            served: Places::new(),
+            running: Arc::new(Places::new()),
             journal: Mutex::new(Box::new(Sending(sender))),
         });
         let listener = UnixListener::bind(&socket).expect("bound");

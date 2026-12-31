@@ -1649,7 +1649,7 @@ fn a_buffer_left_waiting_by_a_frame_that_drew_nothing_is_read_at_the_next() {
         if !world.session.desktop().wants_frame() {
             break;
         }
-        world.rest();
+        world.rest(std::time::Instant::now());
         let now_us = world.now_us();
         world.session.advance(now_us).expect("the session's frame");
     }

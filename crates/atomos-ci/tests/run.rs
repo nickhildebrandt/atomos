@@ -20,8 +20,9 @@ use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job};
 use atomos_ci::run::{Done, Outcome, Ran, Setting, execute};
 use atomos_output::Output;
-use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
+use atomos_syscall::fs::{Mode, OFlags, open};
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_testkit::processes::Followed;
 use atomos_testkit::timeout::Timeout;
 
 /// The stages, each one of `ci/legacy.sh`'s: told to keep a case, any
@@ -30,8 +31,11 @@ use atomos_testkit::timeout::Timeout;
 /// directory the driver names (`ATOMOS_PROPTEST_KEPT`); told to leave nothing readable, any puts a
 /// file where the crates were, and passes; told to hang for some seconds,
 /// any starts a child deaf to SIGTERM that sleeps twice as long, says its
-/// group, sleeps those seconds and passes; `contract` fails where asked,
-/// once `outstanding` has started, leaving the mark its environment names;
+/// group and that child through the named pipe its environment names,
+/// holds until the test answers a line on the one beside it with `.go`,
+/// then becomes a sleep of those seconds and passes;
+/// `contract` fails where asked, once `outstanding` has started, leaving
+/// the mark its environment names;
 /// `outstanding` waits for that mark, and then passes or, told to linger
 /// some seconds, runs until it is ended or they are out -- so that which
 /// ends first is never a race of the machine's load -- or, told to wait,
@@ -63,9 +67,11 @@ if [ -n "$ATOMOS_FIXTURE_UNREAD" ]; then
 fi
 if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     (trap '' TERM; exec sleep "$((2 * ATOMOS_FIXTURE_HANG_FOR))") &
-    echo "$$" > "$ATOMOS_FIXTURE_HANG.part" && mv "$ATOMOS_FIXTURE_HANG.part" "$ATOMOS_FIXTURE_HANG"
-    sleep "$ATOMOS_FIXTURE_HANG_FOR"
-    exit 0
+    exec 3<>"$ATOMOS_FIXTURE_HANG.go"
+    echo "$$ $!" > "$ATOMOS_FIXTURE_HANG"
+    read -r _ <&3
+    exec 3<&-
+    exec sleep "$ATOMOS_FIXTURE_HANG_FOR"
 fi
 case "$stage" in
     coverage)
@@ -405,6 +411,44 @@ fn alive(pid: &str) -> bool {
     })
 }
 
+/// The members of the stage's group, said through the named pipe `group`
+/// while the stage holds for the test's answer -- both alive, their IDs
+/// theirs -- each followed by its pidfd whatever reaps it and takes its ID
+/// since; then the stage is let go by a line on the pipe `go`.
+fn members_held(group: &Path, go: &Path) -> Vec<Followed> {
+    let said = atomos_testkit::told::told("the stage's group", group, Timeout::Answer);
+    let members = said
+        .split_whitespace()
+        .map(|member| {
+            let pid = member
+                .parse()
+                .unwrap_or_else(|_| panic!("a process's ID: {said:?}"));
+            Followed::of(pid)
+                .unwrap_or_else(|error| panic!("{member} followed: {}", atomos_error::said(&error)))
+        })
+        .collect::<Vec<Followed>>();
+    // The stage holds the answer's pipe open itself, so that this
+    // open finds its reader at once, or says it is gone.
+    let answer = open(go, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty())
+        .unwrap_or_else(|error| panic!("the stage's answer pipe: {}", atomos_error::said(&error)));
+    std::io::Write::write_all(&mut std::fs::File::from(answer), b"go\n").expect("the stage let go");
+    members
+}
+
+/// Until `log` has been read whole once from now, within
+/// [`Timeout::Start`]: the run opens it for each look while the stage
+/// runs, one look after another, so its third opening from now (the test
+/// kit's `watched::Openings`, inotify's `IN_OPEN`) comes after a read that
+/// was opened after the watch was set has closed: whatever was written to
+/// the log before now, that read read.
+fn read_twice(log: &Path) {
+    let mut openings = atomos_testkit::watched::Openings::of(log);
+    assert!(
+        openings.reached(3, Timeout::Start.duration()),
+        "the run did not read the stage's log whole within Timeout::Start"
+    );
+}
+
 /// The run of the `outstanding` stage, waiting, with `meanwhile` done to its log
 /// once it runs: the run's answer, and whether the stage's shell still ran
 /// once the run had answered. The stage is let go where `released`; where
@@ -424,20 +468,18 @@ fn with_its_log(
             ran(&root, &run, &[Stage::Outstanding], &environment, false).map(|ran| ran.done)
         });
         let stage = atomos_testkit::told::told("the stage's ID", &started, Timeout::Start);
-        // What the stage said is relayed by now, or soon: then its log
-        // is changed under it.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the run's look at the stage's log, which relays what the stage said, before the log is changed under it; the event it should wait on instead: the run's read of the log closed, inotify's IN_CLOSE_NOWRITE on it, which atomos_syscall's watch flags do not offer yet"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
-        meanwhile(&run.join("outstanding-legacy.log"));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the run's look at the changed log while the stage still runs, before the stage is let go; the event it should wait on instead: the run's own word of each look -- a look that finds no log opens nothing, so no watch of the file tells it -- which the run does not give yet"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
+        // What the stage said is relayed by now: a look of the run's that
+        // began after it said its ID -- its log read whole twice from here
+        // -- read it. Then its log is changed under it.
+        let log = run.join("outstanding-legacy.log");
+        read_twice(&log);
+        meanwhile(&log);
         if released {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the run's look at the changed log while the stage still runs, before the stage is let go; the event it should wait on instead: the run's own word of each look -- a look that finds no log opens nothing, so no watch of the file tells it -- which the run does not give yet"
+            )]
+            std::thread::sleep(Duration::from_millis(200));
             std::fs::write(&wait, "").expect("written");
         }
         let answer = running.join().expect("the run did not panic");
@@ -534,24 +576,28 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let rule =
         |job: &Job| deadline::deadline(&history, "commit", &COUNTED, job.stage.word(), bounds);
     let began = Instant::now();
-    let done = held(
-        &root,
-        &run,
-        &[Stage::Outstanding],
-        &environment,
-        false,
-        &rule,
-        &Arc::new(AtomicI32::new(0)),
-        &Output::kept(false).0,
-    )
-    .expect("ran")
-    .done;
-    let leader: i32 = std::fs::read_to_string(&group)
-        .expect("the stage said its group before its deadline")
-        .trim()
-        .parse()
-        .expect("a process's ID");
-    let group = Pid::from_raw(leader).expect("an ID");
+    let go = PathBuf::from(format!("{}.go", group.display()));
+    atomos_testkit::told::pipe(&group);
+    atomos_testkit::told::pipe(&go);
+    let (done, members) = std::thread::scope(|scope| {
+        // Each member of its group, the leader and its deaf child, taken
+        // while the stage holds.
+        let members = scope.spawn(|| members_held(&group, &go));
+        let done = held(
+            &root,
+            &run,
+            &[Stage::Outstanding],
+            &environment,
+            false,
+            &rule,
+            &Arc::new(AtomicI32::new(0)),
+            &Output::kept(false).0,
+        )
+        .expect("ran")
+        .done;
+        (done, members.join().expect("its members named"))
+    });
+    assert_eq!(members.len(), 2, "the leader and its deaf child");
     // Ended at its deadline, not after the hang the test bounds it by.
     let Outcome::Overran(overrun) = &done[0].outcome else {
         panic!(
@@ -578,16 +624,16 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     assert!(said.starts_with(&named), "{said}");
     assert!(said.contains("outstanding-legacy.log"), "{said}");
     // Nothing of its group is left: the child deaf to SIGTERM, which sleeps
-    // past this look, ended with it. Asked of the group alone, never of the
-    // machine's processes.
+    // past this look, ended with it -- each member's end on its pidfd,
+    // never a look at the machine's processes.
     let looked = Instant::now() + Timeout::Answer.duration();
-    while kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH) {
-        assert!(Instant::now() < looked, "a process of its group lived on");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the end of every process of the stage's group, the group signalled with 0 every 10 ms; the event it should wait on instead: a pidfd for each member the stage says, each readable within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
+    for member in &members {
+        assert!(
+            member
+                .ended_within(looked.saturating_duration_since(Instant::now()))
+                .unwrap_or_else(|error| panic!("its end: {}", atomos_error::said(&error))),
+            "a process of its group lived on past Timeout::Answer"
+        );
     }
     // The run's events say the deadline it started with, and how it ended.
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");

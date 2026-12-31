@@ -373,10 +373,19 @@ pub fn set_running(
 }
 
 /// Why the thread `number` could not be named, as the kernel's `errno`
-/// says: no thread has the number, or the kernel refused.
+/// says: no thread has the number, or the kernel refused. A thread that
+/// ended keeps its number a moment, while the kernel releases it: its
+/// pidfd is refused as `EINVAL` then -- the number is there, and no task
+/// on it (`pidfd_prepare`) -- and as `ESRCH` once it is gone. Either is a
+/// number no thread has. That reading holds from Linux 6.9, which knows
+/// `PIDFD_THREAD`; a kernel before it refuses the flag itself as
+/// `EINVAL`, every thread alike, and would be misread as "no thread".
+/// atomos runs on no such kernel: an image's is atomos's own, the newest
+/// longterm series OpenZFS builds for (Q-368, amended 2026-12-23 by
+/// decision 0300), and was Debian 13's 6.12 before it.
 fn unnamed(number: u32, errno: Errno) -> Refusal {
     match errno {
-        Errno::SRCH => Refusal::NoThread { thread: number },
+        Errno::SRCH | Errno::INVAL => Refusal::NoThread { thread: number },
         errno => kernel("name the thread")(errno),
     }
 }
@@ -396,6 +405,11 @@ mod tests {
     fn a_thread_the_kernel_will_not_name_is_said_apart_from_one_that_is_not() {
         assert_eq!(
             atomos_error::said(&unnamed(7, Errno::SRCH)),
+            "there is no thread 7"
+        );
+        // A number the kernel is releasing: no thread's either.
+        assert_eq!(
+            atomos_error::said(&unnamed(7, Errno::INVAL)),
             "there is no thread 7"
         );
         // Out of descriptors: the kernel's refusal, not the thread's absence.

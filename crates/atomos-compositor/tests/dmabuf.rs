@@ -173,7 +173,7 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
 }
 
 /// [`served`]'s world, on `screen`, whose clock is `clock`.
-fn served_on<S: Screen>(
+fn served_on<S: Screen + 'static>(
     screen: S,
     clock: Stepped,
 ) -> (World<S>, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
@@ -209,7 +209,11 @@ fn served_on<S: Screen>(
 }
 
 /// The world pumped, and the client's DMA-BUF objects told what came.
-fn pump<S: Screen>(world: &mut World<S>, queue: &mut EventQueue<Shared>, shared: &mut Shared) {
+fn pump<S: Screen + 'static>(
+    world: &mut World<S>,
+    queue: &mut EventQueue<Shared>,
+    shared: &mut Shared,
+) {
     world.pump();
     queue.dispatch_pending(shared).expect("dispatched");
 }

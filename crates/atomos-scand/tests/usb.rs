@@ -239,32 +239,36 @@ fn plug(
     (scanner, bus, id)
 }
 
-/// `ListScanners` asked again until `done` holds of its reply or `within`
-/// of `since` passed: the last reply, and when it came after `since`.
+/// `ListScanners` asked of `served` over `client` until `done` holds of its
+/// reply or `within` of `since` passed: asked again each time the service
+/// says something -- a question whether a device scans says what it came
+/// to once it is kept, which a list then answers from -- never after a
+/// pause. The last reply, and when it came after `since`.
 fn listed_until(
+    served: &Served<Offline>,
     client: &mut Client,
     since: Instant,
     within: Duration,
     done: impl Fn(&Value) -> bool,
 ) -> (Value, Duration) {
     loop {
+        // Marked before the list, so that a line said while it is asked
+        // is not missed.
+        let mark = served.said_so_far();
         let answer = ask(client, "ListScanners", &json!({}), false);
         let listed = Value::Object(answer.reply.parameters);
         let took = since.elapsed();
-        if done(&listed) || took >= within {
+        if done(&listed) || took >= within || !served.said_past(mark, within.saturating_sub(took)) {
             return (listed, took);
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the list asked every 10 ms; the event it should wait on instead: the service's signal of a changed list"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
-/// `ListScanners` once no device is being asked any more.
-fn settled(client: &mut Client) -> Value {
+/// `ListScanners` of `served` over `client` once no device is being asked
+/// any more.
+fn settled(served: &Served<Offline>, client: &mut Client) -> Value {
     let (listed, _) = listed_until(
+        served,
         client,
         Instant::now(),
         Timeout::Answer.duration(),
@@ -341,9 +345,13 @@ fn a_scanner_on_usb_is_listed_within_a_second_of_its_announcement_beside_a_silen
     let only_the_silent_one_asked = json!([{ "name": "Canon LiDE 400", "address": "usb:4-1" }]);
     let announced = Instant::now();
     served.service.usb_changed();
-    let (listed, took) = listed_until(&mut client, announced, Duration::from_secs(1), |listed| {
-        listed["pending"] == only_the_silent_one_asked
-    });
+    let (listed, took) = listed_until(
+        &served,
+        &mut client,
+        announced,
+        Duration::from_secs(1),
+        |listed| listed["pending"] == only_the_silent_one_asked,
+    );
     assert!(took < Duration::from_secs(1), "SC-1: {took:?}");
     let lide_listed = json!([
         { "id": lide_id.expect("an id"), "name": "Canon LiDE 400", "address": "usb:1-1",
@@ -358,9 +366,13 @@ fn a_scanner_on_usb_is_listed_within_a_second_of_its_announcement_beside_a_silen
     assert_eq!(unserved.requests(), [] as [String; 0]);
     // The silent one is named as being asked for its question's bound,
     // and no longer.
-    let (listed, took) = listed_until(&mut client, announced, Duration::from_secs(5), |listed| {
-        listed["pending"] == json!([])
-    });
+    let (listed, took) = listed_until(
+        &served,
+        &mut client,
+        announced,
+        Duration::from_secs(5),
+        |listed| listed["pending"] == json!([]),
+    );
     assert!(
         took >= Duration::from_secs(3) && took < Duration::from_secs(5),
         "{took:?}"
@@ -368,11 +380,16 @@ fn a_scanner_on_usb_is_listed_within_a_second_of_its_announcement_beside_a_silen
     assert_eq!(listed, json!({ "scanners": lide_listed, "pending": [] }));
     assert_eq!(mute.requests(), [] as [String; 0]);
     let said = served.said();
-    assert!(
-        said.contains("the device Canon LiDE 400 on USB 4-1 could not be asked whether it scans"),
-        "{said}"
-    );
-    assert_eq!(said.lines().count(), 1, "{said}");
+    // What each question came to, said once: the scanner, the printer,
+    // and the silent one.
+    for line in [
+        "<6>atomos-scand: the device Canon LiDE 400 on USB 1-1 scans: Canon LiDE 400",
+        " on USB 1-2 answered as no scanner",
+        "<6>atomos-scand: the device Canon LiDE 400 on USB 4-1 could not be asked whether it scans",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    assert_eq!(said.lines().count(), 3, "{said}");
     // Asked once a plug: a list after asks nothing, and a call that names
     // the printer is told it is no scanner without asking it again.
     ask(&mut client, "ListScanners", &json!({}), false);
@@ -431,13 +448,17 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
     one_by_one
         .send(b"add@/devices/usb1/1-1\0SUBSYSTEM=usb\0")
         .expect("announced");
-    while first.requests().is_empty() && announced.elapsed() < Duration::from_secs(1) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the fake device's requests read every 5 ms; the event it should wait on instead: a Condvar the fake notifies on each request"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    // Asked, and what it said kept and said, within SC-1's second.
+    assert!(
+        served.says("on USB 1-1 scans: ", Timeout::Answer),
+        "{}",
+        served.said()
+    );
+    assert!(
+        announced.elapsed() < Duration::from_secs(1),
+        "SC-1: {:?}",
+        announced.elapsed()
+    );
     assert_eq!(first.requests(), ["GET /eSCL/ScannerCapabilities"]);
     plugged.plugs.lock().expect("the plugs").clear();
     // A stream that ends, its announcements with it.
@@ -459,18 +480,17 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
     let announced = Instant::now();
     ours.write_all(b"add@/devices/usb1/1-3\0SUBSYSTEM=usb\0")
         .expect("announced");
-    while lide.requests().is_empty() && announced.elapsed() < Duration::from_secs(1) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the fake device's requests read every 5 ms; the event it should wait on instead: a Condvar the fake notifies on each request"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(
-        lide.requests(),
-        ["GET /eSCL/ScannerCapabilities"],
-        "SC-1: asked within a second of its announcement"
+    assert!(
+        served.says("on USB 1-3 scans: ", Timeout::Answer),
+        "{}",
+        served.said()
     );
+    assert!(
+        announced.elapsed() < Duration::from_secs(1),
+        "SC-1: asked within a second of its announcement, not {:?}",
+        announced.elapsed()
+    );
+    assert_eq!(lide.requests(), ["GET /eSCL/ScannerCapabilities"]);
     // Announcements that end are said.
     drop(ours);
     following.join().expect("followed to the end");
@@ -685,7 +705,14 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
     // nothing amiss.
     served.journal.let_go();
     assert!(served.says(&stopped, Timeout::Answer), "{}", served.said());
-    assert_eq!(served.said(), format!("<6>atomos-scand: {stopped}\n"));
+    // Nothing amiss: the service said its account of each step -- the
+    // device asked, the scan's end, each connection's -- and no warning.
+    let said = served.said();
+    assert!(
+        said.lines()
+            .all(|line| line.starts_with("<6>atomos-scand: ")),
+        "{said}"
+    );
 }
 
 // Requirement: the tests' own gate on the service's journal, by which the
@@ -804,7 +831,7 @@ fn a_scanner_plugged_again_is_reached_at_its_new_plug_by_the_same_id() {
     let id = id.expect("an id");
     let served = served(&plugged);
     let mut client = served.connect();
-    settled(&mut client);
+    settled(&served, &mut client);
     plugged.plugs.lock().expect("the plugs").clear();
     listed.number = 3;
     let (new, _bus, again) = plug(
@@ -888,9 +915,13 @@ fn a_device_busy_now_is_asked_again_at_the_next_list_until_it_answers() {
         Value::Object(answer.reply.parameters),
         json!({ "scanners": [], "pending": [{ "name": "Canon LiDE 400", "address": "usb:4-2" }] })
     );
-    let (listed, _) = listed_until(&mut client, began, Timeout::Answer.duration(), |listed| {
-        listed["scanners"][0]["id"] == json!(busy_id)
-    });
+    let (listed, _) = listed_until(
+        &served,
+        &mut client,
+        began,
+        Timeout::Answer.duration(),
+        |listed| listed["scanners"][0]["id"] == json!(busy_id),
+    );
     assert_eq!(listed["scanners"][0]["id"], json!(busy_id), "{listed}");
     assert_eq!(
         busy.requests(),
@@ -966,7 +997,7 @@ fn a_device_whose_quirk_says_so_is_soft_reset_before_its_first_request() {
     );
     let served = served(&plugged);
     let mut client = served.connect();
-    let settled = settled(&mut client);
+    let settled = settled(&served, &mut client);
     let listed = &settled["scanners"];
     assert_eq!(listed.as_array().map(Vec::len), Some(1), "{listed}");
     assert_eq!(listed[0]["id"], json!(officejet_id.expect("an id")));

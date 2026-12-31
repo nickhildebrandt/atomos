@@ -11,7 +11,6 @@ use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
@@ -25,6 +24,7 @@ use atomos_greeter_model::conversation::Finish;
 use atomos_journal::{Recorded, Recording};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
+use atomos_login::places::Places;
 use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
 use atomos_login::store_key::{self, Hand, Keys, Unhanded};
@@ -599,30 +599,20 @@ impl Hand for Stores {
 impl Drop for Daemon {
     /// The test's directory kept until the daemon is done with it: no
     /// connection served and no transaction running, an answer's timeout
-    /// at most -- the greeter, made after the daemon, is gone first.
+    /// at most -- the greeter, made after the daemon, is gone first. Each
+    /// count is waited out on the daemon's word as a place is given back
+    /// (`atomos_login::places::Places`), the transactions after the
+    /// connections that begin them.
     fn drop(&mut self) {
+        // Bounded on the process's own time, which a loaded machine's run
+        // queue does not spend (§5d rule 44), looked at after each wait.
         let within = Within::new(Timeout::Answer.duration());
-        // Ordering: Acquire -- pairs with the daemon's SeqCst decrements: a count seen at nought
-        // means the connections' and transactions' work in the directory is done.
-        while self
-            .served
-            .served
-            .load(std::sync::atomic::Ordering::Acquire)
-            > 0
-            || self
-                .served
-                .running
-                .load(std::sync::atomic::Ordering::Acquire)
-                > 0
-        {
-            if within.passed() {
-                break;
+        for places in [&self.served.served, &*self.served.running] {
+            while !places.emptied_within(within.bound()) {
+                if within.passed() {
+                    return;
+                }
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the connections counted every 5 ms until they are gone; the event it should wait on instead: a Condvar the last one notifies"
-            )]
-            std::thread::sleep(Duration::from_millis(5));
         }
     }
 }
@@ -660,8 +650,8 @@ impl Daemon {
             step_within: Timeout::Answer.duration(),
             silent_within: Timeout::Answer.duration(),
             identify: Box::new(|_, _, _| Caller::Greeter),
-            served: AtomicUsize::new(0),
-            running: Arc::default(),
+            served: Places::new(),
+            running: Arc::new(Places::new()),
             // The process's journal, which the test kit records: what the
             // daemon says is read as the program's own.
             journal: Mutex::new(Box::new(atomos_journal::Process)),

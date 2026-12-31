@@ -12,11 +12,12 @@ mod common;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, mpsc};
+use std::sync::{Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::owner::Followed;
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
@@ -1069,16 +1070,18 @@ fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_boun
         .with_flags(Flags::NO_REPLY_EXPECTED);
         leaving.send(&ask, PATIENCE).expect("sent");
         drop(leaving);
-        // Gone, as the bus says, before the service reads the call.
+        // Gone, as the bus says, before the service reads the call: its
+        // name followed -- the bus's changes of it asked for before who
+        // holds it -- until nobody does.
         let mut asking = bus.connect();
-        let until = std::time::Instant::now() + Timeout::Answer.duration();
-        while asking.name_owner(&left, PATIENCE).expect("asked").is_some() {
-            assert!(std::time::Instant::now() < until, "{left} never left");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the bus asked every 10 ms until the caller left; the event it should wait on instead: NameOwnerChanged, matched before the drop"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(10));
+        let mut followed = Followed::follow(&mut asking, &left, PATIENCE).expect("followed");
+        let until = Instant::now() + PATIENCE;
+        while followed.owner().is_some() {
+            let message = asking
+                .receive(until.saturating_duration_since(Instant::now()))
+                .expect("received")
+                .unwrap_or_else(|| panic!("{left} never left"));
+            followed.heard(&message);
         }
     }
     let bounds = Bounds {
@@ -1427,15 +1430,53 @@ fn nothing_is_granted_while_the_canary_cannot_be_scheduled_as_it_must_be() {
 /// moment: never long enough without blocking for `RLIMIT_RTTIME`.
 const RUNS: Duration = Duration::from_millis(150);
 
-/// Sets its flag as it is dropped, and lets the canary be heard again:
+/// What the starving threads are told: to go, and to stop -- each said
+/// under one lock, and heard by every thread that waits for either.
+#[derive(Debug, Default)]
+struct Told {
+    go: AtomicBool,
+    stop: AtomicBool,
+    said: Mutex<()>,
+    heard: Condvar,
+}
+
+impl Told {
+    /// `word` -- the go or the stop -- said, and every thread that waits
+    /// for one woken.
+    fn say(&self, word: &AtomicBool) {
+        let _said = self
+            .said
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only
+        // starts or ends their run, and the lock it is set under orders the wake.
+        word.store(true, Ordering::Release);
+        self.heard.notify_all();
+    }
+
+    /// Waits, within [`Timeout::Start`] -- the test grants each thread
+    /// first -- until the go or the stop is said.
+    fn heard(&self) {
+        let said = self.said.lock().expect("the word");
+        let (_said, waited) = self
+            .heard
+            .wait_timeout_while(said, Timeout::Start.duration(), |()| {
+                // Ordering: Acquire -- pairs with `say`'s Release stores of `go` and `stop`,
+                // flags that only start and end the thread's run.
+                !self.go.load(Ordering::Acquire) && !self.stop.load(Ordering::Acquire)
+            })
+            .expect("the word");
+        assert!(!waited.timed_out(), "neither the go nor the stop was said");
+    }
+}
+
+/// Says the stop as it is dropped, and lets the canary be heard again:
 /// the threads it stops end, however the test ends.
-struct Stopping<'a>(&'a AtomicBool);
+struct Stopping<'a>(&'a Told);
 
 impl Drop for Stopping<'_> {
     fn drop(&mut self) {
-        // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only ends
-        // their run, and the scope's join orders what they did.
-        self.0.store(true, Ordering::Release);
+        self.0.say(&self.0.stop);
         *SILENCED
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
@@ -1443,34 +1484,28 @@ impl Drop for Stopping<'_> {
 }
 
 /// `count` threads of this process, started in `scope`, that wait for
-/// `go`, then keep the processor `busy` as the scenario's do -- each held
-/// to it, running [`RUNS`] and blocking a moment -- until `stop`: their
-/// numbers.
+/// the go `told` says, then keep the processor `busy` as the scenario's do
+/// -- each held to it, running [`RUNS`] and blocking a moment -- until its
+/// stop: their numbers.
 fn starving<'scope>(
     scope: &'scope std::thread::Scope<'scope, '_>,
     count: usize,
     busy: usize,
-    (go, stop): (&'scope AtomicBool, &'scope AtomicBool),
+    told: &'scope Told,
 ) -> Vec<i32> {
-    let (told, numbers) = mpsc::channel();
+    let (numbered, numbers) = mpsc::channel();
     for _ in 0..count {
-        let told = told.clone();
+        let numbered = numbered.clone();
         scope.spawn(move || {
             let thread = atomos_syscall::thread::gettid().expect("its number");
-            told.send(thread.as_raw_nonzero().get()).expect("told");
-            // Ordering: Acquire -- pairs with the test's Release stores of `go` and `stop`, flags
-            // that only start and end the thread's run.
-            while !go.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the go flag read every 1 ms; the event it should wait on instead: a Barrier the threads meet at"
-                )]
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            numbered
+                .send(thread.as_raw_nonzero().get())
+                .expect("told");
+            told.heard();
             sched_setaffinity(thread, &[busy]).expect("held to one processor");
             // Ordering: Acquire -- pairs with the Release stores of `stop`, a flag that only ends
             // the thread's run.
-            while !stop.load(Ordering::Acquire) {
+            while !told.stop.load(Ordering::Acquire) {
                 let ran = Instant::now();
                 while ran.elapsed() < RUNS {
                     std::hint::spin_loop();
@@ -1503,23 +1538,16 @@ fn silenceable() -> Instant {
 }
 
 /// Waits, within [`Timeout::Answer`], for `kept` to be asked to demote
-/// `count` threads.
+/// `count` threads: the demotion is the service's asking it, each ask
+/// looked at as it is made.
 fn demoted_within(kept: &Kept, count: usize) {
-    let until = Instant::now() + Timeout::Answer.duration();
-    let demoted = || {
-        kept.asked()
+    kept.asked_until(|asked| {
+        asked
             .iter()
             .filter(|(_, scheduling)| *scheduling == ORDINARY)
             .count()
-    };
-    while demoted() < count {
-        assert!(Instant::now() < until, "never demoted: {:?}", kept.asked());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the threads' scheduling asked every 10 ms until demoted; the event it should wait on instead: the service's line of the demotion"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+            >= count
+    });
 }
 
 /// That `journal` says the demotion once, each of `threads` named, and
@@ -1567,12 +1595,12 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
     let allowed = sched_getaffinity(own).expect("its processors");
     let busy = *allowed.last().expect("a processor");
     let count = 25;
-    let (go, stop) = (AtomicBool::new(false), AtomicBool::new(false));
+    let told = Told::default();
     let mut bus = DbusDaemon::session("realtime");
     let kept = Kept::default();
     let (threads, (ended, journal)) = std::thread::scope(|scope| {
-        let _stopping = Stopping(&stop);
-        let threads = starving(scope, count, busy, (&go, &stop));
+        let _stopping = Stopping(&told);
+        let threads = starving(scope, count, busy, &told);
         let machine = Machine::new(threads[0]);
         for thread in &threads {
             machine.owns(*thread);
@@ -1605,9 +1633,7 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
             for thread in &threads {
                 assert_eq!(asked(*thread), Ok(Vec::new()), "{thread}");
             }
-            // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only
-            // starts their run.
-            go.store(true, Ordering::Release);
+            told.say(&told.go);
             *SILENCED.lock().expect("the clock") = Some((kept.own("canary"), Instant::now()));
             demoted_within(&kept, count);
             // Refused for a while after.
@@ -1621,9 +1647,7 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
                     && UNHEARD_WORDS == "the canary went unheard",
                 "{refused:?}"
             );
-            // Ordering: Release -- pairs with the starving threads' Acquire loads: the flag only
-            // ends their run.
-            stop.store(true, Ordering::Release);
+            told.say(&told.stop);
         });
         (threads, served)
     });

@@ -339,7 +339,7 @@ fn hold_a_frame(world: &mut World<Pair>, window: &Window) -> usize {
         if world.session.screen().drawn[0] > drawn {
             break;
         }
-        world.rest();
+        world.rest(std::time::Instant::now());
     }
     assert!(world.session.screen().drawn[0] > drawn, "the frame drawn");
     world.pump();
@@ -1107,7 +1107,7 @@ fn until_right_drew(world: &mut World<Pair>, drawn: usize, releasing: bool) {
             "the second monitor never drew: {:?}",
             world.session.clock_of("RIGHT-1")
         );
-        world.rest();
+        world.rest(started + Timeout::Answer.duration());
     }
 }
 
@@ -1513,7 +1513,7 @@ fn waiting_for_first_frames(
 fn turned(world: &mut World<Pair>) {
     for _ in 0..30 {
         world.pump();
-        world.rest();
+        world.rest(std::time::Instant::now());
     }
 }
 
@@ -1604,7 +1604,7 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
             if screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1] {
                 break;
             }
-            world.rest();
+            world.rest(std::time::Instant::now());
         }
         let screen = world.session.screen();
         assert!(
@@ -1614,7 +1614,7 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
         );
         for _ in 0..10 {
             world.pump();
-            world.rest();
+            world.rest(std::time::Instant::now());
         }
         // The second monitor still shows what it showed before: no
         // `locked` yet (SE-20).
@@ -1689,7 +1689,7 @@ fn the_session_s_own_lock_lets_sleep_go_once_every_monitor_shows_it() {
         if screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1] {
             break;
         }
-        world.rest();
+        world.rest(std::time::Instant::now());
     }
     let screen = world.session.screen();
     assert!(
@@ -1705,7 +1705,7 @@ fn the_session_s_own_lock_lets_sleep_go_once_every_monitor_shows_it() {
         window.surface.commit();
         for _ in 0..10 {
             world.pump();
-            world.rest();
+            world.rest(std::time::Instant::now());
         }
     }
     assert!(world.told.done.len() > done, "the window's frames answered");
@@ -1873,7 +1873,7 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
     let drawn = world.session.screen().drawn;
     for _ in 0..20 {
         world.pump();
-        world.rest();
+        world.rest(std::time::Instant::now());
     }
     assert!(world.session.is_blanked());
     assert!(world.session.screen().is_busy(0) && world.session.screen().is_busy(1));
@@ -1902,7 +1902,7 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
             std::time::Instant::now() < until,
             "{drawn:?} then {now:?}: both monitors never drawn"
         );
-        world.rest();
+        world.rest(until);
     }
 }
 

@@ -1153,3 +1153,44 @@ proptest::proptest! {
         proptest::prop_assert!(budget.as_micros() + 1 >= takes, "{budget:?} for {size} bytes among {shared}");
     }
 }
+
+/// State transition of the transfers in flight, oracle the contract of
+/// `Condvar::wait_timeout_while`: the end of every transfer is told to whoever waits for it, and one in
+/// flight is not: none ever begun has ended at once; one in flight that
+/// does not end lets the bound pass and says so; its end, as a small
+/// file's transfer gives its connection back, wakes the wait long before
+/// its own bound.
+#[test]
+fn the_end_of_every_transfer_is_told_to_whoever_waits_for_it_and_one_in_flight_is_not() {
+    let scheduler = Scheduler::new(Settings::default());
+    let inner = &scheduler.inner;
+    assert!(
+        scheduler.transfers_ended_within(Duration::ZERO),
+        "none ever began"
+    );
+    {
+        let mut state = inner.lock();
+        inner.lane(&mut state.lanes, HOST).active = 1;
+        state.in_flight = 1;
+    }
+    // One in flight that does not end: the bound, the case's subject,
+    // passes and says so.
+    let waited = Instant::now();
+    assert!(!scheduler.transfers_ended_within(BUSY_PAUSE));
+    assert!(waited.elapsed() >= BUSY_PAUSE, "{:?}", waited.elapsed());
+    // Its end, as a small file's transfer gives its connection back,
+    // wakes the wait: made only while the wait waits, since the state
+    // is held from before the transfer's thread starts until the wait
+    // lets it go -- and long before the wait's own bound.
+    std::thread::scope(|scope| {
+        let state = inner.lock();
+        scope.spawn(|| inner.unslot(HOST, (Instant::now(), Some(Ending::Answered)), false));
+        let (ended, took) = own_time(|| inner.transfers_ended(state, Timeout::Start.duration()));
+        assert!(ended, "told of the end");
+        assert!(
+            took < Timeout::Answer.duration(),
+            "woken by its end: {took:?}"
+        );
+    });
+    assert_eq!(inner.lock().in_flight, 0);
+}

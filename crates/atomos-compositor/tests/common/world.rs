@@ -17,7 +17,6 @@ use std::io::{ErrorKind, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixStream;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::headless::Headless;
@@ -31,6 +30,10 @@ use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::Message;
 use atomos_syscall::process::PidfdFlags;
+use atomos_syscall::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::SandboxIdentity;
@@ -60,6 +63,8 @@ use wayland_client::{
 
 use super::clock::Stepped;
 use super::keyboard::us;
+use super::readable::readable;
+use super::session_loop::SessionLoop;
 
 /// The screen's size in the tests.
 pub(crate) const WIDTH: u32 = 320;
@@ -297,6 +302,8 @@ pub(crate) struct World<S: Screen = Headless> {
     places: tempfile::TempDir,
     /// What launches the windows [`World::shown`] shows.
     launcher: Launcher,
+    /// The session's own loop, which [`World::rest`] waits in.
+    session_loop: SessionLoop<S>,
 }
 
 /// What a world's windows are launched by: the shell's launcher, which
@@ -438,7 +445,7 @@ pub(crate) fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
     pixels[at..at + 4].try_into().expect("four bytes")
 }
 
-impl<S: Screen> World<S> {
+impl<S: Screen + 'static> World<S> {
     /// `session`, and a client as [`World::new`] makes it.
     pub(crate) fn serving(mut session: Session<S>) -> Self {
         let (connection, queue) = connect(&mut session, None);
@@ -519,6 +526,7 @@ impl<S: Screen> World<S> {
                 processes: places.path().to_owned(),
                 groups: places.path().to_owned(),
             });
+        let session_loop = SessionLoop::new(&mut session);
         let mut world = Self {
             session,
             connection,
@@ -528,11 +536,14 @@ impl<S: Screen> World<S> {
             unmoved: 0,
             places,
             launcher: Launcher::Unasked,
+            session_loop,
         };
         world.introduce();
         world
     }
+}
 
+impl<S: Screen> World<S> {
     /// The client asks for the globals, and waits for them and the
     /// output's mode.
     fn introduce(&mut self) {
@@ -736,8 +747,14 @@ impl<S: Screen> World<S> {
         let now_us = self.now_us();
         self.session.advance(now_us).expect("the session's frame");
         if let Some(guard) = self.connection.prepare_read() {
-            // Nothing to read is not an error here.
-            let _read = guard.read();
+            match guard.read() {
+                // Nothing to read is not an error here.
+                Ok(_) => {}
+                Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
+                // The compositor ended the client, by an error or by
+                // hanging up: the test asks why.
+                Err(_) => self.told.ended = true,
+            }
         }
         if self.queue.dispatch_pending(&mut self.told).is_err() {
             // The compositor ended the client: the test asks why.
@@ -790,7 +807,7 @@ impl<S: Screen> World<S> {
         opening: &str,
     ) -> Vec<(Priority, &'static str, String)> {
         let mut said = Vec::new();
-        let started = Instant::now();
+        let until = Instant::now() + Timeout::Answer.duration();
         while !said
             .iter()
             .any(|(_, message, line): &(Priority, &str, String)| {
@@ -800,11 +817,11 @@ impl<S: Screen> World<S> {
             self.pump();
             said.extend(super::named(self.session.take_said()));
             assert!(
-                started.elapsed() < Timeout::Answer.duration(),
+                Instant::now() < until,
                 "never said {} as {opening:?}: {said:?}",
                 wanted.name
             );
-            self.rest();
+            self.rest(until);
         }
         said
     }
@@ -820,13 +837,13 @@ impl<S: Screen> World<S> {
     /// said -- why a client was refused or ended, which a broken pipe alone
     /// does not tell (measurement 0476).
     fn pumped_until(&mut self, done: impl Fn(&Self) -> bool, what: &str) {
-        let start = Instant::now();
+        let until = Instant::now() + PATIENCE;
         loop {
             self.pump();
             if done(self) {
                 return;
             }
-            if start.elapsed() >= PATIENCE {
+            if Instant::now() >= until {
                 let said = self.session.take_said();
                 let last = &said[said.len().saturating_sub(SAID_AT_A_MISS)..];
                 let ended: Vec<String> = self
@@ -842,7 +859,7 @@ impl<S: Screen> World<S> {
                     said.len()
                 );
             }
-            self.rest();
+            self.rest(until);
         }
     }
 
@@ -852,49 +869,70 @@ impl<S: Screen> World<S> {
     }
 
     /// The session's clock at `deadline_us`: moved there where the test
-    /// moves it, slept until on the real one.
+    /// moves it, waited for on the real one -- the session's own deadline,
+    /// a timer of the test's armed for it as its loop's timer would be.
     pub(crate) fn reach(&self, deadline_us: i64) {
-        match &self.stepped {
-            Some(clock) => clock.reach(deadline_us),
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
-            )]
-            None => thread::sleep(Duration::from_micros(
-                u64::try_from(deadline_us - self.now_us()).unwrap_or(0),
-            )),
+        if let Some(clock) = &self.stepped {
+            clock.reach(deadline_us);
+            return;
         }
+        let left = Duration::from_micros(u64::try_from(deadline_us - self.now_us()).unwrap_or(0));
+        // A timer of nought is disarmed: a deadline reached already is
+        // waited for no more.
+        if left.is_zero() {
+            return;
+        }
+        let timer =
+            timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::empty()).expect("a timer");
+        timerfd_settime(
+            &timer,
+            TimerfdTimerFlags::empty(),
+            &Itimerspec {
+                it_interval: Timespec::from(Duration::ZERO),
+                it_value: Timespec::from(left),
+            },
+        )
+        .expect("the timer armed");
+        assert!(
+            readable(&[timer.as_fd()], Instant::now() + left + PATIENCE),
+            "the session's deadline never came"
+        );
     }
 
     /// Waits until the session's next deadline -- on a stepped clock, moved
     /// on to it at once: nothing else is due before it, so no time passes
-    /// between that the session could tell -- or, where it names none, a
-    /// little for what a client or another thread sends, the time standing.
-    /// So while a peer's answer is on its way -- a client's, a bus's --, the
-    /// stepped clock runs on from deadline to deadline as fast as the session
-    /// meets them: a test may judge what the session did with an answer,
-    /// never how much of its time passed before it came.
-    pub(crate) fn rest(&mut self) {
+    /// between that the session could tell -- or, where it names none or
+    /// runs on the real clock, in the session's own loop for what a client
+    /// or another thread sends ([`SessionLoop::wait`]: a request on the
+    /// clients' sockets, a peer's ping), until its deadline or `until`,
+    /// whichever comes first; a bound already passed waits for nothing but
+    /// the stepped clock's move. So while a peer's answer is on its way --
+    /// a client's, a bus's --, the stepped clock runs on from deadline to
+    /// deadline as fast as the session meets them: a test may judge what
+    /// the session did with an answer, never how much of its time passed
+    /// before it came.
+    pub(crate) fn rest(&mut self, until: Instant) {
         let deadline = self.session.deadline();
         if let (Some(clock), Some(deadline)) = (&self.stepped, deadline) {
             clock.reach(deadline);
             return;
         }
-        let wait = deadline.map_or(Duration::from_millis(2), |deadline| {
-            Duration::from_micros(u64::try_from(deadline - self.now_us()).unwrap_or(0))
-                .min(Duration::from_millis(2))
-        });
-        Self::wait(wait);
+        // The requests the client made as it read its events go first: the
+        // loop wakes for them as for any client's.
+        match self.connection.flush() {
+            Ok(()) => {}
+            // Its socket full: the session reads it as the loop wakes.
+            Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
+            // The compositor ended the client: the test asks why.
+            Err(_) => self.told.ended = true,
+        }
+        self.session_loop.wait(&mut self.session, until);
     }
 
-    /// Lets `duration` pass on the thread, for what a client or another
-    /// thread sends meanwhile ([`World::rest`]).
-    fn wait(duration: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): what a client or another thread sends, waited for 2 ms at the most where the session names no deadline or runs on the monotonic clock; the event would be the session's own loop, its display's descriptor and a timer at its deadline"
-        )]
-        thread::sleep(duration);
+    /// What a peer in another thread pings once it said something the test
+    /// waits on, ending [`World::rest`]'s wait.
+    pub(crate) fn waker(&self) -> atomos_event_loop::Ping {
+        self.session_loop.waker()
     }
 
     /// Hands the session `event`, and pumps.

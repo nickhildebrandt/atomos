@@ -120,6 +120,12 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         said_lines::first_matching(&said, matches, until).expect("a matching line in time")
     };
 
+    // The connection's end is said once its place is free again.
+    assert_eq!(
+        seen(&|_| true),
+        "<6>atomos-scand: a connection ended: the app closed it"
+    );
+
     // No descriptor left for the next connection: the kernel refuses it,
     // and the service says so and waits it out.
     limited(pid, 1);

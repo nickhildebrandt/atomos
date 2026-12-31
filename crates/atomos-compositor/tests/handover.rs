@@ -262,11 +262,11 @@ fn turn_until(
     done: impl Fn(&mut Session<Recording>) -> bool,
     what: &str,
 ) {
-    let started = Instant::now();
+    let until = Instant::now() + Timeout::Answer.duration();
     while !done(&mut world.session) {
         world.pump();
-        assert!(started.elapsed() < Timeout::Answer.duration(), "{what}");
-        world.rest();
+        assert!(Instant::now() < until, "{what}");
+        world.rest(until);
     }
 }
 
@@ -472,7 +472,7 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
     // the screen is given up once that frame is shown.
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(world.now_us()));
-    let started = Instant::now();
+    let until = Instant::now() + Timeout::Answer.duration();
     let said = loop {
         world.pump();
         world.session.give_up_screen();
@@ -486,11 +486,8 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
         }) {
             break said;
         }
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "the screen never given up"
-        );
-        world.rest();
+        assert!(Instant::now() < until, "the screen never given up");
+        world.rest(until);
     };
     assert_eq!(
         given_up(&said),

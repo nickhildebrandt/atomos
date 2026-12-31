@@ -433,7 +433,7 @@ crates/atomos-archive-reader/tests/budgets.rs	Duration::from_millis(10)	the budg
 crates/atomos-matching/tests/budgets.rs	Duration::from_micros(8_333)	the budget of a keystroke into a search of a thousand results, half a frame at 60 Hz, the 95th percentile the test measures and holds to it
 crates/atomos-erasure/tests/budgets.rs	Duration::from_micros(20)	the budget of a decoder of 8+2 made for the costliest of the 45 pairs of shards a stripe can lose, the median the test measures and holds to it
 crates/atomos-archive-reader/tests/confined.rs	Duration::from_millis(500)	the deadline of no progress a silent or a deaf reader is ended at, the subject the test measures; and the time a reader that works on is watched for before Stop, whose end is the control's success
-crates/atomos-compositor/tests/common/world.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
+crates/atomos-compositor/tests/common/readable.rs	Duration::from_millis(20)	the bound a wait for an event that never comes is given in the tests of the session's waits, which the wait is to end at and not before: the missing case's subject
 crates/atomos-compositor/tests/gtk.rs	Duration::from_micros(16_667)	one refresh at 60 Hz, the pace of a hand's motions a frame apart, which the menu test drives its clicks and drags at; a pause, bounded by PATIENCE
 crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a refused accept carries, which the session is handed and passes over
 crates/atomos-console-host/tests/common/systemd.rs	Duration::from_millis(20)	how often the test's service manager looks at its stop flag between calls, a pause in its loop
@@ -1259,3 +1259,4 @@ crates/atomos-testd/src/opening.rs	Duration::from_micros(180_512)	the span to th
 crates/atomos-testd/src/opening.rs	Duration::from_micros(197_402)	the span to the first frame told that the answer line says, as docs/boot/testd.md shows it
 crates/atomos-testd/src/opening.rs	Duration::from_micros(196_830)	the span to the first frame presented that the answer line says, as docs/boot/testd.md shows it
 crates/atomos-testd/src/opening.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs
+crates/atomos-syscall/src/process.rs	Duration::from_millis(20)	the bound a running thread's end is waited for, which the wait is to end at and not before: the missing case's subject

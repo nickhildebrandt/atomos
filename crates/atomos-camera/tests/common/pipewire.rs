@@ -44,7 +44,7 @@
 use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 use atomos_pipewire::connection::{Connection, SOCKET};
 use atomos_pipewire::properties::Properties;
@@ -53,6 +53,8 @@ use atomos_testkit::own_time::Within;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use gstreamer::prelude::*;
+
+use super::followed::Followed;
 
 /// The camera's node name.
 pub(crate) const CAMERA: &str = "atomos_test_camera";
@@ -121,10 +123,11 @@ fn lending_camera() -> String {
 /// The daemon, and the camera it carries once [`Daemon::with_camera`] made
 /// it; both end with it.
 pub(crate) struct Daemon {
+    /// The daemon's process, its log followed: ended before its directory
+    /// goes, as fields are dropped in their order.
+    process: Followed,
     /// Its runtime directory: its socket, its configuration, its log.
     directory: tempfile::TempDir,
-    /// The daemon.
-    child: Child,
     /// The camera's pipeline, and its connection to the daemon.
     camera: Option<(gstreamer::Pipeline, UnixStream)>,
 }
@@ -140,13 +143,7 @@ impl Daemon {
     /// camera's node does ([`LENDING`]), its port listed.
     pub(crate) fn lending() -> Self {
         let daemon = Self::started_with(&lending_camera());
-        let port = format!("{LENDING}:");
-        daemon.until("the lending camera's port is listed", || {
-            daemon
-                .outputs()
-                .iter()
-                .any(|listed| listed.starts_with(&port))
-        });
+        daemon.listed(LENDING);
         daemon
     }
 
@@ -162,40 +159,47 @@ impl Daemon {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let log = std::fs::File::create(directory.path().join("daemon.log"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let errors = log
+        let kept = log
             .try_clone()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let child = atomos_testkit::run::orphanless("pipewire")
+        let mut command = atomos_testkit::run::orphanless("pipewire");
+        command
             .arg("-c")
             .arg(&configuration)
             .env("XDG_RUNTIME_DIR", directory.path())
             .env("PIPEWIRE_RUNTIME_DIR", directory.path())
             .env_remove("PIPEWIRE_REMOTE")
+            // Its informational messages, the word that it listens among
+            // them.
+            .env("PIPEWIRE_DEBUG", "3")
             .stdin(Stdio::null())
-            .stdout(log)
-            .stderr(errors)
-            .spawn()
-            .unwrap_or_else(|error| {
-                panic!(
-                    "pipewire, which ci/host-setup.sh installs: {}",
-                    atomos_error::said(&error)
-                )
-            });
-        let daemon = Self {
+            .stdout(log);
+        let mut daemon = Self {
+            process: Followed::started(command, "pipewire", Some(kept)),
             directory,
-            child,
             camera: None,
         };
-        daemon.until("the daemon's socket accepts", || {
-            UnixStream::connect(daemon.socket()).is_ok()
-        });
+        // The native protocol's module says it listens on its socket once
+        // `listen(2)` returned (PipeWire 1.4.2, module-protocol-native's
+        // `add_server`: bind, listen, then "Listening on '<name>'", an
+        // informational message): the daemon's word, after which a client
+        // is never refused.
+        let listening = format!("Listening on '{SOCKET}'");
+        if let Err(said) = daemon.process.line(|line| line.ends_with(&listening)) {
+            panic!(
+                "the daemon did not say it listens on {SOCKET}; it said: {}",
+                said.join("\n")
+            );
+        }
+        // Its later messages go to its log alone.
+        daemon.process.unheeded();
         daemon
     }
 
     /// The daemon's socket, which the portal hands the Camera a connection
     /// to.
     pub(crate) fn socket(&self) -> PathBuf {
-        self.directory.path().join("pipewire-0")
+        self.directory.path().join(SOCKET)
     }
 
     /// The daemon with a camera on it, its port listed: a live test
@@ -248,12 +252,7 @@ impl Daemon {
             .set_state(gstreamer::State::Playing)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         self.camera = Some((pipeline, connection));
-        let port = format!("{CAMERA}:");
-        self.until("the camera's port is listed", || {
-            self.outputs()
-                .iter()
-                .any(|listed| listed.starts_with(&port))
-        });
+        self.listed(CAMERA);
         self
     }
 
@@ -320,26 +319,12 @@ impl Daemon {
         })
     }
 
-    /// The output ports `pw-link` lists.
-    fn outputs(&self) -> Vec<String> {
-        outputs(self.directory.path())
-    }
-
-    /// Waits for `done`, an answer's timeout at most, saying the daemon's
-    /// log where it does not come.
-    fn until(&self, what: &str, done: impl Fn() -> bool) {
-        let within = Within::new(Timeout::Answer.duration());
-        while !done() {
-            assert!(
-                !within.passed(),
-                "{what} did not happen in time; the daemon said: {}",
-                self.log()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the daemon's socket to accept and the camera's port to be listed; the events would be the daemon's word that it listens, which it does not give, and PipeWire's registry announcing the port, which pw-link --monitor prints"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(20));
+    /// Waits until the daemon's registry lists an output port of the node
+    /// named `camera` ([`output_listed`]), saying the daemon's log where it
+    /// does not in time.
+    fn listed(&self, camera: &str) {
+        if let Err(why) = output_listed(self.directory.path(), camera) {
+            panic!("{why}; the daemon said: {}", self.log());
         }
     }
 
@@ -354,8 +339,6 @@ impl Drop for Daemon {
         if let Some((pipeline, _connection)) = self.camera.take() {
             let _ = pipeline.set_state(gstreamer::State::Null);
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -375,9 +358,6 @@ fn declared_input(directory: &Path) -> Result<String, String> {
         Timeout::Answer.duration(),
     )
     .map_err(|error| atomos_error::said(&error))?;
-    let says = |properties: &Properties, key: &str, value: &str| {
-        properties.get(key).and_then(|held| held.to_str()) == Some(value)
-    };
     loop {
         let registry = connection.registry();
         let stream = registry.of(Interface::Node).find(|node| {
@@ -416,6 +396,50 @@ fn declared_input(directory: &Path) -> Result<String, String> {
                 None => "no stream that says it is a camera's video capture was listed in time",
             }
             .to_owned());
+        }
+        connection
+            .receive(within.bound())
+            .map_err(|error| atomos_error::said(&error))?;
+    }
+}
+
+/// Whether a node's `properties` hold `key` as `value`.
+fn says(properties: &Properties, key: &str, value: &str) -> bool {
+    properties.get(key).and_then(|held| held.to_str()) == Some(value)
+}
+
+/// Waits until the registry of the daemon of `directory` lists an output
+/// port of the node named `camera`, an answer's timeout at most: read as
+/// the globals come, through atomos's client of `PipeWire`'s protocol --
+/// the registry's own announcement of the port, never a listing asked for
+/// again after a while.
+fn output_listed(directory: &Path, camera: &str) -> Result<(), String> {
+    let opened = std::fs::File::open(directory).map_err(|error| atomos_error::said(&error))?;
+    let within = Within::new(Timeout::Answer.duration());
+    let mut connection = Connection::open(
+        opened.as_fd(),
+        SOCKET,
+        &Properties::new(),
+        Timeout::Answer.duration(),
+    )
+    .map_err(|error| atomos_error::said(&error))?;
+    loop {
+        let registry = connection.registry();
+        let listed = registry
+            .of(Interface::Node)
+            .find(|node| says(&node.properties, "node.name", camera))
+            .is_some_and(|node| {
+                let id = node.id.to_string();
+                registry.of(Interface::Port).any(|port| {
+                    says(&port.properties, "node.id", &id)
+                        && says(&port.properties, "port.direction", "out")
+                })
+            });
+        if listed {
+            return Ok(());
+        }
+        if within.passed() {
+            return Err(format!("{camera}'s output port was not listed in time"));
         }
         connection
             .receive(within.bound())

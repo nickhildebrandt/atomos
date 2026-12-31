@@ -19,7 +19,6 @@
 use std::io::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -52,6 +51,7 @@ use atomos_varlink::framer::SecretFramer;
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
 use crate::people::{self, Account};
+use crate::places::{Held, Places};
 use crate::protocol::{
     self, Call, Error, Method, Note, NoteKind, Prompt, PromptStyle, Reply, Step, Unreadable,
 };
@@ -159,10 +159,11 @@ pub struct Daemon {
     pub silent_within: Duration,
     /// Who a connection is.
     pub identify: Box<Identify>,
-    /// The connections served now.
-    pub served: AtomicUsize,
-    /// The transactions whose threads run now.
-    pub running: Arc<AtomicUsize>,
+    /// The connections served now, each given back as it ends.
+    pub served: Places,
+    /// The transactions whose threads run now, each given back as its
+    /// thread ends.
+    pub running: Arc<Places>,
     /// Where what the daemon says goes: the process's journal
     /// (`atomos_journal::Process`), but in a test. Every connection's
     /// thread says through it, one entry at a time.
@@ -340,6 +341,11 @@ pub fn serve(listener: UnixListener, name: &str, daemon: &Arc<Daemon>) -> atomos
     served.err().unwrap_or(atomos_event_loop::Error::Ended)
 }
 
+/// The connections a daemon serves.
+fn served(daemon: &Arc<Daemon>) -> &Places {
+    &daemon.served
+}
+
 /// A connection of the daemon's socket, ended for its client as it goes:
 /// shut both ways, then closed. A close alone ends a connection only once
 /// no other descriptor of it is open -- one that a child forked before the
@@ -376,8 +382,10 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
     } else {
         MOST_CONNECTIONS - 1
     };
-    if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
-        daemon.served.fetch_sub(1, Ordering::SeqCst);
+    // The connection's place among those served, given back when the
+    // thread that serves it ends however it ends -- or, never made, with
+    // the closure that owned it.
+    let Some(serving) = Held::take(Arc::clone(daemon), served, most) else {
         let text = format!(
             "a connection of {} refused: {most} are served already",
             caller.who()
@@ -387,7 +395,7 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
                 .with(&[(CALLER, caller.word())]),
         );
         return;
-    }
+    };
     // Who is answered, as who is not is: once a connection, at the
     // level of a trace, as root's every `verify` is one.
     let text = format!("a connection of {} is answered", caller.who());
@@ -395,12 +403,13 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
         &Entry::new(Priority::Debug, &LOGIN_CONNECTION_ANSWERED, &text)
             .with(&[(CALLER, caller.word())]),
     );
-    let serving = Arc::clone(daemon);
-    let spawned = std::thread::Builder::new()
+    // A thread that could not be made shuts the connection, which the
+    // closure owned, and gives its place back with it.
+    let _ = std::thread::Builder::new()
         .name("connection".to_owned())
         .spawn(move || {
             Connection {
-                daemon: &serving,
+                daemon: serving.holder(),
                 caller,
                 people,
                 state: State::Idle,
@@ -408,14 +417,9 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
             .serve(&stream.0);
             // Its place is given back before its end is told: a client
             // that hears its connection end can take the place again.
-            serving.served.fetch_sub(1, Ordering::SeqCst);
+            drop(serving);
             drop(stream);
         });
-    // A thread that could not be made shuts the connection, which the
-    // closure owned, and gives its place back.
-    daemon
-        .served
-        .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
 }
 
 /// A connection's framer: its calls read into secret memory, wiped as each

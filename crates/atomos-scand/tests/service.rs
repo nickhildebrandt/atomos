@@ -302,6 +302,12 @@ fn a_scan_hands_over_each_page_as_a_descriptor_read_to_its_end() {
         Value::Object(answer.reply.parameters),
         json!({ "pages": 2, "lossy": true })
     );
+    // Its end is said, with every page sent.
+    assert!(
+        served.said().contains(&scan_ended("every page sent")),
+        "{}",
+        served.said()
+    );
     let posted = tls.settings_posted();
     assert_eq!(posted.len(), 1);
     let settings = String::from_utf8_lossy(&posted[0]);
@@ -423,6 +429,16 @@ fn read_to_the_hold(page: std::os::fd::OwnedFd, held: usize, byte: u8) -> std::f
         .expect("the bytes sent before the hold");
     assert!(read.iter().all(|&each| each == byte), "the page's bytes");
     page
+}
+
+/// The line the service says as the test's user's scan on the secure
+/// scanner ends `how`.
+fn scan_ended(how: &str) -> String {
+    format!(
+        "<6>atomos-scand: the scan of the user {} on the scanner {} ended: {how}",
+        user(),
+        id(SECURE)
+    )
 }
 
 #[test]
@@ -672,29 +688,21 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
         "{}",
         served.said()
     );
-    // One that goes makes room for the next.
+    // One that goes makes room for the next, once the service says it
+    // ended.
     clients.pop();
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let mut again = loop {
-        let mut client =
-            Client::connect(&path, 1024 * 1024, Timeout::Answer.duration()).expect("connected");
-        let call = Call::new(
-            "de.ts13.atomos.Scanner.ListScanners",
-            atomos_json::Map::new(),
-        );
-        if let Ok(answer) = client.call(&call, Vec::new(), Timeout::Answer.duration()) {
-            assert_eq!(answer.reply.error, None);
-            break client;
-        }
-        assert!(std::time::Instant::now() < deadline, "no room");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): room for a connection once one went, a connection \
-                      tried again every 10 ms; the event it should wait on instead: the service's \
-                      word that the connection ended, which it does not yet say"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
+    assert!(
+        served.says(
+            "<6>atomos-scand: a connection ended: the app closed it",
+            Timeout::Answer
+        ),
+        "{}",
+        served.said()
+    );
+    let mut again =
+        Client::connect(&path, 1024 * 1024, Timeout::Answer.duration()).expect("connected");
+    let answer = ask(&mut again, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.error, None);
     let answer = ask(&mut again, "ListScanners", &json!({}), false);
     assert_eq!(answer.reply.error, None);
     drop(again);
@@ -1217,10 +1225,9 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
     loop {
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the service's sends stopped on a full socket, \
-                      what came peeked every 100 ms until it stops growing; the event it should \
-                      wait on instead: the serving thread blocked on the socket's room, which no \
-                      call says"
+            reason = "no event says a sender blocked on a full Unix socket -- poll(2) waits for \
+                      room, never for its lack, and unix(7)'s SIOCINQ and SIOCOUTQ are read, not \
+                      waited on -- so what came is peeked every 100 ms until it stops growing"
         )]
         std::thread::sleep(std::time::Duration::from_millis(100));
         let came = atomos_syscall::net::recv(
@@ -1320,28 +1327,29 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
     }
     let gone = std::time::Instant::now();
     drop(first);
-    // The waiting ends at once: the scanner is free well before its
-    // thirty retries would have ended.
+    // The waiting ends at once, said as the scan's end: the scanner is
+    // free well before its thirty retries would have ended.
+    assert!(
+        served.says(
+            &scan_ended("de.ts13.atomos.Scanner.Cancelled"),
+            Timeout::Answer
+        ),
+        "{}",
+        served.said()
+    );
     let mut second = served.connect();
-    loop {
-        let answer = ask(
-            &mut second,
-            "Scan",
-            &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
-            true,
-        );
-        if failed(&answer).0 == Some("de.ts13.atomos.Scanner.Unsupported") {
-            break;
-        }
-        assert!(std::time::Instant::now() < deadline, "still busy");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the scanner free once the app that waited went, \
-                      asked again every 10 ms; the event it should wait on instead: the service's \
-                      word that the waiting ended, which it does not yet say"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let answer = ask(
+        &mut second,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
+        true,
+    );
+    assert_eq!(
+        failed(&answer).0,
+        Some("de.ts13.atomos.Scanner.Unsupported"),
+        "{}",
+        served.said()
+    );
     assert!(
         gone.elapsed() < Timeout::Answer.duration() / 3,
         "{:?}",

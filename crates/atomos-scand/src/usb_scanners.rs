@@ -14,6 +14,11 @@
 //!   device that answered as no scanner, or did not answer in time, as
 //!   none. One that could not be claimed or asked to be asked later is
 //!   kept as nothing, and asked again at the next announcement or list.
+//!   What a question came to is said on the journal once it is kept -- a
+//!   scanner and its make and model, a device that answered as none, why
+//!   one could not be asked -- so that a list asked after the line answers
+//!   from it; one that could not be opened is said as it is opened, and a
+//!   device gone by its absence from the list alone.
 //! - **A list says what is being asked** ([`Probe::Asking`]): a device
 //!   still being asked is named as one, so that an app shows it is being
 //!   looked at, and is listed once it answered.
@@ -183,9 +188,12 @@ impl UsbScanners {
     }
 
     /// `attached` asked whether it scans, and what it said kept for its
-    /// plug as [`Asked`] says; whoever waits for it told.
+    /// plug as [`Asked`] says; then what it came to said on the journal --
+    /// once it is kept, so that a list asked after the line answers from
+    /// it -- and whoever waits for it told. A device gone is said by
+    /// nothing but its absence from the next list.
     fn ask(&self, attached: &Attached) {
-        let asked = self.asked(attached);
+        let (asked, line) = self.asked(attached);
         let plug = attached.plug();
         let mut known = locked(&self.known);
         known.asking.remove(&plug);
@@ -193,40 +201,50 @@ impl UsbScanners {
             known.said.insert(plug, said);
         }
         drop(known);
+        if let Some((priority, line)) = line {
+            self.say(priority, line);
+        }
         self.answered.notify_all();
     }
 
     /// What `attached` said, asked at its plug's first call -- which resets
-    /// it as its quirks say -- within [`PROBED_WITHIN`]: a time run out is
-    /// kept, as the device would hold every list again; a device that could
-    /// not be claimed, or asked to be asked later, is not, as it may answer
-    /// at the next.
-    fn asked(&self, attached: &Attached) -> Asked {
+    /// it as its quirks say -- within [`PROBED_WITHIN`], and the line that
+    /// says it: a time run out is kept, as the device would hold every list
+    /// again; a device that could not be claimed, or asked to be asked
+    /// later, is not, as it may answer at the next.
+    fn asked(&self, attached: &Attached) -> (Asked, Option<(Priority, String)>) {
+        // One that could not be opened was said so, or is gone.
         let Ok(device) = self.device(attached, None, true) else {
-            return Asked::Again;
+            return (Asked::Again, None);
         };
         let answer = device
             .with_bounds(PROBED_WITHIN, PROBED_WITHIN)
             .capabilities(&Hurried);
+        let named = format!("the device {} on USB {}", attached.name, attached.port);
         match answer {
-            Ok(capabilities) => Asked::Kept(Some(capabilities.make_and_model)),
+            Ok(capabilities) => {
+                let line = format!("{named} scans: {}", capabilities.make_and_model);
+                (
+                    Asked::Kept(Some(capabilities.make_and_model)),
+                    Some((Priority::Info, line)),
+                )
+            }
             // A device that answers, but not as a scanner does.
-            Err(client::Error::Answered { .. } | client::Error::Malformed(_)) => Asked::Kept(None),
+            Err(client::Error::Answered { .. } | client::Error::Malformed(_)) => (
+                Asked::Kept(None),
+                Some((Priority::Info, format!("{named} answered as no scanner"))),
+            ),
             Err(error) => {
-                self.say(
-                    Priority::Info,
-                    format_args!(
-                        "the device {} on USB {} could not be asked whether it scans: {}",
-                        attached.name,
-                        attached.port,
-                        atomos_error::said(&error)
-                    ),
+                let line = format!(
+                    "{named} could not be asked whether it scans: {}",
+                    atomos_error::said(&error)
                 );
-                if out_of_time(&error) {
+                let asked = if out_of_time(&error) {
                     Asked::Kept(None)
                 } else {
                     Asked::Again
-                }
+                };
+                (asked, Some((Priority::Info, line)))
             }
         }
     }

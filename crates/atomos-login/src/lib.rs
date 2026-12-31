@@ -31,6 +31,7 @@ pub mod authentication;
 pub mod caller;
 pub mod command_line;
 pub mod people;
+pub mod places;
 pub mod program;
 pub mod protocol;
 pub mod server;

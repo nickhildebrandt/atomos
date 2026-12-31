@@ -204,7 +204,7 @@ pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
-mod polled;
+pub mod polled;
 pub mod postgres;
 pub mod prefaced;
 pub mod printer_raster;
