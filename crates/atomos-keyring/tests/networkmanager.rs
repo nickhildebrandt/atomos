@@ -48,7 +48,7 @@ use atomos_journal::message::keyring::{
 use atomos_journal::notify::Told;
 use atomos_journal::{Journal, Priority, Recorded, Recording, Sending};
 use atomos_keyring::credentials;
-use atomos_keyring::device_vault::Place;
+use atomos_keyring::device_vault::{Place, Status};
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::Issued;
 use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
@@ -1864,7 +1864,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
                 Some(&address),
                 Secrets::Open(vault),
                 secrets_table(),
-                &std::sync::Mutex::new("The vault is open, 3 entries".to_owned()),
+                &std::sync::Mutex::new(Status::new("The vault is open, 3 entries".to_owned())),
                 &mut told,
                 &mut said,
             );
@@ -1945,7 +1945,7 @@ fn an_agent_started_before_its_bus_waits_for_it_says_so_once_and_answers_once_it
             Some(&address),
             Secrets::Open(vault_of_secrets()),
             secrets_table(),
-            &std::sync::Mutex::new("The vault is open, 3 entries".to_owned()),
+            &std::sync::Mutex::new(Status::new("The vault is open, 3 entries".to_owned())),
             &mut telling,
             &mut Sending(spoke),
         );

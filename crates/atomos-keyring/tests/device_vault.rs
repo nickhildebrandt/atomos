@@ -13,8 +13,9 @@
 mod cut;
 mod holding;
 mod made;
+mod standing;
 
-use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
 
@@ -30,10 +31,9 @@ use atomos_journal::message::keyring::{
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
     KEYRING_PAIR_CERTIFICATE_NONE, KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
 };
-use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recorded, Recording, Said, Sending};
 use atomos_keyring::credentials::Table;
-use atomos_keyring::decided::{self, Decider};
+use atomos_keyring::decided;
 use atomos_keyring::device_vault::{self, Failure, Kept, Place, Refusal};
 use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
@@ -48,35 +48,7 @@ use atomos_vault::{DeviceVault, DeviceVaultKey, EarlyKey, UNLOCK_KEY, UnlockKey,
 use crate::cut::{cut_off, torn};
 use crate::holding::holds_exactly;
 use crate::made::opened_or_made;
-
-/// A vault with one entry, at the floor's cost.
-fn a_vault() -> Vault {
-    let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
-    let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
-    vault
-        .put("api_token", &Buffer::from(&b"the token"[..]))
-        .expect("put");
-    vault
-}
-
-/// Where a socket named `name` in `directory` is bound: through the
-/// directory's open descriptor, `/proc/self/fd/N`, as the directory's own path
-/// may be longer than a socket's address holds (108 bytes) where the checkout
-/// lies deep.
-fn socket_in(directory: &std::fs::File, name: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from(format!(
-        "/proc/self/fd/{}/{name}",
-        std::os::fd::AsRawFd::as_raw_fd(directory)
-    ))
-}
-
-/// A directory of the test's own.
-fn directory(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-keyring-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
+use crate::standing::{a_vault, directory, processes, socket_in};
 
 /// The table the tests ask by.
 fn table() -> Table {
@@ -95,19 +67,6 @@ fn table() -> Table {
 
 /// The unit the table lets keep, which the test stands for.
 const KEEPER: &str = "keeper.service";
-
-/// A directory in `at` standing for `/proc`, which says this process runs
-/// in `unit` of the system's manager -- in none, a slice's group, for
-/// `None`: where the keyring reads which unit asks it.
-fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
-    let processes = at.join("proc");
-    let group = unit.map_or_else(
-        || "/system.slice".to_owned(),
-        |unit| format!("/system.slice/{unit}"),
-    );
-    atomos_testkit::peers::placed(&processes, std::process::id(), &group);
-    processes
-}
 
 /// The part of an end's name systemd makes at random: 16 hexadecimal
 /// digits, this process's number and a count of its own, so that no two
@@ -2792,142 +2751,6 @@ fn a_refused_device_vault_refuses_its_own_entries_and_the_vault_gives_on() {
         atomos_error::said(&refused)
     );
     assert!(!file.exists());
-}
-
-/// What systemd was told at `socket` since it was last read: each datagram.
-fn told(socket: &UnixDatagram) -> Vec<String> {
-    let mut said = Vec::new();
-    let mut datagram = [0_u8; 512];
-    while let Ok(length) = socket.recv(&mut datagram) {
-        said.push(String::from_utf8_lossy(&datagram[..length]).into_owned());
-    }
-    said
-}
-
-/// Verifies: D-20261225-0413-3, REQ-VAULT-342, REQ-VAULT-343, REQ-VAULT-345.
-/// Technique: decision table over who speaks at the start's socket (the
-/// unit that reads the pool's record, the gate, another) and what (`make`,
-/// `lost`, `kept`, another word), over a device vault whose file is not
-/// there. Oracle: the coordinator's rulings of 2026-12-29 -- the record's
-/// unit alone says `make` and `lost`, admitted by the unit the kernel names
-/// its process in and never by a word it sends; the gate alone asks
-/// `kept`; a loss only on the record's word, silence not known -- and
-/// systemd is told the keyring's status anew, as `vault:device_vault_kept`
-/// reads it, once either is so, and not where nothing changed.
-#[test]
-fn the_start_says_by_its_two_units_whether_a_device_vault_is_made_lost_or_not_known() {
-    let temporary = directory("start-said");
-    let at = temporary.path();
-    let open = std::fs::File::open(at).expect("the directory opened");
-    let vault = a_vault();
-    let serving = |name: &str, unit: &str| {
-        let file = at.join(format!("{name}-{}", device_vault::FILE));
-        let kept = Kept::open(
-            Place::File(file.clone()),
-            vault.device_vault_key().expect("a key"),
-            &vault,
-            None,
-        )
-        .expect("open");
-        let socket = socket_in(&open, name);
-        let listener = UnixListener::bind(&socket).expect("bound");
-        let notify = socket_in(&open, &format!("{name}-told"));
-        let told = UnixDatagram::bind(&notify).expect("a notify socket");
-        told.set_nonblocking(true).expect("told without waiting");
-        let kept = Arc::new(Mutex::new(kept));
-        let decider = Decider {
-            status: Arc::new(Mutex::new(kept.lock().expect("the device vault").status(3))),
-            kept: Arc::clone(&kept),
-            processes: processes(&at.join(format!("{name}-processes")), Some(unit)),
-            entries: 3,
-            systemd: Systemd {
-                socket: Some(notify.display().to_string()),
-                watchdog: None,
-            },
-        };
-        std::thread::spawn(move || {
-            decided::serve(&listener, &decider, &mut Recording::default());
-        });
-        (socket, file, told, kept)
-    };
-    let ask = |socket: &Path, question: &str| {
-        decided::ask(socket, question).expect("the keyring answered")
-    };
-
-    // The record's unit, its record planning it: made; asked again --
-    // the start cut after it, before its record -- kept, nothing made.
-    let (socket, file, status, _) = serving("record", decided::RECORD_UNIT);
-    assert_eq!(ask(&socket, decided::MAKE), Ok("made".to_owned()));
-    assert!(file.exists());
-    let made = std::fs::read(&file).expect("made");
-    assert_eq!(
-        told(&status),
-        ["STATUS=The vault is open, 3 entries, and 0 kept on this machine"]
-    );
-    assert_eq!(ask(&socket, decided::MAKE), Ok("kept".to_owned()));
-    assert_eq!(ask(&socket, decided::LOST), Ok("kept".to_owned()));
-    assert_eq!(std::fs::read(&file).expect("as it was"), made);
-    // Asking what is the gate's: refused, as any word but its own -- each
-    // within the word's length the keyring reads (a longer one is cut off
-    // unread, and its asker reset).
-    for question in [decided::KEPT, "forget", "give"] {
-        let refused = ask(&socket, question).expect_err("refused");
-        assert!(
-            refused
-                .why
-                .contains("atomos-device-vault-record.service may not say"),
-            "{}",
-            refused.why
-        );
-    }
-    assert!(told(&status).is_empty(), "nothing changed, nothing told");
-
-    // The record's unit, its record holding it made: lost, and the gate
-    // finds it so.
-    let (socket, file, status, kept) = serving("lost", decided::RECORD_UNIT);
-    assert_eq!(ask(&socket, decided::LOST), Ok("lost".to_owned()));
-    assert!(!file.exists());
-    assert_eq!(
-        kept.lock().expect("the device vault").decide(),
-        Err((Refusal::Lost { path: file.clone() }, true))
-    );
-    assert_eq!(
-        told(&status),
-        [
-            "STATUS=The vault is open, 3 entries; the device vault is refused at this start \
-             [keyring-device-vault-lost], and what takes from it is held"
-        ]
-    );
-
-    // The gate, nobody having said anything: not known, never lost, and
-    // the record's word after it changes nothing.
-    let (socket, file, status, _) = serving("gate", decided::KEPT_UNIT);
-    for question in [decided::MAKE, decided::LOST] {
-        let refused = ask(&socket, question).expect_err("the gate makes nothing");
-        assert!(refused.why.contains("may not say"), "{}", refused.why);
-    }
-    let not_known = ask(&socket, decided::KEPT).expect_err("not known");
-    assert_eq!(
-        not_known.why,
-        Refusal::NotKnown { path: file.clone() }.to_string()
-    );
-    assert!(!file.exists());
-    assert!(ask(&socket, decided::KEPT).is_err());
-    assert_eq!(
-        told(&status),
-        [
-            "STATUS=The vault is open, 3 entries; the device vault is refused at this start \
-             [keyring-device-vault-not-known], and what takes from it is held"
-        ]
-    );
-
-    // Another unit: refused, whatever it says.
-    let (socket, file, _, kept) = serving("other", "sshd-keygen.service");
-    for question in [decided::MAKE, decided::LOST, decided::KEPT] {
-        assert!(ask(&socket, question).is_err());
-    }
-    assert!(!file.exists());
-    assert!(kept.lock().expect("the device vault").is_undecided());
 }
 
 /// Verifies: REQ-VAULT-342, REQ-VAULT-345, D-20261225-0413-3. Technique:
