@@ -10,10 +10,12 @@
 //! ([`FileHandle`]), inotify(7) and fanotify(7); a memory file holding
 //! given bytes, sealed against every change, made by one function
 //! ([`memfd_sealed`]); a place a unit was handed, judged by the object
-//! mounted there ([`handed`]); and a directory a user keeps to themself,
-//! made so or read, never written again ([`alone`]). A file's content
-//! replaced whole, a name moved, two names exchanged and a program's
-//! temporary directory are atomos-syscall-process's
+//! mounted there ([`handed`]); a directory a user keeps to themself, made
+//! so or read, never written again ([`alone`]); and a file opened beneath a
+//! directory name by name, following no link, where a unit's filter refuses
+//! `openat2(2)` ([`open_beneath`]). A file's content replaced whole, a name
+//! moved, two names exchanged and a program's temporary directory are
+//! atomos-syscall-process's
 //! ([`atomos_syscall_process::replacement`],
 //! [`atomos_syscall_process::temporary`]), and so are the locks held on
 //! them ([`atomos_syscall_process::locked`]); the calls this module shares
@@ -27,6 +29,7 @@
 //! descriptor and cannot be handed to anything but these calls.
 
 mod alone;
+mod beneath;
 mod descriptor;
 mod directory;
 pub mod fanotify;
@@ -52,6 +55,7 @@ use crate::raw;
 use crate::time::Timespec;
 
 pub use alone::{ALONE, Laid, NotAlone, alone};
+pub use beneath::open_beneath;
 pub use descriptor::{
     Copying, Extent, copy_file_range, copy_whole, fadvise, fallocate, fcntl_getfl, fcntl_setfl,
     ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap,
@@ -318,8 +322,9 @@ pub fn readlinkat(directory: impl Directory, path: impl Argument) -> Result<Path
     path.with_c_str(|path| link_target(|target| raw::fs::readlinkat(directory, path, target)))
 }
 
-/// `PATH_MAX`, the longest path the kernel takes, with its NUL.
-const PATH_MAX: usize = 4096;
+/// `PATH_MAX`, the longest path the kernel takes, with its NUL: a path of
+/// as many bytes or more is refused with [`Errno::NAMETOOLONG`].
+pub const PATH_MAX: usize = 4096;
 
 /// A link's target as `read` writes it into a buffer of `PATH_MAX` bytes
 /// and one more: refused with [`Errno::NAMETOOLONG`] where it fills the

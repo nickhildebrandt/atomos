@@ -52,22 +52,38 @@ enum Error {
 
 /// `confinement <layer>`, run: what the kernel answered, on standard
 /// output, or why the layer could not be laid, on standard error.
+pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
+    told(laid(arguments))
+}
+
+/// What a command of the harness's found, written as a line of its own to
+/// standard output, or why nothing was found, said whole -- the one writer
+/// of this command's answers and of `opened-beneath`'s
+/// (`crate::opened_beneath`).
 #[expect(
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
-    laid(arguments, std::io::stdout().lock()).map_err(|error| atomos_error::said(&error))
+pub(crate) fn told(found: Result<String, impl std::error::Error>) -> Result<(), String> {
+    written(found, std::io::stdout().lock())
 }
 
-/// [`asked`], what was found written to `out`.
-fn laid(arguments: &[String], mut out: impl std::io::Write) -> Result<(), Error> {
-    let found = match arguments {
-        [layer] if layer == LANDLOCK => spoken(landlock_abi_version())?,
-        [layer] if layer == SECCOMP => installed(capabilities())?,
-        _ => return Err(Error::Usage),
-    };
-    writeln!(out, "{found}").map_err(Error::Unwritten)
+/// [`told`], to `out`.
+fn written(
+    found: Result<String, impl std::error::Error>,
+    mut out: impl std::io::Write,
+) -> Result<(), String> {
+    let found = found.map_err(|error| atomos_error::said(&error))?;
+    writeln!(out, "{found}").map_err(|error| atomos_error::said(&Error::Unwritten(error)))
+}
+
+/// [`asked`]: what was found.
+fn laid(arguments: &[String]) -> Result<String, Error> {
+    match arguments {
+        [layer] if layer == LANDLOCK => spoken(landlock_abi_version()),
+        [layer] if layer == SECCOMP => installed(capabilities()),
+        _ => Err(Error::Usage),
+    }
 }
 
 /// The kernel's answer to a question for its Landlock ABI, held to the one a
@@ -128,11 +144,9 @@ mod tests {
     #[test]
     fn this_kernel_speaks_the_landlock_a_helper_needs_and_says_so() {
         // Linux 6.12, which every host of the project's and the image run.
-        let mut out = Vec::new();
-        super::laid(&arguments(&[LANDLOCK]), &mut out).expect("the ABI a helper needs");
-        let said = String::from_utf8(out).expect("text");
+        let said = super::laid(&arguments(&[LANDLOCK])).expect("the ABI a helper needs");
         assert!(
-            said.starts_with("the kernel speaks Landlock ABI ") && said.ends_with('\n'),
+            said.starts_with("the kernel speaks Landlock ABI "),
             "{said}"
         );
         assert_eq!(super::asked(&arguments(&[LANDLOCK])), Ok(()));
@@ -193,22 +207,18 @@ mod tests {
     fn the_subcommand_installs_a_filter_where_the_process_holds_no_capability() {
         let held = atomos_syscall::thread::capabilities().expect("read");
         let unprivileged = (held.effective | held.permitted).is_empty();
-        let came = std::thread::spawn(|| {
-            let mut out = Vec::new();
-            (super::laid(&arguments(&[SECCOMP]), &mut out), out)
-        })
-        .join()
-        .expect("the thread");
+        let came = std::thread::spawn(|| super::laid(&arguments(&[SECCOMP])))
+            .join()
+            .expect("the thread");
         match came {
-            (Ok(()), out) => {
+            Ok(said) => {
                 assert!(unprivileged, "installed holding capabilities");
                 assert_eq!(
-                    out,
-                    b"a process without capabilities installed a seccomp filter under \
-                      no_new_privs\n"
+                    said,
+                    "a process without capabilities installed a seccomp filter under no_new_privs"
                 );
             }
-            (Err(error), _) => {
+            Err(error) => {
                 assert!(!unprivileged, "{}", atomos_error::said(&error));
                 assert!(matches!(error, Error::Privileged(_)));
             }
@@ -218,10 +228,7 @@ mod tests {
     #[test]
     fn a_layer_nobody_names_is_said_how_it_is_asked_for() {
         for words in [&[][..], &["landlock", "seccomp"], &["apparmor"]] {
-            assert!(matches!(
-                super::laid(&arguments(words), Vec::new()),
-                Err(Error::Usage)
-            ));
+            assert!(matches!(super::laid(&arguments(words)), Err(Error::Usage)));
         }
         assert_eq!(
             super::asked(&arguments(&["apparmor"])),
@@ -229,6 +236,9 @@ mod tests {
         );
     }
 
+    /// The one writer of the commands' answers: what was found written as a
+    /// line of its own; why nothing was found said whole, nothing written;
+    /// and an output that takes nothing said as what could not be done.
     #[test]
     fn what_was_found_and_could_not_be_written_is_said() {
         /// A standard output that takes nothing.
@@ -241,10 +251,25 @@ mod tests {
                 Ok(())
             }
         }
-        assert!(matches!(
-            super::laid(&arguments(&[LANDLOCK]), Closed),
-            Err(Error::Unwritten(_))
-        ));
+        let mut out = Vec::new();
+        assert_eq!(
+            super::written(Ok::<_, Error>("found".to_owned()), &mut out),
+            Ok(())
+        );
+        assert_eq!(out, b"found\n");
+        let mut out = Vec::new();
+        assert_eq!(
+            super::written(Err::<String, _>(Error::Usage), &mut out),
+            Err("confinement <landlock or seccomp>".to_owned())
+        );
+        assert_eq!(out, b"");
+        let unwritten = super::written(Ok::<_, Error>("found".to_owned()), Closed);
+        assert!(
+            unwritten
+                .as_ref()
+                .is_err_and(|said| said.starts_with("what was found could not be written")),
+            "{unwritten:?}"
+        );
     }
 
     #[test]
