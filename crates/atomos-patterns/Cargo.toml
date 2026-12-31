@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments"
+description = "The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments; and a query typed into a find bar, read the same way and run over a person's own text in memory alone by regex-automata's lazy DFA"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -18,10 +18,14 @@ kind = "own"
 # The one Thompson automaton every dialect's program is compiled to, which
 # the crate's own lazy automaton and Pike machine both run (§4, the regex
 # stack the workspace already locks beneath `regex`).
-regex-automata = { features = ["nfa-thompson", "std", "syntax"], workspace = true }
+# Its hybrid lazy DFA, inlined as regex itself builds it, is the fast
+# runner of a person's own text in memory alone (`held`, decision 0425 as
+# amended 2026-12-31, measurement 0587).
+regex-automata = { features = ["hybrid", "nfa-thompson", "perf-inline", "std", "syntax"], workspace = true }
 # The one program form every dialect reader writes: the high-level
-# intermediate representation the automaton is compiled from.
-regex-syntax = { features = ["std"], workspace = true }
+# intermediate representation the automaton is compiled from; and a
+# query's grammar, with Unicode's classes and case folding (decision 0453).
+regex-syntax = { features = ["std", "unicode"], workspace = true }
 # A refused literal or pattern, an error of the crate's own.
 thiserror = { workspace = true }
 
