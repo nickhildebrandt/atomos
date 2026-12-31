@@ -867,7 +867,6 @@ pub fn judged(machine: &Machine, _settings: &Settings) -> Record {
 mod tests {
     use std::path::Path;
 
-    use atomos_image::disk;
     use atomos_image::entries::{DEFAULT, Kind, Version};
     use atomos_syscall_process::kept::ESP_STAGING;
     use atomos_syscall_process::replacement::{Existing, Name, Step, injected, moved};
@@ -1064,7 +1063,10 @@ mod tests {
             let version = Version::new(version).expect("a version");
             put(
                 root,
-                &format!("/efi/{}", disk::boot_image(version.as_str())),
+                &format!(
+                    "/efi/{}",
+                    atomos_boot_disk::disk::boot_image(version.as_str())
+                ),
                 b"MZ",
             );
             for kind in [Kind::System, Kind::Setup] {

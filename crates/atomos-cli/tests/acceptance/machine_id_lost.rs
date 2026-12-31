@@ -47,7 +47,7 @@ pub(crate) fn never_makes_anew_an_id_it_lost(at: &Path) {
     // The ID copied off the ESP -- what another disk of the boot set or
     // the machine's records keep of it -- and taken away.
     let kept = at.join("machine.id");
-    let on_its_esp = format!("::/{}", atomos_init::esp::ID_FILE);
+    let on_its_esp = format!("::/{}", atomos_boot_disk::esp::ID_FILE);
     on_the_esp(
         &started_from(at),
         &[
@@ -71,7 +71,7 @@ pub(crate) fn never_makes_anew_an_id_it_lost(at: &Path) {
                 && said.contains("no new one is written in its place")
                 && said.contains(&format!(
                     "Put the machine's ID back as {}",
-                    atomos_init::esp::ID_FILE
+                    atomos_boot_disk::esp::ID_FILE
                 )),
             "the {start} start did not say the ID lost:\n{}",
             tail(&said)

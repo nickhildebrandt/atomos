@@ -193,6 +193,7 @@ dependencies = [
 name = "atomos-attestation"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-cryptography",
  "atomos-hexadecimal",
  "atomos-image",
@@ -242,6 +243,21 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-boot-disk"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+ "atomos-error",
+ "atomos-fat",
+ "atomos-hexadecimal",
+ "atomos-image-names",
+ "atomos-syscall-process",
+ "atomos-uefi-variables",
+ "atomos-uuid",
  "thiserror",
 ]
 
@@ -1046,6 +1062,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-base-line",
+ "atomos-boot-disk",
  "atomos-bus-policy",
  "atomos-cache",
  "atomos-cargo",
@@ -1072,7 +1089,6 @@ dependencies = [
  "atomos-image",
  "atomos-image-names",
  "atomos-ingress-definition",
- "atomos-init",
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
@@ -1432,6 +1448,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-budget",
  "atomos-bus",
@@ -1899,13 +1916,12 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
- "atomos-checksum",
+ "atomos-boot-disk",
  "atomos-cryptography",
  "atomos-error",
  "atomos-fat",
  "atomos-fnmatch",
  "atomos-hexadecimal",
- "atomos-init",
  "atomos-json",
  "atomos-namespace",
  "atomos-terms",
@@ -1960,6 +1976,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-boot-disk",
  "atomos-dbus",
  "atomos-error",
  "atomos-fat",
@@ -1997,6 +2014,7 @@ dependencies = [
 name = "atomos-installer"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-cryptography",
  "atomos-error",
  "atomos-event-loop",
@@ -3102,8 +3120,8 @@ dependencies = [
 name = "atomos-pool-members"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-hardware",
- "atomos-init",
  "atomos-init-interface",
  "atomos-mounts",
  "atomos-syscall-process",
@@ -4146,6 +4164,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-arguments",
+ "atomos-boot-disk",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-cargo",
@@ -4371,6 +4390,7 @@ dependencies = [
 name = "atomos-update"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-cryptography",
  "atomos-dbus",

@@ -182,7 +182,7 @@ The owner's three decisions of 2026-12-20, by voice:
 
 ### One parametric path
 
-`atomos_image::sector::Size` is the logical sector a disk is laid out in,
+`atomos_boot_disk::sector::Size` is the logical sector a disk is laid out in,
 `Bytes512` or `Bytes4096` and nothing else: the two sizes a disk that boots
 answers in, and the largest sector a FAT holds. Every writer and reader of
 a layout takes it:
@@ -243,7 +243,7 @@ versions a machine keeps are an installed machine's, never a medium's
 (Q-324). `atomos-init` finds the chosen machine's system as it finds a slot,
 by the verity partition whose top block the UKI's root hash is the digest
 of, among any number. An update never takes two of a medium's systems for
-slots A and B: `atomos_image::disk::slots` holds a disk's two slots to the
+slots A and B: `atomos_boot_disk::disk::slots` holds a disk's two slots to the
 names they are given (`SLOT_NAMES`, `atomos-a` to `atomos-b-verity`), and a medium's
 are named for their place. A system larger than a slot is refused, as the
 machine it installs could not hold it. The systems are copied from their
@@ -402,7 +402,7 @@ kernel's own FAT, so neither write counts sectors of its own.
   (`atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts`).
   `atomos-qemu` presents a disk in the logical block it is said to answer
   in, in bytes (`Disk::block`, QEMU's `logical_block_size`), not in a type
-  of its own beside `atomos_image::sector::Size`: it depends on nothing of
+  of its own beside `atomos_boot_disk::sector::Size`: it depends on nothing of
   this project ([CONTRIBUTING](../../CONTRIBUTING.md)).
 - A medium is the ESP and each machine's system: a gibibyte and a little
   more than each system, a stick of 8 GB for a project of a few machines.

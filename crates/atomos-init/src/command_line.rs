@@ -18,8 +18,7 @@
 //! word, or any other, is refused rather than read as one.
 
 use atomos_arguments::{Command, Exit, FAILURE, Program, SUCCESS, USAGE};
-
-use crate::boot::{
+use atomos_boot_disk::boot::{
     CONSOLES_ONTO_THE_SCREEN, HOLD_THE_CONSOLE, HOST_KEY_OPENED, KEEP_THE_SEALED_HOST_KEY,
     SEALING_ALLOWED,
 };
@@ -138,10 +137,10 @@ static ROOT: Command = Command {
 #[cfg(test)]
 mod tests {
     use atomos_arguments::faults;
+    use atomos_boot_disk::boot::{AS_A_PROGRAM, CONSOLES_ONTO_THE_SCREEN, IN_THE_ROOT};
     use atomos_testkit::command_line::started;
 
     use super::{COMMAND_LINE, EMERGENCY, RESCUE};
-    use crate::boot::{AS_A_PROGRAM, CONSOLES_ONTO_THE_SCREEN, IN_THE_ROOT};
     use crate::emergency::Mode;
 
     /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
