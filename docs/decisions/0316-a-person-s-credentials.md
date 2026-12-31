@@ -121,7 +121,15 @@ escrowed to the project (M10.16).
    new naming key beside records it would name none of; one this TPM says is another's is set aside
    with every record, never deleted. Every guess at the password nothing online vetted goes to the TPM
    only while the TPM's own count of failures stands below four, read and tried under one lock --
-   one count, the TPM's own (D-20261230-0240-6 as D-20261230-0939 rules it, REQ-VAULT-356). Collection keys are wrapped to every current device of every
+   one count, the TPM's own (D-20261230-0240-6 as D-20261230-0939 rules it, REQ-VAULT-356). *Amended
+   2026-12-31* (38-personwait; D-20261230-0939 and D-20261230-0240-6 as amended that day): the naming
+   key is sealed under `noDA` -- its empty authorization never fails, and so it opens while the TPM is
+   in lockout -- with a sealing and an object check of its own, and a naming key of the earlier sealing
+   is not accepted; every try at the TPM, the password PAM took as well as one before, is charged
+   first to the person's own line of 0270's throttle (amended the same day) and goes to the TPM only
+   while its count of failures stands below the machine's gate -- its `maxTries` less four where its
+   lockout authorization is set, four where it is clear --; a person held is let in and told when
+   their passwords and keys open. Collection keys are wrapped to every current device of every
    member and to every member's recovery key, each wrap naming its recipient's suite from a closed list
    (today HPKE ML-KEM-1024 + P-384, HKDF-SHA-384, AES-256-GCM); synchronised entries are sealed with
    AES-256-GCM under a key derived once per entry with a fresh salt drawn inside the seal; signatures

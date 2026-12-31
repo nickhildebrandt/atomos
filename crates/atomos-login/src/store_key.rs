@@ -43,16 +43,15 @@
 //! made: the store's own files stay as they are, kept for its recovery
 //! code (22's "locked" text).
 //!
-//! **The machine's offline tries** (D-20261230-0240-6, as
-//! D-20261230-0939 rules it: one count, the TPM's own): a password before is a guess
-//! nothing online vetted, and goes to the TPM only while the TPM's count
-//! of failures, `TPM_PT_LOCKOUT_COUNTER`, stands below four
-//! ([`OFFLINE_TRIES`]) -- one less than the TPM's own lockout, where that
-//! comes sooner --, the count read and the guess tried under one lock, so
-//! that two logins at once never both try at three. The TPM forgives one
-//! failure for each recovery time it runs without one, and nothing while
-//! it is off: no restart, power cut or copied disk gives a try back. A
-//! password PAM took is never held up.
+//! **Every try at the TPM weighed first** (`crate::offline`;
+//! D-20261230-0240-6 and D-20261230-0939 as amended 2026-12-31): each
+//! opening of a record with a password -- the one PAM took, and a password
+//! before, a guess nothing online vetted -- goes to the TPM only while the
+//! TPM's own count of failures stands below the machine's gate and the
+//! person's own wait has run out, and is charged to that person's line of
+//! tries before the TPM sees it, all under one lock. A person whose
+//! password the sign-in vetted is let in all the same: only their store
+//! waits.
 //!
 //! **Handed** ([`handed`]): the key goes to the store in a file of secret
 //! memory of its own, atomos-secret's one hand-over
@@ -73,6 +72,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_cryptography::tpm::Lockout;
+use atomos_password_policy::throttle::Unkept;
 use atomos_secret::{Key, SecretString};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{self, AddressFamily, SendFlags, SocketAddrUnix, SocketType};
@@ -81,6 +81,8 @@ use atomos_syscall_process::file::{At, READ_UNFOLLOWED, openat};
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
 use atomos_systemd_client::manager::{self, JobRemoved, Mode};
 use atomos_tpm::person::{self, Kept, Names};
+
+use crate::offline::{Held, Offline, Tried};
 
 /// The store's unit, of which the person's is an instance by their user id
 /// (decision 0316 point 1).
@@ -91,28 +93,6 @@ pub const STORE: &str = "atomos-credentials-store.service";
 /// machine's own disk where it has no pool (D-20261230-0108-4; the
 /// coordinator, 2026-12-30). No person reads it.
 pub const DIRECTORY: &str = "/var/lib/atomos-persons";
-
-/// The failures the TPM may have counted for an offline guess to go to it
-/// (D-20261230-0240-6; D-20261230-0939): four, so that four guesses may
-/// come at once and one more after each of the TPM's recovery times,
-/// and its own lockout -- REQ-VAULT-98's 32 -- stays far.
-pub const OFFLINE_TRIES: u32 = 4;
-
-/// How long until an offline guess may go to the TPM, at the latest, as its
-/// protection stands in `lockout`: none where one may now. A TPM whose own
-/// lockout comes before [`OFFLINE_TRIES`] -- another system's figures --
-/// is held one failure short of it. "At the latest": the TPM starts its
-/// recovery time again at each failure and tells nobody how much of it has
-/// run.
-#[must_use]
-pub fn offline_wait(lockout: &Lockout) -> Option<Duration> {
-    let limit = OFFLINE_TRIES.min(lockout.max_tries.saturating_sub(1));
-    (lockout.counter >= limit).then(|| {
-        lockout
-            .interval
-            .saturating_mul((lockout.counter - limit).saturating_add(1))
-    })
-}
 
 /// The name of the naming key's file, beside the records.
 pub const NAMES: &str = "names";
@@ -167,7 +147,8 @@ pub trait Sealer: Send + Sync {
     fn naming(&self, names: &str) -> Result<Key, atomos_tpm::Error>;
 
     /// The TPM's dictionary-attack protection as it stands now
-    /// (`atomos_cryptography::tpm::Tpm::lockout`).
+    /// (`atomos_cryptography::tpm::Tpm::lockout`): the one read of it, by
+    /// which every try is weighed (`crate::offline`).
     ///
     /// # Errors
     ///
@@ -252,6 +233,10 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A try at the TPM could not be charged to its person's line: it is
+    /// not made (`crate::offline`).
+    #[error("the try was not made, as it could not be counted")]
+    Uncounted(#[source] Unkept),
     /// The naming key's file is gone, or does not open, while records lie
     /// beside it: nothing is touched, and no new key made.
     #[error(
@@ -275,6 +260,10 @@ pub enum Opened {
     /// It opens nothing: it was changed where the record was not sealed
     /// anew. The TPM counted the try; the password before is asked for.
     Changed,
+    /// It was not tried: the person's own wait, or the machine's gate,
+    /// holds every try at the TPM now (`crate::offline`). The person is let
+    /// in, their store shut until a later sign-in.
+    Held(Held),
     /// The record is not this TPM's -- the TPM itself said so: it was
     /// cleared, or the machine's mainboard replaced. It is set aside where
     /// it says, never deleted, and a new R is sealed under the password: S.
@@ -292,34 +281,33 @@ pub enum Resealed {
     Wrong,
     /// The record is not this TPM's, as [`Opened::Replaced`].
     Replaced(Key, PathBuf),
-    /// The machine's offline tries are used up: the TPM's count stands as
-    /// it says, and the TPM was not asked; [`offline_wait`] says when the
+    /// It was not tried: the person's own wait, or the machine's gate,
+    /// holds it, and the TPM was not asked; [`Held::seconds`] says when the
     /// next may come.
-    Held(Lockout),
+    Held(Held),
 }
 
 /// Every person's record on this machine: their files in a directory,
 /// sealed and opened by a [`Sealer`], each person's under a lock of their
-/// own -- so that two logins of one person at once never make two records,
-/// while another person's login waits for nobody's derivation or TPM but
-/// their own.
+/// own -- so that two logins of one person at once never make two records.
+/// Every try at the TPM with a password, its derivation among it, is made
+/// under the one lock of the tries (`crate::offline::Offline`): two
+/// persons' tries at once are made one after the other.
 ///
 /// A person whose password opened nothing is remembered while the daemon
 /// runs: the TPM is asked with the password PAM took once, and after that
-/// the password before is asked for at once, counted by the one throttle
-/// and weighed by the TPM's count before the TPM sees it. A password
-/// that opens nothing is a failure the TPM counts against every key it
-/// holds under dictionary-attack protection, and PAM's success, which ends
-/// the account's run, would otherwise let each login spend one.
+/// the password before is asked for at once. Every try -- the password
+/// PAM took and every password before -- is weighed and charged to the
+/// person's own line of tries before the TPM sees it (`crate::offline`): a
+/// password that opens nothing is a failure the TPM counts against every
+/// key it holds under dictionary-attack protection.
 pub struct Keys {
     /// Where the records are: [`DIRECTORY`] on a machine.
     directory: PathBuf,
     /// The TPM.
     sealer: Box<dyn Sealer>,
-    /// The one lock of the machine's offline tries: held while the TPM's
-    /// count is read and a guess tried, so that two at once never both go
-    /// at the last.
-    offline: Mutex<()>,
+    /// Every person's line of tries at the TPM, under the one lock.
+    offline: Offline,
     /// The naming key, once opened or made in the daemon's run; held while
     /// it is.
     naming: Mutex<Option<Key>>,
@@ -348,13 +336,14 @@ impl std::fmt::Debug for Keys {
 
 impl Keys {
     /// Every person's record, their files in `directory` -- [`DIRECTORY`]
-    /// on a machine -- sealed and opened by `sealer`.
+    /// on a machine -- sealed and opened by `sealer`, every try at it
+    /// weighed by `offline`.
     #[must_use]
-    pub fn new(directory: PathBuf, sealer: Box<dyn Sealer>) -> Self {
+    pub fn new(directory: PathBuf, offline: Offline, sealer: Box<dyn Sealer>) -> Self {
         Self {
             directory,
             sealer,
-            offline: Mutex::new(()),
+            offline,
             naming: Mutex::new(None),
             persons: Mutex::new(BTreeMap::new()),
         }
@@ -367,19 +356,28 @@ impl Keys {
         Arc::clone(persons.entry(uid).or_default())
     }
 
-    /// The store key of the person `uid`, opened with `password` -- the
-    /// one PAM has just said is right --, or made and sealed under it at
-    /// their first login; set aside and made anew, at `now`, where the TPM
-    /// says the record is not its own.
+    /// The store key of the person `uid`, whose account is `account`,
+    /// opened with `password` -- the one PAM has just said is right -- at
+    /// `now`, where neither their own wait nor the machine's gate holds the
+    /// try; or made and sealed under it at their first login; set aside
+    /// and made anew where the TPM says the record is not its own.
     ///
     /// # Errors
     ///
     /// [`Error::Tpm`] where the TPM refused but for a wrong password or a
     /// record of another TPM's -- dictionary-attack lockout, a record that
-    /// is no person's, no TPM --, [`Error::Kept`] where the record could
-    /// not be read, written or set aside, and [`Error::Unnamed`] where the
-    /// naming key is lost beside records.
-    pub fn opened(&self, uid: u32, password: &SecretString, now: u64) -> Result<Opened, Error> {
+    /// is no person's, no TPM --, or its figures cannot be read;
+    /// [`Error::Uncounted`] where the try could not be charged;
+    /// [`Error::Kept`] where the record could not be read, written or set
+    /// aside; and [`Error::Unnamed`] where the naming key is lost beside
+    /// records.
+    pub fn opened(
+        &self,
+        uid: u32,
+        account: &str,
+        password: &SecretString,
+        now: u64,
+    ) -> Result<Opened, Error> {
         let held = self.person(uid);
         let mut person = held.lock().unwrap_or_else(PoisonError::into_inner);
         let (name, renamed) = self.record(uid, now)?;
@@ -393,8 +391,15 @@ impl Keys {
         if person.unopened {
             return Ok(Opened::Changed);
         }
-        // A password PAM took is never held up.
-        match self.sealer.open(&kept, password) {
+        let opening = || self.sealer.open(&kept, password);
+        let opened = match self
+            .offline
+            .tried(self.sealer.as_ref(), account, now, opening)?
+        {
+            Tried::Held(waits) => return Ok(Opened::Held(waits)),
+            Tried::Asked(opened) => opened,
+        };
+        match opened {
             Ok(secret) => Ok(Opened::Key(store_key(&secret)?)),
             Err(error) if wrong(&error) => {
                 person.unopened = true;
@@ -408,27 +413,44 @@ impl Keys {
         }
     }
 
-    /// The TPM's figures where they hold an offline guess now -- the
-    /// machine's offline tries used up, by anyone's --, read under the one
-    /// lock of the offline tries; `None` where a guess would go to the
-    /// TPM. Asked before the password before is asked for, so that a
-    /// person is asked it only where it can be tried.
+    /// What holds a try of `account`'s at the TPM at `now` -- their own
+    /// wait, or the machine's gate --, read under the one lock; `None`
+    /// where a try would go to the TPM. Asked before the password before is
+    /// asked for, so that a person is asked it only where it can be tried.
     ///
     /// # Errors
     ///
     /// [`Error::Tpm`] where the TPM's figures cannot be read.
-    pub fn held(&self) -> Result<Option<Lockout>, Error> {
-        let _offline = self.offline.lock().unwrap_or_else(PoisonError::into_inner);
-        let lockout = self.sealer.lockout()?;
-        Ok(offline_wait(&lockout).is_some().then_some(lockout))
+    pub fn held(&self, account: &str, now: u64) -> Result<Option<Held>, Error> {
+        self.offline.held(self.sealer.as_ref(), account, now)
     }
 
-    /// The store key of `uid` opened with `previous`, the password before,
-    /// where the TPM's count lets an offline guess go to it, and R sealed
-    /// anew under `current`; nothing changed where `previous` opens nothing,
-    /// the TPM counting it; nothing asked where the count holds it; or the
-    /// record set aside at `now` and a new R made under `current`, where
-    /// the TPM says it is not its own.
+    /// The tries at the TPM given back since this was last asked whose
+    /// line could not be written, each with its account
+    /// (`crate::offline::Offline::unsettled`): for the daemon to say.
+    #[must_use]
+    pub fn unsettled(&self) -> Vec<(String, atomos_password_policy::throttle::Unkept)> {
+        self.offline.unsettled()
+    }
+
+    /// The TPM's dictionary-attack protection as it stands now, as the one
+    /// read of it says (`Sealer::lockout`): what the daemon says at its
+    /// start.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Tpm`] where the TPM's figures cannot be read.
+    pub fn lockout(&self) -> Result<Lockout, Error> {
+        Ok(self.sealer.lockout()?)
+    }
+
+    /// The store key of `uid`, whose account is `account`, opened with
+    /// `previous`, the password before, where neither their own wait nor
+    /// the machine's gate holds the try at `now`, and R sealed anew under
+    /// `current`; nothing changed where `previous` opens nothing, the TPM
+    /// and the person's line counting it; nothing asked where the try is
+    /// held; or the record set aside and a new R made under `current`,
+    /// where the TPM says it is not its own.
     ///
     /// # Errors
     ///
@@ -436,6 +458,7 @@ impl Keys {
     pub fn resealed(
         &self,
         uid: u32,
+        account: &str,
         previous: &SecretString,
         current: &SecretString,
         now: u64,
@@ -451,14 +474,13 @@ impl Keys {
             person.unopened = false;
             return self.made(&name, current).map(Resealed::Kept);
         };
-        let opened = {
-            // The count read and the guess tried under the one lock.
-            let _offline = self.offline.lock().unwrap_or_else(PoisonError::into_inner);
-            let lockout = self.sealer.lockout()?;
-            if offline_wait(&lockout).is_some() {
-                return Ok(Resealed::Held(lockout));
-            }
-            self.sealer.open(&kept, previous)
+        let opening = || self.sealer.open(&kept, previous);
+        let opened = match self
+            .offline
+            .tried(self.sealer.as_ref(), account, now, opening)?
+        {
+            Tried::Held(waits) => return Ok(Resealed::Held(waits)),
+            Tried::Asked(opened) => opened,
         };
         let resealed = match opened {
             Ok(secret) => {
@@ -693,7 +715,7 @@ fn store_key(secret: &Key) -> Result<Key, Error> {
 }
 
 /// Whether `error` is the TPM's answer to a wrong password.
-fn wrong(error: &atomos_tpm::Error) -> bool {
+pub(crate) fn wrong(error: &atomos_tpm::Error) -> bool {
     matches!(
         error,
         atomos_tpm::Error::Tpm(atomos_cryptography::tpm::Error::Unauthorised(_))
@@ -1000,6 +1022,7 @@ mod tests {
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::Value;
     use atomos_namespace::{ReverseDomainName, Standard};
+    use atomos_password_policy::throttle::Throttle;
     use atomos_peer::Roots;
     use atomos_secret::{KEY, Key, SecretBox, SecretString};
     use atomos_syscall::fs::{CWD, FileType, Mode, mknodat};
@@ -1008,8 +1031,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        HANDING, Hand as _, Keys, Lockout, NAMES, OFFLINE_TRIES, Opened, Resealed, Sealer, Stores,
-        TAKEN, Unhanded, handed, handed_over, offline_wait, place, started,
+        HANDING, Hand as _, Held, Keys, Lockout, NAMES, Offline, Opened, Resealed, Sealer, Stores,
+        TAKEN, Unhanded, handed, handed_over, place, started,
     };
 
     /// The TPM as these tests stand it in, the machine's alike for every
@@ -1029,19 +1052,29 @@ mod tests {
     impl StandIn {
         /// A stand-in that counts failures as a TPM does.
         fn counting() -> Self {
+            Self::counting_from(0)
+        }
+
+        /// A stand-in that counts failures as a TPM does, `failures`
+        /// counted already.
+        fn counting_from(failures: u32) -> Self {
             Self {
                 counting: true,
+                failures: AtomicU32::new(failures),
                 ..Self::default()
             }
         }
     }
 
-    /// The stand-in TPM's dictionary-attack figures: the machine's own.
+    /// The stand-in TPM's dictionary-attack figures: the machine's own, as
+    /// its setup sets them, its last start orderly.
     fn figures(counter: u32) -> Lockout {
         Lockout {
             counter,
             max_tries: 32,
             interval: Duration::from_mins(15),
+            authorization_set: true,
+            orderly: true,
         }
     }
 
@@ -1133,8 +1166,44 @@ mod tests {
         SecretString::from(text)
     }
 
+    /// The account of the person `uid`, as the tests name it: a person's
+    /// account by Debian's rule, which the line of tries keeps.
+    fn account(uid: u32) -> String {
+        format!("p{uid}")
+    }
+
+    /// The daemon's line of tries at the TPM, kept for these tests in a
+    /// hidden file beside the records in `directory`, which the records'
+    /// listing passes over as it passes over a replacement's leftovers; on
+    /// a machine it lies in a place of its own (`crate::offline::OFFLINE`).
+    fn lines(directory: &Path) -> Offline {
+        Offline::new(Throttle::open(&directory.join(".offline"), NOW).0)
+    }
+
+    /// What `text`, the password PAM took, does to the key of the person
+    /// `uid` at the tests' second.
+    fn signed_in(keys: &Keys, uid: u32, text: &str) -> Result<Opened, super::Error> {
+        keys.opened(uid, &account(uid), &password(text), NOW)
+    }
+
+    /// What `previous`, a password before, does to the key of the person
+    /// `uid`, under `current`, at `now`.
+    fn guessed(
+        keys: &Keys,
+        uid: u32,
+        previous: &SecretString,
+        current: &SecretString,
+        now: u64,
+    ) -> Result<Resealed, super::Error> {
+        keys.resealed(uid, &account(uid), previous, current, now)
+    }
+
     fn keys(directory: &Path) -> Keys {
-        Keys::new(directory.to_path_buf(), Box::new(StandIn::default()))
+        Keys::new(
+            directory.to_path_buf(),
+            lines(directory),
+            Box::new(StandIn::default()),
+        )
     }
 
     /// The record of `uid` in `directory`: named by the MAC of its user id
@@ -1158,12 +1227,13 @@ mod tests {
             Opened::Key(key) => Some(*key.expose_secret()),
             Opened::Changed => None,
             Opened::Replaced(..) => panic!("set aside, where it was to open"),
+            Opened::Held(held) => panic!("held, where it was to open: {held:?}"),
         }
     }
 
     /// The key person 1000's `text` opens.
     fn opened(keys: &Keys, text: &str) -> [u8; KEY] {
-        key(keys.opened(1000, &password(text), NOW).expect("opened")).expect("a key")
+        key(signed_in(keys, 1000, text).expect("opened")).expect("a key")
     }
 
     /// What the password before did: the key kept, none where it was
@@ -1173,7 +1243,7 @@ mod tests {
         Kept([u8; KEY]),
         Wrong,
         Replaced([u8; KEY], PathBuf),
-        Held(Lockout),
+        Held(Held),
     }
 
     /// [`Done`] of what `resealed` says.
@@ -1182,7 +1252,7 @@ mod tests {
             Resealed::Kept(key) => Done::Kept(*key.expose_secret()),
             Resealed::Wrong => Done::Wrong,
             Resealed::Replaced(key, aside) => Done::Replaced(*key.expose_secret(), aside),
-            Resealed::Held(lockout) => Done::Held(lockout),
+            Resealed::Held(held) => Done::Held(held),
         }
     }
 
@@ -1205,7 +1275,7 @@ mod tests {
     fn a_first_login_makes_the_record_which_later_logins_open_in_a_file_nobody_else_reads() {
         let directory = tempfile::tempdir().expect("a directory");
         let place = directory.path().join("persons");
-        let keys = Keys::new(place.clone(), Box::new(StandIn::default()));
+        let keys = Keys::new(place.clone(), lines(&place), Box::new(StandIn::default()));
         let first = opened(&keys, "right");
         assert_ne!(first, [0; KEY]);
         assert_eq!(opened(&keys, "right"), first);
@@ -1220,7 +1290,7 @@ mod tests {
         let text = std::fs::read_to_string(&record).expect("the record");
         assert!(text.starts_with("stand-in "), "{text}");
         // Another person's first login makes a record of their own.
-        let other = key(keys.opened(1001, &password("right"), NOW).expect("opened"));
+        let other = key(signed_in(&keys, 1001, "right").expect("opened"));
         assert!(other.is_some_and(|other| other != first));
         let mut names: Vec<String> = std::fs::read_dir(&place)
             .expect("listed")
@@ -1253,11 +1323,12 @@ mod tests {
         let place = directory.path().to_path_buf();
         // The naming key made first, by one login of another person.
         let first = keys(&place);
-        first.opened(1001, &password("any"), NOW).expect("made");
+        signed_in(&first, 1001, "any").expect("made");
         let (began, beginning) = mpsc::channel();
         let (go, going) = mpsc::channel();
         let second = Keys::new(
             place.clone(),
+            lines(&place),
             Box::new(Slow {
                 began: Mutex::new(began),
                 go: Mutex::new(going),
@@ -1265,8 +1336,7 @@ mod tests {
             }),
         );
         let racing = std::thread::spawn(move || {
-            second
-                .opened(1000, &password("slow"), NOW)
+            signed_in(&second, 1000, "slow")
                 .map(|_| ())
                 .expect_err("refused")
         });
@@ -1297,30 +1367,23 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let keys = keys(directory.path());
         let first = opened(&keys, "before");
-        assert_eq!(
-            key(keys.opened(1000, &password("after"), NOW).expect("asked")),
-            None
-        );
+        assert_eq!(key(signed_in(&keys, 1000, "after").expect("asked")), None);
         let file = record(directory.path(), 1000);
         let written = std::fs::read(&file).expect("the file");
         for typo in ["befor", "beforee"] {
             assert_eq!(
                 resealed(
-                    keys.resealed(1000, &password(typo), &password("after"), NOW)
-                        .expect("tried")
+                    guessed(&keys, 1000, &password(typo), &password("after"), NOW).expect("tried")
                 ),
                 Done::Wrong
             );
             assert_eq!(std::fs::read(&file).expect("the file"), written);
             // Still asked for at the next login, the TPM not asked again.
-            assert_eq!(
-                key(keys.opened(1000, &password("after"), NOW).expect("asked")),
-                None
-            );
+            assert_eq!(key(signed_in(&keys, 1000, "after").expect("asked")), None);
         }
         assert_eq!(
             resealed(
-                keys.resealed(1000, &password("before"), &password("after"), NOW)
+                guessed(&keys, 1000, &password("before"), &password("after"), NOW)
                     .expect("resealed")
             ),
             Done::Kept(first)
@@ -1328,149 +1391,111 @@ mod tests {
         // Sealed anew: the current password opens it, the one before no
         // more.
         assert_eq!(opened(&keys, "after"), first);
-        assert_eq!(
-            key(keys.opened(1000, &password("before"), NOW).expect("asked")),
-            None
-        );
+        assert_eq!(key(signed_in(&keys, 1000, "before").expect("asked")), None);
         // A person with no record yet: the password before is not needed,
         // R is made under the current one.
         let Done::Kept(made) = resealed(
-            keys.resealed(1001, &password("before"), &password("now"), NOW)
-                .expect("made"),
+            guessed(&keys, 1001, &password("before"), &password("now"), NOW).expect("made"),
         ) else {
             panic!("made");
         };
         assert_eq!(
-            key(keys.opened(1001, &password("now"), NOW).expect("opened")),
+            key(signed_in(&keys, 1001, "now").expect("opened")),
             Some(made)
         );
     }
 
-    /// Verifies: REQ-VAULT-356. Technique: partition, boundary. Oracle: specification.
-    ///
-    /// An offline guess goes to the TPM while its count stands below four,
-    /// or below the TPM's own lockout where that is lower; past it, it
-    /// waits one interval for each failure past the limit, at the latest.
-    #[test]
-    fn an_offline_guess_waits_while_the_tpm_s_count_stands_at_its_limit() {
-        assert_eq!(offline_wait(&figures(0)), None);
-        assert_eq!(offline_wait(&figures(OFFLINE_TRIES - 1)), None);
-        let quarter = Duration::from_mins(15);
-        assert_eq!(offline_wait(&figures(OFFLINE_TRIES)), Some(quarter));
-        assert_eq!(offline_wait(&figures(OFFLINE_TRIES + 1)), Some(quarter * 2));
-        assert_eq!(offline_wait(&figures(31)), Some(quarter * 28));
-        // Another system's TPM, locking out at three: the limit is two.
-        let strict = |counter| Lockout {
-            counter,
-            max_tries: 3,
-            interval: Duration::from_mins(1),
-        };
-        assert_eq!(offline_wait(&strict(1)), None);
-        assert_eq!(offline_wait(&strict(2)), Some(Duration::from_mins(1)));
-        // A TPM that never locks out, or counts nothing: held at once,
-        // where it heals at once, no wait.
-        let never = Lockout {
-            counter: 0,
-            max_tries: 0,
-            interval: Duration::ZERO,
-        };
-        assert_eq!(offline_wait(&never), Some(Duration::ZERO));
-        // The longest wait a TPM can say is said, never wrapped.
-        let longest = Lockout {
-            counter: u32::MAX,
-            max_tries: u32::MAX,
-            interval: Duration::from_secs(u64::from(u32::MAX)),
-        };
-        assert!(offline_wait(&longest).is_some_and(|wait| wait >= longest.interval));
-    }
-
-    proptest::proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-
-        /// Verifies: REQ-VAULT-356. Technique: property. Oracle: specification.
-        ///
-        /// Whatever figures a TPM says, a guess goes to it only while its
-        /// count stands below four and one below its lockout -- so that no
-        /// guess the gate lets through is the one that locks it out --,
-        /// and a guess held waits at least the TPM's interval, one more for
-        /// each failure past the limit.
-        #[test]
-        fn no_guess_the_gate_lets_through_locks_the_tpm_out(
-            counter in 0u32..64,
-            max_tries in 0u32..64,
-            interval in 0u64..100_000,
-        ) {
-            let interval = Duration::from_secs(interval);
-            let lockout = Lockout { counter, max_tries, interval };
-            match offline_wait(&lockout) {
-                None => {
-                    proptest::prop_assert!(counter < OFFLINE_TRIES);
-                    proptest::prop_assert!(counter + 1 < max_tries);
-                }
-                Some(wait) => {
-                    let limit = OFFLINE_TRIES.min(max_tries.saturating_sub(1));
-                    proptest::prop_assert!(counter >= limit);
-                    proptest::prop_assert_eq!(wait, interval * (counter + 1 - limit));
-                }
-            }
-        }
+    /// The answer of the person `uid` to the question for the password
+    /// before, `previous`, at `now`, their current password `after`.
+    fn before(keys: &Keys, uid: u32, previous: &str, now: u64) -> Done {
+        let done = guessed(keys, uid, &password(previous), &password("after"), now);
+        resealed(done.expect("answered"))
     }
 
     /// Verifies: REQ-VAULT-356, REQ-SECRETS-81. Technique: state-transition, boundary. Oracle: specification.
     ///
-    /// Guesses at the password before go to the TPM while its count of
-    /// failures stands below four: the fifth wrong one is held without the
-    /// TPM asked, and the wait said; a daemon started again still holds
-    /// it, as the count is the TPM's. A password PAM took is never held,
-    /// though the TPM counts it. Once the TPM has healed one failure, a
-    /// guess goes to it again.
+    /// Each try at the TPM is charged to its person's own line first
+    /// (D-20261230-0240-6 as amended 2026-12-31): a person whose password
+    /// was changed elsewhere spends the password PAM took and four typos,
+    /// the five free; the sixth try is held by their own wait, without the
+    /// TPM asked, while another person's try goes to it; a daemon started
+    /// again still holds it, as the line is kept; after the wait it goes.
+    /// A right password is given back whole: it holds nothing of its
+    /// person's.
     #[test]
-    fn the_tpm_s_count_holds_the_fifth_offline_guess_before_the_tpm() {
+    fn a_person_s_own_wait_holds_their_try_before_the_tpm_and_nobody_else_s() {
         let directory = tempfile::tempdir().expect("a directory");
         let sealer = Arc::new(StandIn::counting());
         let start = || {
             Keys::new(
                 directory.path().to_path_buf(),
+                lines(directory.path()),
                 Box::new(Shared(Arc::clone(&sealer))),
             )
         };
         let keys = start();
         let first = opened(&keys, "before");
-        assert_eq!(
-            key(keys.opened(1000, &password("after"), NOW).expect("asked")),
-            None
-        );
-        // The vetted password the TPM refused is counted: three in hand.
-        assert_eq!(sealer.failures.load(Ordering::SeqCst), 1);
-        let asked = sealer.opened.load(Ordering::SeqCst);
-        for typo in ["one", "two", "three"] {
-            let done = keys.resealed(1000, &password(typo), &password("after"), NOW);
-            assert_eq!(resealed(done.expect("tried")), Done::Wrong, "{typo}");
+        for uid in [1001, 1002] {
+            signed_in(&keys, uid, if uid == 1001 { "after" } else { "before" }).expect("made");
         }
-        assert_eq!(sealer.opened.load(Ordering::SeqCst), asked + 3);
-        let held = keys.resealed(1000, &password("four"), &password("after"), NOW);
-        assert_eq!(resealed(held.expect("held")), Done::Held(figures(4)));
-        assert_eq!(sealer.opened.load(Ordering::SeqCst), asked + 3, "not asked");
-        assert_eq!(offline_wait(&figures(4)), Some(Duration::from_mins(15)));
-        // A login whose password PAM took is never held.
-        assert_eq!(
-            key(keys.opened(1001, &password("any"), NOW).expect("made")),
-            key(keys.opened(1001, &password("any"), NOW).expect("opened"))
-        );
+        // A right password, again and again: given back whole each time.
+        for _ in 0..10 {
+            assert_eq!(opened(&keys, "before"), first);
+        }
+        assert_eq!(keys.held(&account(1000), NOW).expect("read"), None);
+        assert_eq!(key(signed_in(&keys, 1000, "after").expect("asked")), None);
+        let asked = sealer.opened.load(Ordering::SeqCst);
+        for typo in ["one", "two", "three", "four"] {
+            assert_eq!(before(&keys, 1000, typo, NOW), Done::Wrong, "{typo}");
+        }
+        assert_eq!(sealer.failures.load(Ordering::SeqCst), 5);
+        let own = |seconds| Held {
+            person: Some(seconds),
+            machine: None,
+        };
+        assert_eq!(before(&keys, 1000, "five", NOW), Done::Held(own(30)));
+        assert_eq!(sealer.opened.load(Ordering::SeqCst), asked + 4, "not asked");
+        assert_eq!(keys.held(&account(1000), NOW).expect("read"), Some(own(30)));
+        // Another person's try is not held by the first's.
+        assert_eq!(before(&keys, 1001, "typo", NOW), Done::Wrong);
         drop(keys);
-        // Started again: still held.
+        // Started again: still held, the line kept; after the wait, tried.
         let keys = start();
-        let held = keys.resealed(1000, &password("before"), &password("after"), NOW);
-        assert_eq!(resealed(held.expect("held")), Done::Held(figures(4)));
-        // The TPM healed one: the right one goes to it.
-        sealer.failures.store(3, Ordering::SeqCst);
-        let right = keys.resealed(1000, &password("before"), &password("after"), NOW);
-        assert_eq!(resealed(right.expect("resealed")), Done::Kept(first));
-        // A right one heals nothing: one guess, then held again.
-        let typo = keys.resealed(1001, &password("typo"), &password("any"), NOW);
-        assert_eq!(resealed(typo.expect("tried")), Done::Wrong);
-        let held = keys.resealed(1001, &password("typo"), &password("any"), NOW);
-        assert_eq!(resealed(held.expect("held")), Done::Held(figures(4)));
+        assert_eq!(before(&keys, 1000, "before", NOW + 29), Done::Held(own(1)));
+        assert_eq!(before(&keys, 1000, "before", NOW + 30), Done::Kept(first));
+    }
+
+    /// Verifies: REQ-VAULT-356. Technique: boundary. Oracle: the
+    /// coordinator's ruling of 2026-12-30 20:10 (D-20261230-0939: the gate
+    /// at 28 of 32).
+    ///
+    /// The machine's gate holds every person's try at 28 of 32 failures,
+    /// the password PAM took among them, which lets the person in with
+    /// their store shut; once the TPM has healed one, a try goes again.
+    #[test]
+    fn the_machine_s_gate_holds_every_person_s_try_at_28() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let sealer = Arc::new(StandIn::counting());
+        let keys = Keys::new(
+            directory.path().to_path_buf(),
+            lines(directory.path()),
+            Box::new(Shared(Arc::clone(&sealer))),
+        );
+        let first = opened(&keys, "before");
+        signed_in(&keys, 1001, "after").expect("made");
+        sealer.failures.store(28, Ordering::SeqCst);
+        let gate = Held {
+            person: None,
+            machine: Some(figures(28)),
+        };
+        assert_eq!(before(&keys, 1001, "typo", NOW), Done::Held(gate));
+        let vetted = signed_in(&keys, 1000, "before").expect("held");
+        assert!(matches!(vetted, Opened::Held(held) if held == gate));
+        assert_eq!(gate.seconds(), 900);
+        assert_eq!(sealer.failures.load(Ordering::SeqCst), 28, "not asked");
+        // The TPM healed one: tries go again.
+        sealer.failures.store(27, Ordering::SeqCst);
+        assert_eq!(opened(&keys, "before"), first);
     }
 
     /// A TPM that holds every opening under the password `slow` until the
@@ -1519,8 +1544,9 @@ mod tests {
     ///
     /// The count read and the guess tried under one lock: while one
     /// person's offline guess is at the TPM, the lock is held, so that a
-    /// second guess reads the count the first left; at three failures, of
-    /// two guesses at once one goes to the TPM and the other is held.
+    /// second guess reads the count the first left; one failure below the
+    /// gate of 28, of two guesses at once one goes to the TPM and the
+    /// other is held.
     #[test]
     fn two_offline_guesses_at_once_read_the_count_one_after_the_other() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1528,23 +1554,24 @@ mod tests {
         let (go, going) = mpsc::channel();
         let keys = Arc::new(Keys::new(
             directory.path().to_path_buf(),
+            lines(directory.path()),
             Box::new(Opening {
                 began: Mutex::new(began),
                 go: Mutex::new(going),
-                sealer: StandIn::counting(),
+                sealer: StandIn::counting_from(24),
             }),
         ));
         for uid in [1000, 1001] {
-            keys.opened(uid, &password("before"), NOW).expect("made");
-            keys.opened(uid, &password("after"), NOW).expect("asked");
+            signed_in(&keys, uid, "before").expect("made");
+            signed_in(&keys, uid, "after").expect("asked");
         }
-        let typo = keys.resealed(1000, &password("typo"), &password("after"), NOW);
+        let typo = guessed(&keys, 1000, &password("typo"), &password("after"), NOW);
         assert_eq!(resealed(typo.expect("tried")), Done::Wrong);
         let first = std::thread::spawn({
             let keys = Arc::clone(&keys);
             move || {
                 resealed(
-                    keys.resealed(1000, &password("slow"), &password("after"), NOW)
+                    guessed(&keys, 1000, &password("slow"), &password("after"), NOW)
                         .expect("tried"),
                 )
             }
@@ -1553,15 +1580,14 @@ mod tests {
             .recv_timeout(Timeout::Answer.duration())
             .expect("the first guess is at the TPM");
         assert!(
-            keys.offline.try_lock().is_err(),
+            keys.offline.busy(),
             "the count and the guess under one lock"
         );
         let second = std::thread::spawn({
             let keys = Arc::clone(&keys);
             move || {
                 resealed(
-                    keys.resealed(1001, &password("typo"), &password("after"), NOW)
-                        .expect("held"),
+                    guessed(&keys, 1001, &password("typo"), &password("after"), NOW).expect("held"),
                 )
             }
         });
@@ -1569,7 +1595,10 @@ mod tests {
         assert_eq!(first.join().expect("the first guess"), Done::Wrong);
         assert_eq!(
             second.join().expect("the second guess"),
-            Done::Held(figures(4))
+            Done::Held(Held {
+                person: None,
+                machine: Some(figures(28))
+            })
         );
     }
 
@@ -1591,12 +1620,12 @@ mod tests {
         };
         let fifo = record(&place, 1001);
         mknodat(CWD, &fifo, FileType::Fifo, Mode::from_raw_mode(0o600), 0).expect("a FIFO planted");
-        assert_eq!(refused(keys.opened(1001, &password("any"), NOW)), "read");
+        assert_eq!(refused(signed_in(&keys, 1001, "any")), "read");
         let mine_at = record(&place, 1000);
         let elsewhere = directory.path().join("elsewhere");
         std::fs::copy(&mine_at, &elsewhere).expect("copied");
         std::os::unix::fs::symlink(&elsewhere, record(&place, 1002)).expect("a link planted");
-        assert_eq!(refused(keys.opened(1002, &password("right"), NOW)), "read");
+        assert_eq!(refused(signed_in(&keys, 1002, "right")), "read");
         assert_eq!(opened(&keys, "right"), mine);
         // At the naming key, read by a daemon started again: refused, and
         // the records beside it left as they are.
@@ -1609,8 +1638,8 @@ mod tests {
         )
         .expect("moved");
         std::os::unix::fs::symlink(&moved, &names).expect("a link planted");
-        let again = super::Keys::new(place.clone(), Box::new(StandIn::default()));
-        assert_eq!(refused(again.opened(1000, &password("right"), NOW)), "read");
+        let again = super::Keys::new(place.clone(), lines(&place), Box::new(StandIn::default()));
+        assert_eq!(refused(signed_in(&again, 1000, "right")), "read");
         assert!(mine_at.is_file(), "left as it is");
     }
 
@@ -1626,6 +1655,7 @@ mod tests {
         let sealer = Arc::new(StandIn::default());
         let keys = Keys::new(
             directory.path().to_path_buf(),
+            lines(directory.path()),
             Box::new(Shared(Arc::clone(&sealer))),
         );
         let first = opened(&keys, "before");
@@ -1739,7 +1769,9 @@ mod tests {
         /// model.
         fn logged_in(&mut self, keys: &Keys, then: Then, now: u64) {
             let current = password(&self.current);
-            let opened = keys.opened(1000, &current, now).expect("opened");
+            let opened = keys
+                .opened(1000, &account(1000), &current, now)
+                .expect("opened");
             let Some((under, held)) = self.sealed.clone() else {
                 let Opened::Key(made) = opened else {
                     panic!("a first login makes the record: {opened:?}");
@@ -1754,17 +1786,19 @@ mod tests {
                     return;
                 }
                 Opened::Changed => assert!(self.unopened || under != self.current),
-                Opened::Replaced(..) => panic!("set aside: {opened:?}"),
+                Opened::Replaced(..) | Opened::Held(_) => panic!("set aside or held: {opened:?}"),
             }
             self.unopened = true;
             match then {
                 Then::Cancel => {}
                 Then::Typo | Then::Right => {
+                    // Each answer an hour after the last try: the person's
+                    // own wait, an hour at its longest, never holds it.
                     if matches!(then, Then::Typo) {
-                        let typo = keys.resealed(1000, &password("a typo"), &current, now);
+                        let typo = guessed(keys, 1000, &password("a typo"), &current, now + 3600);
                         assert_eq!(resealed(typo.expect("tried")), Done::Wrong);
                     }
-                    let right = keys.resealed(1000, &password(&under), &current, now);
+                    let right = guessed(keys, 1000, &password(&under), &current, now + 7200);
                     assert_eq!(resealed(right.expect("tried")), Done::Kept(held));
                     self.sealed = Some((self.current.clone(), held));
                     self.unopened = false;
@@ -1791,7 +1825,9 @@ mod tests {
         /// under as the model holds it, to the same S, the TPM is asked with
         /// a password that opened nothing once, a typo changes nothing, and
         /// every record set aside still opens with the password before to
-        /// the R it held.
+        /// the R it held. The logins come three hours apart and each answer
+        /// an hour after the last try, so that the person's own wait -- an
+        /// hour at its longest -- never holds one.
         #[test]
         fn any_life_of_changed_passwords_keeps_the_person_s_key(
             steps in proptest::collection::vec(step(), 1..24)
@@ -1800,6 +1836,7 @@ mod tests {
             let sealer = Arc::new(StandIn::default());
             let keys = Keys::new(
                 directory.path().to_path_buf(),
+                lines(directory.path()),
                 Box::new(Shared(Arc::clone(&sealer))),
             );
             let mut model = Model {
@@ -1808,7 +1845,7 @@ mod tests {
                 unopened: false,
                 aside: Vec::new(),
             };
-            for (now, step) in (1u64..).zip(steps) {
+            for (now, step) in (1u64..).map(|step| step * 10_800).zip(steps) {
                 match step {
                     Step::Changed(to) => model.current = format!("password {to}"),
                     Step::Login(then) => model.logged_in(&keys, then, now),
@@ -1832,19 +1869,19 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let keys = keys(directory.path());
         // The naming key made by another person's first login.
-        keys.opened(999, &password("any"), NOW).expect("made");
+        signed_in(&keys, 999, "any").expect("made");
         for (uid, previous) in [(1000, false), (1001, true)] {
             let file = record(directory.path(), uid);
             std::fs::write(&file, format!("{ANOTHER_TPM_S} {uid}\n")).expect("written");
             let done = if previous {
                 resealed(
-                    keys.resealed(uid, &password("before"), &password("now"), NOW)
+                    guessed(&keys, uid, &password("before"), &password("now"), NOW)
                         .expect("replaced"),
                 )
             } else {
-                match keys.opened(uid, &password("now"), NOW).expect("replaced") {
+                match signed_in(&keys, uid, "now").expect("replaced") {
                     Opened::Replaced(new, aside) => Done::Replaced(*new.expose_secret(), aside),
-                    Opened::Key(_) | Opened::Changed => Done::Wrong,
+                    Opened::Key(_) | Opened::Changed | Opened::Held(_) => Done::Wrong,
                 }
             };
             let Done::Replaced(new, aside) = done else {
@@ -1858,7 +1895,7 @@ mod tests {
                 format!("{ANOTHER_TPM_S} {uid}\n")
             );
             assert_eq!(
-                key(keys.opened(uid, &password("now"), NOW).expect("opened")),
+                key(signed_in(&keys, uid, "now").expect("opened")),
                 Some(new)
             );
         }
@@ -1874,12 +1911,10 @@ mod tests {
     fn a_naming_key_lost_beside_records_touches_nothing_and_another_tpm_s_is_set_aside() {
         let directory = tempfile::tempdir().expect("a directory");
         let place = directory.path();
-        keys(place)
-            .opened(1000, &password("right"), NOW)
-            .expect("made");
+        signed_in(&keys(place), 1000, "right").expect("made");
         let names = place.join(NAMES);
         let old = record(place, 1000);
-        let unnamed = |keys: Keys| match keys.opened(1000, &password("right"), NOW) {
+        let unnamed = |keys: Keys| match signed_in(&keys, 1000, "right") {
             Err(super::Error::Unnamed { why, place }) => {
                 assert_eq!(place, names);
                 why
@@ -1895,32 +1930,22 @@ mod tests {
         std::fs::remove_file(&names).expect("taken away");
         assert_eq!(unnamed(keys(place)), "is gone");
         assert!(!names.exists());
-        let said = atomos_error::said(
-            &keys(place)
-                .opened(1000, &password("right"), NOW)
-                .expect_err("unnamed"),
-        );
+        let said =
+            atomos_error::said(&signed_in(&keys(place), 1000, "right").expect_err("unnamed"));
         assert!(
             said.contains("no record is touched and no new naming key made"),
             "{said}"
         );
         // Back as it was, the record opens again.
         std::fs::write(&names, &written).expect("written");
-        assert!(
-            key(keys(place)
-                .opened(1000, &password("right"), NOW)
-                .expect("opened"))
-            .is_some()
-        );
+        assert!(key(signed_in(&keys(place), 1000, "right").expect("opened")).is_some());
         // Another TPM's: no record beside it opens either, and whose each
         // is nobody can say: it is set aside with every record, a new one
         // made, and the login that found it told; the next login of
         // another person makes a record of their own.
         std::fs::write(&names, format!("{ANOTHER_TPM_S} names\n")).expect("written");
         let daemon = keys(place);
-        let Opened::Replaced(made, aside) = daemon
-            .opened(1000, &password("right"), NOW)
-            .expect("replaced")
+        let Opened::Replaced(made, aside) = signed_in(&daemon, 1000, "right").expect("replaced")
         else {
             panic!("told");
         };
@@ -1935,7 +1960,7 @@ mod tests {
         assert!(PathBuf::from(old_aside).is_file(), "and kept");
         assert_ne!(record(place, 1000), old);
         assert_eq!(opened(&daemon, "right"), *made.expose_secret());
-        assert!(key(daemon.opened(1001, &password("any"), NOW).expect("made")).is_some());
+        assert!(key(signed_in(&daemon, 1001, "any").expect("made")).is_some());
         // Under the password before, or not known, alike.
         for forgot in [false, true] {
             std::fs::write(&names, format!("{ANOTHER_TPM_S} names\n")).expect("written");
@@ -1948,7 +1973,7 @@ mod tests {
                     .1
                     .expect("set aside")
             } else {
-                let done = daemon.resealed(1000, &password("before"), &password("now"), NOW);
+                let done = guessed(&daemon, 1000, &password("before"), &password("now"), NOW);
                 let Done::Replaced(_, aside) = resealed(done.expect("replaced")) else {
                     panic!("told");
                 };
@@ -1980,38 +2005,39 @@ mod tests {
         let refused = |result: Result<(), super::Error>| match result {
             Err(super::Error::Kept { what, .. }) => what,
             Err(super::Error::Tpm(_)) => "the TPM",
-            Err(super::Error::Unnamed { .. }) => "else",
+            Err(super::Error::Unnamed { .. } | super::Error::Uncounted(_)) => "else",
             Ok(()) => "nothing",
         };
-        let at = |place: &Path| Keys::new(place.to_path_buf(), Box::new(StandIn::default()));
+        // The tries' lines kept apart from the records, which are refused.
+        let at = |place: &Path| {
+            Keys::new(
+                place.to_path_buf(),
+                lines(directory.path()),
+                Box::new(StandIn::default()),
+            )
+        };
         let keys = at(&place);
-        keys.opened(999, &password("any"), NOW).expect("made");
+        signed_in(&keys, 999, "any").expect("made");
         // A directory where the person's record is: not read.
         std::fs::create_dir_all(record(&place, 1000)).expect("in the way");
-        assert_eq!(
-            refused(keys.opened(1000, &password("right"), NOW).map(drop)),
-            "read"
-        );
+        assert_eq!(refused(signed_in(&keys, 1000, "right").map(drop)), "read");
         // A directory the daemon may not write in: the key opened, and not
         // sealed anew.
-        keys.opened(1003, &password("before"), NOW).expect("made");
-        keys.opened(1003, &password("after"), NOW).expect("asked");
+        signed_in(&keys, 1003, "before").expect("made");
+        signed_in(&keys, 1003, "after").expect("asked");
         std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o500)).expect("closed");
-        let unwritten = keys.resealed(1003, &password("before"), &password("after"), NOW);
+        let unwritten = guessed(&keys, 1003, &password("before"), &password("after"), NOW);
         std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o700)).expect("opened");
         assert_eq!(refused(unwritten.map(drop)), "written");
         assert_eq!(
-            refused(
-                keys.resealed(1003, &password("before"), &password("after"), NOW)
-                    .map(drop)
-            ),
+            refused(guessed(&keys, 1003, &password("before"), &password("after"), NOW).map(drop)),
             "nothing"
         );
         // A link to nowhere where the directory is: none made.
         let nowhere = directory.path().join("link");
         std::os::unix::fs::symlink(directory.path().join("nowhere"), &nowhere).expect("in the way");
         assert_eq!(
-            refused(at(&nowhere).opened(1001, &password("right"), NOW).map(drop)),
+            refused(signed_in(&at(&nowhere), 1001, "right").map(drop)),
             "made"
         );
         // A directory that cannot be listed, and no naming key: whether it
@@ -2020,9 +2046,7 @@ mod tests {
         std::fs::create_dir(&unlisted).expect("made");
         std::fs::set_permissions(&unlisted, std::fs::Permissions::from_mode(0o300))
             .expect("closed");
-        let listed = at(&unlisted)
-            .opened(1001, &password("right"), NOW)
-            .map(drop);
+        let listed = signed_in(&at(&unlisted), 1001, "right").map(drop);
         std::fs::set_permissions(&unlisted, std::fs::Permissions::from_mode(0o700))
             .expect("opened");
         assert_eq!(refused(listed), "read");
@@ -2033,9 +2057,7 @@ mod tests {
         std::fs::write(unlisted.join(NAMES), &foreign).expect("written");
         std::fs::set_permissions(&unlisted, std::fs::Permissions::from_mode(0o300))
             .expect("closed");
-        let listed = at(&unlisted)
-            .opened(1001, &password("right"), NOW)
-            .map(drop);
+        let listed = signed_in(&at(&unlisted), 1001, "right").map(drop);
         std::fs::set_permissions(&unlisted, std::fs::Permissions::from_mode(0o700))
             .expect("opened");
         assert_eq!(refused(listed), "read");
@@ -2047,10 +2069,10 @@ mod tests {
         // password before tried or not, and nothing set aside.
         std::fs::write(record(&place, 1002), "other\n").expect("written");
         assert_eq!(
-            refused(keys.opened(1002, &password("right"), NOW).map(drop)),
+            refused(signed_in(&keys, 1002, "right").map(drop)),
             "the TPM"
         );
-        let before = keys.resealed(1002, &password("before"), &password("right"), NOW);
+        let before = guessed(&keys, 1002, &password("before"), &password("right"), NOW);
         assert_eq!(refused(before.map(drop)), "the TPM");
         let mut aside = record(&place, 1002).into_os_string();
         aside.push(".locked-7");
@@ -2111,6 +2133,7 @@ mod tests {
         let (go, going) = mpsc::channel();
         let keys = Arc::new(Keys::new(
             directory.path().to_path_buf(),
+            lines(directory.path()),
             Box::new(Slow {
                 began: Mutex::new(began),
                 go: Mutex::new(going),
@@ -2119,7 +2142,7 @@ mod tests {
         ));
         let slow = std::thread::spawn({
             let keys = Arc::clone(&keys);
-            move || key(keys.opened(1000, &password("slow"), NOW).expect("made"))
+            move || key(signed_in(&keys, 1000, "slow").expect("made"))
         });
         beginning
             .recv_timeout(Timeout::Answer.duration())
@@ -2128,7 +2151,7 @@ mod tests {
         let quick = std::thread::spawn({
             let keys = Arc::clone(&keys);
             move || {
-                let made = key(keys.opened(1001, &password("quick"), NOW).expect("made"));
+                let made = key(signed_in(&keys, 1001, "quick").expect("made"));
                 done.send(made).expect("told");
             }
         });
@@ -2140,14 +2163,8 @@ mod tests {
         let slowly = slow.join().expect("the slow login");
         assert!(slowly.is_some());
         // Each opens their own key after.
-        assert_eq!(
-            key(keys.opened(1000, &password("slow"), NOW).expect("opened")),
-            slowly
-        );
-        assert_eq!(
-            key(keys.opened(1001, &password("quick"), NOW).expect("opened")),
-            made
-        );
+        assert_eq!(key(signed_in(&keys, 1000, "slow").expect("opened")), slowly);
+        assert_eq!(key(signed_in(&keys, 1001, "quick").expect("opened")), made);
     }
 
     /// The user id the tests hand a key for.

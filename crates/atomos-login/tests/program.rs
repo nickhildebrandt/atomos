@@ -9,14 +9,14 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixDatagram, UnixStream};
-use std::process::Stdio;
+use std::process::{ChildStderr, Stdio};
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_CONNECTION_NOT_ANSWERED,
-    LOGIN_ENDING, LOGIN_NOT_SERVING, LOGIN_SERVING,
+    LOGIN_ENDING, LOGIN_NOT_SERVING, LOGIN_SERVING, LOGIN_TPM_START_UNORDERLY,
 };
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, Run};
@@ -30,6 +30,24 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
 fn text_of<'a>(line: &'a str, level: u8, message: &Message) -> &'a str {
     line.strip_prefix(&format!("<{level}>[{}] ", message.name))
         .unwrap_or_else(|| panic!("not an entry of {} at {level}: {line}", message.name))
+}
+
+/// The daemon's entries on `stderr`, each as it comes. What it says of the
+/// machine's own TPM as it starts -- its figures read, or the TPM stack's
+/// own words where the TPM cannot be opened (`ERROR:tcti:...`), no entry of
+/// the daemon's -- is the test machine's, never the test's: passed over.
+fn entries(stderr: ChildStderr) -> mpsc::Receiver<String> {
+    let machine_s = format!("<4>[{}] ", LOGIN_TPM_START_UNORDERLY.name);
+    let (lines, said) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines() {
+            let line = line.expect("a line");
+            if line.starts_with('<') && !line.starts_with(&machine_s) {
+                let _ = lines.send(line);
+            }
+        }
+    });
+    said
 }
 
 /// What the attempts' file is when the program starts.
@@ -79,17 +97,13 @@ fn served(failures: Failures) {
         .arg(&socket)
         .arg("--attempts")
         .arg(&kept)
+        .arg("--offline")
+        .arg(directory.path().join("offline"))
         .env("NOTIFY_SOCKET", directory.path().join("notify"))
         .stderr(Stdio::piped())
         .spawn()
         .expect("started");
-    let stderr = child.stderr.take().expect("its standard error");
-    let (lines, said) = mpsc::channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stderr).lines() {
-            let _ = lines.send(line.expect("a line"));
-        }
-    });
+    let said = entries(child.stderr.take().expect("its standard error"));
     if failures != Failures::Missing {
         let first = said
             .recv_timeout(Timeout::Start.duration())
@@ -202,6 +216,8 @@ fn a_socket_that_cannot_be_bound_is_said() {
                 socket.as_os_str(),
                 "--attempts".as_ref(),
                 directory.path().join("attempts").as_os_str(),
+                "--offline".as_ref(),
+                directory.path().join("offline").as_os_str(),
             ])
             .env("NOTIFY_SOCKET", &notify)
             .output()

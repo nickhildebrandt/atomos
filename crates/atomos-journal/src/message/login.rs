@@ -439,28 +439,78 @@ messages! {
         finding: None,
     };
 
-    /// A password before was not tried: the TPM's count of failures stands
-    /// at its limit; the person is let in with their store shut.
+    /// A try at the TPM was not made: the TPM's count of failures stands at
+    /// the machine's gate; the person is let in with their store shut.
     LOGIN_OFFLINE_TRIES_USED_UP = Message {
         id: 0x0515_b363_ab6d_4f3e_b82e_8733_e9c6_da13,
         name: "login-offline-tries-used-up",
-        subject: "A password before was not tried: the TPM's count of failures stands at its limit",
-        explanation: "A person whose password was changed elsewhere signed in, and the \
-                      password they had before, which nothing online vets, could not be \
-                      tried: the TPM's own count of failed passwords stood at four, or \
-                      one below the TPM's lockout where that is lower \
-                      (D-20261230-0240-6, one count, the TPM's own), so that no \
-                      sequence of guesses reaches the TPM's lockout. The count is the \
-                      whole machine's: one person's wrong tries make every other \
-                      person's guess at a password before wait too. The TPM was not \
-                      asked; the person, whose password the sign-in accepted, is let in \
-                      with their passwords and keys shut, and told to sign in again \
-                      after the wait to be asked for the password before, as the TPM \
-                      heals one failure each interval it runs. The entry names the \
-                      account, the TPM's count, its lockout and its interval, and the \
-                      seconds until the next try at the latest.",
+        subject: "A try at the TPM was not made: the TPM's count of failures stands at the machine's gate",
+        explanation: "A person signed in, and the password the sign-in took, or the \
+                      password they had before where theirs was changed elsewhere, was \
+                      not tried at the TPM: the TPM's own count of failed passwords \
+                      stood at the machine's gate -- the TPM's lockout less four where \
+                      its lockout authorization is set, 28 of the 32 atomos sets; four \
+                      where it is clear; never past one below its lockout \
+                      (D-20261230-0939 as amended 2026-12-31) --, so that no try of the \
+                      login daemon's reaches the TPM's lockout. Each person's own wrong \
+                      tries hold that person first (login-offline-try-waits); what \
+                      reaches the gate is several persons' tries, or starts after power \
+                      cuts (login-tpm-start-unorderly), or a TPM another system holds. \
+                      The TPM was not asked; the person, whose password the sign-in \
+                      accepted, is let in with their passwords and keys shut, and told \
+                      to sign in again after the wait, as the TPM heals one failure \
+                      each interval it runs. The entry names the account, the TPM's \
+                      count, the gate, its lockout and its interval, and the seconds \
+                      until the next try at the latest.",
+        remedy: "Nothing, where the person tries again later. Many of them are \
+                 guesses at passwords on this machine, whoever makes them, or power \
+                 cut again and again: find out which.",
+        finding: None,
+    };
+
+    /// A try at the TPM was not made: the account waits for its own wrong
+    /// tries; the person is let in with their store shut.
+    LOGIN_OFFLINE_TRY_WAITS = Message {
+        id: 0x642c_b0e9_e0cd_4a73_9db2_a0c9_6bc4_520a,
+        name: "login-offline-try-waits",
+        subject: "A try at the TPM was not made: the account waits for its own wrong tries",
+        explanation: "A person signed in, and the password the sign-in took, or the \
+                      password they had before where theirs was changed elsewhere, was \
+                      not tried at the TPM: the account's own line of tries at the TPM \
+                      -- every try charged before the TPM sees it, given back where it \
+                      opens, never ended by a sign-in -- holds its wrong tries, five \
+                      free, then a wait from 30 s doubling to an hour (decision 0270's \
+                      figures; D-20261230-0240-6 as amended 2026-12-31). One person's \
+                      wrong tries hold that person alone: the others' tries go on. The \
+                      TPM was not asked; the person, whose password the sign-in \
+                      accepted, is let in with their passwords and keys shut, and told \
+                      to sign in again after the wait. The entry names the account and \
+                      the seconds the wait runs still.",
         remedy: "Nothing, where the person tries again later; many of them are \
-                 guesses at a password on this machine, whoever makes them.",
+                 guesses at the account's password before.",
+        finding: None,
+    };
+
+    /// The TPM's last start followed no shutdown: it counted one more
+    /// failure.
+    LOGIN_TPM_START_UNORDERLY = Message {
+        id: 0xd2cf_b224_299b_494c_a5a4_23e3_06ea_af03,
+        name: "login-tpm-start-unorderly",
+        subject: "The TPM's last start followed no shutdown: it may have counted a failure",
+        explanation: "A security event. At its start the login daemon read the TPM's \
+                      own sign that its last start followed no TPM2_Shutdown \
+                      (TPMA_STARTUP_CLEAR's orderly clear): power was cut, or the \
+                      machine reset without shutting down. The TPM counts such a start \
+                      as one more failure against its dictionary-attack protection \
+                      where its recovery time is not nought and an object under it \
+                      was used since its last shutdown, and no gate of the \
+                      daemon's meters it: cuts alone bring the count to the machine's \
+                      gate, where no person's passwords and keys open until the TPM \
+                      has healed below it, and to the TPM's lockout. The entry names \
+                      the TPM's count, the gate and its lockout; it is said at each \
+                      start of the daemon until the machine shuts down.",
+        remedy: "Nothing for one cut. Many in a row, by nobody of this machine, are \
+                 an attack on its TPM's count: find out who cuts the power.",
         finding: None,
     };
 }
