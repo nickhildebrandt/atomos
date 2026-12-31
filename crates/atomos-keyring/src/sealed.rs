@@ -21,6 +21,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
+use atomos_machine_record::handed;
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
 use atomos_tpm::vault::{self, Lack};
 use atomos_vault::{MasterWrap, UNLOCK_KEY, UnlockKey};
@@ -171,9 +172,10 @@ pub struct Places {
     pub key: PathBuf,
     /// The image's signature of PCR 11 ([`POLICY_SIGNATURE`]).
     pub signature: PathBuf,
-    /// The seal's place on each ESP of the boot set: [`SEALED`], the ESP the
-    /// machine started from, until the boot set's other ESPs are mounted
-    /// too (roadmap M19.31).
+    /// The seals' places, tried in their order: each set of the vault's
+    /// files `atomos-init` handed on from the machine record of the boot
+    /// set's ESPs, newest first, then [`SEALED`], the seal the tree of the
+    /// ESP the machine started from keeps (decision 0304 §3).
     pub seals: Vec<PathBuf>,
 }
 
@@ -184,9 +186,22 @@ impl Places {
         Self {
             key: PathBuf::from(POLICY_KEY),
             signature: PathBuf::from(POLICY_SIGNATURE),
-            seals: vec![PathBuf::from(SEALED)],
+            seals: seals_below(Path::new("/")),
         }
     }
+}
+
+/// The seals' places below `root`: each set handed on, its seal at
+/// [`handed::SEAL`] in the directory [`handed::set`] numbers from one --
+/// up to the first that holds none, as `atomos-init` numbers them with
+/// none skipped -- then [`SEALED`]. The wraps of each are beside it.
+fn seals_below(root: &Path) -> Vec<PathBuf> {
+    let under = |path: &str| root.join(path.trim_start_matches('/'));
+    (1..=handed::MOST)
+        .map(|number| under(&handed::set(number)).join(handed::SEAL))
+        .take_while(|seal| seal.is_file())
+        .chain(std::iter::once(under(SEALED)))
+        .collect()
 }
 
 /// The vault's unlock key, opened by the TPM on `device` from the first seal
@@ -364,6 +379,45 @@ mod tests {
         assert_eq!(running.seals, [PathBuf::from(vault::SEALED)]);
         assert_eq!(running.key, PathBuf::from(POLICY_KEY));
         assert_eq!(running.signature, PathBuf::from(POLICY_SIGNATURE));
+    }
+
+    /// Verifies: REQ-BOOT-249. Technique: partition (no set handed; two,
+    /// and a third's directory without a seal). Oracle: specification
+    /// (each set `atomos-init` handed, newest first, then the tree's seal;
+    /// the numbering stops at the first without one).
+    #[test]
+    fn the_sets_handed_from_the_record_are_tried_newest_first_before_the_tree_s() {
+        use atomos_machine_record::handed;
+        let root = tempfile::tempdir().expect("a directory");
+        let tree = root.path().join(SEALED.trim_start_matches('/'));
+        assert_eq!(super::seals_below(root.path()), std::slice::from_ref(&tree));
+        let set = |number| {
+            root.path()
+                .join(handed::set(number).trim_start_matches('/'))
+        };
+        for number in [1, 2, 3] {
+            std::fs::create_dir_all(set(number)).expect("made");
+        }
+        for number in [1, 2] {
+            std::fs::write(set(number).join(handed::SEAL), b"sealed").expect("written");
+        }
+        assert_eq!(
+            super::seals_below(root.path()),
+            [
+                set(1).join("vault.tpm"),
+                set(2).join("vault.tpm"),
+                tree.clone()
+            ]
+        );
+        // The wraps of a set are beside its seal, as on the ESP.
+        assert_eq!(
+            atomos_tpm::device::beside(&set(1).join(handed::SEAL)),
+            (set(1).join(handed::MASTER), set(1).join(handed::ESCROW))
+        );
+        assert_eq!(
+            atomos_tpm::device::wrapped_beside(&set(1).join(handed::SEAL)),
+            set(1).join(handed::UNLOCK)
+        );
     }
 
     /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.

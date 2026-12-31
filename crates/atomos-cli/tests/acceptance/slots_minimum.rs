@@ -28,6 +28,8 @@ pub(super) fn minimum_kept(at: &Path, version: &str) {
         NvIndex::LedgerAnchor,
         NvIndex::AnchorBegun,
         NvIndex::Vouched,
+        NvIndex::RecordAnchor,
+        NvIndex::RecordBegun,
     ]
     .into_iter()
     .map(|index| {

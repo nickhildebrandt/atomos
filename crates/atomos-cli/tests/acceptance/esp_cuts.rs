@@ -550,7 +550,7 @@ fn laid_on_the_esp(entry: &Entry, data: &std::fs::File, range: &Range<u64>, esp:
 mod tests {
     use atomos_fat::boot::{Kind as Fat, Sector};
     use atomos_fat::medium::{Medium, Source};
-    use atomos_fat::write::{self, File, Format, Layout};
+    use atomos_fat::write::{self, File, Format, Layout, Room};
 
     use super::{Fault, Files, Versions, left_at_the_cut, tallied};
 
@@ -591,6 +591,7 @@ mod tests {
                 cluster: Some(512),
                 label: *b"NO NAME    ",
                 serial: 1,
+                room: Room::Whole,
             },
         )
         .expect("written")
