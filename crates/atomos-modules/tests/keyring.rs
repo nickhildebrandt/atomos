@@ -280,7 +280,8 @@ fn starts_before(
 /// closes the seal; only then is a pool created or imported, by the identity
 /// the ESP holds; then the early key loaded and the early datasets mounted;
 /// and the keyring, which takes the unlock key the early unit hands it,
-/// after them -- each step failing where the one before it fails, and
+/// after them -- each step failing where the one before it fails, but the
+/// early key, which an early unit that fails leaves skipped (Q-499), and
 /// nothing of a pool ordered before the seal is opened. Technique: state
 /// transition -- the start's units as the states, systemd's ordering and
 /// requirement lines as the transitions -- over an encrypted and a plain
@@ -302,7 +303,10 @@ fn the_tpm_s_seal_is_opened_and_closed_before_a_pool_is_read_and_the_key_loaded_
         ((PHASE, IMPORT), true),
         ((CREATE, IMPORT), true),
         ((IMPORT, KEY), true),
-        ((EARLY, KEY), true),
+        // Wanted, never required: an early unit that fails leaves the key
+        // skipped by its condition, and what keeps its state on the early
+        // datasets runs on in memory (Q-499).
+        ((EARLY, KEY), false),
     ] {
         assert!(starts_before(&image, step, needed), "{step:?}");
     }
@@ -369,6 +373,9 @@ fn the_tpm_s_seal_is_opened_and_closed_before_a_pool_is_read_and_the_key_loaded_
         &Recording::default(),
     );
     for step in [(PHASE, IMPORT), (IMPORT, EARLY), (EARLY, KEY)] {
-        assert!(starts_before(&typed, step, true), "{step:?}");
+        assert!(
+            starts_before(&typed, step, step != (EARLY, KEY)),
+            "{step:?}"
+        );
     }
 }
