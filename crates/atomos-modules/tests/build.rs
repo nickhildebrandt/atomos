@@ -138,8 +138,8 @@ fn building_twice_gives_the_same_tree_or_is_refused() {
     // bytes rather than appending to what is there -- or, where a step makes
     // an account, is refused by the accounts' owner, which takes an account
     // already there for another's rather than merging the two (§12b): the
-    // time service's, which every machine that serves no time is given
-    // (decision 0207). Every build starts from the base image's layers.
+    // authority's, the first the owner meets, which every machine is given
+    // (decision 0297). Every build starts from the base image's layers.
     let mut workspace = Tree::new();
     build_onto(&mut workspace, &common::alone(""));
     let (hostname, passwd) = (workspace.read("etc/hostname"), workspace.read("etc/passwd"));
@@ -157,7 +157,7 @@ fn building_twice_gives_the_same_tree_or_is_refused() {
     .expect_err("an account is never made twice");
     let said = format!("{refused:?}");
     assert!(
-        said.contains("the image already has an account or a group called atomos-time"),
+        said.contains("the image already has an account or a group called atomos-authority"),
         "{said}"
     );
     assert_eq!(workspace.read("etc/hostname"), hostname);
@@ -299,7 +299,7 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        30,
+        31,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
          timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
          system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
@@ -309,7 +309,8 @@ fn the_base_module_contributes_nothing_on_its_own() {
          nothing may sleep, the machine's status: atomos-node's libraries and its agent, \
          the one loader of the enforced AppArmor profiles, the resident's and the status \
          agent's among them, and the roots trusted with atomos's own store; the accounts' \
-         owner; the clock's accounts and the place of its last known time"
+         owner; the clock's accounts and the place of its last known time; atomos's \
+         authority laid"
     );
 }
 

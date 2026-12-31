@@ -16,6 +16,7 @@
 
 mod argv;
 mod asks;
+pub mod authority;
 mod backup;
 mod base;
 pub mod blocklist;
@@ -99,24 +100,24 @@ pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use fields::{PathKind, SliceUnits, StandIn};
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AbsentImporter, BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY,
-    CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES,
-    CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED,
-    CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport, DRAWING_UNIT, Debt,
-    EMERGENCY_RUNS, ENFORCED, Enforced, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
-    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
-    NOTHING_REFUSED, PAM_FALLBACK, PAM_FALLBACK_BECAUSE, PAM_FALLBACK_STACK,
-    PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT,
-    RESCUE_RUNS, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, Researched,
-    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, STOPPED_DROP_IN,
-    STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES,
-    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES,
-    UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
-    claimed, console_session, enforced_on, graphics_device_rules, holding, is_enforced,
-    kernel_command_line, parser_on, pattern_matches, profiles_loader_unit, researched,
-    resolver_unit_file, stopped_with_the_machine, udisks_declared, udisks_mount_options,
-    undriven_graphics_rules, unprofiled_on,
+    A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AUTHORITY_UNIT, AbsentImporter, BLUETOOTH_CONTROLLERS,
+    BLUETOOTH_FAMILY, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS,
+    CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
+    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
+    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Enforced, Excepted, GENERATORS,
+    GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT,
+    GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS,
+    MESSAGE_DROP_IN, NAMING, NOTHING_REFUSED, PAM_FALLBACK, PAM_FALLBACK_BECAUSE,
+    PAM_FALLBACK_STACK, PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
+    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED,
+    Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
+    STOPPED_DROP_IN, STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind,
+    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
+    UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
+    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
+    holding, is_enforced, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit,
+    researched, resolver_unit_file, stopped_with_the_machine, udisks_declared,
+    udisks_mount_options, undriven_graphics_rules, unprofiled_on,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
@@ -2673,6 +2674,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(health::derive());
     out.extend(power::derive());
     out.extend(bus::derive());
+    out.extend(authority::derive());
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));

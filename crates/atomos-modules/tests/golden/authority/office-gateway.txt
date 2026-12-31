@@ -1,0 +1,115 @@
+== /etc/apparmor.d/atomos-authority  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-authority service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-authority service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-authority" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-authority mr,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-authority",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/systemd/system/atomos-authority.service  file, 0644, 0:0
+# Written by atomos: the atomos-authority service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Answer polkit's checks by the image's table (atomos's own authority)
+StartLimitIntervalSec=0
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=notify
+Slice=workload.slice
+CPUWeight=100
+OOMScoreAdjust=500
+ExecStart=/usr/lib/atomos/atomos-authority /usr/lib/atomos-authority/table.json
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=atomos-authority
+Group=atomos-authority
+MemoryMax=96M
+TasksMax=2
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AppArmorProfile=atomos-authority
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.9
+== /usr/share/dbus-1/system-services/org.freedesktop.PolicyKit1.service  file, 0644, 0:0
+# Written by atomos: the authority started for its name on the system bus (authority).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=org.freedesktop.PolicyKit1
+Exec=/bin/false
+User=atomos-authority
+SystemdService=atomos-authority.service
+== /usr/share/dbus-1/system.d/atomos-authority.conf  file, 0644, 0:0
+<!-- Written by atomos: who may own and call the authority's name on the system bus (decision 0297). Changes here are replaced on the next build. -->
+<busconfig>
+  <policy user="atomos-authority">
+    <allow own="org.freedesktop.PolicyKit1"/>
+  </policy>
+  <policy context="default">
+    <allow send_destination="org.freedesktop.PolicyKit1"/>
+  </policy>
+</busconfig>
