@@ -2756,11 +2756,13 @@ Some of the CI runs on a schedule rather than on a commit. Each is defined
 once, in `atomos_ci::schedule`, by its command and its schedule -- what a
 systemd user timer runs today, and what a GitLab or GitHub schedule would
 run tomorrow, the same command at the same times. `cargo xtask schedule
-install` writes the timers from that definition -- into the unit text of
-`ci/jobs/atomos-job.service.in` and `ci/jobs/atomos-job.timer.in`, user
-units of the CI's own machines, which no image carries -- `cargo xtask
-schedule run <job>` runs a job at once, `cargo xtask schedule check <job>`
-says whether its snapshot is current and in the form the checking program
+install` writes the gate machines' timers from that definition, and `cargo
+xtask schedule units <job> <directory>` the units of a job of another
+place for that place to install -- user units of the CI's own machines,
+which no image carries, each written from the one typed form of a unit
+(`atomos-unit-file`) and bounded by its job's measured run (below) --
+`cargo xtask schedule run <job>` runs a job at once, `cargo xtask
+schedule check <job>` says whether its snapshot is current and in the form the checking program
 reads, and whether the timer runs a program built from the checking
 program's schedule code (an install runs a copy, which a later change to
 the schedule leaves behind: reinstall) -- `cargo xtask schedule
@@ -2790,10 +2792,32 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (its units written by `cargo xtask schedule units upstream-watch <directory>`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
+
+Every unit the schedule writes ends a run that hangs and one that grows
+without end, by its job's own bounds, both from the job's run as measured
+where it runs (measurement 0569): `TimeoutStartSec=` ten times its longest
+run, in whole seconds rounded up, and `MemoryMax=` twice its highest
+memory peak, the unit's control group whole as systemd counts it at the
+run's end, page cache and all, which the kernel takes back at the
+ceiling before it ends anything. The runs of one job spread twelvefold
+between the gate machines and from one run to the next, the network's
+answer the part that varies: the advisory snapshot's 24 runs on nine
+machines took 1 to 12 s and peaked at 44 to 196 MiB, the toolchain
+snapshot's 24 took up to 6 s and 275 MiB. The upstream watch's measured
+run is the router's first, 5 min 10 s with the first clones of every
+upstream, after a build of the task program from nothing, 150 s at the
+router's six processors on atomos-build8 and 3.5 times as long on the
+router's own (measurement 0390), its peak 4.5 GiB: a deadline of 8,350 s,
+and 9,216 MiB. A run past its deadline is ended and fails (`timeout`), one
+past its ceiling ended by the kernel (`oom-kill`), and the timer starts the
+next; systemd itself is the oracle of both
+(`systemd_ends_a_job_past_its_deadline_or_its_memory_s_ceiling`). A job's
+units name no system unit to wait for: a person's manager has none, and
+`network-online.target` is not found there.
 
 The program that refreshes a snapshot and the program that reads it are
 two: the copy the install laid, and every tree's own. They meet at two

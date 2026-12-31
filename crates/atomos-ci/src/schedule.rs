@@ -21,8 +21,10 @@ use atomos_directories::{Base, Directories, Variable};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged, moved, replace};
 use atomos_syscall_process::temporary::TemporaryDirectory;
+use atomos_unit_file::written::Unsayable;
 use jiff::Timestamp;
 
+use crate::job_units::{self, Runner, Units};
 use crate::model::Stage;
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
@@ -206,6 +208,11 @@ pub struct Job {
     pub needs: &'static str,
     /// Where.
     pub place: Place,
+    /// Its systemd user units, where the schedule writes them
+    /// ([`job_units::units`]):
+    /// none where its place installs units of its own, or where they are
+    /// still files of `ci/jobs/`, written by hand.
+    pub units: Option<Units>,
 }
 
 impl Job {
@@ -244,6 +251,7 @@ pub const FUZZING: Job = Job {
     schedule: Schedule::Continuous,
     needs: "AFL++ (`cargo-afl`)",
     place: Place::RouterVm,
+    units: None,
 };
 
 /// Every crate's mutants, around the clock (decision 0059 as amended
@@ -258,6 +266,7 @@ pub const MUTATION: Job = Job {
     schedule: Schedule::Continuous,
     needs: "`cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`)",
     place: Place::IdleBuildMachines,
+    units: None,
 };
 
 /// The whole tree's coverage on `develop`, at least once a day (decision
@@ -271,6 +280,7 @@ pub const COVERAGE: Job = Job {
     schedule: Schedule::Every { hours: 24 },
     needs: "`cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install",
     place: Place::ReleaseVm,
+    units: None,
 };
 
 /// The tests and the fuzz targets under the sanitizers, once a day
@@ -286,6 +296,7 @@ pub const SANITIZERS: Job = Job {
     schedule: Schedule::Every { hours: 24 },
     needs: "the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`)",
     place: Place::RouterVm,
+    units: None,
 };
 
 /// Every absolute budget found judged where it fails (roadmap M0.503): a
@@ -300,6 +311,7 @@ pub const BUDGETS_JUDGED: Job = Job {
     schedule: Schedule::Every { hours: 24 },
     needs: "the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install",
     place: Place::ReleaseVm,
+    units: None,
 };
 
 /// The nightly guard of repeatable image steps (D-20261229-1656): within a
@@ -318,6 +330,7 @@ pub const STEPS_COMPARED: Job = Job {
     },
     needs: "a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install",
     place: Place::GuardVm,
+    units: None,
 };
 
 /// The advisory snapshot (Q-625).
@@ -329,6 +342,7 @@ pub const ADVISORY_SNAPSHOT: Job = Job {
     schedule: Schedule::Every { hours: 6 },
     needs: "the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit`",
     place: Place::GateMachines,
+    units: Some(job_units::ADVISORIES),
 };
 
 /// The toolchain snapshot: the current stable release of Rust, and the
@@ -341,6 +355,7 @@ pub const TOOLCHAIN_SNAPSHOT: Job = Job {
     schedule: Schedule::Every { hours: 6 },
     needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program",
     place: Place::GateMachines,
+    units: Some(job_units::TOOLCHAIN),
 };
 
 /// The register of technology choices looked at again (the owner,
@@ -354,6 +369,7 @@ pub const TECHNOLOGY_CHOICES: Job = Job {
     schedule: Schedule::Every { hours: 24 },
     needs: "a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it",
     place: Place::RouterVm,
+    units: None,
 };
 
 /// The upstream watch (decision 0125 §6, changed 2026-12-22; roadmap
@@ -361,11 +377,12 @@ pub const TECHNOLOGY_CHOICES: Job = Job {
 pub const UPSTREAM_WATCH: Job = Job {
     name: "upstream-watch",
     title: "Upstream watch",
-    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (its units written by `cargo xtask schedule units upstream-watch <directory>`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: 24 },
     needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
     place: Place::RouterVm,
+    units: Some(job_units::WATCH),
 };
 
 /// A release built where stage 3 tested it (decision 0115).
@@ -379,6 +396,7 @@ pub const RELEASE_BUILD: Job = Job {
     schedule: Schedule::Upon("after each green stage-3 run, as its last step"),
     needs: "stage 3's checkout and the programs it tested",
     place: Place::ReleaseVm,
+    units: None,
 };
 
 /// The release signed as its one build (decision 0115 as amended on
@@ -391,6 +409,7 @@ pub const RELEASE_SIGNATURE: Job = Job {
     schedule: Schedule::Upon("once the release build of a candidate is there"),
     needs: "the release key, a file the owner keeps, opened as an encrypted credential",
     place: Place::TestLaptop,
+    units: None,
 };
 
 /// Every scheduled job, in the order the table says them.
@@ -445,59 +464,6 @@ pub fn table() -> String {
     said
 }
 
-/// The systemd user service of a scheduled job, its words to fill in:
-/// unit text, kept as a file as every unit of the CI's own machines is --
-/// the units of an image are another's, written with §12's baseline by
-/// `atomos-modules`.
-const SERVICE: &str = include_str!("../../../ci/jobs/atomos-job.service.in");
-
-/// The systemd user timer of a scheduled job of times, its words to fill
-/// in.
-const TIMER: &str = include_str!("../../../ci/jobs/atomos-job.timer.in");
-
-/// The systemd user service that runs `job` with `program`, the copy of
-/// the workspace's task program the job is installed with.
-#[must_use]
-pub fn service(job: &Job, program: &Path) -> String {
-    SERVICE
-        .replace("@TITLE@", job.title)
-        .replace("@PROGRAM@", &program.display().to_string())
-        .replace("@JOB@", job.name)
-}
-
-/// The systemd user timer that starts `job`, where its schedule is one of
-/// times.
-#[must_use]
-pub fn timer(job: &Job) -> Option<String> {
-    let calendar = job.schedule.calendar()?;
-    Some(
-        TIMER
-            .replace("@TITLE@", job.title)
-            .replace("@CALENDAR@", &calendar),
-    )
-}
-
-/// What installing the jobs of this machine writes, by its path: the task
-/// program copied to `libexec`, and each gate machine's job of times, its
-/// service and its timer, in `units`.
-#[must_use]
-pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
-    let program = libexec.join("atomos-xtask");
-    let mut files = Vec::new();
-    for (job, timer) in JOBS
-        .iter()
-        .filter(|job| job.place == Place::GateMachines)
-        .filter_map(|job| Some((job, timer(job)?)))
-    {
-        files.push((
-            units.join(format!("{}.service", job.unit())),
-            service(job, &program),
-        ));
-        files.push((units.join(format!("{}.timer", job.unit())), timer));
-    }
-    files
-}
-
 /// The files of the schedule's own code, each by its path in the workspace
 /// and as this program was built from it: what decides what the jobs do,
 /// what they read of a checkout -- its declarations of adopted code above all --
@@ -532,11 +498,17 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// `atomos-directories`, where a person's directories are, and the readers
 /// of the machine's own files the setup looks with, dpkg's status by
 /// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
-/// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 21] = [
+/// schedule's own: a change to them renews no machine's program. Nor is the
+/// one writer of systemd's unit files (`atomos-unit-file`), which renders
+/// the units this code declares, directive by directive, in their one form.
+pub const CODE: [(&str, &[u8]); 20] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/job_units.rs",
+        include_bytes!("job_units.rs"),
     ),
     (
         "crates/atomos-ci/src/tools/mod.rs",
@@ -586,8 +558,6 @@ pub const CODE: [(&str, &[u8]); 21] = [
         "crates/atomos-intake/src/version.rs",
         atomos_intake::version::SOURCE,
     ),
-    ("ci/jobs/atomos-job.service.in", SERVICE.as_bytes()),
-    ("ci/jobs/atomos-job.timer.in", TIMER.as_bytes()),
 ];
 
 /// The files of [`CODE`] that the checkout at `checkout` holds otherwise
@@ -631,6 +601,10 @@ pub enum Command {
     Compared(String),
     /// This machine's jobs installed for the person, under systemd.
     Install,
+    /// A job's units written into a directory, for its place to install:
+    /// a job whose units start the checkout of `develop`, never a copy of
+    /// the program `install` lays.
+    Units(&'static Job, PathBuf),
 }
 
 /// A command line `cargo xtask schedule` does not take.
@@ -645,6 +619,19 @@ pub enum Misused {
     /// Words of no command.
     #[error("not a command of schedule: {0}")]
     NoCommand(String),
+    /// The units of a job the schedule writes none of.
+    #[error(
+        "the schedule writes no units of {0}: its place installs units of its own, or they are \
+         files of ci/jobs/"
+    )]
+    NoUnits(String),
+    /// The units of a job `install` lays with the copy of the program
+    /// they start.
+    #[error(
+        "the units of {0} are laid by `cargo xtask schedule install`, with the copy of the \
+         program they start"
+    )]
+    Installed(String),
     /// A release handed over that is none.
     #[error("{0} is no Rust release")]
     NoRelease(String),
@@ -853,6 +840,9 @@ pub enum Failed {
         #[source]
         source: crate::process::Error,
     },
+    /// A unit could not be written as systemd reads it back.
+    #[error("a unit could not be written as systemd reads it back")]
+    Unsayable(#[from] Unsayable),
     /// systemctl refused.
     #[error("systemctl {arguments} failed: {said}")]
     Refused {
@@ -909,12 +899,22 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             .map(Command::CodeOf)
             .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
         ["install"] => Ok(Command::Install),
+        ["units", name, directory] => {
+            let job = job(name)?;
+            match (job.units.map(|units| units.runner), path(directory)) {
+                (None, _) => Err(Misused::NoUnits((*name).to_owned())),
+                (Some(Runner::Installed), _) => Err(Misused::Installed((*name).to_owned())),
+                (Some(Runner::Develop), Some(directory)) => Ok(Command::Units(job, directory)),
+                (Some(Runner::Develop), None) => Err(Misused::NoCommand(arguments.join(" "))),
+            }
+        }
         _ => Err(Misused::NoCommand(arguments.join(" "))),
     }
 }
 
 /// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install]\n\n\
+pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install\n\
+    \x20                           | units <job> <directory>]\n\n\
     \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
     \x20 run <job>      the job, here and now\n\
     \x20 run advisory-snapshot <checkout>\n\
@@ -947,7 +947,12 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                holds; exit 1, naming each file that differs, where it is not\n\
     \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
     \x20                to ~/.local/libexec/atomos so that no checkout need stay in place,\n\
-    \x20                the schedule's code it was built from recorded beside it\n";
+    \x20                the schedule's code it was built from recorded beside it\n\
+    \x20 units <job> <directory>\n\
+    \x20                the job's systemd user units written into the directory, for the\n\
+    \x20                place it runs on to install, each bounded in time and memory by its\n\
+    \x20                measured run; refused for a gate machine's job, whose units\n\
+    \x20                `install` lays with the program, and one the schedule writes none of\n";
 
 /// `cargo xtask schedule`: what the process exits with.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
@@ -995,6 +1000,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         Command::CodeOf(checkout) => built_from(&checkout, output),
         Command::Compared(release) => compared(&release, &places, output),
         Command::Install => install(&places, output),
+        Command::Units(job, directory) => job_units::laid(job, &directory, output),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -1251,7 +1257,7 @@ fn looks(root: &Path, today: atomos_conformance::Day, output: &Output) -> Result
 const LIBEXEC: &str = ".local/libexec/atomos";
 
 /// The program the timers run, in [`LIBEXEC`].
-const INSTALLED: &str = "atomos-xtask";
+pub(crate) const INSTALLED: &str = "atomos-xtask";
 
 /// The record of the schedule's code the program the timers run was built
 /// from, beside it in `~/.local/libexec/atomos`: a directory holding each
@@ -1526,6 +1532,10 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         let path = path.to_owned();
         move |source| Failed::Written { path, source }
     };
+    // The units rendered before anything is laid: one systemd could not
+    // read as written leaves the program, its record and the units as an
+    // install before laid them.
+    let files = job_units::installed(&libexec, &units)?;
     std::fs::create_dir_all(&libexec).map_err(written(&libexec))?;
     std::fs::create_dir_all(&units).map_err(written(&units))?;
     let program = std::env::current_exe().map_err(Failed::Program)?;
@@ -1547,8 +1557,8 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         .map_err(written(&to))?;
     }
     record(&libexec)?;
-    for (path, text) in installed(&libexec, &units) {
-        std::fs::write(&path, text).map_err(written(&path))?;
+    for (path, text) in &files {
+        job_units::written_whole(path, text)?;
     }
     for name in SUPERSEDED {
         let path = libexec.join(name);
@@ -1562,10 +1572,15 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
             _ => {}
         }
     }
-    let timers: Vec<String> = JOBS
+    // The timers enabled are the ones written, by their files' names.
+    let timers: Vec<String> = files
         .iter()
-        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
-        .map(|job| format!("{}.timer", job.unit()))
+        .filter(|(path, _)| {
+            path.extension()
+                .is_some_and(|extension| extension == "timer")
+        })
+        .filter_map(|(path, _)| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
         .collect();
     for arguments in [
         vec!["--user".to_owned(), "daemon-reload".to_owned()],
@@ -1604,10 +1619,8 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{
-        Command, JOBS, Job, Misused, Place, Schedule, Work, installed, named, of, read, service,
-        table, timer,
-    };
+    use super::{Command, JOBS, Job, Misused, Place, Schedule, Work, named, of, read, table};
+    use crate::job_units::installed;
     use crate::snapshot::adopted::Given;
     use crate::snapshot::{Kind, Places};
 
@@ -1744,29 +1757,13 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-16. Technique: specification walk of what the
+    /// install writes and of the table. Oracle: specification -- the gate
+    /// machines' jobs' units alone, each service running the copy the
+    /// install lays; every job a row of the table.
     #[test]
     fn the_units_and_the_table_say_the_definition() {
-        let job = of(Kind::Advisories);
-        let unit = service(job, Path::new("/h/.local/libexec/atomos/atomos-xtask"));
-        assert!(
-            unit.contains(
-                "\nExecStart=/h/.local/libexec/atomos/atomos-xtask schedule run advisory-snapshot\n"
-            ),
-            "{unit}"
-        );
-        assert!(
-            unit.contains("\nDescription=atomos CI: Advisory snapshot\n") && !unit.contains('@'),
-            "{unit}"
-        );
-        let timer = timer(job).expect("a timer");
-        assert!(
-            timer.contains("\nOnCalendar=*-*-* 00/6:00:00\n")
-                && timer.contains("\nPersistent=true\n")
-                && !timer.contains('@'),
-            "{timer}"
-        );
-        assert_eq!(super::timer(&JOBS[0]), None);
-        let files = installed(Path::new("/l"), Path::new("/u"));
+        let files = installed(Path::new("/l"), Path::new("/u")).expect("sayable");
         let names: Vec<String> = files
             .iter()
             .map(|(path, _)| path.display().to_string())
@@ -1779,6 +1776,11 @@ mod tests {
                 "/u/atomos-toolchain-snapshot.service",
                 "/u/atomos-toolchain-snapshot.timer"
             ]
+        );
+        assert!(
+            files[0]
+                .1
+                .contains("\nExecStart=/l/atomos-xtask schedule run advisory-snapshot\n")
         );
         let table = table();
         assert_eq!(table.lines().count(), 2 + JOBS.len());
@@ -1830,6 +1832,7 @@ mod tests {
         }
         assert!(
             installed(Path::new("/l"), Path::new("/u"))
+                .expect("sayable")
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains("release"))
         );
@@ -2061,6 +2064,7 @@ mod tests {
         assert_eq!(job.place, Place::RouterVm);
         assert!(
             installed(Path::new("/l"), Path::new("/u"))
+                .expect("sayable")
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains("technology"))
         );
@@ -2096,6 +2100,7 @@ mod tests {
         );
         assert!(
             installed(Path::new("/l"), Path::new("/u"))
+                .expect("sayable")
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains(job.name))
         );
@@ -2157,12 +2162,14 @@ mod tests {
             "//! an older reader\n",
         )
         .expect("written");
-        std::fs::remove_file(checkout.join("ci/jobs/atomos-job.timer.in")).expect("removed");
+        std::fs::remove_file(checkout.join("crates/atomos-intake/src/version.rs"))
+            .expect("removed");
         assert_eq!(
             super::diverging(checkout),
             [
                 "crates/atomos-ci/src/adopted.rs".to_owned(),
-                "ci/jobs/atomos-job.timer.in (No such file or directory (os error 2))".to_owned()
+                "crates/atomos-intake/src/version.rs (No such file or directory (os error 2))"
+                    .to_owned()
             ]
         );
         let (output, _kept) = Output::kept(false);
@@ -2171,9 +2178,9 @@ mod tests {
             said,
             format!(
                 "this program is not built from the schedule's code {} holds: \
-                 crates/atomos-ci/src/adopted.rs, ci/jobs/atomos-job.timer.in (No such file or \
-                 directory (os error 2)) differ; install it from there with cargo xtask schedule \
-                 install",
+                 crates/atomos-ci/src/adopted.rs, crates/atomos-intake/src/version.rs (No such file \
+                 or directory (os error 2)) differ; install it from there with cargo xtask \
+                 schedule install",
                 checkout.display()
             )
         );
@@ -2320,17 +2327,12 @@ mod tests {
     }
 
     /// Where this workspace holds `path`, a file of the schedule's code or a
-    /// module beside one: beneath `crates/` or `ci/jobs/`, each named, so
-    /// that a change to one tests what reads it.
+    /// module beside one: beneath `crates/`, named, so that a change to one
+    /// tests what reads it.
     fn in_this_workspace(path: &str) -> std::path::PathBuf {
-        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-        match path.strip_prefix("crates/") {
-            Some(rest) => here.join("../../crates").join(rest),
-            None => here.join("../../ci/jobs").join(
-                path.strip_prefix("ci/jobs/")
-                    .expect("in crates/ or ci/jobs/"),
-            ),
-        }
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates")
+            .join(path.strip_prefix("crates/").expect("in crates/"))
     }
 
     /// The file of this workspace the module path `modules` of the crate
@@ -2512,6 +2514,9 @@ mod tests {
             // beneath the driver.
             "crates/atomos-tree-digest/",
             "crates/atomos-tsv/",
+            // The one writer of systemd's unit files, which renders the
+            // units the schedule's code declares in their one form.
+            "crates/atomos-unit-file/",
             "crates/atomos-uri/",
         ];
         let named = |file: &str| {
@@ -2580,7 +2585,7 @@ mod tests {
             }
             assert!(own.contains(&path), "{path} is not of the schedule's code");
         }
-        // Every file it names exists in this workspace, the units among them.
+        // Every file it names exists in this workspace.
         for (path, _) in super::CODE {
             assert!(in_this_workspace(path).is_file(), "{path}");
         }
@@ -2798,21 +2803,6 @@ mod tests {
         assert!(table().contains(
             "| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream"
         ));
-        let service = include_str!("../../../ci/jobs/atomos-upstream-watch.service");
-        let timer = include_str!("../../../ci/jobs/atomos-upstream-watch.timer");
-        assert!(
-            service.contains(&format!("\nExecStart=%h/.cargo/bin/{}\n", job.command())),
-            "{service}"
-        );
-        assert!(
-            service.contains("\nWorkingDirectory=%h/atomos-develop/atomos\n"),
-            "{service}"
-        );
-        let calendar = job.schedule.calendar().expect("a job of times");
-        assert!(
-            timer.contains(&format!("\nOnCalendar={calendar}\n")),
-            "{timer}"
-        );
         let (output, _kept) = Output::kept(false);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path().join("checkout");
@@ -2851,6 +2841,31 @@ mod tests {
             super::told(&unread, &output),
             Err(super::Failed::SourcesUnread { count: 1 })
         ));
+    }
+
+    /// Verifies: REQ-CI-19. Technique: fault-injection. Oracle: specification.
+    ///
+    /// An install whose units systemd could not read as written -- the
+    /// person's home not UTF-8, the copy's path in their `ExecStart=` -- is
+    /// refused before anything is laid: no copy of the program, no record,
+    /// no unit.
+    #[test]
+    fn an_install_whose_units_cannot_be_written_lays_nothing() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let home = directory
+            .path()
+            .join(std::ffi::OsStr::from_bytes(b"home-\xff"));
+        let places = Places {
+            home: Some(home.clone()),
+            ..Places::default()
+        };
+        let (output, _kept) = Output::kept(false);
+        assert!(matches!(
+            super::install(&places, &output),
+            Err(super::Failed::Unsayable(_))
+        ));
+        assert!(!home.exists(), "nothing is laid");
     }
 
     /// Verifies: REQ-CI-6118. Technique: state transition over a stage's

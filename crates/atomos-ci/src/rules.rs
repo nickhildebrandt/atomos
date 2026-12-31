@@ -1205,6 +1205,10 @@ mod tests {
                 format!("//! The test's layer.\n\n{WRITER}"),
             ),
             (
+                "crates/atomos-ci/src/job_units.rs",
+                format!("//! The scheduled jobs' units.\n\n{WRITER}"),
+            ),
+            (
                 atomos_conformance::owners::TABLE,
                 "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n".to_owned(),
             ),

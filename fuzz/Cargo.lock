@@ -404,6 +404,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
+ "atomos-unit-file",
  "atomos-uri",
  "jiff",
  "jobserver",

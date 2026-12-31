@@ -1239,3 +1239,8 @@ crates/atomos-output/src/route.rs	Duration::from_secs(29)	how long a step runs, 
 crates/atomos-output/src/route.rs	Duration::from_secs(30)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(5)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(25)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-ci/src/job_units.rs	Duration::from_millis(100)	the subject: a job's longest run measured whose tenfold is a whole second, the deadline's boundary, and the measured run of the stand-in job the oracle's systemd ends at that deadline
+crates/atomos-ci/src/job_units.rs	Duration::from_millis(1)	the subject: a moment past that run, whose deadline is the next whole second
+crates/atomos-ci/src/job_units.rs	Duration::from_secs(1)	the subject: the shortest deadline the rule gives, a second, of no run and of a tenth of a second
+crates/atomos-ci/src/job_units.rs	Duration::from_secs(2)	the subject: the deadline of a run a moment past a tenth of a second, rounded up
+crates/atomos-ci/src/job_units.rs	Duration::from_secs(6)	the subject: the measured run of the stand-in job whose deadline, a minute, its memory's ceiling ends it long before
