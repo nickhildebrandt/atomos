@@ -85,7 +85,9 @@ fn asked_ports(check: &Check) -> Option<(&str, Ports)> {
         Check::Audited {
             network, target, ..
         } => Some(one(network, Port::tcp(audited_port(target)?))),
-        Check::Resolves(NameFrom { network, .. }) => Some(one(network, Port::udp(53))),
+        Check::Resolves(NameFrom { network, .. })
+        | Check::Authenticated { network, .. }
+        | Check::Unpredictable { network, .. } => Some(one(network, Port::udp(53))),
         Check::Clocked { network, .. } => Some(one(network, Port::udp(123))),
         _ => None,
     }
@@ -256,6 +258,37 @@ mod tests {
             (tls.clone(), Port::tcp(443), false),
         ] {
             assert_eq!(asks(&check, &port(asked)), named, "{check:?} {asked:?}");
+        }
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_signed_answer_and_the_unpredictable_questions_ask_the_resolver_s_port() {
+        // Technique: equivalence partitioning over the resolver's checks
+        // that ask names of it: its port asked, from their network alone.
+        // Oracle: each asks the resolver over UDP (docs/boot/testd.md).
+        let authenticated = Check::Authenticated {
+            network: "home".to_owned(),
+            on: "home".to_owned(),
+            name: "dane.example".to_owned(),
+            kind: crate::expectations::RecordKind::Tlsa,
+        };
+        let unpredictable = Check::Unpredictable {
+            network: "home".to_owned(),
+            on: "home".to_owned(),
+            zone: "unsigned.example".to_owned(),
+            asked: 200,
+            ports: 1025..=65535,
+        };
+        let port = |network: &str, port| Item::Port {
+            service: "resolver".to_owned(),
+            network: network.to_owned(),
+            port,
+        };
+        for check in [authenticated, unpredictable] {
+            assert!(asks(&check, &port("home", Port::udp(53))), "{check:?}");
+            assert!(!asks(&check, &port("home", Port::tcp(53))), "{check:?}");
+            assert!(!asks(&check, &port("guests", Port::udp(53))), "{check:?}");
         }
     }
 

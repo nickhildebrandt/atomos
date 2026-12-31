@@ -40,6 +40,11 @@
 //! - **Every answer checked** against the root's keys as Debian's
 //!   `dns-root-data` ships them, unless the configuration says otherwise in so
 //!   many words (Q-151).
+//! - **A question in the clear is unpredictable** (RFC 5452): its ID and its
+//!   source port Unbound's own draws, the port from those above 1024 IANA
+//!   has not assigned -- the ports below written left out
+//!   (`atomos_config::schema::dns::QUESTION_PORTS`), which the claim
+//!   `dns:unpredictable` holds the questions the world sees to.
 //!
 //! ## Where a query nobody here can answer goes
 //!
@@ -441,6 +446,15 @@ const SERVER: &str = "server:\n\
 #[must_use]
 pub fn configuration(upstream: &Upstream) -> String {
     let mut out = String::from(SERVER);
+    let _ = writeln!(
+        out,
+        "    # A question in the clear leaves from a port of its own, drawn from those\n\
+         \x20   # above 1024 that IANA has not assigned, so that a forger must guess it\n\
+         \x20   # beside the question's ID (RFC 5452, 9.2): the ports below, said so\n\
+         \x20   # that no default moves them.\n\
+         {}",
+        atomos_config::schema::dns::question_ports()
+    );
     if upstream.protected {
         let _ = writeln!(
             out,

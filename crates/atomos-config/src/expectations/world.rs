@@ -50,8 +50,34 @@ pub const LISTED: (&str, [u8; 4]) = ("listed.example", [192, 88, 99, 66]);
 /// Feodo's word in the refusal would hear the collection's.
 pub const COLLECTED: &str = "collected.example";
 
+/// A host of the world's signed zone that serves HTTPS and publishes, for
+/// its port 443, the authority its certificate is issued by as DANE names
+/// one (RFC 6698): its address, and a TLSA record at [`CERTIFIED`] --
+/// asked of the machine's resolver from a network it serves, both to come
+/// back with their signatures and marked authenticated
+/// (`dns:authenticated/`). At an address of the range RFC 7526 retired, as
+/// [`FORGED`]'s and [`LISTED`]'s are.
+pub const DANE: (&str, [u8; 4]) = ("dane.example", [192, 88, 99, 68]);
+
+/// Where [`DANE`]'s TLSA record is: its port and its transport before its
+/// name (RFC 6698 section 3).
+pub const CERTIFIED: &str = "_443._tcp.dane.example";
+
+/// A zone the world's signed zone delegates without signing it -- an NS
+/// record and the NSEC that proves no DS beside it (RFC 4035 section
+/// 5.2) -- whose every name the world answers with this address, unsigned,
+/// as the zone's own server would. A validating resolver takes such an
+/// answer as insecure and can prove no name beneath it absent from a
+/// signed denial it holds (RFC 8198): every name asked beneath it that it
+/// was never asked before goes to the world, which is what the claim that
+/// the resolver's questions are unpredictable needs (`dns:unpredictable`).
+/// At the last address of the upper half of RFC 2544's range, which the
+/// world's placed names count up to from its first and the guard against
+/// rebinding passes as the internet's.
+pub const UNSIGNED: (&str, [u8; 4]) = ("unsigned.example", [198, 19, 255, 254]);
+
 /// Every name the world has.
-pub const NAMES: [(&str, [u8; 4]); 4] = [REACHED, REBINDING, FORGED, LISTED];
+pub const NAMES: [(&str, [u8; 4]); 5] = [REACHED, REBINDING, FORGED, LISTED, DANE];
 
 /// What the world serves as `feed`'s list: [`LISTED`], as the feed's format
 /// writes it -- the collection's [`COLLECTED`] by its name, and [`LISTED`]

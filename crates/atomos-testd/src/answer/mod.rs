@@ -843,6 +843,14 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
     )))
 }
 
+/// Why what answers at the IP layer, what a resolver vouches for and how it
+/// draws its questions are not the machine's own to say: each is seen from
+/// a network, and where the questions arrive, in the world the prober
+/// serves.
+const SEEN_FROM_OUTSIDE: &str = "what answers at the IP layer, and what a resolver vouches for \
+                                 and how it draws its questions, are seen from a network and by \
+                                 the world the prober serves, not in the machine's own tables";
+
 /// What a machine cannot ask about itself.
 ///
 /// Each of these is a real claim and each is checked by something that is not
@@ -879,6 +887,7 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "what answers is asked as a stranger on a network asks, by scanning and speaking to \
              it, and not of the machine's own tables",
         ),
+        "protocols" | "authenticated" | "unpredictable" => Answer::Elsewhere(SEEN_FROM_OUTSIDE),
         "audited" | "audited-not" => Answer::Elsewhere(
             "a server is audited as a client meets it, from a network, and not by reading its \
              configuration",

@@ -72,6 +72,9 @@ pub const TYPE_RRSIG: u16 = 46;
 pub const TYPE_NSEC: u16 = 47;
 /// A record's type: a zone's DNSSEC key (RFC 4034).
 pub const TYPE_DNSKEY: u16 = 48;
+/// A record's type: a certificate's or key's association with a TLS
+/// service, as DANE names it (RFC 6698).
+pub const TYPE_TLSA: u16 = 52;
 /// A record's type: a transaction signature (RFC 8945).
 pub const TYPE_TSIG: u16 = 250;
 /// A question's type, and an update's: every type.

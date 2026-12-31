@@ -218,6 +218,123 @@ pub(super) fn reaching(
     Ok(argv.into_iter().map(str::to_owned).collect())
 }
 
+/// How nmap is asked which IP protocols answer at `target`: a packet of
+/// each of the 256 sent (`-sO`), each asked twice, at a thousand a second
+/// -- under a second a network on the gateway's four -- waited for on the clock
+/// the prober keeps ([`waits`]), its findings a line each.
+pub(super) fn nmap_protocols(target: &str, emulated: bool) -> Vec<&str> {
+    let mut argv = vec!["nmap", "-n", "-Pn", "-sO"];
+    argv.extend(waits(emulated));
+    argv.extend([
+        "--max-retries",
+        "1",
+        "--min-rate",
+        "1000",
+        "--host-timeout",
+        "5m",
+        "-oG",
+        "-",
+        target,
+    ]);
+    argv
+}
+
+/// What nmap's protocol scan says when nothing came back for a protocol:
+/// silence, which is no answer. Every other state is one -- `open`, an
+/// answer in the protocol; `closed`, the kernel's protocol unreachable;
+/// `filtered`, another ICMP unreachable -- since something said the
+/// machine is there.
+const SILENT: &str = "open|filtered";
+
+/// The protocols that answered, as nmap's greppable output of a protocol
+/// scan says them -- each listed in a state other than [`SILENT`] -- by
+/// number and the name nmap gives it, ascending; or why it cannot say:
+/// no line of the protocols, an entry that is none, or the protocols it
+/// left unlisted in a state that answers.
+pub(super) fn protocols_answering(greppable: &str) -> Result<Vec<(u8, String)>, String> {
+    let fields: Vec<&str> = greppable
+        .lines()
+        .find(|line| line.contains("\tProtocols: "))
+        .ok_or_else(|| format!("nmap said nothing of the protocols: {}", greppable.trim()))?
+        .split('\t')
+        .collect();
+    if let Some(ignored) = fields
+        .iter()
+        .find_map(|field| field.strip_prefix("Ignored State: "))
+        .filter(|ignored| !ignored.starts_with(&format!("{SILENT} ")))
+    {
+        return Err(format!(
+            "nmap left protocols unlisted that answer: {ignored}"
+        ));
+    }
+    let listed = fields
+        .iter()
+        .find_map(|field| field.strip_prefix("Protocols: "))
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for entry in listed.split(", ").filter(|entry| !entry.trim().is_empty()) {
+        let mut parts = entry.split('/');
+        let (Some(Ok(number)), Some(state)) = (parts.next().map(str::parse), parts.next()) else {
+            return Err(format!("{entry:?} is no protocol nmap lists"));
+        };
+        if state != SILENT {
+            out.push((number, parts.next().unwrap_or_default().to_owned()));
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// The protocols that answered a scan, `answering`, held to `wanted` -- a
+/// claim's list, numbers joined by commas or `-` for none -- leaving TCP
+/// and UDP to the scans of their ports, asked of `asked`.
+fn protocols_verdict(answering: &[(u8, String)], wanted: &str, asked: &str) -> Answer {
+    let numbers: Result<Vec<u8>, _> = wanted
+        .split(',')
+        .filter(|number| *number != "-")
+        .map(str::parse)
+        .collect();
+    let Ok(mut wanted) = numbers else {
+        return Answer::Failed(format!("not asked: {wanted:?} is no list of protocols"));
+    };
+    wanted.sort_unstable();
+    let beyond: Vec<&(u8, String)> = answering
+        .iter()
+        .filter(|(number, _)| {
+            ![atomos_packet::protocol::TCP, atomos_packet::protocol::UDP].contains(number)
+        })
+        .collect();
+    let said = |protocols: &[&(u8, String)]| {
+        if protocols.is_empty() {
+            "none".to_owned()
+        } else {
+            protocols
+                .iter()
+                .map(|(number, name)| format!("{number}/{name}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    };
+    if beyond
+        .iter()
+        .map(|(number, _)| *number)
+        .eq(wanted.iter().copied())
+    {
+        Answer::Ok(value(said(&beyond)))
+    } else {
+        let wanted: Vec<String> = wanted.iter().map(ToString::to_string).collect();
+        Answer::Failed(format!(
+            "{} answer {asked}, where {} are to",
+            said(&beyond),
+            if wanted.is_empty() {
+                "none".to_owned()
+            } else {
+                wanted.join(", ")
+            }
+        ))
+    }
+}
+
 /// The ports nmap's greppable output says are open, `tcp/22`, in order.
 pub(super) fn open_ports(greppable: &str) -> Vec<String> {
     let mut open: Vec<String> = greppable
@@ -327,6 +444,42 @@ impl Prober {
             &format!("at {address} from {network}"),
         )
     }
+
+    /// Whether the IP protocols that answer at the machine's address on
+    /// `network`, asked from there by nmap's scan of every protocol, run by
+    /// `scan` -- [`scanning`] -- are `wanted` and no others, TCP and UDP
+    /// left to the scans of their ports ([`protocols_verdict`]).
+    pub(super) fn protocols_answered(
+        &self,
+        network: &str,
+        wanted: &str,
+        scan: &impl Fn(&[&str]) -> Result<String, String>,
+    ) -> Answer {
+        let (from, address) = match self.approach(network, network) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let target = address.to_string();
+        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
+        argv.extend(nmap_protocols(&target, emulated()));
+        match scan(&argv).and_then(|printed| protocols_answering(&printed)) {
+            Ok(answering) => {
+                protocols_verdict(&answering, wanted, &format!("at {address} from {network}"))
+            }
+            Err(why) => Answer::Failed(why),
+        }
+    }
+}
+
+/// `argv`, a scan, run within the time a scan has ([`SCANNING`]): what it
+/// printed, or why it printed nothing to read.
+pub(super) fn scanning(argv: &[&str]) -> Result<String, String> {
+    let ran = output_within(argv, SCANNING)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(format!("nmap failed: {}", ran.said.trim()))
+    }
 }
 
 /// The answer to whether `port` at `address`, asked from `network`,
@@ -359,8 +512,11 @@ fn port_answered(
 mod tests {
     use std::net::Ipv4Addr;
 
+    use super::super::tests::standing;
+    use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        nmap_scanning, open_in, open_ports, port_answered, reaching, scan_spec, scan_verdict,
+        nmap_protocols, nmap_scanning, open_in, open_ports, port_answered, protocols_answering,
+        protocols_verdict, reaching, scan_spec, scan_verdict, scanning,
     };
     use crate::answer::{Answer, value};
 
@@ -549,6 +705,284 @@ mod tests {
             open_ports("Host: 10.0.0.1 ()\tStatus: Up\n"),
             Vec::<String>::new()
         );
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn every_protocol_is_scanned_on_the_clock_the_prober_keeps() {
+        // Requirement: TR-03148-P's scan of the internet layer, on either
+        // clock. Technique: example-based. Oracle: nmap's documented
+        // options.
+        let real = nmap_protocols("198.18.0.10", false);
+        assert_eq!(
+            real,
+            [
+                "nmap",
+                "-n",
+                "-Pn",
+                "-sO",
+                "--max-retries",
+                "1",
+                "--min-rate",
+                "1000",
+                "--host-timeout",
+                "5m",
+                "-oG",
+                "-",
+                "198.18.0.10"
+            ]
+        );
+        let emulated = nmap_protocols("198.18.0.10", true);
+        assert_eq!(emulated[3..6], ["-sO", "--min-rtt-timeout", "2s"]);
+        assert_eq!(emulated[6..], real[4..]);
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn what_answers_a_protocol_scan_is_every_state_but_silence() {
+        // Technique: partition of nmap's states of a protocol scan, as
+        // nmap 7.95 greps them. Oracle:
+        // nmap's documentation of `-sO`: open, closed (protocol
+        // unreachable) and filtered (another unreachable) each came back;
+        // open|filtered is silence.
+        let uplink = "# Nmap 7.95 scan initiated\n\
+            Host: 198.18.0.10 ()\tStatus: Up\n\
+            Host: 198.18.0.10 ()\tProtocols: \tIgnored State: open|filtered (256)\n\
+            # Nmap done\n";
+        assert_eq!(protocols_answering(uplink), Ok(Vec::new()));
+        let served = "Host: 192.168.10.1 ()\tProtocols: 1/open/icmp/, 2/filtered/igmp/, \
+            253/closed/experimental/, 47/open|filtered/gre/\tIgnored State: open|filtered \
+            (252)\n";
+        assert_eq!(
+            protocols_answering(served),
+            Ok(vec![
+                (1, "icmp".to_owned()),
+                (2, "igmp".to_owned()),
+                (253, "experimental".to_owned())
+            ])
+        );
+        // Every protocol answering alike, which nmap leaves unlisted: said.
+        assert_eq!(
+            protocols_answering("Host: 10.0.0.1 ()\tProtocols: \tIgnored State: closed (256)\n"),
+            Err("nmap left protocols unlisted that answer: closed (256)".to_owned())
+        );
+        // No line of the protocols, or an entry that is none.
+        assert!(
+            protocols_answering("Host: 10.0.0.1 ()\tStatus: Down\n")
+                .is_err_and(|why| why.starts_with("nmap said nothing of the protocols: "))
+        );
+        assert_eq!(
+            protocols_answering("Host: 10.0.0.1 ()\tProtocols: icmp/open\n"),
+            Err("\"icmp/open\" is no protocol nmap lists".to_owned())
+        );
+    }
+
+    /// Verifies: M3.384. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn the_protocols_that_answer_are_held_to_the_claim_s_beside_tcp_and_udp() {
+        // Technique: decision table -- the protocols wanted, and those
+        // that answered with and without TCP and UDP. Oracle: the claim's
+        // row in docs/boot/testd.md.
+        let asked = "at 192.168.10.1 from private";
+        let icmp = (1, "icmp".to_owned());
+        let tcp = (6, "tcp".to_owned());
+        let udp = (17, "udp".to_owned());
+        let experimental = (253, "experimental".to_owned());
+        assert_eq!(
+            protocols_verdict(&[icmp.clone(), tcp.clone(), udp], "1", asked),
+            Answer::Ok(value("1/icmp"))
+        );
+        assert_eq!(
+            protocols_verdict(&[], "-", asked),
+            Answer::Ok(value("none"))
+        );
+        assert_eq!(
+            protocols_verdict(&[tcp], "-", asked),
+            Answer::Ok(value("none")),
+            "TCP is its ports' scan's"
+        );
+        assert_eq!(
+            protocols_verdict(&[icmp.clone(), experimental], "1", asked),
+            Answer::Failed(
+                "1/icmp, 253/experimental answer at 192.168.10.1 from private, where 1 are to"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            protocols_verdict(&[icmp], "-", asked),
+            Answer::Failed(
+                "1/icmp answer at 192.168.10.1 from private, where none are to".to_owned()
+            )
+        );
+        assert_eq!(
+            protocols_verdict(&[], "1", asked),
+            Answer::Failed("none answer at 192.168.10.1 from private, where 1 are to".to_owned())
+        );
+        assert_eq!(
+            protocols_verdict(&[], "icmp", asked),
+            Answer::Failed("not asked: \"icmp\" is no list of protocols".to_owned())
+        );
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_protocols_are_scanned_from_the_network_asked_at_the_machine_s_address_there() {
+        // Technique: equivalence partitions -- a wire the prober stands
+        // on, the machine's address there known (scanned in the side's
+        // namespace at that address, and judged by what nmap printed); a
+        // network it stands on nowhere; a scan that failed. Oracle:
+        // docs/boot/testd.md's `protocols` row.
+        let mut prober = standing(vec![Side {
+            network: Network {
+                name: "private".to_owned(),
+                provider: false,
+                address: Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "probe1".to_owned(),
+            stand: Stand::Client,
+            named: None,
+            another: None,
+        }]);
+        prober
+            .targets
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 1));
+        let asked = std::cell::RefCell::new(Vec::new());
+        let answering = |argv: &[&str]| -> Result<String, String> {
+            asked.borrow_mut().push(argv.join(" "));
+            Ok(
+                "Host: 192.168.10.1 ()\tProtocols: 1/open/icmp/, 6/open/tcp/\tIgnored State: \
+                open|filtered (254)\n"
+                    .to_owned(),
+            )
+        };
+        assert_eq!(
+            prober.protocols_answered("private", "1", &answering),
+            Answer::Ok(value("1/icmp"))
+        );
+        assert_eq!(
+            *asked.borrow(),
+            [format!(
+                "ip netns exec probe1 {}",
+                nmap_protocols("192.168.10.1", crate::probe::clock::emulated()).join(" ")
+            )]
+        );
+        assert_eq!(
+            prober.protocols_answered("private", "-", &answering),
+            Answer::Failed(
+                "1/icmp answer at 192.168.10.1 from private, where none are to".to_owned()
+            )
+        );
+        assert_eq!(
+            prober.protocols_answered("uplink", "-", &answering),
+            Answer::Failed("not asked: no wire is on uplink".to_owned())
+        );
+        assert_eq!(
+            asked.borrow().len(),
+            2,
+            "a network stood on nowhere is not scanned"
+        );
+        let failing = |_: &[&str]| -> Result<String, String> { Err("nmap failed: no".to_owned()) };
+        assert_eq!(
+            prober.protocols_answered("private", "1", &failing),
+            Answer::Failed("nmap failed: no".to_owned())
+        );
+        let unread = |_: &[&str]| -> Result<String, String> { Ok(String::new()) };
+        assert_eq!(
+            prober.protocols_answered("private", "1", &unread),
+            Answer::Failed("nmap said nothing of the protocols: ".to_owned())
+        );
+    }
+
+    /// A machine of the test's own in a network namespace of its own, its
+    /// ruleset atomos's in what the claim asks of it -- nothing in but an
+    /// echo -- scanned as the prober scans it (`$@`, after the directory
+    /// the scans are written to), then broken as the `protocols` breaker
+    /// breaks it, protocol 253 let in ahead of the rules, and scanned again.
+    const GUARDED: &str = r#"
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+out="$1"; shift
+ip link set lo up
+nft -f - <<'RULES'
+table inet atomos {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        icmp type echo-request accept
+    }
+}
+RULES
+"$@" > "$out/guarded"
+nft insert rule inet atomos input iifname lo meta l4proto 253 accept
+"$@" > "$out/broken"
+"#;
+
+    /// Verifies: M3.384. Technique: scenario. Oracle: observation.
+    #[test]
+    #[ignore = "an oracle: needs unshare, ip, nft and nmap, and the mechanism stage runs it"]
+    fn the_protocols_that_answer_are_read_as_nmap_finds_them_guarded_and_broken() {
+        // Oracle: nmap 7.95's own scan of every protocol, as the prober's
+        // arguments ask it, against the kernel's answers -- an echo
+        // answered, every protocol dropped silent, and one let in told
+        // unreachable.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let out = temporary.path();
+        let mut argv = vec![
+            "--user",
+            "--map-root-user",
+            "--net",
+            "--fork",
+            "--kill-child",
+            "timeout",
+        ];
+        let seconds = atomos_testkit::timeout::Timeout::Start
+            .duration()
+            .as_secs()
+            .to_string();
+        argv.extend([seconds.as_str(), "sh", "-c", GUARDED, "sh"]);
+        let directory = out.to_string_lossy();
+        argv.push(&directory);
+        argv.extend(nmap_protocols("127.0.0.1", false));
+        let ran = atomos_testkit::run::command("unshare")
+            .args(&argv)
+            .output()
+            .expect("unshare runs");
+        assert!(
+            ran.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        let read = |name: &str| {
+            let said = std::fs::read_to_string(out.join(name)).expect("nmap's findings");
+            protocols_answering(&said).unwrap_or_else(|why| panic!("{name}: {why}"))
+        };
+        let numbers = |answering: &[(u8, String)]| -> Vec<u8> {
+            answering.iter().map(|(number, _)| *number).collect()
+        };
+        let guarded = read("guarded");
+        assert_eq!(numbers(&guarded), [1], "{guarded:?}");
+        assert_eq!(
+            protocols_verdict(&guarded, "1", "at 127.0.0.1"),
+            Answer::Ok(value("1/icmp"))
+        );
+        let broken = read("broken");
+        assert_eq!(numbers(&broken), [1, 253], "{broken:?}");
+        assert!(protocols_verdict(&broken, "1", "at 127.0.0.1").fails());
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: observation.
+    #[test]
+    fn a_scan_is_what_its_program_printed_or_why_it_failed() {
+        // Technique: one program that works and one that fails. Oracle:
+        // the exit statuses of true(1) and false(1).
+        assert_eq!(scanning(&["true"]), Ok(String::new()));
+        assert_eq!(scanning(&["false"]), Err("nmap failed: ".to_owned()));
+        assert!(scanning(&[]).is_err(), "a scan of no program");
     }
 
     #[test]

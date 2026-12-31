@@ -18,6 +18,16 @@
 //! there the NSEC records that prove it (RFC 4035, 3.1.3). Asked without, it
 //! answers as a resolver that knows nothing of DNSSEC.
 //!
+//! A zone the root delegates -- an owner with an NS set -- is answered
+//! beneath its cut as that zone's own server answers it: from the records
+//! the world holds there, a wildcard standing for every name it covers (RFC
+//! 4592), unsigned whatever the query asks, and its DS at the cut as the
+//! root has it, proven absent: a zone delegated insecurely (RFC 4035, 5.2).
+//! Every question for a name beneath a cut is noted as it arrives -- its
+//! transport, the port it came from, its ID and its name, a line each in
+//! the file [`serve`] is given -- which the prober reads for what the
+//! machine's resolver showed of its questions (`unpredictable`, RFC 5452).
+//!
 //! It answers as a resolver of the world is asked: over UDP on port 53, over
 //! TCP there too (RFC 7766) -- where an answer too long for a datagram sends
 //! a client -- and, where the resolver proves a name, over TLS on port 853
@@ -32,6 +42,7 @@
 //! transport is answered by the one [`answer`], from the one zone.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, UdpSocket};
 use std::path::Path;
@@ -40,8 +51,8 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_dns::message::{
-    self, CLASS_IN, Data, Flag, Flags, HEADER, Message, RCODE_FORMERR, RCODE_NXDOMAIN, Record,
-    TYPE_A, TYPE_NSEC, TYPE_OPT, TYPE_RRSIG, TYPE_SOA,
+    self, CLASS_IN, Data, Flag, Flags, HEADER, Message, Question, RCODE_FORMERR, RCODE_NXDOMAIN,
+    Record, TYPE_A, TYPE_NS, TYPE_NSEC, TYPE_OPT, TYPE_RRSIG, TYPE_SOA,
 };
 use atomos_dns::name::Name;
 use atomos_error::said;
@@ -68,6 +79,10 @@ const EXTENDED: u16 = 1232;
 /// 3225).
 const DNSSEC_OK: u32 = 0x8000;
 
+/// A delegation signer's type (RFC 4034, 5): the one type the parent
+/// answers at a zone cut.
+const TYPE_DS: u16 = 43;
+
 /// A set of records, by its owner and its type.
 type Owned = (Name, u16);
 
@@ -81,8 +96,11 @@ pub(crate) struct Zone {
     sets: BTreeMap<Owned, Set>,
     /// The signature over each set, by its owner and the type it covers.
     signatures: BTreeMap<Owned, (u32, Vec<u8>)>,
-    /// Every owner, in DNSSEC's canonical order.
+    /// Every owner of the root zone's own, in DNSSEC's canonical order:
+    /// none beneath a cut, which the root's chain does not cover.
     owners: Vec<Name>,
+    /// The zone cuts: every owner but the root that holds an NS set.
+    cuts: Vec<Name>,
 }
 
 impl Zone {
@@ -134,9 +152,63 @@ impl Zone {
             zone.owners.push(owner);
         }
         // A name's own order is DNSSEC's canonical order (RFC 4034, 6.1).
+        zone.cuts = zone
+            .sets
+            .keys()
+            .filter(|(owner, kind)| *kind == TYPE_NS && !owner.is_root())
+            .map(|(owner, _)| owner.clone())
+            .collect();
+        let cuts = zone.cuts.clone();
+        zone.owners
+            .retain(|owner| !cuts.iter().any(|cut| below(owner, cut)));
         zone.owners.sort();
         zone.owners.dedup();
         Ok(zone)
+    }
+
+    /// The cut `name` is beneath, if it is beneath one: a name of the zone
+    /// delegated there, which its own server answers.
+    fn beneath(&self, name: &Name) -> Option<&Name> {
+        self.cuts.iter().find(|cut| below(name, cut))
+    }
+
+    /// The records of type `kind` the zone delegated at `cut` answers
+    /// `name` with: its own, or those of the wildcard of the closest name
+    /// above it that has one, down to the cut (RFC 4592, 3.3.1) -- owned by
+    /// `name` as it was asked. None where it has neither; and whether the
+    /// name is there at all, of any type.
+    fn delegated(&self, name: &Name, kind: u16, cut: &Name) -> (Vec<Record>, bool) {
+        let own = |owner: &Name| -> (Vec<Record>, bool) {
+            let records =
+                self.sets
+                    .get(&(owner.lowercased(), kind))
+                    .map_or_else(Vec::new, |(ttl, set)| {
+                        set.iter()
+                            .map(|data| record(name, kind, *ttl, data))
+                            .collect()
+                    });
+            let there = self
+                .sets
+                .keys()
+                .any(|(held, _)| *held == owner.lowercased());
+            (records, there)
+        };
+        let (records, there) = own(name);
+        if there {
+            return (records, true);
+        }
+        let mut above = name.parent();
+        while let Some(closer) = above.filter(|closer| closer.is_within(cut)) {
+            // A wildcard beneath a name that stands is never too long: it
+            // is no longer than the name it was asked for.
+            if let Ok(wildcard) = Name::below(b"*", &closer)
+                && let (records, true) = own(&wildcard)
+            {
+                return (records, true);
+            }
+            above = closer.parent();
+        }
+        (Vec::new(), false)
     }
 
     /// The address the zone gives `name`, where it gives one.
@@ -183,6 +255,11 @@ impl Zone {
         }
         out
     }
+}
+
+/// Whether `name` is strictly beneath `cut`.
+fn below(name: &Name, cut: &Name) -> bool {
+    name.label_count() > cut.label_count() && name.is_within(cut)
 }
 
 /// What an answer is carried in, and so how long it may be.
@@ -249,6 +326,9 @@ pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<
         .map(|opt| (opt.class, opt.ttl & DNSSEC_OK != 0));
     let signed = extended.is_some_and(|(_, signed)| signed);
 
+    if as_delegated(zone, &mut reply, &question, extended.is_some()) {
+        return reply.bytes().ok();
+    }
     let mut answers: Vec<Owned> = Vec::new();
     let mut authority: Vec<Owned> = Vec::new();
     if question.class == CLASS_IN && zone.sets.contains_key(&(name.clone(), question.kind)) {
@@ -324,6 +404,140 @@ pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<
     reply.bytes().ok()
 }
 
+/// `question` answered in `reply` -- its header the query's -- as the zone
+/// delegated at a cut of `zone` answers it, where it is beneath the cut, or
+/// at it for anything but its DS: as that zone's own server answers it,
+/// unsigned whatever was asked, with EDNS's record where the query had one
+/// (`extended`). False, and `reply` untouched, where the question is the
+/// zone's own.
+fn as_delegated(zone: &Zone, reply: &mut Message, question: &Question, extended: bool) -> bool {
+    let name = &question.name;
+    let Some(cut) = zone.beneath(name).cloned().or_else(|| {
+        zone.cuts
+            .iter()
+            .find(|cut| *cut == name && question.kind != TYPE_DS)
+            .cloned()
+    }) else {
+        return false;
+    };
+    let (records, there) = zone.delegated(name, question.kind, &cut);
+    if !there {
+        reply.flags = reply.flags.with_rcode(RCODE_NXDOMAIN);
+    }
+    reply.questions.push(question.clone());
+    reply.answers = records;
+    if extended {
+        reply.additionals.push(unsigned_opt());
+    }
+    true
+}
+
+/// EDNS's record of an answer from a zone delegated unsigned (RFC 6891):
+/// this much over UDP, and no DNSSEC's records, whatever was asked.
+fn unsigned_opt() -> Record {
+    Record {
+        name: Name::root(),
+        class: EXTENDED,
+        ttl: 0,
+        data: Data::Other {
+            kind: TYPE_OPT,
+            data: Vec::new(),
+        },
+    }
+}
+
+/// The line a question for a name beneath a cut of `zone` is noted as,
+/// with the `transport` and the `port` it came by: those, its ID and its
+/// name as it was asked, tab-separated. None for any other message, and
+/// for bytes that are no query.
+pub(crate) fn noted(query: &[u8], zone: &Zone, (transport, port): (&str, u16)) -> Option<String> {
+    let read = message::read(query).ok()?;
+    if read.flags.has(Flag::Response) {
+        return None;
+    }
+    let [question] = read.questions.as_slice() else {
+        return None;
+    };
+    zone.beneath(&question.name)?;
+    Some(format!(
+        "{transport}\t{port}\t{}\t{}\n",
+        read.id, question.name
+    ))
+}
+
+/// The beginning of the name of the file beside the zone's that
+/// `serve-dns` notes every question beneath a zone cut in ([`noted`]),
+/// after a dash the address it answers at: one file a resolver, each
+/// written by its one process, which the prober's world reads together.
+pub(crate) const QUESTIONS: &str = "questions";
+
+/// Where the resolver at `address` answering from the zone in the file
+/// `zone` notes its questions beneath a cut: beside it, `questions-` and
+/// the address.
+pub(crate) fn noted_beside(zone: &Path, address: Ipv4Addr) -> std::path::PathBuf {
+    zone.with_file_name(format!("{QUESTIONS}-{address}"))
+}
+
+/// Where the questions beneath a cut are noted: the file [`serve`] is
+/// given, made anew once, each line written whole -- one write a line,
+/// which the threads of one process share the file's offset for -- and
+/// where it is, for what is said when a line could not be written.
+#[derive(Debug, Clone)]
+struct Noting {
+    file: Arc<File>,
+    path: Arc<Path>,
+}
+
+impl Noting {
+    /// The file at `path`, made anew: what an earlier run noted there is
+    /// no question of this one's.
+    fn at(path: &Path) -> Result<Self, String> {
+        File::create(path)
+            .map(|file| Self {
+                file: Arc::new(file),
+                path: Arc::from(path),
+            })
+            .map_err(|error| format!("{}: {}", path.display(), said(&error)))
+    }
+
+    /// `query`, come by `transport` from `port`, noted where it asks for a
+    /// name beneath a cut of `zone` ([`Noting::noting`]); a line that could
+    /// not be written said on standard error, which the prober's console
+    /// shows, so that a claim judged on the notes that fails for a line
+    /// lost names the prober, not the resolver it asked.
+    #[expect(
+        clippy::print_stderr,
+        reason = "serve-dns answers on, and what it lost is said where its console shows it"
+    )]
+    fn note(&self, query: &[u8], zone: &Zone, came: (&str, u16)) {
+        if let Err(why) = self.noting(query, zone, came) {
+            eprintln!("{why}");
+        }
+    }
+
+    /// `query` noted as [`Noting::note`] notes it: a line written whole,
+    /// in one write, so that lines written beside each other by the threads
+    /// of streams never mix.
+    ///
+    /// # Errors
+    ///
+    /// The line could not be written: the file and the reason, the
+    /// question's line lost.
+    fn noting(&self, query: &[u8], zone: &Zone, came: (&str, u16)) -> Result<(), String> {
+        let Some(line) = noted(query, zone, came) else {
+            return Ok(());
+        };
+        (&*self.file).write_all(line.as_bytes()).map_err(|error| {
+            format!(
+                "serve-dns: a question beneath a cut not noted in {}: {}; a claim judged on \
+                 the notes misses it",
+                self.path.display(),
+                said(&error)
+            )
+        })
+    }
+}
+
 /// One record of the zone's: its owner's, of the class of the internet,
 /// its data as the zone holds it.
 fn record(owner: &Name, kind: u16, ttl: u32, data: &[u8]) -> Record {
@@ -378,22 +592,25 @@ struct Listening {
 
 /// Answer at `address`, from the world in `zone`, until stopped: over UDP
 /// and TCP on port 53, and -- `certified`, the certificate the world's
-/// authority signed and its key, PEM, each a file -- over TLS on port 853.
-/// The certificate is read, and every socket had, before anything is
-/// answered.
+/// authority signed and its key, PEM, each a file -- over TLS on port 853;
+/// every question beneath a cut noted in the file `questions` names
+/// ([`noted`], [`noted_beside`]).
+/// The certificate is read, the file opened and every socket had, before
+/// anything is answered.
 ///
 /// # Errors
 ///
-/// The world, the certificate or its key could not be read, or an address
-/// or a port could not be had.
+/// The world, the certificate or its key could not be read, the file
+/// opened, or an address or a port could not be had.
 pub(crate) fn serve(
     address: Ipv4Addr,
-    zone: &str,
+    (zone, questions): (&str, &Path),
     certified: Option<(&Path, &Path)>,
 ) -> Result<(), String> {
     let zone = Arc::new(Zone::read(zone)?);
+    let noting = Noting::at(questions)?;
     let server = certified.map(presented).transpose()?;
-    answering(bound(address, PORTS, server)?, &zone)
+    answering(bound(address, PORTS, server)?, &zone, &noting)
 }
 
 /// The server over TLS, presenting the certificate and its key in the
@@ -444,7 +661,7 @@ fn bound(address: Ipv4Addr, ports: Ports, server: Option<Server>) -> Result<List
 /// # Errors
 ///
 /// The datagram socket could not be read.
-fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
+fn answering(listening: Listening, zone: &Arc<Zone>, noting: &Noting) -> Result<(), String> {
     let Listening {
         address,
         ports,
@@ -452,23 +669,23 @@ fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
         streams,
         tls,
     } = listening;
-    let answered = Arc::clone(zone);
+    let (answered, noted) = (Arc::clone(zone), noting.clone());
     std::thread::spawn(move || {
         conversing(
             &streams,
             &format!("{address}:{}", ports.plain),
-            &answered,
+            (&answered, &noted),
             None,
         );
     });
     if let Some((listener, server)) = tls {
-        let answered = Arc::clone(zone);
+        let (answered, noted) = (Arc::clone(zone), noting.clone());
         let server = Arc::new(server);
         std::thread::spawn(move || {
             conversing(
                 &listener,
                 &format!("{address}:{}", ports.tls),
-                &answered,
+                (&answered, &noted),
                 Some(&server),
             );
         });
@@ -478,6 +695,7 @@ fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
         let (length, from) = datagrams
             .recv_from(&mut query)
             .map_err(|error| format!("reading: {}", said(&error)))?;
+        noting.note(&query[..length], zone, ("udp", from.port()));
         if let Some(reply) = answer(&query[..length], zone, Carried::Datagram) {
             let _ = datagrams.send_to(&reply, from);
         }
@@ -491,7 +709,7 @@ fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
 fn conversing(
     listener: &TcpListener,
     socket: &str,
-    zone: &Arc<Zone>,
+    (zone, noting): (&Arc<Zone>, &Noting),
     server: Option<&Arc<Server>>,
 ) {
     #[expect(
@@ -503,12 +721,15 @@ fn conversing(
     atomos_serving::accepting::serve(
         listener.incoming(),
         socket,
-        |stream| {
-            let (zone, server) = (Arc::clone(zone), server.map(Arc::clone));
+        |stream: std::net::TcpStream| {
+            let (zone, server, noting) = (Arc::clone(zone), server.map(Arc::clone), noting.clone());
+            // The port it came from, for what is noted of its questions:
+            // none where the kernel no longer knows it.
+            let port = stream.peer_addr().map_or(0, |peer| peer.port());
             std::thread::spawn(move || {
                 let stream = Uninterrupted::new(stream, IDLE);
                 let _ = match server {
-                    None => conversation(stream, &zone),
+                    None => conversation(stream, &zone, (&noting, ("tcp", port))),
                     Some(server) => server
                         .accept(stream)
                         .map_err(|error| std::io::Error::other(said(&error)))
@@ -516,7 +737,7 @@ fn conversing(
                             // TLS's closure after the last reply written
                             // whole, never after a conversation that failed
                             // (decision 0261, amended 2026-12-23).
-                            let ended = conversation(&mut tls, &zone);
+                            let ended = conversation(&mut tls, &zone, (&noting, ("tls", port)));
                             if ended.is_ok() {
                                 tls.close();
                             }
@@ -532,13 +753,18 @@ fn conversing(
 
 /// One client's queries on `stream`, each after its length, answered in the
 /// order they came, until it stops, says nothing for [`IDLE`], or sends
-/// what is no query.
+/// what is no query -- each noted by `noting` as it `came`.
 ///
 /// # Errors
 ///
 /// The stream was cut within a message, or could not be read or written.
-fn conversation(mut stream: impl Read + Write, zone: &Zone) -> Result<(), std::io::Error> {
+fn conversation(
+    mut stream: impl Read + Write,
+    zone: &Zone,
+    (noting, came): (&Noting, (&str, u16)),
+) -> Result<(), std::io::Error> {
     while let Some(query) = atomos_dns::tcp::read(&mut stream)? {
+        noting.note(&query, zone, came);
         let Some(reply) = answer(&query, zone, Carried::Stream) else {
             return Ok(());
         };
@@ -621,8 +847,13 @@ mod tests {
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
         let world =
             atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
-        let why = serve(std::net::Ipv4Addr::new(192, 0, 2, 1), &world.zone, None)
-            .expect_err("no address to bind");
+        let noted = tempfile::NamedTempFile::new().expect("a file of the test's own");
+        let why = serve(
+            std::net::Ipv4Addr::new(192, 0, 2, 1),
+            (&world.zone, noted.path()),
+            None,
+        )
+        .expect_err("no address to bind");
         assert!(
             why.starts_with("192.0.2.1:53/udp: ") && why.ends_with("(os error 99)"),
             "{why}"
@@ -884,10 +1115,17 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let (zone, server) = (Arc::new(zone), server.map(Arc::new));
+        let noting = nowhere();
         std::thread::spawn(move || {
-            super::conversing(&listener, "127.0.0.1", &zone, server.as_ref());
+            super::conversing(&listener, "127.0.0.1", (&zone, &noting), server.as_ref());
         });
         port
+    }
+
+    /// Noting into the void: what a test that asks nothing beneath a cut
+    /// notes nothing into.
+    fn nowhere() -> super::Noting {
+        super::Noting::at(std::path::Path::new("/dev/null")).expect("the void opens")
     }
 
     /// A connection to the loopback's `port`, given its time a step.
@@ -1063,7 +1301,10 @@ mod tests {
     /// ports, the zone and the world's authority. Found ports are asked
     /// again until every socket is had (a candidate is never a
     /// reservation).
-    fn answering_on_the_loopback(proven: &str) -> (super::Ports, Zone, String) {
+    fn answering_on_the_loopback(
+        proven: &str,
+        noted: &std::path::Path,
+    ) -> (super::Ports, Zone, String) {
         let until = std::time::Instant::now() + Timeout::Start.duration();
         loop {
             let (zone, server, authority) = certified_for(proven);
@@ -1071,7 +1312,8 @@ mod tests {
             match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, Some(server)) {
                 Ok(listening) => {
                     let answered = Arc::new(zone.clone());
-                    std::thread::spawn(move || super::answering(listening, &answered));
+                    let noting = super::Noting::at(noted).expect("a file of the test's own");
+                    std::thread::spawn(move || super::answering(listening, &answered, &noting));
                     return (ports, zone, authority);
                 }
                 Err(why) => assert!(std::time::Instant::now() < until, "{why}"),
@@ -1081,38 +1323,181 @@ mod tests {
 
     #[test]
     fn a_resolver_answers_over_udp_tcp_and_tls_from_one_zone_as_one_answer() {
-        let (ports, zone, authority) = answering_on_the_loopback("dns.quad9.net");
-        let asked = query("a.root-servers.net", 1, true);
-        let expected = answer(&asked, &zone, Carried::Datagram);
-        // A datagram, answered to where it came from.
-        let client = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
-        client
-            .send_to(&asked, ("127.0.0.1", ports.plain))
-            .expect("asked");
-        let mut reply = [0_u8; 4096];
-        let length = Uninterrupted::new(&client, Timeout::Answer.duration())
-            .received(|socket| socket.recv(&mut reply))
-            .expect("an answer");
-        assert_eq!(Some(reply[..length].to_vec()), expected, "over UDP");
-        // A stream on the same port.
-        let mut plain = connected(ports.plain);
-        atomos_dns::tcp::write(&mut plain, &asked).expect("asked");
-        assert_eq!(
-            atomos_dns::tcp::read(&mut plain).expect("read"),
-            expected,
-            "over TCP"
+        // And notes each question beneath a cut as it came: its transport,
+        // the port it came from, its ID and its name -- and nothing else.
+        let noted = tempfile::NamedTempFile::new().expect("a file of the test's own");
+        let (ports, zone, authority) = answering_on_the_loopback("dns.quad9.net", noted.path());
+        let beneath = "Q1.Unsigned.Example";
+        for name in ["a.root-servers.net", beneath] {
+            let asked = query(name, 1, true);
+            let expected = answer(&asked, &zone, Carried::Datagram);
+            // A datagram, answered to where it came from.
+            let client = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+            client
+                .send_to(&asked, ("127.0.0.1", ports.plain))
+                .expect("asked");
+            let mut reply = [0_u8; 4096];
+            let length = Uninterrupted::new(&client, Timeout::Answer.duration())
+                .received(|socket| socket.recv(&mut reply))
+                .expect("an answer");
+            assert_eq!(Some(reply[..length].to_vec()), expected, "over UDP");
+            // A stream on the same port.
+            let mut plain = connected(ports.plain);
+            atomos_dns::tcp::write(&mut plain, &asked).expect("asked");
+            assert_eq!(
+                atomos_dns::tcp::read(&mut plain).expect("read"),
+                expected,
+                "over TCP"
+            );
+            // And over TLS on the other, proving the name.
+            let stream = connected(ports.tls);
+            let tls_port = stream.get_ref().local_addr().expect("its address").port();
+            let mut tls = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
+                .expect("a client")
+                .connect("dns.quad9.net", stream)
+                .expect("proven");
+            atomos_dns::tcp::write(&mut tls, &asked).expect("asked");
+            assert_eq!(
+                atomos_dns::tcp::read(&mut tls).expect("read"),
+                expected,
+                "over TLS"
+            );
+            let lines = std::fs::read_to_string(noted.path()).expect("noted");
+            let udp_port = client.local_addr().expect("its address").port();
+            let tcp_port = plain.get_ref().local_addr().expect("its address").port();
+            if name == beneath {
+                assert_eq!(
+                    lines,
+                    format!(
+                        "udp\t{udp_port}\t4660\t{beneath}\ntcp\t{tcp_port}\t4660\t{beneath}\n\
+                         tls\t{tls_port}\t4660\t{beneath}\n"
+                    )
+                );
+            } else {
+                assert_eq!(lines, "", "nothing above a cut is noted");
+            }
+        }
+    }
+
+    /// Verifies: REQ-TEST-898. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_question_that_could_not_be_noted_is_said_with_the_file_it_was_lost_from() {
+        // Technique: fault injection -- the notes' file a device that is
+        // always full (`/dev/full`, ENOSPC), as a full /run is. Oracle: the
+        // requirement: a line lost is said with its file, the server
+        // answering on.
+        let (zone, _) = world();
+        let full = super::Noting::at(std::path::Path::new("/dev/full")).expect("the device opens");
+        let came = ("udp", 40_000);
+        let why = full
+            .noting(&query("q7.unsigned.example", 1, false), &zone, came)
+            .expect_err("nothing is written to a full device");
+        assert!(
+            why.contains("not noted in /dev/full"),
+            "the file it was lost from: {why}"
         );
-        // And over TLS on the other, proving the name.
-        let mut tls = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
-            .expect("a client")
-            .connect("dns.quad9.net", connected(ports.tls))
-            .expect("proven");
-        atomos_dns::tcp::write(&mut tls, &asked).expect("asked");
+        // A question above the cut is no line: nothing lost.
         assert_eq!(
-            atomos_dns::tcp::read(&mut tls).expect("read"),
-            expected,
-            "over TLS"
+            full.noting(&query("a.root-servers.net", 1, false), &zone, came),
+            Ok(())
         );
+        // Said, and nothing more: the server goes on.
+        full.note(&query("q7.unsigned.example", 1, false), &zone, came);
+    }
+
+    /// Verifies: REQ-TEST-898. Technique: partition. Oracle: specification.
+    #[test]
+    fn beneath_a_cut_the_world_answers_as_the_zone_delegated_unsigned_and_notes_the_question() {
+        // Technique: decision table over where a name stands -- beneath
+        // the cut, at it, at it for its DS -- and how it is asked. Oracle:
+        // RFC 4035 5.2 and RFC 4592 3.3.1: a wildcard answers every name
+        // beneath the cut that is not there, unsigned whatever DNSSEC's
+        // bit says; the cut's DS is the root's to deny, signed.
+        let (zone, _) = world();
+        let (name, address) = atomos_config::expectations::world::UNSIGNED;
+        for signed in [false, true] {
+            for asked in [format!("q7.{name}"), format!("A.B.{name}")] {
+                let reply =
+                    answer(&query(&asked, 1, signed), &zone, Carried::Datagram).expect("an answer");
+                let read = message::read(&reply).expect("a message");
+                assert_eq!(read.flags.rcode(), 0, "{asked}");
+                assert_eq!(read.answers.len(), 1, "{asked}: one address, no signature");
+                assert_eq!(
+                    read.answers[0].name.to_string(),
+                    asked,
+                    "owned as it was asked"
+                );
+                assert_eq!(
+                    read.answers[0].data,
+                    Data::Address4(std::net::Ipv4Addr::from(address))
+                );
+                assert_eq!(read.authorities, Vec::<Record>::new());
+                assert_eq!(
+                    read.additionals
+                        .iter()
+                        .map(|opt| opt.ttl)
+                        .collect::<Vec<_>>(),
+                    if signed { vec![0] } else { vec![] },
+                    "EDNS answered, DNSSEC's bit not set"
+                );
+                // Of another type: there, and nothing of it.
+                let reply = answer(&query(&asked, 28, signed), &zone, Carried::Datagram)
+                    .expect("an answer");
+                assert_eq!(types(&reply), Vec::<u16>::new());
+                assert_eq!(reply[3] & 0x0f, 0, "NODATA");
+            }
+            // At the cut: its NS, unsigned; any other type nothing.
+            let reply =
+                answer(&query(name, 2, signed), &zone, Carried::Datagram).expect("an answer");
+            assert_eq!(types(&reply), [2]);
+            let reply =
+                answer(&query(name, 48, signed), &zone, Carried::Datagram).expect("an answer");
+            assert_eq!(types(&reply), Vec::<u16>::new());
+        }
+        // And its DS denied by the root, signed: the SOA and the cut's NSEC.
+        let reply = answer(&query(name, 43, true), &zone, Carried::Datagram).expect("an answer");
+        assert_eq!(reply[3] & 0x0f, 0);
+        assert_eq!(types(&reply), [6, 46, 47, 46]);
+        // A wildcard of the zone's own is no name of the root's: a name
+        // after it in the root's order is proven absent by the root's chain.
+        let reply =
+            answer(&query("zz.example", 1, true), &zone, Carried::Datagram).expect("an answer");
+        assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
+        assert!(
+            types(&reply).contains(&47),
+            "proven by an NSEC of the root's"
+        );
+        // A zone with a cut and nothing beneath it: every name there absent.
+        let bare = Zone::read(". 6 3600 00\nbare.example. 2 3600 00\n").expect("read");
+        let reply =
+            answer(&query("x.bare.example", 1, true), &bare, Carried::Datagram).expect("an answer");
+        assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
+        assert_eq!(types(&reply), Vec::<u16>::new(), "unsigned");
+        // Noted: a question beneath the cut, never one above it, a
+        // response, a message of two questions or what is no message.
+        let came = ("udp", 40_000);
+        assert_eq!(
+            super::noted(&query("q7.unsigned.example", 1, false), &zone, came),
+            Some("udp\t40000\t4660\tq7.unsigned.example\n".to_owned())
+        );
+        assert_eq!(super::noted(&query(name, 43, false), &zone, came), None);
+        assert_eq!(
+            super::noted(&query("a.root-servers.net", 1, false), &zone, came),
+            None
+        );
+        let mut response = asking("q7.unsigned.example", 1, false);
+        response.flags = response.flags.with(Flag::Response, true);
+        assert_eq!(
+            super::noted(&response.bytes().expect("a message"), &zone, came),
+            None
+        );
+        let mut two = asking("q7.unsigned.example", 1, false);
+        two.questions.push(two.questions[0].clone());
+        assert_eq!(
+            super::noted(&two.bytes().expect("a message"), &zone, came),
+            None
+        );
+        assert_eq!(super::noted(&[1, 2, 3], &zone, came), None);
     }
 
     #[test]
@@ -1182,7 +1567,9 @@ mod tests {
         // Port 53 of an address this machine has not: never reached, the
         // certificate refused first.
         let address = std::net::Ipv4Addr::new(192, 0, 2, 1);
-        let why = serve(address, &world.zone, Some((&certificate, &key))).expect_err("none");
+        let noted = temporary.path().join("questions");
+        let why =
+            serve(address, (&world.zone, &noted), Some((&certificate, &key))).expect_err("none");
         assert!(
             why.starts_with(&format!("{}: ", certificate.display()))
                 && why.ends_with("(os error 2)"),
@@ -1190,7 +1577,8 @@ mod tests {
         );
         std::fs::write(&certificate, "no certificate").expect("written");
         std::fs::write(&key, "no key").expect("written");
-        let why = serve(address, &world.zone, Some((&certificate, &key))).expect_err("none");
+        let why =
+            serve(address, (&world.zone, &noted), Some((&certificate, &key))).expect_err("none");
         assert!(
             why.starts_with(&format!(
                 "the world's certificate, {}: ",
@@ -1198,9 +1586,17 @@ mod tests {
             )),
             "{why}"
         );
+        // Nowhere to note the questions, before the certificate.
+        let nowhere = temporary.path().join("none").join("questions");
+        let why =
+            serve(address, (&world.zone, &nowhere), Some((&certificate, &key))).expect_err("none");
+        assert!(
+            why.starts_with(&format!("{}: ", nowhere.display())) && why.ends_with("(os error 2)"),
+            "{why}"
+        );
         // A zone that is none, before either.
         assert_eq!(
-            serve(address, "nothing\n", None),
+            serve(address, ("nothing\n", &noted), None),
             Err(
                 "zone, line 1: a record is its owner, its type, how long it is kept and its \
                  data in hex"
@@ -1774,5 +2170,166 @@ mod tests {
             }
         }
         claims_catch_their_breakers(temporary.path(), upstream, &world.anchor);
+    }
+
+    /// The world served as [`served`] serves it, every question it is
+    /// asked noted as `serve-dns` notes it ([`super::noted`]) and said on
+    /// the channel returned.
+    fn served_noting(zone: Zone) -> (u16, std::sync::mpsc::Receiver<String>) {
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        let port = socket.local_addr().expect("its address").port();
+        let (said, noted) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut query = [0u8; 4096];
+            while let Ok((length, from)) = socket.recv_from(&mut query) {
+                if let Some(line) = super::noted(&query[..length], &zone, ("udp", from.port())) {
+                    let _ = said.send(line);
+                }
+                if let Some(reply) = answer(&query[..length], &zone, Carried::Datagram) {
+                    let _ = socket.send_to(&reply, from);
+                }
+            }
+        });
+        (port, noted)
+    }
+
+    /// `dig` asking the resolver on `port` for each of `names`' addresses,
+    /// one after the other, as the prober's `unpredictable` asks them.
+    fn dug_each(port: u16, names: &[String]) {
+        let asked: Vec<String> = names.iter().map(|name| format!("{name} A")).collect();
+        let out = atomos_testkit::run::command("unshare")
+            .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
+            .arg(format!(
+                "{}; exec dig @127.0.0.1 -p {port} +tries=1 +time={} {}",
+                atomos_testkit::oracle::laid_over(),
+                Timeout::Start.duration().as_secs(),
+                asked.join(" ")
+            ))
+            .output()
+            .expect("dig runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// Verifies: M3.384, REQ-NET-867. Technique: scenario. Oracle: observation.
+    #[test]
+    #[ignore = "an oracle: needs the pinned unbound and dig, and unshare, and the mechanism stage runs it"]
+    fn unbound_asks_the_world_unpredictably_and_passes_on_what_it_validated() {
+        // The validator every machine runs, on the module's configuration:
+        // asked for 200 names never asked before beneath the world's zone
+        // that is delegated and not signed, it asks the world for each --
+        // no signed denial it holds covers them, the NSEC at the cut being
+        // the parent's -- from source ports and with IDs a forger cannot
+        // guess (RFC 5452), as `atomos_dns::forgery::judged` judges them
+        // against the ports the module lets it use. Told its breaker -- one
+        // source port alone -- it falls short. And the signed names a
+        // client is given, an address and DANE's TLSA, it passes on with
+        // their signatures and marked authenticated, which without its
+        // validator (the claim's breaker) it does not.
+        use atomos_config::expectations::world;
+        use atomos_dns::forgery::{self, Seen};
+        let signed =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+        let zone = Zone::read(&signed.zone).expect("read");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-questions-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let ports = atomos_config::schema::dns::QUESTION_PORTS;
+        let sampled = |told: &str, label: &str| -> Vec<Seen> {
+            let (upstream, noted) = served_noting(zone.clone());
+            let (mut unbound, port) = started(temporary.path(), upstream, told);
+            let names: Vec<String> = (0..200)
+                .map(|at| format!("q{at}.{label}.{}", world::UNSIGNED.0))
+                .collect();
+            for burst in names.chunks(50) {
+                dug_each(port, burst);
+            }
+            let _ = unbound.kill();
+            let _ = unbound.wait();
+            let beneath = format!(".{label}.");
+            noted
+                .try_iter()
+                .filter_map(
+                    |line| match line.trim_end().split('\t').collect::<Vec<_>>()[..] {
+                        ["udp", port, id, name] if name.to_ascii_lowercase().contains(&beneath) => {
+                            Some(Seen {
+                                port: port.parse().ok()?,
+                                id: id.parse().ok()?,
+                            })
+                        }
+                        _ => None,
+                    },
+                )
+                .collect()
+        };
+        let drawn = sampled(&signed.anchor, "drawn");
+        assert!(
+            drawn.len() >= 200,
+            "each name asked of the world: {}",
+            drawn.len()
+        );
+        let shortfalls = forgery::judged(&drawn, 200, &ports);
+        assert!(shortfalls.is_empty(), "{shortfalls:?}: {drawn:?}");
+        let pinned = sampled(
+            &format!(
+                "{}{}\n",
+                signed.anchor,
+                atomos_config::schema::dns::one_question_port().join("\n")
+            ),
+            "pinned",
+        );
+        assert!(
+            pinned.len() >= 200 && pinned.iter().all(|seen| seen.port == *ports.start()),
+            "{pinned:?}"
+        );
+        assert_ne!(
+            forgery::judged(&pinned, 200, &ports),
+            Vec::<forgery::Shortfall>::new()
+        );
+        // The signed names, as `dns:authenticated` reads them -- and
+        // without the validator, as its breaker leaves the resolver.
+        let upstream = served(zone.clone());
+        for (told, holds) in [
+            (signed.anchor.clone(), true),
+            (
+                format!(
+                    "{}server:\n    module-config: \"respip iterator\"\n",
+                    signed.anchor
+                ),
+                false,
+            ),
+        ] {
+            let (mut unbound, port) = started(temporary.path(), upstream, &told);
+            let answers = [(world::DANE.0, "A"), (world::CERTIFIED, "TLSA")]
+                .map(|(name, kind)| (kind, dig(port, &format!("{name} {kind}"))));
+            // A name beneath the cut: the delegation proven insecure, its
+            // answer passed on and not authenticated -- never bogus, which
+            // would leave every name asked there a SERVFAIL.
+            let beneath = dig(port, &format!("proof.{}", world::UNSIGNED.0));
+            let _ = unbound.kill();
+            let _ = unbound.wait();
+            let insecure = crate::probe::lookup::dug(&beneath).expect("an answer");
+            assert_eq!(
+                (
+                    insecure.status.as_str(),
+                    insecure.addresses.as_slice(),
+                    insecure.authenticated
+                ),
+                (
+                    "NOERROR",
+                    &[std::net::Ipv4Addr::from(world::UNSIGNED.1)][..],
+                    false
+                ),
+                "{beneath}"
+            );
+            for (kind, said) in answers {
+                let answer = crate::probe::lookup::authenticated_answer(&said, kind, kind);
+                assert_eq!(!answer.fails(), holds, "{kind}: {answer:?}\n{said}");
+            }
+        }
     }
 }

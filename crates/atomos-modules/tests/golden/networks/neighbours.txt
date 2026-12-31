@@ -676,6 +676,11 @@ server:
     # it is said no, so that no default moves it.
     ede: yes
     dns-error-reporting: no
+    # A question in the clear leaves from a port of its own, drawn from those
+    # above 1024 that IANA has not assigned, so that a forger must guess it
+    # beside the question's ID (RFC 5452, 9.2): the ports below, said so
+    # that no default moves them.
+    outgoing-port-avoid: 0-1024
     # Every answer checked against the root's keys before it is passed on
     # (Q-151): Debian's, which reach a machine with every image.
     trust-anchor-file: "/usr/share/dns/root.key"
