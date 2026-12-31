@@ -578,10 +578,10 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
 
 #[test]
 fn a_step_installs_what_it_declared_and_its_input_alone_installs_nothing() {
-    // `apt::Request::declared`: the names the plan looked up in the index
-    // are what is asked for. The step's input carries them into its key and
-    // is never read back into a second list -- against a sandbox that
-    // refuses everything, only a declaration reaches it.
+    // `apt::Request::declared`: the names the plan looked up in the index,
+    // which are in its key, are what is asked for, and no input is read
+    // into a second list -- against a sandbox that refuses everything, only
+    // a declaration reaches it.
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sandbox::Refusing;
@@ -607,7 +607,7 @@ fn a_step_installs_what_it_declared_and_its_input_alone_installs_nothing() {
     atomos_modules::packages::Packages
         .run(&step().with("packages", "vim"), &mut build)
         .expect("an input alone is no package to install");
-    let declared = atomos_modules::apt::installing(step(), ["vim"]).with("packages", "vim");
+    let declared = atomos_modules::apt::installing(step(), ["vim"]);
     assert!(
         atomos_modules::packages::Packages
             .run(&declared, &mut build)

@@ -58,8 +58,9 @@
 //! ## What is in a key
 //!
 //! Nothing this crate decides. The engine derives it over the parent key, the
-//! module's epoch, the step's inputs and what the step read — so an entry is
-//! only ever served to a step that would have produced it (§13). Here a key is
+//! module's epoch, the step's inputs, what the step read, the packages it
+//! installs and the paths it takes over — so an entry is only ever served to
+//! a step that would have produced it (§13). Here a key is
 //! a name, and the only thing checked is that it is a name and not a path: a
 //! key with a slash in it would be a key that can leave the directory.
 
