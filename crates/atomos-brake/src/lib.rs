@@ -53,4 +53,4 @@ pub mod kept;
 pub mod ledger;
 pub mod limits;
 pub mod metrics;
-mod names;
+pub mod names;

@@ -23,7 +23,9 @@ the co-signer a fresh epoch excludes; the keeper's carry, withdrawn
 consent of four eyes, no approval form, no acknowledgement by a second
 person; the owners' warning for continuity and notice);
 [0349](0349-the-project-ledger.md) (2026-12-27: which count lives in the
-register and which in the project ledger) · **Amends:**
+register and which in the project ledger); the coordinator's ruling of
+2026-12-31 on the review of block onepermbrake2 (the project's record a
+gate for the publication a machine took last, `--following`) · **Amends:**
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-25 (one partial
 form a tile, as the brake's log on the ESP measured)
 
@@ -326,6 +328,24 @@ form a tile, as the brake's log on the ESP measured)
 > people -- or the one, or the recovery key" and the co-signer's right.
 > The code follows with the removal block onepermbrake (roadmap M4.56's
 > note); until it lands, the machine's updater asks the consents below.
+
+> **Amended 2026-12-31** (the coordinator's ruling of 2026-12-31 07:22 on
+> the review of block onepermbrake2, decision (a) of finding 2, kept in
+> the lane's rulings; roadmap
+> M4.56, R10-1): **the project's record is no longer advice in one
+> property: whether it holds the publication a machine says it took
+> last.** Where it does not, another administrator published since the
+> project was read, and `atomos publish` refuses before anything is
+> built, saying who published which version and when, and what to do --
+> read the project again where its administrators share it, compare,
+> publish. The way out where the record is lost, or was never shared (a
+> second clone, a CI runner), is acknowledged, never silent: `atomos
+> publish --following <SHA-256>`, naming the publication the refusal
+> named, replaces it, and says whose publication is replaced and when it
+> was made; it is refused where the machine took another, or holds none.
+> Everything else the record says stays advice, as above. The machine
+> holds the same line on its own side, by the publication each manifest
+> follows; until roadmap M4.322 it cannot once its ledger holds none.
 
 ## Context
 

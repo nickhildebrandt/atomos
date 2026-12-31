@@ -422,6 +422,7 @@ impl Update {
             machine: "gw".to_owned(),
             version: version.to_owned(),
             requires: None,
+            follows: None,
             root_hash,
             system: held(&system),
             verity: held(&verity),
@@ -471,14 +472,39 @@ impl Update {
         self.declaring(declared)
     }
 
-    /// The files an administrator's command hands over for it, by the names
-    /// the writer asks for, the manifest signed by `key`.
-    pub(crate) fn served(&self, key: &PrivateKey) -> BTreeMap<String, Vec<u8>> {
+    /// The files an administrator's command hands over for it to
+    /// `machine`, by the names the writer asks for, the manifest signed by
+    /// the machine's administrator following the publication the machine
+    /// took last ([`Machine::published`]): one read just now.
+    pub(crate) fn served(&self, machine: &Machine) -> BTreeMap<String, Vec<u8>> {
+        self.served_by(machine, &machine.key)
+    }
+
+    /// [`Update::served`], the manifest signed by `key`.
+    pub(crate) fn served_by(
+        &self,
+        machine: &Machine,
+        key: &PrivateKey,
+    ) -> BTreeMap<String, Vec<u8>> {
+        self.following(machine.published(), key)
+    }
+
+    /// [`Update::served_by`], the manifest following `follows` -- the
+    /// publication a machine was read at, however long ago.
+    pub(crate) fn following(
+        &self,
+        follows: Option<[u8; 32]>,
+        key: &PrivateKey,
+    ) -> BTreeMap<String, Vec<u8>> {
         let version = &self.manifest.version;
+        let manifest = Manifest {
+            follows,
+            ..self.manifest.clone()
+        };
         BTreeMap::from([
             (
                 "manifest".to_owned(),
-                self.manifest.signed(key).expect("signed").into_bytes(),
+                manifest.signed(key).expect("signed").into_bytes(),
             ),
             (format!("{version}.root.raw"), self.system.clone()),
             (format!("{version}.root-verity.raw"), self.verity.clone()),
@@ -969,6 +995,18 @@ impl Machine {
     /// The ESP, where the updater finds it.
     pub(crate) fn esp(&self) -> PathBuf {
         self.path(atomos_update::machine::ESP)
+    }
+
+    /// The statement of the publication the machine took last, as its
+    /// report says it ([`atomos_update::published`]): none where its
+    /// ledger holds none, or does not read -- which the writer's next pass
+    /// begins anew.
+    pub(crate) fn published(&self) -> Option<[u8; 32]> {
+        atomos_update::ledger::read(&self.esp())
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|ledger| atomos_update::published::Published::last(&ledger))
+            .map(|published| published.statement)
     }
 
     /// The velocity brake's ledger, as its readers read it.

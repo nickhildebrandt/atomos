@@ -441,6 +441,38 @@ another project. And the manifest names the machine, so the machine's
 writer refuses a version built for another one, whatever address it came
 to.
 
+#### Another administrator's publication is never replaced unseen
+
+Several administrators may publish to one machine. Each publication follows
+the one the machine took last. `atomos publish` reads it from the machine's
+report -- who published which version, and when -- before it builds
+anything, and stops where the project's record of what was published to the
+machine, `atomos.project.brake/<machine>.record` beside the project's file,
+does not hold it: another administrator published since you read the
+project. It says who published what and when. Read the project again where
+its administrators share it, compare what they published with yours, then
+publish. Where the record is lost, or the other administrator never shared
+it, compare what the machine runs with your project, then publish with
+`--following <SHA-256>`, the publication the refusal named: it says whose
+publication you replace and when it was made.
+
+The manifest it signs names the publication it follows: the one it read, or
+the hop it pushed before. The machine's writer refuses a manifest that
+follows another than the one it took last, before it counts or writes
+anything, and says so with the journal entry `update-superseded`. So two
+publications begun from one read never both win: the first one the machine
+takes moves what the second follows away from under it. Where the machine's
+ledger was begun anew since you read it, it holds no publication, and the
+same refusal says so. Between hops, `atomos publish` stops where the machine
+says it took another publication than the hop it pushed. A hop laid before a
+cut and then started into records nothing again: the machine still says the
+publication the hop followed, of the hop's version, and that one is taken as
+the hop's.
+
+One gap is open until roadmap M4.322 closes it: when a machine holds no
+publication any more (after the keeper's 90 days, or after a ledger was put
+aside), a publication from an old clone is taken without a warning.
+
 #### A server of a cluster keeps its quorum
 
 A server of a site's [cluster](workloads.md) starts again into a version
