@@ -145,6 +145,31 @@ pub enum Error {
     },
 }
 
+/// What a store holds under a key, as [`Store::answered`] read it: a payload
+/// whole, or a miss of one of two kinds -- each a miss alike, told apart for
+/// whoever says why it did the work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// No entry is under the key.
+    Absent,
+    /// An entry is under the key that does not read whole: not of this
+    /// store's form, cut short, or claiming more than it holds.
+    Unreadable,
+    /// The payload of the entry under the key, read whole.
+    Whole(Vec<u8>),
+}
+
+impl Answer {
+    /// The payload, where it was read whole; none for either miss.
+    #[must_use]
+    pub fn whole(self) -> Option<Vec<u8>> {
+        match self {
+            Self::Whole(payload) => Some(payload),
+            Self::Absent | Self::Unreadable => None,
+        }
+    }
+}
+
 /// A cache on a directory.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -270,6 +295,18 @@ impl Store {
     /// for an entry that cannot be marked used, which is never served
     /// unmarked. Everything else is a miss.
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+        self.got(key, true).map(Answer::whole)
+    }
+
+    /// What is stored under a key, as [`Store::get`] reads it, a miss told
+    /// apart by its kind: no entry, or one that does not read whole -- what
+    /// a build says of a result it built rather than was served
+    /// (`atomos_engine::store::Unserved`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::get`].
+    pub fn answered(&self, key: &str) -> Result<Answer, Error> {
         self.got(key, true)
     }
 
@@ -283,19 +320,21 @@ impl Store {
     ///
     /// [`Error::BadKey`] for a key that is not a name.
     pub fn get_unmarked(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
-        self.got(key, false)
+        self.got(key, false).map(Answer::whole)
     }
 
-    /// [`Store::get`], marking what it hands back used where `marking`.
-    fn got(&self, key: &str, marking: bool) -> Result<Option<Vec<u8>>, Error> {
+    /// [`Store::answered`], marking what it hands back used where `marking`.
+    fn got(&self, key: &str, marking: bool) -> Result<Answer, Error> {
         let Some((file, path)) = self.opened(key)? else {
-            return Ok(None);
+            return Ok(Answer::Absent);
         };
-        let payload = payload_of(&file, None);
-        if marking && payload.is_some() {
+        let Some(payload) = payload_of(&file, None) else {
+            return Ok(Answer::Unreadable);
+        };
+        if marking {
             self.used(&file, key, &path)?;
         }
-        Ok(payload)
+        Ok(Answer::Whole(payload))
     }
 
     /// What is stored under a key, where it is `intact` -- a download held to

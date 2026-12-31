@@ -178,6 +178,8 @@ mod stepped;
 #[path = "qemu/clocked.rs"]
 mod clocked;
 
+#[path = "qemu/reasoned.rs"]
+mod reasoned;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;

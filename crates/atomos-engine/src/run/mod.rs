@@ -224,7 +224,7 @@ pub struct Report {
     /// For every step of the plan, in its order: its result from the cache,
     /// or why it ran as far as the run knows it (Q-312). What the build's
     /// manifest holds beside each step's key (§13), and from which
-    /// [`crate::miss::explained`] says the rest, by the record of the build
+    /// [`crate::miss::explain`] says the rest, by the record of the build
     /// before.
     pub outcomes: Vec<Outcome>,
 
@@ -236,6 +236,14 @@ pub struct Report {
     /// key. Pushed with its outcome, so that neither is had without the
     /// other; the manifest keeps it beside the step's key.
     pub costs: Vec<Option<crate::accounting::Cost>>,
+
+    /// For every step of the plan, in its order, beside its outcome: every
+    /// recipe of the build facility it asked for, in the order it asked --
+    /// what each makes, its key, and whether its result was served from the
+    /// store or built, and why ([`crate::facility::Asked`]) -- none where it
+    /// came from the cache, which asks for nothing. The manifest keeps them
+    /// beside the step's key.
+    pub recipes: Vec<Vec<crate::facility::Asked>>,
 
     /// For every step of the plan, in its order: the paths its module wrote
     /// itself -- as against what its programs did in the sandbox -- whether
@@ -304,19 +312,21 @@ impl Report {
         self.reused.push(summary.to_owned());
         self.outcomes.push(Outcome::FromTheCache);
         self.costs.push(None);
+        self.recipes.push(Vec::new());
     }
 
     /// A step that ran, for the reason `miss`, at the `cost` measured: what
-    /// its module wrote.
+    /// its module wrote, and the recipes it asked for.
     fn ran_step(
         &mut self,
         summary: &str,
         (miss, cost): (Miss, crate::accounting::Cost),
-        by_module: BTreeSet<String>,
+        (by_module, recipes): (BTreeSet<String>, Vec<crate::facility::Asked>),
     ) {
         self.ran.push(summary.to_owned());
         self.outcomes.push(Outcome::Ran(miss));
         self.costs.push(Some(cost));
+        self.recipes.push(recipes);
         self.wrote.push(by_module);
     }
 
@@ -545,7 +555,9 @@ impl Supplied<'_> {
     /// The environment a recipe builds in, as [`Facility::kept_environment`]
     /// gives it, laid in `sandbox`: the facility's environment -- the
     /// supplied sandbox, or the step's that admits what the lock list does
-    /// not pin for the image.
+    /// not pin for the image. Noted with the step's recipes, served or laid
+    /// and why ([`crate::facility::Recipes::noted`]): a result the store
+    /// keeps as it keeps theirs.
     fn kept_environment_in(
         &self,
         sandbox: &dyn Sandbox,
@@ -568,7 +580,15 @@ impl Supplied<'_> {
             (laying, lay),
             sandbox,
         )
-        .map(|laid| (laid.root, laid.made))
+        .map(|laid| {
+            let made = laid.found.made();
+            recipes.noted(crate::facility::Asked {
+                what: laid.what,
+                digest: laid.digest,
+                found: laid.found,
+            });
+            (laid.root, made)
+        })
         .map_err(|error| match error {
             crate::environment::Error::Unlaid(error) => error,
             other => refused(Refusal(atomos_error::said(&other))),
@@ -1565,7 +1585,7 @@ pub fn stepped(
         let miss = why_it_ran(cache, installed_afresh, stored.is_some());
         // Its programs, from here to its result kept, in a group of its own.
         let begun = accounting.begin();
-        let (changed, by_module, references) = match ran_in_its_scope(
+        let (changed, by_module, references, recipes) = match ran_in_its_scope(
             implementation,
             planned,
             (position, total),
@@ -1600,7 +1620,7 @@ pub fn stepped(
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
         report.unkept(step, kept);
-        report.ran_step(&step.summary, (miss, cost), by_module);
+        report.ran_step(&step.summary, (miss, cost), (by_module, recipes));
         let key = key.to_string();
         progress.ended(index, Ended::Ran { key });
         // Kept, or not: a machine waiting for it takes it from the cache
@@ -1712,20 +1732,22 @@ pub fn turned<'a>(
     }
 }
 
-/// What a step that ran changed, what its module wrote itself, and what it
-/// used ([`ran_in_its_scope`]).
+/// What a step that ran changed, what its module wrote itself, what it
+/// used, and the recipes it asked for ([`ran_in_its_scope`]).
 type Ran = (
     BTreeSet<String>,
     BTreeSet<String>,
     BTreeSet<atomos_cache::usage::Reference>,
+    Vec<crate::facility::Asked>,
 );
 
 /// [`ran`], in a scope of the step's own: what the step uses while it runs
 /// is what its result is made of, kept beside it so that it stays as long as
 /// the result does -- noted through the step's own handle, given to it
 /// alone, so that nothing another step uses at the same time joins it
-/// ([`atomos_cache::usage`]). Answers what it changed, what its module wrote
-/// itself, and what it used.
+/// ([`atomos_cache::usage`]); and the recipes it asks for noted in a list
+/// of its own. Answers what it changed, what its module wrote itself, what
+/// it used, and the recipes it asked for.
 fn ran_in_its_scope(
     implementation: &dyn atomos_modulekit::module::Module,
     planned: &Planned,
@@ -1763,7 +1785,8 @@ fn ran_in_its_scope(
         (sandbox, own.as_ref()),
         written,
     )?;
-    Ok((changed, by_module, scope.ended()))
+    let asked = (recipes.as_ref()).map_or_default(crate::facility::Recipes::asked);
+    Ok((changed, by_module, scope.ended(), asked))
 }
 
 #[cfg(test)]

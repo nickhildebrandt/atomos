@@ -83,9 +83,30 @@ pub struct Assembled {
     /// Where it reached Debian's archives, and how that was chosen, for its
     /// summary: none where it asked nothing of them.
     pub mirror: Option<String>,
-    /// Every recipe a step that ran asked for, in order
-    /// ([`crate::facility::Recipes::asked`]).
-    pub recipes: Vec<crate::facility::Asked>,
+}
+
+impl Assembled {
+    /// Every step of the plan as the build's record writes it
+    /// ([`manifest::Step`]): its module, summary and key, beside what became
+    /// of it -- from the cache, or run, why as far as the run knew it, what
+    /// it cost and the recipes it asked for, none where the report names
+    /// none. The one place a record's steps are made.
+    #[must_use]
+    pub fn steps(&self) -> Vec<manifest::Step> {
+        let report = &self.report;
+        (self.plan.steps.iter())
+            .zip(report.outcomes.iter().zip(&report.costs))
+            .enumerate()
+            .map(|(at, (planned, (outcome, cost)))| manifest::Step {
+                module: planned.module.word(),
+                summary: planned.step.summary.clone(),
+                key: planned.key.to_string(),
+                outcome: outcome.clone(),
+                cost: *cost,
+                recipes: report.recipes.get(at).cloned().unwrap_or_default(),
+            })
+            .collect()
+    }
 }
 
 /// What a build of a configuration's recipes alone found of them
@@ -1213,25 +1234,7 @@ fn the_record(
         release: release.to_owned(),
         archive: manifest::Archive::of(&assembled.upstream),
         variables: delivery.variables.to_vec(),
-        steps: assembled
-            .plan
-            .steps
-            .iter()
-            .zip(
-                assembled
-                    .report
-                    .outcomes
-                    .iter()
-                    .zip(&assembled.report.costs),
-            )
-            .map(|(planned, (outcome, cost))| manifest::Step {
-                module: planned.module.word(),
-                summary: planned.step.summary.clone(),
-                key: planned.key.to_string(),
-                outcome: outcome.clone(),
-                cost: *cost,
-            })
-            .collect(),
+        steps: assembled.steps(),
         packages,
         tooling,
         laid,
@@ -1690,8 +1693,27 @@ pub fn assemble(
     given: &material::Given,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
+    let building = (config, registry, sources);
+    assemble_locked(building, (sandbox, signer), cache, (given, None), progress)
+}
+
+/// [`assemble`], of the project's lock list `locking` where there is one
+/// ([`Prepared::locked`]): the archive's state and the packages taken as
+/// it says, and the list as the build leaves it in [`Assembled::lock`] --
+/// so that builds held side by side stand on one state of the archive.
+///
+/// # Errors
+///
+/// As [`assemble`].
+pub fn assemble_locked(
+    (config, registry, sources): (&Config, &Registry, &Sources),
+    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
+    cache: &Cache,
+    (given, locking): (&material::Given, Option<crate::lock::Locking>),
+    progress: &dyn Progress,
+) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
-    let mut prepared = prepare(config, registry, sources, material)?;
+    let mut prepared = prepare(config, registry, sources, material)?.locked(locking);
     let stages = prepared.stages(config);
     let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let waits = prepared.waits();
@@ -1769,7 +1791,7 @@ pub fn recipes(
         .collect();
     Ok(Prebuilt {
         steps: last + 1,
-        asked: assembled.recipes,
+        asked: assembled.report.recipes.into_iter().flatten().collect(),
         kept,
     })
 }
@@ -2128,7 +2150,6 @@ fn assembled(
         material,
         fetched: fetcher.totals(),
         mirror,
-        recipes: recipes.asked(),
     })
 }
 

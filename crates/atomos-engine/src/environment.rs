@@ -363,7 +363,7 @@ pub fn laid(
         root: laid.root,
         digest: laid.digest,
         packages: laid.packages,
-        made: laid.made,
+        made: laid.found.made(),
         installed: laid.installed,
         lock,
         epoch,
@@ -392,8 +392,10 @@ pub(crate) struct Laid {
     pub(crate) digest: [u8; 32],
     /// Every package of it, in the order of their names.
     pub(crate) packages: Vec<Package>,
-    /// Whether it was taken from the store or laid.
-    pub(crate) made: Made,
+    /// What it is, as the store's journal and a build's record name it.
+    pub(crate) what: String,
+    /// Whether it was taken from the store, or laid and why.
+    pub(crate) found: crate::facility::Found,
     /// Every package its dpkg database names.
     pub(crate) installed: Vec<Installed>,
 }
@@ -457,12 +459,13 @@ pub(crate) fn kept_or_laid(
         held_to(&installed, &listed)?;
         Ok(installed)
     };
-    let (root, made, installed) = crate::facility::recipe(cache, (&what, &digest), laid, held)?;
+    let (root, found, installed) = crate::facility::recipe(cache, (&what, &digest), laid, held)?;
     Ok(Laid {
         root,
         digest,
         packages: listed,
-        made,
+        what,
+        found,
         installed,
     })
 }

@@ -50,17 +50,19 @@ use atomos_oci::fetch::Wanted;
 use crate::index::Catalogue;
 use crate::run::Download;
 use crate::secure_boot::Signer;
-use crate::store::{Cache, Downloaded, Retention, Undownloaded};
+use crate::store::{Cache, Downloaded, Retention, Undownloaded, Unserved};
 
 /// The largest list of checksums read: a few lines.
 const LARGEST_CHECKSUMS: u64 = 64 << 10;
 
 /// What a build gives a recipe besides the indexes it verified.
 pub struct Recipes<'a> {
-    /// Every recipe asked for so far, in the order it was asked: noted by
-    /// [`Recipes::made`], read by [`Recipes::asked`] -- one list for the
-    /// build, whichever cache a step's own [`Recipes::noting_in`] keeps in.
-    pub asked: std::sync::Arc<std::sync::Mutex<Vec<Asked>>>,
+    /// Every recipe and every environment one builds in asked of these so
+    /// far, in the order it was asked: noted by [`Recipes::noted`], read by
+    /// [`Recipes::asked`] -- a step's own,
+    /// given it by [`Recipes::noting_in`], so that what a step asked for is
+    /// its record's ([`crate::manifest::Step::recipes`]).
+    pub asked: std::sync::Mutex<Vec<Asked>>,
     /// The store results and sources are kept in.
     pub cache: &'a Cache,
     /// The operator's Secure Boot db key, which every build has (Q-405).
@@ -92,7 +94,7 @@ impl<'a> Recipes<'a> {
         (download, files): (&'a Download<'a>, &'a dyn crate::pool::Fetcher),
     ) -> Self {
         Self {
-            asked: std::sync::Arc::default(),
+            asked: std::sync::Mutex::default(),
             cache,
             signer,
             download,
@@ -101,15 +103,16 @@ impl<'a> Recipes<'a> {
     }
 
     /// The same, keeping in `cache` and noting through it: a step's own,
-    /// whose stores note into the step's scope ([`Cache::noting_through`]).
-    /// What it is asked for joins the build's one list.
+    /// whose stores note into the step's scope ([`Cache::noting_through`]),
+    /// with a list of what it is asked for of its own, which nothing asked
+    /// of these joins.
     #[must_use]
     pub fn noting_in<'b>(&self, cache: &'b Cache) -> Recipes<'b>
     where
         'a: 'b,
     {
         Recipes {
-            asked: std::sync::Arc::clone(&self.asked),
+            asked: std::sync::Mutex::default(),
             cache,
             signer: self.signer,
             download: self.download,
@@ -128,21 +131,27 @@ impl<'a> Recipes<'a> {
         (what, key): (&str, &[u8; 32]),
         build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
-        let (result, made, ()) = recipe(self.cache, (what, key), build, |_| Ok(()))?;
-        let asked = Asked {
+        let (result, found, ()) = recipe(self.cache, (what, key), build, |_| Ok(()))?;
+        self.noted(Asked {
             what: what.to_owned(),
             digest: *key,
-            made,
-        };
+            found,
+        });
+        Ok((result, found.made()))
+    }
+
+    /// `asked` noted as asked of these, after every one before it: a
+    /// recipe's result, or the environment one builds in, both kept in the
+    /// one store.
+    pub fn noted(&self, asked: Asked) {
         self.asked
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(asked);
-        Ok((result, made))
     }
 
-    /// Every recipe asked for so far, in the order it was asked: what each
-    /// makes, its key, and whether it was in the cache or built.
+    /// Every recipe asked of these so far, in the order it was asked: what
+    /// each makes, its key, and whether it was served or built, and why.
     #[must_use]
     pub fn asked(&self) -> Vec<Asked> {
         self.asked
@@ -741,26 +750,72 @@ pub fn signed_for(
     .map_err(|error| Refusal(atomos_error::said(&error)))
 }
 
-/// A recipe a step asked for ([`Recipes::asked`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A recipe a step asked for, or the environment one builds in
+/// ([`Recipes::asked`]), as the record of its build keeps it
+/// ([`crate::manifest::Step::recipes`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Asked {
-    /// What it makes, in a person's words: `OpenZFS 2.4.5 for <kernel>`.
+    /// What it makes, in a person's words: `OpenZFS 2.4.5, its modules for
+    /// <kernel>`, or `the Debian environment (required, 140 packages)`.
     pub what: String,
-    /// Its key: the hash of everything its result depends on.
+    /// Its key: the hash of everything its result depends on, in
+    /// hexadecimal as the record writes it.
+    #[serde(rename = "key", with = "crate::manifest::sha256")]
     pub digest: [u8; 32],
-    /// Whether its result was in the cache or built.
-    pub made: Made,
+    /// Whether its result was served from the store or built, and why.
+    #[serde(rename = "made")]
+    pub found: Found,
 }
 
-/// What an earlier build kept under `key`, if the store holds a whole one.
-#[must_use]
-pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
+/// Where a recipe's result came from ([`recipe`]): served from the store,
+/// or built, for the reason the store did not serve it -- what the record
+/// writes as `"served"`, or `{"built": "<why>"}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Found {
+    /// Served from the store: kept there by an earlier build under the same
+    /// key.
+    Served,
+    /// Built by this build, and kept for the next, because the store did not
+    /// serve it.
+    Built(Unserved),
+}
+
+impl Found {
+    /// What a module is told of it ([`Made`]): kept, or built.
+    #[must_use]
+    pub const fn made(self) -> Made {
+        match self {
+            Self::Served => Made::Kept,
+            Self::Built(_) => Made::Built,
+        }
+    }
+}
+
+impl std::fmt::Display for Found {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Served => f.write_str("served from the store"),
+            Self::Built(why) => write!(f, "built: {why}"),
+        }
+    }
+}
+
+/// What an earlier build kept under `key`, where the store holds a whole
+/// one; else why it does not serve one.
+///
+/// # Errors
+///
+/// [`Unserved`], as [`Cache::recipe_result`] says it, or
+/// [`Unserved::Unreadable`] for a result kept whole that is no layer.
+pub fn built(cache: &Cache, key: &[u8; 32]) -> Result<Rootfs, Unserved> {
     let bytes = cache.recipe_result(key)?;
     let mut result = Rootfs::new();
     match crate::layer::apply(&mut result, &bytes) {
         Ok(_) => {
             result.take_changes();
-            Some(result)
+            Ok(result)
         }
         Err(error) => {
             let key = atomos_hexadecimal::encode(key);
@@ -770,7 +825,7 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
                 "a result kept under {key}: unread, built again: {}",
                 atomos_error::said(&error)
             );
-            None
+            Err(Unserved::Unreadable)
         }
     }
 }
@@ -788,6 +843,9 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
 /// command's timeline (`ATOMOS_TIMINGS`, roadmap M15.49), entered once the
 /// key is held, so that a wait for another build's result is no part of it;
 /// the line it says names whether the result was in the cache or built.
+/// Answers, beside the result, where it came from ([`Found`]): served, or
+/// built for the reason the store did not serve it -- what the record of
+/// the build keeps of it.
 ///
 /// # Errors
 ///
@@ -800,19 +858,22 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
     (what, key): (&str, &[u8; 32]),
     build: impl FnOnce() -> Result<Rootfs, E>,
     held: impl Fn(&Rootfs) -> Result<Held, E>,
-) -> Result<(Rootfs, Made, Held), E> {
+) -> Result<(Rootfs, Found, Held), E> {
     let making = cache.recipe_making(key);
     let _recipe = atomos_journal::span!(Info, "recipe");
     let named = atomos_hexadecimal::encode(key);
-    if let Some(result) = built(cache, key) {
-        let said = held(&result)?;
-        atomos_journal::event!(
-            Info,
-            &atomos_journal::message::build::RECIPE_FROM_THE_CACHE,
-            "the recipe {what} ({named}): in the cache"
-        );
-        return Ok((result, Made::Kept, said));
-    }
+    let unserved = match built(cache, key) {
+        Ok(result) => {
+            let said = held(&result)?;
+            atomos_journal::event!(
+                Info,
+                &atomos_journal::message::build::RECIPE_FROM_THE_CACHE,
+                "the recipe {what} ({named}): in the cache"
+            );
+            return Ok((result, Found::Served, said));
+        }
+        Err(unserved) => unserved,
+    };
     if cache.recipes_served_only() {
         return Err(atomos_modulekit::module::Error::Unserved {
             what: what.to_owned(),
@@ -831,7 +892,7 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
         "the recipe {what} ({named}): built in {:.1} s",
         started.elapsed().as_secs_f64()
     );
-    Ok((result, Made::Built, said))
+    Ok((result, Found::Built(unserved), said))
 }
 
 /// Keep `result` under `key`, every path it holds; never fatal.
@@ -1077,7 +1138,7 @@ mod tests {
     /// flag's meaning, `store::RECIPES_SERVED_ONLY`.
     #[test]
     fn a_store_served_only_serves_what_was_kept_and_refuses_a_miss_by_its_key() {
-        use atomos_modulekit::facility::Made;
+        use super::{Found, Unserved};
         let directory = tempfile::TempDir::new().expect("a directory");
         let keeping = Cache::at(directory.path()).expect("a store");
         assert!(
@@ -1101,7 +1162,7 @@ mod tests {
         let taken = |_: &atomos_modulekit::rootfs::Rootfs| Ok(());
         let (kept, made, ()) =
             super::recipe(&served, ("OpenZFS", &[7; 32]), never, taken).expect("served");
-        assert_eq!((kept.entries(), made), (result.entries(), Made::Kept));
+        assert_eq!((kept.entries(), made), (result.entries(), Found::Served));
         let refused =
             super::recipe(&served, ("OpenZFS", &[8; 32]), never, taken).expect_err("missed");
         assert!(
@@ -1124,7 +1185,11 @@ mod tests {
         served
             .keep_recipe_result(&[9; 32], b"no layer")
             .expect("nothing to keep");
-        assert!(keeping.recipe_result(&[9; 32]).is_none(), "nothing kept");
+        assert_eq!(
+            keeping.recipe_result(&[9; 32]),
+            Err(Unserved::Absent),
+            "nothing kept"
+        );
     }
 
     /// The folder of the store a result kept under `key` lies in: the
@@ -1141,7 +1206,7 @@ mod tests {
         // A result kept whole that is no layer: read, and built again.
         let first = [4; 32];
         cache.keep_recipe_result(&first, b"no layer").expect("kept");
-        assert!(super::built(&cache, &first).is_none(), "nothing read");
+        assert!(super::built(&cache, &first).is_err(), "nothing read");
         // The result built later under a key of the first's folder -- the
         // folder of its key's first two characters, which the first made --
         // which a store that left that folder writable would keep.
@@ -1206,7 +1271,7 @@ mod tests {
         let mut result = atomos_modulekit::rootfs::Rootfs::new();
         result.write("/out", b"built", 0o644).expect("written");
         super::keep(&cache, &second, &result);
-        assert!(super::built(&cache, &second).is_none(), "nothing kept");
+        assert!(super::built(&cache, &second).is_err(), "nothing kept");
         // Each said with why, every cause under it (§5d rule 39), each by
         // its message.
         let heard = log.heard();
@@ -1253,7 +1318,7 @@ mod tests {
         // Technique: state transitions of one key -- absent, built, kept --
         // and a build that fails. Oracle: `recipe`'s documentation and the
         // lines docs/build/cache.md shows a build saying of its recipes.
-        use atomos_modulekit::facility::Made;
+        use super::{Found, Unserved};
         let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
@@ -1269,7 +1334,10 @@ mod tests {
             };
         let (built, made, ()) =
             super::recipe(&cache, (what, &[5; 32]), || Ok(result()), taken).expect("built");
-        assert_eq!((built.entries(), made), (result().entries(), Made::Built));
+        assert_eq!(
+            (built.entries(), made),
+            (result().entries(), Found::Built(Unserved::Absent))
+        );
         let (found, made, ()) = super::recipe(
             &cache,
             (what, &[5; 32]),
@@ -1277,7 +1345,7 @@ mod tests {
             taken,
         )
         .expect("found");
-        assert_eq!((found.entries(), made), (result().entries(), Made::Kept));
+        assert_eq!((found.entries(), made), (result().entries(), Found::Served));
         // A build that fails keeps nothing and lets go of its key: the next
         // build of it, in this process, takes it and builds.
         let failed = super::recipe(
@@ -1300,7 +1368,7 @@ mod tests {
         );
         let (_, made, ()) =
             super::recipe(&cache, (what, &[6; 32]), || Ok(result()), taken).expect("built");
-        assert_eq!(made, Made::Built);
+        assert_eq!(made, Found::Built(Unserved::Absent));
         let (said_built, said_found) = (log.of(&RECIPE_BUILT), log.of(&RECIPE_FROM_THE_CACHE));
         let named = |key: u8| format!("the recipe {what} ({}): ", encode([key; 32]));
         let built_in = |line: &String, key| {
@@ -1330,7 +1398,7 @@ mod tests {
     /// it all the same, and refused where it no longer holds.
     #[test]
     fn a_result_its_check_refuses_is_said_and_never_kept_and_a_kept_one_is_held_too() {
-        use atomos_modulekit::facility::Made;
+        use super::{Found, Unserved};
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         let result = || {
@@ -1352,13 +1420,20 @@ mod tests {
             first.map(|(_, made, ())| made).map_err(words),
             Err("test: not what its key names".to_owned())
         );
-        assert!(super::built(&cache, &[8; 32]).is_none(), "nothing kept");
+        assert_eq!(
+            super::built(&cache, &[8; 32]).err(),
+            Some(Unserved::Absent),
+            "nothing kept"
+        );
         let taken = |root: &atomos_modulekit::rootfs::Rootfs| -> Result<usize, _> {
             Ok(root.entries().len())
         };
         let (_, made, held) =
             super::recipe(&cache, (what, &[8; 32]), || Ok(result()), taken).expect("built");
-        assert_eq!((made, held), (Made::Built, result().entries().len()));
+        assert_eq!(
+            (made, held),
+            (Found::Built(Unserved::Absent), result().entries().len())
+        );
         let (_, made, held) = super::recipe(
             &cache,
             (what, &[8; 32]),
@@ -1366,7 +1441,7 @@ mod tests {
             taken,
         )
         .expect("found");
-        assert_eq!((made, held), (Made::Kept, result().entries().len()));
+        assert_eq!((made, held), (Found::Served, result().entries().len()));
         let again = super::recipe(
             &cache,
             (what, &[8; 32]),
@@ -1376,6 +1451,75 @@ mod tests {
         assert_eq!(
             again.map(|(_, made, ())| made).map_err(words),
             Err("test: not what its key names".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-ENGINE-13. Technique: partition -- a build that keeps
+    /// no results, a fresh one, a key with nothing under it, a key whose
+    /// entry is no layer, and a key with its result kept. Oracle:
+    /// specification (`store::Unserved`: a result built says why the store
+    /// did not serve it; a served one says it was served).
+    #[test]
+    fn a_result_says_whether_it_was_served_or_why_it_was_built() {
+        use super::{Found, Unserved};
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let cache = Cache::at(directory.path()).expect("a store");
+        let made = |cache: &Cache, key: u8| {
+            let built = || -> Result<_, atomos_modulekit::module::Error> {
+                let mut result = atomos_modulekit::rootfs::Rootfs::new();
+                result.write("/out", b"built", 0o644).expect("written");
+                Ok(result)
+            };
+            let (_, found, ()) = super::recipe(cache, ("a recipe", &[key; 32]), built, |_| Ok(()))
+                .expect("served or built");
+            found
+        };
+        cache
+            .keep_recipe_result(&[2; 32], b"no layer")
+            .expect("kept whole");
+        assert_eq!(
+            [
+                made(&Cache::none(), 1),
+                made(&cache.clone().fresh(), 3),
+                made(&cache, 1),
+                made(&cache, 2),
+                made(&cache, 1),
+            ],
+            [
+                Found::Built(Unserved::Unkept),
+                Found::Built(Unserved::Unasked),
+                Found::Built(Unserved::Absent),
+                Found::Built(Unserved::Unreadable),
+                Found::Served,
+            ]
+        );
+        let said: Vec<String> = [
+            Found::Served,
+            Found::Built(Unserved::Unkept),
+            Found::Built(Unserved::Unasked),
+            Found::Built(Unserved::Absent),
+            Found::Built(Unserved::Unreadable),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "served from the store",
+                "built: the build keeps no results",
+                "built: --fresh: the store was not asked",
+                "built: the store held nothing under its key",
+                "built: what the store held under its key did not read",
+            ]
+        );
+        assert_eq!(
+            [Found::Served.made(), Found::Built(Unserved::Absent).made()],
+            [
+                atomos_modulekit::facility::Made::Kept,
+                atomos_modulekit::facility::Made::Built
+            ],
+            "a module is told kept or built"
         );
     }
 }
