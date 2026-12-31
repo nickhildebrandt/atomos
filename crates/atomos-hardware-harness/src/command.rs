@@ -79,6 +79,8 @@ pub enum Claim {
     Clicks,
     /// A mouse's relative motions played through libinput.
     PointerMotions,
+    /// The screen touched and drawn on with a pen through libinput.
+    Drawing,
     /// The overview opens at the display rate.
     Overview,
     /// The window switcher's popup fades out at the display rate.
@@ -173,7 +175,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 45] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -185,6 +187,7 @@ impl Claim {
         Self::Gestures,
         Self::Clicks,
         Self::PointerMotions,
+        Self::Drawing,
         Self::Overview,
         Self::WindowSwitcher,
         Self::WorkspaceSwitch,
@@ -235,6 +238,7 @@ impl Claim {
             Self::Gestures => "gestures",
             Self::Clicks => crate::claims::clicks::CLAIM,
             Self::PointerMotions => crate::claims::pointer_motions::CLAIM,
+            Self::Drawing => crate::claims::drawing::CLAIM,
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
             Self::WorkspaceSwitch => crate::claims::animation::Animation::WorkspaceSwitch.word(),
@@ -333,6 +337,7 @@ impl Claim {
             Self::Gestures => &["gestures-played"],
             Self::Clicks => &["clicks-played"],
             Self::PointerMotions => &["motions-played"],
+            Self::Drawing => &["frames-drawn"],
             Self::Overview
             | Self::WindowSwitcher
             | Self::WorkspaceSwitch

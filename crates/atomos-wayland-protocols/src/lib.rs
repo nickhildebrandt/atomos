@@ -30,12 +30,12 @@
 //! what was copied after its program closed, `pointer_gestures`, a
 //! touchpad's swipe, pinch and hold, `pointer_constraints` and
 //! `relative_pointer`, the pointer locked or confined to a surface and its
-//! motion told unaccelerated, `xdg_toplevel_tag` and
-//! `xdg_session_management` -- which window of its application a window
-//! is, and its client's session of windows, by which each is given back
-//! its layout --, the three that pace a client's frames: `fifo`,
-//! `commit_timing` and `tearing_control`, and `single_pixel_buffer` and
-//! `alpha_modifier`:
+//! motion told unaccelerated, `tablet`, a drawing tablet's styli and pads,
+//! `xdg_toplevel_tag` and `xdg_session_management` -- which window of its
+//! application a window is, and its client's session of windows, by which
+//! each is given back its layout --, the three that pace a client's
+//! frames: `fifo`, `commit_timing` and `tearing_control`, and
+//! `single_pixel_buffer` and `alpha_modifier`:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `atomos-wayland-server`; `client`, with the feature

@@ -90,7 +90,9 @@ mod single_pixel;
 mod slide;
 mod swipe;
 mod switcher;
+mod tablet;
 mod termination;
+mod touch;
 mod transfer;
 mod transition;
 mod window;
@@ -177,16 +179,23 @@ pub use slide::SPACING as WORKSPACE_SPACING;
 pub use swipe::Fingers;
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub use termination::Placing;
+pub use touch::SWIPE_THRESHOLD;
 pub(crate) use transition::Transition;
 pub use transition::{Before, FrameTime, PresentationTime};
 pub use window::{FirstShown, Maker, Mode, Side, Snap, Window};
 pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
 
+/// The time between two repeats of a held key, in milliseconds: GNOME's
+/// default `repeat-interval` (`org.gnome.desktop.peripherals.keyboard`).
+pub const REPEAT_INTERVAL_MS: i32 = 30;
+
 /// How a held key repeats: GNOME's defaults, a delay of 500 ms and an
-/// interval of 30 ms (`org.gnome.desktop.peripherals.keyboard`), told to
-/// clients as Mutter tells them, 1000 / 30 repeats a second.
+/// interval of [`REPEAT_INTERVAL_MS`] (`org.gnome.desktop.peripherals.keyboard`),
+/// told to a client that repeats itself as Mutter tells it, 1000 / 30
+/// repeats a second, and kept by the compositor for every other
+/// ([`crate::input::repeat`]).
 pub const REPEAT: Repeat = Repeat {
-    rate: 33,
+    rate: 1000 / REPEAT_INTERVAL_MS,
     delay: 500,
 };
 
@@ -620,6 +629,31 @@ pub struct Desktop {
     motion: MotionState,
     /// The motions apps' layers run (`motion`).
     motions: motion::Motions,
+    /// The touch screen's points down ([`touch`]).
+    touching: touch::Touching,
+    /// The drawing tablets, their pads and tools ([`tablet`]).
+    tablets: tablet::Tablets,
+}
+
+/// The pointer's theme, where `cursor` is one, and the line said where it
+/// is not: the pointer then has no image of its own.
+fn theme_or_said(
+    cursor: Result<cursor::Theme, cursor::Error>,
+) -> (Option<cursor::Theme>, Vec<Said>) {
+    match cursor {
+        Ok(theme) => (Some(theme), Vec::new()),
+        Err(error) => (
+            None,
+            vec![(
+                Priority::Warning,
+                &COMPOSITOR_IMAGE_NOT_DRAWN,
+                format!(
+                    "the pointer has no image of its own: {}",
+                    atomos_error::said(&error)
+                ),
+            )],
+        ),
+    }
 }
 
 /// Whose windows a desktop lays out.
@@ -738,33 +772,32 @@ impl Desktop {
             .collect();
         Self::public_globals(display);
         let motion = Self::library_globals(display);
-        let mut said = Vec::new();
-        let image = cursor
-            .map_err(|error| {
-                said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_IMAGE_NOT_DRAWN,
-                    format!(
-                        "the pointer has no image of its own: {}",
-                        atomos_error::said(&error)
-                    ),
-                ));
-            })
-            .ok();
+        let (image, said) = theme_or_said(cursor);
         let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
         Self::typing_globals(display, &seat);
-        let desktop = Self {
-            xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
+        // Made in the order their globals are announced in: the literal's
+        // own before those made last, the tablets' the very last of them.
+        let xdg = XdgShellState::new::<Self>(display, Arc::clone(&serials));
+        let text_input = TextInputState::new::<Self>(display);
+        let session_lock = SessionLockState::new::<Self>(display, Arc::clone(&serials));
+        let activation = ActivationState::new::<Self>(display);
+        let security_context = SecurityContextState::new::<Self>(display);
+        // The shell's components' protocol, seen by the roles the access
+        // table gives it alone (`Privilege::Shell`).
+        let shell = ShellState::new::<Self>(display);
+        let tablets = tablet::Tablets::new(Self::globals_made_last(display, &seat, serials));
+        Self {
+            xdg,
             seat,
-            text_input: TextInputState::new::<Self>(display),
+            text_input,
             text_composer,
             modifiers: Modifiers::default(),
-            session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
+            session_lock,
             sessions: SessionManagementState::default(),
             lock: lock::Lock::default(),
-            activation: ActivationState::new::<Self>(display),
-            security_context: SecurityContextState::new::<Self>(display),
+            activation,
+            security_context,
             security_contexts: Vec::new(),
             first_shown: Vec::new(),
             feedback: HashMap::new(),
@@ -795,9 +828,7 @@ impl Desktop {
             keys_handed: 0,
             pointer: Pointer::new(f64::from(middle.x), f64::from(middle.y), image),
             management: window::Management::default(),
-            // The shell's components' protocol, seen by the roles the
-            // access table gives it alone (`Privilege::Shell`).
-            shell: ShellState::new::<Self>(display),
+            shell,
             flash: None,
             handover: handover::Screen::default(),
             bar: bar::Room::default(),
@@ -816,9 +847,9 @@ impl Desktop {
             unit_placing: Placing::machine(),
             motion,
             motions: motion::Motions::default(),
-        };
-        Self::globals_made_last(display, &desktop.seat);
-        desktop
+            touching: touch::Touching::default(),
+            tablets,
+        }
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
@@ -2743,6 +2774,7 @@ delegate_session_management!(Desktop);
 delegate_single_pixel_buffer!(Desktop);
 delegate_alpha_modifier!(Desktop);
 delegate_motion!(Desktop);
+atomos_wayland::delegate_tablet!(Desktop);
 atomos_wayland::delegate_shell!(Desktop);
 
 #[cfg(test)]

@@ -243,6 +243,12 @@ pub static POINTER_MOTIONS: Command = claimed(
     &SAMPLED,
     "Move a virtual pointer one way and back, for a test to read",
 );
+/// `drawing`.
+pub static DRAWING: Command = claimed(
+    Claim::Drawing,
+    &ROOT_ALONE,
+    "Touch the screen and draw on it with a virtual pen, for a test to read",
+);
 /// `overview`.
 pub static OVERVIEW: Command = claimed(
     Claim::Overview,
@@ -443,7 +449,7 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 44] = [
+pub static CLAIMS: [&Command; 45] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -455,6 +461,7 @@ pub static CLAIMS: [&Command; 44] = [
     &GESTURES_PLAYED,
     &CLICKS,
     &POINTER_MOTIONS,
+    &DRAWING,
     &OVERVIEW,
     &WINDOW_SWITCHER,
     &WORKSPACE_SWITCH,
@@ -656,7 +663,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 50] = [
+static COMMANDS: [&Command; 51] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -668,6 +675,7 @@ static COMMANDS: [&Command; 50] = [
     &GESTURES_PLAYED,
     &CLICKS,
     &POINTER_MOTIONS,
+    &DRAWING,
     &OVERVIEW,
     &WINDOW_SWITCHER,
     &WORKSPACE_SWITCH,

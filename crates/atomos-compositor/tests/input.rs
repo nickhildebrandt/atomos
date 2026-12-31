@@ -5,9 +5,10 @@
 //! keyboard's focus, click-to-focus, the switcher, the session's own keys,
 //! moving a window, the pointer's image, popups and their grab -- named
 //! by a serial between two keys' releases among them -- a
-//! touchpad's gestures, the session leaving the front of its seat, the
-//! keys a test counts, and the keys handed on before a client's round
-//! trip is answered.
+//! touchpad's gestures, a held key's repeats, a touch screen's points, a
+//! drawing tablet's stylus and pad, the session leaving the front of its
+//! seat, the keys a test counts, and the keys handed on before a client's
+//! round trip is answered.
 
 mod common;
 #[path = "input/constraints.rs"]
@@ -18,10 +19,16 @@ mod counted;
 mod gestures;
 #[path = "input/released.rs"]
 mod released;
+#[path = "input/repeat.rs"]
+mod repeat;
 #[path = "input/round_trip.rs"]
 mod round_trip;
+#[path = "input/tablet.rs"]
+mod tablet;
 #[path = "input/taken.rs"]
 mod taken;
+#[path = "input/touch.rs"]
+mod touch;
 
 use std::io::Write as _;
 use std::rc::Rc;
