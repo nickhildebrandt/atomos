@@ -13398,6 +13398,41 @@ decides which crates a change is:
 How much a block is tested rests on that file, so it asks itself fixed
 cases before every answer and fails the stage where one comes out wrong.
 
+**The machine tests a change reaches** (REQ-CI-6222, roadmap M0.704;
+`cargo xtask machine-tests [<root> [<base>]]`, `atomos_ci::machine_tests`).
+Cargo's graph holds no machine test's way to the programs it boots: an
+image carries a program by its row of `crates/atomos-programs/programs.tsv`,
+and no QEMU target depends on the crates of the programs it draws. So
+what each machine test sees is read from its code, by the workspace's one
+call graph of the syntax trees (`atomos_conformance::calls::reach`), and
+never from a list kept by hand: a program whose name or identifier a
+literal it reaches writes as a word of its own, a crate its items are of
+or its paths name, a file its items lie in or a literal names. A change
+reaches the crates whose own sources it changes and the programs they
+build, the programs its selection takes through a library of theirs, and
+its paths; a program no machine test sees is reached through the programs
+that need it. A test that sees what changed through an item at most eight
+machine tests reach -- itself, a helper of its own -- is **named**. One
+that sees it only through an item more reach -- the desktop's boot every
+desktop test passes through, the test daemon every machine runs, the QEMU
+harness, `atomos_error` -- or through a library more than eight programs
+are built from, is reached through a shared part. A change every build
+reads reaches every machine test that way, and names those that see the
+rest of it. The answer's head names the change's base and head commits,
+and a work tree that holds more than its head is refused. Its users wait:
+the landing's start set takes it once this answer is on `develop` (its
+version of `dispatch/startset.py` is handed with the block, a named test
+a row of the start set and a security module reached at all run before
+the landing), the stage `affected` once its port to Rust has landed
+(M0.708), and the effect stage's order, named tests first, with that
+stage's port (M0.88).
+`machine-tests --programs` says, of each program, the tests a change to it
+alone names and reaches; none names more than three rounds of the machines
+the effect stage boots at once, 63, and every program a machine runs is
+named by one, or `ci/unseen-programs.tsv` says it has none yet, with the
+row that writes it (the property
+`every_program_a_machine_runs_is_seen_or_said_unseen`).
+
 **Stage 1's bound is the processor's, never the clock's** (the owner's
 "one minute", decision 12.2 of 2026-12-22; [decision
 0279](docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md),

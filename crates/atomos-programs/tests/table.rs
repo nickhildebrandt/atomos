@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
-    Datum, PROGRAMS, Reach, Role, Set, TESTED_TOOLS, beside, closure, desktop, every_image,
-    program, tested_tool,
+    Datum, PROGRAMS, Reach, Role, Set, TESTED_TOOLS, beside, closure, constant, desktop,
+    every_image, program, tested_tool,
 };
 
 /// The workspace's crates, whose manifests declare the programs.
@@ -552,15 +552,6 @@ fn helped(directory: &Path, declared: &Declared) -> Result<Option<String>, Strin
             declared.package
         )),
     }
-}
-
-/// The name of a program's constant: its name without `atomos-`, in
-/// capitals, `-` as `_`.
-fn constant(name: &str) -> String {
-    name.strip_prefix("atomos-")
-        .unwrap_or(name)
-        .to_uppercase()
-        .replace('-', "_")
 }
 
 /// The table's text, of what the workspace declares.

@@ -50,6 +50,7 @@ mod binaries;
 pub mod bindings;
 mod blessing;
 pub mod budgets;
+pub mod calls;
 mod cargo_lock;
 mod catalogue;
 mod change;
