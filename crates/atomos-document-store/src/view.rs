@@ -26,7 +26,8 @@
 //! extended attribute, no mode, no owner. Every file is reached through
 //! [`Document::opened`] -- its own name in its own directory, with no link
 //! followed -- so a link, a directory or a device put in its place is
-//! never reached.
+//! never reached, nor, where the document is a new name an app gave in a
+//! directory, any file but the one made through a view for it.
 //!
 //! **No close waits for the store.** Every file is opened with
 //! `FOPEN_NOFLUSH`: without it the kernel asks the store at every close of

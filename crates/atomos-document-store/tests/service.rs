@@ -38,7 +38,7 @@ use atomos_document_store::service::{
 };
 use atomos_document_store::view::VALID;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_syscall::fs::CWD;
+use atomos_syscall::fs::{CWD, Mode, OFlags};
 use atomos_syscall::mount::{
     MountAttributes, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount, fsopen,
     mount_bind, move_mount_attach, unmount,
@@ -66,7 +66,7 @@ fn main() -> ExitCode {
         } else {
             common::entered()
         };
-        let tests: [(&str, fn()); 16] = [
+        let tests: [(&str, fn()); 18] = [
             (
                 "what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none",
                 what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none,
@@ -130,6 +130,14 @@ fn main() -> ExitCode {
             (
                 "files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone",
                 files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone,
+            ),
+            (
+                "a_name_there_already_is_refused_to_an_app_which_hands_over_the_file_instead",
+                a_name_there_already_is_refused_to_an_app_which_hands_over_the_file_instead,
+            ),
+            (
+                "a_new_name_an_app_gives_reaches_the_file_it_made_and_none_another_made",
+                a_new_name_an_app_gives_reaches_the_file_it_made_and_none_another_made,
             ),
         ];
         tests
@@ -329,6 +337,22 @@ fn info(connection: &mut Connection, id: &str) -> (Value, Vec<(String, Vec<Strin
         })
         .collect();
     (path.clone(), apps)
+}
+
+/// `AddNamed` of `name` in the directory `directory` holds, asking to
+/// reuse a document or not.
+fn named(directory: OwnedFd, name: &str, reuse: bool) -> Message {
+    call(
+        DOCUMENTS,
+        "AddNamed",
+        vec![
+            Value::UnixFd(0),
+            bytes(Path::new(name)),
+            reuse.into(),
+            false.into(),
+        ],
+        vec![directory],
+    )
 }
 
 /// The test's process told the store as running in `group` from now on.
@@ -759,14 +783,13 @@ fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
         ),
         NOT_ALLOWED
     );
+    // Nor, reusing it, is it granted grant-permissions.
+    reusing_passes_nothing_on(&mut client, &reused, &path);
     now_running_in(home.path(), HOST);
     assert_eq!(
         info(&mut client, &reused).1,
         [
-            (
-                EDITOR_ID.to_owned(),
-                vec!["read".to_owned(), "grant-permissions".to_owned()]
-            ),
+            (EDITOR_ID.to_owned(), vec!["read".to_owned()]),
             (VIEWER_ID.to_owned(), vec!["read".to_owned()])
         ]
     );
@@ -805,6 +828,41 @@ fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
     assert_eq!(refusal(&mut client, &reusing), INVALID_ARGUMENT);
     assert_eq!(info(&mut client, &reused).1, granted_before);
     stopped(bus, store);
+}
+
+/// What an app reusing the document `reused` of the file at `path` may not,
+/// holding no grant-permissions on it: take back the viewer's permission,
+/// or grant a third app, by a grant or by reusing the document again.
+fn reusing_passes_nothing_on(client: &mut Connection, reused: &str, path: &Path) {
+    let third = "org.example.Third";
+    let descriptors = Array::new(Type::UnixFd, vec![Value::UnixFd(0)]).expect("an array");
+    for refused in [
+        call(
+            DOCUMENTS,
+            "RevokePermissions",
+            vec![reused.into(), VIEWER_ID.into(), strings(&["read"])],
+            Vec::new(),
+        ),
+        call(
+            DOCUMENTS,
+            "GrantPermissions",
+            vec![reused.into(), third.into(), strings(&["read"])],
+            Vec::new(),
+        ),
+        call(
+            DOCUMENTS,
+            "AddFull",
+            vec![
+                Value::Array(descriptors),
+                Value::Uint32(REUSE_EXISTING),
+                third.into(),
+                strings(&["read"]),
+            ],
+            vec![opened(path, OpenOptions::new().read(true))],
+        ),
+    ] {
+        assert_eq!(refusal(client, &refused), NOT_ALLOWED);
+    }
 }
 
 /// Verifies: REQ-DOC-10. Technique: boundary. Oracle: specification.
@@ -896,7 +954,6 @@ fn an_app_deletes_and_takes_back_only_what_it_holds() {
     );
     now_running_in(home.path(), EDITOR);
     assert_eq!(refusal(&mut client, &revoke(VIEWER_ID)), NOT_ALLOWED);
-    assert_eq!(refusal(&mut client, &revoke(EDITOR_ID)), NOT_ALLOWED);
     assert_eq!(
         refusal(&mut client, &revoke_on(&viewers, VIEWER_ID)),
         NOT_FOUND
@@ -908,6 +965,14 @@ fn an_app_deletes_and_takes_back_only_what_it_holds() {
             (EDITOR_ID.to_owned(), vec!["read".to_owned()]),
             (VIEWER_ID.to_owned(), vec!["read".to_owned()])
         ]
+    );
+    // Its own it always gives up.
+    now_running_in(home.path(), EDITOR);
+    values(&mut client, &revoke(EDITOR_ID));
+    now_running_in(home.path(), HOST);
+    assert_eq!(
+        info(&mut client, &hosts).1,
+        [(VIEWER_ID.to_owned(), vec!["read".to_owned()])]
     );
     stopped(bus, store);
 }
@@ -1411,4 +1476,130 @@ fn files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_al
         INSPECTIONS_PER_CALLER,
         "{said}"
     );
+}
+
+/// Verifies: REQ-DOC-14. Technique: decision-table. Oracle: specification.
+fn a_name_there_already_is_refused_to_an_app_which_hands_over_the_file_instead() {
+    let bus = Bus::start("documents");
+    let home = common::directory();
+    let store = serving(&bus, places(home.path(), EDITOR));
+    let mut client = bus.connect();
+    let folder = home.path().join("folder");
+    fs::create_dir(&folder).expect("made");
+    let there = file(&folder, "there.txt", b"the person's");
+    std::os::unix::fs::symlink("there.txt", folder.join("link")).expect("linked");
+    let directory = || -> OwnedFd { File::open(&folder).expect("opened").into() };
+    // A file there, or anything else, is not the app's to name, reused or
+    // not.
+    for (name, reuse) in [("there.txt", false), ("there.txt", true), ("link", false)] {
+        assert_eq!(
+            refusal(&mut client, &named(directory(), name, reuse)),
+            NOT_ALLOWED,
+            "{name}"
+        );
+    }
+    // A descriptor opened as a path alone proves nothing of an app's, a
+    // file's or a directory's: refused, as it reads nothing.
+    let path_alone = |path: &Path, flags: OFlags| -> OwnedFd {
+        atomos_syscall::fs::open(path, flags, Mode::empty()).expect("opened")
+    };
+    assert_eq!(
+        refusal(&mut client, &add(path_alone(&there, OFlags::PATH), false)),
+        NOT_ALLOWED
+    );
+    let in_folder = path_alone(&folder, OFlags::PATH | OFlags::DIRECTORY);
+    assert_eq!(
+        refusal(&mut client, &named(in_folder, "new.txt", false)),
+        NOT_ALLOWED
+    );
+    // Its own descriptor, opened to read, proves read alone.
+    let read_only = OpenOptions::new().read(true).clone();
+    let added = string(&values(
+        &mut client,
+        &add(opened(&there, &read_only), false),
+    ));
+    // The host names it as before.
+    now_running_in(home.path(), HOST);
+    assert_eq!(
+        info(&mut client, &added).1,
+        [(
+            EDITOR_ID.to_owned(),
+            ["read", "grant-permissions", "delete"]
+                .map(str::to_owned)
+                .to_vec()
+        )]
+    );
+    let hosts = string(&values(
+        &mut client,
+        &named(directory(), "there.txt", false),
+    ));
+    assert_eq!(info(&mut client, &hosts).0, bytes(&there));
+    let journal = stopped(bus, store);
+    assert_eq!(
+        journal.matches("made document").count(),
+        2,
+        "the refused calls made none: {journal}"
+    );
+}
+
+/// Verifies: REQ-DOC-14, REQ-DOC-7. Technique: scenario, fault-injection. Oracle: observation.
+fn a_new_name_an_app_gives_reaches_the_file_it_made_and_none_another_made() {
+    let bus = Bus::start("documents");
+    let home = common::directory();
+    let store = serving(&bus, places(home.path(), EDITOR));
+    let mut client = bus.connect();
+    let folder = home.path().join("folder");
+    fs::create_dir(&folder).expect("made");
+    let directory = || -> OwnedFd { File::open(&folder).expect("opened").into() };
+    // Two names not there yet, each granted as a new file of the app's own.
+    let mine = string(&values(&mut client, &named(directory(), "mine.txt", true)));
+    let theirs = string(&values(
+        &mut client,
+        &named(directory(), "theirs.txt", false),
+    ));
+    // A directory opened to read proves read alone: the host, as the
+    // person's file chooser would, grants the app to write them.
+    now_running_in(home.path(), HOST);
+    for id in [&mine, &theirs] {
+        values(
+            &mut client,
+            &call(
+                DOCUMENTS,
+                "GrantPermissions",
+                vec![id.as_str().into(), EDITOR_ID.into(), strings(&["write"])],
+                Vec::new(),
+            ),
+        );
+    }
+    now_running_in(home.path(), EDITOR);
+    // Somebody else makes one of them before the app does.
+    file(&folder, "theirs.txt", b"somebody else's");
+    let (_, mut fds) = answer(&mut client, &call(STORE, "Mount", Vec::new(), Vec::new()));
+    let place = home.path().join("view");
+    fs::create_dir(&place).expect("made");
+    move_mount_attach(fds.pop().expect("a mount"), CWD, &place).expect("attached");
+    // The app's own, made through its view, is the file in the folder.
+    let own = place.join(&mine).join("mine.txt");
+    fs::write(&own, b"mine").expect("made");
+    assert_eq!(fs::read(&own).expect("read"), b"mine");
+    assert_eq!(fs::read(folder.join("mine.txt")).expect("read"), b"mine");
+    // The other's file it reaches not at all: not read, not written.
+    let others = place.join(&theirs).join("theirs.txt");
+    assert!(fs::read(&others).is_err());
+    assert!(fs::write(&others, b"overwritten").is_err());
+    assert_eq!(
+        fs::read(folder.join("theirs.txt")).expect("read"),
+        b"somebody else's"
+    );
+    // The host sees both where they are named; each new file is the
+    // app's own alone, deleted at its will, reuse asked or not.
+    now_running_in(home.path(), HOST);
+    let all = ["read", "write", "grant-permissions", "delete"].map(str::to_owned);
+    for (id, name) in [(&mine, "mine.txt"), (&theirs, "theirs.txt")] {
+        let (path, apps) = info(&mut client, id);
+        assert_eq!(path, bytes(&folder.join(name)));
+        assert_eq!(apps, [(EDITOR_ID.to_owned(), all.to_vec())]);
+    }
+    unmount(&place, UnmountFlags::DETACH).expect("detached");
+    stopped(bus, store);
 }

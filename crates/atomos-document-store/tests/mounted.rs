@@ -75,7 +75,7 @@ fn main() -> ExitCode {
         } else {
             common::entered()
         };
-        let tests: [(&str, fn()); 13] = [
+        let tests: [(&str, fn()); 14] = [
             (
                 "the_store_s_namespaces_leave_it_one_capability_no_new_privilege_and_no_dump",
                 the_store_s_namespaces_leave_it_one_capability_no_new_privilege_and_no_dump,
@@ -127,6 +127,10 @@ fn main() -> ExitCode {
             (
                 "a_descriptor_whose_path_names_another_file_is_refused_as_moved",
                 a_descriptor_whose_path_names_another_file_is_refused_as_moved,
+            ),
+            (
+                "a_name_an_app_gives_is_made_beneath_a_directory_whose_path_names_another",
+                a_name_an_app_gives_is_made_beneath_a_directory_whose_path_names_another,
             ),
         ];
         tests
@@ -784,5 +788,48 @@ fn a_descriptor_whose_path_names_another_file_is_refused_as_moved() {
     match Target::of_directory(&directory, OsStr::new("x")) {
         Err(Error::Moved(path)) => assert_eq!(path, Path::new("/dev")),
         other => panic!("moved, not {other:?}"),
+    }
+}
+
+/// Verifies: REQ-DOC-14. Technique: fault-injection. Oracle: specification.
+///
+/// A directory of a mount attached nowhere, named `/dev` by the kernel as
+/// above: a name an app gives in it is looked up beneath the descriptor,
+/// never at that path, and the file the app's view makes is made there --
+/// never in the machine's `/dev`, whose `null` the path names.
+fn a_name_an_app_gives_is_made_beneath_a_directory_whose_path_names_another() {
+    let context = fsopen("tmpfs").expect("a context");
+    fsconfig_create(&context).expect("made");
+    let detached = fsmount(&context, MountAttributes::NOSUID | MountAttributes::NODEV)
+        .expect("mounted nowhere");
+    let root = Path::new("/proc/self/fd").join(detached.as_raw_fd().to_string());
+    fs::create_dir(root.join("dev")).expect("made");
+    let directory: OwnedFd = File::open(root.join("dev")).expect("opened").into();
+    let target = Target::beneath(&directory, OsStr::new("null")).expect("not there beneath it");
+    assert_eq!(target.path(), Path::new("/dev/null"));
+    let documents = table();
+    let mut random = || Ok(7_u32);
+    let id = documents
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .add(
+            target,
+            false,
+            &Principal::App(EDITOR.to_owned()),
+            &[(EDITOR.to_owned(), Permissions::READ | Permissions::WRITE)],
+            &mut random,
+            &mut Changes::default(),
+        )
+        .expect("added");
+    let home = common::directory();
+    let view = Served::new(EDITOR, &documents, &home.path().join("view"));
+    fs::write(view.place().join(&id).join("null"), b"made beneath").expect("made");
+    assert_eq!(
+        fs::read(root.join("dev/null")).expect("read"),
+        b"made beneath"
+    );
+    match Target::beneath(&directory, OsStr::new("null")) {
+        Err(Error::Exists(path)) => assert_eq!(path, Path::new("/dev/null")),
+        other => panic!("there already, not {other:?}"),
     }
 }

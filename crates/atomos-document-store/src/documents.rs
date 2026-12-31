@@ -22,24 +22,60 @@
 //! inode, as the portal's Trash does (decision 0227): a name that is
 //! another file by then is refused, never taken.
 //!
+//! **A confined app names only a new file** (the coordinator's ruling of
+//! 2026-12-31 on `AddNamed`). A directory's descriptor proves nothing of
+//! the files already in it, so for a confined app's `AddNamed`:
+//!
+//! - the name is looked up beneath the directory's own descriptor, with
+//!   no link followed ([`Target::beneath`]); the path the kernel says the
+//!   directory has names the document (`Info`, `Lookup`), never reaches it;
+//! - a name that is there already -- a file, a link, anything -- is
+//!   refused ([`Error::Exists`]): an app hands over the file's own
+//!   descriptor (`Add`), and is granted no more than that descriptor
+//!   proves;
+//! - a name not there yet is granted as a new file in that directory
+//!   alone ([`Fresh`]): the store makes it, exclusively, when the app
+//!   first makes it through its view, and holds the document to the file
+//!   it made, by device and inode, the file held open so that no other
+//!   is given its number; gone from the name, the name awaits the app's
+//!   making again. A file at the name that the store did
+//!   not make -- somebody else's, made before the app's or put there
+//!   since -- voids the document: it reaches nothing from then on.
+//!
+//! The host's `AddNamed` is as it was: it speaks for the person, the file
+//! chooser among it.
+//!
 //! **What a caller may.** The host -- every process of the person's outside
 //! an app's unit -- may do all the person may: make documents, grant and
 //! take back any permission, delete, look up and list. A confined app
 //! reaches only what it was given, and passes on only what it holds:
 //!
 //! - a document it makes is granted to it with what its own descriptor
-//!   proves it may -- read through a descriptor that reads, write through
-//!   one that reads and writes ([`proven`]) -- and `grant-permissions`
-//!   beside them, and `delete` where it is its own alone rather than one
-//!   reused, as xdg-document-portal grants them;
+//!   proves it may -- read through a descriptor opened to read, write
+//!   through one opened to read and write, nothing through a path
+//!   descriptor, which is refused ([`proven`], [`Error::PathAlone`]) --
+//!   and `grant-permissions` beside them, and `delete` where it is its own
+//!   alone rather than one reused, as xdg-document-portal grants them;
+//! - a new name in a directory it holds for reading alone is granted
+//!   reading alone: an app that writes a new file makes it itself and
+//!   hands over that file's own descriptor, opened for reading and
+//!   writing, with `Add` (the coordinator's word of 2026-12-31);
+//! - on a document it reuses, `grant-permissions` only where it held it
+//!   already (the coordinator's ruling of 2026-12-31), so that a reused
+//!   document stays its first holders' to share; xdg-document-portal
+//!   grants it there too;
+//! - a name it gives in a directory is a new file's alone, never one
+//!   there already;
 //! - it grants to another app only what it holds itself, and only on a
 //!   document where it holds `grant-permissions`;
-//! - it takes back its own permissions always, and another's only where it
-//!   holds `grant-permissions`;
+//! - it takes back its own permissions always (xdg-document-portal asks
+//!   `grant-permissions` for that too), and another's only where it holds
+//!   `grant-permissions`;
 //! - it deletes a document only where it holds `delete`;
 //! - it may not look a document up by its path, ask where one is, or list
 //!   an app's: those tell of files outside it.
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::ffi::{OsStr, OsString};
@@ -150,6 +186,12 @@ pub enum Error {
     /// read through.
     #[error("the descriptor is opened for writing alone")]
     Unreadable,
+    /// A confined app's descriptor opened as a path alone (`O_PATH`): it
+    /// proves nothing the app may do with the file.
+    #[error(
+        "the descriptor is opened as a path alone, which proves nothing an app may do: hand over one opened for reading, or for reading and writing; an app that writes a new file makes it itself and hands over that file's own descriptor, opened for reading and writing, with Add"
+    )]
+    PathAlone,
     /// The kernel did not say what the descriptor is, or where.
     #[error("what the descriptor is, or where, cannot be told")]
     Unresolved(#[source] Errno),
@@ -165,6 +207,12 @@ pub enum Error {
     /// The name is another file than the descriptor by now.
     #[error("{0} is not the file the descriptor names any more")]
     Moved(PathBuf),
+    /// A confined app named, in a directory, a name that is there already:
+    /// it hands over the file's own descriptor instead.
+    #[error(
+        "{0} is there already: an app names a new file alone, and hands over the descriptor of one that is there"
+    )]
+    Exists(PathBuf),
     /// The descriptor names no regular file: a document is one file.
     #[error("{0} is not a regular file")]
     NoFile(PathBuf),
@@ -188,6 +236,23 @@ pub enum Error {
     Random(#[source] Errno),
 }
 
+/// What became of a name a confined app gave in a directory, not there
+/// when it gave it ([`Target::beneath`]): the store makes the file for the
+/// app, and the document reaches that file alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fresh {
+    /// No file made yet, or the one made gone from the name: the name
+    /// reaches nothing until the store makes it again.
+    Awaited,
+    /// The file the store made at the name, by its device and inode; the
+    /// store holds it open meanwhile, so that no other file is given its
+    /// number.
+    Made(u64, u64),
+    /// A file the store did not make was found at the name: the document
+    /// reaches nothing, for good.
+    Void,
+}
+
 /// One document.
 #[derive(Debug)]
 pub struct Document {
@@ -196,7 +261,15 @@ pub struct Document {
     path: PathBuf,
     name: OsString,
     directory_key: (u64, u64),
+    /// Whether its directory's path led, when it was made, to the
+    /// directory it holds: a path looked up by ([`Documents::lookup`]).
+    located: bool,
     grants: BTreeMap<String, Permissions>,
+    /// Where it is a new name a confined app gave: what became of it. Set
+    /// as its file is reached, on the store's one thread.
+    fresh: Option<Cell<Fresh>>,
+    /// The file the store made for it, held open while the name is it.
+    pinned: RefCell<Option<OwnedFd>>,
 }
 
 impl Document {
@@ -234,15 +307,66 @@ impl Document {
         &self.grants
     }
 
+    /// What became of it, where it is a new name a confined app gave
+    /// ([`Fresh`]); none for any other document.
+    #[must_use]
+    pub fn fresh(&self) -> Option<Fresh> {
+        self.fresh.as_ref().map(Cell::get)
+    }
+
+    /// [`Errno::ACCESS`] where it is void: a new name a confined app gave
+    /// where a file the store did not make was found.
+    fn live(&self) -> Result<(), Errno> {
+        if self.fresh() == Some(Fresh::Void) {
+            Err(Errno::ACCESS)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Whether the file now at its name, of device and inode `key`, is one
+    /// it may reach: any, but for a new name a confined app gave, which
+    /// reaches the file the store made there alone -- any other voids it
+    /// ([`Errno::ACCESS`], now and from then on).
+    fn reaches(&self, key: (u64, u64)) -> Result<(), Errno> {
+        let Some(fresh) = &self.fresh else {
+            return Ok(());
+        };
+        if fresh.get() == Fresh::Made(key.0, key.1) {
+            return Ok(());
+        }
+        fresh.set(Fresh::Void);
+        Err(Errno::ACCESS)
+    }
+
+    /// `errno`, the answer at its name; where nothing is there, a new name
+    /// whose file the store made awaits the app's making again, and the
+    /// file is let go -- whatever comes to the name next is not taken for
+    /// it by its number.
+    fn gone(&self, errno: Errno) -> Errno {
+        if errno == Errno::NOENT
+            && let Some(fresh) = &self.fresh
+            && matches!(fresh.get(), Fresh::Made(..))
+        {
+            fresh.set(Fresh::Awaited);
+            drop(self.pinned.take());
+        }
+        errno
+    }
+
     /// Its file's status as the name is now, with no link followed:
     /// [`Errno::NOENT`] where nothing is there, [`Errno::ACCESS`] where it
-    /// is anything but a regular file.
+    /// is anything but a regular file, or a file it may not reach
+    /// ([`Fresh`]).
     ///
     /// # Errors
     ///
     /// As said, and what the kernel answered.
     pub fn status(&self) -> Result<Stat, Errno> {
-        let status = statat(&self.directory, &*self.name, AtFlags::SYMLINK_NOFOLLOW)?;
+        self.live()?;
+        let status = statat(&self.directory, &*self.name, AtFlags::SYMLINK_NOFOLLOW)
+            .map_err(|errno| self.gone(errno))?;
+        self.reaches((status.st_dev, status.st_ino))?;
         if status.st_mode & TYPE == REGULAR {
             Ok(status)
         } else {
@@ -253,28 +377,54 @@ impl Document {
     /// Its file opened with `flags` (`O_RDONLY`, `O_RDWR`, `O_TRUNC`,
     /// `O_CREAT`), with no link followed anywhere and nothing reached
     /// outside its directory; refused with [`Errno::ACCESS`] where the name
-    /// is anything but a regular file. A name that is a device or a pipe is
-    /// never opened as one: the name is first opened as a path alone, its
-    /// type checked, and only that file opened again with `flags`.
+    /// is anything but a regular file, or a file it may not reach
+    /// ([`Fresh`]). A name that is a device or a pipe is never opened as
+    /// one: the name is first opened as a path alone, its type checked, and
+    /// only that file opened again with `flags`. A file made here
+    /// (`O_CREAT`) is, for a new name a confined app gave, the one file the
+    /// document reaches from then on; a name somebody else made before it
+    /// voids the document.
     ///
     /// # Errors
     ///
     /// As said, and what the kernel answered.
     pub fn opened(&self, flags: OFlags, mode: Mode) -> Result<OwnedFd, Errno> {
+        self.live()?;
         let resolve = ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH;
         let base = OFlags::NOFOLLOW;
         if flags.contains(OFlags::CREATE) {
             // Made here, never opened as it is: the kernel asks to make a
             // name only where it found none, and whatever came there since
             // -- a device among them -- is refused rather than opened.
-            let file = openat2(
+            let created = openat2(
                 &self.directory,
                 &*self.name,
                 flags | base | OFlags::EXCL,
                 mode,
                 resolve,
-            )?;
-            return regular(file);
+            );
+            let file = match created {
+                Ok(file) => regular(file)?,
+                Err(Errno::EXIST) => {
+                    // Somebody else made the name before the app did.
+                    if let Some(fresh) = &self.fresh
+                        && fresh.get() == Fresh::Awaited
+                    {
+                        fresh.set(Fresh::Void);
+                    }
+                    return Err(Errno::EXIST);
+                }
+                Err(errno) => return Err(errno),
+            };
+            if let Some(fresh) = &self.fresh {
+                let status = fstat(&file)?;
+                fresh.set(Fresh::Made(status.st_dev, status.st_ino));
+                // Held open, its number is no other file's while the name
+                // is it; where no descriptor is left for that, its device
+                // and inode alone tell it.
+                drop(self.pinned.replace(file.try_clone().ok()));
+            }
+            return Ok(file);
         }
         let path = openat2(
             &self.directory,
@@ -282,8 +432,13 @@ impl Document {
             OFlags::PATH | base,
             Mode::empty(),
             resolve,
-        )?;
-        let path = regular(path)?;
+        )
+        .map_err(|errno| self.gone(errno))?;
+        let status = fstat(&path)?;
+        self.reaches((status.st_dev, status.st_ino))?;
+        if status.st_mode & TYPE != REGULAR {
+            return Err(Errno::ACCESS);
+        }
         // The file the path descriptor holds, opened again through the
         // kernel's own link to it: the same inode, whatever the name is by
         // now.
@@ -318,6 +473,10 @@ pub struct Target {
     path: PathBuf,
     name: OsString,
     directory_key: (u64, u64),
+    /// Whether `path` led, when it was told, to the directory held.
+    located: bool,
+    /// A new name a confined app gave ([`Target::beneath`]).
+    fresh: bool,
 }
 
 impl Target {
@@ -378,13 +537,80 @@ impl Target {
         Ok(target)
     }
 
+    /// The name `name` a confined app gives in the directory `directory`,
+    /// which must not be there yet: the directory opened again beneath its
+    /// own descriptor -- never by a path -- and the name looked up there
+    /// with no link followed. Where the kernel says the directory is names
+    /// the document ([`path`](Self::path)) and reaches nothing. Its
+    /// document reaches the file the store makes at the name alone
+    /// ([`Fresh`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] for a name that is no single component,
+    /// [`Error::Unresolved`] where the kernel does not say what or where the
+    /// directory is, [`Error::Unreached`] where it is no directory or the
+    /// name cannot be looked up, and [`Error::Exists`] where anything is at
+    /// the name.
+    pub fn beneath(directory: &OwnedFd, name: &OsStr) -> Result<Self, Error> {
+        component(name)?;
+        let path = located(directory)?;
+        Self::beneath_named(directory, path, name)
+    }
+
+    /// [`beneath`](Self::beneath), the directory named `path`: a name for
+    /// the document alone, whatever it leads to.
+    fn beneath_named(directory: &OwnedFd, path: PathBuf, name: &OsStr) -> Result<Self, Error> {
+        let opened = openat2(
+            directory,
+            ".",
+            OFlags::PATH | OFlags::DIRECTORY,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
+        )
+        .map_err(|source| Error::Unreached {
+            path: path.clone(),
+            source,
+        })?;
+        match statat(&opened, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(_) => return Err(Error::Exists(path.join(name))),
+            Err(Errno::NOENT) => {}
+            Err(source) => {
+                return Err(Error::Unreached {
+                    path: path.join(name),
+                    source,
+                });
+            }
+        }
+        let status = fstat(&opened).map_err(Error::Unresolved)?;
+        let directory_key = (status.st_dev, status.st_ino);
+        // The path names the document; whether it leads, in the store's
+        // namespace, to the directory held is asked of it, never to reach
+        // the file: a document whose path leads elsewhere is not found by
+        // it.
+        let located = openat2(
+            CWD,
+            &path,
+            OFlags::PATH | OFlags::DIRECTORY,
+            Mode::empty(),
+            ResolveFlags::NO_SYMLINKS,
+        )
+        .and_then(fstat)
+        .is_ok_and(|status| (status.st_dev, status.st_ino) == directory_key);
+        Ok(Self {
+            directory: opened,
+            path,
+            name: name.to_owned(),
+            directory_key,
+            located,
+            fresh: true,
+        })
+    }
+
     /// `name` in the directory at `directory`, opened with no link
     /// followed on the way.
     fn of_name(directory: &Path, name: &OsStr) -> Result<Self, Error> {
-        let bytes = name.as_bytes();
-        if bytes.is_empty() || bytes == b"." || bytes == b".." || bytes.contains(&b'/') {
-            return Err(Error::Name(name.to_owned()));
-        }
+        component(name)?;
         let opened = openat2(
             CWD,
             directory,
@@ -402,6 +628,8 @@ impl Target {
             path: directory.to_owned(),
             name: name.to_owned(),
             directory_key: (status.st_dev, status.st_ino),
+            located: true,
+            fresh: false,
         })
     }
 
@@ -409,6 +637,23 @@ impl Target {
     #[must_use]
     pub fn path(&self) -> PathBuf {
         self.path.join(&self.name)
+    }
+
+    /// Whether it is a new name a confined app gave ([`beneath`](Self::beneath)):
+    /// a document of its own alone, never one reused.
+    #[must_use]
+    pub const fn fresh(&self) -> bool {
+        self.fresh
+    }
+}
+
+/// [`Error::Name`] for a name that is no single component of a directory.
+fn component(name: &OsStr) -> Result<(), Error> {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes == b"." || bytes == b".." || bytes.contains(&b'/') {
+        Err(Error::Name(name.to_owned()))
+    } else {
+        Ok(())
     }
 }
 
@@ -425,24 +670,26 @@ fn located(descriptor: &OwnedFd) -> Result<PathBuf, Error> {
     }
 }
 
-/// What a confined app proves it may do with a file by the descriptor it
-/// hands over: read through any that reads -- a path descriptor where the
-/// kernel lets the person read through it -- and write through one opened
-/// for reading and writing, or a path descriptor the kernel lets the
-/// person write through, as the portal's Trash judges a descriptor
-/// (decision 0227).
+/// What `caller` proves it may do with a file by the descriptor it hands
+/// over: read through one opened for reading, write through one opened
+/// for reading and writing. A path descriptor (`O_PATH`) proves nothing
+/// for a confined app (the coordinator's ruling of 2026-12-31): the kernel
+/// would answer what the store may through it, never what the app's own
+/// confinement lets it -- Landlock does not restrict opening as a path.
+/// The host's path descriptor proves what the kernel lets the person do
+/// through it, as the portal's Trash judges one (decision 0227).
 #[must_use]
-pub fn proven(file: &OwnedFd) -> Permissions {
+pub fn proven(file: &OwnedFd, caller: &Principal) -> Permissions {
     // A descriptor whose flags cannot be read proves nothing.
     let flags = fcntl_getfl(file).unwrap_or(OFlags::WRONLY);
     let through = |access| accessat(file, "", access, AtFlags::EMPTY_PATH).is_ok();
-    let (read, write) = if flags.contains(OFlags::PATH) {
-        (through(Access::READ_OK), through(Access::WRITE_OK))
-    } else {
-        (
+    let (read, write) = match (flags.contains(OFlags::PATH), caller) {
+        (true, Principal::App(_)) => (false, false),
+        (true, Principal::Host) => (through(Access::READ_OK), through(Access::WRITE_OK)),
+        (false, _) => (
             !flags.contains(OFlags::WRONLY),
             flags.contains(OFlags::RDWR),
-        )
+        ),
     };
     let mut proven = Permissions::empty();
     proven.set(Permissions::READ, read);
@@ -511,8 +758,10 @@ impl Documents {
     /// caller grants itself first -- what its descriptor proves, the
     /// service bounds by [`proven`] -- and another app only what it grants
     /// itself, and only with `grant-permissions`, as
-    /// [`grant`](Self::grant) holds it. Its id, eight hexadecimal digits of
-    /// `random`, where it is new.
+    /// [`grant`](Self::grant) holds it. A new name a confined app gave
+    /// ([`Target::fresh`]) is always a document of its own, and no other
+    /// call reuses it. Its id, eight hexadecimal digits of `random`, where
+    /// it is new.
     ///
     /// # Errors
     ///
@@ -559,14 +808,21 @@ impl Documents {
                 }
             }
         }
-        let existing = reuse
+        // A new name a confined app gave is a document of its own: none
+        // reused for it, nor it for another -- each reaches the file the
+        // store makes for it alone.
+        let existing = (reuse && !target.fresh)
             .then(|| {
                 self.by_id.iter().find(|(_, document)| {
-                    document.directory_key == target.directory_key && document.name == target.name
+                    document.fresh.is_none()
+                        && document.directory_key == target.directory_key
+                        && document.name == target.name
                 })
             })
             .flatten();
         if let Some((id, document)) = existing {
+            let grants = reused(document, id, caller, &grants)?;
+            let grants: Vec<&(String, Permissions)> = grants.iter().collect();
             crowded(id, document, grants.iter().map(|(app, _)| app.as_str()))?;
             let id = id.clone();
             self.keep(&id, changes);
@@ -594,11 +850,18 @@ impl Documents {
         }
         let serial = self.next;
         self.next += 1;
-        // Documents of one directory hold one descriptor of it.
+        // Documents of one directory hold one descriptor of it; a new name
+        // a confined app gave holds the one opened beneath its own
+        // descriptor, on the app's mount of the directory, and lends it to
+        // none.
         let directory = self
             .by_id
             .values()
-            .find(|document| document.directory_key == target.directory_key)
+            .find(|document| {
+                !target.fresh
+                    && document.fresh.is_none()
+                    && document.directory_key == target.directory_key
+            })
             .map_or_else(
                 || Arc::new(target.directory),
                 |document| Arc::clone(&document.directory),
@@ -609,7 +872,10 @@ impl Documents {
             path: target.path,
             name: target.name,
             directory_key: target.directory_key,
+            located: target.located,
             grants: BTreeMap::new(),
+            fresh: target.fresh.then_some(Cell::new(Fresh::Awaited)),
+            pinned: RefCell::new(None),
         };
         granted(&mut document.grants, &grants);
         self.serials.insert(serial, id.clone());
@@ -689,8 +955,9 @@ impl Documents {
     ///
     /// [`Error::Unknown`] for no such document or one a confined caller
     /// holds not, and [`Error::Refused`] for a confined caller without
-    /// `grant-permissions` on it, its own permissions as another's: the
-    /// portal's `RevokePermissions` asks the same.
+    /// `grant-permissions` on it taking back another's. An app always gives
+    /// up its own (the coordinator's ruling of 2026-12-31), where the
+    /// portal's `RevokePermissions` asks `grant-permissions` for that too.
     pub fn revoke(
         &mut self,
         id: &str,
@@ -704,6 +971,7 @@ impl Documents {
             .ok_or_else(|| Error::Unknown(id.to_owned()))?;
         if let Principal::App(own) = caller
             && !held_by(document, own, id)?.contains(Permissions::GRANT_PERMISSIONS)
+            && app != own
         {
             return Err(refused(
                 caller,
@@ -747,7 +1015,8 @@ impl Documents {
     }
 
     /// The id of the document whose path is `path`: none where no
-    /// document's is. The host's alone.
+    /// document's is, nor where a new name an app gave was named by a path
+    /// that led elsewhere ([`Target::beneath`]). The host's alone.
     ///
     /// # Errors
     ///
@@ -757,7 +1026,7 @@ impl Documents {
         Ok(self
             .by_id
             .iter()
-            .find(|(_, document)| document.path() == path)
+            .find(|(_, document)| document.located && document.path() == path)
             .map(|(id, _)| id.as_str()))
     }
 
@@ -785,6 +1054,50 @@ impl Documents {
             .map(|(id, document)| (id.to_owned(), document.path()))
             .collect())
     }
+}
+
+/// What `grants` of `caller` come to on the document `id` it reuses: a
+/// confined caller is granted no `grant-permissions` it did not hold on it
+/// already, and so passes nothing on to another app unless it did (the
+/// coordinator's ruling of 2026-12-31). xdg-document-portal grants a
+/// caller `grant-permissions` on a document it reuses as on one it makes;
+/// here a reused document stays its first holders' to share.
+///
+/// # Errors
+///
+/// [`Error::Refused`] for a confined caller without `grant-permissions` on
+/// the document that grants another app on it.
+fn reused(
+    document: &Document,
+    id: &str,
+    caller: &Principal,
+    grants: &[&(String, Permissions)],
+) -> Result<Vec<(String, Permissions)>, Error> {
+    let Principal::App(own) = caller else {
+        return Ok(grants.iter().map(|grant| (*grant).clone()).collect());
+    };
+    let holds = document
+        .granted(own)
+        .contains(Permissions::GRANT_PERMISSIONS);
+    if !holds && let Some((app, _)) = grants.iter().find(|(app, _)| app != own) {
+        return Err(refused(
+            caller,
+            format_args!(
+                "grant app {app} on document {id}, which it reuses without grant-permissions"
+            ),
+        ));
+    }
+    Ok(grants
+        .iter()
+        .map(|(app, permissions)| {
+            let mut permissions = *permissions;
+            if !holds {
+                permissions.remove(Permissions::GRANT_PERMISSIONS);
+            }
+            (app.clone(), permissions)
+        })
+        .filter(|(_, permissions)| !permissions.is_empty())
+        .collect())
 }
 
 /// `grants` added to what `held` grants each app.
@@ -844,7 +1157,9 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::replacement::{self, Existing, Name};
 
-    use super::{Changes, Documents, Error, GRANTS, LIMIT, PER_APP, Permissions, Target, proven};
+    use super::{
+        Changes, Documents, Error, Fresh, GRANTS, LIMIT, PER_APP, Permissions, Target, proven,
+    };
 
     /// An app.
     const EDITOR: &str = "org.example.Editor";
@@ -954,25 +1269,29 @@ mod tests {
         let home = tempfile::tempdir().expect("a directory");
         let read = Permissions::READ;
         let both = Permissions::READ | Permissions::WRITE;
-        assert_eq!(proven(&readable(home.path(), "a")), read);
-        let read_write = OpenOptions::new().read(true).write(true).clone();
-        assert_eq!(proven(&opened(home.path(), "a", &read_write)), both);
-        let write_only = OpenOptions::new().write(true).clone();
-        assert_eq!(
-            proven(&opened(home.path(), "a", &write_only)),
-            Permissions::empty()
-        );
-        // A path descriptor proves what the kernel lets the person do
-        // through it.
+        let host = Principal::Host;
+        let editor = Principal::App(EDITOR.to_owned());
+        for caller in [&host, &editor] {
+            assert_eq!(proven(&readable(home.path(), "a"), caller), read);
+            let read_write = OpenOptions::new().read(true).write(true).clone();
+            assert_eq!(proven(&opened(home.path(), "a", &read_write), caller), both);
+            let write_only = OpenOptions::new().write(true).clone();
+            assert_eq!(
+                proven(&opened(home.path(), "a", &write_only), caller),
+                Permissions::empty()
+            );
+        }
+        // The host's path descriptor proves what the kernel lets the person
+        // do through it.
         let path = atomos_syscall::fs::open(home.path().join("a"), OFlags::PATH, Mode::empty())
             .expect("opened");
-        assert_eq!(proven(&path), both);
+        assert_eq!(proven(&path, &host), both);
         fs::set_permissions(
             home.path().join("a"),
             std::os::unix::fs::PermissionsExt::from_mode(0o400),
         )
         .expect("set");
-        assert_eq!(proven(&path), read);
+        assert_eq!(proven(&path, &host), read);
         // Another file put at its name after the open: the answer is
         // still the opened file's, the name is never judged again.
         let other = home.path().join("other");
@@ -983,12 +1302,39 @@ mod tests {
             Existing::Replaced,
         )
         .expect("renamed over it");
+        let read_write = OpenOptions::new().read(true).write(true).clone();
         assert_eq!(
-            proven(&opened(home.path(), "a", &read_write)),
+            proven(&opened(home.path(), "a", &read_write), &host),
             both,
             "the name is now a file the person may write"
         );
-        assert_eq!(proven(&path), read);
+        assert_eq!(proven(&path, &host), read);
+    }
+
+    /// Verifies: REQ-DOC-14, REQ-DOC-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_app_s_path_descriptor_proves_nothing() {
+        let home = tempfile::tempdir().expect("a directory");
+        fs::write(home.path().join("a"), b"contents").expect("written");
+        let editor = Principal::App(EDITOR.to_owned());
+        // Where the kernel lets the person -- and so the store -- read and
+        // write, an app's path descriptor proves neither: its own
+        // confinement, which never restricts opening as a path, is not
+        // what the kernel answers. Of a file, and of a directory.
+        for (path, flags) in [
+            (home.path().join("a"), OFlags::PATH),
+            (home.path().to_owned(), OFlags::PATH | OFlags::DIRECTORY),
+        ] {
+            let held = atomos_syscall::fs::open(&path, flags, Mode::empty()).expect("opened");
+            assert_eq!(
+                proven(&held, &Principal::Host),
+                Permissions::READ | Permissions::WRITE
+            );
+            assert_eq!(proven(&held, &editor), Permissions::empty(), "{path:?}");
+        }
+        // A directory opened to read proves read alone.
+        let folder: OwnedFd = File::open(home.path()).expect("opened").into();
+        assert_eq!(proven(&folder, &editor), Permissions::READ);
     }
 
     /// Verifies: REQ-DOC-4. Technique: partition. Oracle: observation.
@@ -1226,13 +1572,11 @@ mod tests {
         let third = added("c", &[(VIEWER.to_owned(), both)]);
         let editor = Principal::App(EDITOR.to_owned());
         let viewer = Principal::App(VIEWER.to_owned());
-        // Without grant-permissions: not another's, not its own.
-        for app in [EDITOR, VIEWER] {
-            assert!(matches!(
-                documents.revoke(&first, app, Permissions::READ, &viewer),
-                Err(Error::Refused { .. })
-            ));
-        }
+        // Without grant-permissions: not another's.
+        assert!(matches!(
+            documents.revoke(&first, EDITOR, Permissions::READ, &viewer),
+            Err(Error::Refused { .. })
+        ));
         // Grant-permissions on the first document is none on the second.
         assert!(matches!(
             documents.revoke(&second, VIEWER, Permissions::READ, &editor),
@@ -1624,5 +1968,340 @@ mod tests {
             .opened(OFlags::RDWR | OFlags::CREATE, Mode::from_raw_mode(0o600))
             .expect("made");
         assert!(atomos_syscall::fs::fstat(&made).is_ok());
+    }
+
+    /// What the file of `document` holds, read through it; or what the
+    /// kernel answered.
+    fn contents(document: &super::Document) -> Result<Vec<u8>, Errno> {
+        let file = document.opened(OFlags::RDONLY, Mode::empty())?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut File::from(file), &mut bytes).expect("read");
+        Ok(bytes)
+    }
+
+    /// The new file of `document`, made through it, holding `contents`.
+    fn made(document: &super::Document, contents: &[u8]) -> Result<(), Errno> {
+        let file = document.opened(OFlags::RDWR | OFlags::CREATE, Mode::from_raw_mode(0o600))?;
+        std::io::Write::write_all(&mut File::from(file), contents).expect("written");
+        Ok(())
+    }
+
+    /// Verifies: REQ-DOC-3. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_document_another_app_reuses_gives_it_nothing_to_pass_on_or_take_back() {
+        /// A third app.
+        const THIRD: &str = "org.example.Third";
+        let home = tempfile::tempdir().expect("a directory");
+        let mut documents = Documents::new();
+        let mut random = counter(0);
+        let (editor, viewer) = (
+            Principal::App(EDITOR.to_owned()),
+            Principal::App(VIEWER.to_owned()),
+        );
+        let passing = Permissions::READ | Permissions::GRANT_PERMISSIONS;
+        let target = || Target::of_file(&readable(home.path(), "a")).expect("a target");
+        let id = documents
+            .add(
+                target(),
+                false,
+                &Principal::Host,
+                &[(EDITOR.to_owned(), passing)],
+                &mut random,
+                &mut Changes::default(),
+            )
+            .expect("made");
+        // The viewer reuses it, asking what an app is granted on a
+        // document it makes: read, and no grant-permissions.
+        let mut reuse =
+            |documents: &mut Documents, caller: &Principal, grants: &[(&str, Permissions)]| {
+                let grants: Vec<(String, Permissions)> = grants
+                    .iter()
+                    .map(|(app, permissions)| ((*app).to_owned(), *permissions))
+                    .collect();
+                documents.add(
+                    target(),
+                    true,
+                    caller,
+                    &grants,
+                    &mut random,
+                    &mut Changes::default(),
+                )
+            };
+        assert_eq!(
+            reuse(&mut documents, &viewer, &[(VIEWER, passing)]),
+            Ok(id.clone())
+        );
+        let granted = |documents: &Documents, app| documents.get(&id).expect("there").granted(app);
+        assert_eq!(granted(&documents, VIEWER), Permissions::READ);
+        // So it neither takes back the first app's permission nor grants a
+        // third, by a grant or by reusing the document again.
+        assert!(matches!(
+            documents.revoke(&id, EDITOR, Permissions::READ, &viewer),
+            Err(Error::Refused { .. })
+        ));
+        assert!(matches!(
+            documents.grant(&id, THIRD, Permissions::READ, &viewer),
+            Err(Error::Refused { .. })
+        ));
+        assert!(matches!(
+            reuse(
+                &mut documents,
+                &viewer,
+                &[(VIEWER, passing), (THIRD, Permissions::READ)]
+            ),
+            Err(Error::Refused { .. })
+        ));
+        assert_eq!(granted(&documents, EDITOR), passing);
+        assert_eq!(granted(&documents, THIRD), Permissions::empty());
+        // An app that held grant-permissions keeps it, and passes on.
+        assert_eq!(
+            reuse(
+                &mut documents,
+                &editor,
+                &[(EDITOR, passing), (THIRD, Permissions::READ)]
+            ),
+            Ok(id.clone())
+        );
+        assert_eq!(granted(&documents, EDITOR), passing);
+        assert_eq!(granted(&documents, THIRD), Permissions::READ);
+        // And an app always gives up its own entry.
+        documents
+            .revoke(&id, VIEWER, Permissions::READ, &viewer)
+            .expect("its own");
+        assert_eq!(granted(&documents, VIEWER), Permissions::empty());
+        // One it holds nothing on stays, to it, none at all.
+        assert_eq!(
+            documents.revoke(&id, VIEWER, Permissions::READ, &viewer),
+            Err(Error::Unknown(id.clone()))
+        );
+    }
+
+    /// Verifies: REQ-DOC-14. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_name_an_app_gives_is_looked_up_beneath_the_directory_it_handed_over() {
+        let home = tempfile::tempdir().expect("a directory");
+        let (handed, elsewhere) = (home.path().join("handed"), home.path().join("elsewhere"));
+        fs::create_dir(&handed).expect("made");
+        fs::create_dir(&elsewhere).expect("made");
+        fs::write(elsewhere.join("taken.txt"), b"elsewhere's").expect("written");
+        fs::write(handed.join("kept.txt"), b"kept").expect("written");
+        let folder: OwnedFd = File::open(&handed).expect("opened").into();
+        // The directory's path, as the store reads it, leads elsewhere: the
+        // name is looked up beneath the descriptor all the same, and the
+        // path names the document alone.
+        let target = Target::beneath_named(&folder, elsewhere.clone(), OsStr::new("taken.txt"))
+            .expect("not there beneath the descriptor");
+        assert_eq!(target.path(), elsewhere.join("taken.txt"));
+        assert!(target.fresh());
+        assert_eq!(
+            Target::beneath_named(&folder, elsewhere.clone(), OsStr::new("kept.txt")).err(),
+            Some(Error::Exists(elsewhere.join("kept.txt")))
+        );
+        let mut documents = Documents::new();
+        let editor = Principal::App(EDITOR.to_owned());
+        let id = documents
+            .add(
+                target,
+                false,
+                &editor,
+                &[(EDITOR.to_owned(), Permissions::READ | Permissions::WRITE)],
+                &mut counter(0),
+                &mut Changes::default(),
+            )
+            .expect("added");
+        made(documents.get(&id).expect("there"), b"made").expect("made");
+        assert_eq!(fs::read(handed.join("taken.txt")).expect("read"), b"made");
+        // Named by a path that leads elsewhere, it is not found by it.
+        assert_eq!(
+            documents.lookup(&elsewhere.join("taken.txt"), &Principal::Host),
+            Ok(None)
+        );
+        assert_eq!(
+            fs::read(elsewhere.join("taken.txt")).expect("read"),
+            b"elsewhere's"
+        );
+        // Moved, and a link to the other planted where it was: the name is
+        // still looked up where the directory is now.
+        let moved = home.path().join("moved");
+        replacement::moved(Name::path(&handed), Name::path(&moved), Existing::Replaced)
+            .expect("moved");
+        std::os::unix::fs::symlink(&elsewhere, &handed).expect("linked");
+        let target = Target::beneath(&folder, OsStr::new("new.txt")).expect("a target");
+        assert_eq!(target.path(), moved.join("new.txt"));
+        let id = documents
+            .add(
+                target,
+                false,
+                &editor,
+                &[(EDITOR.to_owned(), Permissions::READ)],
+                &mut counter(10),
+                &mut Changes::default(),
+            )
+            .expect("added");
+        assert_eq!(
+            documents.lookup(&moved.join("new.txt"), &Principal::Host),
+            Ok(Some(id.as_str()))
+        );
+        assert_eq!(
+            Target::beneath(&folder, OsStr::new("kept.txt")).err(),
+            Some(Error::Exists(moved.join("kept.txt")))
+        );
+        for name in [&b""[..], b".", b"..", b"a/b"] {
+            assert_eq!(
+                Target::beneath(&folder, OsStr::from_bytes(name)).err(),
+                Some(Error::Name(OsStr::from_bytes(name).to_owned()))
+            );
+        }
+        // A name the kernel will not look up is refused as unreached, never
+        // taken for one not there.
+        let long = "x".repeat(300);
+        assert!(matches!(
+            Target::beneath(&folder, OsStr::new(&long)),
+            Err(Error::Unreached {
+                source: Errno::NAMETOOLONG,
+                ..
+            })
+        ));
+        // A file's descriptor is no directory to look a name up in.
+        let file: OwnedFd = File::open(moved.join("kept.txt")).expect("opened").into();
+        assert!(matches!(
+            Target::beneath(&file, OsStr::new("x")),
+            Err(Error::Unreached {
+                source: Errno::NOTDIR,
+                ..
+            })
+        ));
+    }
+
+    /// Verifies: REQ-DOC-14. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn an_app_names_no_file_there_already_and_proves_one_by_its_own_descriptor() {
+        let home = tempfile::tempdir().expect("a directory");
+        fs::write(home.path().join("there.txt"), b"the person's").expect("written");
+        std::os::unix::fs::symlink("there.txt", home.path().join("link")).expect("linked");
+        fs::create_dir(home.path().join("folder")).expect("made");
+        let directory: OwnedFd = File::open(home.path()).expect("opened").into();
+        for name in ["there.txt", "link", "folder"] {
+            // Anything at the name is refused to an app ...
+            assert_eq!(
+                Target::beneath(&directory, OsStr::new(name)).err(),
+                Some(Error::Exists(home.path().join(name)))
+            );
+            // ... and the host names it as before.
+            assert_eq!(
+                Target::of_directory(&directory, OsStr::new(name)).map(|target| target.path()),
+                Ok(home.path().join(name))
+            );
+        }
+        // The file's own descriptor, opened to read, proves read alone.
+        let read_only = readable(home.path(), "there.txt");
+        let editor = Principal::App(EDITOR.to_owned());
+        assert_eq!(proven(&read_only, &editor), Permissions::READ);
+        assert!(!Target::of_file(&read_only).expect("a target").fresh());
+    }
+
+    /// Verifies: REQ-DOC-14, REQ-DOC-7. Technique: state-transition, fault-injection. Oracle: specification.
+    #[test]
+    fn a_new_name_an_app_gives_reaches_the_file_the_store_made_alone() {
+        let home = tempfile::tempdir().expect("a directory");
+        let folder: OwnedFd = File::open(home.path()).expect("opened").into();
+        let mut documents = Documents::new();
+        let mut random = counter(0);
+        let editor = Principal::App(EDITOR.to_owned());
+        let both = [(EDITOR.to_owned(), Permissions::READ | Permissions::WRITE)];
+        // Asked to reuse, as an app may ask: a new name is its own alone.
+        let mut fresh = |documents: &mut Documents, name: &str| {
+            let target = Target::beneath(&folder, OsStr::new(name)).expect("not there");
+            documents
+                .add(
+                    target,
+                    true,
+                    &editor,
+                    &both,
+                    &mut random,
+                    &mut Changes::default(),
+                )
+                .expect("added")
+        };
+        let path = |name: &str| home.path().join(name);
+        // Somebody else makes the name before the app does: the document
+        // reaches nothing there, and nothing more for good.
+        let early = fresh(&mut documents, "early.txt");
+        let document = documents.get(&early).expect("there");
+        assert_eq!(document.fresh(), Some(Fresh::Awaited));
+        assert_eq!(document.status().err(), Some(Errno::NOENT));
+        fs::write(path("early.txt"), b"somebody else's").expect("written");
+        assert_eq!(contents(document).err(), Some(Errno::ACCESS));
+        assert_eq!(document.fresh(), Some(Fresh::Void));
+        assert_eq!(document.status().err(), Some(Errno::ACCESS));
+        fs::remove_file(path("early.txt")).expect("removed");
+        assert_eq!(made(document, b"x").err(), Some(Errno::ACCESS));
+        assert!(!path("early.txt").exists());
+        // Somebody else makes it just before the app's own making: refused
+        // as there, and void.
+        let raced = fresh(&mut documents, "raced.txt");
+        let document = documents.get(&raced).expect("there");
+        fs::write(path("raced.txt"), b"somebody else's").expect("written");
+        assert_eq!(made(document, b"x").err(), Some(Errno::EXIST));
+        assert_eq!(document.fresh(), Some(Fresh::Void));
+        assert_eq!(document.status().err(), Some(Errno::ACCESS));
+        assert_eq!(
+            fs::read(path("raced.txt")).expect("read"),
+            b"somebody else's"
+        );
+        // The app's own: made by the store, and reached.
+        let own = fresh(&mut documents, "own.txt");
+        let document = documents.get(&own).expect("there");
+        made(document, b"mine").expect("made");
+        let status = document.status().expect("its own");
+        assert_eq!(
+            document.fresh(),
+            Some(Fresh::Made(status.st_dev, status.st_ino))
+        );
+        assert_eq!(contents(document), Ok(b"mine".to_vec()));
+        // Gone, it awaits the app's making again, and made again by the
+        // app is its own still.
+        fs::remove_file(path("own.txt")).expect("removed");
+        assert_eq!(document.status().err(), Some(Errno::NOENT));
+        assert_eq!(document.fresh(), Some(Fresh::Awaited));
+        made(document, b"mine again").expect("made");
+        assert_eq!(contents(document), Ok(b"mine again".to_vec()));
+        // Another file renamed over it: void.
+        fs::write(path("other"), b"somebody else's").expect("written");
+        replacement::moved(
+            Name::path(&path("other")),
+            Name::path(&path("own.txt")),
+            Existing::Replaced,
+        )
+        .expect("renamed over it");
+        assert_eq!(contents(document).err(), Some(Errno::ACCESS));
+        assert_eq!(document.fresh(), Some(Fresh::Void));
+        // Gone and somebody else's put there before the store looked
+        // again: void -- the made file, held open, gave nobody its number.
+        let held = fresh(&mut documents, "held.txt");
+        let document = documents.get(&held).expect("there");
+        made(document, b"mine").expect("made");
+        fs::remove_file(path("held.txt")).expect("removed");
+        fs::write(path("held.txt"), b"somebody else's").expect("written");
+        assert_eq!(contents(document).err(), Some(Errno::ACCESS));
+        assert_eq!(document.fresh(), Some(Fresh::Void));
+        // Neither reused nor reusing: the app's document of a name and the
+        // host's, each asked to reuse, are two.
+        let apps = fresh(&mut documents, "shared.txt");
+        let target = Target::of_directory(&folder, OsStr::new("shared.txt")).expect("a target");
+        let hosts = documents
+            .add(
+                target,
+                true,
+                &Principal::Host,
+                &[],
+                &mut counter(100),
+                &mut Changes::default(),
+            )
+            .expect("added");
+        assert_ne!(hosts, apps);
+        assert_eq!(documents.get(&hosts).expect("there").fresh(), None);
+        let again = fresh(&mut documents, "shared.txt");
+        assert!(again != apps && again != hosts);
     }
 }

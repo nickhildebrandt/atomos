@@ -7,6 +7,12 @@ helper interface (below); M22.3's amendment read as below, with the
 portal's guard a prerequisite of the helper's attach; a caller's
 descriptors told by a bounded worker. The store's own half is built
 (roadmap M22.43, its first slice; the rest in M22.343 and M22.344) ·
+**Amended** 2026-12-31 (the coordinator's rulings on `AddNamed`, on
+path descriptors and on reuse): a confined app's name looked up beneath
+the directory's own descriptor, a name there already refused, a new one
+held to the file the store made; a confined app's path descriptor
+proving nothing; a document reused granting no `grant-permissions` not
+held already ·
 **Paragraphs:** §3, §5, §12 ·
 Q-592 · builds on [decision 0227](0227-the-portal-front-end-is-atomos-s-own.md),
 [decision 0216](0216-a-peer-s-identity-by-its-pidfd.md) and
@@ -79,6 +85,17 @@ save, is the document still; a directory renamed takes its documents
 along; a link, a directory or a device put at the name is refused
 (`EACCES`), never followed.
 
+**Amended 2026-12-31 (the coordinator's ruling on `AddNamed`): a
+confined app's new name is the file the store made, and no other.** A
+name a confined app gives for a file not there yet is granted as a new
+file in that directory alone: the store makes it, exclusively, when the
+app first makes it through its view, and holds the document to that
+file by device and inode, the file held open so that no other file
+takes its inode; a file the store did not make, found at the name --
+somebody else's made first, or renamed over the app's own --, voids the
+document for good, reaching nothing. A save by rename is the document
+still where the host named it, not where a confined app did (REQ-DOC-14).
+
 **Made from a descriptor, never a path a caller says.** The caller hands
 over a descriptor of the file (`Add`, `AddFull`) or of a directory and a
 name in it (`AddNamed`, `AddNamedFull`). The store asks the kernel where
@@ -86,6 +103,17 @@ the descriptor is (`/proc/self/fd`) and holds the name there to the same
 file by device and inode, as the portal's Trash does (0227); a name that
 is another file by then is refused. Version 3 makes documents of regular
 files alone.
+
+**Amended 2026-12-31 (the coordinator's ruling on `AddNamed`): a
+confined app's name is looked up by the directory's descriptor, and only
+a new one is granted.** For a confined app the name is looked up beneath
+the directory's own descriptor (`openat2`, `RESOLVE_BENEATH`, no link
+followed), never by the path read from `/proc` in the store's namespace,
+which names the document alone. A name that is there already -- a file,
+a link, anything -- is refused; the app hands over the file's own
+descriptor instead (`Add`) and is granted no more than that descriptor
+proves. The host's `AddNamed`, and the file chooser's, which speaks for
+the person, stay as they were.
 
 **A caller's descriptors are told by a worker, bounded by a deadline.**
 What a descriptor is -- its status, the path its link names, its
@@ -135,7 +163,21 @@ every other process of the person's is the host.
   through it, as the Trash judges one -- and `grant-permissions` beside
   them, and `delete` where it asked for a document of its own rather than
   to reuse one, as xdg-document-portal grants them: a document reused may
-  be another's, which it must not delete from under it. The app an
+  be another's, which it must not delete from under it. **Amended
+  2026-12-31 (the coordinator's rulings):** a path descriptor (`O_PATH`)
+  of a confined app's, of a file or of a directory, proves neither
+  reading nor writing and is refused, saying to hand over one opened for
+  reading, or for reading and writing; the host's proves as before. A
+  new name in a directory the app holds for reading alone is granted
+  reading alone, until the host grants writing: an app that writes a new
+  file makes it itself and hands over that file's own descriptor, opened
+  for reading and writing, with `Add` -- the refusal says so too. A
+  document reused grants `grant-permissions` only to an app that held it
+  already, and an app may always give up its own entry. Both depart from
+  xdg-document-portal, which grants `grant-permissions` on a reused
+  document and asks it of an app taking back its own entry: a second app
+  reusing a document can neither take the first app's grant back nor
+  pass it to a third. The app an
   `AddFull` names is granted what the call asks, bounded as
   `GrantPermissions` bounds it. It grants another app only what it holds,
   and only with `grant-permissions`; it takes back its own always,
@@ -252,6 +294,11 @@ bounded as above, and none of another's.
   there and be granted `write`. Where an app's Landlock rules are
   narrower than what its view binds, M22.3 says so to the store (with
   the app's profile, 03-appprofile), or binds no more than it allows.
+  **Amended 2026-12-31:** no longer so for a confined app, whose path
+  descriptor proves nothing (above); the host's still proves what the
+  kernel lets the person do through it. How a confined app's file handed
+  over by a toolkit as a path descriptor is taken by another proof is
+  03-docstoreperson's.
 
 ## What waits, and why
 

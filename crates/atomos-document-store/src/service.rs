@@ -713,6 +713,7 @@ impl Store {
         let (told, seen) = mpsc::channel();
         let waker = self.waker.clone();
         let (indices, name) = (asked.descriptors.clone(), asked.name.clone());
+        let asking = caller.clone();
         std::thread::spawn(move || {
             // A call refused at its deadline takes no answer any more.
             let _ = told.send(inspection::inspected(
@@ -720,6 +721,7 @@ impl Store {
                 &indices,
                 name.as_deref(),
                 &views,
+                &asking,
             ));
             let _ = waker.as_deref().map(|waker| (&*waker).write(&[1]));
         });
@@ -801,7 +803,8 @@ impl Store {
             Seen::Named(target, proven) => (target, proven),
         };
         let (caller, asked) = (&inspection.caller, &inspection.asked);
-        let reuse = asked.flags & REUSE_EXISTING != 0;
+        // A new name a confined app gave is its own alone, reused or not.
+        let reuse = asked.flags & REUSE_EXISTING != 0 && !target.fresh();
         let grants = grants(caller, asked, inspection.requested, proven, reuse)
             .map_err(|error| refused(&error))?;
         let path = target.path();
@@ -1076,9 +1079,12 @@ fn reply(connection: &mut Connection, call: &Message, answer: Answer) -> Result<
 /// What a new document grants, and to whom, as xdg-document-portal grants
 /// it. A confined caller is granted what its descriptor `proven` --
 /// `read`, `write` -- and `grant-permissions`, and `delete` where the
-/// document is its own alone, not one asked to be `reuse`d; the app an
-/// `AddFull` names is granted what the call asks, which the table bounds
-/// by what the caller grants itself ([`Documents::add`]). The host is
+/// document is its own alone, not one asked to be `reuse`d -- a new name it
+/// gives in a directory always its own; on a document the table reuses,
+/// `grant-permissions` only where the caller held it already
+/// ([`Documents::add`]). The app an `AddFull` names is granted what the
+/// call asks, which the table bounds by what the caller grants itself.
+/// The host is
 /// granted nothing: it reaches the file by its own path.
 fn grants(
     caller: &Principal,
@@ -1133,6 +1139,8 @@ fn refused(error: &documents::Error) -> Answer {
     let name = match error {
         documents::Error::Unknown(_) => NOT_FOUND,
         documents::Error::Refused { .. }
+        | documents::Error::Exists(_)
+        | documents::Error::PathAlone
         | documents::Error::AppFull(_)
         | documents::Error::Crowded(_) => NOT_ALLOWED,
         documents::Error::Full | documents::Error::Random(_) => FAILED,
@@ -1182,24 +1190,32 @@ mod tests {
     //! that does not read, nothing, an end. Oracle: fuse.h's error reply,
     //! the journal's line.
 
+    use std::ffi::OsStr;
     use std::fs::File;
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::time::Duration;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
 
+    use atomos_dbus::value::Value;
     use atomos_error::said;
     use atomos_peer::unit::Principal;
     use atomos_syscall_process::Errno;
 
     use super::{
-        Answer, FAILED, INVALID_ARGUMENT, NOT_ALLOWED, NOT_FOUND, Places, Served, Store, Turn,
-        answered, refused,
+        Answer, Asked, FAILED, INVALID_ARGUMENT, Inspection, NOT_ALLOWED, NOT_FOUND, Places,
+        Served, Store, Turn, answered, refused,
     };
-    use crate::documents::{Documents, Error};
+    use crate::documents::{Documents, Error, Permissions};
+    use crate::inspection;
     use crate::protocol::{self, Header, Operation};
+    use crate::request::REUSE_EXISTING;
     use crate::view::{VALID, View};
+
+    /// An app.
+    const EDITOR: &str = "org.example.Editor";
 
     /// Verifies: REQ-DOC-6. Technique: partition (the program's validity,
     /// none). Oracle: specification -- `fuse_attr_out`'s `attr_valid` and
@@ -1311,6 +1327,8 @@ mod tests {
                 INVALID_ARGUMENT,
             ),
             (Error::Moved("/a".into()), INVALID_ARGUMENT),
+            (Error::Exists("/a".into()), NOT_ALLOWED),
+            (Error::PathAlone, NOT_ALLOWED),
             (Error::NoFile("/a".into()), INVALID_ARGUMENT),
             (Error::Name("".into()), INVALID_ARGUMENT),
             (Error::App("x".to_owned()), INVALID_ARGUMENT),
@@ -1322,6 +1340,65 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    /// Verifies: REQ-DOC-14. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn an_app_s_new_name_is_its_own_alone_and_one_there_already_is_not_allowed() {
+        let home = tempfile::tempdir().expect("a directory");
+        std::fs::write(home.path().join("there.txt"), b"the person's").expect("written");
+        let mut store = Store::new(
+            Places {
+                uid: 1000,
+                gid: 1000,
+                runtime: PathBuf::from("/run/user/1000"),
+                processes: PathBuf::from("/proc"),
+            },
+            VALID,
+        );
+        let editor = Principal::App(EDITOR.to_owned());
+        // AddNamed of `name` in `home` by `caller`, asking to reuse, its
+        // descriptor told as the worker tells it: the values answered, or
+        // the refusal's name and text.
+        let mut named = |caller: &Principal, name: &str| {
+            let folder: OwnedFd = File::open(home.path()).expect("opened").into();
+            let told = inspection::inspected(&[folder], &[0], Some(OsStr::new(name)), &[], caller);
+            let asked = Inspection {
+                caller: caller.clone(),
+                asked: Asked {
+                    descriptors: vec![0],
+                    name: Some(name.into()),
+                    flags: REUSE_EXISTING,
+                    app: String::new(),
+                    permissions: Vec::new(),
+                    full: false,
+                },
+                requested: Permissions::empty(),
+                since: Instant::now(),
+                seen: mpsc::channel().1,
+            };
+            match store
+                .completed(&asked, told, &mut Vec::new())
+                .expect("values")
+            {
+                Answer::Return(values, _) => Ok(values),
+                Answer::Refusal(error, text) => Err((error, text)),
+            }
+        };
+        // There already: not allowed to an app, and the host's as before.
+        let (error, text) = named(&editor, "there.txt").expect_err("refused");
+        assert_eq!(error, NOT_ALLOWED);
+        assert!(text.contains("is there already"), "{text}");
+        assert!(named(&Principal::Host, "there.txt").is_ok());
+        // New: its own alone -- `delete` granted though it asked to reuse.
+        let made = named(&editor, "new.txt").expect("made");
+        let [Value::String(id)] = made.as_slice() else {
+            panic!("an id, not {made:?}");
+        };
+        assert_eq!(
+            store.documents.get(id).expect("there").granted(EDITOR),
+            Permissions::READ | Permissions::GRANT_PERMISSIONS | Permissions::DELETE
+        );
     }
 
     /// Verifies: REQ-DOC-12. Technique: fault-injection. Oracle: specification.
