@@ -73,7 +73,7 @@ pub const MINIMUM_POOL: u64 = 640 * 1024 * 1024;
 /// pebibyte. `atomos test` starts a virtual machine from a qcow2 laid out
 /// around its UKI, which QEMU opens to two pebibytes; the rest is room for
 /// what every boot disk carries -- the EFI System Partition and the
-/// system's two slots (`atomos_image::disk::BOOT_DISK`, decision 0061) --
+/// system's two slots (`atomos_boot_disk::disk::BOOT_DISK`, decision 0061) --
 /// and the table. The raw image the installer writes is bounded by the file
 /// system it is written to alone.
 pub const LARGEST_DISK: u64 = 1 << 50;

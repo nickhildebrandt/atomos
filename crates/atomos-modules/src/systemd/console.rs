@@ -127,6 +127,9 @@ mod tests {
     /// The word the holder's unit runs the init with is the init's own.
     #[test]
     fn the_holder_s_word_is_the_init_s() {
-        assert_eq!(super::HOLD_THE_CONSOLE, atomos_init::boot::HOLD_THE_CONSOLE);
+        assert_eq!(
+            super::HOLD_THE_CONSOLE,
+            atomos_boot_disk::boot::HOLD_THE_CONSOLE
+        );
     }
 }

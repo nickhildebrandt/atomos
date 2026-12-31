@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The encoders an image is made of: squashfs and the UKI -- the initramfs
-//! by its one writer, `atomos-initramfs` -- and
-//! for a disk the GPT, the sparse raw file every hypervisor imports
-//! ([`raw`]) and the descriptor VMware reads it through ([`vmdk`]), the one
-//! reader of a PE image's headers the UKI and its signature are read through
-//! ([`atomos_pe`]) and what the UKI will measure into PCR 11 ([`pcr`]) -- and
+//! by its one writer, `atomos-initramfs` -- and for a disk the sparse raw
+//! file every hypervisor imports ([`raw`]) and the descriptor VMware reads
+//! it through ([`vmdk`]), and what the UKI will measure into PCR 11
+//! ([`pcr`]) -- the boot disk's own formats, its GPT and the UKI's
+//! sections, being `atomos_boot_disk`'s, read through the one reader of a
+//! PE image's headers, `atomos_pe`, which the machine reads them by -- and
 //! the one reader, [`read`], that finds the UKI again in whatever a build or the
 //! installer wrote, by the one model of systemd-boot's menu,
 //! [`boot_entries`]: which file is an entry, the order it starts them in and
 //! the title it shows each. The ESP on a disk is the one FAT implementation's
 //! ([`atomos_fat::write`]), laid out here. A disk that holds another system
-//! is the one written in place: its table read and added to ([`gpt::read`]) and its ESP shared,
+//! is the one written in place: its table read and added to
+//! ([`atomos_boot_disk::gpt::read`]) and its ESP shared,
 //! by the one FAT implementation's editor ([`atomos_fat::edit`]) -- and, where
 //! its fallback path is that system's, the firmware's boot entry that names
 //! atomos's loader ([`load_option`]), first in its boot order
@@ -43,7 +45,6 @@ pub mod boot_entries;
 pub mod boot_order;
 pub mod disk;
 pub mod entries;
-pub mod gpt;
 pub mod installer;
 pub mod ipe;
 pub mod load_option;
@@ -53,11 +54,9 @@ pub mod pcr;
 pub mod qcow2;
 pub mod raw;
 pub mod read;
-pub mod sector;
 pub mod signature_list;
 pub mod signed_data;
 pub mod sparse;
 pub mod squashfs;
-pub mod uki;
 pub mod verity;
 pub mod vmdk;

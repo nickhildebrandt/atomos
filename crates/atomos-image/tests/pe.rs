@@ -140,7 +140,7 @@ fn agreed(text: &str, headers: &pe::Headers<'_>) {
 #[test]
 #[ignore = "an oracle: needs objdump, and the mechanism stage runs it"]
 fn objdump_and_the_pe_reader_agree_on_debian_s_stub_a_uki_and_its_signature() {
-    use atomos_image::uki::{self, Payload, Section};
+    use atomos_boot_disk::uki::{self, Payload, Section};
     let stub = std::fs::read("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
         .expect("systemd-boot-efi's stub");
     let (mut made, open) = uki::open(

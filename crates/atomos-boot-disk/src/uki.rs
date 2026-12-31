@@ -37,7 +37,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::pe::{self, SECTION_HEADER_SIZE};
+use atomos_pe::{self as pe, SECTION_HEADER_SIZE};
 
 /// The largest `.efi` there can be.
 ///
@@ -82,11 +82,11 @@ pub enum Section {
     Breakers,
     /// `.pcrpkey` — the public half of the key the image's PCR policy is
     /// signed with, in PEM: what a secret is sealed to on the machine, so
-    /// that every image signed with the key opens it ([`crate::pcr`]).
+    /// that every image signed with the key opens it (`atomos_image::pcr`).
     PcrPublicKey,
     /// `.pcrsig` — the signed PCR policy: PCR 11 as the stub measures this
     /// image, at each moment of the boot a secret may be opened, signed
-    /// ([`crate::pcr`]). The one section the stub does not measure.
+    /// (`atomos_image::pcr`). The one section the stub does not measure.
     PcrSignature,
     /// `.profile` -- what a profile of a multi-profile image says of itself,
     /// `ID=` and `TITLE=` as `os-release` says them (the UAPI Group's UKI
@@ -150,7 +150,7 @@ pub struct Payload<'a> {
 /// `ID=` its `.profile` says, or its number where it says none -- but for
 /// the first, and the stub measures the profile's `.profile` and its own
 /// sections into PCR 11 with the base's others, so every profile has a PCR 11
-/// of its own ([`crate::pcr::measured`]).
+/// of its own (`atomos_image::pcr::measured`).
 #[derive(Debug)]
 pub struct Profile<'a> {
     /// What its `.profile` says: `ID=` and `TITLE=` lines, and nothing
@@ -380,7 +380,7 @@ fn headers_wanted(head: &[u8]) -> Option<usize> {
 }
 
 /// What the one model of systemd-boot's menu reads of a UKI
-/// ([`crate::boot_entries::of_uki`]), from a file of `length` bytes that
+/// (`atomos_image::boot_entries::of_uki`), from a file of `length` bytes that
 /// `read` reads a part of at a time -- so that a UKI is never held whole to
 /// make its entries (roadmap M9.84): its headers and its section table
 /// whole, and the bytes of each `.osrel` and `.profile`, laid after them
@@ -465,7 +465,7 @@ pub fn menu_part<E>(
 ///
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
 /// and [`Error::NoProfile`] for a profile it does not carry.
-pub(crate) fn located<'a>(
+pub fn located<'a>(
     image: &'a [u8],
     word: &str,
     profile: u32,
@@ -482,7 +482,8 @@ impl From<pe::uki::NoProfile> for Error {
 }
 
 /// What a reading of the PE headers refused, as this module says it.
-pub(crate) fn unreadable(error: pe::Error) -> Error {
+#[must_use]
+pub fn unreadable(error: pe::Error) -> Error {
     Error::Unreadable(atomos_error::said(&error))
 }
 
@@ -1167,7 +1168,12 @@ fn write_checksum(image: &mut [u8], pe: &Pe) {
 
 /// The checksum at `field` made the image's again: after the UKI is laid
 /// out, and after a signature is appended to it.
-pub(crate) fn rechecksum(image: &mut [u8], field: usize) {
+///
+/// # Panics
+///
+/// Where `field` is not four bytes inside `image`: the caller found it in
+/// the image's own optional header.
+pub fn rechecksum(image: &mut [u8], field: usize) {
     // Zeroed rather than skipped in the loop: the algorithm is defined as
     // "with the checksum read as zero", and zeroing it says that once instead
     // of once per word.

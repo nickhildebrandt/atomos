@@ -12,11 +12,11 @@ mod common;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::sector::Size;
 use atomos_image::disk::{self, Data, Layout};
 use atomos_image::entries::{self, Kind, Version};
 use atomos_image::overlay::{self, Started};
 use atomos_image::read::{self, Format};
-use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw};
 use atomos_testkit::uki::of_version;
@@ -83,7 +83,7 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
         entries::installed(version, Kind::Setup),
     );
     let (uki, setup_path) = (
-        disk::boot_image(UPDATE),
+        atomos_boot_disk::disk::boot_image(UPDATE),
         entries::path(version, Kind::Setup),
     );
     let system_path = format!("{}/{ENTRY_NAME}", entries::ENTRIES);
@@ -101,7 +101,7 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
             contents: setup.as_bytes(),
         },
         atomos_fat::write::File {
-            path: disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: b"data:1 own\n",
         },
     ];
@@ -227,7 +227,7 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
         (esp.at, esp.size, esp.disk),
         (
             2048 * 512,
-            disk::ESP,
+            atomos_boot_disk::disk::ESP,
             std::fs::metadata(&image).expect("there").len()
         )
     );
@@ -245,15 +245,21 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
         )
     };
     let mut wanted = vec![
-        (disk::MEMBERS_FILE.to_owned(), b"data:1 own\n".to_vec()),
+        (
+            atomos_boot_disk::disk::MEMBERS_FILE.to_owned(),
+            b"data:1 own\n".to_vec(),
+        ),
         // The installation's mark (roadmap M4.276).
         (
-            disk::HOST_KEY_TO_MAKE.to_owned(),
-            disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
+            atomos_boot_disk::disk::HOST_KEY_TO_MAKE.to_owned(),
+            atomos_boot_disk::disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
         ),
-        (disk::BOOT_FILE.to_owned(), b"MZ, systemd-boot".to_vec()),
-        (disk::boot_image(BUILT), built),
-        (disk::boot_image(UPDATE), update.clone()),
+        (
+            atomos_boot_disk::disk::BOOT_FILE.to_owned(),
+            b"MZ, systemd-boot".to_vec(),
+        ),
+        (atomos_boot_disk::disk::boot_image(BUILT), built),
+        (atomos_boot_disk::disk::boot_image(UPDATE), update.clone()),
         entry(built_version, Kind::System),
         entry(built_version, Kind::Setup),
         (
@@ -272,7 +278,10 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
     assert_eq!(files, wanted);
     // The UKI the disk starts is the one `read::image` reads: the one the
     // system entry systemd-boot ranks first names, the update's.
-    assert_eq!(esp.started().expect("one starts"), disk::boot_image(UPDATE));
+    assert_eq!(
+        esp.started().expect("one starts"),
+        atomos_boot_disk::disk::boot_image(UPDATE)
+    );
     assert_eq!(
         read::image(&image).expect("the image").uki,
         update,

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A system verified through dm-verity, made a device of the
-//! device-mapper's, and taken away again: the requests the pure functions
-//! of [`super`] write, made through the device-mapper's control device
-//! ([`CONTROL`]) -- the one way atomos makes a verified system, PID 1's
-//! root ([`super::NAME`]) and the system in the slot an installed machine
-//! marks good, which atomos Setup reads the machine by when it brings it a
-//! version from its stick (`atomos_update::installed`).
+//! A system verified through dm-verity, made a device of the device-mapper's,
+//! and taken away again: the requests the pure functions of [`super`] write,
+//! made through the device-mapper's control device ([`CONTROL`]) -- the one way
+//! atomos makes a verified system, PID 1's root
+//! ([`atomos_boot_disk::verity::NAME`]) and the system in the slot an installed
+//! machine marks good, which atomos Setup reads the machine by when it brings
+//! it a version from its stick (`atomos_update::installed`).
 
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::verity::Root;
 use atomos_syscall::device_mapper::Command;
-
-use super::Root;
 
 /// The device-mapper's control device.
 pub const CONTROL: &str = "/dev/mapper/control";
@@ -148,8 +147,8 @@ mod tests {
     use super::{asked, made_by, mapped, mapped_in, removed};
 
     /// A root as a build writes it onto the command line.
-    fn root() -> super::Root {
-        super::super::read(
+    fn root() -> atomos_boot_disk::verity::Root {
+        atomos_boot_disk::verity::read(
             "roothash=3f0c7a0b5e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a29180f7e6d5c4b3 \
              systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
              data-block-size=4096,hash-block-size=4096,data-blocks=60251,hash-offset=4096,\

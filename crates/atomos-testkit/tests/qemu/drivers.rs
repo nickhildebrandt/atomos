@@ -7,7 +7,7 @@
 //! kernel's modules ([`atomos_kernel_modules::modinfo`]); and in a measured
 //! run (roadmap M0.101) those of the machine's share: among them for a
 //! guest of `atomos-init`, which mounts the share itself
-//! ([`atomos_init::measurement`]), and with a first program of the guest's
+//! ([`atomos_boot_disk::measurement`]), and with a first program of the guest's
 //! own that mounts it for a guest that is a script ([`measured_script`]).
 
 use std::collections::BTreeMap;
@@ -24,7 +24,7 @@ use atomos_kernel_modules::{aliases, dependencies};
 use super::Parts;
 
 /// Of [`MODULES`], the drivers of a measured machine's share and every
-/// module they need (`atomos_init::measurement::DRIVERS`, roadmap M0.101).
+/// module they need (`atomos_boot_disk::measurement::DRIVERS`, roadmap M0.101).
 pub(super) const FOR_THE_SHARE: [&str; 10] = [
     "crypto/crc32c_generic.ko.xz",
     "drivers/nvdimm/libnvdimm.ko.xz",
@@ -247,13 +247,13 @@ pub(super) fn measured_script(parts: &Parts, fs: &mut Initramfs, line: &str) -> 
 /// the `busybox` at `busybox` there, which loads `modules` -- the files
 /// under [`DRIVERS_IN_THE_ARCHIVE`], in the order they load in -- mounts the
 /// share -- its device waited for five seconds at most, as libnvdimm makes
-/// it after its drivers' load returns ([`atomos_init::measurement::DEVICE`])
+/// it after its drivers' load returns ([`atomos_boot_disk::measurement::DEVICE`])
 /// -- and becomes the guest's `/init`, with the share named to what it
 /// runs; with none, it becomes `/init` unmeasured. What it says goes to the
 /// kernel's log, as a measured `atomos-init` says it
-/// ([`atomos_init::measurement::KEPT`]).
+/// ([`atomos_boot_disk::measurement::KEPT`]).
 fn first_program(busybox: &str, modules: &[&str]) -> String {
-    use atomos_init::measurement::{DEVICE, IN_THE_INITRAMFS, KEPT, RECORD, UNKEPT};
+    use atomos_boot_disk::measurement::{DEVICE, IN_THE_INITRAMFS, KEPT, RECORD, UNKEPT};
     let said = |what: &str| format!("echo \"{what}\" >/dev/kmsg");
     format!(
         "#!{busybox} sh\n\
@@ -284,11 +284,11 @@ fn first_program(busybox: &str, modules: &[&str]) -> String {
 
 /// `line`, the UKI's command line, as a guest of `atomos-init` is started
 /// with it: in a measured run naming the record on the share
-/// ([`atomos_init::measurement::VARIABLE`]), which the measured
+/// ([`atomos_boot_disk::measurement::VARIABLE`]), which the measured
 /// `atomos-init` mounts and counts into.
 pub(super) fn measured_line(line: &str) -> String {
     match atomos_testkit::measured::measurement() {
-        Some(_) => format!("{line} {}", atomos_init::measurement::VARIABLE),
+        Some(_) => format!("{line} {}", atomos_boot_disk::measurement::VARIABLE),
         None => line.to_owned(),
     }
 }

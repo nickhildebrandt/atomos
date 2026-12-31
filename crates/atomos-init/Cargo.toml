@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310)"
+description = "PID 1 inside the built image, and the ESP's machine ID and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310)"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -24,6 +24,11 @@ kind = "own"
 # (D-20261223-0659-4); PID 1's kernel words are not. A leaf on `thiserror`,
 # which this links already.
 atomos-arguments = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # The connection to systemd's manager's private socket, in emergency and
 # rescue mode, where no bus runs.
 atomos-dbus = { workspace = true }
@@ -104,9 +109,6 @@ atomos-uefi-identifiers = { workspace = true }
 # one place: the entry started, the try it counts, the partition it was
 # loaded from.
 atomos-uefi-variables = { workspace = true }
-# A partition's GUID read from its text into a table's order, and the
-# machine's ID read and made, by the one UUID (coretech-r5).
-atomos-uuid = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

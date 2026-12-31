@@ -9,7 +9,7 @@
 //! pool their configuration says they are of, the signatures of other
 //! formats, the arguments its units give it, the GUIDs it keeps on the ESP,
 //! the list of members there, every ESP of a table, whose machine record
-//! PID 1 reads (`esp::record::esps`), the record of a pool's datasets its root
+//! PID 1 reads (`atomos_init::record::esps`), the record of a pool's datasets its root
 //! carries, and the fact of a dataset whose mount is held, as the pool's
 //! unit that says what it lost reads it (roadmap M19.68).
 //! Whatever a firmware, a disk or a person put there, each reading ends in an
@@ -30,7 +30,7 @@
 //! `zio_checksum_label_verifier` takes over the block, recomputed by
 //! `sealed_labels`.
 
-use atomos_init::esp;
+use atomos_boot_disk::esp;
 use atomos_pools_model as pools;
 
 /// Where a label's configuration lies, `vl_vdev_phys`.
@@ -120,7 +120,7 @@ fn exercise(data: &[u8]) {
         .unwrap_or([0; 16]);
     for size in [0, 16, 128, 256] {
         let _ = esp::partition_number(data, size, wanted);
-        let _ = esp::record::esps(data, size);
+        let _ = atomos_init::record::esps(data, size);
     }
     for size in [0, 128, 256] {
         for number in [0, 1, 2, 128] {

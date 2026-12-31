@@ -981,7 +981,7 @@ fn the_pool_units_and_the_machine_agree_on_where_the_program_and_its_record_are(
     assert_eq!(
         format!(
             "{}/{}/{}",
-            atomos_init::esp::RUNNING_AT,
+            atomos_boot_disk::esp::RUNNING_AT,
             atomos_syscall_process::kept::ESP,
             atomos_pool_members::record::FILE
         ),

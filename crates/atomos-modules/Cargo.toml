@@ -154,6 +154,11 @@ atomos-backup-moment = { workspace = true }
 # accounts from that the account module takes over (decision 0026 as
 # amended).
 atomos-base-line = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.

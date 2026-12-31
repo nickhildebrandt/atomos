@@ -1,0 +1,62 @@
+[package]
+name = "atomos-boot-disk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The boot disk's formats, for the build, PID 1, the installer and the updater alike: the GUID partition table in the disk's own sectors, the boot disk's layout and its two slots, the ESP's files and the boots systemd-boot counts, systemd-boot's variables, the verified root the signed command line names, the Unified Kernel Image's sections and the PE headers they are read through, and the words PID 1 and the build share for a start"
+
+[package.metadata.atomos]
+# What PID 1, the build and the updater on the machine all read.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A GPT's header and entries checked by the one CRC-32 (§5d rule 28).
+atomos-checksum = { workspace = true }
+# A refusal of a UKI's or a stub's PE headers said with every cause under
+# it (§5d rule 39).
+atomos-error = { workspace = true }
+# The sector of the ESP's FAT, by the one FAT implementation's type
+# (D-20261223-0355): a leaf on nothing, whose FAT code stays its own.
+atomos-fat = { workspace = true }
+# Bytes written as hexadecimal -- a root hash, a salt, a machine's ID --
+# by the one writer of them (decision 0053).
+atomos-hexadecimal = { workspace = true }
+# Where the ESP is mounted and the one reading of `roothash=`, written once
+# for the build, PID 1 and the test fitting alike: a leaf that depends on
+# nothing.
+atomos-image-names = { workspace = true }
+# A UKI's and a stub's PE headers, read through the one reader of them
+# (REQ-IMAGE-323), which atomos's own stub reads by too.
+atomos-pe = { workspace = true }
+# The ESP's names an update stages under, which the one replacement of a
+# file keeps (`kept`).
+atomos-syscall-process = { workspace = true }
+# The firmware's variables systemd-boot and systemd-stub set, read at their
+# one place: the entry started, the try it counts.
+atomos-uefi-variables = { workspace = true }
+# A GUID's text and its UEFI byte order, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
+# Its errors' types (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What writes the command line the verified root is read from (decision
+# 0061): one set of words on both sides.
+atomos-image = { workspace = true }
+# The configuration every property test runs by, and the one way a test
+# starts a reference tool -- `partx`, `sfdisk` (§7).
+atomos-testkit = { workspace = true }
+# Every reader held to any bytes (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

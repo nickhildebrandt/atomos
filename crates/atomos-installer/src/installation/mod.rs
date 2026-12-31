@@ -174,7 +174,7 @@ pub struct Disks<'a> {
     /// The disks named, by their serials.
     pub named: &'a BTreeMap<String, PathBuf>,
     /// The sectors a file stands for: 512 where none is said.
-    pub files: Option<atomos_image::sector::Size>,
+    pub files: Option<atomos_boot_disk::sector::Size>,
     /// Whether the front end says they are another machine's.
     pub another: bool,
     /// Who reads the confirmation.

@@ -113,7 +113,7 @@ const INSTALL_LIMIT: &str = "151min";
 /// it -- a class's machine its image, a single machine its settings -- the
 /// networks it addresses by PPPoE, what its configuration asks of the
 /// machine's hardware ([`atomos_config::requirements::asked`], every boot
-/// disk's fixed share [`atomos_image::disk::BOOT_DISK`], the record
+/// disk's fixed share [`atomos_boot_disk::disk::BOOT_DISK`], the record
 /// [`atomos_hardware::asked::Asked`] the UKI closes) and acknowledges below
 /// the recommended level, and each pool -- on how many disks,
 /// the least room a member's partition must have ([`Config::least_member`],
@@ -146,7 +146,7 @@ pub fn declared(config: &Config) -> Declared {
         // key (D-20261224-0120): the one check the build's
         // `unbuilt-tpm-staging` asks too.
         keyed: config.vault_opened_at_boot().is_some(),
-        hardware: atomos_config::requirements::asked(config, atomos_image::disk::BOOT_DISK),
+        hardware: atomos_config::requirements::asked(config, atomos_boot_disk::disk::BOOT_DISK),
         acknowledged: atomos_config::requirements::acknowledged_findings(config),
         configuration: atomos_config::requirements::configuration(config),
         pools: config
@@ -424,7 +424,7 @@ mod tests {
         // systemd.unit(5)'s ConditionKernelCommandLine= reads an assignment
         // and a `!` before it; and the firmware's variables where
         // `atomos-init` mounts them.
-        let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+        let (key, value) = atomos_boot_disk::boot::SETUP_PARAMETER;
         assert_eq!(
             outside_setup(),
             (
@@ -463,10 +463,10 @@ mod tests {
         // The name the Setup profile's command line gives systemd, which
         // `atomos-init` lets the kernel's line end in.
         assert_eq!(
-            atomos_init::boot::SETUP_PARAMETER,
+            atomos_boot_disk::boot::SETUP_PARAMETER,
             ("systemd.unit", SETUP_TARGET)
         );
-        assert_eq!(atomos_init::boot::SETUP_TARGET, SETUP_TARGET);
+        assert_eq!(atomos_boot_disk::boot::SETUP_TARGET, SETUP_TARGET);
         // Reached once the system's initialisation is, as `rescue.target`
         // is, and nothing of `basic.target`, whose `sockets.target` would
         // start the image's listeners.
