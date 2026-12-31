@@ -10,7 +10,7 @@
 //! for every rule of magic, and the two together where a name's globs name
 //! several types (CONTRIBUTING.md §7, a reference implementation as the
 //! oracle). The crate keeps to the specification wherever it speaks, and
-//! GIO does not in six places: each difference is listed by the name of
+//! GIO does not in five places: each difference is listed by the name of
 //! GIO's choice, with the sentence of the specification it departs from
 //! ([`DEPARTURES`]), and a difference none of them names fails the test.
 //! What the program does not say -- a type's ancestors, its description,

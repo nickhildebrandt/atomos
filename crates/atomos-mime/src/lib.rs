@@ -11,11 +11,12 @@
 //! such choice named ([`Database::guess`]), whether one type is
 //! another ([`Database::is_a`]), its icon's names
 //! ([`Database::icon_names`]) and its description in the person's
-//! languages ([`comment`]). One crate for the format: the launcher, Files,
-//! the portal and the apps read the cache through it, and the image's
-//! build writes it, so that the cache a foreign program reads -- GLib's
-//! reader inside Chromium and GStreamer -- is the one atomos's own
-//! programs read.
+//! languages ([`comment`]). One crate for the format: the image's build
+//! writes the cache through it, and atomos's programs are to read it
+//! through it as they come -- the launcher, Files, the portal and the apps
+//! (04-openingfiles and the desktop's ports) -- so that the cache a foreign
+//! program reads, GLib's reader inside Chromium and GStreamer, is the one
+//! atomos's own programs read.
 //!
 //! The database is a directory, `/usr/share/mime` on an image: the
 //! packages' definitions under `packages/`, the cache beside them, and a
