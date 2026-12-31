@@ -349,7 +349,13 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
             &[("SSH_AUTH_SOCK", Some(socket.as_path()))],
         );
         let said = format!("{}{}", ran.said, ran.shown);
-        let refused = says_whole(&said, "and standard input is this terminal. Pipe them in");
+        // One answer it would read is piped in as "it", several as "them".
+        let refused = ["Pipe it in", "Pipe them in"].iter().any(|ending| {
+            says_whole(
+                &said,
+                &format!("and standard input is this terminal. {ending}"),
+            )
+        });
         assert!(
             ran.ended && ran.ok != rehearsal.asks && refused == rehearsal.asks,
             "{arguments:?}: {said}"
