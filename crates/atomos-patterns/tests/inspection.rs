@@ -174,6 +174,10 @@ fn corpus(bytes: usize, literals: &[(Vec<u8>, Case)], numbers: &mut Numbers) -> 
 /// Verifies: REQ-PATTERN-7. Technique: scenario. Oracle: specification.
 #[test]
 #[ignore = "a measurement: run it with --ignored when the literal set's speed is to be measured"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_literal_set_s_speed_over_sets_of_et_open_s_shape() {
     let mut numbers = Numbers::new(0x9E37_79B9_7F4A_7C15);
     for count in [500, 3_653, 43_056] {

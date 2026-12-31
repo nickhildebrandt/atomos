@@ -744,8 +744,8 @@ fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
     assert_eq!(
         said_at("k3s:tls/etcd_peers"),
         (
-            "sites.cluster.network".to_owned(),
-            Some(written(&named, "network:", "storage")),
+            "sites.cluster.advertised_on".to_owned(),
+            Some(written(&named, "advertised_on:", "storage")),
             true
         )
     );

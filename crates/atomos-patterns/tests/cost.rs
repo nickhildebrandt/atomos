@@ -188,6 +188,10 @@ fn line(pattern: &[u8], name: &str, bound: u64, steps: u64, time: f64, length: u
 /// Verifies: REQ-PATTERN-8. Technique: scenario. Oracle: invariant.
 #[test]
 #[ignore = "a measurement: run it with --ignored when the bound's constants are to be measured"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_worst_bytes_of_each_pattern_stay_within_its_bound_and_say_a_step_s_time() {
     let mut numbers = Numbers::new(0x2545_F491_4F6C_DD1D);
     let small = Limits {

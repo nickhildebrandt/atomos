@@ -124,6 +124,18 @@ fn unit(service: &Service) -> Vec<Expectation> {
             origin: origin.clone(),
             check: Check::unit_active(&unit),
         },
+        // Running at every ask is not running steadily: a program that ends
+        // three seconds after each start is active at most of them
+        // (realuse-r4-2). Its manager's count of the starts it made by
+        // itself is the witness. Broken by the daemon's own drop-in, which
+        // ends each run after a moment ([`Breaker::OfItsKind`]).
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("services:steady/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::UnitSteady { unit: unit.clone() },
+        },
         Expectation {
             // Another program, in a drop-in systemd reads at once.
             breaker: dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/true\n"),

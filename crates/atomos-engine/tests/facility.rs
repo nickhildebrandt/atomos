@@ -858,7 +858,8 @@ fn a_finished_release_whose_moment_lies_outside_its_key_s_life_is_refused_by_nam
     let mut keyring = Keyring::default();
     keyring.read(&key).expect("a key file");
     let (fingerprint, pin) = (keyring.fingerprints().remove(0), keyring.pins().remove(0));
-    let fingerprint_bytes = atomos_hexadecimal::decode_either_case::<Vec<u8>>(&fingerprint).expect("hex");
+    let fingerprint_bytes =
+        atomos_hexadecimal::decode_either_case::<Vec<u8>>(&fingerprint).expect("hex");
     let file = b"firmware-1/vendor.bin".to_vec();
     let finished = |released: &str| {
         atomos_recipe::finished::read(
@@ -2127,9 +2128,10 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
         let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
         let refused = recipes.keep_file(&sha256, bytes).expect_err("not kept");
         assert!(
-            refused
-                .0
-                .starts_with(&format!("{}: not kept: ", atomos_hexadecimal::encode(sha256))),
+            refused.0.starts_with(&format!(
+                "{}: not kept: ",
+                atomos_hexadecimal::encode(sha256)
+            )),
             "{}",
             refused.0
         );
