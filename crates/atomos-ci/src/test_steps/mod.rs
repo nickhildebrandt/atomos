@@ -342,25 +342,26 @@ fn ran(
     )?);
     reach(&mut steps, &REACHED, &reached);
     let kept = kept_tier(within.tier, std::env::var("ATOMOS_CI_KEPT").ok());
-    let history = within
-        .history
-        .join(format!("{}.tsv", crate::pdf_corpus::NAME));
+    let history = within.history.join(format!("{}.tsv", crate::corpora::NAME));
     corpus::handed(
         &mut steps,
-        &crate::pdf_corpus::readers_among(&members),
+        &crate::corpora::readers(&members),
         within.tier,
         &mut || {
-            crate::pdf_corpus::laid(
-                &crate::pdf_corpus::Setting {
-                    root,
-                    cargo: &cargo,
-                    history: &history,
-                    kept: &kept,
-                    tier: Some(within.tier),
-                },
-                crate::pdf_corpus::BOUNDS,
-            )
-            .map_err(|error| atomos_error::said(&error))
+            crate::corpora::store(&atomos_directories::Directories::of_this_process())
+                .and_then(|store| {
+                    crate::corpora::laid(
+                        (root, &cargo),
+                        &crate::corpora::Placed {
+                            store,
+                            history: Some((history.clone(), kept.clone())),
+                            tier: Some(within.tier),
+                        },
+                        &members.target_directory,
+                        crate::corpora::BOUNDS,
+                    )
+                })
+                .map_err(|error| atomos_error::said(&error))
         },
     );
     let ran = run_steps(root, within, &asked, &steps, directory.path())?;

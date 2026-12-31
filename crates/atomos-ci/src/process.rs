@@ -412,8 +412,8 @@ impl Program {
     /// standard input closed after what [`Program::input`] gave it, its
     /// output to nowhere and its errors the caller's standard error: a
     /// program whose notes reach whoever reads the caller's errors as it
-    /// says them -- the PDF corpus's lay, a slow one's each minute
-    /// ([`crate::pdf_corpus`]) -- and whose answer the caller knows
+    /// says them -- the pinned corpora's lay, a slow one's each minute
+    /// ([`crate::corpora`]) -- and whose answer the caller knows
     /// already.
     ///
     /// # Errors
