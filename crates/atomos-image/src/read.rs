@@ -1246,7 +1246,7 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
         });
     }
     // The one check of a table's partitions, inside the header's first and
-    // last usable sector (the UEFI Specification 2.10, 5.3.2 and 5.3.3).
+    // last usable sector (the UEFI Specification 2.11, 5.3.2 and 5.3.3).
     let usable = (
         u64::from_le_bytes(field(&header, 40)),
         u64::from_le_bytes(field(&header, 48)),

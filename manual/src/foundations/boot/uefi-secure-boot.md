@@ -135,16 +135,48 @@ component at once.
 
 ## Where atomos uses it
 
-- Every atomos machine boots with Secure Boot enforcing, under the
-  project's own keys and without shim, and every unified kernel image the
-  build makes is signed with the project's `db` key, as
-  [Trust and keys](../../concepts/trust-and-keys.md) explains.
-- Microsoft's KEK and `db` certificates stay beside the project's own, so
-  that option ROMs and another system on the same disk still start, and the
-  `db` certificate comes on every medium atomos writes, with a text on
-  enrolling it, as
+- Every unified kernel image and boot loader the build makes is signed
+  with the project's `db` key, without shim, as
+  [Trust and keys](../../concepts/trust-and-keys.md) explains. A machine
+  whose firmware enforces Secure Boot, its `db` holding the project's `db`
+  certificate, starts what a key in its `db` signed: the project's, and
+  while they stay there, its vendor's and Microsoft's, so that a medium
+  Microsoft's third-party UEFI CA signed starts on it too.
+  `atomos install --beside`, which writes a boot entry into the firmware of
+  the machine it runs on, refuses that machine before it writes anything
+  where its firmware enforces Secure Boot and its `db` does not hold the
+  project's certificate.
+- No installation refuses a machine whose Secure Boot is off yet;
+  `atomos install --beside` says it in its summary (decision 0099). Such a
+  machine starts any kernel its firmware is given, with any command line a
+  boot entry hands it. atomos's image on it says so at the highest priority
+  at every start, and
+  [`atomos doctor`](../../concepts/how-a-machine-is-installed.md#what-atomos-doctor-checks)
+  reports it as the error `secure-boot-not-enforced`; its updates go on.
+  Once roadmap M4.139 is built, atomos's own image stops on such a machine
+  and says how to turn Secure Boot on (decision 0102).
+- Whatever the firmware's state, an image is admitted only where the
+  project signed it: every image carries the project's `db` certificate in
+  its verified system, and atomos Setup and the updater write only an image
+  whose signature that certificate's key made. `atomos install --image`
+  holds the finished build's unified kernel image and boot loader to the
+  certificate in the project's keys directory, `atomos.project.keys/`;
+  where the certificate is not there, it writes them unchecked and says so
+  in a note.
+- atomos enrols no key in a machine's firmware yet. The firmware's `PK`
+  and `KEK` stay its vendor's, and the project's `db` certificate is put
+  into `db` by hand, in the firmware's own key management, from a
+  FAT-formatted stick, as `atomos install --beside` says when it is
+  missing. No medium atomos writes carries the certificate on its ESP for
+  the firmware yet. Planned (roadmap M8.5, M8.10): atomos Setup enrols the
+  project's own `PK`, `KEK` and `db` on a machine in setup mode; the `db`
+  certificate comes on every medium atomos writes, with a text on enrolling
+  it; and
   [Manage Secure Boot keys and the TPM policy](../../guides/secrets/manage-secure-boot-keys.md)
-  describes.
+  describes both. Microsoft's third-party UEFI CA is then kept only where
+  an option ROM cannot be enrolled by its own hash or a declared second
+  system starts beside atomos, so that foreign boot media are refused
+  everywhere else.
 - `atomos test` starts every machine it tests in firmware with the project's
   keys enrolled and Secure Boot enforced; there is no unchecked path.
 - Revoking old unified kernel images through `dbx` updates signed by the

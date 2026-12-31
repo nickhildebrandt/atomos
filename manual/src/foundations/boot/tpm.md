@@ -60,10 +60,19 @@ records it in a way that cannot be undone until the next reset.
 
 Each step that extends a PCR also writes an entry into the *event log*,
 which the firmware keeps in memory and the system can read: what was
-measured, into which PCR, and its digest. Replaying the log, extending a
-zero PCR with each digest in turn, must give the PCR's current value. If it
-does, the log is a true account of the start; if it does not, the log was
-changed.
+measured, into which PCR, and its digest. Replaying the log, extending each
+PCR from its value at reset with each digest in turn, must give the PCR's
+current value; if it does not, the log was changed or is missing entries.
+If it does, the log's digests are the ones the TPM was given, and nothing
+more: an entry's own words of what was measured are covered by its digest
+only for the kinds of entry whose digest the TCG PC Client Platform
+Firmware Profile defines as the hash of those words. A replay that matches
+is therefore no true account of the start by itself: whoever reads the log
+checks each entry's words against its digest, kind by kind, and believes
+none it cannot check. The firmware's log holds what the firmware and the
+boot loader measure; what the running system measures later, such as the
+phases of the start systemd extends PCR 11 with, and PCR 15, has a log of
+its own.
 
 The Linux TPM PCR Registry of the UAPI Group records what each PCR holds on
 a Linux system. The ones that matter most:
@@ -71,10 +80,10 @@ a Linux system. The ones that matter most:
 | PCR | Holds |
 | --- | --- |
 | 0 | the firmware's own code |
-| 1 | the firmware's settings |
+| 1 | the firmware's settings, and the boot variables `BootOrder` and `Boot####` |
 | 2, 3 | option ROMs and their data |
 | 4 | the boot loader and every program the firmware started after it |
-| 5 | the partition table and the boot variables |
+| 5 | the partition table, the boot manager's configuration, and the firmware's leaving of its boot services |
 | 7 | the Secure Boot state: whether it is on, PK, KEK, db, dbx, and which db entry let each program start |
 | 9 | the initial file system the kernel loaded |
 | 11 | the unified kernel image's parts, measured by systemd's stub, and later the phases of the start |
@@ -145,8 +154,15 @@ counter is refused.
 - **The bus can be read.** A discrete TPM sends what it unseals over a slow
   bus on the mainboard. With a probe on that bus, researchers have read
   disk keys as the machine started, with tools costing a few euros. A
-  session encrypted to the TPM, *parameter encryption*, or a PIN in the
-  policy closes this; a seal to PCRs alone does not.
+  session encrypted to the TPM, *parameter encryption*, closes this to a
+  probe that only listens; a seal to PCRs alone does not. It does not close
+  it to an *interposer*, a chip on the bus that answers in the TPM's place,
+  where the key the session is encrypted to was read from the TPM without
+  being checked: the interposer hands over a key of its own. A key known
+  from elsewhere -- recorded when the machine was installed, or certified
+  by the TPM's maker -- keeps it from reading what is unsealed; an
+  interposer that changes what is measured on its way to the TPM is out of
+  reach of any session.
 - **A machine stolen whole still starts.** Sealing protects a disk taken out
   of its machine, not the machine: whoever carries it away and switches it
   on gets the same measurements and the same unsealed key. Only a PIN, or a
@@ -175,8 +191,16 @@ counter is refused.
   Boot state in PCR 7, to an empty PCR 12 and to PCR 11 through a policy
   signed for every image of that machine, so that a seal holds across
   updates, as [Trust and keys](../../concepts/trust-and-keys.md) explains.
-  atomos Setup seals it at installation to PCR 11 and PCR 7, and the
-  machine's first start seals it again with PCR 12 besides.
+  What is sealed is the device's own key, made at random as the machine is
+  installed, and it is sealed once, at installation, for the start after
+  it, PCR 12 empty included; nothing seals it again, and the first start
+  writes nothing. Today the stand-in for atomos Setup that `atomos test`
+  lays in a test machine seals it; atomos Setup does once roadmap M8.30 is
+  built.
+- Every session atomos opens is encrypted to the storage key at
+  `0x81000001` as the TPM names it: a probe that only listens on the bus
+  reads nothing it unseals; an interposer is not held out. Holding the key
+  to the one recorded at installation is planned.
 - PCR 11 is extended again as soon as the machine leaves its early start,
   so a service that starts later cannot unseal the key.
 - A counter in the TPM holds the day of the oldest version a machine still

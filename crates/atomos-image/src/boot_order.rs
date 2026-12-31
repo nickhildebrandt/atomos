@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firmware's boot order and the boot entries it names (UEFI 2.10,
+//! The firmware's boot order and the boot entries it names (UEFI 2.11,
 //! section 3.3): `BootOrder`, the numbers of the entries the boot manager
 //! tries, first to last, each a little-endian `u16`; and `Boot####`, the
 //! variable an entry is kept in ([`crate::load_option`]), its number in
