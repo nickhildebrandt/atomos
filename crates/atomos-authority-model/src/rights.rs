@@ -9,14 +9,19 @@
 //! **Becoming root is for the project's administrators alone** (the
 //! owner, 2026-12-23 08:18; the coordinator's 2026-12-22 22:31 from
 //! Q-364, Q-392 and decision 0096): an action that grants root
-//! ([`ROOT_GRANTING`]) is authorised only for an administrator -- the
-//! account of an administrator who holds `full` on the machine in the
-//! signed list, decision 0096's one right that allows everything
-//! (decision 0297 point 4) -- or where a rule below names it. No group of
-//! the image's grants it, and no other right: there is no sixth right to
-//! elevate (0297, question 6, settled no). `auth_admin` means an
-//! administrator authenticates as themselves, never another person over
-//! their shoulder.
+//! ([`ROOT_GRANTING`]) is authorised only for an administrator whose right
+//! makes root on the machine (decision 0297 point 4) -- or where a rule
+//! below names it. No group of the image's grants it. Which right makes
+//! root is the catalogue's (decision 0456; the coordinator's
+//! D-20261229-2236 and D-20261229-2312 of 2026-12-29): `full` on every
+//! machine, and `administer` on the machines of its scope that are not
+//! infrastructure, decided by one function of the administrators' rights,
+//! `may_become_root`, not built yet (the record names its block): until
+//! 01-administerright lands, the table (`table.rs`) admits the holders of
+//! `full` alone. The right to act for persons gives no root, and no right
+//! to elevate is given to anyone who is no administrator. `auth_admin`
+//! means an administrator authenticates as themselves, never another
+//! person over their shoulder.
 //!
 //! **Every action a person who is no administrator could be granted is
 //! classified** (the coordinator's 2026-12-24 01:35 ruling on the
