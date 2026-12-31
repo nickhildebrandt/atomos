@@ -125,7 +125,12 @@ fn computed() -> String {
     let mut text = String::from(HEADER);
     let written = "a String takes every write";
     for k in 1..=16 {
-        writeln!(text, "generator {k} 4 {}", hex::encode(coefficients(k, 4))).expect(written);
+        writeln!(
+            text,
+            "generator {k} 4 {}",
+            atomos_hexadecimal::encode(coefficients(k, 4))
+        )
+        .expect(written);
     }
     for k in 1..=255 {
         let digest = IEEE.checksum(&coefficients(k, 256 - k));
@@ -133,7 +138,12 @@ fn computed() -> String {
     }
     for (k, m) in PARITY_SHAPES {
         for (j, shard) in parity(k, m).iter().enumerate() {
-            writeln!(text, "parity {k} {m} {j} {}", hex::encode(shard)).expect(written);
+            writeln!(
+                text,
+                "parity {k} {m} {j} {}",
+                atomos_hexadecimal::encode(shard)
+            )
+            .expect(written);
         }
     }
     text
@@ -173,7 +183,11 @@ fn the_golden_vectors_are_the_definition_s() {
             "generator" => {
                 let (k, m) = (number(1), number(2));
                 let rows: Vec<u8> = common::generator(k, m).concat();
-                assert_eq!(fields[3], hex::encode(&rows), "generator ({k}, {m})");
+                assert_eq!(
+                    fields[3],
+                    atomos_hexadecimal::encode(&rows),
+                    "generator ({k}, {m})"
+                );
             }
             "widest" => {
                 let (k, m) = (number(1), number(2));
@@ -188,7 +202,7 @@ fn the_golden_vectors_are_the_definition_s() {
                     .collect();
                 assert_eq!(
                     fields[4],
-                    hex::encode(&common::encode(&data, m)[j]),
+                    atomos_hexadecimal::encode(&common::encode(&data, m)[j]),
                     "parity ({k}, {m}) {j}"
                 );
             }
