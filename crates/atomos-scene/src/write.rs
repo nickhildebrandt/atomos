@@ -5,7 +5,7 @@
 
 use crate::{
     Area, Clip, ClipShape, Colour, Item, Layer, Mask, MaskKind, MaskRun, Node, Opacity, Outline,
-    Scene, Shadow, Texture, TextureKind, Transform,
+    Reference, Scene, Shadow, Texture, TextureKind, Transform,
 };
 
 /// The item tags, in the order the crate's page lists the items: the
@@ -31,8 +31,8 @@ pub(crate) mod tag {
     pub(crate) const OPACITY: u8 = 8;
     /// The tag of a [`crate::Layer`].
     pub(crate) const LAYER: u8 = 9;
-    /// The tag of a [`crate::Node`]'s fragment drawn where it stands; the
-    /// last tag, so the reader knows `NODE + 1` kinds.
+    /// The tag of a [`crate::Reference`] to a node's fragment; the last
+    /// tag, so the reader knows `NODE + 1` kinds.
     pub(crate) const NODE: u8 = 10;
 }
 
@@ -173,9 +173,15 @@ fn item(out: &mut Vec<u8>, item: &Item) {
             self::area(out, *area);
             self::items(out, items);
         }
-        Item::Node(Node(node)) => {
+        Item::Node(Reference {
+            node: Node(node),
+            x,
+            y,
+        }) => {
             out.push(tag::NODE);
             unsigned(out, (*node).into());
+            signed(out, (*x).into());
+            signed(out, (*y).into());
         }
     }
 }

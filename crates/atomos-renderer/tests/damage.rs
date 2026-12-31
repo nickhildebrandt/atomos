@@ -7,16 +7,18 @@
 
 mod common;
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Rect, Size};
 use atomos_renderer::Counts;
 use atomos_scene::{
-    Affine, Area, Border, Clip, ClipShape, Colour, Item, Opacity, Outline, Radii, Rectangle,
-    RoundedRectangle, Shadow, Texture, TextureHandle, TextureKind, Transform, Widths,
+    Affine, Area, Border, Clip, ClipShape, Colour, Fragment, Item, Node, Opacity, Outline, Radii,
+    Rectangle, RoundedRectangle, Scene, Shadow, Texture, TextureHandle, TextureKind, Transform,
+    Widths,
 };
 use proptest::collection;
 use proptest::prelude::{Strategy, any, prop_assert_eq, proptest};
 
-use common::{area, list, opaque, pixel, pixels, renderer, target};
+use common::{area, list, opaque, pixel, pixels, reaching_past, renderer, target};
 
 /// A list of `rows` rows of 20 pixels, each a fragment of its own with a
 /// card in the row's colour.
@@ -188,10 +190,14 @@ fn rows_changed_apart_are_drawn_each_under_its_own_scissor() {
     assert_eq!(counts.programs_bound, 1, "one program throughout");
 }
 
-/// What a generated frame holds: up to six rows, each of a colour, an
-/// alpha, a radius and a kind of drawing, overlapping the row below.
-fn frame() -> impl Strategy<Value = Vec<(u8, u8, u32, u8)>> {
-    collection::vec((any::<u8>(), any::<u8>(), 0..9_u32, 0..7_u8), 1..=6)
+/// What a generated frame holds: how far down its rows are placed, and up
+/// to six rows, each of a colour, an alpha, a radius and a kind of
+/// drawing, overlapping the row below.
+fn frame() -> impl Strategy<Value = (i32, Vec<(u8, u8, u32, u8)>)> {
+    (
+        0..4_i32,
+        collection::vec((any::<u8>(), any::<u8>(), 0..9_u32, 0..7_u8), 1..=6),
+    )
 }
 
 /// A generated row's drawing over `shape`, of `kind`: a rectangle, a
@@ -241,27 +247,40 @@ fn inset(area: Area, by: i32) -> Area {
     )
 }
 
-/// The scene of a generated frame.
-fn generated(rows: &[(u8, u8, u32, u8)]) -> atomos_scene::Scene {
-    let children: Vec<_> = (0..)
-        .zip(rows)
-        .map(|(index, &(red, alpha, radius, kind))| {
-            let top = index * 12;
-            let row = area(0, top, 24, top + 16);
-            let shape = area(1, top + 1, 23, top + 15);
-            let colour = Colour::straight(red, 0x80, 0x40, alpha);
-            (row, vec![drawing(kind, shape, radius, colour)])
-        })
-        .collect();
-    list(area(0, 0, 24, 80), &children)
+/// The scene of a generated frame: each row a fragment in its own
+/// coordinates, placed by the root 12 pixels below the one before it and
+/// `shift` further down, so that a row the next frame keeps may move.
+fn generated((shift, rows): &(i32, Vec<(u8, u8, u32, u8)>)) -> Scene {
+    let mut scene = Scene::new(Scale::ONE, Node(0));
+    let mut references = Vec::new();
+    for (index, &(red, alpha, radius, kind)) in (0..).zip(rows) {
+        let colour = Colour::straight(red, 0x80, 0x40, alpha);
+        let row = Fragment::new(
+            area(0, 0, 24, 16),
+            vec![drawing(kind, area(1, 1, 23, 15), radius, colour)],
+        )
+        .expect("a row");
+        let node = Node(index + 1);
+        scene.insert(node, row).expect("a row inserted");
+        let top = i32::try_from(index).expect("a row's number") * 12 + shift;
+        references.push(Item::Node(node.at(0, top)));
+    }
+    scene
+        .insert(
+            Node(0),
+            Fragment::new(area(0, 0, 24, 80), references).expect("the list"),
+        )
+        .expect("the list inserted");
+    scene
 }
 
 proptest! {
     // Each case draws three frames on llvmpipe: 64 keep the run short.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// A frame drawn by damage over the frame before it is the very frame
-    /// drawn whole into a target that held nothing.
+    /// A frame drawn by damage over the frame before it -- its rows
+    /// changed, gone, come or moved by their references alone -- is the
+    /// very frame drawn whole into a target that held nothing.
     ///
     /// Verifies: REQ-RENDERER-5. Technique: property, metamorphic. Oracle: metamorphic (drawn whole).
     #[test]
@@ -278,6 +297,38 @@ proptest! {
         let drawn_whole = renderer.context().read(&fresh, whole).expect("read");
         prop_assert_eq!(by_damage, drawn_whole);
     }
+}
+
+/// A child reaching past its parent's bounds, changed, is drawn by damage
+/// as it is drawn whole: the frame cuts it at its parent's bounds as the
+/// damage does, so no pixel past them is left from the frame before.
+///
+/// Verifies: REQ-RENDERER-5, REQ-RENDERER-6. Technique: state-transition. Oracle: metamorphic (drawn whole).
+#[test]
+fn a_changed_child_reaching_past_its_parent_leaves_nothing_stale() {
+    let mut renderer = renderer();
+    let mut kept = target(&mut renderer, 20, 8);
+    let mut fresh = target(&mut renderer, 20, 8);
+    let blue = opaque(0x35, 0x84, 0xe4);
+    renderer
+        .draw(&reaching_past(opaque(255, 0, 0)), &mut kept)
+        .expect("drawn");
+    let changed = renderer
+        .draw(&reaching_past(blue), &mut kept)
+        .expect("drawn");
+    assert_eq!(changed.damaged_area, 4 * 4, "the bar within its parent");
+    renderer.forget();
+    renderer
+        .draw(&reaching_past(blue), &mut fresh)
+        .expect("drawn");
+    let whole = Rect::of(Size {
+        width: 20,
+        height: 8,
+    });
+    let by_damage = renderer.context().read(&kept, whole).expect("read");
+    let drawn_whole = renderer.context().read(&fresh, whole).expect("read");
+    assert_eq!(pixel(&by_damage, 20, 12, 3), [0; 4]);
+    assert_eq!(by_damage, drawn_whole);
 }
 
 /// A frame drawn into another target than the last is drawn whole: what the

@@ -96,6 +96,24 @@ impl Area {
         })
     }
 
+    /// The area moved by `x` across and `y` down, in device pixels: with
+    /// a node's origin taken away, an area of the window in the node's own
+    /// coordinates (the crate's page, "A node's own coordinates").
+    ///
+    /// # Errors
+    ///
+    /// [`Fault::Unrepresentable`] where an edge moved lies beyond the 32
+    /// bits of a coordinate.
+    pub fn translated(self, x: i32, y: i32) -> Result<Self, Fault> {
+        let moved = |edge: i32, by: i32| edge.checked_add(by).ok_or(Fault::Unrepresentable);
+        Ok(Self {
+            left: moved(self.left, x)?,
+            top: moved(self.top, y)?,
+            right: moved(self.right, x)?,
+            bottom: moved(self.bottom, y)?,
+        })
+    }
+
     /// The left edge.
     #[must_use]
     pub const fn left(self) -> i32 {
@@ -382,6 +400,25 @@ mod tests {
         );
         assert_eq!(Area::sized(1, 0, u32::MAX, 0), Err(Fault::Unrepresentable));
         assert_eq!(Area::sized(0, 1, 0, u32::MAX), Err(Fault::Unrepresentable));
+    }
+
+    /// Verifies: REQ-SCENE-14. Technique: boundary, partition. Oracle: specification.
+    #[test]
+    fn an_area_moves_edge_by_edge_within_a_coordinate() {
+        let area = Area::new(-10, 5, 20, 40).expect("ordered");
+        assert_eq!(area.translated(-12, 7), Area::new(-22, 12, 8, 47));
+        assert_eq!(area.translated(0, 0), Ok(area));
+        let widest = Area::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX).expect("ordered");
+        // Each edge on its own: the left, the top, the right, the bottom.
+        assert_eq!(widest.translated(-1, 0), Err(Fault::Unrepresentable));
+        assert_eq!(widest.translated(0, -1), Err(Fault::Unrepresentable));
+        assert_eq!(widest.translated(1, 0), Err(Fault::Unrepresentable));
+        assert_eq!(widest.translated(0, 1), Err(Fault::Unrepresentable));
+        let point = Area::new(5, 5, 5, 5).expect("ordered");
+        assert_eq!(
+            point.translated(i32::MAX - 5, i32::MIN + 1),
+            Area::new(i32::MAX, i32::MIN + 6, i32::MAX, i32::MIN + 6)
+        );
     }
 
     /// Verifies: REQ-SCENE-5. Technique: partition, boundary. Oracle: specification.
