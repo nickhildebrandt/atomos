@@ -14,10 +14,12 @@
 //! and the schema's reference without its comments: administrators of every
 //! right, scoped by machines and by sites, one external, one whose key was
 //! renewed, and a recovery key that admitted an administrator, whose use
-//! was acknowledged, and that replaced another; and a shop's workloads and
-//! the entries that keep their data (roadmap M5.87). Read, the project's
-//! own choices are gathered, and every one missing said; what `validate`
-//! prints of its workloads is derived and said.
+//! was acknowledged, and that replaced another; a shop's workloads and the
+//! entries that keep their data (roadmap M5.87); and a `retention` with the
+//! backups' period at its lower bound, the backup's `every`, beside a
+//! shortened security evidence's acknowledgement (roadmap M3.180). Read,
+//! the project's own choices are gathered, and every one missing said; what
+//! `validate` prints of its workloads is derived and said.
 //!
 //! Checksums: none.
 

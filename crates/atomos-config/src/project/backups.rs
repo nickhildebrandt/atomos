@@ -41,7 +41,7 @@ struct Found {
 /// [`Error::Invalid`] for a class that holds backups, a second hub on a
 /// site, a pool of a machine a hub pulls that is not encrypted, a machine a
 /// hub reaches on no network, and -- where every machine is read -- the
-/// project's `backup` where no pool holds one.
+/// project's `backup` or `retention.backups` where no pool holds one.
 pub(super) fn derived(
     project: &Project,
     project_path: &str,
@@ -52,8 +52,8 @@ pub(super) fn derived(
     if hubs.is_empty() {
         return unheld(project, project_path, machines.len());
     }
-    // The project's `backup.every` and `backup.keep`, written wherever a
-    // pool holds backups (`crate::choices`).
+    // The project's `backup.every` and `retention.backups`, written
+    // wherever a pool holds backups (`crate::choices`).
     let settled = settled
         .map(|(every, keep)| scheduled(project_path, every).map(|schedule| (schedule, every, keep)))
         .transpose()?;
@@ -206,8 +206,11 @@ fn source(
 /// machine of the project -- `read` of them -- is there to say that none
 /// does.
 fn unheld(project: &Project, project_path: &str, read: usize) -> Result<(), Error> {
-    match &project.backup {
-        Some(backup) if read == project.machines.len() => Err(refused(
+    if read != project.machines.len() {
+        return Ok(());
+    }
+    if let Some(backup) = &project.backup {
+        return Err(refused(
             project_path,
             at(backup),
             "backup",
@@ -218,9 +221,27 @@ fn unheld(project: &Project, project_path: &str, read: usize) -> Result<(), Erro
             "no pool says `holds: [backups]`".to_owned(),
             "give the pool that is to keep the site's backups `holds: [backups]` in its \
              machine's file, or take `backup` out",
-        )),
-        _ => Ok(()),
+        ));
     }
+    if let Some(backups) = project
+        .retention
+        .as_ref()
+        .and_then(|retention| retention.value.backups.as_ref())
+    {
+        return Err(refused(
+            project_path,
+            at(backups),
+            "retention.backups",
+            (
+                "a period for backups no machine holds",
+                "a pool of one of the project's machines that holds the backups",
+            ),
+            "no pool says `holds: [backups]`".to_owned(),
+            "give the pool that is to keep the site's backups `holds: [backups]` in its \
+             machine's file, or take `backups` out of `retention`",
+        ));
+    }
+    Ok(())
 }
 
 /// Every pool that holds backups: none on a class, and one on a site.

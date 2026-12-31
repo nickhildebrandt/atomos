@@ -3,8 +3,10 @@
 //! The project's `retention` (decision 0160, Q-562): three classes of data,
 //! one period each, written where the project keeps a kind of the class;
 //! every kind of exactly one class; a consumer refused that reads further
-//! back than its class keeps; an incident's hold. Each test names the
-//! requirement it traces to, its technique and its oracle.
+//! back than its class keeps; an incident's hold; and the backups' period
+//! beside the classes (the owner's answer to evening item 15.3), no class
+//! of its own. Each test names the requirement it traces to, its technique
+//! and its oracle.
 
 mod common;
 
@@ -12,8 +14,8 @@ use std::net::IpAddr;
 
 use atomos_config::error::{Error, Location};
 use atomos_config::schema::retention::{
-    Class, Consumer, DataKind, Hold, Item, NotPersonalDetail, Period, Periods, Retention, Subjects,
-    Unwritten, outlived,
+    Class, Consumer, DataKind, Hold, Item, Key, NotPersonalDetail, Period, Periods, Retention,
+    Subjects, Unwritten, outlived,
 };
 use proptest::prelude::*;
 
@@ -42,6 +44,7 @@ fn periods(personal: u64, evidence: u64, aggregates: u64) -> Periods {
         personal_detail: Some(period(personal)),
         security_evidence: period(evidence),
         anonymous_aggregates: Some(period(aggregates)),
+        backups: None,
     }
 }
 
@@ -225,6 +228,7 @@ fn a_consumer_of_a_class_the_project_keeps_no_period_for_is_refused() {
         personal_detail: None,
         security_evidence: period(90),
         anonymous_aggregates: None,
+        backups: None,
     };
     let Err(Error::Invalid(refused)) =
         outlived(&[consumer(DataKind::DnsRefusals, 1)], &only_evidence)
@@ -451,7 +455,10 @@ fn a_written_block_without_a_kept_class_is_proposed_the_class_s_line_beneath_its
     // block. Technique: state -- block absent, written short, written whole,
     // written at another indentation; oracle: decision 0100's refusal of a
     // missing choice, with the line to copy.
-    let both = [Class::PersonalDetail, Class::SecurityEvidence];
+    let both = [
+        Key::Class(Class::PersonalDetail),
+        Key::Class(Class::SecurityEvidence),
+    ];
     assert_eq!(
         Retention::unwritten(None, &both, 9),
         Some(Unwritten {
@@ -461,7 +468,7 @@ fn a_written_block_without_a_kept_class_is_proposed_the_class_s_line_beneath_its
                    no longer (BGH)\n  security_evidence: 90d  # the journal, incidents, the \
                    audit: attacks surface late (BSI)"
                 .to_owned(),
-            classes: both.to_vec(),
+            keys: both.to_vec(),
         })
     );
     let short = block_of("retention:\n  security_evidence: 90d\n");
@@ -473,7 +480,7 @@ fn a_written_block_without_a_kept_class_is_proposed_the_class_s_line_beneath_its
             text: "  personal_detail: 7d  # addresses and names: for stopping abuse, no longer \
                    (BGH)"
                 .to_owned(),
-            classes: vec![Class::PersonalDetail],
+            keys: vec![Key::Class(Class::PersonalDetail)],
         })
     );
     let deeper = block_of("retention:\n    security_evidence: 90d\n");
@@ -482,8 +489,89 @@ fn a_written_block_without_a_kept_class_is_proposed_the_class_s_line_beneath_its
             .is_some_and(|unwritten| unwritten.text.starts_with("    personal_detail: 7d")),
     );
     assert_eq!(
-        Retention::unwritten(short.as_ref(), &[Class::SecurityEvidence], 9),
+        Retention::unwritten(short.as_ref(), &[Key::Class(Class::SecurityEvidence)], 9),
         None
+    );
+}
+
+/// Verifies: REQ-CONFIG-728. Technique: partition. Oracle: specification.
+///
+/// The owner's answer of 2026-12-22 to evening item 15.3 (the backups' days
+/// in the project's `retention`), decision 0160 ("a new class needs a
+/// decision of its own"): a partition over the block's keys, held to the
+/// decision's three classes and the backup's recommendation as its text
+/// states it.
+#[test]
+fn the_block_writes_the_three_classes_and_the_backups_period_which_is_no_class() {
+    let keys: Vec<&str> = Key::ALL.iter().map(|key| key.key()).collect();
+    assert_eq!(
+        keys,
+        [
+            "personal_detail",
+            "security_evidence",
+            "anonymous_aggregates",
+            "backups"
+        ]
+    );
+    // A class's key says what its class says.
+    for class in Class::ALL {
+        let key = Key::Class(class);
+        assert_eq!(
+            (
+                key.key(),
+                key.word(),
+                key.recommended(),
+                key.source(),
+                key.comment()
+            ),
+            (
+                class.key(),
+                class.word(),
+                class.recommended(),
+                class.source(),
+                class.comment()
+            )
+        );
+    }
+    // The backups' period, a quarter, with its reason.
+    assert_eq!(
+        (
+            Key::Backups.word(),
+            Key::Backups.recommended(),
+            Key::Backups.comment()
+        ),
+        ("backups", 90, "how far back a restore reaches")
+    );
+    assert!(
+        Key::Backups
+            .source()
+            .contains("longer than an intrusion commonly goes unseen"),
+        "{}",
+        Key::Backups.source()
+    );
+    // The classes stay three: every key but the backups' is a class's.
+    assert_eq!(
+        Key::ALL
+            .iter()
+            .filter(|key| !matches!(key, Key::Class(_)))
+            .collect::<Vec<_>>(),
+        [&Key::Backups]
+    );
+    // Where a pool holds backups, a written block without the backups'
+    // period is proposed its line beneath its own.
+    let short = block_of("retention:\n  security_evidence: 90d\n");
+    assert_eq!(
+        Retention::unwritten(
+            short.as_ref(),
+            &[Key::Class(Class::SecurityEvidence), Key::Backups],
+            9
+        ),
+        Some(Unwritten {
+            field: "retention.backups".to_owned(),
+            after: 7,
+            text: "  backups: 90d  # how far back a restore reaches".to_owned(),
+            keys: vec![Key::Backups],
+        })
     );
 }
 
@@ -512,22 +600,32 @@ fn the_periods_settle_only_once_every_kept_class_is_written() {
     let kept = settled(&whole, &both).expect("settled");
     assert_eq!(kept.personal_detail.map(|period| period.days), Some(7));
     assert_eq!(kept.anonymous_aggregates, None);
+    // The backups' period, no class, is carried where the block writes it,
+    // and nowhere else: what a machine says of its hub's copies is the
+    // project's alike on every machine.
+    assert_eq!(kept.backups, None, "no backups' period written");
+    let held = block_of("retention:\n  security_evidence: 90d\n  backups: 180d\n");
+    let with = settled(&held, &[Class::SecurityEvidence]).expect("settled");
+    assert_eq!(
+        with.backups.map(|period| (period.days, period.at.line)),
+        Some((180, 8))
+    );
 }
 
 #[test]
-fn a_recommendation_fills_each_class_s_own_field() {
-    // One field per class (decision 0160): what fills a class's period
-    // fills its own field and no other's. Technique: example per class;
-    // oracle: the block's reading of the same field.
-    for class in Class::ALL {
+fn a_recommendation_fills_each_key_s_own_field() {
+    // One field per class (decision 0160), and one for the backups: what
+    // fills a key's period fills its own field and no other's. Technique:
+    // example per key; oracle: the block's reading of the same field.
+    for key in Key::ALL {
         let mut block = Retention::default();
-        *block.written_mut(class) = block_of("retention:\n  security_evidence: 3d\n")
+        *block.written_mut(key) = block_of("retention:\n  security_evidence: 3d\n")
             .and_then(|written| written.value.security_evidence);
-        for other in Class::ALL {
+        for other in Key::ALL {
             assert_eq!(
                 block.written(other).is_some(),
-                other == class,
-                "{class:?} filled, {other:?} read"
+                other == key,
+                "{key:?} filled, {other:?} read"
             );
         }
     }
@@ -547,6 +645,62 @@ fn every_machine_of_a_project_takes_its_one_period_for_the_journal() {
     );
     assert_eq!(config.retention.of(Class::PersonalDetail), None);
     assert_eq!(config.retention.of(Class::AnonymousAggregates), None);
+}
+
+/// The finding a period of security evidence below the recommendation
+/// raises.
+const KEPT_SHORT: &str = "security-evidence-kept-short";
+
+/// Verifies: REQ-CONFIG-729. Technique: boundary. Oracle: specification.
+///
+/// Decision 0160's sourced recommendation (the BSI's ninety days), Q-518
+/// (the period the project's choice), the owner's "detect and warn"
+/// (archreview-r103 R103-17): boundary values -- a day, the day below the
+/// recommendation, the recommendation, the longest.
+#[test]
+fn security_evidence_kept_fewer_days_than_recommended_is_held_until_acknowledged() {
+    for (days, held) in [(1, true), (89, true), (90, false), (3650, false)] {
+        let config =
+            on(&format!("retention:\n  security_evidence: {days}d\n"), "").expect("it assembles");
+        assert_eq!(
+            common::projects::held_by(&config, KEPT_SHORT).is_some(),
+            held,
+            "{days} days"
+        );
+    }
+    let config = on("retention:\n  security_evidence: 1d\n", "").expect("it assembles");
+    let stopped = common::projects::held_by(&config, KEPT_SHORT).expect("held");
+    // Said at the project's line, naming the ninety days and their source.
+    assert_eq!(
+        stopped
+            .warning
+            .at
+            .as_ref()
+            .map(|(field, at)| (field.as_str(), at.line)),
+        Some(("retention.security_evidence", 2))
+    );
+    for words in ["for 1d", "line 2", "fewer than the 90 days", "BSI"] {
+        assert!(
+            stopped.warning.text.contains(words),
+            "{words} not in {}",
+            stopped.warning.text
+        );
+    }
+    // Acknowledged with its reason, it holds nothing. The digest of
+    // "security-evidence-kept-short", "", "retention.security_evidence: 1d;
+    // project: gw" (`digest::framed`, the domain "atomos finding facts"), as
+    // an independent implementation -- Python's hashlib over the fields,
+    // each after its length as eight bytes, least significant first --
+    // computes it.
+    let acknowledged = on(
+        "retention:\n  security_evidence: 1d\nacknowledge:\n  - warning: \
+         security-evidence-kept-short\n    digest: \
+         8d305fa1ee7b97bd59003005bf7acefda3bc950483e266af442d15b7daa663f1\n    because: the works \
+         agreement keeps the journal for a day\n",
+        "",
+    )
+    .expect("it assembles");
+    assert!(common::projects::held_by(&acknowledged, KEPT_SHORT).is_none());
 }
 
 proptest! {
