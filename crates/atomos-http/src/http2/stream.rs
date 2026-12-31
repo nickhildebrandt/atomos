@@ -178,6 +178,10 @@ impl Length {
 }
 
 /// A stream the connection keeps.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a fact of the stream's own, set and read apart"
+)]
 #[derive(Debug, Clone)]
 pub(crate) struct Stream {
     /// What this endpoint sends.
@@ -206,6 +210,13 @@ pub(crate) struct Stream {
     /// What its small DATA frames cost the connection's budget while the
     /// caller has not consumed their content (h2's `is_budgeted` frames).
     pub(crate) budgeted: usize,
+    /// Where the peer's request on it was malformed and handed to the
+    /// caller for one final response: the spans begun since, against the
+    /// bound on how long it waits; its content is passed over.
+    pub(crate) malformed: Option<u8>,
+    /// Whether its close was added to the span's allowance of frames that
+    /// carry nothing.
+    pub(crate) counted: bool,
 }
 
 impl Stream {
@@ -223,6 +234,8 @@ impl Stream {
             updating: false,
             empty_forgiven: false,
             budgeted: 0,
+            malformed: None,
+            counted: false,
         }
     }
 

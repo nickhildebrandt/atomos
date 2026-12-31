@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `h2`: `src/hpack/decoder.rs`; fields handed out borrowed from the
-//! block, the table or one reused buffer, a block decoded whole, and the size
-//! update a lowered setting asks, refused where it is missing as nghttp2
-//! refuses it, are atomos's own.
+//! block, the table or one reused buffer, a block decoded whole, the size
+//! update a lowered setting asks,
+//! refused where it is missing as nghttp2 refuses it, and a third size update
+//! at a block's start refused, which h2 0.4.21 and libnghttp2 1.64.0 take,
+//! are atomos's own.
 //!
 //! What is h2's: the decoder -- its representations, its integers bounded to
 //! five octets, its strings, its dynamic table, the size updates taken at a
@@ -18,11 +20,14 @@
 //! field to field: nothing is allocated for a field but the dynamic table's
 //! entry where the field is inserted, its name and value copied together.
 //! A field the caller passes over is decoded all the same, so that the
-//! table stays in step.
+//! table stays in step and every string is checked, a block whose fields
+//! nobody takes as much as any (RFC 9113 section 4.3; the coordinator's
+//! ruling h2pad-1 of 2026-12-31).
 //!
-//! The table's size is the peer's to change, at a block's start, up to the
-//! `SETTINGS_HEADER_TABLE_SIZE` atomos sent: the largest acknowledged since
-//! the last block, as h2 allows it, where several were. Where atomos
+//! The table's size is the peer's to change, at a block's start, by two
+//! updates at most, up to the `SETTINGS_HEADER_TABLE_SIZE` atomos sent: the
+//! largest acknowledged since the last block, as h2 allows it, where several
+//! were. Where atomos
 //! lowered it below the table's size, the next block must begin with a
 //! size update to at most the lowest -- the peer's encoder must say it
 //! (RFC 7541 section 4.2) -- so that the table never holds more than the
@@ -118,8 +123,8 @@ impl Decoder {
     /// The whole field block `block` decoded, `each(name, value)` called
     /// for every field in order, the dynamic table kept in step whatever
     /// `each` does with them. A size update is taken only before the
-    /// block's first field line (RFC 7541 section 4.2), and only to the
-    /// size the setting allows.
+    /// block's first field line, at most two of them (RFC 7541 section
+    /// 4.2), and only to the size the setting allows.
     pub(crate) fn decode(
         &mut self,
         block: &[u8],
@@ -130,10 +135,17 @@ impl Decoder {
         }
         let mut cursor = Cursor { block, at: 0 };
         let mut fields = false;
+        let mut updates = 0_usize;
         while let Some(&first) = block.get(cursor.at) {
             if first & 0b1110_0000 == 0b0010_0000 {
                 if fields {
                     return Err(Undecodable::LateSizeUpdate);
+                }
+                // An encoder needs two at most: the smallest size since
+                // the last block, then the last (RFC 7541 section 4.2).
+                updates += 1;
+                if updates > 2 {
+                    return Err(Undecodable::SizeUpdates);
                 }
                 let size = cursor.integer(5)?;
                 let limit = self.lowered.take().unwrap_or(self.allowed);
@@ -175,6 +187,25 @@ impl Decoder {
             }
         }
         Ok(())
+    }
+
+    /// The bytes it holds allocated: its buffer for Huffman-encoded strings
+    /// and its table's list of entries, whether used or not (the list
+    /// keeps its room once entries are evicted), and its dynamic table's
+    /// size as RFC 7541 section 4.1 counts it.
+    pub(crate) fn held(&self) -> (usize, usize) {
+        (
+            self.scratch.capacity()
+                + self.table.entries.capacity() * size_of::<(Box<[u8]>, usize)>(),
+            self.table.size,
+        )
+    }
+
+    /// Its buffer for Huffman-encoded strings held to `kept` bytes, after a
+    /// block whose strings were longer.
+    pub(crate) fn release(&mut self, kept: usize) {
+        self.scratch.clear();
+        self.scratch.shrink_to(kept);
     }
 
     /// The octets `text` names.
@@ -469,6 +500,77 @@ mod tests {
                 limit: 4096
             })
         );
+    }
+
+    // Decision table of RFC 7541 section 4.2's count of size updates at a
+    // block's start (archreview-r152 R152-6): an encoder signals two at
+    // most, the smallest size since the last block and then the last.
+    // Rows: two, the smaller then the final, taken and the table at the
+    // final size; three refused, whatever their sizes; one, and none,
+    // taken. Oracle: specification. h2 0.4.21 refuses a size update only
+    // after a field line (its `src/hpack/decoder.rs`:187-249) and
+    // libnghttp2 1.64.0 took 8,000 at a block's start (archreview-r146
+    // Q2-4): both take the third.
+    #[test]
+    fn a_third_size_update_at_a_block_s_start_is_refused() {
+        let mut decoder = Decoder::new(4096);
+        assert_eq!(
+            fields_of(&mut decoder, &[0x20, 0x3f, 0xe1, 0x1f, 0x82]),
+            Ok(vec![field(":method", "GET")])
+        );
+        assert_eq!(decoder.max_size(), 4096);
+        assert_eq!(decoder.table().1, 0);
+        for three in [
+            &[0x20, 0x20, 0x20, 0x82][..],
+            &[0x20, 0x3f, 0xe1, 0x1f, 0x3f, 0x45],
+        ] {
+            assert_eq!(
+                fields_of(&mut Decoder::new(4096), three),
+                Err(Undecodable::SizeUpdates),
+                "{three:?}"
+            );
+        }
+        let mut decoder = Decoder::new(4096);
+        assert_eq!(
+            fields_of(&mut decoder, &[0x3f, 0x45, 0x82]),
+            Ok(vec![field(":method", "GET")])
+        );
+        assert_eq!(decoder.max_size(), 100);
+        assert_eq!(
+            fields_of(&mut decoder, &[0x82]),
+            Ok(vec![field(":method", "GET")])
+        );
+        // Each block counts its own.
+        assert_eq!(
+            fields_of(&mut decoder, &[0x20, 0x20, 0x82]),
+            Ok(vec![field(":method", "GET")])
+        );
+    }
+
+    // Boundary: the buffer for Huffman-encoded strings grows to a long
+    // value's length and is held to what it is given back to.
+    #[test]
+    fn the_strings_buffer_is_given_back_after_a_long_block() {
+        let mut decoder = Decoder::new(4096);
+        let long = huffman_of(&[b'a'; 10_000]);
+        let mut block = vec![0x00, 1, b'x', 0xff];
+        let mut length = Vec::new();
+        let mut rest = long.len() - 127;
+        while rest >= 128 {
+            length.push(u8::try_from(rest % 128).expect("seven bits") | 0x80);
+            rest /= 128;
+        }
+        length.push(u8::try_from(rest).expect("seven bits"));
+        block.extend(length);
+        block.extend(&long);
+        assert_eq!(
+            fields_of(&mut decoder, &block).map(|fields| fields[0].1.len()),
+            Ok(10_000)
+        );
+        assert!(decoder.held().0 >= 10_000);
+        decoder.release(4096);
+        assert!(decoder.held().0 <= 4096);
+        assert_eq!(decoder.held().1, 0);
     }
 
     // State transition of a lowered setting (RFC 7541 section 4.2): the
