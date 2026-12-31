@@ -420,6 +420,10 @@ msgstr "Neprijungtas joks mikrofonas"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Neveikia jokia garso tarnyba, todėl nepavyksta rasti mikrofono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Nepavyksta nuskaityti garso įrenginio, todėl nepavyksta rasti mikrofono"
+
 msgid "Export Recording"
 msgstr "Eksportuoti įrašą"
 

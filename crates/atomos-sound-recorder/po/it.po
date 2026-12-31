@@ -412,6 +412,10 @@ msgstr "Nessun microfono collegato"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Nessun servizio audio in esecuzione: impossibile trovare un microfono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Impossibile leggere un dispositivo audio: impossibile trovare un microfono"
+
 msgid "Export Recording"
 msgstr "Esporta registrazioni"
 

@@ -3,21 +3,64 @@
 //! The microphones followed over the `PulseAudio` protocol: the desktop's
 //! fixture served by the desktop's one fake sound server, each source shown
 //! by the name its active port has where Settings and the quick settings
-//! show it, the name following the port, and a server that cannot be
-//! followed said and the microphones unlistable.
+//! show it, the name following the port, a server that cannot be
+//! followed said and the microphones unlistable, and a device that cannot
+//! be read said and the server followed on.
 
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Instant;
 
-use atomos_desktop_testkit::sound::server::{Graph, Sound};
+use atomos_desktop_testkit::sound::server::{Graph, Node, Sound};
 use atomos_desktop_testkit::sound::{self as fixture, State};
 use atomos_desktop_testkit::wait::{drained_on, until_undrained_on};
+use atomos_journal::entry::Entry;
+use atomos_journal::message::microphones::MICROPHONES_UNREADABLE;
+use atomos_journal::{Journal, Priority, Recorded, Recording};
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::server::{self, Error, Reading};
 use atomos_microphones::{Found, Microphones};
 use atomos_testkit::timeout::Timeout;
 
+/// What the test process said to its journal, kept from before its first
+/// entry: every test that can say one starts on [`on_context`], which
+/// gives the process's journal this place first.
+#[derive(Debug, Clone, Default)]
+struct Heard(Arc<Mutex<Recording>>);
+
+impl Journal for Heard {
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(entry);
+    }
+}
+
+/// The process's journal, given its place once.
+static HEARD: LazyLock<Heard> = LazyLock::new(|| {
+    let heard = Heard::default();
+    assert!(
+        atomos_journal::say_to(heard.clone()),
+        "the process's journal was made before the tests gave it its place"
+    );
+    heard
+});
+
+/// The entries said of a device that cannot be read, in order.
+fn unreadable_said() -> Vec<Recorded> {
+    HEARD
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .of(&MICROPHONES_UNREADABLE)
+        .into_iter()
+        .cloned()
+        .collect()
+}
+
 /// `body` on a main context of its own, the thread's default.
 fn on_context(body: impl FnOnce(&glib::MainContext)) {
+    LazyLock::force(&HEARD);
     let context = glib::MainContext::new();
     context
         .with_thread_default(|| body(&context))
@@ -260,7 +303,10 @@ fn a_server_that_breaks_the_protocol_or_does_not_answer_is_left() {
     // Requirement: decision 0266, amended; every request answered within a
     // bound. Technique: partition (a server whose answers break the
     // protocol; one that floods events, read again and again; one that
-    // answers nothing). Oracle: the reader's error, by kind.
+    // answers nothing). Oracle: the reader's error, by kind. A packet
+    // whose frame breaks the protocol ends the connection, as no next
+    // packet can be found after it; a reply that came whole but holds a
+    // device that cannot be read does not (the next test).
     on_context(|context| {
         let ended = |graph: Graph| {
             let (_directory, socket) = place();
@@ -296,5 +342,88 @@ fn a_server_that_breaks_the_protocol_or_does_not_answer_is_left() {
         until_undrained_on(context, "a reading", || microphones.listed());
         sound.end();
         until_undrained_on(context, "the end", || microphones.unavailable().is_some());
+    });
+}
+
+#[test]
+fn a_device_that_cannot_be_read_leaves_the_microphones_followed() {
+    // Requirement: the norms round 26, finding 1: one device of any
+    // program described with a byte that is no UTF-8 ends nothing; it is
+    // said once with its cause, the list stays as last read, and the
+    // microphones are listed again once it goes, without a restart.
+    // Technique: state transition over the fake server: the fixture read,
+    // a source described with 0xff added, the default moved while it is
+    // there, the source taken away; then a server that has one before the
+    // first reading, of no microphone read. Oracle: the choice's reason;
+    // the journal's entries of the catalogue's message and their cause;
+    // the fake server's own count of its clients -- one connection each.
+    on_context(|context| {
+        let odd = Node::stereo("virtual.odd", "Odd Source", 100, "analog-input-mic");
+        let (_directory, socket) = place();
+        let machine = fixture::laptop_with_headset();
+        let sound = Sound::start(&socket, Graph::of(&machine)).expect("the server");
+        let microphones = Microphones::new();
+        microphones.start(socket.clone());
+        until_undrained_on(context, "the sources", || microphones.listed());
+        let read = microphones.found();
+        let default = |microphones: &Microphones| {
+            microphones
+                .found()
+                .into_iter()
+                .find(|source| source.default)
+                .map(|source| source.name)
+        };
+        assert_eq!(default(&microphones).as_deref(), Some(fixture::MICROPHONE));
+        sound.change(|graph| graph.unreadable.push(odd.clone()));
+        until_undrained_on(context, "the device said", || !unreadable_said().is_empty());
+        let said = unreadable_said();
+        let entry = said.first().expect("the entry");
+        assert_eq!(entry.priority, Priority::Warning);
+        assert!(
+            entry.text.starts_with(
+                "the microphones cannot be read anew, those read last kept: \
+                 a source of the sound server's cannot be read: the string at byte "
+            ) && entry.text.ends_with(" is not ended UTF-8"),
+            "{}",
+            entry.text
+        );
+        // The list as it was read, a microphone among it: Record stays.
+        assert_eq!(microphones.found(), read);
+        assert!(microphones.listed());
+        assert_eq!(microphones.unavailable(), None);
+        // A change while the device is there reads nothing anew, and says
+        // nothing more; the change is read once the device has gone.
+        sound.change(|graph| graph.input = Some(fixture::HEADSET_MICROPHONE.to_owned()));
+        sound.change(|graph| graph.unreadable.clear());
+        until_undrained_on(context, "the sources read anew", || {
+            default(&microphones).as_deref() == Some(fixture::HEADSET_MICROPHONE)
+        });
+        assert_eq!(microphones.unavailable(), None);
+        assert_eq!(unreadable_said().len(), 1, "said once");
+        assert_eq!(sound.clients(), 1, "followed on the one connection");
+        microphones.stop();
+
+        // One there before the first reading: none read is a microphone,
+        // and the reason is the device, not the server.
+        let (_directory, socket) = place();
+        let graph = Graph {
+            unreadable: vec![odd],
+            ..Graph::of(&machine)
+        };
+        let sound = Sound::start(&socket, graph).expect("the server");
+        let first = Microphones::new();
+        first.start(socket.clone());
+        until_undrained_on(context, "the device's reason", || {
+            first.unavailable().is_some()
+        });
+        assert_eq!(first.unavailable(), Some(Unavailable::UnreadableDevice));
+        assert!(!first.listed());
+        assert_eq!(unreadable_said().len(), 2, "said by the second start");
+        sound.change(|graph| graph.unreadable.clear());
+        until_undrained_on(context, "the sources", || first.listed());
+        assert_eq!(first.unavailable(), None);
+        assert_eq!(shown(&first.found()), shown(&read));
+        assert_eq!(sound.clients(), 1, "no start anew");
+        first.stop();
     });
 }

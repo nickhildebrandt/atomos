@@ -412,6 +412,10 @@ msgstr "Mikrofonia ei ole yhdistetty"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Äänipalvelu ei ole käynnissä, joten mikrofonia ei löydy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Äänilaitetta ei voi lukea, joten mikrofonia ei löydy"
+
 msgid "Export Recording"
 msgstr "Vie nauhoitus"
 

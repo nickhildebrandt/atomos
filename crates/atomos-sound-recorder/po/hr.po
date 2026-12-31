@@ -422,6 +422,10 @@ msgstr "Nijedan mikrofon nije povezan"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Nijedna zvučna usluga nije pokrenuta pa nije moguće pronaći mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Zvučni uređaj nije moguće pročitati pa nije moguće pronaći mikrofon"
+
 msgid "Export Recording"
 msgstr "Izvezi snimke"
 

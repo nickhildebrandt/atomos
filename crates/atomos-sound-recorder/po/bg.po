@@ -458,6 +458,10 @@ msgid "No sound service is running, so no microphone can be found"
 msgstr "Не работи звукова услуга, затова не може да бъде открит микрофон"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Звуково устройство не може да бъде прочетено, затова не може да бъде открит микрофон"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Export Recording"
 msgstr "Изнасяне на записа"
 
