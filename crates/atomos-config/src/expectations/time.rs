@@ -30,6 +30,7 @@ use super::{
     Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Section, Speaks, Stopped,
     TlsFrom, dropped_in_sections,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Served};
 use crate::schema::time::{
@@ -74,7 +75,7 @@ fn served(config: &Config) -> Vec<Expectation> {
                         [SERVER_SOCKET, SERVER_UNIT],
                         Outcome::Refused,
                     )),
-                    id: format!("time:answers/{}", network.name.value),
+                    id: Id::of(format!("time:answers/{}", network.name.value)),
                     level: Level::Three,
                     origin: Origin::placed("networks.role", &network.role),
                     check: Check::ClockAnswers {
@@ -89,7 +90,7 @@ fn served(config: &Config) -> Vec<Expectation> {
             &[(Section::Service, "CapabilityBoundingSet=CAP_NET_RAW\n")],
             Some((SERVER_AGAIN, SERVER_AGAIN)),
         ),
-        id: "time:server_unprivileged".to_owned(),
+        id: Id::of("time:server_unprivileged"),
         level: Level::Three,
         origin: Origin::defaulted("time"),
         check: sh(capabilities(SERVER_UNIT, NONE_AT_ALL)),
@@ -133,7 +134,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
             Some([
                 Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!("time:nts/{on}"),
+                    id: Id::of(format!("time:nts/{on}")),
                     level: Level::Four,
                     origin: origin.clone(),
                     check: Check::Certified(CertFrom {
@@ -149,7 +150,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                 // of the machine's is (Q-249).
                 Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!("time:nts_audited/{on}"),
+                    id: Id::of(format!("time:nts_audited/{on}")),
                     level: Level::Four,
                     origin: origin.clone(),
                     check: Check::TlsAudited(TlsFrom {
@@ -170,7 +171,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         Stopped::units([SYNCHRONISER_UNIT], Outcome::Otherwise)
                             .then(format!("rm -f {STATUS}")),
                     ),
-                    id: format!("time:nts_served/{on}"),
+                    id: Id::of(format!("time:nts_served/{on}")),
                     level: Level::Four,
                     origin,
                     check: Check::NtsServed {
@@ -188,7 +189,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
     // the project's root issue it (Q-485), and from no other authority.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
-        id: "time:nts_given".to_owned(),
+        id: Id::of("time:nts_given"),
         level: Level::One,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::FileContains {
@@ -275,7 +276,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 Stopped::units([SYNCHRONISER_UNIT], Outcome::Otherwise)
                     .then(format!("rm -f {STATUS}")),
             ),
-            id: "time:kept".to_owned(),
+            id: Id::of("time:kept"),
             level: Level::Three,
             origin: Origin::defaulted("time"),
             check: sh(format!("{}printf '%s\\n' \"$said\"", status())),
@@ -289,7 +290,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 )],
                 Some((STEERER_AGAIN, STEERER_AGAIN)),
             ),
-            id: "time:steerer_alone".to_owned(),
+            id: Id::of("time:steerer_alone"),
             level: Level::Three,
             origin: Origin::defaulted("time"),
             check: sh(capabilities(STEERER_UNIT, SET_CLOCK_ALONE)),
@@ -300,7 +301,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 &[(Section::Service, "CapabilityBoundingSet=CAP_NET_RAW\n")],
                 Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
             ),
-            id: "time:synchroniser_unprivileged".to_owned(),
+            id: Id::of("time:synchroniser_unprivileged"),
             level: Level::Three,
             origin: Origin::defaulted("time"),
             check: sh(capabilities(SYNCHRONISER_UNIT, NONE_AT_ALL)),
@@ -361,7 +362,7 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
             &[(Section::Service, cut)],
             Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
         ),
-        id: "time:synchronised".to_owned(),
+        id: Id::of("time:synchronised"),
         level: Level::Four,
         origin: source(config),
         check: after_the_clock(
@@ -382,7 +383,7 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 &format!("systemctl restart {WAITER_UNIT}"),
             )),
         ),
-        id: "time:sync_target".to_owned(),
+        id: Id::of("time:sync_target"),
         level: Level::Three,
         origin: Origin::defaulted("time"),
         check: after_the_clock(
@@ -463,7 +464,7 @@ fn synchronised_target(config: &Config) -> Expectation {
                 ),
             )),
         ),
-        id: "time:synchronised_target".to_owned(),
+        id: Id::of("time:synchronised_target"),
         level: Level::Three,
         origin: Origin::defaulted("time"),
         // The target asked once its own start, where the mark queued it,
@@ -494,7 +495,7 @@ fn hypervisor_read_by_the_time_service(config: &Config) -> Option<Expectation> {
             &[(Section::Service, "DeviceAllow=\n")],
             Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
         ),
-        id: "time:hypervisor_clock".to_owned(),
+        id: Id::of("time:hypervisor_clock"),
         level: Level::Three,
         origin,
         // On KVM alone: elsewhere there is no clock of it to read, which is
@@ -525,7 +526,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
         let origin = Origin::in_the_project("machines.name", Some(runs.entered));
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("time:router/{}", network.name.value),
+            id: Id::of(format!("time:router/{}", network.name.value)),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -549,7 +550,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
                 mends: format!("rm {denied} && systemctl daemon-reload && {SYNCHRONISER_AGAIN}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("time:router_reached/{}", network.name.value),
+            id: Id::of(format!("time:router_reached/{}", network.name.value)),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {

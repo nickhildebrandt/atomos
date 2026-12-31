@@ -22,6 +22,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, dropped_in, dropped_in_sections,
     quoted,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT};
 
@@ -51,7 +52,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let screen = if graphical { SCREEN_ACCOUNT } else { account };
     let mut out = vec![Expectation {
         breaker: stopped(),
-        id: "kiosk:running".to_owned(),
+        id: Id::of("kiosk:running"),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::unit_active(&format!("{UNIT}.service")),
@@ -78,7 +79,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     out.push(Expectation {
         breaker: stopped(),
-        id: "kiosk:shows".to_owned(),
+        id: Id::of("kiosk:shows"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -92,7 +93,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(Expectation {
         // Root, by its number, which no account's name is a part of.
         breaker: dropped_in(&format!("{UNIT}.service"), Section::Service, "User=0\n"),
-        id: "kiosk:as".to_owned(),
+        id: Id::of("kiosk:as"),
         level: Level::Three,
         origin: as_whom.clone(),
         check: Check::CommandSucceeds {
@@ -164,7 +165,7 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
         .flatten()
         .map(|(id, option, value, origin)| Expectation {
             breaker: stopped(),
-            id: id.to_owned(),
+            id: Id::of(id),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
@@ -212,7 +213,7 @@ fn cards_refused() -> Expectation {
             &[(Section::Service, "SupplementaryGroups=video\n")],
             Some((&restarted, &restarted)),
         ),
-        id: "kiosk:cards".to_owned(),
+        id: Id::of("kiosk:cards"),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
@@ -289,7 +290,7 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
             &[(Section::Service, broken)],
             Some((&restarted, &restarted)),
         ),
-        id: "kiosk:devices".to_owned(),
+        id: Id::of("kiosk:devices"),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
@@ -310,7 +311,7 @@ fn kept_in_memory_of_its_own() -> Expectation {
             mends: format!("mount -o remount,size=10% {state}"),
             outcome: Outcome::Otherwise,
         },
-        id: "kiosk:kept".to_owned(),
+        id: Id::of("kiosk:kept"),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
@@ -414,7 +415,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
     };
     Expectation {
         breaker: stopped(),
-        id: "kiosk:display".to_owned(),
+        id: Id::of("kiosk:display"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -437,7 +438,7 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
     let unit = format!("{PROGRAM_UNIT}.service");
     Expectation {
         breaker: super::stopped(unit.clone(), Outcome::Otherwise),
-        id: "kiosk:apart".to_owned(),
+        id: Id::of("kiosk:apart"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -506,7 +507,7 @@ fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
             Section::Service,
             "ProtectKernelTunables=no\n",
         ),
-        id: "kiosk:hardened".to_owned(),
+        id: Id::of("kiosk:hardened"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -540,7 +541,10 @@ mod tests {
         let kiosk = &mut config.kiosk.as_mut().expect("a kiosk").value;
         kiosk.url = None;
         kiosk.command = None;
-        let ids: Vec<String> = derive(&config).into_iter().map(|claim| claim.id).collect();
+        let ids: Vec<String> = derive(&config)
+            .into_iter()
+            .map(|claim| String::from(claim.id))
+            .collect();
         assert_eq!(ids, ["kiosk:running"]);
     }
 }

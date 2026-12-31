@@ -64,7 +64,7 @@ fn a_link_s_engine_is_claimed_confined_and_its_wire_s_neighbour_heard_there_alon
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     let ids: Vec<String> = engines(&alone, &["home"])
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     assert_eq!(
         ids,

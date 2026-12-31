@@ -14,6 +14,7 @@
 //! the claim does not ask, as the machine it runs on decides it.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 
 /// The power service's socket, `atomos-power.socket`'s (decision 0202),
 /// which the power service's own crate names as its program's; the power
@@ -41,7 +42,7 @@ fn answers() -> Expectation {
             mends: format!("systemctl start {UNITS}"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "power:answers".to_owned(),
+        id: Id::of("power:answers"),
         level: Level::Three,
         origin: Origin::defaulted("power"),
         check: Check::CommandOutputContains {

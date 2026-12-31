@@ -15,6 +15,7 @@ use atomos_program_manifest::facts::{
 };
 
 use super::{enforced_on, parser_on, profiles_loader_unit};
+use crate::expectations::subjects::Id;
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 use crate::schema::desktop::CONSOLES_HALTED_UNIT;
@@ -122,7 +123,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                     mends,
                     outcome: atomos_test_world::answer::Outcome::Otherwise,
                 },
-                id: format!("hardening:apparmor/enforced/{profile}"),
+                id: Id::of(format!("hardening:apparmor/enforced/{profile}")),
                 level: Level::Two,
                 origin: Origin::defaulted("hardening"),
                 check: Check::ProfileEnforced {
@@ -139,7 +140,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                 mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
                 outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
-            id: format!("hardening:apparmor/loaded_before/{unit}"),
+            id: Id::of(format!("hardening:apparmor/loaded_before/{unit}")),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
@@ -197,7 +198,7 @@ fn attached(unit: &str, profile: &str) -> Expectation {
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: format!("hardening:apparmor/attached/{unit}"),
+        id: Id::of(format!("hardening:apparmor/attached/{unit}")),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -230,7 +231,7 @@ fn pulls_the_loader(unit: &str, loader: &str) -> Expectation {
             mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: format!("hardening:apparmor/loaded_before/{unit}"),
+        id: Id::of(format!("hardening:apparmor/loaded_before/{unit}")),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -264,7 +265,7 @@ fn loaded_enforcing(profile: &str, loader: &str) -> Expectation {
             mends: format!("systemctl restart {loader}"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: format!("hardening:apparmor/enforced/{profile}"),
+        id: Id::of(format!("hardening:apparmor/enforced/{profile}")),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -341,7 +342,7 @@ fn parser_run_by_the_loader_alone() -> Expectation {
             mends: format!("rm -f {}", PARSING.file()),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: PARSER_RUN_BY_THE_LOADER_ALONE.to_owned(),
+        id: Id::of(PARSER_RUN_BY_THE_LOADER_ALONE),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {

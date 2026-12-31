@@ -236,7 +236,7 @@ impl Image {
             .iter()
             .map(|claim| Claim {
                 from: Written::of(&claim.origin),
-                id: claim.id.clone(),
+                id: claim.id.to_string(),
                 level: claim.level,
                 check: claim.check.clone(),
             })

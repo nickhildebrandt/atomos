@@ -23,6 +23,7 @@ use super::{
     covered, quoted,
 };
 use crate::error::Location;
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::dyndns::{Dyndns, Protocol, UNIT};
 
@@ -152,7 +153,7 @@ fn kept(domain: &str, (field, at): (&'static str, Location)) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "dyndns:kept".to_owned(),
+        id: Id::of("dyndns:kept"),
         level: Level::Four,
         origin: Origin::at(field, at),
         check: Check::Kept {
@@ -169,7 +170,7 @@ fn said(id: &str, (field, at): (&str, Location), needle: String) -> Expectation 
             "what the program said in this boot's journal when it started, which the journal \
              keeps until the machine starts again",
         ),
-        id: format!("dyndns:reads/{id}"),
+        id: Id::of(format!("dyndns:reads/{id}")),
         level: Level::Three,
         origin: Origin::at(field, at),
         check: Check::CommandOutputContains {
@@ -228,7 +229,7 @@ fn learned(
             mends: format!("nmcli connection up {}", quoted(name)),
             outcome: Outcome::Otherwise,
         },
-        id: format!("dyndns:learns/{name}"),
+        id: Id::of(format!("dyndns:learns/{name}")),
         level: Level::Three,
         origin: Origin::placed("networks.internet", internet),
         check: Check::CommandSucceeds {
@@ -254,7 +255,7 @@ fn learned(
 fn given((field, at): (&str, Location)) -> Expectation {
     Expectation {
         breaker: covered(&format!("/run/credentials/{UNIT}")),
-        id: "dyndns:given".to_owned(),
+        id: Id::of("dyndns:given"),
         level: Level::Three,
         origin: Origin::at(field, at),
         check: Check::CommandSucceeds {
@@ -284,7 +285,10 @@ mod tests {
         )
         .expect("a machine");
         config.networks.clear();
-        let ids: Vec<String> = derive(&config).into_iter().map(|claim| claim.id).collect();
+        let ids: Vec<String> = derive(&config)
+            .into_iter()
+            .map(|claim| String::from(claim.id))
+            .collect();
         assert!(ids.iter().any(|id| id == "dyndns:reads/server"), "{ids:?}");
         assert!(
             ids.iter().all(|id| !id.ends_with("/address_from")

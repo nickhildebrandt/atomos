@@ -20,6 +20,7 @@
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind, Why};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME};
 
@@ -66,7 +67,7 @@ fn codecs(origin: &Origin) -> Vec<Expectation> {
         .into_iter()
         .map(|codec| Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("hardware:bluetooth/codec-{codec}"),
+            id: Id::of(format!("hardware:bluetooth/codec-{codec}")),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::PathIs {
@@ -80,7 +81,7 @@ fn codecs(origin: &Origin) -> Vec<Expectation> {
             Why::TurnedRound,
             "that the plugin has no module of AAC, which nothing breaks without laying one there",
         ),
-        id: format!("hardware:bluetooth/no-{NOT_BUILT}"),
+        id: Id::of(format!("hardware:bluetooth/no-{NOT_BUILT}")),
         level: Level::Two,
         origin: origin.clone(),
         check: Check::CommandOutputExcludes {
@@ -117,7 +118,7 @@ pub(super) fn derive(
         out.push(Expectation {
             // Removed, as dpkg would say of it, and back.
             breaker: super::off_the_list(keystone(driver)),
-            id: format!("hardware:{name}/installed"),
+            id: Id::of(format!("hardware:{name}/installed")),
             level: Level::Two,
             origin: origin.clone(),
             check: super::installed(keystone(driver)),
@@ -141,7 +142,7 @@ pub(super) fn derive(
                     mends: format!("iw reg set {country}"),
                     outcome: Outcome::Otherwise,
                 },
-                id: "hardware:wifi/country".to_owned(),
+                id: Id::of("hardware:wifi/country"),
                 level: Level::Three,
                 origin: overridden.cloned().unwrap_or_else(|| origin.clone()),
                 check: Check::CommandOutputContains {
@@ -195,7 +196,7 @@ fn supplicant_callers(origin: Origin) -> Expectation {
             mends: format!("rm {BROKEN_POLICY} && {reloaded}"),
             outcome: Outcome::Otherwise,
         },
-        id: "hardware:wifi/supplicant_callers".to_owned(),
+        id: Id::of("hardware:wifi/supplicant_callers"),
         level: Level::Three,
         origin,
         check: Check::CommandRefused {

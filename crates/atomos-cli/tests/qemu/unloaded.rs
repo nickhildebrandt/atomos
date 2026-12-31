@@ -31,6 +31,7 @@
 //! asked there -- the answer the prober gives a claim that nothing of it
 //! answers on the way out.
 
+use atomos_config::expectations::subjects::Id;
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
@@ -94,7 +95,7 @@ fn a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing()
         &world_at,
         "claims",
         &wire::write(&[Expectation {
-            id: UNANSWERED.to_owned(),
+            id: Id::of(UNANSWERED),
             level: Level::Four,
             origin: Origin::defaulted("firewall"),
             check: Check::Exposed {

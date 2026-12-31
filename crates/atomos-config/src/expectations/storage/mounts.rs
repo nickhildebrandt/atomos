@@ -24,6 +24,7 @@
 
 use atomos_mounts::Reach;
 
+use crate::expectations::subjects::Id;
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::{Config, HOMES};
 
@@ -253,7 +254,7 @@ pub(in crate::expectations) fn derive(config: &Config) -> Vec<Expectation> {
     let origin = Origin::defaulted("mounts");
     let mut out = vec![Expectation {
         breaker: Breaker::OfItsKind,
-        id: "mounts:held".to_owned(),
+        id: Id::of("mounts:held"),
         level: Level::Three,
         origin: origin.clone(),
         check: Check::MountsHeld {
@@ -268,7 +269,7 @@ pub(in crate::expectations) fn derive(config: &Config) -> Vec<Expectation> {
             .chain(held_home)
             .map(|place| Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("mounts:nothing_raised{place}"),
+                id: Id::home(format!("mounts:nothing_raised{place}")),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::NothingRaised { place },
@@ -302,7 +303,7 @@ fn own_namespace(person: &str, home: &str, origin: Origin) -> Expectation {
             mends: format!("cat {saved} > {limit} && rm {saved}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("mounts:own_namespace/{person}"),
+        id: Id::account(format!("mounts:own_namespace/{person}")),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {

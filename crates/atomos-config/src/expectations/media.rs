@@ -47,6 +47,7 @@
 use atomos_peer::unit::PIPEWIRE;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind};
+use crate::expectations::subjects::Id;
 use crate::media::{
     Brought, CLOCK_DROP_IN, PLUGINS, REALTIME_ASKED_AS_MERGED, REALTIME_ASKED_BY, REALTIME_LIMITED,
     SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, framework,
@@ -73,7 +74,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
                 mends: format!("mv {clock_aside} {CLOCK_DROP_IN}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("media:sound/clock/{setting}"),
+            id: Id::accounts(format!("media:sound/clock/{setting}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -99,7 +100,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
             outcome: Outcome::Otherwise,
         },
-        id: "media:sound/suspended_after_silence".to_owned(),
+        id: Id::accounts("media:sound/suspended_after_silence"),
         level: Level::One,
         origin: origin.clone(),
         check: Check::FileContains {
@@ -130,7 +131,7 @@ fn realtime_asked(origin: &Origin) -> Vec<Expectation> {
                     mends: format!("mv {aside} {drop_in}"),
                     outcome: Outcome::Otherwise,
                 },
-                id: format!("media:sound/{setting}/{configuration}"),
+                id: Id::accounts(format!("media:sound/{setting}/{configuration}")),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
@@ -173,7 +174,7 @@ fn realtime_limited(unit: &str, origin: &Origin) -> Expectation {
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("media:sound/realtime_limited/{unit}"),
+        id: Id::accounts(format!("media:sound/realtime_limited/{unit}")),
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
@@ -205,7 +206,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             let pipewire = PIPEWIRE.instance(uid);
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("media:sound/starts_for_a_person/{person}"),
+                id: Id::accounts(format!("media:sound/starts_for_a_person/{person}")),
                 level: Level::One,
                 origin: origin.clone(),
                 check: Check::SymlinkTargetEndsWith {
@@ -222,7 +223,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             let unit = service.instance(uid);
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("media:sound/manager_hidden/{unit}"),
+                id: Id::accounts(format!("media:sound/manager_hidden/{unit}")),
                 level: Level::One,
                 origin: origin.clone(),
                 check: Check::FileContains {
@@ -254,10 +255,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 mends: format!("mv {aside} {path}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!(
+            id: Id::of(format!(
                 "media:gstreamer/{}",
                 file.trim_start_matches("libgst").trim_end_matches(".so")
-            ),
+            )),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::PathIs {

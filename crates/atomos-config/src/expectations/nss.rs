@@ -5,13 +5,14 @@
 //! of finding accounts asking it.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use crate::expectations::subjects::Id;
 
 /// What every image claims about finding its made-up accounts.
 pub(super) fn derive() -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: super::off_the_list("libnss-systemd"),
-            id: "nss:installed".to_owned(),
+            id: Id::of("nss:installed"),
             level: Level::Two,
             origin: Origin::defaulted("nss"),
             check: super::installed("libnss-systemd"),
@@ -27,7 +28,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                 mends: "cp /run/atomos-nsswitch.kept /etc/nsswitch.conf".to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "nss:asked".to_owned(),
+            id: Id::of("nss:asked"),
             level: Level::Two,
             origin: Origin::defaulted("nss"),
             // Debian's package writes the word into the line when it is
