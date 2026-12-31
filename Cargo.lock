@@ -2094,6 +2094,7 @@ name = "atomos-geometry"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",

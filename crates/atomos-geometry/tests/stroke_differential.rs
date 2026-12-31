@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The stroke and the dash held to kurbo 0.13.2 as published, on a fixed
-//! set of seeded inputs (REQ-GEOMETRY-5, REQ-GEOMETRY-6): random lines,
+//! set of inputs (REQ-GEOMETRY-5, REQ-GEOMETRY-6): random lines,
 //! quadratics and cubics, open and closed, with every join and cap, miter
 //! limits from 1 to 1e30, dash arrays and phases, at three tolerances.
-//! kurbo's outlines and pieces for those inputs are frozen as goldens
-//! (`tests/golden/stroke/`), blessed once from kurbo itself while it was a
-//! development dependency, so that the comparison stands after kurbo has
-//! left the workspace (decision 0423).
+//! The inputs and kurbo's outlines and pieces for them are frozen as
+//! goldens (`tests/golden/stroke/`), drawn and blessed once from kurbo
+//! itself while it was a development dependency, so that the comparison
+//! stands after kurbo has left the workspace (decision 0423) and after the
+//! stream they were drawn from left for the workspace's one generator
+//! (CONTRIBUTING.md §5d rule 28).
 
 use std::fmt::Write as _;
 
@@ -15,36 +17,7 @@ use atomos_budget::{Budget, Limits};
 use atomos_geometry::{BezPath, Bound, Cap, Join, PathEl, Point, Stroke, dash, stroke};
 
 /// The inputs: how many.
-const CASES: u32 = 240;
-
-/// A small random number generator of its own, so that the inputs are the
-/// same on every run.
-struct Seeded(u64);
-
-impl Seeded {
-    /// A value in `[0, 1)`.
-    fn unit(&mut self) -> f64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        let top = u32::try_from(self.0 >> 40).expect("24 bits");
-        f64::from(top) / f64::from(1_u32 << 24)
-    }
-
-    /// A whole number below `n`.
-    fn below(&mut self, n: u32) -> u32 {
-        let top = u32::try_from(self.0 >> 40).expect("24 bits");
-        self.unit();
-        top % n
-    }
-
-    /// A point of the square of 100, on a grid of 1/64 so that it is
-    /// written exactly.
-    fn point(&mut self) -> Point {
-        let grid = |unit: f64| (unit * 6400.0).floor() / 64.0;
-        Point::new(grid(self.unit()), grid(self.unit()))
-    }
-}
+const CASES: usize = 240;
 
 /// One input: the path, the pen and the tolerance.
 struct Case {
@@ -56,63 +29,113 @@ struct Case {
     tolerance: f64,
 }
 
-/// The `i`th input of the seeded set.
-fn case(i: u32, seeded: &mut Seeded) -> Case {
-    let mut path = Vec::new();
-    for subpath in 0..=seeded.below(2) {
-        let mut last = seeded.point();
-        path.push(PathEl::MoveTo(last));
-        for _ in 0..=seeded.below(4) {
-            // Now and then a segment of no length, or one back on itself.
-            let end = match seeded.below(8) {
-                0 => last,
-                _ => seeded.point(),
-            };
-            path.push(match seeded.below(3) {
-                0 => PathEl::LineTo(end),
-                1 => PathEl::QuadTo(seeded.point(), end),
-                _ => PathEl::CurveTo(seeded.point(), seeded.point(), end),
-            });
-            last = end;
-        }
-        if seeded.below(5) < 2 || subpath == 1 && i % 7 == 0 {
-            path.push(PathEl::ClosePath);
-        }
-    }
-    let joins = [Join::Bevel, Join::Miter, Join::Round];
-    let caps = [Cap::Butt, Cap::Square, Cap::Round];
-    let index = |n: u32| usize::try_from(n).expect("small");
-    let mut style = Stroke::new([0.5, 2.0, 8.0, 30.0][index(seeded.below(4))])
-        .with_join(joins[index(i % 3)])
-        .with_start_cap(caps[index(i / 3 % 3)])
-        .with_end_cap(caps[index(i / 9 % 3)])
-        .with_miter_limit([1.0, 1.5, 4.0, 10.0, 1e30][index(seeded.below(5))]);
-    if i % 2 == 1 {
-        let count = 1 + seeded.below(4);
-        let entries: Vec<f64> = (0..count)
-            .map(|_| f64::from(seeded.below(80)) / 4.0)
-            .map(|entry| if entry == 0.0 { 0.0 } else { entry + 0.25 })
-            .collect();
-        let entries = if entries.iter().all(|entry| *entry == 0.0) {
-            vec![3.0, 1.0]
-        } else {
-            entries
-        };
-        let phase = f64::from(seeded.below(240)) / 4.0 - 30.0;
-        style = style.with_dashes(phase, entries);
-    }
-    let tolerance = [0.25, 0.05, 0.01][index(seeded.below(3))];
-    Case {
-        path,
-        style,
-        tolerance,
+/// The frozen inputs, without the comments at their head: a case a
+/// `case` line, its path's elements as [`written`] writes them, its pen
+/// (`pen`: the width, the join, the caps at the start and at the end and
+/// the miter limit), a dashed case's phase and entries (`dash`), and its
+/// tolerance.
+fn frozen_inputs() -> String {
+    let text =
+        std::fs::read_to_string(golden("inputs.txt")).expect("the inputs, frozen beside the test");
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+/// The `f64` a frozen input writes exactly.
+fn number(word: &str) -> f64 {
+    word.parse().expect("a number of the frozen inputs")
+}
+
+/// The point a frozen input writes.
+fn at(x: &str, y: &str) -> Point {
+    Point::new(number(x), number(y))
+}
+
+/// The join named as [`inputs_written`] names it.
+fn join(name: &str) -> Join {
+    match name {
+        "Bevel" => Join::Bevel,
+        "Miter" => Join::Miter,
+        "Round" => Join::Round,
+        _ => panic!("no join of the frozen inputs: {name}"),
     }
 }
 
-/// Every input of the set, in order.
+/// The cap named as [`inputs_written`] names it.
+fn cap(name: &str) -> Cap {
+    match name {
+        "Butt" => Cap::Butt,
+        "Square" => Cap::Square,
+        "Round" => Cap::Round,
+        _ => panic!("no cap of the frozen inputs: {name}"),
+    }
+}
+
+/// Every input of the frozen set, in order.
 fn cases() -> Vec<Case> {
-    let mut seeded = Seeded(0x9e37_79b9_7f4a_7c15);
-    (0..CASES).map(|i| case(i, &mut seeded)).collect()
+    let mut cases = Vec::new();
+    let mut path = Vec::new();
+    let mut style = None;
+    for line in frozen_inputs().lines() {
+        let words: Vec<&str> = line.split(' ').collect();
+        match words.as_slice() {
+            ["case", _] => path.clear(),
+            ["M", x, y] => path.push(PathEl::MoveTo(at(x, y))),
+            ["L", x, y] => path.push(PathEl::LineTo(at(x, y))),
+            ["Q", x1, y1, x, y] => path.push(PathEl::QuadTo(at(x1, y1), at(x, y))),
+            ["C", x1, y1, x2, y2, x, y] => {
+                path.push(PathEl::CurveTo(at(x1, y1), at(x2, y2), at(x, y)));
+            }
+            ["Z"] => path.push(PathEl::ClosePath),
+            ["pen", width, joined, start, end, miter] => {
+                style = Some(
+                    Stroke::new(number(width))
+                        .with_join(join(joined))
+                        .with_start_cap(cap(start))
+                        .with_end_cap(cap(end))
+                        .with_miter_limit(number(miter)),
+                );
+            }
+            ["dash", phase, entries @ ..] => {
+                let entries = entries.iter().copied().map(number).collect::<Vec<_>>();
+                style = style.map(|pen: Stroke| pen.with_dashes(number(phase), entries));
+            }
+            ["tolerance", tolerance] => cases.push(Case {
+                path: std::mem::take(&mut path),
+                style: style.take().expect("a pen before the tolerance"),
+                tolerance: number(tolerance),
+            }),
+            _ => panic!("no line of the frozen inputs: {line}"),
+        }
+    }
+    cases
+}
+
+/// `cases` written as the frozen inputs write them.
+fn inputs_written(cases: &[Case]) -> String {
+    let mut text = String::new();
+    for (i, case) in cases.iter().enumerate() {
+        writeln!(text, "case {i}").expect("a String takes any text");
+        text.push_str(&written(&case.path));
+        let pen = &case.style;
+        writeln!(
+            text,
+            "pen {:?} {:?} {:?} {:?} {:?}",
+            pen.width, pen.join, pen.start_cap, pen.end_cap, pen.miter_limit
+        )
+        .expect("a String takes any text");
+        if !pen.dash_pattern.is_empty() {
+            write!(text, "dash {:?}", pen.dash_offset).expect("a String takes any text");
+            for entry in &pen.dash_pattern {
+                write!(text, " {entry:?}").expect("a String takes any text");
+            }
+            text.push('\n');
+        }
+        writeln!(text, "tolerance {:?}", case.tolerance).expect("a String takes any text");
+    }
+    text
 }
 
 /// A path written a line an element, each number as Rust writes the
@@ -145,14 +168,14 @@ fn golden(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// What atomos makes of every input: each outline, and each dashed input's
-/// pieces, written case by case.
-fn atomos_figures() -> (String, String) {
+/// What atomos makes of every input of `cases`: each outline, and each
+/// dashed input's pieces, written case by case.
+fn atomos_figures(cases: &[Case]) -> (String, String) {
     let bound = Bound::new(Bound::CEILING).expect("the ceiling is a bound");
     let budget = Budget::new(Limits::UNLIMITED);
     let mut outlines = String::new();
     let mut pieces = String::new();
-    for (i, case) in cases().iter().enumerate() {
+    for (i, case) in cases.iter().enumerate() {
         let outline = stroke(
             case.path.iter().copied(),
             &case.style,
@@ -179,10 +202,16 @@ fn atomos_figures() -> (String, String) {
     (outlines, pieces)
 }
 
-/// Verifies: REQ-GEOMETRY-5, REQ-GEOMETRY-6. Technique: differential (240 seeded inputs against kurbo 0.13.2's outlines and pieces, frozen). Oracle: approved (kurbo's figures as its published crate made them, element by element and bit for bit).
+/// Verifies: REQ-GEOMETRY-5, REQ-GEOMETRY-6. Technique: differential (240 frozen inputs against kurbo 0.13.2's outlines and pieces, frozen). Oracle: approved (kurbo's figures as its published crate made them, element by element and bit for bit).
 #[test]
 fn strokes_and_dashes_are_kurbo_s() {
-    let (outlines, pieces) = atomos_figures();
+    let cases = cases();
+    assert_eq!(cases.len(), CASES);
+    assert!(
+        inputs_written(&cases) == frozen_inputs(),
+        "the frozen inputs are read as they are written, every number exactly"
+    );
+    let (outlines, pieces) = atomos_figures(&cases);
     kurbo_s("kurbo-outlines.txt", &outlines);
     kurbo_s("kurbo-pieces.txt", &pieces);
 }
