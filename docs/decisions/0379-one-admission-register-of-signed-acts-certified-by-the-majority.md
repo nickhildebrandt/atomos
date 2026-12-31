@@ -26,7 +26,10 @@ logged), [0161](0161-graded-containment.md) (containment stays outside the
 register), [0349](0349-the-project-ledger.md) (2026-12-27, block
 ledgeronregister: the project ledger keeps no administrators, recovery key
 or directory of its own, and asks the register who may sign each entry at
-the head it names) · **Amended by:**
+the head it names), [0375](0375-the-project-store-s-objects.md)
+(2026-12-30, block projectstoreonledger: the register's directory beside
+the project's file is withheld from every version, as the ledger's replica
+is) · **Amended by:**
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27
 (item 3's four eyes, item 11's co-signature, the recovery key's act and a
 renewal beyond its days each one holder's of `full`);
