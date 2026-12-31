@@ -506,7 +506,7 @@ pub(crate) fn gathered(
         };
         machines.push(asked.chosen(at_site, &mut missing)?);
     }
-    crate::project::placement::jobs(project, project_path, files, plane.as_deref(), &mut missing)?;
+    crate::project::placement::jobs(project, files, plane.as_deref(), &mut missing)?;
     Ok((backup, machines, missing))
 }
 
@@ -1045,13 +1045,15 @@ fn project_choices(
 /// The project's `plane`, where the project is managed by anything
 /// but the plane itself (Q-511, Q-621): its triggers named, and the machine
 /// the placement model recommends ([`crate::project::placement::best`]) --
-/// refused where no single machine is there to run it. The machine the
-/// plane runs on, written or recommended; none in an image project.
+/// refused where no single machine nor a pair's member is there to run it.
+/// The machine the plane runs on, written or recommended; none in an image
+/// project.
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at the project's name where it is managed and has no
-/// single machine, which is all a plane runs on.
+/// [`Error::Invalid`] at the project's name where it is managed and has
+/// neither a single machine nor a router pair, whose member a plane may
+/// run on: a class's devices are any number.
 fn plane(
     project: &Project,
     path: &str,
@@ -1074,11 +1076,13 @@ fn plane(
             "plane",
             (
                 "a managed project with no single machine to run its plane",
-                "a single machine, `instances: one`, that runs the plane",
+                "a single machine, `instances: one`, or a router pair's member, that runs the \
+                 plane",
             ),
             why.join("; "),
             "a managed project has one atomos Management Plane, which runs on one machine (Q-511, \
-             Q-621): add a single machine for it, and write it as `plane`",
+             Q-621), and a class's devices are any number: add a single machine for it, and \
+             write it as `plane`",
         ));
     };
     let because = placement::recommended_because(project, read, Placement::Plane, &machine);
