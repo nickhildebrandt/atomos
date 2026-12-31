@@ -218,9 +218,9 @@ differ beside those item 2 lists:
 
 - the hardening module's step installs `AppArmor`'s parser, as it does on
   every machine that runs an enforced unit, and the image carries the
-  profile's loader, `atomos-profile@atomos-network-manager.service`;
+  one loader of its enforced profiles, `atomos-apparmor-profiles.service`;
 - the unit of item 3 also names its profile (`AppArmorProfile=` without
-  `-`), requires and is ordered after that loader, and reads, as its
+  `-`), wants and is ordered after that loader, and reads, as its
   trace in QEMU showed and its manifest says (decision 0411), the
   accounts its callers' scopes are by, OpenSSL's configuration,
   `/sys/class/net`, the PCI bus's
