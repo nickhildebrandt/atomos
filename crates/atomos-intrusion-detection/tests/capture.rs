@@ -19,6 +19,13 @@
 //! no flow table, a second message, descriptors it cannot hold, and a card
 //! gone down while it reads.
 //!
+//! What the engine says it says on its journal, a datagram socket of the
+//! test's own handed to it as its unit hands journald's -- connected before
+//! it runs, placed at its slot --, which the test reads back field by field
+//! by the one reader of journald's native framing; beside it, a journal
+//! socket full that never holds up the capture, one gone that ends the
+//! engine, and one handed that is none.
+//!
 //! And each way a call of the kernel's can fail it while it serves, by
 //! fault injection: the engine run with a seccomp filter of the test's
 //! own under its own, which answers the one call `ENOSYS` -- the one error
@@ -29,14 +36,12 @@
 //! more of what the engine answers, and one that ends its reading of the
 //! connection, not its writing.
 
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::io::Read as _;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt as _;
-use std::path::Path;
 use std::process::{Child, ExitCode, Stdio};
-use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
 use atomos_confinement::layers::{self, Confinement};
@@ -47,10 +52,13 @@ use atomos_intrusion_detection::capture::interface::{REFUSED, capture_call};
 use atomos_intrusion_detection::capture::serve::{
     self, CALL_WAITED, CLIENT_HARDWARE_ADDRESS, NETWORK,
 };
-use atomos_intrusion_detection::capture::slot::{CONNECTION, place};
+use atomos_intrusion_detection::capture::slot::{
+    CONNECTION, FIRST, JOURNAL as JOURNAL_SLOT, place,
+};
 use atomos_intrusion_detection::network::Network;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::intrusion_detection as messages;
+use atomos_journal::message::journal::ENTRIES_DROPPED;
 use atomos_journal::message::{Message as JournalMessage, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal_export::Exported;
 use atomos_json::Value;
@@ -79,11 +87,17 @@ use atomos_varlink::message::{Call, Message, Reply};
 /// stands in for systemd's accepting the reconciler's connection.
 const ENGINE: &str = "ATOMOS_INTRUSION_DETECTION_ENGINE";
 
-/// Where the engine says what it says by journald's native protocol, as
-/// it does under systemd: a datagram socket of the test's own, whose
-/// entries the test reads back field by field -- a finding's sender is in
-/// its fields alone, never in its text (decision E-3 of coretech-r107).
+/// The path of the datagram socket of the test's own that stands in for
+/// journald's: the engine is handed a socket connected to it, as its
+/// unit's `OpenFile=` connects one to journald's before it runs, and says
+/// its entries there by journald's native protocol, which the test reads
+/// back field by field -- a finding's sender is in its fields alone, never
+/// in its text (decision E-3 of coretech-r107).
 const JOURNAL: &str = "ATOMOS_INTRUSION_DETECTION_JOURNAL";
+
+/// Set where the engine is handed, in its journal's place, the end of a
+/// stream: no datagram socket, which it refuses.
+const UNJOURNALED: &str = "ATOMOS_INTRUSION_DETECTION_UNJOURNALED";
 
 /// Set where the program is an attempt to send on its capture socket:
 /// `confined` or `unconfined`, a space, and the call it sends by,
@@ -201,6 +215,18 @@ fn main() -> ExitCode {
             body: a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes,
         },
         Test {
+            name: "a_full_journal_never_holds_up_the_capture_and_what_it_dropped_is_counted_once",
+            body: a_full_journal_never_holds_up_the_capture_and_what_it_dropped_is_counted_once,
+        },
+        Test {
+            name: "a_journal_whose_socket_is_gone_ends_the_engine_said_on_its_stream",
+            body: a_journal_whose_socket_is_gone_ends_the_engine_said_on_its_stream,
+        },
+        Test {
+            name: "a_journal_that_is_no_datagram_socket_ends_the_engine_before_its_call",
+            body: a_journal_that_is_no_datagram_socket_ends_the_engine_before_its_call,
+        },
+        Test {
             name: "a_reconciler_that_reads_no_more_ends_the_engine",
             body: a_reconciler_that_reads_no_more_ends_the_engine,
         },
@@ -212,8 +238,13 @@ fn main() -> ExitCode {
 }
 
 /// The engine's program: connected to the test's socket at the number
-/// systemd hands a connection at, then served -- or, with [`ATTEMPT`], its
-/// one socket placed and a frame sent on it.
+/// systemd hands a connection at, handed its journal's socket connected to
+/// the test's [`JOURNAL`], then served -- or, with [`ATTEMPT`], its one
+/// socket placed and a frame sent on it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine's journal socket is connected to the test's journald stand-in, as the unit's OpenFile= connects journald's (ci/datagram-senders.tsv)"
+)]
 fn engine_program(socket: &str) -> ExitCode {
     let connection = OwnedFd::from(UnixStream::connect(socket).expect("the test's socket"));
     assert_eq!(
@@ -240,28 +271,40 @@ fn engine_program(socket: &str) -> ExitCode {
     if let Ok(call) = std::env::var(UNSUPPORTED) {
         unsupported(&call);
     }
-    let mut process = atomos_journal::Process;
-    let mut native;
-    let journal: &mut dyn atomos_journal::Journal = match std::env::var_os(JOURNAL) {
-        Some(socket) => {
-            native = atomos_journal::System::to(Path::new(&socket), "atomos-intrusion-detection")
-                .expect("the test's journal");
-            &mut native
-        }
-        None => &mut process,
+    // Connected as the unit's `OpenFile=` connects journald's socket before
+    // the engine runs; the engine places it at its slot.
+    let journal = if std::env::var_os(UNJOURNALED).is_some() {
+        OwnedFd::from(UnixStream::pair().expect("a pair").0)
+    } else {
+        let journal = UnixDatagram::unbound().expect("a socket");
+        journal
+            .connect(std::env::var_os(JOURNAL).expect("the test's journal"))
+            .expect("connected to the test's journal");
+        OwnedFd::from(journal)
     };
     ExitCode::from(serve::serve(connection, memory, journal))
 }
 
 /// The calling thread -- the engine's one -- given a seccomp filter that
 /// answers `call` `ENOSYS` and lets every other call through: the engine's
-/// own filter, laid over it, lets the call through to this one.
-fn unsupported(call: &str) {
-    let call: SystemCall = call.parse().expect("a call Linux knows");
+/// own filter, laid over it, lets the call through to this one. A call on
+/// a descriptor that the engine makes on its capture sockets and on its
+/// journal's socket as it takes it -- `getsockopt` -- is answered so on
+/// the capture sockets' slots alone, from [`FIRST`] to the journal's.
+fn unsupported(name: &str) {
+    let call: SystemCall = name.parse().expect("a call Linux knows");
+    let (from, until) = if name == "getsockopt" {
+        (FIRST.unsigned_abs(), JOURNAL_SLOT.unsigned_abs())
+    } else {
+        (0, u32::MAX)
+    };
     set_no_new_privs(true).expect("no new privileges");
     seccomp_set_mode_filter(&[
         seccomp::Instruction::load_system_call(),
-        seccomp::Instruction::jump_if_equal(call.number(), 0, 1),
+        seccomp::Instruction::jump_if_equal(call.number(), 0, 4),
+        seccomp::Instruction::load_argument(seccomp::Argument::First, seccomp::Half::Low),
+        seccomp::Instruction::jump_if_at_least(from, 0, 2),
+        seccomp::Instruction::jump_if_at_least(until, 1, 0),
         seccomp::Instruction::give(Action::Unsupported),
         seccomp::Instruction::give(Action::Allow),
     ])
@@ -313,10 +356,18 @@ fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
     ExitCode::from(u8::from(sent != Ok(frame.len())))
 }
 
-/// The test's listening socket in a directory of its own, and the engine
-/// started and connected to it, with [`ATTEMPT`] set to `attempt` where
-/// there is one.
-fn engine_started(attempt: Option<&str>) -> (tempfile::TempDir, Connection, Child) {
+/// What a test keeps of an engine beside its connection and its process:
+/// the directory of their sockets, and the socket that stands in for
+/// journald's, where the engine says its entries.
+struct Kept {
+    _directory: tempfile::TempDir,
+    journal: UnixDatagram,
+}
+
+/// The test's listening socket and its journal's in a directory of its
+/// own, and the engine started and connected to them, with [`ATTEMPT`] set
+/// to `attempt` where there is one.
+fn engine_started(attempt: Option<&str>) -> (Kept, Connection, Child) {
     let attempt: Vec<(&str, &str)> = attempt
         .map(|attempt| (ATTEMPT, attempt))
         .into_iter()
@@ -330,16 +381,16 @@ fn engine_started(attempt: Option<&str>) -> (tempfile::TempDir, Connection, Chil
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-fn engine_with(
-    environment: &[(&str, &str)],
-    said: Stdio,
-) -> (tempfile::TempDir, Connection, Child) {
+fn engine_with(environment: &[(&str, &str)], said: Stdio) -> (Kept, Connection, Child) {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("engine");
     let listener = UnixListener::bind(&path).expect("listening");
+    let at = directory.path().join("journal");
+    let journal = UnixDatagram::bind(&at).expect("the engine's journal");
     let mut command = atomos_testkit::run::command(std::env::current_exe().expect("the program"));
     command
         .env(ENGINE, &path)
+        .env(JOURNAL, &at)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(said);
@@ -349,7 +400,11 @@ fn engine_with(
     let child = command.spawn().expect("the engine started");
     let (stream, _) = listener.accept().expect("its connection");
     let connection = Connection::new(stream, 1 << 20, Descriptors::Taken);
-    (directory, connection, child)
+    let kept = Kept {
+        _directory: directory,
+        journal,
+    };
+    (kept, connection, child)
 }
 
 /// The wire `one` to `other`, both transmitting: a wire of each test's
@@ -395,7 +450,7 @@ fn capture_socket(card: &str) -> OwnedFd {
 /// The network `name` of the test, its home the client's prefix.
 fn network(name: &str) -> Network {
     Network::new(name, vec!["192.168.1.0/24".parse().expect("a prefix")])
-        .on("02:00:00:00:00:01", vec![OWN])
+        .on("pci-0000:03:00.0", vec![OWN])
         .serving(Vec::new())
 }
 
@@ -836,7 +891,7 @@ fn a_second_message_or_descriptors_the_engine_cannot_hold_end_it() {
 fn a_card_gone_down_is_said_and_the_other_networks_are_read_on() {
     wired("g0", "g1");
     wired("h0", "h1");
-    let (_directory, mut connection, mut child) = engine_with(&[], Stdio::piped());
+    let (kept, mut connection, mut child) = engine_started(None);
     connection.send(
         &capture_call(&[network("household"), network("guests")]).json(),
         vec![capture_socket("g1"), capture_socket("h1")],
@@ -859,20 +914,13 @@ fn a_card_gone_down_is_said_and_the_other_networks_are_read_on() {
     assert_eq!(count_of(&counted, 1, "lost"), 0, "{counted:?}");
     drop(connection);
     assert_eq!(ended(&mut child), Some(0));
-    let mut said = String::new();
-    child
-        .stderr
-        .take()
-        .expect("its standard error")
-        .read_to_string(&mut said)
-        .expect("read");
-    assert!(
-        said.lines().any(|line| is_said(
-            line,
+    said_times(
+        &kept.journal,
+        (
             &messages::INTRUSION_DETECTION_SOCKET_UNREAD,
-            "a capture socket could not be read"
-        )),
-        "{said}"
+            "a capture socket could not be read",
+        ),
+        1,
     );
 }
 
@@ -896,8 +944,8 @@ fn a_card_gone_down_is_said_and_the_other_networks_are_read_on() {
 )]
 fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never() {
     wired("r0", "r1");
-    let (_journal_directory, journal, at) = journal_socket();
-    let (_directory, mut connection, mut child) = engine_with(&[(JOURNAL, &at)], Stdio::inherit());
+    let (kept, mut connection, mut child) = engine_started(None);
+    let journal = &kept.journal;
     connection.send(
         &capture_call(&[network("household")]).json(),
         vec![capture_socket("r1")],
@@ -1012,7 +1060,7 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
     for (message, text, fields) in &expected {
         let deadline = Instant::now() + Timeout::Answer.duration();
         loop {
-            let entry = heard_by(&journal, deadline).unwrap_or_else(|| {
+            let entry = heard_by(journal, deadline).unwrap_or_else(|| {
                 panic!("{} {text:?} {fields:?} not said: {heard:#?}", message.name)
             });
             let found = is_entry(&entry, message, text, fields);
@@ -1024,7 +1072,7 @@ fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_
     }
     drop(connection);
     assert_eq!(ended(&mut child), Some(0));
-    heard.extend(std::iter::from_fn(|| heard_by(&journal, Instant::now())));
+    heard.extend(std::iter::from_fn(|| heard_by(journal, Instant::now())));
     // The router's own card and addresses are said in no field and no
     // text, and no text names any address: the fields alone carry them.
     said_nowhere(
@@ -1087,8 +1135,8 @@ fn default_route_through(router: Ipv6Addr, card: &str) -> bool {
 fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
     wired("k0", "k1");
     std::fs::write("/proc/sys/net/ipv6/conf/k1/accept_ra", "2").expect("the card takes them");
-    let (_journal_directory, journal, at) = journal_socket();
-    let (_directory, mut connection, mut child) = engine_with(&[(JOURNAL, &at)], Stdio::inherit());
+    let (kept, mut connection, mut child) = engine_started(None);
+    let journal = &kept.journal;
     connection.send(
         &capture_call(&[network("household")]).json(),
         vec![capture_socket("k1")],
@@ -1117,7 +1165,7 @@ fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut heard = Vec::new();
     loop {
-        let entry = heard_by(&journal, deadline)
+        let entry = heard_by(journal, deadline)
             .unwrap_or_else(|| panic!("{text:?} {fields:?} not said: {heard:#?}"));
         let found = is_entry(&entry, &messages::ROGUE_IPV6_ROUTER, text, &fields);
         heard.push(entry);
@@ -1136,7 +1184,7 @@ fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
     assert!(!default_route_through(global, "k1"));
     drop(connection);
     assert_eq!(ended(&mut child), Some(0));
-    heard.extend(std::iter::from_fn(|| heard_by(&journal, Instant::now())));
+    heard.extend(std::iter::from_fn(|| heard_by(journal, Instant::now())));
     said_nowhere(&heard, &["fe80::67", "2001:db8::68"]);
 }
 
@@ -1144,17 +1192,6 @@ fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
 /// a text its own holds, and the fields it holds, each a name and its
 /// value.
 type Expected<'a> = (&'a JournalMessage, &'a str, Vec<(&'a FieldName, &'a str)>);
-
-/// A datagram socket of the test's own in a directory of its own, which
-/// the engine's journal sends its entries to ([`JOURNAL`]): the
-/// directory, the socket and its path.
-fn journal_socket() -> (tempfile::TempDir, UnixDatagram, String) {
-    let directory = tempfile::tempdir().expect("a directory");
-    let path = directory.path().join("journal");
-    let socket = UnixDatagram::bind(&path).expect("the engine's journal");
-    let path = path.to_str().expect("a path in UTF-8").to_owned();
-    (directory, socket, path)
-}
 
 /// The next entry the engine said to `journal` before `deadline`, read
 /// back from its datagram by the one reader of journald's native framing;
@@ -1206,44 +1243,35 @@ fn said_nowhere(heard: &[Exported], never: &[&str]) {
     }
 }
 
-/// What the engine `child` says on its standard error, line by line, as it
-/// says it: read on a thread of the test's to the stream's end.
-fn lines_of(child: &mut Child) -> Receiver<String> {
-    let said = child.stderr.take().expect("its standard error");
-    let (lines, read) = channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(said).lines().map_while(Result::ok) {
-            if lines.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    read
-}
-
-/// Whether `line`, an entry as the engine's stream takes it, is an
-/// instance of the catalogue's `message` whose text holds `text`.
-fn is_said(line: &str, message: &atomos_journal::message::Message, text: &str) -> bool {
-    line.split_once(&format!("[{}] ", message.name))
-        .is_some_and(|(_, said)| said.contains(text))
-}
-
-/// Waits, within the bound of an answer, until `lines` has said `message`
-/// with a text holding `text` `times` times.
-fn said_times(
-    lines: &Receiver<String>,
-    (message, text): (&atomos_journal::message::Message, &str),
-    times: usize,
-) {
+/// Waits, within the bound of an answer, until the engine has said
+/// `message` with a text holding `text` `times` times on `journal`.
+fn said_times(journal: &UnixDatagram, (message, text): (&JournalMessage, &str), times: usize) {
     let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut heard = Vec::new();
     let mut seen = 0;
     while seen < times {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let line = lines
-            .recv_timeout(left)
-            .unwrap_or_else(|_| panic!("{} {text:?} said {seen} times of {times}", message.name));
-        seen += usize::from(is_said(&line, message, text));
+        let entry = heard_by(journal, deadline).unwrap_or_else(|| {
+            panic!(
+                "{} {text:?} said {seen} times of {times}: {heard:#?}",
+                message.name
+            )
+        });
+        seen += usize::from(is_entry(&entry, message, text, &[]));
+        heard.push(entry);
     }
+}
+
+/// What the engine `child` said on its standard error, journald's stream,
+/// to its end: each line as `atomos_journal`'s stream writes an entry.
+fn stream_of(child: &mut Child) -> String {
+    let mut said = String::new();
+    child
+        .stderr
+        .take()
+        .expect("its standard error")
+        .read_to_string(&mut said)
+        .expect("read");
+    said
 }
 
 /// How the engine goes on once the call fails.
@@ -1258,7 +1286,7 @@ enum Next {
 
 /// The calls of the kernel's the engine makes while it serves, each
 /// answered `ENOSYS`: what it says, and what it does next.
-const FAULTS: [(&str, &atomos_journal::message::Message, &str, Next); 5] = [
+const FAULTS: [(&str, &JournalMessage, &str, Next); 5] = [
     // The connection read before the call: no call to serve.
     (
         "recvmsg",
@@ -1280,7 +1308,7 @@ const FAULTS: [(&str, &atomos_journal::message::Message, &str, Next); 5] = [
         "the connection's socket failed",
         Next::Ends(1),
     ),
-    // The kernel's counts of a socket, each second.
+    // The kernel's counts of a capture socket, each second.
     (
         "getsockopt",
         &messages::INTRUSION_DETECTION_COUNTS_UNTAKEN,
@@ -1305,9 +1333,8 @@ const FAULTS: [(&str, &atomos_journal::message::Message, &str, Next); 5] = [
 fn each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it_must() {
     wired("m0", "m1");
     for (call, message, line, next) in FAULTS {
-        let (_directory, mut connection, mut child) =
-            engine_with(&[(UNSUPPORTED, call)], Stdio::piped());
-        let lines = lines_of(&mut child);
+        let (kept, mut connection, mut child) =
+            engine_with(&[(UNSUPPORTED, call)], Stdio::inherit());
         connection.send(
             &capture_call(&[network("household")]).json(),
             vec![capture_socket("m1")],
@@ -1315,16 +1342,178 @@ fn each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it
         assert!(connection.flush().expect("sent"), "{call}");
         match next {
             Next::Ends(code) => {
-                said_times(&lines, (message, line), 1);
+                said_times(&kept.journal, (message, line), 1);
                 assert_eq!(ended(&mut child), Some(i32::from(code)), "{call}");
             }
             Next::ServesOn => {
-                said_times(&lines, (message, line), 2);
+                said_times(&kept.journal, (message, line), 2);
                 drop(connection);
                 assert_eq!(ended(&mut child), Some(0), "{call}");
             }
         }
     }
+}
+
+/// Verifies: REQ-IDS-42. Technique: boundary, scenario. Oracle: the
+/// engine's counts, and its journal read back.
+/// A journal nobody reads -- journald busy, or restarting while its socket
+/// unit holds its socket -- never holds up the capture: seventeen routers'
+/// advertisements said while the journal's socket is full -- past the
+/// queue a socket of the test's network namespace holds --, the engine
+/// still reads and counts a client's frames whole; once the socket is read
+/// again, what it dropped is said once, as a count, which with the entries
+/// it took is every entry the engine said: its start, sixteen routers and
+/// their finding crowded.
+fn a_full_journal_never_holds_up_the_capture_and_what_it_dropped_is_counted_once() {
+    // A socket of the network namespace holds this many datagrams and one
+    // more unread (`net.unix.max_dgram_qlen`, the kernel's 10 in a new
+    // one): fewer than the eighteen entries the engine says here.
+    let queue: usize = std::fs::read_to_string("/proc/sys/net/unix/max_dgram_qlen")
+        .expect("the queue's length")
+        .trim()
+        .parse()
+        .expect("a number");
+    assert!(queue + 1 < 18, "a queue of {queue}");
+    wired("p0", "p1");
+    let (kept, mut connection, mut child) = engine_started(None);
+    connection.send(
+        &capture_call(&[network("household")]).json(),
+        vec![capture_socket("p1")],
+    );
+    assert!(connection.flush().expect("sent"));
+    let first = reply(&mut connection, &mut child);
+    assert_eq!(first.error, None, "{first:?}");
+    let neighbour = capture_socket("p0");
+    for router in 0..=16_u8 {
+        let source = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0x66, u16::from(router));
+        let frame = advertisement([2, 0, 0, 0, 0x66, router], source, 255, 600);
+        assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
+    }
+    for number in 0..BURST {
+        let frame = frame(1, number);
+        assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
+    }
+    let counted = reply_after(&mut connection, &mut child, BURST + 17);
+    assert_eq!(count(&counted, "lost"), 0, "{counted:?}");
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut heard = Vec::new();
+    let dropped = loop {
+        let entry = heard_by(&kept.journal, deadline)
+            .unwrap_or_else(|| panic!("no count of what was dropped: {heard:#?}"));
+        if is_entry(&entry, &ENTRIES_DROPPED, "entries were dropped", &[]) {
+            break entry;
+        }
+        heard.push(entry);
+    };
+    let dropped: usize = dropped
+        .text("ATOMOS_DROPPED")
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("a count: {dropped:#?}"));
+    assert!(dropped > 0);
+    assert_eq!(
+        heard.len() + dropped,
+        18,
+        "{dropped} dropped beside {heard:#?}"
+    );
+    drop(connection);
+    assert_eq!(ended(&mut child), Some(0));
+    let rest: Vec<Exported> =
+        std::iter::from_fn(|| heard_by(&kept.journal, Instant::now())).collect();
+    assert!(
+        rest.iter()
+            .all(|entry| !is_entry(entry, &ENTRIES_DROPPED, "", &[])),
+        "{rest:#?}"
+    );
+}
+
+/// Verifies: REQ-IDS-42. Technique: fault-injection. Oracle: the engine's
+/// end and its standard error.
+/// journald's socket gone and a new one at its path -- journald's socket
+/// unit stopped and started anew --: the engine's next finding is refused
+/// on its journal for good and said on its standard error, journald's
+/// stream, without the fields that name its sender -- the breaker of the
+/// journal's socket: the stream alone says no sender --; the engine says
+/// why and ends with 1, to be started anew, and the new socket at the path
+/// hears nothing of the connected one.
+fn a_journal_whose_socket_is_gone_ends_the_engine_said_on_its_stream() {
+    wired("q0", "q1");
+    let (kept, mut connection, mut child) = engine_with(&[], Stdio::piped());
+    connection.send(
+        &capture_call(&[network("household")]).json(),
+        vec![capture_socket("q1")],
+    );
+    assert!(connection.flush().expect("sent"));
+    let first = reply(&mut connection, &mut child);
+    assert_eq!(first.error, None, "{first:?}");
+    let Kept {
+        _directory: directory,
+        journal,
+    } = kept;
+    let at = directory.path().join("journal");
+    drop(journal);
+    std::fs::remove_file(&at).expect("the socket's path removed");
+    let anew = UnixDatagram::bind(&at).expect("a new socket at its path");
+    let neighbour = capture_socket("q0");
+    // A router a turn, each new, until the engine ends: a program another
+    // test starts meanwhile holds every descriptor of the test's between
+    // its fork and its exec, the gone socket too, for that moment.
+    let ended_now = (0..16_u8).any(|router| {
+        let source = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0x66, u16::from(router));
+        let frame = advertisement([2, 0, 0, 0, 0x66, router], source, 255, 600);
+        assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
+        ended_within(child.id(), TURN).expect("its end waited on")
+    });
+    if !ended_now {
+        child.kill().expect("the engine stopped");
+        panic!("the engine served on: {}", stream_of(&mut child));
+    }
+    let said = stream_of(&mut child);
+    assert_eq!(ended(&mut child), Some(1));
+    // The first router said, or -- where a turn's router was heard before
+    // the gone socket refused -- one more of them.
+    assert!(
+        [
+            "rogue-ipv6-router: a device",
+            "rogue-ipv6-router (one more): a device"
+        ]
+        .iter()
+        .any(|said_so| said.contains(&format!(
+            "<4>[rogue-ipv6-router] atomos-intrusion-detection: {said_so} (heard from its own \
+                 card)"
+        ))),
+        "{said}"
+    );
+    for sender in ["fe80::66:", "02:00:00:00:66:"] {
+        assert!(!said.contains(sender), "{sender}: {said}");
+    }
+    assert!(
+        said.contains(
+            "<3>[intrusion-detection-unheard] journald's socket refused the engine's entries \
+             for good"
+        ),
+        "{said}"
+    );
+    assert!(heard_by(&anew, Instant::now()).is_none());
+}
+
+/// Verifies: REQ-IDS-42. Technique: fault-injection. Oracle: specification.
+/// A journal handed that is no datagram socket -- a unit set up otherwise
+/// -- ends the engine with 1 before it reads its call, said on its
+/// standard error.
+fn a_journal_that_is_no_datagram_socket_ends_the_engine_before_its_call() {
+    let (_kept, _connection, mut child) = engine_with(&[(UNJOURNALED, "yes")], Stdio::piped());
+    assert!(
+        ended_within(child.id(), Timeout::Answer.duration()).expect("its end waited on"),
+        "the engine served on"
+    );
+    let said = stream_of(&mut child);
+    assert_eq!(ended(&mut child), Some(1));
+    assert!(
+        said.contains(
+            "<3>[intrusion-detection-unheard] the journal's socket it was handed cannot be taken"
+        ),
+        "{said}"
+    );
 }
 
 /// Verifies: REQ-IDS-19. Technique: boundary. Oracle: specification.
@@ -1334,9 +1523,7 @@ fn each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it
 /// the kernel holds of them ends it with 1, saying why.
 fn a_reconciler_that_reads_no_more_ends_the_engine() {
     wired("n0", "n1");
-    let (_directory, mut connection, mut child) =
-        engine_with(&[(SMALL_SEND, "yes")], Stdio::piped());
-    let lines = lines_of(&mut child);
+    let (kept, mut connection, mut child) = engine_with(&[(SMALL_SEND, "yes")], Stdio::inherit());
     let networks: Vec<Network> = (0..64)
         .map(|number| network(&format!("{number:02}{}", "n".repeat(800))))
         .collect();
@@ -1360,7 +1547,7 @@ fn a_reconciler_that_reads_no_more_ends_the_engine() {
     let status = child.wait().expect("the engine ended");
     assert_eq!(status.code(), Some(1), "{status:?}");
     said_times(
-        &lines,
+        &kept.journal,
         (
             &messages::INTRUSION_DETECTION_UNREAD,
             "the reconciler reads no more",
@@ -1375,8 +1562,7 @@ fn a_reconciler_that_reads_no_more_ends_the_engine() {
 /// the connection's end, saying nothing of it.
 fn a_reconciler_that_ends_its_reading_ends_the_engine_as_an_end_of_the_connection() {
     wired("o0", "o1");
-    let (_directory, mut connection, mut child) = engine_with(&[], Stdio::piped());
-    let lines = lines_of(&mut child);
+    let (kept, mut connection, mut child) = engine_started(None);
     connection.send(
         &capture_call(&[network("household")]).json(),
         vec![capture_socket("o1")],
@@ -1402,6 +1588,12 @@ fn a_reconciler_that_ends_its_reading_ends_the_engine_as_an_end_of_the_connectio
     let status = child.wait().expect("the engine ended");
     assert_eq!(status.code(), Some(0), "{status:?}");
     drop(connection);
-    let said: Vec<String> = lines.iter().collect();
-    assert!(said.iter().all(|line| !line.contains("failed")), "{said:?}");
+    let heard: Vec<Exported> =
+        std::iter::from_fn(|| heard_by(&kept.journal, Instant::now())).collect();
+    assert!(
+        heard
+            .iter()
+            .all(|entry| !entry.text("MESSAGE").unwrap_or_default().contains("failed")),
+        "{heard:#?}"
+    );
 }
