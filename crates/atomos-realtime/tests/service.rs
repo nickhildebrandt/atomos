@@ -634,13 +634,20 @@ fn told(client: &mut Connection, logind: &str, member: &str) {
     client.call(&ask, PATIENCE).expect("logind answered");
 }
 
-/// The service's `Ping` answered to `client`: everything the service was
-/// told before it is done.
-fn pinged(client: &mut Connection) {
-    assert_eq!(
-        answered(client, &call(NAME, PATH, PEER, "Ping", Vec::new())),
-        Ok(Vec::new())
-    );
+/// A call the service answers itself answered to `client`: everything
+/// the service was told before it is done. `Peer.Ping` would not say so:
+/// the connection answers it as it reads, before the service judges what
+/// it read with it (`atomos_dbus::served`).
+fn answered_by_the_service(client: &mut Connection) {
+    assert!(answered(client, &bound()).is_ok(), "the service answered");
+}
+
+/// A call of the service's own: its bound `MaxRealtimePriority` asked.
+fn bound() -> Message {
+    of_the_properties(
+        "Get",
+        vec![INTERFACE.word().into(), "MaxRealtimePriority".into()],
+    )
 }
 
 #[test]
@@ -676,11 +683,11 @@ fn a_sound_server_refused_while_its_session_opens_is_granted_once_logind_saves_i
             );
             // logind's word of the seat, its record still opening.
             told(&mut client, &name, "SeatChanged");
-            pinged(&mut client);
+            answered_by_the_service(&mut client);
             assert_eq!(kept.asked(), Vec::new());
             // The record saved active, and no word of the seat after it.
             std::fs::write(&session, desktop(uid, 7, "active")).expect("active");
-            pinged(&mut client);
+            answered_by_the_service(&mut client);
             granted_once_saved = kept.asked();
             told(&mut client, &name, "Stop");
             answering.join().expect("logind answered");
@@ -760,14 +767,14 @@ fn a_sound_server_refused_at_no_screen_is_granted_once_its_person_comes_to_it() 
         // A record saved while the person is still away: judged again, and
         // still waiting.
         std::fs::write(&person, "STATE=active\n").expect("still away");
-        pinged(&mut client);
+        answered_by_the_service(&mut client);
         assert_eq!(kept.asked(), Vec::new());
         // The person at the screen: the two kept granted, once; the next
         // record saved finds none waiting.
         std::fs::write(&person, SEATED).expect("at the screen");
-        pinged(&mut client);
+        answered_by_the_service(&mut client);
         std::fs::write(&person, SEATED).expect("saved again");
-        pinged(&mut client);
+        answered_by_the_service(&mut client);
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), [(second, granted(20)), (third, granted(20))]);
@@ -882,7 +889,7 @@ fn an_ask_kept_goes_with_its_caller_s_connection() {
             != Some("NameOwnerChanged")
         {}
         std::fs::write(&person, SEATED).expect("at the screen");
-        pinged(&mut client);
+        answered_by_the_service(&mut client);
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), Vec::new());
@@ -933,7 +940,7 @@ fn an_ask_past_the_bound_of_asks_kept_is_refused_and_not_kept() {
             );
         }
         std::fs::write(&person, SEATED).expect("at the screen");
-        pinged(&mut client);
+        answered_by_the_service(&mut client);
     });
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(kept.asked(), [(first, granted(20))]);
@@ -957,10 +964,10 @@ fn a_service_whose_records_directory_goes_ends_said() {
     let users = machine.roots.users.clone();
     let (ended, _) = served(&mut bus, connection, &machine, &kept, |bus| {
         let mut client = bus.connect();
-        pinged(&mut client);
+        answered_by_the_service(&mut client);
         std::fs::remove_dir_all(&users).expect("gone");
         assert!(
-            answered(&mut client, &call(NAME, PATH, PEER, "Ping", Vec::new())).is_err(),
+            answered(&mut client, &bound()).is_err(),
             "the service answered on"
         );
     });

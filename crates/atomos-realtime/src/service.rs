@@ -408,6 +408,20 @@ fn serving(
         // answered; any other message, or nothing within the hour, is
         // passed over, and the service waits on.
         let (watched, called) = woken(connection, &records).map_err(Error::Wait)?;
+        // The message that came is read before anything is judged again,
+        // so that a caller whose connection ended as a record was saved is
+        // let go first and granted nothing; a call that came is answered
+        // after the judgment, on the newest record. It is read without
+        // waiting: the wait saw it come, and a call of `Peer`, which the
+        // connection answers itself, leaves nothing to wait on for.
+        let message = if called {
+            connection.receive(Duration::ZERO)?
+        } else {
+            None
+        };
+        if let Some(ended) = message.as_ref().and_then(ended_connection) {
+            kept.gone(&ended);
+        }
         if watched {
             let told = records.told().map_err(Error::Records)?;
             if told.saved {
@@ -417,14 +431,10 @@ fn serving(
                 return Err(Error::Unwatched);
             }
         }
-        if called && let Some(message) = connection.receive(settings.patience)? {
-            if message.kind() == Kind::MethodCall {
-                let answer = answer(connection, settings, &mut kept, &message, journal, &object)?;
-                if let Some(answer) = answer {
-                    connection.send(&answer, settings.patience)?;
-                }
-            } else if let Some(ended) = ended_connection(&message) {
-                kept.gone(&ended);
+        if let Some(message) = message.filter(|message| message.kind() == Kind::MethodCall) {
+            let answer = answer(connection, settings, &mut kept, &message, journal, &object)?;
+            if let Some(answer) = answer {
+                connection.send(&answer, settings.patience)?;
             }
         }
         unfollowed(connection, &mut kept, settings.patience);
