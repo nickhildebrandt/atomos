@@ -963,6 +963,7 @@ mod tests {
         let port = conversed(zone.clone(), Some(server));
         let client = atomos_cryptography::tls::Client::trusting_only(
             authority.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
@@ -1005,6 +1006,7 @@ mod tests {
         let port = conversed(zone, Some(server));
         let client = atomos_cryptography::tls::Client::trusting_only(
             authority.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
@@ -1112,6 +1114,7 @@ mod tests {
         // And over TLS on the other, proving the name.
         let mut tls = atomos_cryptography::tls::Client::trusting_only(
             authority.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client")

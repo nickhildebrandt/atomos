@@ -1364,9 +1364,12 @@ mod tests {
             "{trusted}"
         );
         let fingerprint = scanner.fingerprint().expect("a key's");
-        let client =
-            Client::trusting_only(trusted.as_bytes(), Checked::Not(Unchecked::TestAuthority))
-                .expect("a client");
+        let client = Client::trusting_only(
+            trusted.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let address = scanner.address().expect("an address");
         let connected = |client: &Client| {
             let stream = TcpStream::connect(address).expect("a connection");
@@ -1389,6 +1392,7 @@ mod tests {
         assert!(connected(&client).is_err(), "an impostor's certificate");
         let fresh = Client::trusting_only(
             scanner.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
@@ -1467,9 +1471,12 @@ mod tests {
             scanner.certificate().to_owned(),
         );
         let fingerprint = scanner.fingerprint();
-        let client =
-            Client::trusting_only(trusted.as_bytes(), Checked::Not(Unchecked::TestAuthority))
-                .expect("a client");
+        let client = Client::trusting_only(
+            trusted.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let asked = |address: std::net::SocketAddr, request: &str| {
             let stream = TcpStream::connect(address)?;
             let mut tls = client
