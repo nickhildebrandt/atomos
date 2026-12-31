@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/builtin.rs`; the message catalogue's
 //! look-up and the `panic!` arm cut, its names by atomos's rules and its tests
 //! added.
@@ -171,20 +171,24 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SHELL-365. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-365, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// `--help` and `-h` print the builtin's page, compiled in from `doc_src`.
     #[test]
     fn help_is_asked_and_succeeds() {
-        let ran = ran("function __fish_print_help; echo help for $argv; end; \
-             builtin --help; echo $status; builtin -h; echo $status; \
-             functions -e __fish_print_help");
-        assert_eq!(ran.output, "help for builtin\n0\nhelp for builtin\n0\n");
+        let ran = ran("builtin --help; echo $status; builtin -h; echo $status");
+        let page = crate::builtins::page("builtin").text;
+        assert_eq!(ran.output, format!("{page}0\n{page}0\n"));
     }
 
-    /// Verifies: REQ-SHELL-25. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-SHELL-25, REQ-SHELL-476. Technique: boundary. Oracle: specification.
+    /// Neither option nor name prints the builtin's page, compiled in from
+    /// `doc_src`, and ends with status two.
     #[test]
     fn neither_option_gives_the_help_and_status_two() {
-        let ran = ran("function __fish_print_help; echo help for $argv; end; \
-             builtin; echo $status; functions -e __fish_print_help");
-        assert_eq!(ran.output, "help for builtin\n2\n");
+        let ran = ran("builtin; echo $status");
+        assert_eq!(
+            ran.output,
+            format!("{}2\n", crate::builtins::page("builtin").text)
+        );
     }
 }

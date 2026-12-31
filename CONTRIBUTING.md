@@ -5966,11 +5966,9 @@ rule.
    review holds; a start followed through four functions without the call
    is said as the rule's limit, not as a missing `--version`. A
    `host = "tool"` of the workspace's own or a `host = "release-tool"` need
-   not. A program whose own licence forbids it to link `atomos-version` --
-   GPL-2.0-only, the atomos Shell's (§11) -- states the same line from the
-   same variables itself, and a test of its `src/` or `tests/` holds that
-   line to `ci/release-identity.ere`, the form `atomos-version`'s line is
-   held to (the coordinator's ruling 4 of 2026-12-29). `[package.metadata.atomos]`
+   not. The atomos Shell (§11), GPL-2.0-only, links it as every program
+   does, a shared part offered under MIT beside Apache-2.0
+   (D-20261230-0011). `[package.metadata.atomos]`
    says where the crate belongs (C-CRATES-3):
    `domain`, its place in the domain table -- `<domain>`, `<domain>/<group>`
    or `<domain>/<group>/<component>` -- and, where a decision renames the
@@ -14033,9 +14031,10 @@ terms -- so the boundary is closed but for the shared parts (the owner,
   `libpcre2-32`, nothing else, as `readelf` reads the built program's
   needed libraries (its test `linked_libraries`).
 - **The Shell answers `--version` through `atomos-version`**, a shared
-  part, like every installed command line (§5d rule 2); the line it still
-  writes itself from the same variables (block M1's: its `build.rs`,
-  `builtins/shared/misc.rs` and `tests/version_line.rs`) goes in block I1.
+  part, like every installed command line (§5d rule 2): its first line is
+  `atomos_version::STATED` after the name `aosh`, the release of fish it
+  follows on the line below; its build script states no revision of its
+  own.
 - **Every file of the Shell says where it comes from**, as §4's rule 47
   asks of adopted code: `SPDX-License-Identifier: GPL-2.0-only`, its
   crate's `ATTRIBUTION.md` and the notice of what was changed, and when,

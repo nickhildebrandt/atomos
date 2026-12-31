@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 #REQUIRES: command -v diff
 
 set -l fish (status fish-path)
@@ -27,11 +30,11 @@ echo >&2 bind output evaluation works
 
 # Verify that an invalid bind mode is rejected.
 bind -m 'bad bind mode' \cX true
-# CHECKERR: bind: bad bind mode: invalid mode name. See `help language#shell-variable-and-function-names`
+# CHECKERR: bind: bad bind mode: invalid mode name: a name holds only letters, digits and underscores
 
 # Verify that an invalid bind mode target is rejected.
 bind -M bind-mode \cX true
-# CHECKERR: bind: bind-mode: invalid mode name. See `help language#shell-variable-and-function-names`
+# CHECKERR: bind: bind-mode: invalid mode name: a name holds only letters, digits and underscores
 
 # This should succeed and result in a success, zero, status.
 bind -M bind_mode \cX true

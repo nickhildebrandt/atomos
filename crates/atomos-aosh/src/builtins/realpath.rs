@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/realpath.rs`; its panic cut, its
 //! refusals with every cause, its items documented and tests added.
 //!
@@ -197,14 +197,15 @@ mod tests {
         assert!(ran.errors.contains("realpath failed"), "{}", ran.errors);
     }
 
-    /// Verifies: REQ-SHELL-163, REQ-SHELL-364. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-163, REQ-SHELL-364, REQ-SHELL-476.
+    /// Technique: partition. Oracle: specification.
+    /// The help shown, without a path and for `-h`, is the builtin's page,
+    /// compiled in from `doc_src`.
     #[test]
     fn no_path_shows_the_help_and_fails_with_status_2() {
-        let ran = ran(
-            "function __fish_print_help; echo help for $argv; end; builtin realpath; echo $status; \
-             builtin realpath -h; echo $status; functions -e __fish_print_help",
-        );
-        assert_eq!(ran.output, "help for realpath\n2\nhelp for realpath\n0\n");
+        let ran = ran("builtin realpath; echo $status; builtin realpath -h; echo $status");
+        let page = crate::builtins::page("realpath").text;
+        assert_eq!(ran.output, format!("{page}2\n{page}0\n"));
     }
 
     /// Verifies: REQ-SHELL-357. Technique: partition. Oracle: specification.

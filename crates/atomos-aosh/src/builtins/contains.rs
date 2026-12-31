@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/contains.rs`; the `panic!` arm cut, its
 //! names by atomos's rules and its test added.
 //!
@@ -134,16 +134,12 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SHELL-364. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-364, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// `-h` prints the builtin's page, compiled in from `doc_src`.
     #[test]
     fn help_shows_the_command_s_help() {
-        let ran = ran(
-            "function __fish_print_help; echo help for $argv; end; contains -h a a\
-             ; set -l answered $status; functions -e __fish_print_help; echo $answered",
-        );
-        assert_eq!(
-            (ran.output.as_str(), ran.status),
-            ("help for contains\n0\n", 0)
-        );
+        let ran = ran("contains -h a a; echo $status");
+        let shown = format!("{}0\n", crate::builtins::page("contains").text);
+        assert_eq!((ran.output.as_str(), ran.status), (shown.as_str(), 0));
     }
 }

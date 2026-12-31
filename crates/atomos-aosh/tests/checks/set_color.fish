@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 
 string escape (set_color normal)
 # CHECK: \e\[m
@@ -41,7 +44,7 @@ string escape (set_color --bold=red)
 #CHECKERR: {{^}}^
 #CHECKERR: in command substitution
 #CHECKERR: called on line {{\d+}} of file {{.*}}checks/set_color.fish
-#CHECKERR: (Type 'help set_color' for related documentation)
+#CHECKERR: (Type 'set_color --help' for related documentation)
 
 string escape (set_color --strikethrough red --background=normal)
 # CHECK: \e\[31\;49\;9m
@@ -144,4 +147,4 @@ set_color --unknown-opt
 # CHECKERR: {{.*}}checks/set_color.fish (line {{\d+}}):
 # CHECKERR: {{^}}set_color --unknown-opt
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help set_color' for related documentation)
+# CHECKERR: (Type 'set_color --help' for related documentation)

@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 set -l filename (echo foo | psub --testing)
 test -f $filename
 or echo 'psub is not a regular file' >&2
@@ -68,7 +71,7 @@ else
 end
 #CHECK: psub directory was deleted
 
-set -l diffs (comm -3 (__fish_print_help psub 2>| psub) (psub -hs banana 2>| psub))
+set -l diffs (comm -3 (__fish_print_help psub | psub) (psub -hs banana | psub))
 test -z "$diffs"
 
 # In cases that look like process substitutions, mention psub.
@@ -77,7 +80,7 @@ echo <(seq 0)
 # CHECKERR: {{.*}}/psub.fish (line {{\d+}}): Invalid redirection target:
 # CHECKERR: {{^}}echo <(seq 0)
 # CHECKERR: {{^}}     ^~~~~~~^
-# CHECKERR: If you wish to use process substitution, consider the psub command, see: `help cmds/psub`
+# CHECKERR: If you wish to use process substitution, consider the psub command, see: `psub --help`
 
 # To-do: should also mention psub here.
 echo <(seq 1)
@@ -88,4 +91,4 @@ echo <(seq 2)
 # CHECKERR: {{.*}}/psub.fish (line {{\d+}}): Invalid redirection target:
 # CHECKERR: {{^}}echo <(seq 2)
 # CHECKERR: {{^}}     ^~~~~~~^
-# CHECKERR: If you wish to use process substitution, consider the psub command, see: `help cmds/psub`
+# CHECKERR: If you wish to use process substitution, consider the psub command, see: `psub --help`

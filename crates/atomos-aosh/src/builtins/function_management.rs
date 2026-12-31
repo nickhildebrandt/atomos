@@ -159,7 +159,7 @@ pub fn functions(
     let args = &args[optind..];
 
     if opts.print_help {
-        builtin_print_error_trailer(parser, streams.error, CMD);
+        builtin_print_help(parser, streams, CMD);
         return Ok(SUCCESS);
     }
 
@@ -524,17 +524,14 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-SHELL-366. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-366, REQ-SHELL-476. Technique: partition.
+        /// Oracle: specification.
         #[test]
-        fn help_writes_the_trailer_and_succeeds() {
+        fn help_prints_the_page_and_succeeds() {
             let ran = ran("functions --help");
             assert_eq!(ran.status, 0);
-            assert!(
-                ran.errors
-                    .contains("(Type 'help functions' for related documentation)"),
-                "{}",
-                ran.errors
-            );
+            assert_eq!(ran.output, crate::builtins::page("functions").text);
+            assert_eq!(ran.errors, "");
         }
     }
 

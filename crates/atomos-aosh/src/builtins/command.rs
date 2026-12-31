@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/command.rs`; the `panic!` arm cut, its
 //! names by atomos's rules and its tests added.
 //!
@@ -185,14 +185,14 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SHELL-28. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-28, REQ-SHELL-476. Technique: partition. Oracle: specification.
+    /// The help given, without a search option and for `--help`, is the
+    /// builtin's page, compiled in from `doc_src`.
     #[test]
     fn without_a_search_option_the_help_is_given_and_status_is_two() {
-        let (ran, _, _) = in_path(
-            "function __fish_print_help; echo help for $argv; end; \
-             builtin command g3_tool; echo $status; builtin command --help; echo $status; \
-             functions -e __fish_print_help",
-        );
-        assert_eq!(ran.output, "help for command\n2\nhelp for command\n0\n");
+        let (ran, _, _) =
+            in_path("builtin command g3_tool; echo $status; builtin command --help; echo $status");
+        let page = crate::builtins::page("command").text;
+        assert_eq!(ran.output, format!("{page}2\n{page}0\n"));
     }
 }

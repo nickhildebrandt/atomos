@@ -87,8 +87,7 @@ use std::{
 };
 
 use atomos_aosh_common::{
-    STDERR_FD, STDIN_FD, STDOUT_FD, ScopeGuard, help_section,
-    restore_term_foreground_process_group_for_exit,
+    STDERR_FD, STDIN_FD, STDOUT_FD, ScopeGuard, restore_term_foreground_process_group_for_exit,
 };
 use atomos_aosh_feature_flags::FeatureFlag;
 use atomos_aosh_widestring::{UTF8_BOM_WCHAR, bytes2wcstring};
@@ -443,12 +442,10 @@ fn warn_of_initial_query_timeout() {
         sprintf!(
             "%s could not read response to Primary Device Attribute query after waiting for %d seconds. \
             This is often due to a missing feature in your terminal. \
-            See 'help %s' or 'man fish-terminal-compatibility'. \
             This %s process will no longer wait for outstanding queries, \
             which disables some optional features.",
             program,
             LONG_READ_TIMEOUT.as_secs(),
-            help_section!("terminal-compatibility"),
             program
         ),
     );

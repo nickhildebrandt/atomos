@@ -1,4 +1,7 @@
 # RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Check that switch with an argument expanding to nothing still works.
 switch $foo
     case a
@@ -88,7 +91,7 @@ switch $smurf
     case "*"
         echo Test 2 fail
 end
-#CHECKERR: {{.*}}switch.fish (line {{\d+}}): No matches for wildcard '*ee*'. See `help language#wildcards-globbing`.
+#CHECKERR: {{.*}}switch.fish (line {{\d+}}): No matches for wildcard '*ee*'.
 #CHECKERR: {{^}}    case *ee*
 #CHECKERR: {{^}}         ^~~^
 #CHECK: Test 2 pass

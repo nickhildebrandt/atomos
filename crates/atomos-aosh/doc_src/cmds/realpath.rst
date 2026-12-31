@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 realpath - convert a path to an absolute path without symlinks
 ==============================================================
 
@@ -14,7 +18,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``realpath``.
-          To see the documentation on any non-fish versions, use ``command man realpath``.
+          To see the documentation of a program of the same name, run ``command realpath --help``.
 
 :program:`realpath` follows all symbolic links encountered for the provided :envvar:`PATH`, printing the absolute path resolved. :doc:`fish <fish>` provides a :command:`realpath`-alike builtin intended to enrich systems where no such command is installed by default.
 

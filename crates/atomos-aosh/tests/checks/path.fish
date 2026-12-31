@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # The "path" builtin for dealing with paths
 
 cygwin_nosymlinks && set nosymlinks
@@ -450,7 +453,7 @@ path basename --unknown-option
 # CHECKERR: {{.*}}/checks/path.fish (line {{\d+}}):
 # CHECKERR: {{^}}path basename --unknown-option
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help path' for related documentation)
+# CHECKERR: (Type 'path --help' for related documentation)
 
 path filter -t invalid_type
 # CHECKERR: path filter: Invalid type 'invalid_type'
@@ -463,7 +466,7 @@ path sort --relative
 # CHECKERR: {{.*}}/checks/path.fish (line {{\d+}}):
 # CHECKERR: {{^}}path sort --relative
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help path' for related documentation)
+# CHECKERR: (Type 'path --help' for related documentation)
 
 path change-extension
 # CHECKERR: path change-extension: missing argument
@@ -479,11 +482,11 @@ path
 # CHECKERR: {{.*}}/checks/path.fish (line {{\d+}}):
 # CHECKERR: {{^}}path
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help path' for related documentation)
+# CHECKERR: (Type 'path --help' for related documentation)
 
 path invalid-subcmd
 # CHECKERR: path invalid-subcmd: invalid subcommand
 # CHECKERR: {{.*}}/checks/path.fish (line {{\d+}}):
 # CHECKERR: {{^}}path invalid-subcmd
 # CHECKERR: {{^}}^
-# CHECKERR: (Type 'help path' for related documentation)
+# CHECKERR: (Type 'path --help' for related documentation)

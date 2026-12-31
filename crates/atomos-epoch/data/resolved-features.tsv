@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	843dc2ff250e89ba
+inputs	a44d380e71dd2f9f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -657,7 +657,6 @@ workspace	unicode-bidi 0.3.18	-
 workspace	unicode-ident 1.0.26	-
 workspace	unicode-normalization 0.1.26	std
 workspace	unicode-segmentation 1.14.0	-
-workspace	unicode-width 0.2.3	cjk,default
 workspace	utf8_iter 1.1.0	-
 workspace	utf_types 1.0.0	-
 workspace	vcpkg 0.2.15	-
@@ -1351,7 +1350,6 @@ workspace-tests	unicode-bidi 0.3.18	-
 workspace-tests	unicode-ident 1.0.26	-
 workspace-tests	unicode-normalization 0.1.26	std
 workspace-tests	unicode-segmentation 1.14.0	-
-workspace-tests	unicode-width 0.2.3	cjk,default
 workspace-tests	utf8_iter 1.1.0	-
 workspace-tests	utf_types 1.0.0	-
 workspace-tests	vcpkg 0.2.15	-

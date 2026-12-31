@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 function t --argument-names a b c
     echo t
 end
@@ -152,7 +155,7 @@ function foo -p bar; end
 # CHECKERR: {{^}}^~~~~~~~~~~~~~~~~~~^
 
 function foo --argument-names "banana pajama"; end
-# CHECKERR: {{.*}}function.fish (line {{\d+}}): function: banana pajama: invalid variable name. See `help language#shell-variable-and-function-names`
+# CHECKERR: {{.*}}function.fish (line {{\d+}}): function: banana pajama: invalid variable name: a name holds only letters, digits and underscores
 # CHECKERR: {{^}}function foo --argument-names "banana pajama"; end
 # CHECKERR: {{^}}^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
 

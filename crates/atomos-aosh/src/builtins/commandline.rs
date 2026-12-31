@@ -1147,7 +1147,7 @@ mod tests {
         assert!(
             answer
                 .error
-                .ends_with("(Type 'help commandline' for related documentation)\n"),
+                .ends_with("(Type 'commandline --help' for related documentation)\n"),
             "for {arguments:?}: {answer:?}"
         );
     }
@@ -1649,21 +1649,16 @@ mod tests {
         assert_eq!((answer.status, answer.output.as_str()), (0, "abx\n"));
     }
 
-    /// Verifies: REQ-SHELL-257. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-257, REQ-SHELL-476. Technique: partition. Oracle: specification.
     /// fish 4.10.0's check of `commandline --help`
     /// (`tests/checks/commandline.fish`): the help is shown, status 0; an
-    /// option it does not know is refused.
+    /// option it does not know is refused. `--help` prints the builtin's
+    /// page, compiled in from `doc_src`.
     #[test]
     fn help_is_shown_and_unknown_options_refused() {
-        let answer = script(
-            "function __fish_print_help\n echo help for $argv\nend\ncommandline --help\necho $status\n\
-             functions -e __fish_print_help",
-            None,
-        );
-        assert_eq!(
-            (answer.status, answer.output.as_str()),
-            (0, "help for commandline\n0\n")
-        );
+        let answer = script("commandline --help\necho $status", None);
+        let shown = format!("{}0\n", crate::builtins::page("commandline").text);
+        assert_eq!((answer.status, answer.output.as_str()), (0, shown.as_str()));
         let answer = run(commandline, &["commandline", "--bogus"]);
         assert_eq!(answer.status, 2);
         assert!(

@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 time - measure how long a command or block takes
 ================================================
 
@@ -14,7 +18,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish keyword ``time``.
-          To see the documentation on any non-fish versions, use ``command man time``.
+          To see the documentation of a program of the same name, run ``command time --help``.
 
 ``time`` causes fish to measure how long a command takes and print the results afterwards. The command can be a simple fish command or a block. The results can not currently be redirected.
 

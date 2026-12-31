@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/common/src/lib.rs`; the Apple exception of the
-//! console check cut and the help sections read from the Shell crate's
-//! `share/`, its items documented and named by atomos's rules, its errors'
+//! console check cut and the help sections cut (the Shell's help is its
+//! commands' pages, compiled in), its items documented and named by atomos's rules, its errors'
 //! `Result`s written with both parameters, an unknown escape style a typed
 //! error, its write and read retries parted from their calls for their
 //! tests, its `unwrap`s made constructions that cannot fail, the sorted-table check's comparison a `const fn`, its
@@ -1251,61 +1251,6 @@ fn write_all_retrying(
     Ok(())
 }
 
-/// Whether `section` is a line of the help sections of the Shell's manual
-/// (`share/help_sections`): a `const fn`, so that [`help_section!`] checks it as the build
-/// compiles.
-#[must_use]
-pub const fn help_section_exists(section: &str) -> bool {
-    let haystack = include_str!("../../atomos-aosh/share/help_sections");
-    let needle = section;
-
-    let needle = needle.as_bytes();
-    let haystack = haystack.as_bytes();
-    let nlen = needle.len();
-    let mut line_start = 0;
-    let mut i = 0;
-    while i <= haystack.len() {
-        if i == haystack.len() || haystack[i] == b'\n' {
-            let line_len = i - line_start;
-
-            if line_len == nlen {
-                let mut j = 0;
-                while j < nlen && haystack[line_start + j] == needle[j] {
-                    j += 1;
-                }
-                if j == nlen {
-                    return true;
-                }
-            }
-            line_start = i + 1;
-        }
-        i += 1;
-    }
-    false
-}
-
-/// The name of a section of the Shell's manual, checked to exist as the build compiles: the build
-/// fails on a name that is no section.
-///
-/// A macro, since only a `const` block written at the place of use makes the check happen at
-/// compile time: a `const fn` called where its result is used at run time is evaluated at run
-/// time, so that a wrong name would be found only once the help is asked for.
-///
-/// ```
-/// let section = atomos_aosh_common::help_section!("cmds/set");
-/// assert_eq!(section, "cmds/set");
-/// ```
-#[macro_export]
-macro_rules! help_section {
-    ($section:expr) => {{
-        const {
-            assert!($crate::help_section_exists($section));
-        }
-
-        $section
-    }};
-}
-
 /// Stored in blocks to reference the file which created the block.
 pub type FilenameRef = Arc<WString>;
 
@@ -1718,9 +1663,9 @@ mod tests {
         EscapeFlags, EscapeStringStyle, Named, OBFUSCATION_READ_CHAR, ReadExt as _, ScopeGuard,
         ScopedCell, ScopedRefCell, UnescapeFlags, UnescapeStringStyle, UnknownStyle,
         compare_char_slices, escape, escape_string, escape_string_for_double_quotes,
-        escape_string_with_quote, get_by_sorted_name, get_obfuscation_read_char,
-        help_section_exists, is_console, read_blocked, read_retrying, seconds_since_epoch, timef,
-        truncate_at_nul, unescape_string, write_all_retrying, write_loop,
+        escape_string_with_quote, get_by_sorted_name, get_obfuscation_read_char, is_console,
+        read_blocked, read_retrying, seconds_since_epoch, timef, truncate_at_nul, unescape_string,
+        write_all_retrying, write_loop,
     };
 
     /// The script style with the default flags.
@@ -2334,20 +2279,6 @@ mod tests {
             assert!(get_by_sorted_name(entry.0, TABLE).is_some_and(|found| found.0 == entry.0));
         }
         assert!(get_by_sorted_name(L!("a"), TABLE).is_none());
-    }
-
-    /// Verifies: REQ-SHELL-462. Technique: boundary. Oracle: specification.
-    ///
-    /// A help section exists only as a whole line of the manual's list, not as part of one, and
-    /// the checked name is given back.
-    #[test]
-    fn a_help_section_exists_only_as_a_whole_line() {
-        assert!(help_section_exists("cmds/set"));
-        assert!(help_section_exists("cmds/_"));
-        assert!(!help_section_exists("cmds/se"));
-        assert!(!help_section_exists("cmds/set "));
-        assert!(!help_section_exists("cmds/nonesuch"));
-        assert_eq!(crate::help_section!("cmds/abbr"), "cmds/abbr");
     }
 
     /// Verifies: REQ-SHELL-463. Technique: fault-injection (the answers of a write a

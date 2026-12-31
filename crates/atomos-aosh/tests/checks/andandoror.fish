@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # "Basic && and || support"
 
 echo first && echo second
@@ -113,35 +116,29 @@ echo comment after conjunction
 
 # --help works
 builtin and --help >/dev/null
-# CHECKERR: Documentation for and
 echo $status
 and --help >/dev/null
-# CHECKERR: Documentation for and
 echo $status
 # CHECK: 0
 # CHECK: 0
 
 builtin or --help >/dev/null
-# CHECKERR: Documentation for or
 echo $status
 or --help >/dev/null
-# CHECKERR: Documentation for or
 echo $status
 # CHECK: 0
 # CHECK: 0
 
 builtin not --help >/dev/null
-# CHECKERR: Documentation for not
 echo $status
 not --help >/dev/null
-# CHECKERR: Documentation for not
 echo $status
 # CHECK: 0
 # CHECK: 0
 
 PATH= cat || echo cat failed
 # CHECKERR: fish: Unknown command: cat
-# CHECKERR: {{.*}}/andandoror.fish (line 142):
+# CHECKERR: {{.*}}/andandoror.fish (line 139):
 # CHECKERR: {{^}}PATH= cat || echo cat failed
 # CHECKERR: {{^}}      ^~^
 # CHECK: cat failed

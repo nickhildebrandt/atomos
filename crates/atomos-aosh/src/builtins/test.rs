@@ -1565,7 +1565,7 @@ mod tests {
             assert_eq!(none.status, 2);
             assert_eq!(
                 none.error,
-                "test: Expected at least one argument\n(Type 'help test' for related documentation)\n"
+                "test: Expected at least one argument\n(Type '__fish_print_help test' for related documentation)\n"
             );
             let directory = tested(&["-d"]);
             assert_eq!(directory.status, 1);
@@ -1619,7 +1619,7 @@ mod tests {
         assert_eq!(unclosed.status, 2);
         assert_eq!(
             unclosed.error,
-            "[: the last argument must be ']'\n(Type 'help [' for related documentation)\n"
+            "[: the last argument must be ']'\n(Type '__fish_print_help [' for related documentation)\n"
         );
         assert_eq!(run(builtin_test, &["["]).status, 2);
         assert_eq!(run(builtin_test, &["[", "foo"]).status, 2);

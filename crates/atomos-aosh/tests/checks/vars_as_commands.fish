@@ -1,4 +1,7 @@
 #RUN: fish=%fish %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 # Test that using variables as command names work correctly.
 
 $EMPTY_VARIABLE
@@ -30,17 +33,17 @@ $CMD3 && echo $PWD
 # $status specifically is not valid, to avoid a common error
 # with `if $status`
 echo 'if $status; echo foo; end' | $fish --no-config
-#CHECKERR: fish: $status is not valid as a command. See `help language#conditions`
+#CHECKERR: fish: $status is not valid as a command. See `if --help`
 #CHECKERR: {{^}}if $status; echo foo; end
 #CHECKERR: {{^}}   ^~~~~~^
 echo 'not $status' | $fish --no-config
-#CHECKERR: fish: $status is not valid as a command. See `help language#conditions`
+#CHECKERR: fish: $status is not valid as a command. See `if --help`
 #CHECKERR: {{^}}not $status
 #CHECKERR: {{^}}    ^~~~~~^
 
 # Script doesn't run at all.
 echo 'echo foo; and $status' | $fish --no-config
-#CHECKERR: fish: $status is not valid as a command. See `help language#conditions`
+#CHECKERR: fish: $status is not valid as a command. See `if --help`
 #CHECKERR: {{^}}echo foo; and $status
 #CHECKERR: {{^}}              ^~~~~~^
 

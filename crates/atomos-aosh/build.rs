@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the build
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the build
 // states what the Shell is built for and probes nothing. atomos has one
 // target (x86_64 Linux, the GNU C library), so no configuration is
 // detected; the places a running Shell finds its files are atomos's
-// layout; the version is the one atomos states for every program (decision
-// 0068, ATOMOS_COMMIT and ATOMOS_COMMIT_DATE, held to their form), and no
-// command is run (CONTRIBUTING §3).
+// layout; the version line is atomos-version's, as every program's
+// (decision 0068), and no command is run (CONTRIBUTING §3).
 // GPLv2 2(a) notice: this file is changed from fish 4.10.0's build.rs.
 
 //! The Shell's build script: states the layout the Shell is installed in,
 //! where its sources lie (for a Shell run from its build directory), and
-//! its version line, and refuses a statically linked GNU C library.
+//! the release of fish whose language it speaks, and refuses a statically
+//! linked GNU C library.
 
 use std::path::Path;
 
@@ -66,66 +66,8 @@ fn main() {
     );
     println!("cargo:rustc-env=AOSH_SOURCE_DIR={manifest}");
 
-    // The version atomos states for every program (decision 0068): the
-    // workspace's, and the commit and its day the tooling states, both or
-    // neither, `unknown` where it states none. Each is held to its form
-    // (ci/release-identity.ere), so that no value ends a directive to Cargo
-    // early or puts anything but a commit and a day into the line.
-    println!("cargo:rerun-if-env-changed=ATOMOS_COMMIT");
-    println!("cargo:rerun-if-env-changed=ATOMOS_COMMIT_DATE");
-    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
-    // A value that is no text is stated and wrong, never taken for unset.
-    let stated = |name: &str| {
-        std::env::var_os(name).map(|value| {
-            value
-                .into_string()
-                .unwrap_or_else(|value| panic!("{name} {} is no text", value.display()))
-        })
-    };
-    let revision = match (stated("ATOMOS_COMMIT"), stated("ATOMOS_COMMIT_DATE")) {
-        (None, None) => "unknown".to_owned(),
-        (Some(commit), Some(day)) => {
-            assert!(
-                is_commit(&commit),
-                "ATOMOS_COMMIT {commit:?} is no commit's name: forty hexadecimal digits in lower \
-                 case, and `-dirty` after them where the tree was not the commit"
-            );
-            assert!(
-                is_day(&day),
-                "ATOMOS_COMMIT_DATE {day:?} is no date: YYYY-MM-DD"
-            );
-            format!("{commit} {day}")
-        }
-        _ => panic!(
-            "ATOMOS_COMMIT and ATOMOS_COMMIT_DATE state a revision together: one is set without the other"
-        ),
-    };
-    println!("cargo:rustc-env=AOSH_VERSION={version} ({revision})");
     // The language's version, `$FISH_VERSION`, which scripts compare: the
     // release of fish the Shell follows.
     println!("cargo:rustc-env=FISH_BUILD_VERSION=4.10.0");
     println!("cargo:rerun-if-changed=build.rs");
-}
-
-/// Whether `written` names a commit: forty hexadecimal digits in lower
-/// case, and `-dirty` after them or nothing.
-fn is_commit(written: &str) -> bool {
-    let name = written.strip_suffix("-dirty").unwrap_or(written);
-    name.len() == 40
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
-/// Whether `written` is a day as `YYYY-MM-DD`.
-fn is_day(written: &str) -> bool {
-    let bytes = written.as_bytes();
-    bytes.len() == 10
-        && bytes.iter().enumerate().all(|(index, byte)| {
-            if index == 4 || index == 7 {
-                *byte == b'-'
-            } else {
-                byte.is_ascii_digit()
-            }
-        })
 }

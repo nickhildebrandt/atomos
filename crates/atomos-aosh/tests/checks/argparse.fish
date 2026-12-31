@@ -1,4 +1,7 @@
 #RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
+# message names is the command's --help, its page printed on standard output
+# (GPLv2 2(a) notice).
 ##########
 
 # NOTE: This uses argparse, which touches the local variables.
@@ -14,7 +17,7 @@ argparse
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 
 # Missing -- is an error
 argparse h/help
@@ -22,7 +25,7 @@ argparse h/help
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse h/help
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 
 # Flags but no option specs is not an error
 begin
@@ -40,43 +43,43 @@ argparse h-
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse h-
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 argparse /
 #CHECKERR: argparse: Short flag '/' invalid, must be alphanum or '#'
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse /
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 argparse +help
 #CHECKERR: argparse: Short flag '+' invalid, must be alphanum or '#'
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse +help
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 argparse h/help:
 #CHECKERR: argparse: Invalid option spec 'h/help:' at char ':'
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse h/help:
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 argparse h-help::
 #CHECKERR: argparse: Invalid option spec 'h-help::' at char ':'
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse h-help::
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 argparse h-help=x
 #CHECKERR: argparse: Invalid option spec 'h-help=x' at char 'x'
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse h-help=x
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 argparse h/
 #CHECKERR: argparse: Invalid option spec 'h/' at char '/'
 #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
 #CHECKERR: {{^}}argparse h/
 #CHECKERR: {{^}}^
-#CHECKERR: (Type 'help argparse' for related documentation)
+#CHECKERR: (Type 'argparse --help' for related documentation)
 
 # --max-args and --min-args work
 begin
@@ -102,13 +105,13 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse --name min-max --min-args -1 --
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
     argparse --name min-max --max-args -1 --
     #CHECKERR: argparse: Invalid --max-args value '-1'
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse --name min-max --max-args -1 --
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 # Invalid \"#-val\" spec
@@ -118,7 +121,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse '#-val=' -- abc -x def
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 # Invalid arg in the face of a \"#-val\" spec
@@ -134,7 +137,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse s/short x/xray s/long -- -s -x --long
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 # Defining a long flag more than once
@@ -144,7 +147,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse s/short x/xray l/short -- -s -x --long
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 # Defining an implicit int flag more than once
@@ -154,14 +157,14 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse '#-val' x/xray 'v#val' -- -s -x --long
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 
     argparse 'v#val' x/xray '#-val' -- -s -x --long
     # CHECKERR: argparse: Implicit int flag 'v' already defined
     # CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     # CHECKERR: {{^}}    argparse 'v#val' x/xray '#-val' -- -s -x --long
     # CHECKERR: {{^}}    ^
-    # CHECKERR: (Type 'help argparse' for related documentation)
+    # CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 # Defining an implicit int flag with modifiers
@@ -171,7 +174,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse 'v#val=' --
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 ##########
@@ -407,7 +410,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse -i --move-unknown --
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 begin
@@ -726,7 +729,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse ''
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 begin
@@ -735,7 +738,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse -U
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 begin
@@ -744,7 +747,7 @@ begin
     #CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     #CHECKERR: {{^}}    argparse --unknown-arguments what --
     #CHECKERR: {{^}}    ^
-    #CHECKERR: (Type 'help argparse' for related documentation)
+    #CHECKERR: (Type 'argparse --help' for related documentation)
 end
 
 begin
@@ -872,7 +875,7 @@ begin
     # CHECKERR: {{.*}}checks/argparse.fish (line {{\d+}}):
     # CHECKERR: {{^}}    argparse (for i in (seq 0 6400); echo "o$i"; end) --
     # CHECKERR: {{^}}    ^
-    # CHECKERR: (Type 'help argparse' for related documentation)
+    # CHECKERR: (Type 'argparse --help' for related documentation)
     set -l
 end
 

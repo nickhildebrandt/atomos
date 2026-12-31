@@ -535,17 +535,21 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-SHELL-223, REQ-SHELL-425. Technique: partition. Oracle: specification.
+        /// Verifies: REQ-SHELL-223, REQ-SHELL-425, REQ-SHELL-476.
+        /// Technique: partition. Oracle: specification.
+        /// `-h` prints the builtin's page, compiled in from `doc_src`.
         #[test]
-        fn help_is_printed_by_the_help_function_and_unknown_options_are_refused() {
+        fn help_prints_the_page_and_unknown_options_are_refused() {
             let (_directory, root) = place();
             let ran = in_place(
                 &mut Shell::new(),
                 &root,
-                "function __fish_print_help; echo help for $argv; end; \
-                 cd -h; echo $status; cd --bogus; echo $status; cd --help=x; echo $status; functions -e __fish_print_help",
+                "cd -h; echo $status; cd --bogus; echo $status; cd --help=x; echo $status",
             );
-            assert_eq!(ran.output, "help for cd\n0\n2\n2\n");
+            assert_eq!(
+                ran.output,
+                format!("{}0\n2\n2\n", crate::builtins::page("cd").text)
+            );
             assert!(
                 ran.errors.starts_with("cd: --bogus: unknown option\n"),
                 "{}",

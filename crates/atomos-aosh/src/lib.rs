@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/lib.rs`; the message catalogues cut, the
 //! program's start and the Shell's own version added, and the crate documented.
 //!
 //! aosh, the atomos Shell: fish 4.10.0 adopted as a program of its own,
-//! GPL-2.0-only, linking no crate of atomos (D-20261223-0301,
-//! D-20261223-0532; roadmap M24.47). The library is the whole Shell -- the
+//! GPL-2.0-only, linking atomos's shared parts as every program does
+//! (D-20261223-0301, D-20261230-0011; roadmap M24.47). The library is the whole Shell -- the
 //! language, its parser and executor, the line editor, the builtins, the
 //! environment and the history -- and the program `aosh` is one call of
 //! [`program::main`], which reads the options, the configuration in the
@@ -13,21 +13,16 @@
 //! the coordinator's ruling 7 of 2026-12-29) and runs what it is given.
 //!
 //! What the Shell says of itself: the release of fish whose language it
-//! speaks (`$FISH_VERSION`, which scripts compare) and its own version
-//! line, which `aosh --version` prints.
+//! speaks (`$FISH_VERSION`, which scripts compare); its own version line,
+//! which `aosh --version` prints, is `atomos-version`'s.
 //!
 //! ```
 //! assert_eq!(atomos_aosh::BUILD_VERSION, "4.10.0");
-//! assert!(atomos_aosh::AOSH_VERSION.starts_with(env!("CARGO_PKG_VERSION")));
 //! ```
 
 /// The release of fish the Shell follows, the language's version that
 /// `$FISH_VERSION` states and scripts compare.
 pub const BUILD_VERSION: &str = env!("FISH_BUILD_VERSION");
-
-/// The atomos Shell's own version: the workspace's, and the commit atomos
-/// states for every program (decision 0068).
-pub const AOSH_VERSION: &str = env!("AOSH_VERSION");
 
 #[macro_use]
 pub mod common;

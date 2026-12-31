@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 exec - execute command in current process
 =========================================
 
@@ -14,7 +18,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``exec``.
-          To see the documentation on any non-fish versions, use ``command man exec``.
+          To see the documentation of a program of the same name, run ``command exec --help``.
 
 ``exec`` replaces the currently running shell with a new command. On successful completion, ``exec`` never returns. ``exec`` cannot be used inside a pipeline.
 

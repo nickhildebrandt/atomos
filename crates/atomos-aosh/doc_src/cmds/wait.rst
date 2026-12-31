@@ -1,3 +1,7 @@
+.. Modified for atomos (the atomos Shell, aosh) on 2026-12-31: another
+   program's documentation is its ``--help``, as there are no manual pages
+   (GPLv2 2(a) notice).
+
 wait - wait for jobs to complete
 ================================
 
@@ -14,7 +18,7 @@ Description
 .. only:: builder_man
 
           NOTE: This page documents the fish builtin ``wait``.
-          To see the documentation on any non-fish versions, use ``command man wait``.
+          To see the documentation of a program of the same name, run ``command wait --help``.
 
 ``wait`` waits for child jobs to complete.
 

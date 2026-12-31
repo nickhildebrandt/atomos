@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //
 // The main loop of the atomos Shell (fish adopted), moved from fish's
 // src/bin/fish.rs into the library so that the program is one call.
@@ -48,7 +48,9 @@ use nix::sys::signal::{Signal, raise};
 use nix::sys::time::TimeVal;
 use nix::unistd::{AccessFlags, getpid};
 
-use crate::builtins::{Error, STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_CMD_UNKNOWN, version_string};
+use crate::builtins::{
+    Error, Page, STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_CMD_UNKNOWN, page, version_string,
+};
 use crate::common::{PROFILING_ACTIVE, PROGRAM_NAME};
 use crate::env::config_paths::ConfigPaths;
 use crate::env::{EnvMode, EnvStack, Environment as _, Statuses, env_init};
@@ -80,7 +82,7 @@ use crate::{ast, function, threads, topic_monitor};
 #[derive(Debug, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "each flag is one independent switch of `doc_src/cmds/fish.rst`, set by its own option"
+    reason = "each flag is one independent switch of `doc_src/cmds/aosh.rst`, set by its own option"
 )]
 struct Options {
     /// The feature flags the command line sets (`--features`).
@@ -253,6 +255,9 @@ const LONG_OPTS: &[WOption<'static>] = &[
     wopt(L!("version"), ArgType::NoArgument, 'v'),
 ];
 
+/// The page `aosh --help` prints, compiled in from `doc_src/cmds/aosh.rst`.
+const HELP: &Page = page("aosh");
+
 /// Writes a refusal of the option at `argument` to standard error.
 fn refuse_option(message: &wstr, argument: &wstr) {
     error_format!(message, argument)
@@ -299,7 +304,10 @@ fn parse_options(arguments: &[WString], options: &mut Options) -> ControlFlow<i3
             }
             'o' => options.debug_output = Some(as_path()),
             'f' => options.features = argument.to_owned(),
-            'h' => options.batch_commands.push("__fish_print_help fish".into()),
+            'h' => {
+                printf!("%s", HELP.text);
+                return ControlFlow::Break(0);
+            }
             'i' => options.is_interactive_session = true,
             'l' => options.is_login = true,
             'N' => {
@@ -703,7 +711,7 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's
-        /// `doc_src/cmds/fish.rst` (the options and what each sets).
+        /// `doc_src/cmds/aosh.rst` (the options and what each sets).
         #[test]
         fn each_option_sets_what_the_manual_says() {
             let _serial = crate::tests::prelude::serial();
@@ -735,7 +743,7 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's
-        /// `doc_src/cmds/fish.rst` (`--no-config` implies private mode;
+        /// `doc_src/cmds/aosh.rst` (`--no-config` implies private mode;
         /// `--private`; a name beginning with a dash is a login shell).
         #[test]
         fn no_config_implies_private_mode_and_a_dashed_name_a_login() {
@@ -751,7 +759,7 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's
-        /// `doc_src/cmds/fish.rst` (options end at the first operand; a
+        /// `doc_src/cmds/aosh.rst` (options end at the first operand; a
         /// script's own options are its own).
         #[test]
         fn the_first_operand_ends_the_options() {
@@ -762,7 +770,7 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's
-        /// `doc_src/cmds/fish.rst` (an unknown option, a missing argument
+        /// `doc_src/cmds/aosh.rst` (an unknown option, a missing argument
         /// and an argument to an option that takes none end with status 1).
         #[test]
         fn a_refused_option_ends_the_program_with_status_one() {
@@ -772,28 +780,22 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's
-        /// `doc_src/cmds/fish.rst` (`--version` and
-        /// `--print-debug-categories` print and end with status 0;
-        /// `--help` runs the help).
+        /// Verifies: REQ-SHELL-297, REQ-SHELL-478. Technique: partition. Oracle:
+        /// `doc_src/cmds/aosh.rst` (`--version`, `--help` and
+        /// `--print-debug-categories` print and end with status 0, before
+        /// any configuration is read).
         #[test]
         fn the_printing_options_end_the_program_with_status_zero() {
             let _serial = crate::tests::prelude::serial();
-            assert_eq!(parsed(&["--version"]).0, ControlFlow::Break(0));
-            assert_eq!(
-                parsed(&["--print-debug-categories"]).0,
-                ControlFlow::Break(0)
-            );
-            let (flow, options) = parsed(&["-h"]);
-            assert_eq!(flow, ControlFlow::Continue(2));
-            assert_eq!(
-                options.batch_commands,
-                [OsString::from("__fish_print_help fish")]
-            );
+            for asked in ["--version", "--help", "-h", "--print-debug-categories"] {
+                let (flow, options) = parsed(&[asked]);
+                assert_eq!(flow, ControlFlow::Break(0), "{asked}");
+                assert_eq!(options.batch_commands, Vec::<OsString>::new(), "{asked}");
+            }
         }
 
         /// Verifies: REQ-SHELL-297. Technique: partition. Oracle: fish's
-        /// `doc_src/cmds/fish.rst` (`--debug` enables the named categories,
+        /// `doc_src/cmds/aosh.rst` (`--debug` enables the named categories,
         /// `--profile-startup` profiles the start).
         #[test]
         fn debug_and_startup_profile_take_effect_at_once() {
