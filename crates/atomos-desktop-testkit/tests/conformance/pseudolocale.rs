@@ -262,7 +262,7 @@ pub(crate) fn untranslated() {
 /// Verifies: R9.8. Technique: fault-injection. Oracle: specification.
 pub(crate) fn never_settled() {
     let made = || showing(&super::status_page(), 400).upcast();
-    let undrawn = "the window was not drawn: the window did not settle within 0ns";
+    let undrawn = "the window was not drawn: the window did not settle within 0ns: 0 frames drawn";
     assert_eq!(
         pseudolocale::violations_within(CONFORMING.domain, &app_crate(), &made, Duration::ZERO),
         [

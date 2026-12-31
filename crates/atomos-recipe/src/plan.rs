@@ -2255,7 +2255,7 @@ tag_tree:
         );
         let said = atomos_error::said(&crate::read("gnt", &text).expect_err("refused"));
         assert!(
-            said.starts_with("gnt: ") && said.contains("line 10, column"),
+            said.starts_with("gnt: ") && said.contains("line 11, column"),
             "{said}"
         );
         for secret in ["ada", "hunter2", "mple", "tok3n"] {

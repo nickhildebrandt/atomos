@@ -325,6 +325,10 @@ impl Directory {
     /// What the kernel answered where it watches neither it nor the
     /// directory above it.
     pub fn on(directory: &Path) -> Result<Self, Errno> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the one watch of Kea's state directory, the ingress program's and the lease names' program's (decision 0086), granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let descriptor = init(CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,
