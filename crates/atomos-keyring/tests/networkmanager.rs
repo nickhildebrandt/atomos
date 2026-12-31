@@ -1026,14 +1026,13 @@ fn a_stranger_s_word_that_it_holds_network_manager_s_name_gives_it_no_secret() {
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
     taken.recv_timeout(PATIENCE).expect("taken");
-    let mut nm = nm.connection;
     let mut stranger = common::connected(bus.address());
     let forged = || {
         Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
             .and_then(|signal| {
                 signal.with_body(vec![
                     NETWORK_MANAGER.into(),
-                    nm.unique_name().as_ref().into(),
+                    nm.connection.unique_name().as_ref().into(),
                     stranger.unique_name().as_ref().into(),
                 ])
             })
@@ -1051,7 +1050,12 @@ fn a_stranger_s_word_that_it_holds_network_manager_s_name_gives_it_no_secret() {
         ask(&mut stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
         PERMISSION_DENIED
     );
-    assert!(ask(&mut nm, &agent_name, EXTERNAL, "pppoe").is_ok());
+    // Asked as NetworkManager asks for a session's password, the keyring's
+    // questions meanwhile answered: it asks what activations NetworkManager
+    // holds before it answers, which a NetworkManager waiting on its own
+    // question alone would leave unanswered until the keyring gave up on
+    // it (R155-9).
+    assert!(nm.asked_for_the_session(&agent_name, ACTIVATION).is_ok());
 }
 
 #[test]
@@ -1943,7 +1947,9 @@ fn an_agent_started_before_its_bus_waits_for_it_says_so_once_and_answers_once_it
     );
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
-    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    let answer = nm
+        .asked_for_the_session(&agent_name, ACTIVATION)
+        .expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
     let taken = said.recv_timeout(PATIENCE).expect("taken, said");
     assert_eq!(
