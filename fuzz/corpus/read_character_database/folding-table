@@ -1,0 +1,10 @@
+# CaseFolding-18.0.0.txt
+0041; C; 0061; # A
+00DF; F; 0073 0073; # SHARP S
+1E9E; S; 00DF;
+0049; T; 0131;
+# DerivedCoreProperties-18.0.0.txt
+00AD ; Default_Ignorable_Code_Point
+034F ; Default_Ignorable_Code_Point
+0350..0351 ; Default_Ignorable_Code_Point
+094D ; InCB; Linker

@@ -268,6 +268,14 @@ depends on -- a model crate may (R3.1 amended).
    > table of 17 runs from the file the case folding's version already
    > fixes is chosen over a crate of Unicode properties, which would bring
    > a second Unicode version.
+
+   > **Amended 2026-12-31** (handgenerators, roadmap M0.173): both tables
+   > are made by the tree's one generator of Unicode's tables,
+   > `atomos_conformance::character_database`, from `CaseFolding.txt` and
+   > `DerivedCoreProperties.txt` as `atomos-terminal-text` holds them (each
+   > to its SHA-256, taken in by `cargo xtask build unicode`); the lint stage
+   > holds the table to them byte for byte (C-UNICODE-1) and `cargo xtask
+   > format` writes it. `ci/folding-tables.py` is gone.
 2. **One score**, the shape of fzf's version 2 (its constants and its bonus
    for a word's start, a delimiter, camel case; Gotoh's affine gaps),
    written anew: an exact dynamic programme over the folding, held by a
