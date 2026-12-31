@@ -200,33 +200,18 @@ fn hardening_of(plan: &plan::Plan) -> &plan::Planned {
     step
 }
 
-/// That `second`'s hardening step, alike in its inputs to `first`'s,
-/// installs `AppArmor`'s parser where `first`'s installs nothing, has a key
-/// of its own other than `first`'s, and ran in the build `report` says of,
-/// into the cache `first`'s build filled -- handing dpkg `apparmor`, which
-/// no other step installs (`installs`: what dpkg was handed each time the
-/// second build asked the sandbox).
-fn hardening_ran_with_the_parser(
-    first: &plan::Plan,
-    second: &plan::Plan,
-    report: &run::Report,
-    installs: &[Vec<String>],
-) {
+/// That `first`'s hardening step and `second`'s each install `AppArmor`'s
+/// parser -- atomos's own authority is enforced on every machine, with a
+/// pool or without -- and that where their keys are one, so is all the
+/// key holds of them ([`keyed`]): the layer of the one is the other's only
+/// where the steps are one.
+fn hardening_installs_the_parser_on_both(first: &plan::Plan, second: &plan::Plan) {
     let (one, other) = (hardening_of(first), hardening_of(second));
-    assert_eq!(
-        one.step.inputs, other.step.inputs,
-        "alike but for what they install"
-    );
-    assert_eq!(one.step.installs, Vec::<String>::new());
+    assert_eq!(one.step.installs, ["apparmor"]);
     assert_eq!(other.step.installs, ["apparmor"]);
-    assert_ne!(one.own, other.own, "and two keys");
-    assert!(report.ran.contains(&other.step.summary), "{report:?}");
-    assert!(
-        installs
-            .iter()
-            .any(|call| call.iter().any(|handed| handed == "apparmor")),
-        "{installs:?}"
-    );
+    if one.own == other.own {
+        assert_eq!(keyed(one), keyed(other), "one key, one step");
+    }
 }
 
 /// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
@@ -235,11 +220,11 @@ fn hardening_ran_with_the_parser(
 /// installs `AppArmor`'s parser never takes the layer of one whose
 /// hardening does not: the example company's file server, refused by its
 /// shipping audit in QA's effect run of develop d2e9486d5de, after its
-/// laptop filled the cache (stepkeyinstalls). Since the hardening installs
-/// nothing where it does not install the parser (cut 6), the step that
-/// installs runs a program and is ordered among those, the other among the
-/// steps that write files, so the two keys' parents differ as well: what
-/// holds the key itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
+/// laptop filled the cache (stepkeyinstalls). Since atomos's own authority
+/// is enforced on every machine, the hardening of each installs the parser,
+/// the laptop's as the file server's, and the two steps are held to one
+/// key only where all a key holds of them is one; what holds the key itself
+/// is [`every_two_planned_steps_of_one_own_key_are_one_step`].
 /// The audit needs the packages' files, which a build in process has none
 /// of: the QEMU test `warmed::the_example_company_is_built_from_a_checkout`
 /// holds it.
@@ -265,8 +250,8 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
         (plan, report, sandbox.installs())
     };
     let (laptop, _, _) = built("company/laptop.atomos.yaml");
-    let (files, report, installs) = built("company/files.atomos.yaml");
-    hardening_ran_with_the_parser(&laptop, &files, &report, &installs);
+    let (files, _, _) = built("company/files.atomos.yaml");
+    hardening_installs_the_parser_on_both(&laptop, &files);
 }
 
 /// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
@@ -290,9 +275,8 @@ fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
          datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("the fixture reads");
-    let sandbox = common::sandboxes::Recording::default();
-    let (_, with, report) = build_cached_in(&pooled, &workspace.cache(), &sandbox);
-    hardening_ran_with_the_parser(&without, &with, &report, &sandbox.installs());
+    let (_, with, _) = build_cached_in(&pooled, &workspace.cache(), &common::sandboxes::Nothing);
+    hardening_installs_the_parser_on_both(&without, &with);
 }
 
 /// What of a step its key holds, read from the step's fields rather than

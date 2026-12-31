@@ -1,6 +1,7 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny everything
+hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, lay its devices' firmware and the microcode
 manuals	Install manual page viewer (man-db)
@@ -15,6 +16,7 @@ locale	Set system locale: de_DE.UTF-8
 media	Install the sound stack, and run the sound services for each person
 networks	Install NetworkManager to manage the interfaces
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
 ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: in memory, 90 days
@@ -25,7 +27,7 @@ hostname	Set hostname: laptop-????????
 identity	Write OS identification: laptop
 networks	Observe berlin-office for a device that reaches this machine directly
 timezone	Set timezone: Europe/Berlin
-hardening	Harden kernel settings
+hardening	Load the enforced AppArmor profiles at each start
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard
 sleep	Install the power service: the power profiles and the empty battery's power-off

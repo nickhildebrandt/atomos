@@ -247,8 +247,8 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // once for each subsystem: every step but the backend's the same, its
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
-    // (the review's finding 1), and AppArmor's parser the hardening module
-    // installs for the atomos Network Manager's profile, enforced (roadmap
+    // (the review's finding 1), and the atomos Network Manager's profile,
+    // enforced, which the one loader loads beside the authority's (roadmap
     // M4.9), and its account, which the networks module declares under
     // the preview alone (roadmap M3.207). Oracle: the relation itself, and the decision's words for what
     // differs.
@@ -265,20 +265,25 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     assert_eq!(differ, [], "the steps that differ, by the inputs that do");
     // The firewall holds back the service that owns the links; the memory
     // module keeps it as the network that must survive, and says so only
-    // under the preview, its step otherwise today's; and the parser that
-    // loads its enforced profile is installed under the preview alone.
+    // under the preview, its step otherwise today's; and the one loader,
+    // which every image has for the authority's enforced profile (decision
+    // 0297 point 4), loads the service's beside it under the preview alone.
     assert_eq!(
         (named, previewed_named),
         (
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
-                ("hardening", String::new()),
+                ("hardening", APPARMOR.to_owned()),
+                ("loader", "atomos-authority".to_owned()),
             ]),
             BTreeMap::from([
                 ("account", DECLARED.to_owned()),
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
-                ("loader", "atomos-network-manager".to_owned()),
+                (
+                    "loader",
+                    "atomos-authority atomos-network-manager".to_owned()
+                ),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )
@@ -526,21 +531,32 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         );
     }
     let loading = directives(&text(&image, &format!("/etc/systemd/system/{loader}")));
+    // Beside the authority's, which every image enforces (decision 0297
+    // point 4), in the order of their names.
     assert_eq!(
         loading.get("ExecStart").map(String::as_str),
         Some(
             "/usr/sbin/apparmor_parser --replace --skip-cache -- \
-             /etc/apparmor.d/atomos-network-manager"
+             /etc/apparmor.d/atomos-authority /etc/apparmor.d/atomos-network-manager"
         )
     );
-    // Where NetworkManager owns the links, nothing of the kind is laid.
+    // Where NetworkManager owns the links, nothing of the kind is laid:
+    // no profile of the atomos Network Manager, and the one loader loads
+    // the authority's alone.
     let mut shipped = common::image();
     common::build_into(
         &mut shipped,
         &bound_for(Subsystem::NetworkManager),
         &Nothing,
     );
-    assert!(!shipped.exists(&format!("/etc/systemd/system/{loader}")));
+    assert!(!shipped.exists("/etc/apparmor.d/atomos-network-manager"));
+    let loading = directives(&text(&shipped, &format!("/etc/systemd/system/{loader}")));
+    assert_eq!(
+        loading.get("ExecStart").map(String::as_str),
+        Some(
+            "/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-authority"
+        )
+    );
 }
 
 #[test]

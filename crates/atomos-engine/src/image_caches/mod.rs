@@ -35,7 +35,12 @@
 //!    program may (a seventh takes a new word of the owner's): by atomos's
 //!    own Rust ([`catalogue`]), from a view of its input files alone,
 //!    the form an action of the build's graph takes (roadmap M15.79);
-//! 4. the two stamps `ConditionNeedsUpdate=` reads, last, as
+//! 4. the authority's table, where the image holds atomos's own polkit,
+//!    made the same way ([`authority`]): from the image's polkit actions'
+//!    and rules files, its accounts and who the project declares, so that
+//!    the build fails where the authority's model refuses what the image
+//!    holds (decision 0297 point 4, roadmap M4.125);
+//! 5. the two stamps `ConditionNeedsUpdate=` reads, last, as
 //!    `systemd-update-done` writes them at a start that made the caches.
 //!
 //! The stamps stop every unit with `ConditionNeedsUpdate=`, not only those
@@ -48,6 +53,7 @@
 //! `/etc/group`, and the hardware database udev's package compiled is in
 //! `/usr` and none in `/etc`.
 
+pub mod authority;
 pub mod catalogue;
 mod mime;
 mod view;
@@ -190,6 +196,13 @@ pub enum Error {
         /// The unit's file.
         path: String,
     },
+    /// The image's polkit actions and rules do not compile into the
+    /// authority's table (`atomos_authority_model::table::compile`).
+    #[error(
+        "the image's polkit actions do not compile into the authority's table at {}",
+        atomos_authority_model::table::LAID
+    )]
+    Authority(#[source] Box<atomos_authority_model::table::Error>),
     /// The image's cache builders could not run over the finished tree,
     /// changed what none of them declares, or left an auxiliary cache that
     /// could not be taken out (CONTRIBUTING §15.18).
@@ -478,14 +491,16 @@ fn laid(tree: &mut Rootfs, path: &str, contents: Option<Vec<u8>>) -> Result<(), 
 pub struct Made {
     /// The image's cache builders that ran ([`Cache::runs_in`]).
     pub ran: Vec<Cache>,
-    /// The journal's catalogue where a file gives an entry, and the stamps.
+    /// The journal's catalogue where a file gives an entry, the authority's
+    /// table where the image holds the authority, and the stamps.
     pub written: Vec<String>,
 }
 
 /// Make every cache of `tree`, the finished tree, and lay the stamps that
 /// say they are made: the refusals first, then the image's cache builders
 /// in `sandbox`, dated `epoch` where the build has one, then the journal's
-/// catalogue, then the stamps. Every path the phase changed is then asked
+/// catalogue, then the authority's table of who the project `declared`,
+/// then the stamps. Every path the phase changed is then asked
 /// the audit's rules a path answers by itself, as the audit, which reads
 /// dpkg's database, ran before the package tooling went.
 ///
@@ -493,9 +508,13 @@ pub struct Made {
 ///
 /// [`Error`], naming what it is about: a unit the stamps would stop whose
 /// work is not made, a builder that could not run or changed a path none
-/// declares, a catalogue file that does not read, or a path laid that the
-/// audit refuses.
-pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Result<Made, Error> {
+/// declares, a catalogue file that does not read, actions the authority's
+/// model refuses, or a path laid that the audit refuses.
+pub fn built(
+    tree: &mut Rootfs,
+    sandbox: &dyn Sandbox,
+    (epoch, declared): (Option<u64>, &authority::Declared),
+) -> Result<Made, Error> {
     let before = tree.mark();
     every_update_is_done(tree)?;
     #[expect(
@@ -513,6 +532,10 @@ pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Re
         written.push(catalogue::DATABASE.to_owned());
     }
     laid(tree, catalogue::DATABASE, catalogue)?;
+    if let Some(table) = authority::made(&authority::view(tree)?, declared)? {
+        laid(tree, atomos_authority_model::table::LAID, Some(table))?;
+        written.push(atomos_authority_model::table::LAID.to_owned());
+    }
     for stamp in STAMPS {
         laid(tree, stamp, Some(STAMP.to_vec()))?;
         written.push(stamp.to_owned());
@@ -531,6 +554,7 @@ pub(crate) mod tests {
         Cache, Grant, Holder, LIBRARIES_AUXILIARY, Refusal, Refusing, SOURCE_DATE_EPOCH, Sandbox,
     };
 
+    use super::authority::Declared;
     use super::{Error, Made, STAMP, STAMPS, UPDATED_IN_THE_BUILD, built, laid};
 
     /// The directory `root` of this machine as the build holds a tree: each
@@ -627,7 +651,19 @@ pub(crate) mod tests {
     /// The paths the phase wrote itself in `tree`, with the builders the
     /// stand-in ran: the phase as the build runs it.
     pub(crate) fn made(tree: &mut Rootfs) -> Result<Vec<String>, Error> {
-        built(tree, &Building::default(), None).map(|made| made.written)
+        built(tree, &Building::default(), (None, &Declared::default())).map(|made| made.written)
+    }
+
+    /// An empty tree as the package manager leaves one, systemd's
+    /// directories open to it: what a test of a cache lays its packages'
+    /// files into, units among them.
+    #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    pub(crate) fn packaged() -> Rootfs {
+        Rootfs::payload()
     }
 
     /// A finished tree with the linker's configuration and `ldconfig`, one
@@ -702,7 +738,12 @@ pub(crate) mod tests {
             0o644,
         )
         .expect("written");
-        let made = built(&mut tree, &Building::default(), Some(1_796_774_400)).expect("made");
+        let made = built(
+            &mut tree,
+            &Building::default(),
+            (Some(1_796_774_400), &Declared::default()),
+        )
+        .expect("made");
         assert_eq!(
             made.written,
             [
@@ -721,7 +762,12 @@ pub(crate) mod tests {
     fn each_cache_is_made_by_its_one_maker_in_order_and_the_stamps_are_laid_last() {
         let mut tree = finished();
         let building = Building::default();
-        let made = built(&mut tree, &building, Some(1_796_774_400)).expect("made");
+        let made = built(
+            &mut tree,
+            &building,
+            (Some(1_796_774_400), &Declared::default()),
+        )
+        .expect("made");
         assert_eq!(
             made,
             Made {
@@ -781,7 +827,12 @@ pub(crate) mod tests {
 
     /// The phase over `tree` once more, dated as the first.
     fn made_again(tree: &mut Rootfs) {
-        built(tree, &Building::default(), Some(1_796_774_400)).expect("made");
+        built(
+            tree,
+            &Building::default(),
+            (Some(1_796_774_400), &Declared::default()),
+        )
+        .expect("made");
     }
 
     /// Verifies: REQ-BUILD-711. Technique: partition. Oracle: specification.
@@ -796,7 +847,7 @@ pub(crate) mod tests {
             .expect("removed");
         tree.write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
             .expect("written");
-        let made = built(&mut tree, &Refusing, None).expect("made");
+        let made = built(&mut tree, &Refusing, (None, &Declared::default())).expect("made");
         assert_eq!(made.ran, []);
         assert_eq!(made.written.len(), 3);
         assert!(tree.exists(LIBRARIES_AUXILIARY));
@@ -810,7 +861,8 @@ pub(crate) mod tests {
     #[test]
     fn a_builder_s_refusal_stops_the_phase_before_anything_of_atomos_s_is_laid() {
         let mut tree = finished();
-        let refused = built(&mut tree, &Refusing, None).expect_err("refused");
+        let refused =
+            built(&mut tree, &Refusing, (None, &Declared::default())).expect_err("refused");
         assert!(matches!(refused, Error::Builders(_)), "{refused:?}");
         let said = atomos_error::said(&refused);
         assert!(
@@ -832,7 +884,8 @@ pub(crate) mod tests {
             stray: Some("/etc/stray.conf"),
             ..Building::default()
         };
-        let refused = built(&mut tree, &building, None).expect_err("refused");
+        let refused =
+            built(&mut tree, &building, (None, &Declared::default())).expect_err("refused");
         assert!(matches!(refused, Error::Builders(_)), "{refused:?}");
         let said = atomos_error::said(&refused);
         assert!(said.contains("/etc/stray.conf"), "{said}");
@@ -849,7 +902,8 @@ pub(crate) mod tests {
             careless: true,
             ..Building::default()
         };
-        let refused = built(&mut tree, &building, None).expect_err("refused");
+        let refused =
+            built(&mut tree, &building, (None, &Declared::default())).expect_err("refused");
         assert!(
             matches!(&refused, Error::Audit(crate::audit::Carries::Writable { path, mode: 0o666 })
                 if path == "/etc/ld.so.cache"),
@@ -868,7 +922,8 @@ pub(crate) mod tests {
         )
         .expect("written");
         let building = Building::default();
-        let refused = built(&mut tree, &building, None).expect_err("refused");
+        let refused =
+            built(&mut tree, &building, (None, &Declared::default())).expect_err("refused");
         assert!(matches!(refused, Error::Unknown { .. }), "{refused:?}");
         assert_eq!(
             building.seen.into_inner().expect("nothing else holds it"),
