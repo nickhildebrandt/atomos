@@ -44,7 +44,7 @@ pub mod keeping;
 use std::fmt;
 use std::str::FromStr;
 
-use jiff::civil::Date;
+use jiff::civil::DateTime;
 
 /// What every snapshot and bookmark of the backup's begins with, before the
 /// moment it was taken, `YYYYMMDDTHHMMSSZ`: atomos's own spelling, which no
@@ -136,31 +136,35 @@ fn number(digits: &[u8]) -> u32 {
         .fold(0_u32, |number, digit| number * 10 + u32::from(digit - b'0'))
 }
 
-/// The first day the Unix clock counts.
-const EPOCH: Date = jiff::civil::date(1970, 1, 1);
+/// The first moment the Unix clock counts, 1970-01-01T00:00:00 in UTC, on
+/// jiff's civil calendar.
+const EPOCH: DateTime = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
 
 /// The second of the Unix clock the digits of a moment `YYYYMMDDTHHMMSSZ`
 /// name, where they name a second of the Gregorian calendar in UTC as `date
 /// -u` writes one: a year from [`FIRST_YEAR`], a month from 1 to 12, a day
 /// of that month -- the 29th of February in a leap year alone -- an hour
-/// below 24 and a minute and a second below 60. The days since 1970 are the
-/// one calendar's (decision 0107), jiff's, not a month table or a count of
-/// this file's; leap seconds are not counted, as the clock counts.
+/// below 24 and a minute and a second below 60. The date and its seconds
+/// since 1970 are the one calendar's (decision 0107), jiff's civil
+/// arithmetic, not a month table or a count of this file's; leap seconds
+/// are not counted, as the clock counts.
 fn counted(bytes: &[u8]) -> Option<i64> {
-    let field = |at: usize| number(&bytes[at..at + 2]);
+    let field = |at: usize| i8::try_from(number(&bytes[at..at + 2])).ok();
     let year = number(&bytes[..4]);
-    let (hour, minute, second) = (field(9), field(11), field(13));
-    if year < FIRST_YEAR || hour >= 24 || minute >= 60 || second >= 60 {
+    if year < FIRST_YEAR {
         return None;
     }
-    let date = Date::new(
+    let moment = DateTime::new(
         i16::try_from(year).ok()?,
-        i8::try_from(field(4)).ok()?,
-        i8::try_from(field(6)).ok()?,
+        field(4)?,
+        field(6)?,
+        field(9)?,
+        field(11)?,
+        field(13)?,
+        0,
     )
     .ok()?;
-    let days = date.since(EPOCH).ok()?.get_days();
-    Some(i64::from(days) * 86_400 + i64::from(hour * 3600 + minute * 60 + second))
+    Some(moment.duration_since(EPOCH).as_secs())
 }
 
 #[cfg(test)]

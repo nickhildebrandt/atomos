@@ -23,7 +23,7 @@
 //! own because jiff reads neither obsolete form a recipient must read.
 
 use jiff::Timestamp;
-use jiff::civil::{Date, date};
+use jiff::civil::{Date, Time, date};
 use jiff::fmt::rfc2822::DateTimePrinter;
 use jiff::tz::Offset;
 
@@ -197,11 +197,14 @@ fn moment(date: Date, clock: &str) -> Option<u64> {
     if hour > 23 || minute > 59 || second > 60 {
         return None;
     }
-    // Days between two dates of the calendar: a moment's own range ends a
-    // day earlier than the calendar's (jiff's last instant is 9999-12-30
-    // 22:00 UTC, so that every offset holds it), and 9999-12-31 is a date.
-    let days = u64::try_from((date - EPOCH).get_days()).ok()?;
-    Some(days * 86_400 + hour * 3600 + minute * 60 + second)
+    // The minute's first second counted by jiff's civil calendar (decision
+    // 0107) -- civil, since a moment's own range ends a day earlier than
+    // the calendar's (jiff's last instant is 9999-12-30 22:00 UTC, so that
+    // every offset holds it), and 9999-12-31 is a date -- and its seconds
+    // after it, a leap second's `:60` the next minute's first.
+    let time = Time::new(i8::try_from(hour).ok()?, i8::try_from(minute).ok()?, 0, 0).ok()?;
+    let since = date.to_datetime(time).duration_since(EPOCH.at(0, 0, 0, 0));
+    Some(u64::try_from(since.as_secs()).ok()? + second)
 }
 
 /// The year a two-digit `year` names, `now` seconds after 1970: of those

@@ -49,7 +49,7 @@ use crate::verdict::{program, rerun};
 /// (`atomos_conformance::syntax::Ending::WithTheProcess`).
 #[must_use]
 pub fn run(root: &Path, log: File, set: Set, tier: Tier, named: Option<&str>) -> Outcome {
-    let (lines, outcome) = judged(root, set, tier, named, today());
+    let (lines, outcome) = judged(root, set, tier, named, crate::verdict::today());
     crate::run::written(log, &lines);
     outcome
 }
@@ -391,14 +391,6 @@ fn described(base: &Base, history: &History, introduced: &[String], today: Day) 
     lines
 }
 
-/// Today, UTC, from the system's clock.
-pub(crate) fn today() -> Day {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    Day::from_unix_days(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX))
-}
-
 /// Why the change the rules over a change read could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Unread {
@@ -643,9 +635,10 @@ mod tests {
 
     use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
 
-    use super::{CHANGE_RULES, changed, costliest, judged, run, today, touched};
+    use super::{CHANGE_RULES, changed, costliest, judged, run, touched};
     use crate::model::Tier;
     use crate::run::Outcome;
+    use crate::verdict::today;
 
     /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: equivalence
     /// partitioning -- more rules than the line names, two of one cost.

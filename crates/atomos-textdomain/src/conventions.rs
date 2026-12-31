@@ -322,17 +322,30 @@ mod tests {
         }
     }
 
-    /// The days from 1970-01-01 to the civil date `year`-`month`-`day`, by
-    /// Howard Hinnant's `days_from_civil` ("chrono-Compatible Low-Level
-    /// Date Algorithms"): the oracle the weekday is counted against, apart
-    /// from jiff's own arithmetic.
-    fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-        let year = if month <= 2 { year - 1 } else { year };
-        let era = year.div_euclid(400);
-        let year_of_era = year - era * 400;
-        let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-        era * 146_097 + day_of_era - 719_468
+    /// The days from 1970-01-01 to the civil date `year`-`month`-`day`,
+    /// counted a year and a month at a time by the proleptic Gregorian
+    /// calendar's rules as ISO 8601 states them -- thirty days hath
+    /// September, April, June and November, February twenty-eight and
+    /// twenty-nine in a year divisible by 4 but not by 100 unless by 400:
+    /// the oracle the weekday is counted against, apart from jiff's own
+    /// arithmetic (decision 0107's counting oracle).
+    fn days_since_1970(year: i64, month: i64, day: i64) -> i64 {
+        let leap = |year: i64| year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let length = |year: i64| if leap(year) { 366 } else { 365 };
+        let years: i64 = if year < 1970 {
+            -(year..1970).map(length).sum::<i64>()
+        } else {
+            (1970..year).map(length).sum()
+        };
+        let months: i64 = (1..month)
+            .map(|month| match month {
+                2 if leap(year) => 29,
+                2 => 28,
+                4 | 6 | 9 | 11 => 30,
+                _ => 31,
+            })
+            .sum();
+        years + months + day - 1
     }
 
     proptest::proptest! {
@@ -352,7 +365,7 @@ mod tests {
             let read = first_weekday(origin, first)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             // Sunday 0: 1970-01-01 is 4.
-            let expected = (days_from_civil(year, month, day) + 4 + i64::from(first) - 1).rem_euclid(7);
+            let expected = (days_since_1970(year, month, day) + 4 + i64::from(first) - 1).rem_euclid(7);
             proptest::prop_assert_eq!(i64::from(read.to_sunday_zero_offset()), expected);
         }
 

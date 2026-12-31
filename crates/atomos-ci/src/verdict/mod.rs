@@ -398,13 +398,11 @@ impl Verdict {
     }
 }
 
-/// The day now, UTC.
+/// The day now, UTC, by the system's clock: the day jiff's calendar says
+/// it falls on (decision 0107), every rule's and verdict's today.
 #[must_use]
 pub fn today() -> Day {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    Day::from_unix_days(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX))
+    Day::from(crate::toolchain::today())
 }
 
 /// A test job's outcome, `ended` as its program ended, once its tests are

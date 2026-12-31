@@ -656,6 +656,7 @@ impl fmt::Display for Word {
 #[serde(try_from = "String")]
 pub struct Moment {
     seconds: u64,
+    day: u64,
     text: String,
 }
 
@@ -664,6 +665,13 @@ impl Moment {
     #[must_use]
     pub fn seconds(&self) -> u64 {
         self.seconds
+    }
+
+    /// The first second of its day in UTC, in seconds since 1970: its date
+    /// by jiff's calendar, the one calendar (decision 0107).
+    #[must_use]
+    pub fn day_began(&self) -> u64 {
+        self.day
     }
 }
 
@@ -678,9 +686,16 @@ impl TryFrom<String> for Moment {
             .parse::<jiff::Timestamp>()
             .ok()
             .filter(|moment| moment.subsec_nanosecond() == 0 && moment.to_string() == text)
-            .and_then(|moment| u64::try_from(moment.as_second()).ok());
+            .and_then(|moment| {
+                let date = jiff::tz::Offset::UTC.to_datetime(moment).date();
+                let day = jiff::tz::Offset::UTC
+                    .to_timestamp(date.to_datetime(jiff::civil::Time::midnight()))
+                    .ok()?;
+                let seconds = u64::try_from(moment.as_second()).ok()?;
+                Some((seconds, u64::try_from(day.as_second()).ok()?))
+            });
         match read {
-            Some(seconds) => Ok(Self { seconds, text }),
+            Some((seconds, day)) => Ok(Self { seconds, day, text }),
             None => Err(Malformed::Moment(text)),
         }
     }
@@ -762,6 +777,7 @@ mod tests {
     fn a_moment_is_rfc_3339_in_utc_to_the_second_alone() {
         let moment = Moment::try_from("2026-12-01T14:25:36Z".to_owned()).expect("a moment");
         assert_eq!(moment.seconds(), 1_796_135_136);
+        assert_eq!(moment.day_began(), 1_796_083_200, "2026-12-01T00:00:00Z");
         assert_eq!(moment.to_string(), "2026-12-01T14:25:36Z");
         assert_eq!(
             Moment::try_from("1970-01-01T00:00:00Z".to_owned()).map(|moment| moment.seconds()),

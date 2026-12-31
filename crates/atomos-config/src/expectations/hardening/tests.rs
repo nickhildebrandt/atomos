@@ -69,6 +69,15 @@ fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_i
     }
 }
 
+/// Today, by the system's clock, as the days since 1970-01-01 [`day`]
+/// counts: the date jiff's calendar says it is in UTC (decision 0107).
+fn today() -> i64 {
+    let date = jiff::tz::Offset::UTC
+        .to_datetime(jiff::Timestamp::now())
+        .date();
+    i64::from((date - jiff::civil::date(1970, 1, 1)).get_days())
+}
+
 /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 as jiff's
 /// calendar counts it (decision 0107); none for what is no date.
 fn day(date: &str) -> Option<i64> {
@@ -112,14 +121,7 @@ fn a_day_is_counted_as_the_calendar_counts_it() {
 /// not passed. Oracle: the roadmap itself, and the calendar.
 #[test]
 fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
-    let today = i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("after 1970")
-            .as_secs()
-            / 86_400,
-    )
-    .expect("a day in range");
+    let today = today();
     let roadmap = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/planning/roadmap.md"
