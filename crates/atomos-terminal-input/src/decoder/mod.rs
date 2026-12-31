@@ -11,8 +11,9 @@
 //! sequence and, before a character, is Alt. The caller's event loop gives
 //! what a read left held one deadline, [`ESCAPE_DEADLINE`]: when it passes
 //! with nothing more read, what is held is decided as the end of the input
-//! -- `ESC` is the Escape key, `ESC [`, `ESC O` and a string's introducer
-//! (`ESC P`, `ESC X`, `ESC ]`, `ESC ^`, `ESC _`) are Alt with their letter,
+//! -- `ESC` is the Escape key, `ESC [`, `ESC O`, `ESC /` and a string's
+//! introducer (`ESC P`, `ESC X`, `ESC ]`, `ESC ^`, `ESC _`) are Alt with
+//! their letter,
 //! and a sequence or a string still open is unrecognised. Where the
 //! terminal said that kitty's protocol disambiguates (its flags' reply,
 //! read in the stream like every other reply), the Escape key is `CSI 27 u`
@@ -26,17 +27,60 @@
 //! it was asked them, and leaves unanswered what it does not know. The
 //! decoder is told what was asked ([`Decoder::asked`]); a reply drops the
 //! query it answers and every one asked before it, which will not be
-//! answered now. A cursor position (`CSI row ; column R`) is in xterm's
-//! legacy encoding also F3 with modifiers, and is read as the reply only
-//! while one is awaited. Every other reply has a form no key has, and
-//! xterm's X10 mouse report, from a terminal that ignores SGR's form, is
-//! consumed whole.
+//! answered now, and only a reply to a query asked teaches the decoder
+//! anything (kitty's flags).
+//!
+//! **Nothing a remote host makes the terminal send is a key**, but for
+//! three exceptions named below (REQ-CLI-294). Any program
+//! that writes to the terminal -- one the program ran, a remote host's
+//! through ssh, a file shown -- can ask it for a report, and the reply comes
+//! to whoever reads the terminal next. So every reply the terminals atomos
+//! meets can be made to send (ECMA-48, xterm's ctlseqs, VTE's and the Linux
+//! console's own; the table in this module's tests) is a reply or one
+//! unrecognised event, never a key: those with a form no key has are read
+//! asked or not; a cursor position (`CSI row ; column R`), which xterm's F3
+//! with a modifier also sends, only while one is awaited and otherwise is
+//! no key, so that F3 with a modifier is read only in the forms no report
+//! has (kitty's `CSI 13 ; m ~`); xterm's mouse reports whose values are
+//! bytes (X10's `CSI M`, highlight tracking's `CSI t` and `CSI T`) are
+//! consumed whole, a byte a value; and the VT52's identification, `ESC /
+//! Z`, is one event, `ESC /` Alt and `/` only where nothing follows it by
+//! the deadline. A program can switch the terminal to 8-bit controls
+//! (S8C1T, `ESC SP G`, or DECSCL), and the terminal then sends CSI, SS3 and
+//! the string introducers as their C1 codes, raw: they are read by the
+//! states of their 7-bit forms wherever a byte cannot be UTF-8, a paste's
+//! end mark among them. In UTF-8, where xterm's Alt makes C1 characters of
+//! a person's keys, only the string introducers open a string, so that no
+//! byte of a string's text is typed in either form; the other C1
+//! characters are no key. Whoever takes the terminal over writes
+//! [`TAKEOVER_RESET`](crate::TAKEOVER_RESET) at its start and after each
+//! program it ran: out of VT52 mode (in which the terminal parses nothing
+//! else and sends Up as `ESC A`), 7-bit controls again, and xterm's mode
+//! 1005 off, whose mouse values past 95 are characters of UTF-8 that no
+//! byte tells apart from X10's.
+//!
+//! REQ-CLI-294's three exceptions, what a remote host can still make
+//! typed, each needing a setting of the terminal or a click of the person:
+//! ENQ's answerback, plain text that no terminal atomos meets sends unless
+//! a person set it (xterm's `answerbackString` is empty, VTE and the Linux
+//! console have none); a 1005 report past column or row 95 before the
+//! takeover's reset, or after a program the person runs in the background
+//! sets the mode, whose byte past three values is a character typed, never
+//! a control key; and a title the terminal reports in 8 bits, where a
+//! person allowed title reports (xterm's `allowWindowOps`; VTE's titles are
+//! empty), that ends in a character of UTF-8 not complete -- a Latin-1
+//! letter, or the first bytes of a character a remote host set -- which
+//! ST's code and the byte after it continue, so that the string stays open
+//! until a click at column 124, a mouse report whose value is ST's code,
+//! ends it and the report's values after it are typed.
 //!
 //! **A control string is never keys.** ECMA-48's five introducers of one
 //! (§8.3: DCS `ESC P`, SOS `ESC X`, OSC `ESC ]`, PM `ESC ^`, APC `ESC _`,
 //! and their C1 codes, raw or in UTF-8) begin a string read to its end --
-//! ST (`ESC \`, or its C1 code), BEL for an operating system command alone,
-//! or CAN or SUB, which cancel it -- as one reply or one unrecognised
+//! ST (`ESC \`, or its C1 code in the form the introducer came in, raw
+//! only where it is no byte of a character of UTF-8, as in a title's
+//! U+201C), BEL for an operating system command alone, or CAN or SUB,
+//! which cancel it -- as one reply or one unrecognised
 //! event, asked for or not: its text may be a remote host's (the title
 //! xterm reports, a clipboard), and a byte of it typed would be input a
 //! remote host injected. In the legacy encoding `ESC` and the letter are
@@ -79,6 +123,7 @@
 //! its own when it goes, since what is typed or pasted may be a
 //! passphrase.
 
+mod report;
 mod sequence;
 
 use std::collections::VecDeque;
@@ -134,9 +179,22 @@ const AWAITED_LIMIT: usize = 64;
 /// The mark that ends a bracketed paste.
 const PASTE_END: &[u8] = b"\x1b[201~";
 
+/// The mark that ends a bracketed paste whose opening mark came with
+/// CSI's C1 code raw: the terminal sends its 8-bit controls.
+const RAW_PASTE_END: &[u8] = b"\x9b201~";
+
 /// The C1 codes of ECMA-48's string introducers (§8.3): DCS, SOS, OSC, PM
 /// and APC.
 const C1_INTRODUCERS: [u8; 5] = [0x90, 0x98, 0x9d, 0x9e, 0x9f];
+
+/// The C1 code of the control sequence introducer, `ESC [` in 7 bits.
+const CSI: u8 = 0x9b;
+
+/// The C1 code of the single shift three, `ESC O` in 7 bits.
+const SS3: u8 = 0x8f;
+
+/// The C1 code of the string terminator, `ESC \` in 7 bits.
+const ST: u8 = 0x9c;
 
 /// The reader of one terminal's input.
 ///
@@ -178,10 +236,16 @@ enum State {
     /// Between sequences.
     Ground,
     /// Inside a bracketed paste: what it held so far while within the
-    /// bound, and its length.
-    Paste { text: Wiped, length: usize },
-    /// Inside a string, kept with its introducer to the bound.
-    String { kept: Wiped },
+    /// bound, and its length; where it opened with CSI's C1 code raw, the
+    /// bytes of a character of UTF-8 its text is in the middle of.
+    Paste {
+        text: Wiped,
+        length: usize,
+        character: Option<Wiped>,
+    },
+    /// Inside a string, kept with its introducer to the bound, and the
+    /// bytes of a character of UTF-8 its text is in the middle of.
+    String { kept: Wiped, character: Wiped },
     /// Inside a control sequence past the bound, kept to it.
     Overlong { kept: Wiped },
 }
@@ -191,8 +255,9 @@ enum State {
 enum Step {
     /// An event.
     Event(Event),
-    /// A bracketed paste begins.
-    Paste,
+    /// A bracketed paste begins, its opening mark with CSI's C1 code raw
+    /// or not.
+    Paste { raw: bool },
     /// A string begins: its introducer.
     String(Wiped),
     /// A control sequence runs past the bound: its first bytes.
@@ -296,29 +361,19 @@ impl Decoder {
     /// the end of the input, and add its events to `events`. A string or a
     /// sequence still open is unrecognised, with what is held of it.
     pub fn expire(&mut self, events: &mut Vec<Event>) {
+        // What is held inside a string is what may end it -- an `ESC`,
+        // which the deadline leaving it alone makes a person's Escape key
+        // that gives the string up; ST's code in a character not complete,
+        // which is the string's end -- and is decided first.
+        self.run(true, events);
         let open = match &mut self.state {
-            State::Ground => None,
-            State::String { kept } => {
-                // Only what may begin a string's end is held inside it:
-                // an `ESC` the deadline leaves alone is a person's Escape
-                // key, which ends the string as it gives it up; the first
-                // byte of ST's C1 code in UTF-8 goes with it.
-                if self.held.bytes() != [0x1b] {
-                    kept_to(kept, self.held.bytes(), STRING_LIMIT);
-                    self.held.clear();
-                }
-                Some(kept.take())
-            }
             // Nothing is held inside a sequence past its bound, which waits
             // for no byte: it is kept to `SEQUENCE_LIMIT` as it began.
-            State::Overlong { kept } => Some(kept.take()),
-            State::Paste { .. } => return,
+            State::String { kept, .. } | State::Overlong { kept } => kept.take(),
+            State::Ground | State::Paste { .. } => return,
         };
-        if let Some(kept) = open {
-            self.state = State::Ground;
-            events.push(Event::Unrecognised(kept));
-        }
-        self.run(true, events);
+        self.state = State::Ground;
+        events.push(Event::Unrecognised(open));
     }
 
     /// Decide what is held, as far as it goes; `end` where nothing more
@@ -330,8 +385,17 @@ impl Decoder {
             let rest = &held.bytes()[at..];
             let inside = match &mut self.state {
                 State::Ground => None,
-                State::Paste { text, length } => Some(paste(text, length, self.paste_limit, rest)),
-                State::String { kept } => Some(string(kept, rest)),
+                State::Paste {
+                    text,
+                    length,
+                    character,
+                } => Some(paste(
+                    (text, length, character.as_mut()),
+                    self.paste_limit,
+                    rest,
+                    end,
+                )),
+                State::String { kept, character } => Some(string(kept, character, rest, end)),
                 State::Overlong { kept } => Some(overlong(kept, rest)),
             };
             let used = match inside {
@@ -367,27 +431,38 @@ impl Decoder {
                 }
                 events.push(event);
             }
-            Step::Paste => {
+            Step::Paste { raw } => {
                 self.state = State::Paste {
                     text: Wiped::new(),
                     length: 0,
+                    character: raw.then(Wiped::new),
                 };
             }
-            Step::String(kept) => self.state = State::String { kept },
+            Step::String(kept) => {
+                self.state = State::String {
+                    kept,
+                    character: Wiped::new(),
+                };
+            }
             Step::Overlong(kept) => self.state = State::Overlong { kept },
         }
     }
 
     /// Drop the query `reply` answers and every query asked before it;
-    /// learn from kitty's flags whether keys are disambiguated from now on.
+    /// learn from kitty's flags, where they were asked, whether keys are
+    /// disambiguated from now on. Flags no query of the program's asked
+    /// for change nothing: a remote host's program can ask the terminal
+    /// for them, and the reply then comes to the program, whose own
+    /// encoding it need not say.
     fn answered(&mut self, reply: &Reply) {
-        if let Some(place) = self
+        let Some(place) = self
             .awaited
             .iter()
             .position(|query| query.answered_by(reply))
-        {
-            self.awaited.drain(..=place);
-        }
+        else {
+            return;
+        };
+        self.awaited.drain(..=place);
         if let Reply::KeyboardFlags(flags) = reply {
             self.disambiguating = flags & 1 != 0;
         }
@@ -430,8 +505,17 @@ impl Decoder {
                 ),
             )),
             0x20..=0x7e => plain(KeyCode::Character(char::from(first))),
+            // The 8-bit introducers, raw, where no character of UTF-8 can
+            // begin: read by the states of their 7-bit forms. A terminal
+            // sends them once a program set its 8-bit controls (S8C1T,
+            // `ESC SP G`, or DECSCL), its replies and its keys alike.
+            CSI => self.control_sequence(bytes, 1, end),
+            SS3 => single_shift(bytes, 1, end),
             // A string's introducer in 8 bits, raw or in UTF-8: no key
-            // sends one, and the string begins at once.
+            // sends one, and the string begins at once, so that no byte of
+            // its text is ever typed (REQ-CLI-292). In UTF-8 the other C1
+            // controls, CSI's and SS3's among them, are characters that
+            // are no key: xterm's Alt with Escape sends U+009B.
             _ if C1_INTRODUCERS.contains(&first) => {
                 Some((1, Step::String(Wiped::from(&bytes[..1]))))
             }
@@ -451,16 +535,17 @@ impl Decoder {
             return end.then(|| (1, pressed(KeyCode::Escape, Modifiers::NONE)));
         };
         match second {
-            b'[' => self.control_sequence(bytes, end),
-            b'O' => single_shift(bytes, end),
+            b'[' => self.control_sequence(bytes, 2, end),
+            b'O' => single_shift(bytes, 2, end),
             b'P' | b'X' | b']' | b'^' | b'_' => self.introducer(bytes, end),
+            b'/' => report::identification(bytes, end),
             // Alt and Escape, or Alt and a key of a sequence (`ESC ESC [ A`);
             // before anything else the first Escape is the Escape key.
             0x1b => {
                 let inner = match bytes.get(2) {
                     None => return end.then(|| (2, pressed(KeyCode::Escape, Modifiers::ALT))),
-                    Some(b'[') => self.control_sequence(&bytes[1..], end)?,
-                    Some(b'O') => single_shift(&bytes[1..], end)?,
+                    Some(b'[') => self.control_sequence(&bytes[1..], 2, end)?,
+                    Some(b'O') => single_shift(&bytes[1..], 2, end)?,
                     Some(_) => return Some((1, pressed(KeyCode::Escape, Modifiers::NONE))),
                 };
                 Some(alt(inner))
@@ -497,34 +582,40 @@ impl Decoder {
         }
     }
 
-    /// A control sequence, `ESC [`, its parameter and intermediate bytes,
-    /// and its final byte (ECMA-48 §5.4); the Linux console's F1 to F5,
-    /// `ESC [ [` and a letter (`console_codes(4)`: "after CSI [ a single
-    /// character is read").
-    fn control_sequence(&self, bytes: &[u8], end: bool) -> Option<(usize, Step)> {
-        let Some(&third) = bytes.get(2) else {
-            return end.then(|| (2, pressed(KeyCode::Character('['), Modifiers::ALT)));
+    /// A control sequence, its introducer of `open` bytes (`ESC [`, or CSI's
+    /// C1 code), its parameter and intermediate bytes, and its final byte
+    /// (ECMA-48 §5.4); the Linux console's F1 to F5, `ESC [ [` and a letter
+    /// (`console_codes(4)`: "after CSI [ a single character is read"); and
+    /// xterm's mouse reports whose values are bytes, not parameters.
+    fn control_sequence(&self, bytes: &[u8], open: usize, end: bool) -> Option<(usize, Step)> {
+        let Some(&third) = bytes.get(open) else {
+            return end.then(|| introducer_alone(bytes, open, '['));
         };
-        // xterm's X10 mouse report, `CSI M` and three bytes, from a
-        // terminal that ignores SGR's form: consumed whole.
-        if third == b'M' {
-            return match bytes.get(..6) {
-                Some(report) => Some((6, unrecognised(report))),
-                None => end.then(|| (bytes.len(), unrecognised(bytes))),
-            };
+        // xterm's mouse reports of the X10 form (ctlseqs, "Mouse
+        // Tracking"): `CSI M` and three values from a terminal that
+        // ignores SGR's form, highlight tracking's `CSI t` and two and
+        // `CSI T` and six; no key sends these finals bare.
+        if let Some(values) = match third {
+            b'M' => Some(3),
+            b't' => Some(2),
+            b'T' => Some(6),
+            _ => None,
+        } {
+            return report::mouse_values(bytes, open + 1, values, end);
         }
         if third == b'[' {
-            return match bytes.get(3) {
-                None => end.then(|| (3, unrecognised(&bytes[..3]))),
+            let whole = open + 2;
+            return match bytes.get(open + 1) {
+                None => end.then(|| (open + 1, unrecognised(&bytes[..=open]))),
                 Some(&letter @ b'A'..=b'E') => Some((
-                    4,
+                    whole,
                     pressed(KeyCode::Function(letter - b'A' + 1), Modifiers::NONE),
                 )),
-                Some(0x20..=0x7e) => Some((4, unrecognised(&bytes[..4]))),
-                Some(_) => Some((3, unrecognised(&bytes[..3]))),
+                Some(0x20..=0x7e) => Some((whole, unrecognised(&bytes[..whole]))),
+                Some(_) => Some((open + 1, unrecognised(&bytes[..=open]))),
             };
         }
-        let mut index = 2;
+        let mut index = open;
         loop {
             if index >= SEQUENCE_LIMIT {
                 return Some((
@@ -537,15 +628,29 @@ impl Decoder {
             };
             match byte {
                 0x20..=0x3f => index += 1,
-                0x40..=0x7e => return Some((index + 1, self.control(&bytes[..=index]))),
+                0x40..=0x7e => {
+                    return Some((
+                        index + 1,
+                        self.control(&bytes[open..=index], &bytes[..=index]),
+                    ));
+                }
                 // A byte no control sequence holds: right after `ESC [`,
                 // that was Alt and `[`.
-                _ if index == 2 => {
-                    return Some((2, pressed(KeyCode::Character('['), Modifiers::ALT)));
-                }
+                _ if index == open => return Some(introducer_alone(bytes, open, '[')),
                 _ => return Some((index, unrecognised(&bytes[..index]))),
             }
         }
+    }
+}
+
+/// An introducer of `open` bytes with nothing of its sequence after it:
+/// `ESC` and `letter`, a person's Alt with it; CSI's or SS3's C1 code, no
+/// key.
+fn introducer_alone(bytes: &[u8], open: usize, letter: char) -> (usize, Step) {
+    if open == 2 {
+        (2, pressed(KeyCode::Character(letter), Modifiers::ALT))
+    } else {
+        (1, unrecognised(&bytes[..1]))
     }
 }
 
@@ -600,12 +705,13 @@ fn text(bytes: &[u8], end: bool) -> Option<(usize, Step)> {
     ))
 }
 
-/// A single shift, `ESC O`, and the byte it shifts (xterm's application
-/// cursor and keypad keys and its F1 to F4), with the parameters some
-/// terminals put between them.
-fn single_shift(bytes: &[u8], end: bool) -> Option<(usize, Step)> {
-    let mut index = 2;
-    while index < 2 + 16
+/// A single shift, its introducer of `open` bytes (`ESC O`, or SS3's C1
+/// code), and the byte it shifts (xterm's application cursor and keypad
+/// keys and its F1 to F4), with the parameters some terminals put between
+/// them.
+fn single_shift(bytes: &[u8], open: usize, end: bool) -> Option<(usize, Step)> {
+    let mut index = open;
+    while index < open + 16
         && bytes
             .get(index)
             .is_some_and(|byte| (0x30..=0x3f).contains(byte))
@@ -614,81 +720,154 @@ fn single_shift(bytes: &[u8], end: bool) -> Option<(usize, Step)> {
     }
     let Some(&last) = bytes.get(index) else {
         return end.then(|| {
-            if index == 2 {
-                (2, pressed(KeyCode::Character('O'), Modifiers::ALT))
+            if index == open {
+                introducer_alone(bytes, open, 'O')
             } else {
                 (bytes.len(), unrecognised(bytes))
             }
         });
     };
     let whole = &bytes[..=index];
-    match (last, sequence::single_shift(whole)) {
+    match (last, sequence::single_shift(&bytes[open..=index])) {
         (0x20..=0x7e, Some(key)) => Some((index + 1, Step::Event(Event::Key(key)))),
         // A byte no single shift ends with, or none a sequence holds: right
         // after `ESC O`, that was Alt and `O`.
-        _ if index == 2 => Some((2, pressed(KeyCode::Character('O'), Modifiers::ALT))),
+        _ if index == open => Some(introducer_alone(bytes, open, 'O')),
         (0x20..=0x7e, None) => Some((index + 1, unrecognised(whole))),
         _ => Some((index, unrecognised(&bytes[..index]))),
     }
 }
 
 /// The rest of a bracketed paste of `length` bytes so far, `text` while
-/// within `limit`.
-fn paste(text: &mut Wiped, length: &mut usize, limit: usize, bytes: &[u8]) -> Inside {
+/// within `limit`: to `ESC [ 201 ~`, or where it opened raw, also to its
+/// mark with CSI's C1 code raw where the code is no byte of a character of
+/// the pasted text (U+201B's last byte), which `character`, the bytes of
+/// one it is in the middle of, tells; `end` where nothing more comes.
+fn paste(
+    (text, length, mut character): (&mut Wiped, &mut usize, Option<&mut Wiped>),
+    limit: usize,
+    bytes: &[u8],
+    end: bool,
+) -> Inside {
+    let raw = character.is_some();
     let mut scan = 0;
-    while let Some(offset) = bytes[scan..].iter().position(|byte| *byte == 0x1b) {
+    while let Some(offset) = bytes[scan..]
+        .iter()
+        .position(|byte| *byte == 0x1b || (raw && *byte == CSI))
+    {
         let at = scan + offset;
+        if let Some(character) = character.as_deref_mut() {
+            for &byte in &bytes[scan..at] {
+                extend_character(character, byte);
+            }
+        }
         let tail = &bytes[at..];
-        if tail.starts_with(PASTE_END) {
-            pasted(text, length, &bytes[..at], limit);
-            let event = if *length <= limit {
-                Event::Paste(Paste::new(text.take()))
-            } else {
-                Event::PasteRefused { length: *length }
-            };
-            return Inside::Ended(at + PASTE_END.len(), event);
+        let mark = if bytes[at] == CSI {
+            RAW_PASTE_END
+        } else {
+            PASTE_END
+        };
+        let marked = tail.starts_with(mark) || mark.starts_with(tail);
+        let ends = match character.as_deref() {
+            Some(character) if marked && bytes[at] == CSI => {
+                terminates(character.bytes(), tail, end)
+            }
+            _ => Some(marked),
+        };
+        match ends {
+            Some(true) if tail.starts_with(mark) => {
+                pasted(text, length, &bytes[..at], limit);
+                let event = if *length <= limit {
+                    Event::Paste(Paste::new(text.take()))
+                } else {
+                    Event::PasteRefused { length: *length }
+                };
+                return Inside::Ended(at + mark.len(), event);
+            }
+            // The start of its mark, or what decides whether CSI's code
+            // is one, has not come: it waits, held.
+            Some(true) | None => {
+                pasted(text, length, &bytes[..at], limit);
+                return if at > 0 {
+                    Inside::Took(at)
+                } else {
+                    Inside::Waits
+                };
+            }
+            Some(false) => {
+                if let Some(character) = character.as_deref_mut() {
+                    extend_character(character, bytes[at]);
+                }
+                scan = at + 1;
+            }
         }
-        if PASTE_END.starts_with(tail) {
-            pasted(text, length, &bytes[..at], limit);
-            return if at > 0 {
-                Inside::Took(at)
-            } else {
-                Inside::Waits
-            };
+    }
+    if let Some(character) = character {
+        for &byte in &bytes[scan..] {
+            extend_character(character, byte);
         }
-        scan = at + 1;
     }
     pasted(text, length, bytes, limit);
     Inside::Took(bytes.len())
 }
 
-/// The rest of a string, ended by ECMA-48's string terminator -- `ESC \`,
-/// its C1 code in UTF-8, and its C1 code raw where the introducer came raw
-/// -- or, an operating system command alone, by BEL, as xterm ends its
-/// replies (ctlseqs: "OSC Ps ; Pt BEL"; in the others BEL is text);
-/// cancelled, unrecognised, by CAN or SUB, as a terminal cancels one. An
-/// `ESC` that begins no terminator breaks it off unrecognised and begins
-/// what follows.
-fn string(kept: &mut Wiped, bytes: &[u8]) -> Inside {
+/// The rest of a string, ended by ECMA-48's string terminator -- `ESC \`;
+/// its C1 code where the introducer came raw and the code is no byte of a
+/// character of UTF-8; its C1 code in UTF-8 where the introducer came in
+/// UTF-8 -- or, an operating system command alone, by
+/// BEL, as xterm ends its replies (ctlseqs: "OSC Ps ; Pt BEL"; in the
+/// others BEL is text); cancelled, unrecognised, by CAN or SUB, as a
+/// terminal cancels one. An `ESC` that begins no terminator breaks it off
+/// unrecognised and begins what follows; `end` where nothing more comes.
+/// `character` holds the bytes of a character of UTF-8 its text is in the
+/// middle of.
+fn string(kept: &mut Wiped, character: &mut Wiped, bytes: &[u8], end: bool) -> Inside {
     let introducer = kept.bytes();
-    // The raw byte of ST's code ends only a string whose introducer came
-    // raw: in UTF-8 it continues many a character (U+201C's last byte).
+    // ST's code raw ends only a string whose introducer came raw, and
+    // there only where it is no byte of a character: in UTF-8 it continues
+    // many a one (U+201C's last byte), and a title a remote host set holds
+    // any. Where it may continue the character begun before it, the bytes
+    // after it decide -- the character completed, it was its own; broken,
+    // it was the end -- and are waited for. ST's code in UTF-8, U+009C,
+    // ends only a string introduced in UTF-8: in the others it is a
+    // character of the text (ctlseqs: "It is not possible to use a C1
+    // control obtained from decoding the UTF-8 text"), and a title a
+    // remote host set that holds it is never ended there, its rest typed.
     let raw = introducer
         .first()
         .is_some_and(|first| C1_INTRODUCERS.contains(first));
+    let in_utf_8 = introducer.first() == Some(&0xc2);
     let command = matches!(introducer, [0x1b, b']', ..] | [0xc2, 0x9d, ..] | [0x9d, ..]);
     for (index, &byte) in bytes.iter().enumerate() {
         let (used, cancelled) = match (byte, bytes.get(index + 1).copied()) {
             (0x07, _) if command => (index + 1, false),
-            (0x9c, _) if raw => (index + 1, false),
+            (ST, _) if raw => match terminates(character.bytes(), &bytes[index..], end) {
+                Some(true) => (index + 1, false),
+                Some(false) => {
+                    extend_character(character, byte);
+                    continue;
+                }
+                // What decides it has not come: it waits, held.
+                None => {
+                    kept_to(kept, &bytes[..index], STRING_LIMIT);
+                    return if index > 0 {
+                        Inside::Took(index)
+                    } else {
+                        Inside::Waits
+                    };
+                }
+            },
             (0x18 | 0x1a, _) => (index + 1, true),
-            (0x1b, Some(b'\\')) | (0xc2, Some(0x9c)) => (index + 2, false),
-            (0x1b, Some(_)) => {
+            (0x1b, Some(b'\\')) => (index + 2, false),
+            (0xc2, Some(ST)) if in_utf_8 => (index + 2, false),
+            // An `ESC` that begins no terminator, or one the deadline left
+            // alone: the string broken off, the `ESC` read anew.
+            (0x1b, next) if next.is_some() || end => {
                 kept_to(kept, &bytes[..index], STRING_LIMIT);
                 return Inside::Ended(index, Event::Unrecognised(kept.take()));
             }
             // What may begin a terminator waits for the byte after it.
-            (0x1b | 0xc2, None) => {
+            (0x1b | 0xc2, None) if byte == 0x1b || (in_utf_8 && !end) => {
                 kept_to(kept, &bytes[..index], STRING_LIMIT);
                 return if index > 0 {
                     Inside::Took(index)
@@ -696,9 +875,13 @@ fn string(kept: &mut Wiped, bytes: &[u8]) -> Inside {
                     Inside::Waits
                 };
             }
-            _ => continue,
+            _ => {
+                extend_character(character, byte);
+                continue;
+            }
         };
         kept_to(kept, &bytes[..index], STRING_LIMIT);
+        character.clear();
         let event = if cancelled {
             Event::Unrecognised(kept.take())
         } else {
@@ -708,6 +891,53 @@ fn string(kept: &mut Wiped, bytes: &[u8]) -> Inside {
     }
     kept_to(kept, bytes, STRING_LIMIT);
     Inside::Took(bytes.len())
+}
+
+/// Whether ST's code at the start of `rest` ends a string whose text is in
+/// the middle of the character `character` (none where it is not): where
+/// it is no byte of the character, or the bytes after it break the
+/// character; none where those bytes have not come and more may.
+fn terminates(character: &[u8], rest: &[u8], end: bool) -> Option<bool> {
+    if character.is_empty() {
+        return Some(true);
+    }
+    // The candidate is the text's: it is wiped as the text is.
+    let mut candidate = Wiped::from(character);
+    for &byte in rest {
+        candidate.extend(&[byte]);
+        match std::str::from_utf8(candidate.bytes()) {
+            Ok(_) => return Some(false),
+            Err(error) if error.error_len().is_some() => return Some(true),
+            // Well formed so far: the character awaits more.
+            Err(_) => {}
+        }
+    }
+    end.then_some(true)
+}
+
+/// The character of UTF-8 a string's text is in the middle of, after
+/// `byte`: the byte added where it continues it, a character begun anew
+/// where it is the first byte of one, and none where it ends or breaks
+/// it.
+fn extend_character(character: &mut Wiped, byte: u8) {
+    if !character.is_empty() {
+        let mut candidate = Wiped::from(character.bytes());
+        candidate.extend(&[byte]);
+        match std::str::from_utf8(candidate.bytes()) {
+            Ok(_) => {
+                character.clear();
+                return;
+            }
+            Err(error) if error.error_len().is_none() => {
+                character.extend(&[byte]);
+                return;
+            }
+            Err(_) => character.clear(),
+        }
+    }
+    if matches!(byte, 0xc2..=0xf4) {
+        character.extend(&[byte]);
+    }
 }
 
 /// The rest of a control sequence past the bound, to its final byte or to
@@ -751,10 +981,10 @@ mod tests {
     use crate::reply::{Query, Reply};
 
     /// The bound of the pastes the tests take.
-    const PASTE_LIMIT: usize = 64;
+    pub(super) const PASTE_LIMIT: usize = 64;
 
     /// What a fresh decoder makes of `bytes` read at once.
-    fn read(decoder: &mut Decoder, bytes: &[u8]) -> Vec<Event> {
+    pub(super) fn read(decoder: &mut Decoder, bytes: &[u8]) -> Vec<Event> {
         let mut events = Vec::new();
         decoder.decode(bytes, &mut events);
         events
@@ -770,24 +1000,24 @@ mod tests {
     }
 
     /// A key pressed.
-    fn key(code: KeyCode, modifiers: Modifiers) -> Event {
+    pub(super) fn key(code: KeyCode, modifiers: Modifiers) -> Event {
         Event::Key(Key::pressed(code, modifiers))
     }
 
     /// A character typed alone.
-    fn typed(character: char) -> Event {
+    pub(super) fn typed(character: char) -> Event {
         key(KeyCode::Character(character), Modifiers::NONE)
     }
 
     /// A decoder whose program set bracketed paste.
-    fn bracketing() -> Decoder {
+    pub(super) fn bracketing() -> Decoder {
         let mut decoder = Decoder::new(PASTE_LIMIT);
         decoder.bracketed_paste(true, &mut Vec::new());
         decoder
     }
 
     /// A decoder whose terminal said that kitty's protocol disambiguates.
-    fn disambiguating() -> Decoder {
+    pub(super) fn disambiguating() -> Decoder {
         let mut decoder = Decoder::new(PASTE_LIMIT);
         decoder.asked(Query::KeyboardFlags);
         assert_eq!(
@@ -847,20 +1077,25 @@ mod tests {
             assert_eq!(ended(b"\xc3"), [Event::Unrecognised(vec![0xc3])]);
         }
 
-        /// Verifies: REQ-CLI-288, REQ-CLI-292. Technique: boundary. Oracle:
-        /// specification (Unicode's C1 controls, U+0080 to U+009F, are no
-        /// character typed: xterm's Alt with Escape sends CSI's, U+009B;
-        /// U+009F, APC, begins a string, which the deadline leaves open).
+        /// Verifies: REQ-CLI-288, REQ-CLI-292, REQ-CLI-294. Technique:
+        /// boundary. Oracle: specification (Unicode's C1 controls, U+0080 to
+        /// U+009F, are no character typed: xterm's Alt with Escape sends
+        /// CSI's, U+009B, in UTF-8, which is no introducer; a string's
+        /// introducer in UTF-8 opens a string, ended by ST in UTF-8, and one
+        /// the deadline leaves open is unrecognised).
         #[test]
         fn a_c1_control_in_utf_8_is_unrecognised_and_never_typed() {
             assert_eq!(
-                ended(b"\xc2\x9b2J\xc2\x80\xc2\xa0\xc2\x9f"),
+                ended(b"\xc2\x9b2J\xc2\x80\xc2\xa0\xc2\x8fA\xc2\x90x\xc2\x9c\xc2\x9f"),
                 [
                     Event::Unrecognised(vec![0xc2, 0x9b]),
                     typed('2'),
                     typed('J'),
                     Event::Unrecognised(vec![0xc2, 0x80]),
                     typed('\u{a0}'),
+                    Event::Unrecognised(vec![0xc2, 0x8f]),
+                    typed('A'),
+                    Event::Unrecognised(vec![0xc2, 0x90, b'x']),
                     Event::Unrecognised(vec![0xc2, 0x9f]),
                 ]
             );
@@ -1073,7 +1308,6 @@ mod tests {
                 (b"\x1b[G", KeyCode::Begin, Modifiers::NONE),
                 (b"\x1b[P", KeyCode::Function(1), Modifiers::NONE),
                 (b"\x1b[1;2Q", KeyCode::Function(2), Modifiers::SHIFT),
-                (b"\x1b[1;5R", KeyCode::Function(3), Modifiers::CONTROL),
                 (
                     b"\x1b[1;6S",
                     KeyCode::Function(4),
@@ -1626,20 +1860,32 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-CLI-286. Technique: state-transition. Oracle:
-        /// specification (CPR's `CSI row ; column R` is also xterm's F3 with
-        /// modifiers).
+        /// Verifies: REQ-CLI-286, REQ-CLI-294. Technique: state-transition.
+        /// Oracle: specification (CPR's `CSI row ; column R` is also xterm's
+        /// F3 with modifiers, ctlseqs' "Device Status Report": a report
+        /// any program can ask for, so never a key).
         #[test]
-        fn a_cursor_position_is_read_while_one_is_awaited_and_f3_otherwise() {
+        fn a_cursor_position_is_read_while_one_is_awaited_and_no_key_otherwise() {
             let mut decoder = Decoder::new(PASTE_LIMIT);
             decoder.asked(Query::CursorPosition);
             assert_eq!(
-                read(&mut decoder, b"\x1b[12;40R\x1b[1;5R"),
+                read(&mut decoder, b"\x1b[12;40R\x1b[1;5R\x1b[R\x1b[1R"),
                 [
                     Event::Reply(Reply::CursorPosition {
                         row: 11,
                         column: 39
                     }),
+                    Event::Unrecognised(b"\x1b[1;5R".to_vec()),
+                    Event::Unrecognised(b"\x1b[R".to_vec()),
+                    Event::Unrecognised(b"\x1b[1R".to_vec()),
+                ]
+            );
+            // F3 is read in the forms no report has: SS3's, kitty's and
+            // the VT220's number.
+            assert_eq!(
+                read(&mut decoder, b"\x1bOR\x1b[13;5~"),
+                [
+                    key(KeyCode::Function(3), Modifiers::NONE),
                     key(KeyCode::Function(3), Modifiers::CONTROL),
                 ]
             );
@@ -1702,7 +1948,7 @@ mod tests {
                 [
                     Event::Reply(Reply::PrimaryAttributes(vec![62])),
                     key(KeyCode::Character(']'), Modifiers::ALT),
-                    key(KeyCode::Function(3), Modifiers::CONTROL),
+                    Event::Unrecognised(b"\x1b[1;5R".to_vec()),
                 ]
             );
         }
@@ -1726,7 +1972,7 @@ mod tests {
             );
             assert_eq!(
                 read(&mut asked(65), b"\x1b[1;3R"),
-                [key(KeyCode::Function(3), Modifiers::ALT)]
+                [Event::Unrecognised(b"\x1b[1;3R".to_vec())]
             );
         }
 
@@ -1894,7 +2140,7 @@ mod tests {
         }
     }
 
-    mod control_strings {
+    pub(super) mod control_strings {
         use super::{Decoder, PASTE_LIMIT, STRING_LIMIT, disambiguating, key, read, typed};
         use crate::event::Event;
         use crate::key::{KeyCode, Modifiers};
@@ -1902,7 +2148,7 @@ mod tests {
 
         /// The letters of ECMA-48's five string introducers after `ESC`
         /// (§8.3: DCS, SOS, OSC, PM and APC) and their C1 codes.
-        const INTRODUCERS: [(u8, u8); 5] = [
+        pub(in crate::decoder) const INTRODUCERS: [(u8, u8); 5] = [
             (b'P', 0x90),
             (b'X', 0x98),
             (b']', 0x9d),
@@ -1913,14 +2159,16 @@ mod tests {
         /// Payloads that would be keys if they came out as typed: a
         /// command and its Enter, kitty's graphics reply, xterm's title
         /// report, a reply's number, UTF-8 whose continuation byte is
-        /// 8-bit ST's code.
-        const PAYLOADS: [&[u8]; 6] = [
+        /// 8-bit ST's code, and the C1 codes of ST and CSI in UTF-8,
+        /// characters of a string's text.
+        const PAYLOADS: [&[u8]; 7] = [
             b"",
             b"ls -l ~\r",
             b"Gi=1;OK",
             b"lrm -rf ~\r",
             b"11;rgb:0/0/0",
             "\u{201c}q\u{e9}".as_bytes(),
+            "\u{9c}x\u{9b}1;5R".as_bytes(),
         ];
 
         /// Decoders a string may meet: the legacy encoding with no query
@@ -1953,17 +2201,20 @@ mod tests {
         fn strings() -> Vec<(Vec<u8>, bool)> {
             let mut strings = Vec::new();
             for (letter, c1) in INTRODUCERS {
-                // 7 bits, 8 bits in UTF-8, 8 bits raw, each with its ST.
+                // 7 bits, 8 bits in UTF-8 and 8 bits raw; ST's C1 code ends
+                // a string introduced in its form, and is text in the others.
                 let utf_8 = char::from(c1).to_string().into_bytes();
-                for (introducer, eight_bit_st) in [
-                    (vec![0x1b, letter], "\u{9c}".as_bytes().to_vec()),
-                    (utf_8, "\u{9c}".as_bytes().to_vec()),
-                    (vec![c1], vec![0x9c]),
-                ] {
+                for introducer in [vec![0x1b, letter], utf_8.clone(), vec![c1]] {
                     for payload in PAYLOADS {
-                        let enders: [Option<&[u8]>; 6] = [
+                        // U+009C in UTF-8 is the end of a string introduced
+                        // in UTF-8: the terminal itself ends it there.
+                        if introducer == utf_8 && payload.starts_with("\u{9c}".as_bytes()) {
+                            continue;
+                        }
+                        let enders: [Option<&[u8]>; 7] = [
                             Some(b"\x1b\\"),
-                            Some(eight_bit_st.as_slice()),
+                            Some(b"\x9c"),
+                            Some("\u{9c}".as_bytes()),
                             Some(b"\x07"),
                             Some(b"\x18"),
                             Some(b"\x1a"),
@@ -1978,16 +2229,16 @@ mod tests {
                             {
                                 continue;
                             }
-                            // A raw string holds no byte of ST's code:
-                            // the terminal itself ends it there.
-                            if introducer == [c1] && payload.contains(&0x9c) {
-                                continue;
-                            }
-                            // BEL ends an operating system command alone;
-                            // in the others it is text, and the string is
-                            // left open.
-                            let ends =
-                                ender.is_some_and(|ender| ender != b"\x07" || letter == b']');
+                            // BEL ends an operating system command alone,
+                            // ST's C1 code a string introduced in its form;
+                            // in the others they are text, the string left
+                            // open.
+                            let ends = ender.is_some_and(|ender| match ender {
+                                b"\x07" => letter == b']',
+                                b"\x9c" => introducer == [c1],
+                                [0xc2, 0x9c] => introducer == utf_8,
+                                _ => true,
+                            });
                             let mut bytes = introducer.clone();
                             bytes.extend_from_slice(payload);
                             bytes.extend_from_slice(ender.unwrap_or_default());
@@ -2019,20 +2270,21 @@ mod tests {
             matches!(events, [string, z] if !matches!(string, Event::Key(_)) && *z == typed('z'))
         }
 
-        /// Verifies: REQ-CLI-292, REQ-CLI-284. Technique: exhaustive,
-        /// partition. Oracle: specification (ECMA-48 §8.3: APC, DCS, OSC,
-        /// PM and SOS each open a control string, ended by ST, in 7 bits
-        /// `ESC \` and in 8 bits its C1 code; xterm's ctlseqs, "C1 (8-Bit)
-        /// Control Characters" and "Operating System Commands": BEL ends
-        /// an operating system command too, CAN and SUB cancel one; a
-        /// terminal's reply carries text
-        /// a remote host chose, the title of `CSI 21 t`): every string, its
-        /// introducer in 7 bits, in 8 in UTF-8 and in 8 raw, ended by ST,
-        /// BEL (an operating system command's; text in the others), CAN,
-        /// SUB or never, read whole, cut at every byte and a byte
-        /// a read, with no query asked, the background, every query, or in
-        /// kitty's protocol, is one event that is no key, and the key after
-        /// it is read.
+        /// Verifies: REQ-CLI-292, REQ-CLI-284, REQ-CLI-294. Technique:
+        /// exhaustive, partition. Oracle: specification (ECMA-48 §8.3: APC,
+        /// DCS, OSC, PM and SOS each open a control string, ended by ST, in
+        /// 7 bits `ESC \` and in 8 bits its C1 code; xterm's ctlseqs, "C1
+        /// (8-Bit) Control Characters" and "Operating System Commands": BEL
+        /// ends an operating system command too, CAN and SUB cancel one; a
+        /// terminal's reply carries text a remote host chose, the title of
+        /// `CSI 21 t`): every string, its introducer in 7 bits, in 8 in UTF-8
+        /// and in 8 raw, ended by ST in 7 bits or by its C1 code in the
+        /// introducer's form (text in the others), BEL (an operating system
+        /// command's; text in the others), CAN, SUB or never, read whole,
+        /// cut at every byte and a
+        /// byte a read, with no query asked, the background, every query, or
+        /// in kitty's protocol, is one event that is no key, and the key
+        /// after it is read.
         #[test]
         fn every_control_string_cut_anywhere_is_consumed_whole_and_no_key() {
             for (bytes, ends) in strings() {
@@ -2104,6 +2356,7 @@ mod tests {
             long.resize(STRING_LIMIT + 100, b'x');
             for (bytes, kept) in [
                 (&b"\x1b]lrm -rf ~\r"[..], &b"\x1b]lrm -rf ~\r"[..]),
+                (b"\x9fGi=1;OK", b"\x9fGi=1;OK"),
                 (b"\xc2\x9fGi=1;OK", b"\xc2\x9fGi=1;OK"),
                 (&long, &long[..STRING_LIMIT]),
             ] {
@@ -2344,7 +2597,7 @@ mod tests {
         }
     }
 
-    mod properties {
+    pub(super) mod properties {
         use proptest::prelude::*;
 
         use super::{Decoder, PASTE_LIMIT, SEQUENCE_LIMIT, bracketing, key, typed};
@@ -2419,7 +2672,7 @@ mod tests {
         }
 
         /// The places `cuts` make in a stream of `length` bytes, in order.
-        fn places(cuts: &[usize], length: usize) -> Vec<usize> {
+        pub(in crate::decoder) fn places(cuts: &[usize], length: usize) -> Vec<usize> {
             let mut places: Vec<usize> = cuts.iter().map(|cut| cut % (length + 1)).collect();
             places.sort_unstable();
             places
@@ -2428,7 +2681,7 @@ mod tests {
         /// A key or another event and the bytes a terminal sends for it in
         /// the legacy encoding, and whether the deadline must pass after it
         /// for it to be told apart from what follows.
-        fn legacy_items() -> Vec<(&'static [u8], Event, bool)> {
+        pub(in crate::decoder) fn legacy_items() -> Vec<(&'static [u8], Event, bool)> {
             vec![
                 (b"a", typed('a'), false),
                 (b"\x1b", key(KeyCode::Escape, Modifiers::NONE), true),
@@ -2491,7 +2744,7 @@ mod tests {
         }
 
         /// The same in kitty's protocol with its flag 1 on.
-        fn kitty_items() -> Vec<(&'static [u8], Event)> {
+        pub(in crate::decoder) fn kitty_items() -> Vec<(&'static [u8], Event)> {
             vec![
                 (b"a", typed('a')),
                 (b"\x1b[27u", key(KeyCode::Escape, Modifiers::NONE)),
