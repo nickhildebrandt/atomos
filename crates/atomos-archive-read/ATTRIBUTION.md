@@ -7,10 +7,10 @@
 
 This crate reads the archive formats atomos reads itself: tar and ZIP
 (decision 0135), GNU `ar` -- a Debian package's container and a static
-library -- and RAR. Its tar, ZIP and `ar` readers are atomos's own; its RAR
-reader, the module `rar` and the module `ppmd` beside it, is adopted code,
-as decision 0339 records: **rar-reader** 0.1.0 by Josh Lambert (repository
-<https://github.com/centrevilletech/rar-reader>, commit
+library --, RAR and 7z. Its tar, ZIP, 7z and `ar` readers are atomos's
+own; its RAR reader, the module `rar` and the module `ppmd` beside it, is
+adopted code, as decision 0339 records: **rar-reader** 0.1.0 by Josh Lambert
+(repository <https://github.com/centrevilletech/rar-reader>, commit
 `8dcf66ab6b5a94b49bdffef077047595c6d994c6`; crates.io's
 `rar-reader-0.1.0.crate`, SHA-256
 `6c7fe14c4af845152fdef04b4b16be2745c7539d946972cd6c72f7fae58982f7`), taken
@@ -101,6 +101,22 @@ contributors who made them.
 
 RAR and WinRAR are trademarks of win.rar GmbH; neither rar-reader nor atomos
 is affiliated with it or with RARLAB.
+
+### The LZMA SDK
+
+7z's BCJ2 decoder, `src/sevenz/bcj2.rs`, is a port to Rust of Igor
+Pavlov's **LZMA SDK** 9.20 (2010-11-18), its `C/Bcj2.c` (2008-10-04),
+which is in the public domain, as its header says:
+
+    Bcj2.c -- Converter for x86 code (BCJ2)
+    2008-10-04 : Igor Pavlov : Public domain
+
+It decodes as `Bcj2_Decode` does, made a reader of four streams rather than
+a function over four buffers; nothing else of the SDK is in this crate.
+7z's PPMd range decoder, beside RAR's in `src/ppmd.rs`, follows the SDK's
+public-domain `Ppmd7Dec.c` (2010-03-12) as rar-reader's model follows
+`Ppmd7.c`. The port is atomos's own code under atomos's licence; the
+public domain asks for no notice, and this one says where it comes from.
 
 ## What atomos changed
 
@@ -607,8 +623,8 @@ the file that follows it, right.
 - `rar-reader:src/ppmd7.rs` `K_INIT_BIN_ESC` -> `src/ppmd.rs` `INITIAL_BINARY_ESCAPES`
 - `rar-reader:src/ppmd7.rs` `PPMD7_K_EXP_ESCAPE` -> `src/ppmd.rs` `ESCAPE_OF_PROBABILITY`
 - `rar-reader:src/ppmd7.rs` `get_mean` -> `src/ppmd.rs` `mean`
-- `rar-reader:src/ppmd7.rs` `RangeDecoder::normalize` -> `src/ppmd.rs` `RangeDecoder::normalise`
-- `rar-reader:src/ppmd7.rs` `RangeDecoder::get_threshold` -> `src/ppmd.rs` `RangeDecoder::threshold`
+- `rar-reader:src/ppmd7.rs` `RangeDecoder::normalize` -> `src/ppmd.rs` `RarRangeDecoder::normalise`
+- `rar-reader:src/ppmd7.rs` `RangeDecoder::get_threshold` -> `src/ppmd.rs` `RarRangeDecoder::threshold`
 - `rar-reader:src/fuzz_internals.rs` `rar4_decode` -> `src/rar/harness.rs` `decode_rar4`
 - `rar-reader:src/fuzz_internals.rs` `rar5_decode` -> `src/rar/harness.rs` `decode_rar5`
 - `rar-reader:src/fuzz_internals.rs` `ppmd` -> `src/rar/harness.rs` `decode_ppmd`
@@ -657,7 +673,7 @@ the file that follows it, right.
 - `libarchive:libarchive/archive_ppmd7.c` `Ppmd7_Alloc` -> `src/ppmd.rs` `Ppmd7::new`
 - `libarchive:libarchive/archive_ppmd7.c` `Ppmd7_Init` -> `src/ppmd.rs` `Ppmd7::init`
 - `libarchive:libarchive/archive_ppmd7.c` `Ppmd7_DecodeSymbol` -> `src/ppmd.rs` `Ppmd7::decode_symbol`
-- `libarchive:libarchive/archive_ppmd7.c` `PpmdRAR_RangeDec_Init` -> `src/ppmd.rs` `RangeDecoder::init`
+- `libarchive:libarchive/archive_ppmd7.c` `PpmdRAR_RangeDec_Init` -> `src/ppmd.rs` `RarRangeDecoder::init`
 - `libarchive:libarchive/archive_ppmd7.c` `RestartModel` -> `src/ppmd.rs` `Ppmd7::restart_model`
 - `libarchive:libarchive/archive_ppmd7.c` `CreateSuccessors` -> `src/ppmd.rs` `Ppmd7::create_successors`
 - `libarchive:libarchive/archive_ppmd7.c` `UpdateModel` -> `src/ppmd.rs` `Ppmd7::update_model`
@@ -671,7 +687,7 @@ the file that follows it, right.
 - `libarchive:libarchive/archive_ppmd7.c` `kInitBinEsc` -> `src/ppmd.rs` `INITIAL_BINARY_ESCAPES`
 - `libarchive:libarchive/archive_ppmd7.c` `PPMD7_kExpEscape` -> `src/ppmd.rs` `ESCAPE_OF_PROBABILITY`
 - `libarchive:libarchive/archive_ppmd7_private.h` `CPpmd7` -> `src/ppmd.rs` `Ppmd7`
-- `libarchive:libarchive/archive_ppmd7_private.h` `CPpmd7z_RangeDec` -> `src/ppmd.rs` `RangeDecoder`
+- `libarchive:libarchive/archive_ppmd7_private.h` `CPpmd7z_RangeDec` -> `src/ppmd.rs` `RarRangeDecoder`
 - `libarchive:libarchive/archive_ppmd_private.h` `PPMD_INT_BITS` -> `src/ppmd.rs` `INT_BITS`
 - `libarchive:libarchive/archive_ppmd_private.h` `PPMD_PERIOD_BITS` -> `src/ppmd.rs` `PERIOD_BITS`
 - `libarchive:libarchive/archive_ppmd_private.h` `PPMD_BIN_SCALE` -> `src/ppmd.rs` `BIN_SCALE`
@@ -729,6 +745,13 @@ What of each upstream's units the crate did not take, a unit each, and why
 - own -> `src/ar.rs` -- GNU `ar`, the container of a Debian package and a static library
 - own -> `src/code_page.rs` -- IBM code page 437, which ZIP's and RAR's names share
 - own -> `src/lib.rs`
+- own -> `src/sevenz/bcj2.rs` -- ported from the LZMA SDK 9.20's public-domain `C/Bcj2.c` (`## Licence`)
+- own -> `src/sevenz/folder.rs`
+- own -> `src/sevenz/harness.rs`
+- own -> `src/sevenz/header.rs`
+- own -> `src/sevenz/mod.rs`
+- own -> `src/sevenz/ppmd.rs`
+- own -> `src/sevenz/tests.rs`
 - own -> `src/tar/header.rs`
 - own -> `src/tar/mod.rs`
 - own -> `src/tar/pax.rs`

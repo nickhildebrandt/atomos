@@ -125,6 +125,7 @@ atomos_archive_read::zip::read	read_zip	-	a ZIP archive a person opens
 atomos_archive_read::tar::Reader::next_member	read_tar	-	a tar archive a person opens, a registry's layer, Debian's package
 atomos_watch::archive::read	read_upstream_archive	-	a crate's `.crate` downloaded from crates.io and a Git revision's archive of a forge's repository, read in memory by the upstream watch before anything of either is trusted
 atomos_archive_read::rar::read	read_rar	-	a RAR archive a person opens
+atomos_archive_read::sevenz::read	read_7z	-	a 7z archive a person opens
 atomos_openraster::read	read_openraster	-	an OpenRaster picture a person opens
 atomos_xml::read	read_xml	-	an XML document a person opens, and every XML atomos reads
 atomos_yaml::read	read_yaml	-	a YAML file a person or a project writes
