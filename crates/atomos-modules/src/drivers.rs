@@ -458,6 +458,7 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
     systemd::change(
         build.image,
         &systemd::Changed {
+            out_of_memory: None,
             unit: SUPPLICANT.unit,
             layer: None,
             name: "20-atomos-no-reload",

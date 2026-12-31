@@ -470,6 +470,9 @@ fn under_the_preview_the_network_kept_is_the_atomos_network_manager() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("shares", Shares::WITH_SEAT_SESSION.to_string())
+        // Weighs none of the list here: what it weighs is
+        // `every_unit_of_the_protected_list_is_written_with_its_row_s_weight`'s.
+        .with("protected", "")
     };
     let mut image = common::image();
     memory_runs(&mut image, &step().with("network", NETWORK_MANAGER_UNIT)).expect("it runs");
@@ -545,4 +548,134 @@ fn the_media_stack_whose_packages_bring_the_same_package_comes_after() {
             .unwrap_or_else(|| panic!("{module} is planned: {order:?}"))
     };
     assert!(at("memory") < at("media"), "{order:?}");
+}
+
+/// Verifies: speed-r8's D-R8-1 (a); decision 0354, item 2; the
+/// coordinator's ruling of 2026-12-31 on a bound of its own. Technique: the
+/// one table the modules write and the claims read, walked for every
+/// example machine. Oracle: each unit of the protected list the machine
+/// runs says its row's weight where systemd reads it last -- its own unit
+/// where atomos writes it, the memory module's drop-in, read after every
+/// other, where its package ships it -- -999 exactly where the image bounds
+/// its memory (`MemoryMax=`) and -1000 where nothing does; and sshd's unit
+/// says 0 and runs on past a killed connection.
+#[test]
+fn every_unit_of_the_protected_list_is_written_with_its_row_s_weight() {
+    use atomos_config::memory::{Described, protected};
+
+    for machine in &common::every_example_machine() {
+        let (config, image) = common::example(machine);
+        let rows = protected(&config);
+        assert!(rows.len() >= 3, "{machine}: {rows:?}");
+        for row in rows {
+            let unit = &row.unit;
+            let weight = format!("\nOOMScoreAdjust={}\n", row.weight());
+            // Everything of the unit's the image writes: its unit, or each
+            // of its drop-ins.
+            let (path, written) = match row.described {
+                Described::ByAtomos => {
+                    let path = format!("/etc/systemd/system/{unit}");
+                    let written = text(&image, &path);
+                    (path, written)
+                }
+                Described::ByItsPackage => {
+                    let directory = format!("/etc/systemd/system/{unit}.d");
+                    let written = image
+                        .under(&directory)
+                        .into_iter()
+                        .map(|(path, _)| {
+                            text(&image, &format!("/{}", path.trim_start_matches('/')))
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let weighed =
+                        text(&image, &format!("{directory}/95-atomos-out-of-memory.conf"));
+                    assert!(
+                        weighed.contains("decision 0354") && weighed.ends_with(&weight[..]),
+                        "{machine}: {unit}: {weighed}"
+                    );
+                    (directory, written)
+                }
+            };
+            assert!(written.contains(&weight), "{machine}: {path}: {written}");
+            assert_eq!(
+                written.contains("\nMemoryMax="),
+                row.bounded,
+                "{machine}: {path} bounds its memory other than its row says: {written}"
+            );
+        }
+        if config.ssh.is_some() {
+            let ssh = text(
+                &image,
+                "/etc/systemd/system/ssh.service.d/95-atomos-out-of-memory.conf",
+            );
+            assert!(
+                ssh.ends_with("[Service]\nOOMScoreAdjust=0\nOOMPolicy=continue\n"),
+                "{machine}: {ssh}"
+            );
+        }
+    }
+}
+
+/// A step of the memory module's with the shares a machine without a seat
+/// session is held to, and `protected` the services of the list it weighs.
+fn weighing(protected: Option<&str>) -> atomos_modulekit::step::Step {
+    let step = atomos_modulekit::step::Step::new(
+        atomos_modules::memory::ID,
+        "bound",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with(
+        "shares",
+        atomos_config::memory::Shares::WITHOUT_SEAT_SESSION.to_string(),
+    );
+    match protected {
+        Some(units) => step.with("protected", units.to_owned()),
+        None => step,
+    }
+}
+
+/// Verifies: decision 0354, item 2 (no second list). Technique: error
+/// guessing at the step the planner hands the run. Oracle: a unit the
+/// protected list does not name is refused, as is a step that names none.
+#[test]
+fn a_unit_the_protected_list_does_not_name_is_never_weighed_out_of_reach() {
+    let mut image = common::image();
+    let why = memory_runs(&mut image, &weighing(None)).expect_err("refused");
+    assert!(
+        why.contains("a step that names no services a package ships of the protected list"),
+        "{why}"
+    );
+    let why =
+        memory_runs(&mut image, &weighing(Some("dbus.service ssh.service"))).expect_err("refused");
+    assert!(
+        why.contains("ssh.service is weighed out of the out-of-memory killer's reach, and the protected list does not name it"),
+        "{why}"
+    );
+    let mut image = common::image();
+    memory_runs(
+        &mut image,
+        &weighing(Some("NetworkManager.service zfs-zed.service")),
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    let zed = text(
+        &image,
+        "/etc/systemd/system/zfs-zed.service.d/95-atomos-out-of-memory.conf",
+    );
+    assert!(
+        zed.contains(
+            "# Storage's response to what its pools go through:\n# on the protected list \
+             (decision 0354), the kernel's out-of-memory\n"
+        ),
+        "{zed}"
+    );
+    // Each line of its reason as long as any drop-in's: 72 columns.
+    for line in zed
+        .lines()
+        .skip_while(|line| !line.starts_with("# Storage's"))
+        .take(3)
+    {
+        assert!(line.chars().count() <= 72, "{line:?}");
+    }
+    assert!(zed.ends_with("[Service]\nOOMScoreAdjust=-1000\n"), "{zed}");
 }

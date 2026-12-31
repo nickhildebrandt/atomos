@@ -147,6 +147,7 @@ mod routes;
 mod scanners;
 mod service_manager;
 mod settling;
+mod shortfall;
 mod signer;
 mod slice_units;
 mod sockets;

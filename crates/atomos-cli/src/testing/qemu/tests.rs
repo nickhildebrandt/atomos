@@ -298,7 +298,7 @@ pub(in crate::testing) fn accepted(
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-fn answering_on_a_stand_in(
+pub(in crate::testing) fn answering_on_a_stand_in(
     at: &Path,
     mut answers: impl FnMut(&str) -> String + Send + 'static,
 ) -> (Running, std::thread::JoinHandle<Vec<String>>) {

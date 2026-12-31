@@ -21,8 +21,8 @@ use crate::{
     ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
     opened_beneath, opening, page, page_asked, pam_asks, probe, profiles, provider, quorum, radios,
     read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
-    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
-    unsynchronised, usurped, warned, way, woken, write_execute, written,
+    shortfall, signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable,
+    units, unsynchronised, usurped, warned, way, woken, write_execute, written,
 };
 
 /// Where the build puts the claims.
@@ -1035,6 +1035,10 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // and what it reaches, asked there.
         manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(&rest)),
         manager::REACHED => exited(verb, manager::reached(&rest)),
+        // The machine's memory taken by root's own hog until the kernel's
+        // killer has ended everything it may: the attack of
+        // `exhaustion:out_of_memory` (decision 0354).
+        "take-memory" => shortfall::take_memory(&rest),
         _ => return Ok(None),
     }))
 }

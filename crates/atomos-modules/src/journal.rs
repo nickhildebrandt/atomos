@@ -417,6 +417,7 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
             reloaded: &[],
             reload_cleared: false,
             logs: None,
+            out_of_memory: None,
         },
     )
 }
@@ -551,6 +552,7 @@ fn wanted_by_its_mount(build: &mut Build<'_>) -> Result<(), Error> {
             reloaded: &[],
             reload_cleared: false,
             logs: None,
+            out_of_memory: None,
         },
     )
 }

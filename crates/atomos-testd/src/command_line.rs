@@ -129,6 +129,7 @@ static ROOT: Command = Command {
         &VXLAN,
         &WEIGHED,
         &WRITE_XOR_EXECUTE,
+        &TAKE_MEMORY,
     ],
     exits: &EXITS,
     ..Command::named("atomos-testd", "Answer a test machine's claims")
@@ -1473,6 +1474,14 @@ pub static WRITE_XOR_EXECUTE: Command = reading_itself(
      it, as each is held to answer.",
 );
 
+/// `take-memory WORD...`.
+pub static TAKE_MEMORY: Command = reading_itself(
+    "take-memory",
+    "Take the machine's memory whole",
+    "Takes memory no compressor shrinks, at a pace, until a decoy or a kept process ends or its \
+     time runs out: the attack of exhaustion:out_of_memory.",
+);
+
 /// A value written as its type's [`FromStr`] reads it: an IPv4 address, a
 /// signed number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1871,6 +1880,8 @@ mod tests {
             &["write-xor-execute", "control", "segment"],
             &["write-xor-execute"],
         ),
+        (&["weighed", "--", "-999", "cat"], &["weighed"]),
+        (&["take-memory", "150", "512", "77", "1"], &["take-memory"]),
     ];
 
     /// Verifies: REQ-ARG-17. Technique: partition -- every command, each
