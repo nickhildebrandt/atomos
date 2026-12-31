@@ -188,6 +188,11 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
 /// the enforced profiles.
 const LOADING: &str = "hardening: Load the enforced AppArmor profiles";
 
+/// The profile of the resolver's front of DNS over TLS
+/// (`atomos_modules::unbound::FRONT_UNIT`), enforced wherever the gateway
+/// serves its network's DNS, whichever subsystem owns its links.
+const FRONT: &str = "atomos-resolver-tls";
+
 /// What the steps that name the service owning the links say, by module.
 type Named = BTreeMap<&'static str, String>;
 
@@ -234,10 +239,9 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // once for each subsystem: every step but the backend's the same, its
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
-    // (the review's finding 1), and AppArmor's parser the hardening module
-    // installs for the atomos Network Manager's profile, enforced (roadmap
-    // M4.9). Oracle: the relation itself, and the decision's words for what
-    // differs.
+    // (the review's finding 1), and the atomos Network Manager's profile,
+    // enforced, which the one loader loads (roadmap M4.9). Oracle: the
+    // relation itself, and the decision's words for what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -251,19 +255,22 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     assert_eq!(differ, [], "the steps that differ, by the inputs that do");
     // The firewall holds back the service that owns the links; the memory
     // module keeps it as the network that must survive, and says so only
-    // under the preview, its step otherwise today's; and the parser that
-    // loads its enforced profile is installed under the preview alone.
+    // under the preview, its step otherwise today's; and the one loader
+    // loads its enforced profile under the preview alone, beside the
+    // profile of the resolver's front of DNS over TLS, which the gateway
+    // serves either way, as the parser that loads them is installed.
     assert_eq!(
         (named, previewed_named),
         (
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
-                ("hardening", String::new()),
+                ("hardening", APPARMOR.to_owned()),
+                ("loader", FRONT.to_owned()),
             ]),
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
-                ("loader", "atomos-network-manager".to_owned()),
+                ("loader", format!("atomos-network-manager {FRONT}")),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )
@@ -466,7 +473,8 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
     // Oracle: the enforced unit's form (docs/modules/hardening.md,
     // "Enforced profiles"): its profile laid, the unit attached to it
     // without `-`, and requiring and ordered after its loader, which runs
-    // the parser on that one file.
+    // the parser on that file and on the resolver's front's, which the
+    // gateway enforces whichever subsystem owns its links.
     let image = previewed();
     let profile = text(&image, "/etc/apparmor.d/atomos-network-manager");
     for rule in [
@@ -508,21 +516,23 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         );
     }
     let loading = directives(&text(&image, &format!("/etc/systemd/system/{loader}")));
-    assert_eq!(
-        loading.get("ExecStart").map(String::as_str),
-        Some(
-            "/usr/sbin/apparmor_parser --replace --skip-cache -- \
-             /etc/apparmor.d/atomos-network-manager"
-        )
+    let both = format!(
+        "/usr/sbin/apparmor_parser --replace --skip-cache -- \
+         /etc/apparmor.d/atomos-network-manager /etc/apparmor.d/{FRONT}"
     );
-    // Where NetworkManager owns the links, nothing of the kind is laid.
+    assert_eq!(loading.get("ExecStart"), Some(&both));
+    // Where NetworkManager owns the links, the one loader loads the
+    // front's profile alone.
     let mut shipped = common::image();
     common::build_into(
         &mut shipped,
         &bound_for(Subsystem::NetworkManager),
         &Nothing,
     );
-    assert!(!shipped.exists(&format!("/etc/systemd/system/{loader}")));
+    let loading = directives(&text(&shipped, &format!("/etc/systemd/system/{loader}")));
+    let front =
+        format!("/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/{FRONT}");
+    assert_eq!(loading.get("ExecStart"), Some(&front));
 }
 
 #[test]
