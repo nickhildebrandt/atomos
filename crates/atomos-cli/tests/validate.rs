@@ -33,6 +33,10 @@ mod per_machine;
 // copied from.
 #[path = "validate/projects.rs"]
 mod projects;
+// Where a home's plane is recommended, held to its golden copy, a seam of
+// its own.
+#[path = "validate/placement.rs"]
+mod placement;
 // The storage design's examples held to their golden copies, a seam of
 // their own.
 #[path = "validate/storage.rs"]
@@ -2919,5 +2923,9 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_variable_another_machine_cannot_fill_is_that_machine_s_refusal",
         body: told::a_variable_another_machine_cannot_fill_is_that_machine_s_refusal,
+    },
+    Test {
+        name: "a_home_s_plane_is_recommended_on_its_router_before_the_laptops",
+        body: placement::a_home_s_plane_is_recommended_on_its_router_before_the_laptops,
     },
 ];

@@ -74,9 +74,9 @@ pub struct Project {
     /// Every machine: its name, file, site and how many there are.
     pub machines: Vec<Entry>,
     /// The machine the project's atomos Management Plane runs on, whole: a
-    /// single machine of `machines`, by its name -- written in a managed
-    /// project, and making one of a project that writes it (Q-511, Q-621;
-    /// [`super::plane`]).
+    /// single machine of `machines`, or one member of a router pair, by its
+    /// name -- written in a managed project, and making one of a project that
+    /// writes it (Q-511, Q-621, Q-622; [`super::plane`]).
     #[serde(default)]
     pub plane: Option<Spanned<String>>,
     /// What the project knows it is warned of: each a warning raised at a
@@ -470,16 +470,19 @@ impl Described for Project {
                         "choice-not-written: in a managed project -- a machine of it serves a \
                             network, offers a service, ends a site link or holds its site's \
                             backups (Q-511, Q-621; its administrators, however many, are no \
-                            reason: D-20261227-1526-31) -- the single machine its atomos Management Plane runs on, whole and \
-                            indivisible; the refusal proposes the machine the placement model \
-                            picks, which depends on the project -- off the perimeter, no desktop \
-                            session, a redundant pool, never asleep -- and a class, a router pair \
-                            or an unknown machine is refused at its line; nothing in an image \
-                            project, which a plane written makes a managed one",
+                            reason: D-20261227-1526-31) -- the single machine, or the router \
+                            pair's member by its own name, its atomos Management Plane runs on, \
+                            whole and indivisible; the refusal proposes the machine the \
+                            placement model picks, which depends on the project -- no desktop \
+                            session, off the perimeter, a redundant pool, never asleep -- and a \
+                            class, a router pair by the pair's name or an unknown machine is \
+                            refused at its line; nothing in an image project, which a plane \
+                            written makes a managed one",
                     ),
                     "The machine the project's atomos Management Plane runs on, whole: a single \
-                        machine of `machines`, by its name -- written in a managed project, and \
-                        making one of a project that writes it (Q-511, Q-621).",
+                        machine of `machines`, or one member of a router pair (`<pair>-a`, \
+                        `<pair>-b`), by its name -- written in a managed project, and making one \
+                        of a project that writes it (Q-511, Q-621, Q-622).",
                 ),
                 Field::of(
                     acknowledge,

@@ -1291,7 +1291,7 @@ keys:
     not: [echo, icmp]
 
   - word: plane
-    sense: The single machine the project's atomos Management Plane runs on, whole, by its name, written in a managed project and in no other.
+    sense: The one machine the project's atomos Management Plane runs on, whole, by its name -- a single machine or one member of a router pair -- written in a managed project and in no other.
     form: singular
     shape: reference
     source: standard
