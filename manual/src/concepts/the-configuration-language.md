@@ -200,16 +200,38 @@ project's line that names it.
 This is a phase of its own, not a convenience, because a value looked up
 late can be looked up differently twice in one build. Two modules that read
 the same variable would then write two different files, and nothing would
-say which one the machine got. Two things follow from it:
+say which one the machine got. Three things follow from it:
 
-- **`atomos validate` runs the same commands a build would**, so a
-  configuration whose variables cannot be filled fails at the check rather
-  than halfway through a build. Its summary lists the project's and the
+- **Only a command that builds an image runs a `command`**: `atomos
+  build`, `atomos test`, `atomos install` and `atomos publish`. Every other
+  command that reads a configuration -- `atomos validate`, `atomos diff` on
+  both its sides, `atomos doc`, an editor that checks as you type -- starts
+  no program for a variable. In a project several administrators share, a
+  `command` one of them writes would otherwise run with another's rights on
+  that person's computer the next time they check the project. Such a
+  reading says the variable as *a command's value, not run here*, with its
+  program and its arguments, and reads the file with a stand-in that names
+  the variable where the value goes. A check that refuses what stands there
+  -- a number where the stand-in is text, a name that is no name -- is not
+  judged on a value nobody has: it is said to wait for the build, the
+  finding `waits-for-the-build`, and every other check is made as always.
+  `atomos lock update` runs a command only for a value it fetches with
+  itself, and atomos fetches with none a configuration gives: it takes
+  each command's value from the newest finished record of the project's
+  builds the cache keeps -- or the one `--from-record` names -- and says
+  which and when. A record that holds no value of the variable as it is
+  declared now, or no record at all, is refused, naming `atomos build`.
+- **A literal and a file are read by every command**, so a configuration
+  whose files cannot be read fails at the check rather than halfway through
+  a build. The summary of `atomos validate` lists the project's and the
   machine's variables, as [How a configuration is
   checked](how-a-configuration-is-checked.md#variables) explains, and the
   build record keeps them.
 - **A changed variable changes every step it feeds**, not only the lines
-  that mention it, as it is part of what the configuration is.
+  that mention it, as it is part of what the configuration is. Where a
+  command's value is not run, `atomos validate --plan` says such a step's
+  key as made at the build, and `atomos diff` says what such a value feeds
+  as depending on it -- neither changed nor unchanged.
 
 ## The YAML atomos reads
 

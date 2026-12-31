@@ -277,6 +277,28 @@ impl Findings {
             .push(Found::of(warning, files.of_warning(warning)));
     }
 
+    /// Each refusal of `waiting` at its place, waiting for the build
+    /// (R139-7): information of the catalogue, as it is said
+    /// ([`crate::reading::said_waiting`]) -- no refusal.
+    pub(crate) fn waited(&self, waiting: &[crate::reading::Waiting]) {
+        self.kept().extend(waiting.iter().filter_map(|one| {
+            let (file, at) = one.place.as_ref()?;
+            Some(Found {
+                entry: &atomos_config::warnings::WAITS_FOR_THE_BUILD,
+                text: one.said(),
+                file: PathBuf::from(file),
+                at: Some(*at),
+                field: None,
+                subject: None,
+                severity: None,
+                because: None,
+                answerable: false,
+                stops: false,
+                related: Vec::new(),
+            })
+        }));
+    }
+
     /// The findings `stopped` a command stopped at: each in the project's
     /// file where it is raised there, else in the file it names.
     fn stopped(&self, stopped: &[Stopped]) {
@@ -550,6 +572,14 @@ pub(crate) fn said((findings, files): (Option<&Findings>, &Files), said: &[Said]
 pub(crate) fn told((findings, files): (Option<&Findings>, &Files), warning: &Warning) {
     if let Some(findings) = findings {
         findings.told(files, warning);
+    }
+}
+
+/// Each refusal of `waiting`, waiting for the build, kept in `findings`
+/// where a report of them is asked for ([`Findings::waited`]).
+pub(crate) fn waited(findings: Option<&Findings>, waiting: &[crate::reading::Waiting]) {
+    if let Some(findings) = findings {
+        findings.waited(waiting);
     }
 }
 

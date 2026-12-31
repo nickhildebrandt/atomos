@@ -2355,3 +2355,100 @@ fn a_pair_made_before_a_refused_request_is_said_though_the_step_fails() {
     );
     assert!(!status.contains("made the pair ssh-.bob"), "{status}");
 }
+
+/// The table of the commands given the build's grant, a golden of its
+/// own: a command added to it is a change a review reads.
+const BUILDING: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/golden/building/granted.txt"
+);
+
+/// Verifies: REQ-CONFIG-724. Technique: golden file over every command
+/// that builds an image, each held to the grant it is given. Oracle: the
+/// coordinator's rule of 2026-12-30 (R139-7) -- `build`, `test`,
+/// `install` and `publish` run the commands, every other verb none: the
+/// table is the blessed one, and each command in it runs every command a
+/// variable names. The table is written from [`super::Building::EVERY`],
+/// which the enum's one declaration makes of every verb it declares: a
+/// command added there fails the golden until it is blessed.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the table of the commands given the build's grant, asked of each (R139-7)"
+)]
+fn the_commands_given_the_build_s_grant_are_the_blessed_table() {
+    let mut table = String::from(
+        "# The commands that build an image, given the build's grant to run each\n\
+         # command a variable names (R139-7). Every other verb runs none.\n",
+    );
+    for &verb in super::Building::EVERY {
+        assert!(
+            matches!(
+                super::granted(verb),
+                atomos_engine::variables::Commands::Run(_)
+            ),
+            "{}",
+            verb.said()
+        );
+        table.push_str(verb.said());
+        table.push('\n');
+    }
+    atomos_testkit::golden::held(BUILDING, table);
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: one configuration whose variable
+/// is a command that prints, read as `validate` reads it and as a build
+/// does. Oracle: R139-7 -- a build is made of values: a reading that ran
+/// no command is refused at the build's door, naming the variable and
+/// `atomos build`; the build's own reading holds what the command printed,
+/// never the stand-in.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a build's reading, with the build's grant, beside one without (R139-7)"
+)]
+fn a_build_is_made_of_what_the_command_printed_and_never_of_its_stand_in() {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-valued-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let file = directory.path().join("gw.atomos.yaml");
+    std::fs::write(&file, "target: vm\n").expect("a configuration");
+    atomos_config::recommended::write(&file).expect("its choices written");
+    let mut text = std::fs::read_to_string(&file).expect("read");
+    text.push_str(
+        "variables:\n  - name: release\n    command: [/usr/bin/printf, '2.4.1']\n\
+         description: \"release ${release}\"\n",
+    );
+    std::fs::write(&file, text).expect("its variable");
+    let place = crate::reading::Place::File(file);
+    let route = atomos_output::Output::new(false).route("Build gw");
+    let (display, read) =
+        crate::reading::checked(&place, &route, &crate::reading::Reading::on(&route))
+            .expect("it reads");
+    let valued = |display: &str, read: &crate::reading::Read| {
+        crate::reading::valued(read.variables.iter().map(|filled| (display, filled)))
+    };
+    let refused = valued(&display, &read).expect_err("a stand-in is no value");
+    let refused = atomos_error::said(refused.as_ref());
+    assert!(
+        refused.contains("\"release\" is a command's value, not run here")
+            && refused.contains("`atomos build` runs /usr/bin/printf 2.4.1"),
+        "{refused}"
+    );
+    let (display, read) = crate::reading::checked_with(
+        &place,
+        &route,
+        &crate::reading::Reading::on(&route),
+        super::granted(super::Building::Build),
+    )
+    .expect("it reads");
+    valued(&display, &read).expect("every value had");
+    assert_eq!(
+        read.config
+            .description
+            .as_ref()
+            .map(|description| description.value.as_str()),
+        Some("release 2.4.1")
+    );
+}

@@ -19565,7 +19565,8 @@ unconfigured" is written down in a way a check can read.
 
 A build has a **resolution phase** before it has any steps at all. Every
 variable is resolved there — a literal, a file read, a command run on the build
-machine (§15.7) — and then the values are substituted into the file as read:
+machine (§15.7), by a command that builds an image alone — and then the values
+are substituted into the file as read:
 the file is YAML first, read by atomos's reader, and a `${name}` in a value
 takes its variable's value as a node of the parsed tree, never as text
 spliced into the file before it is read. What comes out of that phase is a
@@ -19729,6 +19730,31 @@ and the fifth narrowed to dpkg when apt left:
      somewhere is a value somebody will want to trace — and in the manifest,
      which is what keeps §13 intact: a command's output is an *input*, recorded
      like a package version, not a third exception to byte identity.
+   - **By whoever builds an image, and nobody else** (R139-7; REQ-CONFIG-724):
+     `atomos build`, `atomos test`, `atomos install` and `atomos publish` take
+     the build's grant (`atomos_engine::variables::Granted`, made in
+     atomos-cli's `build::granted` alone, held there by `ci/owners.tsv`) at
+     their own entry, before they read the project -- but `install` and
+     `publish` given `--image`, which build nothing: they read the project
+     with the values the image's build had, from the record beside it
+     (Q-328), and run none. `atomos lock update` runs one only for a value
+     it fetches with itself -- none a configuration gives today: where a
+     variable of the project is a command's, it builds from the record, each
+     command's value taken from the project's newest finished record the
+     cache keeps (or the one `--from-record` names), whichever atomos wrote
+     it, said with its time, and a value the record does not hold as
+     declared now refused, naming `atomos build` (D-20261230-0800). Every
+     other reading -- `validate`, `diff` on both its sides,
+     `doc`, the editor, a verb added later -- is handed no grant and starts no
+     process: the variable is said as a command's value not run here, read
+     with a stand-in that names it, and a refusal at the stand-in waits for
+     the build (`waits-for-the-build`). In a project several administrators
+     share, a `command` one writes would otherwise run with another's rights
+     on that person's computer. The one spawn takes the grant: the type and
+     the owners fence are the proof -- Rust's privacy cannot hold a
+     constructor to one module of another crate, so `Granted::to_the_build`
+     is callable from the files `ci/owners.tsv` grants it to alone, and a
+     build refuses a reading with a stand-in in it.
    - **Never on the target machine.** Nothing this project builds runs a command
      to find something out at boot. Resolution happens once, at the start
      (§14b),

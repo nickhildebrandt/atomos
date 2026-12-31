@@ -20,18 +20,25 @@ Each part is what atomos derives already, said where it changed:
 | **Claims** | Each claim the image makes added, gone, or asking otherwise -- packages, services, accounts, files, the firewall, everything its test holds it to -- with the line it comes from |
 | **Reaches** | Who reaches what: each claim of who reaches the machine or crosses it -- each route and its ports, each pair of networks kept closed, each echo, each service from the networks it is reached from and those it is not, the operator's own tests of a port, a route or an echo -- that the ruleset answers otherwise, or that is new or gone, with the answer: `reached`, `depends` (on a set the machine fills at run time, such as a country's addresses, a limit or what a packet carries, said as `when ...`), `partly` or `unreached`, and the rule or policy that decides. The answers are the ruleset's own, read as the kernel will load it ([the firewall](../modules/firewall.md#who-reaches-what-before-the-build)), and the ones planning worked out: nothing is asked again; a rule is known by its text and comment, never by its line |
 | **Findings** | Each finding of the catalogue raised now, or no longer, with the line that raises it |
+| **Commands of variables** | Each variable whose value is a command's, its declaration -- program and arguments, where it runs, its time limit, how its output is read -- added, gone or declared otherwise: the command itself is not run here (REQ-CONFIG-724) |
+| **Depending on a command's value, not run here** | Each step, package, decision, opening, claim, reach or finding that a command's value feeds, neither changed nor unchanged: what it is depends on what the command prints, which only its build knows. Found by reading each side twice, a stand-in of one form and then of another in the value's place: what differs between the two is what the value feeds |
 
 The summary's first rows say the files, how many steps run anew and how
 many are gone, and the risk where its level is another. A thing is known across the two by what it
 is, never by where it is written: a line that moved and says the same is no
-change. It reads both and the files they name, runs the commands their
-variables name as `validate` runs them, asks nothing of the network itself,
-and writes nothing. The baseline is read by this atomos: a machine either
-side of which `validate` refuses -- a checkout older than a change of the
-configuration's form, say -- is said with what refused it, in a summary of
-its own and as a member `{"machine", "refused": {"baseline" or "project":
-why}}`; every other machine is compared all the same, and the command then
-fails. With every machine compared, it exits with 0 whether or not anything
+change. It reads both and the files they name, runs no command a variable names
+(R139-7: only a command that builds an image runs one), asks nothing of the
+network itself, and writes nothing. A machine a check of which waits for its
+build -- a value only the command's output gives, where a field's type needs
+it -- is said in a summary of its own and as a member `{"machine", "waits":
+{"baseline" or "project": what}}`, not compared and not refused; where a
+side's project file itself waits, nothing is compared and the answer is
+`{"machines": [], "waits": what}`. The baseline is read by this atomos: a
+machine either side of which `validate` refuses -- a checkout older than a
+change of the configuration's form, say -- is said with what refused it, in
+a summary of its own and as a member `{"machine", "refused": {"baseline" or
+"project": why}}`; every other machine is compared all the same, and the
+command then fails. With every machine compared, it exits with 0 whether or not anything
 changed; `--json` answers every change as one document on standard output,
 its members those of the summary.
 
