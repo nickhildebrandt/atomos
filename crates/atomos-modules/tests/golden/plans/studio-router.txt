@@ -25,6 +25,7 @@ hostname	Set hostname: router
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early,dhcp,storm@192.168.10.0 2:servers/20=early,storm 3:guests/30=early,dhcp,storm@192.168.30.0
 journal	Configure the journal: on the pool state, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+sleep	Install the power service: the power profiles and the empty battery's power-off
 dyndns	Keep studio.example.com pointing at this machine by dyndns2
 identity	Write OS identification: router
 networks	Configure DHCP and DNS for network staff
@@ -40,7 +41,6 @@ users	Authorize SSH keys for lena: 1 key
 hardening	Load the enforced AppArmor profiles at each start
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard
-sleep	Install the power service: the power profiles and the empty battery's power-off
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring
 wireguard	Configure WireGuard: remote on port 51820

@@ -125,6 +125,9 @@
 //!   reservation's pages it was to replace, and another
 //!   thread may map memory there since: that reservation is left mapped,
 //!   address space alone, never unmapped whole over what may be another's.
+//!   What is asked of a mapping -- its pages locked (`mlock(2)`), which of
+//!   them are in memory (`mincore(2)`) -- is asked of its own range, whole,
+//!   by the value that owns it, which reads none of its bytes so.
 //! - **SC-20** A file is mapped as the unchanging kind only where no
 //!   process but one with root's rights can change its bytes while it is
 //!   mapped, readable and private (`PROT_READ`, `MAP_PRIVATE`) alone --
@@ -703,6 +706,11 @@ mod tests {
         "an area of 32-bit words",
         "an area of 64-bit words",
         "munmap",
+        // what is asked of a mapping's own range, whole: its pages locked
+        // and which of them are in memory (SC-19; the way to sleep and back
+        // held in memory, decision 0400).
+        "mlock",
+        "mincore",
         "Send for ReadOnly",
         "Sync for ReadOnly",
         "the unchanging bytes' slice",
