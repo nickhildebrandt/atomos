@@ -157,7 +157,7 @@ fn started_beside(at: &Path, system: &Path, beside: machine::Disk, before: bool)
         },
     );
     let said = plain(&machine.finished(Timeout::Boot.duration()));
-    eprintln!("{said}");
+    println!("{said}");
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its probe:\n{said}"
@@ -302,7 +302,7 @@ fn a_disk_carrying_the_esp_s_guid_is_never_the_machine_s_esp_whichever_port_it_i
 fn counted_beside(at: &Path, system: &Path, carrier: &Path, act: &str) -> String {
     let mut machine = counted_start(at, system, Some(carrier), act);
     let said = plain(&machine.finished(Timeout::Boot.duration()));
-    eprintln!("{said}");
+    println!("{said}");
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its probe:\n{said}"
@@ -471,7 +471,7 @@ fn a_failed_start_reads_one_carrier_alone_and_neither_of_two(
         let machine = counted_start(&at.join("spent"), disk, None, "none");
         plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()))
     };
-    eprintln!("{said}");
+    println!("{said}");
     assert!(
         said.contains("no version on the ESP has a try left"),
         "the spent version's trial did not read the machine's ESP:\n{said}"
@@ -502,7 +502,7 @@ fn a_failed_start_reads_one_carrier_alone_and_neither_of_two(
             Timeout::Boot.duration(),
         ))
     };
-    eprintln!("{said}");
+    println!("{said}");
     assert!(
         said.contains(
             "/dev/nvme0n1p1 and /dev/sda1 carry the GUID of the ESP the machine started from, \
