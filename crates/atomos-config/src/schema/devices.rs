@@ -501,13 +501,15 @@ mod tests {
     /// The files the program manifest's named devices admit by their path
     /// and no word does, each with its class: `/dev/zfs`, a file of `misc`
     /// (ZFS's `zfsdev_attach`, `misc_register`), the first framebuffer,
-    /// `29:0` of Documentation/admin-guide/devices.txt, and the resource
-    /// manager of the first TPM, of `tpm` (`drivers/char/tpm/tpm-interface.c`,
-    /// one region for the chips and their resource managers), atomos's own
+    /// `29:0` of Documentation/admin-guide/devices.txt, by its node and by
+    /// its number as `DeviceAllow=` names it, and the resource manager of
+    /// the first TPM, of `tpm` (`drivers/char/tpm/tpm-interface.c`, one
+    /// region for the chips and their resource managers), atomos's own
     /// units' alone.
     const NAMED_FILES: &[(&str, &str)] = &[
         ("/dev/zfs", "misc"),
         ("/dev/fb0", "fb"),
+        ("/dev/char/29:0", "fb"),
         ("/dev/tpmrm0", "tpm"),
     ];
 
