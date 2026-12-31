@@ -15,9 +15,10 @@ use atomos_vault::{DeviceVault, Vault, project};
 
 use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
-    Reason, anchor_now, beside, delete, existing, generations, held_to, kept_off_the_machine,
-    key_file_from, locked, made_by, names, of_the_machine, opened, opened_as_read, read_secret,
-    rename, secret_of, set, shadow, strong, verify, witness, witnessed_as_kept,
+    Reason, anchor_now, beside, carried, delete, existing, generations, held_to,
+    kept_off_the_machine, key_file_from, locked, made_by, names, of_the_machine, opened,
+    opened_as_read, read_secret, rename, secret_of, set, shadow, strong, verify, witness,
+    witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
 
@@ -1697,5 +1698,75 @@ fn the_step_that_makes_a_vault_is_named_by_whom_the_project_admits() {
     assert!(
         refused.contains(&format!("cannot read {}", nowhere.display())),
         "{refused}"
+    );
+}
+
+#[test]
+fn under_yes_a_terminal_on_standard_input_is_refused_naming_every_answer() {
+    // State transition over (--yes, standard input a terminal): only both
+    // together are refused -- nobody is to be asked, and what would be read
+    // is a person typing. Oracle: the module's rule that a passphrase comes
+    // from the terminal or, under --yes, from standard input, one line per
+    // answer, in order.
+    let said = format!(
+        "{:#}",
+        Asking::new(true)
+            .ready_on(
+                true,
+                &["the passphrase of your key", "the secret for \"isp\""]
+            )
+            .expect_err("a terminal under --yes")
+    );
+    assert!(
+        said.contains(
+            "so the passphrase of your key, then the secret for \"isp\" come(s) from standard \
+             input"
+        ) && said.ends_with("Pipe them in"),
+        "{said}"
+    );
+    Asking::new(true)
+        .ready_on(false, &["the passphrase of your key"])
+        .expect("piped in under --yes");
+    Asking::new(false)
+        .ready_on(true, &["the passphrase of your key"])
+        .expect("typed on the terminal");
+}
+
+#[test]
+fn a_vault_an_image_carries_is_refused_where_there_is_none_or_it_is_no_vault() {
+    // Partition of what is beside the configuration: nothing, and a file
+    // that is no vault. Oracle: Q-115 -- a machine that opens a vault at
+    // boot it does not carry stops there, so the build says it, naming the
+    // file and what puts the entries in.
+    let at = tempfile::Builder::new()
+        .prefix("atomos-vault-carried-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let configuration = at.path().join("atomos.project.yaml");
+    let path = beside(&configuration);
+    let said = format!(
+        "{:#}",
+        carried(&configuration, "passphrase").expect_err("none there")
+    );
+    assert!(
+        said.contains(&format!(
+            "opens by its passphrase at boot, so the image carries it, and there is no vault to \
+             carry at {}: put the entries it refers to in with `atomos vault set {} <entry>`",
+            path.display(),
+            configuration.display()
+        )),
+        "{said}"
+    );
+    std::fs::write(&path, "a vault in name only\n").expect("written");
+    let said = format!(
+        "{:#}",
+        carried(&configuration, "passphrase").expect_err("no vault")
+    );
+    assert!(
+        said.starts_with(&format!(
+            "{} is not a vault an image can carry",
+            path.display()
+        )),
+        "{said}"
     );
 }

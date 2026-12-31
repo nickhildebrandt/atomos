@@ -1224,6 +1224,90 @@ fn a_build_hands_on_the_machine_s_own_vault_it_carried_and_says_so() {
     );
 }
 
+/// The key material is said plainly after a build -- what was made now,
+/// the only copy of its private half, and what was kept from an earlier
+/// build -- and every file written (`kept`, §6a, §13). Technique: partition
+/// of a pair's origin, made or kept, and of the files, some or none.
+/// Oracle: the table's words, its rows in the order the material names its
+/// pairs.
+#[test]
+fn the_key_material_is_said_made_now_or_kept_and_each_file_written() {
+    use atomos_engine::material::{Given, Material, Want};
+    let want = |name: &str| Want {
+        name: name.to_owned(),
+        comment: format!("{name}@gw"),
+        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
+    };
+    let earlier = Material::produced(&[want("ssh-anna")], &Given::new()).expect("an earlier key");
+    let mut given = Given::new();
+    for (name, pair) in earlier.pairs() {
+        given.insert(
+            name.to_owned(),
+            atomos_secret::SecretString::from(pair.private()),
+        );
+    }
+    let material = Material::produced(&[want("ssh-anna"), want("ssh-nick")], &given)
+        .expect("one kept, one made");
+    let written = [
+        std::path::PathBuf::from("keys/ssh-nick"),
+        std::path::PathBuf::from("keys/ssh-nick.pub"),
+    ];
+    let mut unwritten = Summary::new("Key material in keys");
+    unwritten.row(["ssh-anna", "kept from an earlier build"]);
+    unwritten.row([
+        "ssh-nick",
+        "made now -- this is the only copy of the private half",
+    ]);
+    let mut expected = unwritten.clone();
+    expected.section("Written");
+    expected.line("keys/ssh-nick");
+    expected.line("keys/ssh-nick.pub");
+    assert_eq!(
+        super::kept(std::path::Path::new("keys"), &material, &written),
+        expected
+    );
+    // Nothing written: no section for it.
+    assert_eq!(
+        super::kept(std::path::Path::new("keys"), &material, &[]),
+        unwritten
+    );
+}
+
+/// An image whose vault opens at boot carries the machine's own vault
+/// where it has one, and otherwise the vault beside its configuration
+/// (Q-115, round 15). Technique: partition -- the machine's own vault; none
+/// of its own and none beside. Oracle: `Carried::of`'s documentation;
+/// `vault::carried`'s refusal of a vault that is not there.
+#[test]
+fn an_image_whose_vault_opens_at_boot_carries_the_machine_s_own_or_the_one_beside() {
+    use atomos_config::schema::vault::Unlock;
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-carried-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let place = crate::reading::Place::File(directory.path().join("gw.atomos.yaml"));
+    let own = crate::vault::MachineVault {
+        compartment: atomos_vault::compartment::Compartment::machine("gw").expect("a name"),
+        written: "the machine's own vault".to_owned(),
+        passphrase: atomos_secret::SecretBox::new(Box::from("its passphrase")),
+        holds: Vec::new(),
+        kept: crate::vault::Kept::Made,
+    };
+    let carried = super::Carried::of(Unlock::Passphrase, Some(own), &place).expect("its own");
+    assert_eq!(carried.vault, "the machine's own vault");
+    assert!(carried.own.is_some(), "the machine's own, kept with it");
+    let said = super::Carried::of(Unlock::Tpm, None, &place)
+        .map(|carried| carried.vault)
+        .map_err(|none| atomos_error::said(none.as_ref()));
+    assert!(
+        said.as_ref().is_err_and(|said| said.starts_with(
+            "the configuration's vault opens by its tpm at boot, so the image carries it, and \
+             there is no vault to carry at "
+        )),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_judges() {
     // Requirement: a bond only the settings file declares, which

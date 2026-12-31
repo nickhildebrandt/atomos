@@ -614,6 +614,16 @@ mod tests {
         assert_eq!(back.seal.sealed, vec![3u8; 40]);
         assert_eq!(back.seal.over, super::covered(&lines));
 
+        // An empty line -- the one an editor leaves at the end -- is read
+        // past, and the file is the same (metamorphic: the file with one
+        // more line's end after its seal reads as it did; the oracle is the
+        // file read without it).
+        let ended = read(&format!("{written}\n")).expect("read past its empty line");
+        assert_eq!(ended.entries, back.entries);
+        assert_eq!(ended.key, back.key);
+        assert_eq!(ended.seal.sealed, back.seal.sealed);
+        assert_eq!(ended.seal.over, back.seal.over);
+
         // Without its seal it is no vault: nothing is read that a seal does
         // not cover.
         let Err(unsealed) = read(&lines) else {

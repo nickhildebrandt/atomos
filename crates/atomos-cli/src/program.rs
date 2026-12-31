@@ -1145,8 +1145,41 @@ mod tests {
 
     use atomos_directories::{Base, Directories, Variable};
 
-    use super::{built, cache_root, cache_under, each_tested, findings_asked, said_refused};
+    use super::{
+        built, cache_root, cache_under, each_tested, findings_asked, one_machine_where_asked,
+        said_refused,
+    };
     use crate::command_line::arguments::{Report, ReportFormat, a_cache_size};
+
+    /// What names one machine's -- `--output` its files, `--from-record` its
+    /// record -- is refused where more than one machine is built, and taken
+    /// where one is. Technique: boundary over the count of machines, one and
+    /// two, for each option and for neither. Oracle: the options' help,
+    /// which says each names one machine's.
+    #[test]
+    fn what_names_one_machine_s_is_refused_where_more_are_built() {
+        for (named, recorded) in [(false, false), (true, false), (false, true), (true, true)] {
+            assert!(one_machine_where_asked(1, named, recorded).is_ok());
+        }
+        assert!(one_machine_where_asked(2, false, false).is_ok());
+        let said = |named, recorded| {
+            atomos_error::said(
+                one_machine_where_asked(2, named, recorded)
+                    .expect_err("two machines")
+                    .as_ref(),
+            )
+        };
+        let output = said(true, false);
+        assert!(
+            output.starts_with("--output names one machine's files, and this builds 2"),
+            "{output}"
+        );
+        let record = said(false, true);
+        assert!(
+            record.starts_with("--from-record names one machine's record, and this builds 2"),
+            "{record}"
+        );
+    }
 
     /// Verifies: REQ-CLI-131. Technique: boundary. Oracle: specification.
     #[test]

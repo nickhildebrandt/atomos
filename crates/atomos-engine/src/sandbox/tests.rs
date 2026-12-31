@@ -25,6 +25,62 @@ fn the_inside_takes_nothing_but_its_marks_on_its_command_line() {
     }
 }
 
+#[test]
+fn a_sandbox_that_cannot_have_its_directory_says_where() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // A failure on the way in names the place and what the system said.
+    // Technique: equivalence partition of the directory asked for -- one no
+    // path names, and one the person building may not write in. Oracle:
+    // path::absolute's contract (an empty path has no absolute form) and
+    // mkdir(2)'s EACCES for a directory without write permission.
+    let empty =
+        super::Sandbox::with_helper("", "/nonexistent/packages", "/nonexistent/helper", "unused");
+    assert!(
+        matches!(
+            &empty,
+            Err(super::Error::Io { path, source })
+                if path == "the sandbox's directory"
+                    && source.kind() == std::io::ErrorKind::InvalidInput
+        ),
+        "{:?}",
+        empty.err()
+    );
+
+    // Root may write anywhere, its permissions or not: what follows only
+    // where this is not root.
+    if atomos_syscall::process::geteuid().is_root() {
+        return;
+    }
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-shut-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let beside = temporary.path().join("sandboxes");
+    std::fs::create_dir(&beside).expect("a directory");
+    // The lock the sandboxes share is there, and nothing more may be.
+    std::fs::write(beside.join(super::LOCK), b"").expect("a lock");
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o555)).expect("shut");
+    let claimed = super::Sandbox::with_helper(
+        &beside,
+        "/nonexistent/packages",
+        "/nonexistent/helper",
+        "unused",
+    );
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755))
+        .expect("opened again");
+    let shown = beside.display().to_string();
+    assert!(
+        matches!(
+            &claimed,
+            Err(super::Error::Io { path, source })
+                if *path == shown && source.kind() == std::io::ErrorKind::PermissionDenied
+        ),
+        "{:?}",
+        claimed.err()
+    );
+}
+
 /// How many of this process's descriptors are of the socket `inode`, as
 /// proc(5) links them: `socket:[<inode>]`.
 fn held(inode: u64) -> usize {
