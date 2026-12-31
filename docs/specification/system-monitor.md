@@ -4,9 +4,9 @@ The requirements of the System Monitor -- its model
 (`atomos-system-monitor-model`) and its window (`atomos-system-monitor`),
 the port of GNOME System Monitor ([the port's
 page](../desktop/ports/system-monitor.md)) -- each once, with a stable
-identifier that is never reused (decision 0259; CONTRIBUTING §7a). A test
-names the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-MONITOR-<n>`.
+identifier that is never reused (decision 0259; CONTRIBUTING §7a). Each row
+is written as [the specification's README](README.md) says; this page's ids
+are `REQ-MONITOR-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

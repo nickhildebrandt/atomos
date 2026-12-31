@@ -13,7 +13,11 @@
 //! panic; a list read written again as the very text it was read from, and
 //! read back as itself, each line as its own line; a bookmark only in a
 //! machine's or a holder's, a volume's line only in its holder's, and a
-//! holder's list read as its chain or refused as contradicting itself.
+//! holder's list read as its chain or refused as contradicting itself. Its
+//! seeds are a machine's list with a real SSHSIG, the hub's, an empty one,
+//! a bookmark from the hub, one cut short, a holder's, and a holder's
+//! snapshot without its generation. The endpoint at the other end -- a
+//! machine for the hub, the hub for a machine -- may be compromised.
 //!
 //! Checksums: none.
 

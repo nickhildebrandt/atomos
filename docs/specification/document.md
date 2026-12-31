@@ -1,18 +1,18 @@
 # Specification: the release document
 
-The requirements of the release document's model, `atomos.doc/1`, and of
-the project's metadata it begins with (decision
+The requirements of the release document's model, `atomos.doc/1`, and of the
+project's metadata it begins with (decision
 [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md),
-roadmap M14.1): the model's canonical JSON and its schema, the design
-digest the approvers' plan will name (M9.16, not built yet), the parts collected from the project's
-sources and what they never hold, each with a stable identifier that is
-never reused (decision 0259: the test strategy's specification, a page per
-area). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-DOCUMENT-<n>`. The model is read back by
-anyone who holds a release's archive and will be what the approvers sign, so its
-reader and every requirement on what it says are major; nothing it holds is
-secret, and a fault is a refused or a wrong document, seen before it is
-signed, so none is critical.
+roadmap M14.1): the model's canonical JSON and its schema, the design digest
+the approvers' plan will name (M9.16, not built yet), the parts collected
+from the project's sources and what they never hold, each with a stable
+identifier that is never reused (decision 0259: the test strategy's
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-DOCUMENT-<n>`. The model
+is read back by anyone who holds a release's archive and will be what the
+approvers sign, so its reader and every requirement on what it says are
+major; nothing it holds is secret, and a fault is a refused or a wrong
+document, seen before it is signed, so none is critical.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

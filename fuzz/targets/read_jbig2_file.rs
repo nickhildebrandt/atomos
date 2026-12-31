@@ -14,6 +14,14 @@
 //! limited so; and every byte drawn from the budget comes back once
 //! everything is dropped.
 //!
+//! Its work is 2^11 units, at most about 8 us each shipped and up to some
+//! 60 us in the fuzz build, so that a run stays within the 250 ms a seed is
+//! given. Its seeds are upstream hayro's test files, sequential and random-
+//! access, and the streams review rounds found: a generic region a million
+//! pixels wide and a text region off its page. The input is a scanned
+//! page's segments in a PDF from anywhere, or a JBIG2 file opened alone
+//! (decision 0254, M22.188; archreview-r103).
+//!
 //! Checksums: none.
 
 use atomos_budget::{Budget, Limits, Resource};

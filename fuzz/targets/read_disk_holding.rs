@@ -20,7 +20,8 @@
 //! so that the fuzzer reaches every extent a whole table can name, the
 //! disk's real end among them, the FAT reader behind an ESP -- the machine's
 //! ID, its settings and the UKIs its directory names -- and the reader
-//! of ZFS's labels behind a member.
+//! of ZFS's labels behind a member. Its seeds are a blank front, a DOS
+//! table, a table that fits and one whose ESP lies past the disk.
 //!
 //! Checksums: the CRC32 of the GUID table's header and of its entry array,
 //! recomputed by `sealed`, which has the image crate's own writer of tables

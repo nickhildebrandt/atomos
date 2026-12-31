@@ -5,13 +5,13 @@ user interface library hands from its runtime to its renderer, and its
 serial form (`atomos-scene`, roadmap M22.473, [decision
 0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
 points 7 and 8), each once, with a stable identifier that is never reused
-(decision 0259: the test strategy's specification, a page per area). A
-test names the requirement it verifies in the first line of its doc
-comment, as `Verifies: REQ-SCENE-<n>`. The scene is drawn by the
-application that made it today; its serial form is kept so that a
-confined drawing service can read it from applications it does not trust
-later, so its reader is of major integrity, as input from outside a trust
-boundary (CONTRIBUTING §7a rule 10).
+(decision 0259: the test strategy's specification, a page per area). Each
+row is written as [the specification's README](README.md) says; this page's
+ids are `REQ-SCENE-<n>`. The scene is drawn by the application that made it
+today; its serial form is kept so that a confined drawing service can read
+it from applications it does not trust later, so its reader is of major
+integrity, as input from outside a trust boundary (CONTRIBUTING §7a rule
+10).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

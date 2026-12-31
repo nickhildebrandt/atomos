@@ -17,6 +17,9 @@
 //! (`decode_image_in_pdf`) targets reach the same decoder through their
 //! callers.
 //!
+//! Among its seeds are images both transformed and asked small, and
+//! untransformed.
+//!
 //! Checksums: none.
 
 use atomos_budget::{Budget, Limits, Resource};

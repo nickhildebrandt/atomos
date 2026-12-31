@@ -56,7 +56,7 @@ None. The signer listens on a Unix socket alone and has no network
 - **No network**: a network namespace of its own and local sockets alone,
   so that no networked process holds the TPM.
 - **Typed operations only**: it signs no bytes a caller names; the message
-  is its own, behind a prefix (`atomos journal boot start v1`).
+  is its own, behind a prefix (`"atomos journal boot start v1"`).
 - **Callers judged by the kernel**: each connection's pidfd and the unit
   whose own group holds it, against the admissions; a caller off the list,
   in no unit or in a person's session is refused by name, and the journal

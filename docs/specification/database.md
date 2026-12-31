@@ -2,13 +2,8 @@
 
 This area covers PostgreSQL as atomos runs it: the CloudNativePG clusters in k3s (one per service or consistency group, checksums, the WAL archive, tuning, major upgrades), the database standards (docs/database/design.md and access.md, decision 0230) with their gates (the migration lint, the catalogue test, the plan test), `atomos-db`, the client library of atomos's own services, and the node's pooler: `atomos-pooler` (its engine under `src/engine/`, the carrying of session state in `carry.rs`, the catalogue's reading in `catalogue.rs`, the commit-timestamp fence in `fence.rs`) and `atomos-pgwire` (PostgreSQL's protocols 3.0 and 3.2, the SQL lexer and the classifier). Levels run from minor (the data dictionary, the standards' own bookkeeping, the engine's shape for developers) through major (operability, capacity, a visible and recoverable refusal) to critical. The critical rows are critical because the pooler shares server connections between sessions of different applications and roles: a setting, a prepared statement, an encoding or a lock carried to the wrong session breaches confidentiality or integrity across that boundary, a `COMMIT` reported committed that was not silently corrupts persistent data, and a role, certificate, checksum, WAL archive or major upgrade done wrong loses or exposes the data itself. REQ-DATABASE-188 to REQ-DATABASE-199 are `atomos-db`'s first part (roadmap M5.29): its names, its migrations as data, the preparation of a database, its table of SQLSTATEs and retries, its checked `jsonb` document and the ledger's tables.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-DATABASE-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-DATABASE-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

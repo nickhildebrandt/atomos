@@ -5,12 +5,12 @@ its messages and options, the IPv4 and UDP around them on a packet socket,
 and ARP's packets, which the Network Manager's client, the test harness's
 server and the installer's probe share -- each once, with a stable
 identifier that is never reused (decision 0259, proposed: the test
-strategy's specification, a page per area). A test names the requirement
-it verifies in the first line of its doc comment, as
-`Verifies: REQ-DHCP-<n>`. A machine's first untrusted packet is a DHCP
-message from anybody on its link, read here, and what is written here is
-what the machine sends before it has an address: a writer that stops on
-a length is a client that stops, so its bounds are major.
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are `REQ-DHCP-<n>`.
+A machine's first untrusted packet is a DHCP message from anybody on its
+link, read here, and what is written here is what the machine sends before
+it has an address: a writer that stops on a length is a client that stops,
+so its bounds are major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -10,7 +10,10 @@ every settled question, every entry of `docs/planning/decided.md`, every
 roadmap row and CONTRIBUTING, each listed in [the inventory of
 sources](sources.md) with the requirements it yields, the areas whose rows
 it still owes, or why it yields none. A superseded requirement keeps its
-row.
+row. A test names the requirements it verifies in the first line of its
+doc comment, `Verifies: REQ-<AREA>-<n>` (CONTRIBUTING §7a rule 4), and each page
+says its area's ids and links here for the rest: what a row holds is said
+on this page alone.
 
 The book is one of the registry's books of ids (roadmap M0.2): every id is
 bare and given once. The desktop's requirement ids are the rulebook's R-ids,
@@ -111,7 +114,7 @@ status, quality, level and verification beside them.
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols`, `atomos-view`, `atomos-wayland-server`, `atomos-semantics`, `atomos-layout` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry, of a client's permissions and of what a session policy sets | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
 | COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |
-| STATUS | What a machine says of itself: the five verdicts and the categories, a reading judged, the two tiers, the summary and its exit code, the pages and the JSON of `atomos status` | `REQ-STATUS-<n>` | [status.md](status.md) | `atomos-status`; `crates/atomos-catalogue/src/status.rs` |
+| STATUS | What a machine says of itself: the five verdicts and the categories, a reading judged, the two tiers, the summary and its exit code, the pages and the JSON of a machine's status | `REQ-STATUS-<n>` | [status.md](status.md) | `atomos-status`; `crates/atomos-catalogue/src/status.rs` |
 | RATES | The exchange rates: the European Central Bank's reference rates, when they are fetched, how they are read, kept and answered | `REQ-RATES-<n>` | [rates.md](rates.md) | `atomos-exchange-rates` |
 | APPOBS | Every workload observed by its declaration: its folder, generated dashboard and data sources in Grafana, the people's dashboards checked as hostile input, the scrape of its own metrics, its row on the Service page | `REQ-APPOBS-<n>` | [appobs.md](appobs.md) | `atomos-grafana`; `crates/atomos-config/src/observation/`, `crates/atomos-config/src/schema/observation.rs` |
 | DIRECTORIES | A person's directories, read once for every program: the XDG base directories as the environment names them, and the user directories of `user-dirs.dirs` | `REQ-DIRECTORIES-<n>` | [directories.md](directories.md) | `atomos-directories` |

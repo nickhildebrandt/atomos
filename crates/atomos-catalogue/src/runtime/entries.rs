@@ -14,14 +14,10 @@ use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
 use crate::{Category, Entry, Kind, Known};
 
 /// What to do where a pool's state could not be read.
-const POOL_UNREAD: Action = Action::run(
-    "The pool's state could not be read: see whether it is imported -- this names every pool \
-     -- and the machine's messages say why its state was not read.",
-    "atomos status storage",
+const POOL_UNREAD: Action = Action::said(
+    "The pool's state could not be read: see whether it is imported, and the machine's messages \
+     say why its state was not read.",
 );
-
-/// What names a pool's disks and says its state as ZFS does.
-const POOL_STATE: &str = "atomos status storage.pool.<pool>";
 
 /// A pool whose blocks take much of its capacity.
 pub static POOL_ROOM: Entry = Entry {
@@ -74,13 +70,12 @@ pub static POOL_HEALTH: Entry = Entry {
                     meaning: "running without its full redundancy: a device of it is missing or \
                               failing, and enough copies remain to go on",
                     verdict: Warning,
-                    remedy: Some(Action::run(
+                    remedy: Some(Action::said(
                         "The pool runs without its full redundancy: one more failure may \
-                         lose data. This names the disk that is missing or failing; \
+                         lose data. Find the disk that is missing or failing; \
                          where it is only disconnected, connect it again. How a failed disk \
                          is replaced on atomos is not decided yet (study diskreplace): until \
                          it is, keep the backup current and change nothing on the pool.",
-                        POOL_STATE,
                     )),
                 },
                 State {
@@ -89,21 +84,19 @@ pub static POOL_HEALTH: Entry = Entry {
                               redundancy, or what they hold does not match what it should, and \
                               too few copies remain to go on",
                     verdict: Fault,
-                    remedy: Some(Action::run(
+                    remedy: Some(Action::said(
                         "The pool has lost more disks than its redundancy holds, and what it \
-                         holds cannot be read. Bring back the disks this names as missing; \
-                         where they are lost, the data comes back from its backup.",
-                        POOL_STATE,
+                         holds cannot be read. Bring back the disks that are missing; where \
+                         they are lost, the data comes back from its backup.",
                     )),
                 },
                 State {
                     word: "UNAVAIL",
                     meaning: "its devices could not be opened",
                     verdict: Fault,
-                    remedy: Some(Action::run(
+                    remedy: Some(Action::said(
                         "The pool's disks cannot be opened: see whether they are connected \
-                         and powered, as this names them.",
-                        POOL_STATE,
+                         and powered.",
                     )),
                 },
                 State {
@@ -141,11 +134,9 @@ pub static POOL_HEALTH: Entry = Entry {
                     )),
                 },
             ],
-            unlisted: Action::run(
-                "ZFS said a state of the pool this check does not know: this says \
-                       it as ZFS does, and the pool is judged unknown until atomos knows the \
-                       word.",
-                POOL_STATE,
+            unlisted: Action::said(
+                "ZFS said a state of the pool this check does not know, and the pool is judged \
+                 unknown until atomos knows the word.",
             ),
             vectors: &[
                 ("ONLINE", Fine),
@@ -512,18 +503,15 @@ pub static UNIT_FAILED: Entry = Entry {
                     meaning: "stopped with an error: its process exited with an error code or \
                               crashed, an operation timed out, or it was restarted too often",
                     verdict: Fault,
-                    remedy: Some(Action::run(
-                        "The unit's messages say why it ended, and this shows them. What \
-                         depends on it stopped with it.",
-                        "atomos logs",
+                    remedy: Some(Action::said(
+                        "The unit's messages say why it ended. What depends on it stopped \
+                         with it.",
                     )),
                 },
             ],
-            unlisted: Action::run(
-                "systemd said a state of the unit this check does not know: this \
-                       says it as systemd does, and the unit is judged unknown until atomos \
-                       knows the word.",
-                "atomos status health.units.<unit>",
+            unlisted: Action::said(
+                "systemd said a state of the unit this check does not know, and the unit is \
+                 judged unknown until atomos knows the word.",
             ),
             vectors: &[
                 ("active", Fine),

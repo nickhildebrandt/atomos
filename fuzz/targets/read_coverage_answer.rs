@@ -8,6 +8,10 @@
 //! written as the daemon writes them read back as themselves among it; and
 //! the ask `atomos test` writes, read by the daemon as it was written.
 //!
+//! The answer is read off the daemon's transcript, among the daemon's other
+//! lines. Its seeds are an answer among the daemon's other lines, one that
+//! says none, and one whose count does not read.
+//!
 //! Checksums: none.
 
 use atomos_test_world::coverage::{Answered, Ask, asked, read, read_ask, recorded, unrecorded};

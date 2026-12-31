@@ -2,13 +2,8 @@
 
 NET holds what atomos requires of a machine's networking: the network plan (`atomos-network-plan`) and the atomos Network Manager (`atomos-network-manager`: reconciler, transactions, Varlink interface, Wi-Fi client, profiles); the clients and codecs that read a foreign network's words (`atomos-dhcp`, `atomos-network-pppoe`, `atomos-pppoe`, `atomos-dns`, `atomos-mdns`); the services a machine runs for the networks it provides (Kea and the lease-names reader, the resolver Unbound with DNSSEC and `atomos-feeds`, the reflector, `atomos-dyndns`); and the modules and checks of `atomos-modules`, `atomos-config` and `atomos-settings` for bridges, 802.1X, router pairs, ways out, WireGuard and the customer's proxy. Levels run from minor (diagnostics, documentation, the choice of a crate) through major (a function that fails visibly and recoverably, and every reader of input from outside the machine) to critical: a network secret or private key leaving its place, a forged answer, route or "own network" accepted, a device admitted past isolation or 802.1X, or a link brought up before its enforcement is in place -- each a breach of a machine or its secrets.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-NET-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-NET-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
