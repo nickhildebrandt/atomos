@@ -1255,3 +1255,8 @@ crates/atomos-testd/src/opening.rs	Duration::from_micros(180_512)	the span to th
 crates/atomos-testd/src/opening.rs	Duration::from_micros(197_402)	the span to the first frame told that the answer line says, as docs/boot/testd.md shows it
 crates/atomos-testd/src/opening.rs	Duration::from_micros(196_830)	the span to the first frame presented that the answer line says, as docs/boot/testd.md shows it
 crates/atomos-testd/src/opening.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs
+crates/atomos-ci/src/job_units.rs	Duration::from_millis(100)	the subject: a job's longest run measured whose tenfold is a whole second, the deadline's boundary, and the measured run of the stand-in job the oracle's systemd ends at that deadline
+crates/atomos-ci/src/job_units.rs	Duration::from_millis(1)	the subject: a moment past that run, whose deadline is the next whole second
+crates/atomos-ci/src/job_units.rs	Duration::from_secs(1)	the subject: the shortest deadline the rule gives, a second, of no run and of a tenth of a second
+crates/atomos-ci/src/job_units.rs	Duration::from_secs(2)	the subject: the deadline of a run a moment past a tenth of a second, rounded up
+crates/atomos-ci/src/job_units.rs	Duration::from_secs(6)	the subject: the measured run of the stand-in job whose deadline, a minute, its memory's ceiling ends it long before

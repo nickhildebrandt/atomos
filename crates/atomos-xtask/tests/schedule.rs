@@ -272,6 +272,8 @@ fn the_list_is_the_definition_and_a_misused_command_ends_in_three() {
         &["schedule", "run", "nothing"][..],
         &["schedule", "check", "fuzzing"],
         &["schedule", "again"],
+        &["schedule", "units", "fuzzing"],
+        &["schedule", "units", "advisory-snapshot", "units"],
     ] {
         let said = home.run(arguments, &[], &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {}", said.all);
@@ -888,6 +890,52 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     let said = home.install(&[], &["HOME"]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(said.all.contains("HOME is not set"), "{}", said.all);
+}
+
+/// Verifies: REQ-CI-16, REQ-CI-6227. Technique: scenario. Oracle: specification.
+/// The router's watch has its units laid where asked, bounded by its
+/// measured run; a job whose place installs its own units is refused, and
+/// so is a gate machine's, whose units `install` lays with the program.
+#[test]
+fn the_router_s_units_are_laid_where_the_command_names() {
+    let home = Home::new();
+    let laid = home.path("router/units");
+    let directory = laid.to_str().expect("a UTF-8 path");
+    let said = home.run(
+        &["schedule", "units", "upstream-watch", directory],
+        &[],
+        &["HOME"],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let service =
+        std::fs::read_to_string(laid.join("atomos-upstream-watch.service")).expect("the service");
+    assert!(service.contains("\nTimeoutStartSec="), "{service}");
+    assert!(service.contains("\nMemoryMax="), "{service}");
+    assert!(
+        laid.join("atomos-upstream-watch.timer").is_file(),
+        "{}",
+        said.all
+    );
+    let said = home.run(&["schedule", "units", "fuzzing", directory], &[], &[]);
+    assert_eq!(said.code, Some(3), "{}", said.all);
+    assert!(
+        said.all.contains("the schedule writes no units of fuzzing"),
+        "{}",
+        said.all
+    );
+    let said = home.run(
+        &["schedule", "units", "advisory-snapshot", directory],
+        &[],
+        &[],
+    );
+    assert_eq!(said.code, Some(3), "{}", said.all);
+    assert!(
+        said.all
+            .contains("the units of advisory-snapshot are laid by `cargo xtask schedule install`"),
+        "{}",
+        said.all
+    );
+    assert!(!laid.join("atomos-advisory-snapshot.service").exists());
 }
 
 /// Verifies: REQ-CI-19, REQ-CI-20. Technique: state transition testing
