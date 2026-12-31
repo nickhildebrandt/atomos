@@ -683,6 +683,36 @@ pub(crate) fn test(machine: Assigned<'_>, asked: &Asked<'_>, output: &Output) ->
     )
 }
 
+/// Refused where `file` is one a build wrote beside its UKI and that UKI is
+/// there -- its system, its verity partition, its boot loader, its record,
+/// its bill of materials, the container images it packed, the settings it
+/// derived: none is an image a test boots, and the refusal names the UKI
+/// by the build's own naming of its files ([`crate::placing::Named`]) and
+/// says what the file given is (the largest of them, `laptop.root.raw`, was
+/// taken for the image: realuse-r17-4). Any other file is read as it is:
+/// an installed disk, a configuration, and a file of a build whose UKI is
+/// not beside it.
+///
+/// # Errors
+///
+/// `file` named as a file of a build whose UKI is beside it.
+pub(crate) fn beside_its_uki(file: &Path) -> Result<(), Error> {
+    let Some((named, which)) = crate::placing::Named::beside_its_uki(file) else {
+        return Ok(());
+    };
+    let uki = named.uki();
+    if !uki.is_file() {
+        return Ok(());
+    }
+    bail!(
+        "test {}, {}; {} is {}",
+        uki.display(),
+        crate::placing::File::Uki.what(),
+        file.display(),
+        which.what()
+    );
+}
+
 /// The project's keys directory of an image whose machine's keys directory
 /// is `keys`: the one it lies in, as a project lays them out -- its db key
 /// in `atomos.project.keys/`, above every machine's own,
