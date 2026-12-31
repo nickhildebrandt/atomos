@@ -24,7 +24,14 @@
 //!   shown, never judged: a run that builds a recipe and one that finds
 //!   them all kept take two times by construction, and a level of them
 //!   would fail the one it is there to remove. The store's entries are
-//!   written down beside it.
+//!   written down beside it. An example a test builds on a lock list of
+//!   its own -- a state of Debian's archive held, which the example, with
+//!   none, never resolves (`reproduced`, REQ-BUILD-710) -- is built once
+//!   more on that list: the lists are the tests' own files, found in
+//!   `HELD_STATES` in a folder named for the example each is held for,
+//!   never named in a list here. A lock list whose folder names no
+//!   example fails the job, named. What the held list's build asks for
+//!   and the store has already is kept, never built again.
 //! - **`recipes held`**, at the stage's end, holds the store to what was
 //!   written down: an entry more is a recipe something kept there that was
 //!   not this job.
@@ -70,6 +77,19 @@ const WARMING: &str = "acceptance-warming";
 /// The store's entries as the job left them, in the target's `tmp/`.
 const WRITTEN: &str = "acceptance-recipes.held";
 
+/// Where the acceptance tests keep the lock lists they build an example on,
+/// beside the examples' folder in the repository: a folder each, named for
+/// the example it is held for, holding the list as the test lays it in its
+/// copy of the example.
+const HELD_STATES: &str = "crates/atomos-cli/tests/fixtures/held-state";
+
+/// The file a project's lock list is in.
+const LOCK: &str = "atomos.project.lock";
+
+/// The copies of the examples on their held lock lists, in the target's
+/// `tmp/`: a folder each, laid again at each run.
+const HELD_COPIES: &str = "acceptance-held";
+
 /// What the job could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -114,6 +134,16 @@ pub enum Error {
         program: String,
         /// What it ended with.
         status: i32,
+    },
+    /// A held lock list's folder names no example project.
+    #[error(
+        "{} names no example project: a held lock list's folder is named for the example it is \
+         held for",
+        path.display()
+    )]
+    Unexampled {
+        /// The folder.
+        path: PathBuf,
     },
     /// A project's build ended in a panic of the thread that ran it.
     #[error("a project's build ended in a panic")]
@@ -178,6 +208,7 @@ fn warm(
     output: &Output,
 ) -> Result<(), Error> {
     let projects = projects(examples)?;
+    let held = held_states(examples, &projects)?;
     // Absolute, as each link of the cache names what it links to.
     let shared = &std::path::absolute(shared).map_err(|error| unread(shared, error))?;
     let started = Instant::now();
@@ -187,6 +218,7 @@ fn warm(
     let ran: Vec<(String, Result<(), Error>)> = std::thread::scope(|scope| {
         let running: Vec<_> = (projects.iter())
             .map(|project| scope.spawn(|| built(atomos, project, shared)))
+            .chain((held.iter()).map(|state| scope.spawn(|| built_on_held(atomos, state, shared))))
             .collect();
         let ended = running.into_iter().map(std::thread::ScopedJoinHandle::join);
         ended.map(|ended| ended.unwrap_or_else(panicked)).collect()
@@ -201,10 +233,12 @@ fn warm(
     std::fs::write(&written, listed(&entries)?).map_err(|error| unmade(&written, error))?;
     kept(history, NAME, tier, seconds).map_err(Error::Unkept)?;
     output.note(&format!(
-        "recipes: {} projects in {seconds:.1} s, {} entries in the store; the time written \
-         down, never judged: a run that builds a recipe and one that finds them all kept take \
-         two times by construction, and what each recipe was is said above",
+        "recipes: {} projects and {} on a held lock list in {seconds:.1} s, {} entries in the \
+         store; the time written down, never judged: a run that builds a recipe and one that \
+         finds them all kept take two times by construction, and what each recipe was is said \
+         above",
         projects.len(),
+        held.len(),
         entries.len(),
     ));
     Ok(())
@@ -236,6 +270,84 @@ fn projects(examples: &Path) -> Result<Vec<PathBuf>, Error> {
         .collect();
     projects.sort();
     Ok(projects)
+}
+
+/// The held lock lists beside `examples` ([`HELD_STATES`]), each with the
+/// example of `projects` its folder is named for, in order: none where
+/// there is no such folder. A folder without a lock list holds none.
+///
+/// # Errors
+///
+/// [`Error::Unexampled`]: a lock list whose folder names no example; or
+/// the folder could not be read.
+fn held_states(examples: &Path, projects: &[PathBuf]) -> Result<Vec<(PathBuf, PathBuf)>, Error> {
+    let folder = examples.parent().unwrap_or(examples).join(HELD_STATES);
+    let read = match std::fs::read_dir(&folder) {
+        Ok(read) => read,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(unread(&folder, error)),
+    };
+    let mut held = Vec::new();
+    for entry in read {
+        let path = entry.map_err(|error| unread(&folder, error))?.path();
+        let lock = path.join(LOCK);
+        if !lock.is_file() {
+            continue;
+        }
+        let example = (projects.iter())
+            .find(|project| project.file_name() == path.file_name())
+            .ok_or_else(|| Error::Unexampled { path: path.clone() })?;
+        held.push((example.clone(), lock));
+    }
+    held.sort();
+    Ok(held)
+}
+
+/// The example `example`, copied anew into `shared` with the lock list
+/// `lock`, its recipes built by `atomos` in a cache of their own
+/// ([`built`]): what it said, with how long it took, and whether it did.
+fn built_on_held(
+    atomos: &Path,
+    (example, lock): &(PathBuf, PathBuf),
+    shared: &Path,
+) -> (String, Result<(), Error>) {
+    let name = example.file_name().unwrap_or(example.as_os_str());
+    let copy = shared
+        .join(HELD_COPIES)
+        .join(format!("{}-held", name.to_string_lossy()));
+    if let Err(error) = copied(example, &copy).and_then(|()| std::fs::copy(lock, copy.join(LOCK))) {
+        return (String::new(), Err(unmade(&copy, error)));
+    }
+    let started = Instant::now();
+    let (said, done) = built(atomos, &copy, shared);
+    let took = format!(
+        "recipes: {} on the held lock list {} in {:.1} s\n",
+        example.display(),
+        lock.display(),
+        started.elapsed().as_secs_f64()
+    );
+    (said + &took, done)
+}
+
+/// The files of `from`, and of every folder in it, copied to `to`, laid
+/// anew: what was there before is gone.
+fn copied(from: &Path, to: &Path) -> Result<(), std::io::Error> {
+    if let Err(error) = std::fs::remove_dir_all(to)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(error);
+    }
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let there = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copied(&entry.path(), &there)?;
+        } else {
+            std::fs::copy(entry.path(), there)?;
+        }
+    }
+    Ok(())
 }
 
 /// What a thread that panicked leaves: no output, and its failure.
@@ -437,8 +549,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Error, differences, entries, held, laid, listed, main, panicked, projects, read, unmade,
-        unread, warm,
+        Error, HELD_STATES, LOCK, differences, entries, held, held_states, laid, listed, main,
+        panicked, projects, read, unmade, unread, warm,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -686,6 +798,111 @@ mod tests {
         assert_eq!(
             done.map_err(|error| atomos_error::said(&error)),
             Err("a project's build ended in a panic".to_owned())
+        );
+    }
+
+    /// A lock list held for the example `name` beside `examples`, with
+    /// `text`: its path.
+    fn held_for(examples: &Path, name: &str, text: &str) -> std::path::PathBuf {
+        let folder = examples
+            .parent()
+            .expect("the examples' parent")
+            .join(HELD_STATES)
+            .join(name);
+        std::fs::create_dir_all(&folder).expect("made");
+        std::fs::write(folder.join(LOCK), text).expect("written");
+        folder.join(LOCK)
+    }
+
+    #[test]
+    fn a_held_lock_list_is_found_by_the_example_its_folder_names() {
+        let at = scratch();
+        let (examples, _) = examples_in(at.path());
+        let projects = projects(&examples).expect("listed");
+        // No folder of held lists: none.
+        assert_eq!(held_states(&examples, &projects).expect("none"), []);
+        let lock = held_for(&examples, "office", "held\n");
+        // A folder with no lock list in it holds none.
+        let empty = lock
+            .parent()
+            .and_then(Path::parent)
+            .expect("the folder")
+            .join("lobby");
+        std::fs::create_dir_all(&empty).expect("made");
+        assert_eq!(
+            held_states(&examples, &projects).expect("found"),
+            [(examples.join("office"), lock)]
+        );
+        // A folder that cannot be read -- a file where it goes -- is named,
+        // never taken for none.
+        let unreadable = scratch();
+        let (elsewhere, _) = examples_in(unreadable.path());
+        let place = unreadable.path().join(HELD_STATES);
+        std::fs::create_dir_all(place.parent().expect("its parent")).expect("made");
+        std::fs::write(&place, "").expect("written");
+        let unread = atomos_error::said(
+            &held_states(&elsewhere, &projects).expect_err("a file where the folder goes"),
+        );
+        assert!(unread.contains("held-state could not be read"), "{unread}");
+        // One whose folder names no example fails, named.
+        let stray = held_for(&examples, "offices", "held\n");
+        let unexampled = held_states(&examples, &projects).expect_err("no example");
+        let folder = stray.parent().expect("its folder").to_owned();
+        assert!(
+            matches!(&unexampled, Error::Unexampled { path } if *path == folder),
+            "{unexampled:?}"
+        );
+        assert!(
+            atomos_error::said(&unexampled).ends_with(
+                "offices names no example project: a held lock list's folder is named for the \
+                 example it is held for"
+            ),
+            "{unexampled:?}"
+        );
+    }
+
+    #[test]
+    fn an_example_with_a_held_lock_list_is_built_once_more_on_it_in_a_copy_laid_anew() {
+        let at = scratch();
+        let (examples, output) = examples_in(at.path());
+        std::fs::create_dir_all(examples.join("office/intranet")).expect("made");
+        std::fs::write(examples.join("office/intranet/page.html"), "page").expect("written");
+        held_for(&examples, "office", "held\n");
+        let shared = at.path().join("tmp");
+        let history = at.path().join("times/recipes.tsv");
+        let copy = shared.join("acceptance-held/office-held");
+        for _ in 0..2 {
+            warmed(("true", &examples), (&shared, &history), &output).expect("warmed");
+            // What a build left in the copy before is gone.
+            assert!(!copy.join("left.txt").exists());
+            assert_eq!(
+                std::fs::read_to_string(copy.join(LOCK)).expect("its lock list"),
+                "held\n"
+            );
+            assert_eq!(
+                std::fs::read_to_string(copy.join("intranet/page.html")).expect("its folders"),
+                "page"
+            );
+            assert!(copy.join("atomos.project.yaml").is_file());
+            // Its own cache, beside the example's.
+            assert!(
+                shared
+                    .join("acceptance-warming/office-held/recipes")
+                    .is_symlink()
+            );
+            std::fs::write(copy.join("left.txt"), "").expect("written");
+        }
+        // A copy that cannot be laid -- a file where its folder goes -- is
+        // named.
+        std::fs::remove_dir_all(&copy).expect("removed");
+        std::fs::write(&copy, "").expect("written");
+        let unlaid = atomos_error::said(
+            &warmed(("true", &examples), (&shared, &history), &output).expect_err("not laid"),
+        );
+        assert!(
+            unlaid.contains("acceptance-held/office-held could not be made or written")
+                && unlaid.ends_with("Not a directory (os error 20)"),
+            "{unlaid}"
         );
     }
 

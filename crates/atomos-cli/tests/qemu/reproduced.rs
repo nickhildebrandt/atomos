@@ -29,30 +29,27 @@ const DIRTY: &str = "record-of-a-dirty-build";
 /// The warning a build of a lock list the archive has moved on from raises.
 const BEHIND: &str = "lock-behind-archive";
 
-/// The release files of a state of Debian's archive that
-/// snapshot.debian.org holds since 2026-12-22 -- trixie of 2026-11-21, its
-/// updates and its security suite of 2026-12-22 -- as a build's record
-/// names them (`archive.releases`): what the first build is built on, so
-/// that the build from its record takes an import that is there, never one
-/// that waits on snapshot.debian.org (REQ-BUILD-710).
+/// The lock list the flagship's copy is built on, as a build's record names
+/// its state (`archive.releases`): trixie of 2026-11-21, its updates and its
+/// security suite of 2026-12-22, a state snapshot.debian.org holds since
+/// 2026-12-22, so that the build from its record takes an import that is
+/// there, never one that waits on snapshot.debian.org (REQ-BUILD-710).
 /// Raised from a later record where its packages have long left the
 /// mirror's pool, which a build then takes from snapshot.debian.org.
-const HELD: &str = include_str!("../fixtures/held-state/releases.json");
+/// Written by `atomos_engine::lock::Lock::of` of those releases and no
+/// package. Kept in the folder named for the example it is held for, where
+/// the effect stage's recipes job finds it and builds the example's recipes
+/// on it too (`atomos_ci::recipes`): the recipes of a state the example
+/// alone, which resolves the archive as it is now, never reaches.
+const HELD: &str = include_str!("../fixtures/held-state/office/atomos.project.lock");
 
-/// The project's lock list of the flagship copied at `project`, written to
-/// name the state [`HELD`] and nothing else: its first build takes that
-/// state, from snapshot.debian.org where the archive moved on, and its
-/// packages beside it. The state's digest.
+/// The flagship copied at `project` given the lock list [`HELD`], so that
+/// its first build takes that state, from snapshot.debian.org where the
+/// archive moved on, and its packages beside it. The state's digest.
 fn held_by_the_lock_list(project: &std::path::Path) -> String {
-    let releases: Vec<atomos_engine::upstream::ReleaseFile> =
-        atomos_json::from_str(HELD).expect("release files");
-    let state = atomos_hexadecimal::encode(atomos_engine::upstream::state_of(&releases));
-    std::fs::write(
-        project.join("atomos.project.lock"),
-        atomos_engine::lock::Lock::of(releases, Vec::new()).text(),
-    )
-    .expect("the lock list");
-    state
+    let lock = atomos_engine::lock::read(HELD).expect("the held lock list");
+    std::fs::write(project.join("atomos.project.lock"), HELD).expect("the lock list");
+    atomos_hexadecimal::encode(atomos_engine::upstream::state_of(lock.releases()))
 }
 
 /// The record of the build at `at` as [`what_was_built`] reads it, and
