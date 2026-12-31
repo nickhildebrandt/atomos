@@ -1580,7 +1580,7 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
     let installed = atomos_update::floor::day_of(common::RUNNING).expect("a day");
     atomos_tpm::nv::lay(
         device,
-        atomos_image::floor::count(installed.number()),
+        atomos_version_floor::count(installed.number()),
         &atomos_monotonic::Moved::default(),
     )
     .expect("provisioned");
