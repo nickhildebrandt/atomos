@@ -170,6 +170,7 @@ pub const STAGES: [&str; 28] = [
     "mechanism",
     "coverage",
     "flakes",
+    "counts",
     "fuzz",
     "effect",
     "package",

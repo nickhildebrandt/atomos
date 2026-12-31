@@ -1,0 +1,4 @@
+==4242== Memcheck-less run
+SYSCALL[4242,1](12) sys_brk ( 0x0 ) --> [pre-success] Success(0x4e2b000)
+SYSCALL[4242,1](257) sys_openat ( -100, 0x1fff000 ) --> Success(0x3)
+--4242-- end

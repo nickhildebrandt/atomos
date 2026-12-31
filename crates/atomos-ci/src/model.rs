@@ -62,6 +62,10 @@ pub enum Stage {
     /// The tests of what changed since the last release, 42 rounds under
     /// varied threads, zones, umasks and networks (measurement 0154).
     Flakes,
+    /// The counted scenarios of the budgets table, each counted exactly by
+    /// valgrind on the candidate and on its base in one run, and held to
+    /// its shift (§5d rule 45, [`crate::counts`]).
+    Counts,
     /// The fuzz targets' campaigns, by the router's VM.
     Fuzz,
     /// The acceptance tests, L3-L4, machines booted.
@@ -97,7 +101,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -115,6 +119,7 @@ impl Stage {
         Self::Mechanism,
         Self::Coverage,
         Self::Flakes,
+        Self::Counts,
         Self::Fuzz,
         Self::Effect,
         Self::Package,
@@ -149,6 +154,7 @@ impl Stage {
             Self::Mechanism => "mechanism",
             Self::Coverage => "coverage",
             Self::Flakes => "flakes",
+            Self::Counts => "counts",
             Self::Fuzz => "fuzz",
             Self::Effect => "effect",
             Self::Package => "package",
@@ -187,7 +193,9 @@ impl Stage {
                 Tier::AfterLanding,
                 Tier::Release,
             ],
-            Self::Contract | Self::Clippy | Self::Mutation => &[Tier::Feature, Tier::Release],
+            Self::Contract | Self::Clippy | Self::Counts | Self::Mutation => {
+                &[Tier::Feature, Tier::Release]
+            }
             // A block's change alone: after a landing and in stage 3 the
             // docbuild stage documents the whole tree, which no change's
             // first answer would shorten.
@@ -500,7 +508,7 @@ mod tests {
             [
                 "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "rustdoc",
                 "contract", "clippy", "docbuild", "replay", "affected", "coverage", "flakes",
-                "mutation"
+                "counts", "mutation"
             ]
         );
         // The packages a change edits documented before any stage that
@@ -518,7 +526,7 @@ mod tests {
                 "docs", "docbuild", "replay", "affected", "coverage", "flakes"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 23);
+        assert_eq!(in_tier(Tier::Release).len(), 24);
         // The absolute budgets are judged strictly where the machine is the
         // run's alone: stage 3's last stage, on the release machine.
         assert_eq!(Stage::Budgets.tiers(), [Tier::Release]);
@@ -538,6 +546,9 @@ mod tests {
             Stage::Flakes.tiers(),
             [Tier::Feature, Tier::AfterLanding, Tier::Release]
         );
+        // A change's counted scenarios against its base in stage 2, every
+        // one in stage 3 (measurement 0498).
+        assert_eq!(Stage::Counts.tiers(), [Tier::Feature, Tier::Release]);
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
