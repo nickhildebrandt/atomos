@@ -1,33 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An app's main window drawn in the two pseudo-locales (the rulebook's
-//! R9.8, decision 0259's M0.141): its template's catalogue made by
+//! An app's main window drawn in the pseudo-locale (the rulebook's R9.8,
+//! decision 0259's M0.141): its template's catalogue made by
 //! `atomos_gettext::Pseudolocale` -- every message lengthened by at least
-//! 40 % in `en-XA`, written from right to left in `ar-XB` -- compiled and
-//! bound as the app's domain, and the window made again in each. In each
-//! drawing:
+//! 40 % in `en-XA` -- compiled and bound as the app's domain, and the window
+//! made again in it. In the drawing:
 //!
 //! - no label is [`cut`]: ellipsized, or drawn past a widget that clips
 //!   what it holds;
-//! - no label shows a message of the app's template in English ([`unmarked`]):
-//!   a message the code does not look up in the app's domain, or looks up
-//!   by another identifier or context than the template's;
-//! - and in `ar-XB` the window is laid out [`unmirrored`] nowhere: every
-//!   widget lies where the drawing from left to right puts it, mirrored
-//!   within its parent, as GTK lays out a window in a language written from
-//!   right to left.
+//! - and no label shows a message of the app's template in English
+//!   ([`unmarked`]): a message the code does not look up in the app's
+//!   domain, or looks up by another identifier or context than the
+//!   template's.
 //!
 //! The catalogue's directory is made in the display's runtime directory,
 //! which the display removes with it; the domain is bound back to the
-//! installed catalogues and the text direction set back afterwards, as
-//! R9.6 asks of a test that shows an app in a language.
+//! installed catalogues afterwards, as R9.6 asks of a test that shows an app
+//! in a language.
 //!
 //! What the window draws itself, in a drawing area or a snapshot of its
 //! own, is not read: only a label's text is. What GTK and libadwaita write
 //! in their own domains stays English in a pseudo-locale, as it does in
 //! the tests' own locale, and is no message of the app's.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -41,8 +36,8 @@ use crate::translations;
 use crate::widgets::{all, named};
 use crate::{picture, wait};
 
-/// How far a widget may lie from where mirroring puts it, or a label's
-/// room from what it needs, in pixels: what a sub-pixel position rounds.
+/// How far a label's room may fall short of what it needs, in pixels: what
+/// a sub-pixel position rounds.
 const SLACK: f32 = 1.0;
 
 /// The value a template's placeholder stands for when its English is
@@ -51,8 +46,9 @@ const VALUE: &str = "\u{1}";
 
 /// What breaks R9.8 in the app whose messages are the domain `domain`,
 /// whose crate is `crate_directory` -- its template is `po/<domain>.pot`
-/// there -- and whose main window `made` makes as it first opens: one sentence each,
-/// each naming the pseudo-locale it was drawn in; empty where nothing does.
+/// there -- and whose main window `made` makes as it first opens, drawn in
+/// every pseudo-locale (`en-XA` alone): one sentence each, each naming the
+/// pseudo-locale it was drawn in; empty where nothing does.
 /// A window is given [`Timeout::Answer`] to settle.
 #[must_use]
 pub fn violations(
@@ -86,7 +82,6 @@ pub fn violations_within(
     // of rule 31 of CONTRIBUTING.md's section 5d, made for the run and gone
     // with it): the kit is a library, given no CARGO_TARGET_TMPDIR by cargo.
     let runtime = gtk::glib::user_runtime_dir();
-    let began = gtk::Widget::default_direction();
     let mut found = Vec::new();
     for pseudolocale in Pseudolocale::ALL {
         let drawing = Drawing {
@@ -103,7 +98,6 @@ pub fn violations_within(
                 .map(|finding| format!("in {}, {finding}", pseudolocale.tag())),
         );
     }
-    gtk::Widget::set_default_direction(began);
     found.extend(rebound(domain));
     found
 }
@@ -155,43 +149,15 @@ impl Drawing<'_> {
                 atomos_error::said(&error)
             )];
         }
-        let mut found = Vec::new();
-        let right_to_left = self.pseudolocale.right_to_left();
-        // The same window from left to right first, which the one from
-        // right to left is held to, mirrored.
-        let left_to_right = if right_to_left {
-            gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
-            match self.settled() {
-                Ok(window) => {
-                    let placed = placements(&window);
-                    self.closed(&window);
-                    Some(placed)
-                }
-                Err(error) => {
-                    found.push(undrawn(&error));
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        gtk::Widget::set_default_direction(if right_to_left {
-            gtk::TextDirection::Rtl
-        } else {
-            gtk::TextDirection::Ltr
-        });
         match self.settled() {
             Ok(window) => {
-                found.extend(cut(&window));
+                let mut found = cut(&window);
                 found.extend(unmarked(&window, self.pseudolocale, self.template));
-                if let Some(left_to_right) = left_to_right {
-                    found.extend(unmirrored(&left_to_right, &placements(&window)));
-                }
                 self.closed(&window);
+                found
             }
-            Err(error) => found.push(undrawn(&error)),
+            Err(error) => vec![undrawn(&error)],
         }
-        found
     }
 
     /// Closes `window` as a person does -- by its close request, which an
@@ -406,134 +372,6 @@ fn matches_parts(text: &str, parts: &[String]) -> bool {
     }
 }
 
-/// Where a widget lies in its parent, as one drawing of a window lays it
-/// out.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Placement {
-    /// The widget, named.
-    name: String,
-    /// Its parent, named.
-    parent: String,
-    /// Its bounds in its parent: left, top, width, height.
-    bounds: [f32; 4],
-    /// Its parent's width.
-    room: f32,
-    /// Whether its parent lays out from right to left in this drawing.
-    right_to_left: bool,
-}
-
-/// Where every widget drawn under `root` lies, by its path from `root`:
-/// the index of each widget among its parent's children, those drawn.
-#[must_use]
-pub fn placements(root: &impl IsA<gtk::Widget>) -> BTreeMap<Vec<usize>, Placement> {
-    let mut found = BTreeMap::new();
-    placed_under(root.as_ref(), &mut Vec::new(), &mut found);
-    found
-}
-
-/// [`placements`] of the widgets under `parent`, its path `path`.
-fn placed_under(
-    parent: &gtk::Widget,
-    path: &mut Vec<usize>,
-    found: &mut BTreeMap<Vec<usize>, Placement>,
-) {
-    let mut child = parent.first_child();
-    let mut index = 0;
-    while let Some(widget) = child {
-        child = widget.next_sibling();
-        if !widget.is_drawable() {
-            continue;
-        }
-        path.push(index);
-        index += 1;
-        // A widget of no size draws nothing to mirror.
-        if let Some(bounds) = widget
-            .compute_bounds(parent)
-            .filter(|bounds| bounds.width() > 0.0 && bounds.height() > 0.0)
-        {
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a widget's width is far below the 2^24 an f32 holds exactly"
-            )]
-            let room = parent.width() as f32;
-            found.insert(
-                path.clone(),
-                Placement {
-                    name: named(&widget),
-                    parent: named(parent),
-                    bounds: [bounds.x(), bounds.y(), bounds.width(), bounds.height()],
-                    room,
-                    right_to_left: parent.direction() == gtk::TextDirection::Rtl,
-                },
-            );
-        }
-        placed_under(&widget, path, found);
-        path.pop();
-    }
-}
-
-/// What is not mirrored in the drawing from right to left, against the one
-/// from left to right of the same window: a widget whose parent lays out
-/// from right to left and that does not lie mirrored within it -- its left
-/// edge as far from its parent's right as it was from its left, its top
-/// and size the same -- or, where its parent keeps to left to right, does
-/// not lie where it was; one sentence for each parent, naming its children
-/// out of place; and one where the two drawings do not draw the same
-/// widgets.
-#[must_use]
-pub fn unmirrored(
-    left_to_right: &BTreeMap<Vec<usize>, Placement>,
-    right_to_left: &BTreeMap<Vec<usize>, Placement>,
-) -> Vec<String> {
-    let mut found = Vec::new();
-    let only = left_to_right
-        .keys()
-        .filter(|path| !right_to_left.contains_key(*path))
-        .chain(
-            right_to_left
-                .keys()
-                .filter(|path| !left_to_right.contains_key(*path)),
-        )
-        .count();
-    if only > 0 {
-        found.push(format!(
-            "the drawing from right to left draws other widgets than the one from left to right: {only} widget(s) are drawn in one of them alone"
-        ));
-    }
-    let mut misplaced: BTreeMap<&[usize], (&str, Vec<String>)> = BTreeMap::new();
-    for (path, before) in left_to_right {
-        let Some(after) = right_to_left.get(path) else {
-            continue;
-        };
-        let [left, top, width, height] = before.bounds;
-        let expected = if after.right_to_left {
-            after.room - left - width
-        } else {
-            left
-        };
-        let [placed, placed_top, placed_width, placed_height] = after.bounds;
-        let mirrored = (placed - expected).abs() <= SLACK
-            && (placed_top - top).abs() <= SLACK
-            && (placed_width - width).abs() <= SLACK
-            && (placed_height - height).abs() <= SLACK;
-        if !mirrored {
-            let parent = &path[..path.len() - 1];
-            misplaced
-                .entry(parent)
-                .or_insert_with(|| (after.parent.as_str(), Vec::new()))
-                .1
-                .push(format!(
-                    "{} at {placed},{placed_top} {placed_width}x{placed_height}, mirrored at {expected},{top} {width}x{height}",
-                    after.name
-                ));
-        }
-    }
-    for (parent, children) in misplaced.into_values() {
-        found.push(format!("{parent} does not mirror {}", children.join("; ")));
-    }
-    found
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -581,6 +419,7 @@ mod tests {
     }
 
     /// Verifies: R9.8, R9.6. Technique: fault-injection. Oracle: specification.
+    /// Over every pseudo-locale, which is `en-XA` alone.
     #[test]
     fn a_catalogue_that_cannot_be_compiled_or_bound_is_said_and_no_window_made() {
         let template = template();

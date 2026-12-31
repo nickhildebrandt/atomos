@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The pseudo-locales' checks (R9.8) on planted windows: each says nothing
+//! The pseudo-locale's checks (R9.8) on planted windows: each says nothing
 //! of a window that keeps the rule, and says what breaks one that does not.
 
 use std::cell::Cell;
@@ -10,13 +10,13 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{picture, pseudolocale, translations};
+use atomos_desktop_testkit::{pseudolocale, translations};
 use atomos_gettext::{Catalogue, Pseudolocale};
 use gtk::glib;
 
 use super::{CONFORMING, app_crate, identified, showing};
 
-/// The pseudo-locales' tests, as the target's harness runs them.
+/// The pseudo-locale's tests, as the target's harness runs them.
 pub(crate) fn pseudolocale_tests() -> Vec<Test> {
     vec![
         Test::new(
@@ -28,11 +28,7 @@ pub(crate) fn pseudolocale_tests() -> Vec<Test> {
             unmarked,
         ),
         Test::new(
-            "a_layout_that_keeps_its_children_where_they_were_from_right_to_left_is_found",
-            unmirrored,
-        ),
-        Test::new(
-            "an_app_s_window_left_in_english_is_found_in_both_pseudo_locales",
+            "an_app_s_window_left_in_english_is_found_in_the_pseudo_locale",
             untranslated,
         ),
         Test::new(
@@ -161,115 +157,31 @@ pub(crate) fn unmarked() {
             "GtkLabel count shows \"3 files\" in English: the message \"%d files\" is not looked up in the app's domain",
         ]
     );
-    // In the mirrored pseudo-locale a message is marked by its marks, which
-    // a lengthened one lacks: the same three are said, and a mirrored
-    // message is not.
-    content.append(&named_label(
-        "mirrored",
-        &Pseudolocale::Mirrored.translated("_Save"),
-    ));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        pseudolocale::unmarked(&window, Pseudolocale::Mirrored, &template),
-        pseudolocale::unmarked(&window, Pseudolocale::Lengthened, &template)
-    );
     window.destroy();
 }
 
-/// The planted window the mirroring is held on: a row that mirrors, a row
-/// kept from left to right on purpose, and a fixed layout, which places
-/// its child where it is told in either direction.
-fn mirroring_rows() -> gtk::Box {
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    row.append(&gtk::Label::new(Some("First")));
-    row.append(&gtk::Label::new(Some("Second")));
-    content.append(&row);
-    let kept = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    kept.set_direction(gtk::TextDirection::Ltr);
-    kept.append(&gtk::Label::new(Some("1")));
-    kept.append(&gtk::Label::new(Some("2")));
-    content.append(&kept);
-    let fixed = identified::<gtk::Fixed>("GtkFixed", "fixed");
-    fixed.put(&named_label("pinned", "Pinned"), 10.0, 0.0);
-    content.append(&fixed);
-    content
-}
-
-/// Verifies: R9.8. Technique: partition. Oracle: specification.
-pub(crate) fn unmirrored() {
-    gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
-    let window = showing(&mirroring_rows(), 400);
-    let left_to_right = pseudolocale::placements(&window);
-    window.destroy();
-    gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
-    let content = mirroring_rows();
-    let window = showing(&content, 400);
-    let right_to_left = pseudolocale::placements(&window);
-    let found = pseudolocale::unmirrored(&left_to_right, &right_to_left);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].starts_with("GtkFixed fixed does not mirror GtkLabel pinned at 10,0 "),
-        "{found:?}"
-    );
-    // Another widget drawn in one of the two is said, in either.
-    content.append(&gtk::Label::new(Some("More")));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let more = pseudolocale::placements(&window);
-    let alone_in_one = "the drawing from right to left draws other widgets than the one from \
-                        left to right: 1 widget(s) are drawn in one of them alone"
-        .to_owned();
-    assert_eq!(
-        pseudolocale::unmirrored(&right_to_left, &more).first(),
-        Some(&alone_in_one)
-    );
-    assert_eq!(
-        pseudolocale::unmirrored(&more, &right_to_left).first(),
-        Some(&alone_in_one)
-    );
-    // A drawing is mirrored to itself where nothing is laid out by
-    // direction: the same drawing twice.
-    gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
-    window.destroy();
-    let window = showing(&named_label("alone", "Alone"), 400);
-    let alone = pseudolocale::placements(&window);
-    assert_eq!(
-        pseudolocale::unmirrored(&alone, &alone),
-        Vec::<String>::new()
-    );
-    window.destroy();
-}
-
-/// Verifies: R9.8. Technique: partition. Oracle: specification.
+/// Verifies: R9.8. Technique: partition. Oracle: specification. In the one
+/// pseudo-locale, `en-XA`.
 pub(crate) fn untranslated() {
-    // A text written past the catalogue: the message in English in either
+    // A text written past the catalogue: the message in English in the
     // pseudo-locale.
     let made = || showing(&named_label("title", "Fits"), 400).upcast();
     assert_eq!(
         pseudolocale::violations(CONFORMING.domain, &app_crate(), &made),
         [
             "in en-XA, GtkLabel title shows \"Fits\" in English: the message \"Fits\" is not looked up in the app's domain",
-            "in ar-XB, GtkLabel title shows \"Fits\" in English: the message \"Fits\" is not looked up in the app's domain",
         ]
-    );
-    assert_eq!(
-        gtk::Widget::default_direction(),
-        gtk::TextDirection::Ltr,
-        "the direction set back"
     );
 }
 
-/// Verifies: R9.8. Technique: fault-injection. Oracle: specification.
+/// Verifies: R9.8. Technique: fault-injection. Oracle: specification. In
+/// the one pseudo-locale, `en-XA`.
 pub(crate) fn never_settled() {
     let made = || showing(&super::status_page(), 400).upcast();
     let undrawn = "the window was not drawn: the window did not settle within 0ns: 0 frames drawn";
     assert_eq!(
         pseudolocale::violations_within(CONFORMING.domain, &app_crate(), &made, Duration::ZERO),
-        [
-            format!("in en-XA, {undrawn}"),
-            format!("in ar-XB, {undrawn}"),
-            format!("in ar-XB, {undrawn}"),
-        ]
+        [format!("in en-XA, {undrawn}")]
     );
 }
 
@@ -282,11 +194,13 @@ fn fitting() -> adw::ApplicationWindow {
     )
 }
 
-/// Verifies: R9.8. Technique: state-transition. Oracle: specification.
+/// Verifies: R9.8. Technique: state-transition. Oracle: specification. The
+/// one pseudo-locale, `en-XA`, draws one window, closed before the check
+/// returns and so before the conformance's next window is made.
 pub(crate) fn closed_in_turn() {
-    // An app that holds a device for one window at a time: each drawing is
+    // An app that holds a device for one window at a time: the drawing is
     // closed by its close request, which ends a turn of the main loop
-    // later, before the next is made.
+    // later, before the check returns.
     let open = Rc::new(Cell::new(0));
     let made = || {
         assert_eq!(open.get(), 0, "a drawing made while another was open");
@@ -329,5 +243,5 @@ pub(crate) fn closed_in_turn() {
         pseudolocale::violations(CONFORMING.domain, &app_crate(), &made),
         Vec::<String>::new()
     );
-    assert_eq!(asked.get(), 3, "each of the three drawings asked once");
+    assert_eq!(asked.get(), 1, "the one drawing asked once");
 }
