@@ -1049,7 +1049,7 @@ impl Cache {
     /// marked used, as every read of the store's is.
     #[must_use]
     pub fn blob_reader(&self, digest: &Digest) -> Option<atomos_cache::Payload> {
-        self.blobs.as_ref()?.reader(&hex(digest)).ok().flatten()
+        self.blobs.as_ref()?.reader(&digest.key()).ok().flatten()
     }
 
     /// Keep what `read` yields, the download `digest` names, in the blob
@@ -1076,7 +1076,7 @@ impl Cache {
             },
         })?;
         writing
-            .keep(&hex(digest))
+            .keep(&digest.key())
             .map_err(|why| Error::Unkept { why })
     }
 }
