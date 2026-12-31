@@ -1,44 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The two pseudo-locales every window of the desktop is drawn in (the
+//! The pseudo-locale every window of the desktop is drawn in (the
 //! rulebook's R9.8): a catalogue made from an app's template in which every
 //! message is translated mechanically, so that a test sees, without a
 //! translator and before one has worked, what a language will do to the
 //! window -- a longer word cut, a message the code never looks up shown in
-//! English, a layout that does not turn round for a language written from
-//! right to left. The practice is the industry's (Microsoft's `qps-ploc`
-//! and `qps-plocm`, Android's and Chromium's `en-XA` and `ar-XB`); the
-//! tags are Android's, private-use regions of BCP 47.
+//! English. The practice is the industry's (Microsoft's `qps-ploc`,
+//! Android's and Chromium's `en-XA`); the tag is Android's, a private-use
+//! region of BCP 47.
 //!
-//! - [`Pseudolocale::Lengthened`], `en-XA`: every letter of the English
-//!   replaced by an accented one of the same letter, so that no word of the
-//!   source language is left, and the message put between `U+27E6` and
-//!   `U+27E7` and padded with accented words to at least 1.4 times its
-//!   length, the 40 % a translation into German or Finnish takes on
-//!   average; the two brackets alone lengthen a short message, where
-//!   translations lengthen most, by more.
-//! - [`Pseudolocale::Mirrored`], `ar-XB`: each word written right to left
-//!   by a right-to-left override, and the message between two right-to-left
-//!   marks, so that the paragraph is one of a right-to-left language; its
-//!   letters are the English ones, which a reader can still read backwards.
+//! [`Pseudolocale::Lengthened`], `en-XA`, replaces every letter of the
+//! English by an accented one of the same letter, so that no word of the
+//! source language is left, and puts the message between `U+27E6` and
+//! `U+27E7` and pads it with accented words to at least 1.4 times its
+//! length, the 40 % a translation into German or Finnish takes on average;
+//! the two brackets alone lengthen a short message, where translations
+//! lengthen most, by more.
 //!
 //! What a program reads in a message is kept as it is written: printf's
 //! placeholders (R9.2) -- and the conversions of the C library's and
 //! GLib's time formats, which have printf's form --, Pango's markup tags
 //! and its character references. An access key's underscore stays before
 //! its letter. The fonts of the desktop's tests (`DejaVu Sans`, regular and
-//! bold) draw every character the two write.
+//! bold) draw every character it writes.
 
 use crate::{Catalogue, Entry};
 
-/// One of the two pseudo-locales.
+/// A pseudo-locale: the one that lengthens alone, as every language of the
+/// desktop is written from left to right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pseudolocale {
     /// Every message accented, bracketed and lengthened by at least 40 %:
     /// `en-XA`.
     Lengthened,
-    /// Every message written from right to left: `ar-XB`.
-    Mirrored,
 }
 
 /// The character a lengthened message begins with, `U+27E6` (mathematical
@@ -47,16 +41,6 @@ const OPENING: char = '\u{27e6}';
 
 /// The character a lengthened message ends with, `U+27E7`.
 const CLOSING: char = '\u{27e7}';
-
-/// The right-to-left mark a mirrored message begins and ends with: a
-/// strong right-to-left character, which makes the paragraph one.
-const RIGHT_TO_LEFT_MARK: char = '\u{200f}';
-
-/// The right-to-left override a mirrored word begins with.
-const RIGHT_TO_LEFT_OVERRIDE: char = '\u{202e}';
-
-/// What ends an override: the pop directional formatting.
-const POP_DIRECTIONAL_FORMATTING: char = '\u{202c}';
 
 /// What a lengthened message is padded with, accented as its letters are.
 const PADDING: &str = " lorem ipsum dolor sit amet";
@@ -95,24 +79,16 @@ const FLAGS: &[u8] = b"-+ #0'_^";
 const MODIFIERS: &[u8] = b"EO";
 
 impl Pseudolocale {
-    /// Both, in the order a test draws a window in them.
-    pub const ALL: [Self; 2] = [Self::Lengthened, Self::Mirrored];
+    /// Every pseudo-locale, in the order a test draws a window in them:
+    /// `en-XA` alone.
+    pub const ALL: [Self; 1] = [Self::Lengthened];
 
     /// Its language tag: Android's, a private-use region of BCP 47.
     #[must_use]
     pub const fn tag(self) -> &'static str {
         match self {
             Self::Lengthened => "en-XA",
-            Self::Mirrored => "ar-XB",
         }
-    }
-
-    /// Whether the language is written from right to left, so that a
-    /// window in it is laid out mirrored, as GTK lays out one in Arabic or
-    /// Hebrew.
-    #[must_use]
-    pub const fn right_to_left(self) -> bool {
-        matches!(self, Self::Mirrored)
     }
 
     /// `message` in the pseudo-locale.
@@ -134,34 +110,19 @@ impl Pseudolocale {
                 written.extend(PADDING.chars().cycle().take(padding).map(accented));
                 written.push(CLOSING);
             }
-            Self::Mirrored => {
-                written.push(RIGHT_TO_LEFT_MARK);
-                for piece in pieces(message) {
-                    match piece {
-                        Piece::Kept(kept) => written.push_str(kept),
-                        Piece::Text(text) => overridden(text, &mut written),
-                    }
-                }
-                written.push(RIGHT_TO_LEFT_MARK);
-            }
         }
         written
     }
 
     /// `shown`, a text a window shows, as a person reading a test's finding
     /// in ASCII reads it: every accented letter plain again, the brackets
-    /// `[` and `]`, the marks and overrides of a mirrored one left out, and
-    /// any other character outside ASCII written `\u{..}`.
+    /// `[` and `]`, and any other character outside ASCII written
+    /// `\u{..}`.
     #[must_use]
     pub fn plain(shown: &str) -> String {
-        let marks = [
-            RIGHT_TO_LEFT_MARK,
-            RIGHT_TO_LEFT_OVERRIDE,
-            POP_DIRECTIONAL_FORMATTING,
-        ];
         let letters = ('a'..='z').zip(SMALL).chain(('A'..='Z').zip(CAPITAL));
         let mut written = String::with_capacity(shown.len());
-        for character in shown.chars().filter(|character| !marks.contains(character)) {
+        for character in shown.chars() {
             match character {
                 OPENING => written.push('['),
                 CLOSING => written.push(']'),
@@ -179,13 +140,12 @@ impl Pseudolocale {
     }
 
     /// Whether `shown`, a text a window shows, carries a message of the
-    /// pseudo-locale: its opening bracket, or its right-to-left mark. A text
-    /// without one shows no message of the app's catalogue.
+    /// pseudo-locale: its opening bracket. A text without one shows no
+    /// message of the app's catalogue.
     #[must_use]
     pub fn marked(self, shown: &str) -> bool {
         match self {
             Self::Lengthened => shown.contains(OPENING),
-            Self::Mirrored => shown.contains(RIGHT_TO_LEFT_MARK),
         }
     }
 
@@ -353,35 +313,11 @@ fn accented(letter: char) -> char {
         .unwrap_or(letter)
 }
 
-/// `text` written into `written` with each word -- letters, and an access
-/// key's underscore -- in a right-to-left override of its own: the words
-/// are drawn from right to left, and what lies between them, spaces and
-/// punctuation, by the paragraph's direction.
-fn overridden(text: &str, written: &mut String) {
-    let mut in_word = false;
-    for character in text.chars() {
-        let of_word = character.is_alphabetic() || character == '_';
-        if of_word && !in_word {
-            written.push(RIGHT_TO_LEFT_OVERRIDE);
-        } else if !of_word && in_word {
-            written.push(POP_DIRECTIONAL_FORMATTING);
-        }
-        in_word = of_word;
-        written.push(character);
-    }
-    if in_word {
-        written.push(POP_DIRECTIONAL_FORMATTING);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{
-        CLOSING, OPENING, POP_DIRECTIONAL_FORMATTING, Piece, Pseudolocale, RIGHT_TO_LEFT_MARK,
-        RIGHT_TO_LEFT_OVERRIDE, pieces,
-    };
+    use super::{CLOSING, OPENING, Piece, Pseudolocale, pieces};
     use crate::{Catalogue, Entry, filled};
 
     /// Values that mark where each is filled in, in order: characters no
@@ -419,6 +355,8 @@ mod tests {
             "\u{27e6}\u{d6}\u{136}\u{27e7}"
         );
         assert_eq!(Pseudolocale::Lengthened.translated(""), "\u{27e6}\u{27e7}");
+        // The one pseudo-locale, and its tag.
+        assert_eq!(Pseudolocale::ALL.map(Pseudolocale::tag), ["en-XA"]);
     }
 
     /// Verifies: R9.8, R9.2. Technique: syntax. Oracle: specification.
@@ -474,23 +412,8 @@ mod tests {
         );
     }
 
-    /// Verifies: R9.8. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_mirrored_message_overrides_each_word_between_two_marks() {
-        assert_eq!(
-            Pseudolocale::Mirrored.translated("Open %s, _now!"),
-            "\u{200f}\u{202e}Open\u{202c} %s, \u{202e}_now\u{202c}!\u{200f}"
-        );
-        assert_eq!(
-            Pseudolocale::Mirrored.translated("2 + 2"),
-            "\u{200f}2 + 2\u{200f}"
-        );
-        assert!(Pseudolocale::Mirrored.right_to_left());
-        assert!(!Pseudolocale::Lengthened.right_to_left());
-        assert_eq!(Pseudolocale::ALL.map(Pseudolocale::tag), ["en-XA", "ar-XB"]);
-    }
-
-    /// Verifies: R9.8. Technique: partition. Oracle: specification.
+    /// Verifies: R9.8. Technique: partition. Oracle: specification. Over
+    /// every pseudo-locale, which is `en-XA` alone.
     #[test]
     fn a_shown_text_is_marked_where_it_carries_a_message_of_the_pseudo_locale() {
         for pseudolocale in Pseudolocale::ALL {
@@ -511,12 +434,11 @@ mod tests {
             Pseudolocale::plain(&Pseudolocale::Lengthened.translated(alphabet)),
             format!("[{alphabet} lorem ipsum dolor ]")
         );
-        let mirrored = Pseudolocale::Mirrored.translated("Open %s, _now!");
-        assert_eq!(Pseudolocale::plain(&mirrored), "Open %s, _now!");
         assert_eq!(Pseudolocale::plain("\u{5d0}"), "\\u{5d0}");
     }
 
     /// Verifies: R9.8, R9.5. Technique: partition. Oracle: specification.
+    /// Over every pseudo-locale, which is `en-XA` alone.
     #[test]
     fn the_catalogue_translates_every_message_of_its_template_in_both_forms() {
         let message = |identifier: &str| Entry {
@@ -575,23 +497,6 @@ mod tests {
             let (length, lengthened) = (message.chars().count(), written.chars().count());
             prop_assert!(5 * lengthened >= 7 * length, "{length} to {lengthened}");
             prop_assert!(written.starts_with(OPENING) && written.ends_with(CLOSING));
-            prop_assert_eq!(filled_values(&written), filled_values(&message));
-        }
-
-        /// Verifies: R9.8, R9.2. Technique: property. Oracle: relation.
-        #[test]
-        fn a_mirrored_message_without_its_marks_is_its_original(
-            message in "[a-zA-Z0-9%<>&;#$./'*_ \u{e9}\u{5d0}\u{2026}-]{0,48}"
-        ) {
-            let written = Pseudolocale::Mirrored.translated(&message);
-            let marks = [RIGHT_TO_LEFT_MARK, RIGHT_TO_LEFT_OVERRIDE, POP_DIRECTIONAL_FORMATTING];
-            let unmarked: String = written.chars().filter(|character| !marks.contains(character)).collect();
-            prop_assert_eq!(&unmarked, &message);
-            prop_assert!(written.starts_with(RIGHT_TO_LEFT_MARK) && written.ends_with(RIGHT_TO_LEFT_MARK));
-            prop_assert_eq!(
-                written.matches(RIGHT_TO_LEFT_OVERRIDE).count(),
-                written.matches(POP_DIRECTIONAL_FORMATTING).count()
-            );
             prop_assert_eq!(filled_values(&written), filled_values(&message));
         }
     }
