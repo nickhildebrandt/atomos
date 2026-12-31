@@ -2603,8 +2603,9 @@ them and add limits of your own; there is nothing here to turn them on with.
 
 **So is what a client has forwarded** (Q-156, Q-196): every client may have
 8192 connections through this machine at once and start 256 new ones a second,
-in a connection table the image sizes to 131072 whatever its memory, so that
-no one client fills it for everybody. The two ceilings are the same for every
+in a connection table the image sizes to at least 131072 entries, more with
+the memory of a machine that carries others' connections, so that no one
+client fills it for everybody. The two ceilings are the same for every
 client, and nothing here changes them.
 
 **A route is one direction.** `from: private, to: external` permits what starts

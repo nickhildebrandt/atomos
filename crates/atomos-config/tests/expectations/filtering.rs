@@ -4,7 +4,8 @@
 //! the networks, and what the tracker is told on every machine.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Level};
-use atomos_config::schema::firewall::Port;
+use atomos_config::openings::Of;
+use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -111,8 +112,21 @@ fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
         Check::Unspoofed {
             network: "lan".to_owned(),
             forged: "uplink".to_owned(),
-            port: Port::tcp(53),
+            port: Port::tcp(atomos_config::schema::dns::CLEAR_PORT),
         }
+    );
+    // Asked at the resolver's port over TCP, the one the firewall opens on a
+    // network it serves: what the forged source would reach, were it let in.
+    let Check::Unspoofed { port, .. } = &forged.check else {
+        panic!("{forged:?}");
+    };
+    assert!(
+        Of::ResolverOverTcp
+            .ports(Protocol::Tcp)
+            .fixed()
+            .iter()
+            .any(|(opened, _)| Port::tcp(*opened) == *port),
+        "{port:?}"
     );
     // Broken by the ruleset's rules alone: the kernel's own filter is off,
     // so nothing else drops the forged source.

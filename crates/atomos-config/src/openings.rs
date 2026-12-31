@@ -670,7 +670,185 @@ pub fn kinds() -> Vec<(Of, Protocol)> {
     ]
 }
 
+/// The ports an opening of one kind is reached on over one protocol
+/// ([`Of::ports`]): the one list the ruleset, the scans of every network and
+/// the tables of what a machine opens read, so that a port atomos fixes is
+/// said in one place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ports {
+    /// Fixed by atomos: each port, with what answers there as the ruleset
+    /// says it beside the port's rule -- the whole reason, or where the
+    /// opening is made for one other machine, its beginning.
+    Fixed(&'static [(u16, &'static str)]),
+    /// Chosen by the configuration: where it is written, and which port is
+    /// taken where it is not.
+    Written {
+        /// The field that writes it.
+        at: &'static str,
+        /// The port taken where the field is not written.
+        unwritten: Unwritten,
+    },
+}
+
+/// The port an opening the configuration chooses is reached on where its
+/// field is not written ([`Ports::Written`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unwritten {
+    /// This one.
+    Port(u16),
+    /// The one of this range, first and last, its name leads to
+    /// ([`crate::project::LINK_PORTS`]).
+    LedByName(u16, u16),
+    /// None: the field is written for every opening.
+    Never,
+}
+
+impl Ports {
+    /// The ports atomos fixes, each with what answers there; none where the
+    /// configuration writes them.
+    #[must_use]
+    pub const fn fixed(&self) -> &'static [(u16, &'static str)] {
+        match *self {
+            Self::Fixed(ports) => ports,
+            Self::Written { .. } => &[],
+        }
+    }
+
+    /// Said for the table of what a machine opens, over `protocol`: each
+    /// fixed port -- with what answers there, where there are several -- or
+    /// where the configuration writes the port and the one taken where it
+    /// does not.
+    #[must_use]
+    pub fn said(&self, protocol: Protocol) -> String {
+        let protocol = protocol.word();
+        match self {
+            Self::Fixed([(port, _)]) => format!("`{protocol}/{port}`"),
+            Self::Fixed(ports) => ports
+                .iter()
+                .map(|(port, what)| format!("`{protocol}/{port}` ({what})"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            Self::Written { at, unwritten } => {
+                let otherwise = match unwritten {
+                    Unwritten::Port(port) => format!(", else {port}"),
+                    Unwritten::LedByName(first, last) => {
+                        format!(", else the one of {first} to {last} its name leads to")
+                    }
+                    Unwritten::Never => String::new(),
+                };
+                format!("`{protocol}/<port>`: {at}{otherwise}")
+            }
+        }
+    }
+}
+
+/// The DHCP server's port (RFC 2131 section 4.1), on which a client's
+/// broadcast reaches the machine that hands out its address.
+pub const DHCP_PORT: u16 = 67;
+
 impl Of {
+    /// The ports an opening of this kind is reached on over `protocol`:
+    /// the one list of them, which [`openings`] opens and the tables of
+    /// what a machine opens say ([`declared_markdown`], [`table_markdown`]).
+    #[must_use]
+    pub const fn ports(&self, protocol: Protocol) -> Ports {
+        match (self, protocol) {
+            (Self::Resolver, _) => Ports::Fixed(&[(
+                crate::schema::dns::CLEAR_PORT,
+                "the resolver this machine runs",
+            )]),
+            (Self::ResolverOverTcp, _) => Ports::Fixed(&[(
+                crate::schema::dns::CLEAR_PORT,
+                "the same, for an answer too long for one packet",
+            )]),
+            (Self::Dhcp, _) => Ports::Fixed(&[(DHCP_PORT, "the addresses this machine hands out")]),
+            (Self::Clock, _) => {
+                Ports::Fixed(&[(crate::schema::time::NTP, "the clock this machine keeps")])
+            }
+            (Self::ClockKeys, _) => Ports::Fixed(&[(
+                crate::schema::time::NTS_KE,
+                "the keys of the clock this machine keeps, over NTS",
+            )]),
+            (Self::Ssh, _) => Ports::Fixed(&[(SSH_PORT, "ssh, which this file asked for")]),
+            (Self::Receiver, _) => Ports::Fixed(&[(
+                RECEIVE_PORT,
+                "the versions an administrator pushes, over mutual TLS",
+            )]),
+            (Self::Backup(_), _) => {
+                Ports::Fixed(&[(crate::schema::backup::PORT, "the backup's endpoint")])
+            }
+            (Self::Failover(_), _) => {
+                Ports::Fixed(&[(crate::project::FAILOVER_PORT, "DHCP failover")])
+            }
+            (Self::WireGuard(_), _) => Ports::Written {
+                at: "the access's `port`",
+                unwritten: Unwritten::Port(crate::schema::wireguard::DEFAULT_PORT),
+            },
+            (Self::Link(_), _) => Ports::Written {
+                at: "the link's `port`",
+                unwritten: Unwritten::LedByName(
+                    *crate::project::LINK_PORTS.start(),
+                    *crate::project::LINK_PORTS.end(),
+                ),
+            },
+            (Self::Service(_), _) => Ports::Written {
+                at: "each of the service's `speaks`",
+                unwritten: Unwritten::Never,
+            },
+            (Self::Reflector, _) => Ports::Fixed(&[
+                (MDNS_PORT, "the reflector's multicast DNS"),
+                (SSDP_PORT, "the reflector's SSDP"),
+                (
+                    REFLECTOR_SEARCH_PORT,
+                    "the answers to the SSDP searches the reflector sends",
+                ),
+            ]),
+            (Self::Cluster(_), Protocol::Tcp) => Ports::Fixed(&[
+                (crate::project::API_PORT, "the API server"),
+                (crate::project::ETCD_CLIENT_PORT, "etcd's clients"),
+                (crate::project::ETCD_PEER_PORT, "etcd's peers"),
+                (crate::project::KUBELET_PORT, "the kubelet"),
+            ]),
+            (Self::Cluster(_), Protocol::Udp) => {
+                Ports::Fixed(&[(crate::project::POD_TUNNEL_PORT, "the pods' tunnel")])
+            }
+        }
+    }
+
+    /// Which networks an opening of this kind is made on, and from whom,
+    /// as [`openings`] decides it, for the table of what a machine opens.
+    #[must_use]
+    pub const fn reached_from(&self) -> &'static str {
+        match self {
+            Self::Resolver | Self::ResolverOverTcp | Self::Clock | Self::ClockKeys => {
+                "each `provider` network"
+            }
+            Self::Dhcp => "each `provider` network with a `dhcp` range",
+            Self::Ssh => "each network in `ssh.reachable_from`",
+            Self::Receiver => {
+                "each network `updates.reachable_from` names or derives, where the machine \
+                 receives pushed versions"
+            }
+            Self::Backup(_) => {
+                "the network of its hub, or of each machine it holds backups of, **from that \
+                 one address alone**"
+            }
+            Self::Failover(_) => {
+                "each network a router pair hands addresses out on, **from the partner's own \
+                 address there alone**"
+            }
+            Self::WireGuard(_) | Self::Link(_) => "each network the internet reaches into",
+            Self::Service(_) => "each network in its entry's `services.reachable_from`",
+            Self::Reflector => {
+                "each network of a reflected pair; the search port on each one whose \
+                 announcements are reflected"
+            }
+            Self::Cluster(_) => {
+                "the cluster's network, **from each other member's own address alone**"
+            }
+        }
+    }
+
     /// What an opening of this kind is for, as a person names it, over
     /// `protocol`.
     #[must_use]
@@ -869,37 +1047,95 @@ pub const CLUSTER_OVER_UDP: Limit = Limit {
     ..CLUSTER_OVER_TCP
 };
 
-/// Every limit a machine can have, with what it guards as a person names
-/// it, in the order the manual lists them: one row for each kind of opening
-/// ([`kinds`]) and the echo.
-#[must_use]
-pub fn table() -> Vec<(&'static str, Limit)> {
-    kinds()
-        .iter()
-        .map(|(of, protocol)| (of.named(*protocol), Limit::of(of, *protocol)))
-        .chain([("Echo (ping)", ECHO)])
-        .collect()
+/// One row of the tables of what a machine opens ([`table`]): one kind of
+/// opening over one protocol, or the echo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// What it is for, as a person names it ([`Of::named`]).
+    pub named: &'static str,
+    /// Its ports, as [`Ports::said`] says them.
+    pub ports: String,
+    /// Which networks it is made on, and from whom ([`Of::reached_from`]).
+    pub from: &'static str,
+    /// How much of it one source may have.
+    pub limit: Limit,
 }
 
-/// [`table`] as the manual's Markdown table: what is guarded, what counts as
-/// one source, the ceiling and why.
-#[must_use]
-pub fn table_markdown() -> String {
-    let mut out = String::from(
-        "| Service | Counted per | Ceiling per source | Why this number |\n| --- | --- | --- | --- |\n",
-    );
-    for (service, limit) in table() {
-        let by = match (limit.by, limit.counting) {
+impl Row {
+    /// What counts as one source of its limit, and what is counted.
+    #[must_use]
+    pub const fn counted(&self) -> &'static str {
+        match (self.limit.by, self.limit.counting) {
             (Source::Hardware, _) => "hardware address, every request",
             (Source::Address, Counting::EveryPacket) => "address, every packet",
             (Source::Address, Counting::HandshakeBegun) => "address, every handshake begun",
             (Source::Address, Counting::NewConnection) => "address, every new connection",
-        };
+        }
+    }
+}
+
+/// Everything a machine can open, in the order the manual and the
+/// firewall's page list it: one row for each kind of opening ([`kinds`]),
+/// its ports, where it is made and its limit, and the echo.
+#[must_use]
+pub fn table() -> Vec<Row> {
+    kinds()
+        .iter()
+        .map(|(of, protocol)| Row {
+            named: of.named(*protocol),
+            ports: of.ports(*protocol).said(*protocol),
+            from: of.reached_from(),
+            limit: Limit::of(of, *protocol),
+        })
+        .chain([Row {
+            named: "Echo (ping)",
+            ports: "ICMP and ICMPv6 echo requests".to_owned(),
+            from: "each `provider` network",
+            limit: ECHO,
+        }])
+        .collect()
+}
+
+/// [`table`] as the manual's Markdown table of limits: what is guarded, on
+/// which ports, what counts as one source, the ceiling and why.
+#[must_use]
+pub fn table_markdown() -> String {
+    let mut out = String::from(
+        "| Service | Ports | Counted per | Ceiling per source | Why this number |\n\
+         | --- | --- | --- | --- | --- |\n",
+    );
+    for row in table() {
         let _ = writeln!(
             out,
-            "| {service} | {by} | {} | {} |",
-            limit.said(),
-            limit.reason
+            "| {} | {} | {} | {} | {} |",
+            row.named,
+            row.ports,
+            row.counted(),
+            row.limit.said(),
+            row.limit.reason
+        );
+    }
+    out
+}
+
+/// [`table`] as the firewall's page says what a machine opens, under
+/// "Declared ports": each opening, its ports, where it is made and from
+/// whom, and its ceiling.
+#[must_use]
+pub fn declared_markdown() -> String {
+    let mut out = String::from(
+        "| Opening | Ports | From | Ceiling per source | Counted per |\n\
+         | --- | --- | --- | --- | --- |\n",
+    );
+    for row in table() {
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {} | {} |",
+            row.named,
+            row.ports,
+            row.from,
+            row.limit.said(),
+            row.counted()
         );
     }
     out
@@ -949,57 +1185,50 @@ fn served(config: &Config) -> Vec<Opening> {
     let mut out = Vec::new();
     for network in &config.networks {
         let served = network.served();
-        for (service, protocol, port, because, of) in [
-            (
-                Served::Dns,
-                Protocol::Udp,
-                53,
-                "the resolver this machine runs",
-                Of::Resolver,
-            ),
-            (
-                Served::Dns,
-                Protocol::Tcp,
-                53,
-                "the same, for an answer too long for one packet",
-                Of::ResolverOverTcp,
-            ),
-            (
-                Served::Dhcp,
-                Protocol::Udp,
-                67,
-                "the addresses this machine hands out",
-                Of::Dhcp,
-            ),
-            (
-                Served::Ntp,
-                Protocol::Udp,
-                123,
-                "the clock this machine keeps",
-                Of::Clock,
-            ),
+        for (service, of, protocol) in [
+            (Served::Dns, Of::Resolver, Protocol::Udp),
+            (Served::Dns, Of::ResolverOverTcp, Protocol::Tcp),
+            (Served::Dhcp, Of::Dhcp, Protocol::Udp),
+            (Served::Ntp, Of::Clock, Protocol::Udp),
             // NTS beside it: a machine that serves a network has the
             // domain the internal CA vouches for (Q-263, Q-278).
-            (
-                Served::Ntp,
-                Protocol::Tcp,
-                crate::schema::time::NTS_KE,
-                "the keys of the clock this machine keeps, over NTS",
-                Of::ClockKeys,
-            ),
+            (Served::Ntp, Of::ClockKeys, Protocol::Tcp),
         ] {
             if !served.contains(&service) {
                 continue;
             }
-            out.push(Opening::new(
-                (network.name.value.clone(), protocol, port),
-                because.to_owned(),
-                of,
-                Origin::placed("networks.role", &network.role),
+            out.extend(on_fixed_ports(
+                (&network.name.value, protocol),
+                &of,
+                str::to_owned,
+                &Origin::placed("networks.role", &network.role),
             ));
         }
     }
     out
+}
+
+/// The openings of `of` over `protocol` from the network `from`, one on each
+/// port atomos fixes for it ([`Of::ports`]), each for the reason `because`
+/// makes of what answers there: the one way such a port is opened.
+fn on_fixed_ports(
+    (from, protocol): (&str, Protocol),
+    of: &Of,
+    because: impl Fn(&str) -> String,
+    origin: &Origin,
+) -> Vec<Opening> {
+    of.ports(protocol)
+        .fixed()
+        .iter()
+        .map(|(port, what)| {
+            Opening::new(
+                (from.to_owned(), protocol, *port),
+                because(what),
+                of.clone(),
+                origin.clone(),
+            )
+        })
+        .collect()
 }
 
 /// The networks this machine answers an echo on (Q-255): the ones it serves
@@ -1047,22 +1276,22 @@ pub fn openings(config: &Config) -> Vec<Opening> {
 
     if let Some(ssh) = &config.ssh {
         for network in &ssh.reachable_from.value {
-            out.push(Opening::new(
-                (network.value.clone(), Protocol::Tcp, SSH_PORT),
-                "ssh, which this file asked for".to_owned(),
-                Of::Ssh,
-                Origin::placed("ssh.reachable_from", network),
+            out.extend(on_fixed_ports(
+                (&network.value, Protocol::Tcp),
+                &Of::Ssh,
+                str::to_owned,
+                &Origin::placed("ssh.reachable_from", network),
             ));
         }
     }
 
     // The receiver of pushed versions, on each network that reaches it.
     for network in pushed_from(config) {
-        out.push(Opening::new(
-            (network.value.clone(), Protocol::Tcp, RECEIVE_PORT),
-            "the versions an administrator pushes, over mutual TLS".to_owned(),
-            Of::Receiver,
-            Origin::placed("updates.reachable_from", network),
+        out.extend(on_fixed_ports(
+            (&network.value, Protocol::Tcp),
+            &Of::Receiver,
+            str::to_owned,
+            &Origin::placed("updates.reachable_from", network),
         ));
     }
 
@@ -1090,18 +1319,11 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     // listener.
     if let Some(pair) = &config.pair {
         for shared in config.failovers() {
-            out.push(Opening::new(
-                (
-                    shared.network.clone(),
-                    Protocol::Tcp,
-                    crate::project::FAILOVER_PORT,
-                ),
-                format!(
-                    "DHCP failover, for {} at {} alone",
-                    pair.partner, shared.partner
-                ),
-                Of::Failover(shared.partner.clone()),
-                Origin::in_the_project("machines.instances", Some(pair.entered.line)),
+            out.extend(on_fixed_ports(
+                (&shared.network, Protocol::Tcp),
+                &Of::Failover(shared.partner.clone()),
+                |what| format!("{what}, for {} at {} alone", pair.partner, shared.partner),
+                &Origin::in_the_project("machines.instances", Some(pair.entered.line)),
             ));
         }
     }
@@ -1173,12 +1395,12 @@ fn backed_up(config: &Config) -> Vec<Opening> {
                 (source.network.clone(), source.address.clone(), holds)
             })
         }))
-        .map(|(network, address, origin)| {
-            Opening::new(
-                (network, Protocol::Tcp, crate::schema::backup::PORT),
-                format!("the backup's endpoint, for {address} alone"),
-                Of::Backup(address),
-                origin,
+        .flat_map(|(network, address, origin)| {
+            on_fixed_ports(
+                (&network, Protocol::Tcp),
+                &Of::Backup(address.clone()),
+                |what| format!("{what}, for {address} alone"),
+                &origin,
             )
         })
         .collect()
@@ -1192,25 +1414,19 @@ fn reflected(config: &Config) -> Vec<Opening> {
     let pairs = crate::reflection::pairs(config);
     let mut out = Vec::new();
     for network in crate::reflection::networks_of(config, &pairs) {
-        for (port, because) in [
-            (MDNS_PORT, "the reflector's multicast DNS"),
-            (SSDP_PORT, "the reflector's SSDP"),
-        ] {
-            out.push(Opening::new(
-                (network.name.clone(), Protocol::Udp, port),
-                because.to_owned(),
-                Of::Reflector,
-                Origin::located("networks.name", network.entered),
-            ));
-        }
-        if pairs.iter().any(|pair| pair.announcer == network.name) {
-            out.push(Opening::new(
-                (network.name, Protocol::Udp, REFLECTOR_SEARCH_PORT),
-                "the answers to the SSDP searches the reflector sends".to_owned(),
-                Of::Reflector,
-                Origin::located("networks.name", network.entered),
-            ));
-        }
+        // The search port only where the reflector searches, on a network
+        // whose announcements it reflects.
+        let searched = pairs.iter().any(|pair| pair.announcer == network.name);
+        out.extend(
+            on_fixed_ports(
+                (&network.name, Protocol::Udp),
+                &Of::Reflector,
+                str::to_owned,
+                &Origin::located("networks.name", network.entered),
+            )
+            .into_iter()
+            .filter(|opening| searched || opening.port != REFLECTOR_SEARCH_PORT),
+        );
     }
     out
 }
@@ -1372,33 +1588,17 @@ pub fn internet_reachable(config: &Config) -> Vec<Opening> {
 fn cluster(config: &Config, out: &mut Vec<Opening>) {
     if let Some(cluster) = &config.cluster {
         for member in cluster.others(config.name.value.as_reference()) {
-            for (protocol, port, what) in [
-                (Protocol::Tcp, crate::project::API_PORT, "the API server"),
-                (
-                    Protocol::Tcp,
-                    crate::project::ETCD_CLIENT_PORT,
-                    "etcd's clients",
-                ),
-                (
-                    Protocol::Tcp,
-                    crate::project::ETCD_PEER_PORT,
-                    "etcd's peers",
-                ),
-                (Protocol::Tcp, crate::project::KUBELET_PORT, "the kubelet"),
-                (
-                    Protocol::Udp,
-                    crate::project::POD_TUNNEL_PORT,
-                    "the pods' tunnel",
-                ),
-            ] {
-                out.push(Opening::new(
-                    (cluster.network.clone(), protocol, port),
-                    format!(
-                        "{what} of the cluster {}, for {} at {} alone",
-                        cluster.name, member.name, member.address
-                    ),
-                    Of::Cluster(member.address.clone()),
-                    Origin::in_the_project("sites.cluster", Some(cluster.entered.line)),
+            for protocol in [Protocol::Tcp, Protocol::Udp] {
+                out.extend(on_fixed_ports(
+                    (&cluster.network, protocol),
+                    &Of::Cluster(member.address.clone()),
+                    |what| {
+                        format!(
+                            "{what} of the cluster {}, for {} at {} alone",
+                            cluster.name, member.name, member.address
+                        )
+                    },
+                    &Origin::in_the_project("sites.cluster", Some(cluster.entered.line)),
                 ));
             }
         }
@@ -1407,7 +1607,10 @@ fn cluster(config: &Config, out: &mut Vec<Opening>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Counting, Limit, Of, Protocol, carried, kinds, table, table_markdown};
+    use super::{
+        Counting, Limit, Of, Ports, Protocol, Unwritten, carried, declared_markdown, kinds, table,
+        table_markdown,
+    };
     use crate::schema::firewall::Route;
 
     #[test]
@@ -1634,7 +1837,10 @@ mod tests {
         let table = table_markdown();
         let rows: Vec<&str> = table.lines().collect();
         assert_eq!(rows.len(), 2 + kinds().len() + 1, "{table}");
-        assert!(rows[0].starts_with("| Service | Counted per |"), "{table}");
+        assert!(
+            rows[0].starts_with("| Service | Ports | Counted per |"),
+            "{table}"
+        );
         for (service, counted) in [
             ("| DHCP |", "| hardware address, every request |"),
             ("| SSH |", "| address, every new connection |"),
@@ -1647,6 +1853,122 @@ mod tests {
                 .copied()
                 .unwrap_or_default();
             assert!(row.contains(counted), "{service}: {row}\n{table}");
+        }
+    }
+
+    #[test]
+    fn each_kind_s_fixed_ports_are_the_ones_its_protocol_is_reached_on() {
+        // Verifies: REQ-FIREWALL-15
+        // Class: C.
+        // Technique: exhaustive, over the kinds (oracle: each protocol's
+        // own registration -- DNS 53 (RFC 1035 section 4.2),
+        // DHCP's server 67 (RFC 2131 section 4.1), NTP 123 (RFC 5905), NTS's
+        // key exchange 4460 (RFC 8915), SSH 22 (RFC 4253), multicast DNS 5353
+        // (RFC 6762), SSDP 1900 (UDA 2.0) -- and atomos's own: the receiver's
+        // 7443 (decision 0098), the backup's 2022, Kea's failover 8001, k3s's
+        // 6443, 2379, 2380 and 10250 and flannel's 51820, the reflector's
+        // 61900 above Linux's ephemeral range).
+        let fixed = |of: &Of, protocol| -> Vec<u16> {
+            of.ports(protocol)
+                .fixed()
+                .iter()
+                .map(|(port, _)| *port)
+                .collect()
+        };
+        let none = String::new;
+        let listed = [
+            (Of::Resolver, Protocol::Udp, vec![53]),
+            (Of::ResolverOverTcp, Protocol::Tcp, vec![53]),
+            (Of::Dhcp, Protocol::Udp, vec![67]),
+            (Of::Clock, Protocol::Udp, vec![123]),
+            (Of::ClockKeys, Protocol::Tcp, vec![4460]),
+            (Of::Ssh, Protocol::Tcp, vec![22]),
+            (Of::Receiver, Protocol::Tcp, vec![7443]),
+            (Of::Backup(none()), Protocol::Tcp, vec![2022]),
+            (Of::Failover(none()), Protocol::Tcp, vec![8001]),
+            (Of::WireGuard(none()), Protocol::Udp, vec![]),
+            (Of::Link(none()), Protocol::Udp, vec![]),
+            (Of::Service(none()), Protocol::Tcp, vec![]),
+            (Of::Service(none()), Protocol::Udp, vec![]),
+            (Of::Reflector, Protocol::Udp, vec![5353, 1900, 61_900]),
+            (
+                Of::Cluster(none()),
+                Protocol::Tcp,
+                vec![6443, 2379, 2380, 10_250],
+            ),
+            (Of::Cluster(none()), Protocol::Udp, vec![51_820]),
+        ];
+        // Every kind over each of its protocols, each once, in `kinds`'s
+        // order.
+        assert_eq!(
+            listed
+                .iter()
+                .map(|(of, protocol, _)| (of.clone(), *protocol))
+                .collect::<Vec<_>>(),
+            kinds()
+        );
+        for (of, protocol, ports) in listed {
+            assert_eq!(fixed(&of, protocol), ports, "{of:?} over {protocol:?}");
+        }
+    }
+
+    #[test]
+    fn a_kind_s_ports_are_said_as_fixed_one_or_several_or_by_the_field_that_writes_them() {
+        // Verifies: REQ-MODULE-7
+        // Class: C.
+        // Technique: partition -- one fixed port, several, a written port
+        // with WireGuard's own beside it, one led by a link's name, one
+        // written for every service (oracle: the protocol's word and port
+        // as nft(8) writes them, `udp/53`).
+        let none = String::new;
+        assert_eq!(
+            Of::Resolver.ports(Protocol::Udp).said(Protocol::Udp),
+            "`udp/53`"
+        );
+        assert_eq!(
+            Of::Reflector.ports(Protocol::Udp).said(Protocol::Udp),
+            "`udp/5353` (the reflector's multicast DNS), `udp/1900` (the reflector's SSDP), \
+             `udp/61900` (the answers to the SSDP searches the reflector sends)"
+        );
+        assert_eq!(
+            Of::WireGuard(none()).ports(Protocol::Udp),
+            Ports::Written {
+                at: "the access's `port`",
+                unwritten: Unwritten::Port(51_820)
+            }
+        );
+        assert_eq!(
+            Of::WireGuard(none())
+                .ports(Protocol::Udp)
+                .said(Protocol::Udp),
+            "`udp/<port>`: the access's `port`, else 51820"
+        );
+        assert_eq!(
+            Of::Link(none()).ports(Protocol::Udp).said(Protocol::Udp),
+            "`udp/<port>`: the link's `port`, else the one of 62000 to 65535 its name leads to"
+        );
+        assert_eq!(
+            Of::Service(none()).ports(Protocol::Tcp).said(Protocol::Tcp),
+            "`tcp/<port>`: each of the service's `speaks`"
+        );
+    }
+
+    #[test]
+    fn the_firewall_s_table_names_every_opening_with_its_ports_and_where_it_is_made() {
+        // Verifies: REQ-MODULE-7
+        // Class: C.
+        // Technique: exhaustive, a row for each kind and the echo, each of
+        // five cells (oracle: the receiver's, the backup's and the cluster's
+        // ports, which a table written by hand had left out).
+        let table = declared_markdown();
+        let rows: Vec<&str> = table.lines().collect();
+        assert_eq!(rows.len(), 2 + kinds().len() + 1, "{table}");
+        assert!(rows[0].starts_with("| Opening | Ports | From |"), "{table}");
+        for row in &rows {
+            assert_eq!(row.matches(" | ").count(), 4, "{row}");
+        }
+        for wanted in ["`tcp/7443`", "`tcp/2022`", "`tcp/6443` (the API server)"] {
+            assert!(table.contains(wanted), "{wanted}\n{table}");
         }
     }
 }

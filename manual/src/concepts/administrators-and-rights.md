@@ -496,13 +496,14 @@ key at once, alone, as any administrator who holds `full` may.
 Whether one of the project's machines is admitted is decided by acts in
 the project's admission register. `atomos device` makes them: `admit` a
 machine by its public identity, `lock` and `unlock` it, `revoke` it and
-`lift` the revocation, and `wipe` it, which orders a locked machine to
-wipe itself. Each act is signed by your administrator key, judged by the
-register's rule of who signs and by [the velocity
-brake](the-velocity-brake.md), and appended to the register's log, kept
-beside the project file as `atomos.project.register`. A project with a
-Management Plane is refused: its register is the plane's, written by the
-majority of its sites.
+`lift` the revocation, and `wipe`, which logs the order to wipe a locked
+machine: the register holds it as to be wiped, and `atomos publish`
+pushes nothing to it from then on. Each act is signed by your
+administrator key, judged by the register's rule of who signs and by [the
+velocity brake](the-velocity-brake.md), and appended to the register's
+log, kept beside the project file as `atomos.project.register`. A project
+with a Management Plane is refused: its register is the plane's, written
+by the majority of its sites.
 
 - **Founded by an owner.** The register's first act, logged by the first
   command that writes it, grants your key `full` until the day the
@@ -529,16 +530,16 @@ majority of its sites.
 - **An infrastructure machine's lock is confirmed.** It first says what
   the register and the project file place at the machine's site, and is
   confirmed by typing the machine's name. An endpoint's lock asks for no
-  name. A wiped machine is not unlocked: it is revoked, and then the
-  revocation lifted.
+  name. A machine to be wiped is not unlocked: it is revoked, and then
+  the revocation lifted.
 - **Each act is judged before anything is written.** `-n`/`--dry-run`
   rehearses an act: it is made, signed and judged against the register as
   it stands, and the standing it would leave is said; nothing is written.
   An act past one of the brake's limits is still logged, as the one
   administrator holds `full`, and is said as an alert; one at half a limit
   is said as a note. `atomos publish` reads the register before every push
-  and pushes nothing to a machine it locked, wiped or revoked, and nothing
-  to any machine while the register is lost (below).
+  and pushes nothing to a machine it holds as locked, to be wiped or
+  revoked, and nothing to any machine while the register is lost (below).
 - **The administrator list's changes are acts too.** `atomos admin set`,
   `atomos admin remove`, and the recovery key made by `atomos key create
   recovery` or replaced by `atomos key rotate recovery` or `atomos admin
@@ -571,14 +572,14 @@ passphrase, and `atomos key create recovery` and `atomos key rotate
 recovery` before any word of the new key is shown. An older copy undoes
 the acts logged after it, and nothing tells it apart: a push reads the
 register by its verifier, and the next act holds it to the key the vault's
-seed makes. A machine the register locked, wiped or revoked stays so, and
-no command begins a new register in its place. No command ends or resets
-a register either, and no vault command deletes, renames or overwrites
-`register_checkpoint` or `register_checkpoint_begun`: without them the
-register would read as never begun. Where the vault keeps no seed and the
-register's directory is not there, the project keeps no register yet, and
-a push says so: its first entry is written by the project's first `atomos
-device admit`.
+seed makes. A machine the register holds as locked, to be wiped or
+revoked stays so, and no command begins a new register in its place. No
+command ends or resets a register either, and no vault command deletes,
+renames or overwrites `register_checkpoint` or
+`register_checkpoint_begun`: without them the register would read as
+never begun. Where the vault keeps no seed and the register's directory is
+not there, the project keeps no register yet, and a push says so: its
+first entry is written by the project's first `atomos device admit`.
 
 A register is begun only where the vault keeps no seed, under the vault's
 lock, in an order a command cut short leaves for the next to finish: the

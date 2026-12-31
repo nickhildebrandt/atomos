@@ -558,11 +558,12 @@ pub enum Command {
         what: SshHosts,
     },
 
-    /// Admit, lock, revoke or wipe the project's machines (decision 0379)
+    /// Admit, lock or revoke the project's machines, or order a wipe
     ///
     /// The project's admission register, where it has no plane: each
-    /// machine admitted, locked, unlocked, revoked, lifted or wiped by an
-    /// act your key signs, which the register logs and every push reads.
+    /// machine admitted, locked, unlocked, revoked or lifted, or its wipe
+    /// ordered, by an act your key signs, which the register logs and every
+    /// push reads.
     ///
     /// The project's vault keeps the seed of the register's checkpoint key,
     /// `register_checkpoint`, from its first act on: where it does and
@@ -571,8 +572,8 @@ pub enum Command {
     /// every act of the register, its rehearsal too, is refused with exit 1
     /// until the directory is put back whole from the newest copy the
     /// project keeps, its version control or another copy of it; a machine
-    /// the register locked, wiped or revoked stays so, and no command
-    /// begins a new register in its place.
+    /// the register holds as locked, to be wiped or revoked stays so, and no
+    /// command begins a new register in its place.
     Device {
         /// What to do.
         #[command(subcommand)]
@@ -935,7 +936,11 @@ pub enum Devices {
         #[command(flatten)]
         act: DeviceArguments,
     },
-    /// Order a locked machine to wipe itself
+    /// Log the order to wipe a locked machine
+    ///
+    /// The order is signed by your key and logged in the admission
+    /// register, and `atomos publish` pushes nothing to the machine after
+    /// it.
     Wipe {
         /// The project, the machine and the rehearsal.
         #[command(flatten)]
