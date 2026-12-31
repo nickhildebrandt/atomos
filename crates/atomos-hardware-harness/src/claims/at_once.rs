@@ -6,8 +6,8 @@
 //! coordinator's brief firstoverviewclick, its second addendum). Every
 //! other claim that opens something through the overview waits half a
 //! second after Super and a second and a half before Return
-//! (`files-resize`'s [`super::resize::OVERVIEW`] and
-//! [`super::resize::SEARCHED`]): a first opening slower than that to take
+//! (`files-resize`'s [`OVERVIEW`](crate::overview::OVERVIEW) and
+//! [`SEARCHED`](crate::overview::SEARCHED)): a first opening slower than that to take
 //! its keys is hidden by the very pause. These wait for nothing.
 //!
 //! - `typed-at-once`: Super, the app's name and Return, each key held
