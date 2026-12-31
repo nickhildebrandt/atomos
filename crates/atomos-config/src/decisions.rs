@@ -36,7 +36,8 @@ pub struct Decision {
 /// Every decision this configuration implies, in a settled order.
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Decision> {
-    let mut out = vec![host_name(config), timezone(config), plane(config)];
+    let mut out = vec![host_name(config), timezone(config)];
+    out.extend(plane(config));
     out.extend(resolver_and_forwarding(config));
     out.extend(upstream(config));
     out.extend(threats(config));
@@ -277,21 +278,30 @@ fn velocity_brake(config: &Config) -> Option<Decision> {
 /// it (Q-511, roadmap M9.56), said on every machine: of a managed project,
 /// where; of an image project's, why it has none and what would ask one
 /// (D-20261229-2348-3) -- the networks this machine serves named, as they
-/// are the reason a reader expects.
-fn plane(config: &Config) -> Decision {
+/// are the reason a reader expects. On a router pair's members, where it
+/// runs on one of them, what each is to the other besides: the plane on one
+/// member alone, the other serving on where it is lost and the plane then
+/// down, never moved by itself (D-20261226-1644, D-20261227-2253). On the
+/// plane's machine, where the project's images are built ([`built`]).
+fn plane(config: &Config) -> Vec<Decision> {
     use crate::project::plane::{Management, Unmanaged};
     let because =
         "the project's `plane`, the one place a managed project writes (Q-511, Q-621)".to_owned();
-    match &config.management {
-        Management::Image(Unmanaged::Alone) => Decision {
+    // The pair's other member, where this machine is a pair's member.
+    let partner = config.pair.as_ref().map(|pair| pair.partner.as_str());
+    let lost = "nothing moves the plane by itself after a failure (D-20261226-1644, \
+                D-20261227-2253): it comes back with its member, or by its signed move \
+                (Q-511, roadmap M9.58), a person's act";
+    match (&config.management, partner) {
+        (Management::Image(Unmanaged::Alone), _) => vec![Decision {
             about: "plane",
             decided: "none: a machine of no project".to_owned(),
             because: "its file is read with no project beside it, and a plane is written in a \
                       project's file (Q-511), whatever the machine provides; written into a \
                       project, that project's files decide"
                 .to_owned(),
-        },
-        Management::Image(Unmanaged::Untriggered) => {
+        }],
+        (Management::Image(Unmanaged::Untriggered), _) => {
             let served: Vec<&str> = config
                 .networks
                 .iter()
@@ -306,7 +316,7 @@ fn plane(config: &Config) -> Decision {
                     served.join(", ")
                 )
             };
-            Decision {
+            vec![Decision {
                 about: "plane",
                 decided: "none: an image project".to_owned(),
                 because: format!(
@@ -315,18 +325,90 @@ fn plane(config: &Config) -> Decision {
                      no `plane` is written (Q-511, Q-621){serving}; any one of these makes \
                      the project managed, and `atomos validate` then asks where its plane runs"
                 ),
-            }
+            }]
         }
-        Management::Plane { .. } => Decision {
+        (Management::Plane { builds, .. }, None) => std::iter::once(Decision {
             about: "plane",
             decided: "the project's Management Plane runs here, whole".to_owned(),
             because,
-        },
-        Management::Consumer { plane } => Decision {
+        })
+        .chain(built(*builds, None))
+        .collect(),
+        (Management::Plane { builds, .. }, Some(partner)) => std::iter::once(Decision {
+            about: "plane",
+            decided: format!(
+                "the project's Management Plane runs here, whole, on this member of the pair \
+                 alone; {partner}, built from the same file, consumes it and runs none of it"
+            ),
+            because: format!(
+                "{because}, which names this member (Q-622: a router may host it); lost, this \
+                 member is not replaced: {partner} serves the pair's networks on by VRRP, its \
+                 function never depending on the plane, and the plane is down until it is back \
+                 -- {lost}"
+            ),
+        })
+        .chain(built(*builds, Some(partner)))
+        .collect(),
+        (Management::Consumer { plane }, Some(partner)) if partner == plane => vec![Decision {
+            about: "plane",
+            decided: format!(
+                "the project's Management Plane runs on {plane}, this pair's other member, and \
+                 never here: no part of it starts on this member"
+            ),
+            because: format!(
+                "{because}, which names {plane}; where {plane} is lost, this member serves the \
+                 pair's networks on by VRRP and the plane is down until {plane} is back -- {lost}"
+            ),
+        }],
+        (Management::Consumer { plane }, _) => vec![Decision {
             about: "plane",
             decided: format!("the project's Management Plane runs on {plane}"),
             because,
-        },
+        }],
+    }
+}
+
+/// Where the project's images are built, said on the plane's machine
+/// (D-20261229-1147-11: "Images are built in the management"): where no
+/// single machine of the project has a pool to build on, by an
+/// administrator, which every plane's machine says; and on a member of a
+/// router pair, `partner` the other, never there, whose pools are both
+/// members' (REQ-PLANE-26), which it says in either case. Nothing on a
+/// single machine whose project builds on a pool, the placement's own
+/// (Q-472), or where not every machine is read.
+fn built(builds: Option<crate::project::plane::Builds>, partner: Option<&str>) -> Option<Decision> {
+    use crate::project::plane::Builds;
+    let administrator = (builds == Some(Builds::ByAnAdministrator)).then_some(
+        "no single machine of the project has a pool to build on, so an administrator builds \
+         the project's signed version with the plane's own atomos version and hands it to the \
+         plane, which checks the signature and rolls it out in its own order",
+    );
+    let because = "images are built in the management, and by an administrator only where it \
+                   cannot build (D-20261229-1147-11); until the plane's scheduler is built \
+                   (roadmap M9.24) the administrator's computer builds every project";
+    match (partner, administrator) {
+        (None, None) => None,
+        (None, Some(administrator)) => Some(Decision {
+            about: "builds",
+            decided: format!(
+                "the project's images are not built in its management: {administrator}"
+            ),
+            because: because.to_owned(),
+        }),
+        (Some(partner), administrator) => Some(Decision {
+            about: "builds",
+            decided: format!(
+                "the project's images are never built on this member: {}",
+                administrator.unwrap_or(
+                    "on the pool of a single machine that holds `builds`, which the files are \
+                     asked for once the plane's scheduler is built (roadmap M9.24)"
+                )
+            ),
+            because: format!(
+                "a pool of the pair's one file is {partner}'s too, so that `builds` there would \
+                 build on both members, and it is refused; {because}"
+            ),
+        }),
     }
 }
 

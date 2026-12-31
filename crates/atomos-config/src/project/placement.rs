@@ -75,7 +75,7 @@ pub(crate) struct Facts {
     /// perimeter's.
     pub(crate) perimeter: Vec<String>,
     /// A desktop session it carries.
-    desktop: bool,
+    pub(crate) desktop: bool,
     /// None of its pools is redundant.
     unmirrored: bool,
     /// Whether it may sleep.
@@ -164,11 +164,14 @@ impl Facts {
         let perimeter = !self.perimeter.is_empty();
         let sleeps = self.sleep != Asleep::Never;
         match placement {
-            // The plane's machine never sleeps once it is there: only a
-            // line written against it counts.
+            // A desktop session first (Q-622: "only a desktop should not
+            // carry them"), the perimeter after it, so that a router ranks
+            // before the laptops it serves. The plane's machine never
+            // sleeps once it is there: only a line written against it
+            // counts.
             Placement::Plane => (
-                perimeter,
                 self.desktop,
+                perimeter,
                 self.unmirrored,
                 self.sleep == Asleep::Written,
             ),
@@ -182,19 +185,34 @@ impl Facts {
     /// Why it is recommended for each of `placements`, as the refusal says
     /// it: the plane alone, or the builds, the tests or both on one line.
     fn said(&self, placements: &[Placement]) -> String {
-        let mut said = vec![if self.perimeter.is_empty() {
+        let plane = placements.contains(&Placement::Plane);
+        // The plane ranks a desktop session first: one off the perimeter
+        // with a desktop does not count against a machine with none.
+        let without = if plane && !self.desktop {
+            " with no desktop session"
+        } else {
+            ""
+        };
+        let perimeter = if self.perimeter.is_empty() {
             "the internet reaches nothing of it and it serves no network".to_owned()
         } else {
             format!(
-                "no machine of the project that could carry it stands off the perimeter, and on \
-                 it {}",
+                "no machine of the project{without} that could carry it stands off the \
+                 perimeter, and on it {}",
                 self.perimeter.join(", ")
             )
-        }];
-        if !self.desktop {
-            said.push("nobody works at it in a desktop session".to_owned());
-        }
-        if placements.contains(&Placement::Plane) {
+        };
+        let desktop = if self.desktop {
+            None
+        } else {
+            Some("nobody works at it in a desktop session".to_owned())
+        };
+        let mut said = Vec::new();
+        if plane {
+            said.push(desktop.unwrap_or_else(|| {
+                "every machine of the project that could carry it has a desktop session".to_owned()
+            }));
+            said.push(perimeter);
             if !self.unmirrored {
                 said.push("a pool of it is redundant".to_owned());
             }
@@ -209,6 +227,8 @@ impl Facts {
                 "it never sleeps".to_owned()
             });
         } else {
+            said.push(perimeter);
+            said.extend(desktop);
             said.push(match self.sleep {
                 Asleep::Written => {
                     "it may sleep, and a job it holds then moves to another machine".to_owned()
@@ -245,9 +265,10 @@ impl Facts {
 
 /// The machine of `files` the placement model puts `placement` of `project`
 /// on, its plane, written or recommended, `plane`: a single machine
-/// (`instances: one`) -- with a pool, for builds and tests -- the best by
-/// the model's order, the first the project lists among equals. None where
-/// no such machine is read.
+/// (`instances: one`) -- with a pool, for builds and tests; for the plane a
+/// router pair's member too, which runs it alone -- the best by the model's
+/// order, the first the project lists among equals. None where no such
+/// machine is read.
 #[must_use]
 pub fn best(
     project: &Project,
@@ -268,7 +289,7 @@ fn best_of(
     files
         .iter()
         .enumerate()
-        .filter(|(_, (entry, ..))| entry.instances.value == Instances::One)
+        .filter(|(_, (entry, ..))| runs_alone(entry, placement))
         .map(|(index, (entry, _, file))| {
             (
                 index,
@@ -278,6 +299,19 @@ fn best_of(
         .filter(|(_, facts)| facts.may_carry(placement))
         .min_by_key(|(_, facts)| facts.rank(placement))
         .map(|(index, _)| index)
+}
+
+/// Whether the machine `entry` may hold `placement` on its own: a single
+/// machine; and for the plane a router pair's member too, which the
+/// project's `plane` names by its own name, so that its partner, built from
+/// the same file, runs none of it. A pool of a pair's file is both
+/// members', so builds and tests are never placed there.
+fn runs_alone(entry: &Entry, placement: Placement) -> bool {
+    match entry.instances.value {
+        Instances::One => true,
+        Instances::Pair => placement == Placement::Plane,
+        Instances::Many => false,
+    }
 }
 
 /// Why the placement model puts `placement` on the machine `name` of
@@ -309,22 +343,16 @@ pub(crate) fn recommended_because(
 /// # Errors
 ///
 /// [`Error::Invalid`] at a word `builds` or `tests` on a class's or a
-/// router pair's pool or in an image project; as [`unplaced`].
+/// router pair's pool or in an image project.
 pub(crate) fn jobs(
     project: &Project,
-    path: &str,
     files: &[(&Entry, &str, &ImageFile)],
     plane: Option<&str>,
     missing: &mut Vec<Missing>,
 ) -> Result<(), Error> {
     let managed = plane.is_some();
     let jobs = [Holds::Builds, Holds::Tests];
-    // Whether every machine is read -- a router pair's members of one file
-    // -- so that what none of them holds, and the project's kind, is known.
-    let whole = project
-        .machines
-        .iter()
-        .all(|entry| files.iter().any(|(read, ..)| read.file() == entry.file()));
+    let whole = every_machine_read(project, files);
     for (entry, file_path, file) in files {
         for word in file
             .pools
@@ -356,9 +384,12 @@ pub(crate) fn jobs(
             } else if entry.instances.value == Instances::Pair {
                 (
                     format!("{} on a router pair", word.value.word()),
-                    "a machine that builds or tests is one, enrolled and attested on its own, and \
-                     a router pair is two machines built from one file, as the plane is never \
-                     placed on one: hold it on a pool of a single machine",
+                    "a router pair is two machines built from one file, whose pools are both \
+                     members': the word would build or test on both, where the plane runs on \
+                     one member at most. Hold it on a pool of a single machine; where none has \
+                     one, an administrator builds the project's signed version with the plane's \
+                     own atomos version and hands it to the plane, which checks the signature \
+                     and rolls it out in its own order",
                 )
             } else {
                 continue;
@@ -377,9 +408,37 @@ pub(crate) fn jobs(
         }
     }
     if whole && managed {
-        unplaced(project, path, files, (UNPLACED, plane), missing)?;
+        unplaced(project, files, (UNPLACED, plane), missing);
     }
     Ok(())
+}
+
+/// Whether every machine of `project` is read in `files` -- a router
+/// pair's members of one file -- so that what none of them holds, and the
+/// project's kind, is known.
+fn every_machine_read(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> bool {
+    project
+        .machines
+        .iter()
+        .all(|entry| files.iter().any(|(read, ..)| read.file() == entry.file()))
+}
+
+/// Where the images of `project`, managed, are built, its machines read in
+/// `files`: on a pool of a single machine where one has a pool -- the
+/// machine [`unplaced`] asks `holds` of --, and by an administrator where
+/// none has (D-20261229-1147-11); none where not every machine is read.
+pub(crate) fn builds(
+    project: &Project,
+    files: &[(&Entry, &str, &ImageFile)],
+) -> Option<super::plane::Builds> {
+    use super::plane::Builds;
+    every_machine_read(project, files).then(|| {
+        if best_of(project, files, Placement::Builds, None).is_some() {
+            Builds::OnAPool
+        } else {
+            Builds::ByAnAdministrator
+        }
+    })
 }
 
 /// What the refusal of a managed project that places its builds or its
@@ -398,20 +457,16 @@ pub const UNPLACED: Waits = Waits::Building("M9.24");
 /// the project's, written or recommended: on a pool
 /// of the machine the placement model puts it on, with the line to write
 /// there; a line another choice proposes on that pool takes the words too.
-///
-/// # Errors
-///
-/// [`Error::Invalid`] at the project's name where none of its single
-/// machines has a pool to hold what is unplaced.
+/// Nothing where no single machine has a pool: an administrator builds
+/// then (D-20261229-1147-11).
 pub(crate) fn unplaced(
     project: &Project,
-    path: &str,
     files: &[(&Entry, &str, &ImageFile)],
     (required, plane): (Waits, Option<&str>),
     missing: &mut Vec<Missing>,
-) -> Result<(), Error> {
+) {
     if required != Waits::Nothing {
-        return Ok(());
+        return;
     }
     let jobs = [
         (Holds::Builds, Placement::Builds),
@@ -425,9 +480,9 @@ pub(crate) fn unplaced(
                 .any(|(_, _, file)| file.pools.iter().any(|pool| pool.holds(*job)))
         })
         .unzip();
-    let Some(first) = added.first() else {
-        return Ok(());
-    };
+    if added.is_empty() {
+        return;
+    }
     // Both go where the stricter order puts them: one machine, one pool,
     // one line. The tests' order is the builds' with one fact more
     // (`Facts::rank`), so its first machine is among the builds' first.
@@ -436,23 +491,12 @@ pub(crate) fn unplaced(
     } else {
         Placement::Builds
     };
+    // No single machine has a pool: nothing is asked, as an administrator
+    // builds and tests the project's signed version and hands it to the
+    // plane (D-20261229-1147-11), which the plane's machine says
+    // ([`super::plane::Builds::ByAnAdministrator`]).
     let Some(machine) = best_of(project, files, ranked, plane) else {
-        return Err(super::refused(
-            path,
-            at(&project.name),
-            "pools.holds",
-            (
-                &format!(
-                    "a managed project with no single machine that has a pool to hold its {}",
-                    first.word()
-                ),
-                "a pool of a single machine that holds builds and one that holds tests",
-            ),
-            format!("{:?}", project.name.value),
-            "a managed project builds and tests its images on the pools of its single \
-             machines that hold them (Q-472, roadmap M9.35): give one of them a pool, and \
-             write `holds: [builds, tests]` on it",
-        ));
+        return;
     };
     let (entry, file_path, file) = files[machine];
     let index = project
@@ -479,7 +523,7 @@ pub(crate) fn unplaced(
         let mut line = proposal(holder, (index, pool), &every, &because);
         line.why = format!("{}; and {}", there.why, line.why);
         *there = line;
-        return Ok(());
+        return;
     }
     // After the file's other choices, said in its turn.
     let line = proposal(holder, (index, pool), &added, &because);
@@ -488,7 +532,6 @@ pub(crate) fn unplaced(
         .rposition(|there| there.path == line.path)
         .map_or(missing.len(), |last| last + 1);
     missing.insert(at, line);
-    Ok(())
 }
 
 /// The pool of `pools` the unplaced jobs are proposed on: the one that
@@ -658,16 +701,15 @@ mod tests {
         }
 
         /// What is unplaced, where the refusal waits for nothing.
-        fn unplaced(&self) -> Result<Vec<Missing>, Error> {
+        fn unplaced(&self) -> Vec<Missing> {
             let mut missing = Vec::new();
             unplaced(
                 &self.project,
-                crate::project::FILE,
                 &self.files(),
                 (Waits::Nothing, Some("gw")),
                 &mut missing,
-            )?;
-            Ok(missing)
+            );
+            missing
         }
     }
 
@@ -691,9 +733,7 @@ mod tests {
         // Partition over what is placed: nothing, builds alone, tests
         // alone, both; and over the pool proposed: one that holds nothing,
         // one that holds a word of before, one that holds the other job.
-        let both = Managed::of(&[("nas", &pooled("", false))])
-            .unplaced()
-            .expect("a pool to propose");
+        let both = Managed::of(&[("nas", &pooled("", false))]).unplaced();
         let [proposed] = <[Missing; 1]>::try_from(both).expect("one line for both");
         assert_eq!(
             (
@@ -747,9 +787,7 @@ mod tests {
             ),
         ] {
             let [proposed] = <[Missing; 1]>::try_from(
-                Managed::of(&[("nas", &pooled(holds, second))])
-                    .unplaced()
-                    .expect("a pool to propose"),
+                Managed::of(&[("nas", &pooled(holds, second))]).unplaced(),
             )
             .expect("one line");
             assert_eq!((proposed.after, proposed.replaces), (7, Some(7)), "{holds}");
@@ -757,21 +795,15 @@ mod tests {
         }
         // The other way round: tests placed, builds proposed beside them.
         let [proposed] = <[Missing; 1]>::try_from(
-            Managed::of(&[("nas", &pooled("    holds: [tests]\n", false))])
-                .unplaced()
-                .expect("a pool to propose"),
+            Managed::of(&[("nas", &pooled("    holds: [tests]\n", false))]).unplaced(),
         )
         .expect("one line");
         assert_eq!(proposed.fill, Fill::Holds(1, 0, vec![Holds::Builds]));
         // Of two pools, the first that holds nothing.
         let second = "networks:\n  - network: lan\nsleep: never\npools:\n  - name: tank\n    \
                       disks: 2\n    holds: [backups]\n  - name: more\n    disks: 1\n";
-        let [proposed] = <[Missing; 1]>::try_from(
-            Managed::of(&[("nas", second)])
-                .unplaced()
-                .expect("a pool to propose"),
-        )
-        .expect("one line");
+        let [proposed] =
+            <[Missing; 1]>::try_from(Managed::of(&[("nas", second)]).unplaced()).expect("one line");
         assert_eq!((proposed.after, proposed.replaces), (8, None));
         assert_eq!(
             proposed.fill,
@@ -783,35 +815,85 @@ mod tests {
                 ("nas", &pooled("    holds: [builds]\n", false)),
                 ("lab", &pooled("    holds: [tests]\n", false)),
             ])
-            .unplaced()
-            .expect("placed"),
+            .unplaced(),
             Vec::new()
         );
     }
 
+    /// A dental practice: its plane on `gw-a`, a member of the router pair
+    /// `gw` that serves `lan`, and six desktops on `lan`, the files of the
+    /// pair's members `pair`, of each desktop `desk`.
+    fn practice(pair: &str, desk: &str) -> Managed {
+        let mut text =
+            "name: practice\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: \
+                        lan\n    range: 192.168.10.0/24\nmachines:\n  - name: gw\n    instances: \
+                        pair\n"
+                .to_owned();
+        for desktop in 1..=6 {
+            writeln!(text, "  - name: desk{desktop}\n    instances: one")
+                .expect("a string takes every write");
+        }
+        text.push_str("plane: gw-a\n");
+        let project = crate::project::read(crate::project::FILE, &text).expect("the practice");
+        let files = project
+            .machines
+            .iter()
+            .map(|entry| {
+                let path = entry.file();
+                let source = if entry.pair.is_some() { pair } else { desk };
+                let file = crate::project::image(&path, source).expect("a machine's file");
+                (path, file)
+            })
+            .collect();
+        Managed { project, files }
+    }
+
     /// Verifies: REQ-PLANE-27. Technique: partition. Oracle: specification.
     #[test]
-    fn a_managed_project_with_no_single_machine_with_a_pool_is_refused_saying_so() {
-        // No pool anywhere: nothing to propose on, so the files are refused
-        // at the project's name.
-        let Err(Error::Invalid(invalid)) =
-            Managed::of(&[("desk", "networks:\n  - network: lan\n")]).unplaced()
-        else {
-            panic!("refused");
-        };
+    fn where_no_single_machine_has_a_pool_nothing_is_asked_as_an_administrator_builds() {
+        // D-20261229-1147-11: the dental practice -- a router pair with a
+        // pool, whose pools are both members' (REQ-PLANE-26), and desktops
+        // with none -- cannot build in its plane, so nothing is asked of it
+        // even where the refusal waits for nothing: an administrator builds
+        // and hands the images to the plane. Partition over the desktops'
+        // pools: none, and one each, where the jobs are asked of the first.
+        let pair = "networks:\n  - network: wan\n  - network: lan\n    role: provider\npools:\n  \
+                    - name: tank\n    disks: 2\n";
+        let desk = "networks:\n  - network: lan\ndesktop:\n  users: [ada]\n";
+        let none = practice(pair, desk);
+        let mut missing = Vec::new();
+        unplaced(
+            &none.project,
+            &none.files(),
+            (Waits::Nothing, Some("gw-a")),
+            &mut missing,
+        );
+        assert_eq!(missing, Vec::new());
         assert_eq!(
-            (invalid.field.as_str(), invalid.location.line),
-            ("pools.holds", 1)
+            super::builds(&none.project, &none.files()),
+            Some(crate::project::plane::Builds::ByAnAdministrator)
+        );
+        let pooled = practice(
+            pair,
+            &format!("{desk}pools:\n  - name: tank\n    disks: 1\n"),
+        );
+        unplaced(
+            &pooled.project,
+            &pooled.files(),
+            (Waits::Nothing, Some("gw-a")),
+            &mut missing,
+        );
+        let [proposed] = <[Missing; 1]>::try_from(missing).expect("one line for both");
+        assert_eq!(
+            proposed.fill,
+            Fill::Holds(2, 0, vec![Holds::Builds, Holds::Tests])
         );
         assert_eq!(
-            invalid.problem,
-            "a managed project with no single machine that has a pool to hold its builds"
+            super::builds(&pooled.project, &pooled.files()),
+            Some(crate::project::plane::Builds::OnAPool)
         );
-        assert!(
-            invalid.remedy.contains("holds: [builds, tests]"),
-            "{}",
-            invalid.remedy
-        );
+        // Not every machine read: where the images are built is not known.
+        assert_eq!(super::builds(&pooled.project, &pooled.files()[..3]), None);
     }
 
     /// Verifies: REQ-PLANE-27. Technique: state-transition. Oracle: specification.
@@ -823,12 +905,10 @@ mod tests {
         let mut missing = Vec::new();
         unplaced(
             &managed.project,
-            crate::project::FILE,
             &managed.files(),
             (super::UNPLACED, Some("gw")),
             &mut missing,
-        )
-        .expect("nothing refused");
+        );
         assert_eq!(missing, Vec::new());
     }
 
@@ -862,12 +942,10 @@ mod tests {
         );
         unplaced(
             &managed.project,
-            crate::project::FILE,
             &files,
             (Waits::Nothing, Some("gw")),
             &mut missing,
-        )
-        .expect("a pool to propose");
+        );
         let line = on_nas(&missing);
         assert_eq!((line.after, line.replaces), (5, None));
         assert!(
@@ -926,12 +1004,10 @@ mod tests {
         assert!(before > 0, "{missing:?}");
         unplaced(
             &managed.project,
-            crate::project::FILE,
             &files,
             (Waits::Nothing, Some("gw")),
             &mut missing,
-        )
-        .expect("a pool to propose");
+        );
         let last = missing
             .iter()
             .rposition(|there| there.path == "nas.atomos.yaml")
@@ -992,9 +1068,7 @@ mod tests {
             ),
         ] {
             let file = format!("{top}{pools}");
-            let missing = Managed::of(&[("nas", &file)])
-                .unplaced()
-                .expect("a pool to propose");
+            let missing = Managed::of(&[("nas", &file)]).unplaced();
             let proposed = on_nas(&missing);
             assert_eq!(
                 (proposed.after, proposed.replaces),
@@ -1031,47 +1105,31 @@ mod tests {
         // may sleep says so.
         let hardware = format!("target: installation\n{}", pooled("", false));
         let virtual_machine = format!("target: vm\n{}", pooled("", false));
-        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &hardware)])
-            .unplaced()
-            .expect("a pool to propose");
+        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &hardware)]).unplaced();
         assert!(
             on_nas(&missing)
                 .why
                 .contains("installed on its own hardware"),
             "{missing:?}"
         );
-        let [only] = <[Missing; 1]>::try_from(
-            Managed::of(&[("nas", &virtual_machine)])
-                .unplaced()
-                .expect("a pool to propose"),
-        )
-        .expect("one line");
+        let [only] = <[Missing; 1]>::try_from(Managed::of(&[("nas", &virtual_machine)]).unplaced())
+            .expect("one line");
         assert!(only.why.contains("nested virtualisation"), "{}", only.why);
         let sleeping = pooled("", false).replace("sleep: never", "sleep: allowed");
-        let [only] = <[Missing; 1]>::try_from(
-            Managed::of(&[("nas", &sleeping)])
-                .unplaced()
-                .expect("a pool to propose"),
-        )
-        .expect("one line");
+        let [only] = <[Missing; 1]>::try_from(Managed::of(&[("nas", &sleeping)]).unplaced())
+            .expect("one line");
         assert!(only.why.contains("it may sleep"), "{}", only.why);
         // One that writes no `sleep` and provides nothing is recommended
         // `sleep: allowed`: it ranks, and is said, as one that writes it,
         // so that the lines the refusal proposes hold together.
         let unwritten = pooled("", false).replace("sleep: never\n", "");
-        let missing = Managed::of(&[("quiet", &unwritten), ("nas", &hardware)])
-            .unplaced()
-            .expect("a pool to propose");
+        let missing = Managed::of(&[("quiet", &unwritten), ("nas", &hardware)]).unplaced();
         assert!(
             on_nas(&missing).why.contains("nas suits it best"),
             "{missing:?}"
         );
-        let [only] = <[Missing; 1]>::try_from(
-            Managed::of(&[("quiet", &unwritten)])
-                .unplaced()
-                .expect("a pool to propose"),
-        )
-        .expect("one line");
+        let [only] = <[Missing; 1]>::try_from(Managed::of(&[("quiet", &unwritten)]).unplaced())
+            .expect("one line");
         assert!(
             only.why
                 .contains("it writes no `sleep` and provides nothing, so that `sleep: allowed`"),
@@ -1133,9 +1191,7 @@ mod tests {
             "target: installation\n{}",
             pooled("    holds: [tests]\n", false)
         );
-        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &tested)])
-            .unplaced()
-            .expect("a pool to propose");
+        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &tested)]).unplaced();
         let [line] = <[Missing; 1]>::try_from(missing).expect("one line");
         assert_eq!(
             line.fill,
@@ -1147,9 +1203,7 @@ mod tests {
             "{}",
             line.why
         );
-        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &hardware)])
-            .unplaced()
-            .expect("a pool to propose");
+        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &hardware)]).unplaced();
         let line = on_nas(&missing);
         assert_eq!(
             line.fill,
@@ -1172,21 +1226,9 @@ mod tests {
         let managed = Managed::of(&[("nas", &pooled("    holds: [builds]\n", false))]);
         let files = managed.files();
         let mut missing = Vec::new();
-        jobs(
-            &managed.project,
-            crate::project::FILE,
-            &files[1..],
-            None,
-            &mut missing,
-        )
-        .expect("not every machine read");
-        let Err(Error::Invalid(invalid)) = jobs(
-            &managed.project,
-            crate::project::FILE,
-            &files,
-            None,
-            &mut missing,
-        ) else {
+        jobs(&managed.project, &files[1..], None, &mut missing).expect("not every machine read");
+        let Err(Error::Invalid(invalid)) = jobs(&managed.project, &files, None, &mut missing)
+        else {
             panic!("refused");
         };
         assert_eq!(
@@ -1198,14 +1240,7 @@ mod tests {
             ("builds in an image project", 7, 0)
         );
         // Managed, the same files are asked for the tests, which wait.
-        jobs(
-            &managed.project,
-            crate::project::FILE,
-            &files,
-            Some("gw"),
-            &mut missing,
-        )
-        .expect("placed where written");
+        jobs(&managed.project, &files, Some("gw"), &mut missing).expect("placed where written");
         assert_eq!(missing, Vec::new());
     }
 
@@ -1265,11 +1300,11 @@ mod tests {
                 machines.iter().any(|(pool, (b, t), _)| *pool && if builds { *b } else { *t })
             };
             let pooled = machines.iter().any(|(pool, ..)| *pool);
-            match managed.unplaced() {
-                // Refused only where no machine has a pool, which holds nothing.
-                Err(_) => prop_assert!(!pooled),
-                Ok(missing) => {
-                    prop_assert_eq!(missing.is_empty(), held(true) && held(false));
+            let missing = managed.unplaced();
+            // Nothing is asked where no machine has a pool: an administrator
+            // builds then (D-20261229-1147-11).
+            prop_assert_eq!(missing.is_empty(), !pooled || held(true) && held(false));
+            if pooled {
                     let rank = |(_, _, (exposed, sleeps)): &(bool, (bool, bool), (bool, bool))| {
                         (*exposed, *sleeps)
                     };
@@ -1304,8 +1339,7 @@ mod tests {
                     }
                     let borrowed: Vec<(&str, &str)> =
                         written.iter().map(|(name, file)| (name.as_str(), file.as_str())).collect();
-                    prop_assert_eq!(Managed::of(&borrowed).unplaced().expect("placed"), Vec::new());
-                }
+                    prop_assert_eq!(Managed::of(&borrowed).unplaced(), Vec::new());
             }
         }
     }

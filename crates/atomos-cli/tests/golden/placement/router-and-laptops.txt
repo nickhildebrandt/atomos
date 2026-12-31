@@ -1,0 +1,15 @@
+exit: 1
+--- standard output
+--- standard error
+Validate ./gw.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[choice-not-written]: ./atomos.project.yaml: `plane` is not written
+ --> ./atomos.project.yaml, after line 33
+  |
+  | plane: gw  # where the atomos Management Plane runs, whole
+  |
+  = every choice is written where it applies (rules.md, D7); gw is recommended: the project is managed -- gw offers the service web -- and a managed project has one atomos Management Plane, indivisible, on the one machine it writes (Q-511, Q-621); gw suits it best: nobody works at it in a desktop session; no machine of the project with no desktop session that could carry it stands off the perimeter, and on it it serves lan, the internet reaches it on uplink; it never sleeps
+  = or run, once the assistant is built (M3.61):
+      atomos project set plane=gw
+error: refused: 1 refusal above
