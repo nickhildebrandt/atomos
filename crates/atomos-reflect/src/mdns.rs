@@ -26,7 +26,11 @@
 //! message or before ([`MOST_NAMES`] of them, each for as long as its TTL),
 //! and a TXT, PTR or address record follows only an instance or a target
 //! its own sender's SRV made. A sender's address on a link can be forged:
-//! the isolation of the port it is on prevents that, not the reflector.
+//! the isolation of the port it is on prevents that, not the reflector, so
+//! REQ-NET-258 and REQ-NET-262 hold where that port keeps a device from
+//! sending as another -- an atomos switch's isolated port, or behind a
+//! foreign switch that switch's own guards (the protection matrix's C11,
+//! `control-plane-at-the-switch`).
 //!
 //! **What is re-sent** keeps its TTL and its cache-flush bit (RFC 6762
 //! sections 10 and 10.2): the listener's cache holds what the announcer's

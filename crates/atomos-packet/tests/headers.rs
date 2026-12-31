@@ -7,6 +7,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_packet::checksum::{Sum, ipv4_pseudo_header, ipv6_pseudo_header};
+use atomos_packet::discovery::{self, Discovered, Malformed, RouterAdvertisement};
 use atomos_packet::ethernet::{self, Frame, Tag};
 use atomos_packet::{icmp, ipv4, ipv6, protocol, tcp, udp};
 use proptest::prelude::*;
@@ -713,6 +714,196 @@ fn an_icmp_echo_is_read_with_its_identifier_and_its_checksum() {
     assert_eq!(icmp::ECHO_REPLY, 0);
 }
 
+/// The options of a router advertisement a router of RFC 4861's example
+/// sends: a prefix valid for thirty days and preferred for seven, a
+/// recursive DNS server for half an hour, and its link's MTU, which has no
+/// lifetime.
+fn advertised_options() -> Vec<u8> {
+    let prefix = Discovered {
+        kind: discovery::PREFIX_INFORMATION,
+        body: &[
+            [64, 0xc0].as_slice(),
+            &2_592_000_u32.to_be_bytes(),
+            &604_800_u32.to_be_bytes(),
+            &[0; 4],
+            &Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, 0).octets(),
+        ]
+        .concat(),
+    };
+    let servers = Discovered {
+        kind: discovery::RECURSIVE_DNS_SERVERS,
+        body: &[
+            [0, 0].as_slice(),
+            &1_800_u32.to_be_bytes(),
+            &Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, 0x53).octets(),
+        ]
+        .concat(),
+    };
+    let mtu = Discovered {
+        kind: 5,
+        body: &[0, 0, 0, 0, 0x05, 0xdc],
+    };
+    [prefix.write(), servers.write(), mtu.write()].concat()
+}
+
+/// Verifies: REQ-NET-853. Technique: example, boundary. Oracle:
+/// specification (RFC 4861 section 4.2: the hop limit, the flags and the
+/// router lifetime in the four bytes past the checksum, then the reachable
+/// time and the retransmission timer; section 4.6: options of a type and a
+/// length in units of eight bytes; section 4.6.2's valid lifetime, RFC
+/// 8106 section 5.1's lifetime).
+#[test]
+fn a_router_advertisement_is_read_with_its_options_and_its_longest_lifetime() {
+    let options = advertised_options();
+    let advertised = RouterAdvertisement {
+        hop_limit: 64,
+        flags: 0x40,
+        router_lifetime: 1_800,
+        reachable_time: 30_000,
+        retransmission_timer: 1_000,
+        options: &options,
+    };
+    let from = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+    let to = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
+    let (header, body) = advertised.write();
+    let length = u32::try_from(icmp::HEADER + body.len()).expect("small");
+    let header = header.sealed_over(
+        ipv6_pseudo_header(from, to, protocol::ICMPV6, length),
+        &body,
+    );
+    let bytes = header.write(&body);
+    assert_eq!(&bytes[..2], [discovery::ROUTER_ADVERTISEMENT, 0]);
+    assert_eq!(&bytes[4..8], [64, 0x40, 0x07, 0x08]);
+    assert_eq!(bytes.len(), 16 + 32 + 24 + 8);
+    let message = icmp::read(&bytes).expect("a message");
+    assert!(message.checksum_holds(ipv6_pseudo_header(from, to, protocol::ICMPV6, length)));
+    let read = discovery::read(message).expect("an advertisement");
+    assert_eq!(read, advertised);
+    let kinds: Vec<(u8, Option<u32>)> = read
+        .options()
+        .map(|option| {
+            let option = option.expect("an option");
+            (option.kind, option.lifetime())
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (discovery::PREFIX_INFORMATION, Some(2_592_000)),
+            (discovery::RECURSIVE_DNS_SERVERS, Some(1_800)),
+            (5, None),
+        ]
+    );
+    assert_eq!(read.longest_lifetime(), Some(2_592_000));
+    // The router lifetime alone where no option has a longer one.
+    let bare = RouterAdvertisement {
+        options: &[],
+        ..advertised
+    };
+    assert_eq!(bare.longest_lifetime(), Some(1_800));
+    // A route's and a search list's lifetimes, and for ever.
+    for (kind, body) in [
+        (
+            discovery::ROUTE_INFORMATION,
+            [&[48, 0][..], &discovery::INFINITE.to_be_bytes()].concat(),
+        ),
+        (
+            discovery::DNS_SEARCH_LIST,
+            [&[0, 0][..], &discovery::INFINITE.to_be_bytes()].concat(),
+        ),
+    ] {
+        let option = Discovered { kind, body: &body }.write();
+        let one = RouterAdvertisement {
+            options: &option,
+            ..advertised
+        };
+        assert_eq!(one.longest_lifetime(), Some(discovery::INFINITE), "{kind}");
+    }
+}
+
+/// Verifies: REQ-NET-853. Technique: partition, boundary. Oracle:
+/// specification (RFC 4861 section 4.2's fixed part of eight bytes;
+/// section 4.6: a receiver discards a message with an option of length
+/// nought, or one running past the message).
+#[test]
+fn what_no_router_advertisement_can_be_is_refused_and_said() {
+    let header = |kind| icmp::Header {
+        kind,
+        code: 0,
+        checksum: 0,
+        rest: [64, 0, 0, 0],
+    };
+    let solicitation = header(133).write(&[0; 8]);
+    assert_eq!(
+        discovery::read(icmp::read(&solicitation).expect("a message")),
+        Err(Malformed::Type(133))
+    );
+    let short = header(discovery::ROUTER_ADVERTISEMENT).write(&[0; 7]);
+    assert_eq!(
+        discovery::read(icmp::read(&short).expect("a message")),
+        Err(Malformed::Short(7))
+    );
+    let options = |options: &[u8]| {
+        let bytes = header(discovery::ROUTER_ADVERTISEMENT).write(&[&[0; 8][..], options].concat());
+        let read: Vec<_> = discovery::read(icmp::read(&bytes).expect("a message"))
+            .expect("an advertisement")
+            .options()
+            .map(|option| option.map(|option| option.kind))
+            .collect();
+        let longest = RouterAdvertisement {
+            hop_limit: 0,
+            flags: 0,
+            router_lifetime: 0,
+            reachable_time: 0,
+            retransmission_timer: 0,
+            options,
+        }
+        .longest_lifetime();
+        (read, longest)
+    };
+    let mtu = [5, 1, 0, 0, 0, 0, 0x05, 0xdc];
+    // A second option of length nought, at byte 8.
+    let (read, longest) = options(&[&mtu[..], &[3, 0, 0, 0]].concat());
+    assert_eq!(read[1], Err(Malformed::Empty(8)));
+    assert_eq!(read.len(), 2);
+    assert_eq!(longest, None);
+    // One running past the message.
+    let (read, longest) = options(&[3, 4, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(read, [Err(Malformed::Overrun(0))]);
+    assert_eq!(longest, None);
+    // A lone byte after a whole option.
+    let (read, _) = options(&[&mtu[..], &[25]].concat());
+    assert_eq!(read[1], Err(Malformed::Overrun(8)));
+    // None at all.
+    assert_eq!(options(&[]), (Vec::new(), Some(0)));
+    // A lifetime's option too short to hold it has none.
+    assert_eq!(
+        Discovered {
+            kind: discovery::RECURSIVE_DNS_SERVERS,
+            body: &[0, 0, 0],
+        }
+        .lifetime(),
+        None
+    );
+    assert_eq!(
+        Malformed::Empty(8).to_string(),
+        "the option at byte 8 of the options has a length of nought"
+    );
+    assert_eq!(
+        Malformed::Short(7).to_string(),
+        "a router advertisement's body of 7 bytes is shorter than its fixed part of 8"
+    );
+    assert_eq!(
+        Malformed::Type(133).to_string(),
+        "an ICMPv6 message of type 133, not a router advertisement's 134"
+    );
+    assert_eq!(
+        Malformed::Overrun(0).to_string(),
+        "the option at byte 0 of the options runs past the message"
+    );
+    assert_eq!(discovery::FIXED, 8);
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-NET-763, REQ-NET-831, REQ-NET-832, REQ-NET-835,
@@ -878,4 +1069,40 @@ proptest! {
             prop_assert_eq!(message.header.write(message.body), &bytes[..]);
         }
     }
+
+    /// Verifies: REQ-NET-853. Technique: property. Oracle: invariant
+    /// (whatever options arrive are read or refused, never a panic; each
+    /// option's body lies within the bytes, and the options read end where
+    /// the bytes do or at the one that is refused).
+    #[test]
+    fn any_options_are_read_within_the_bytes_or_refused_once(
+        options in proptest::collection::vec(any::<u8>(), 0..96),
+    ) {
+        let advertised = RouterAdvertisement {
+            hop_limit: 255,
+            flags: 0,
+            router_lifetime: 0,
+            reachable_time: 0,
+            retransmission_timer: 0,
+            options: &options,
+        };
+        let mut length = 0;
+        let mut refused = 0;
+        for option in advertised.options() {
+            match option {
+                Ok(option) => {
+                    let range = options.as_ptr_range();
+                    let body = option.body.as_ptr_range();
+                    prop_assert!(range.start <= body.start && body.end <= range.end);
+                    length += 2 + option.body.len();
+                }
+                Err(_) => refused += 1,
+            }
+        }
+        prop_assert!(refused <= 1);
+        prop_assert!(length <= options.len());
+        prop_assert_eq!(refused == 0, length == options.len());
+        prop_assert_eq!(advertised.longest_lifetime().is_some(), refused == 0);
+    }
+
 }

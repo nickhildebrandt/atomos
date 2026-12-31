@@ -2858,9 +2858,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-confinement",
+ "atomos-dhcp",
  "atomos-error",
  "atomos-ip-address",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-namespace",
  "atomos-packet",

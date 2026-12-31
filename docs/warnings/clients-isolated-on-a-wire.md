@@ -58,3 +58,9 @@ in its journal
 ([isolation leaks found at run time](../modules/networks.md#isolation-leaks-found-at-run-time)).
 That proves the switch does not keep its ports apart; its silence proves
 nothing, so this warning stays.
+
+The same wiring leaves the link's control plane -- who answers DHCP, who
+advertises a router, whose ARP replies stand -- to the switch:
+[`control-plane-at-the-switch`](control-plane-at-the-switch.md) names what
+to switch on there (DHCP snooping with ARP inspection, RA guard and
+DHCPv6-Shield).

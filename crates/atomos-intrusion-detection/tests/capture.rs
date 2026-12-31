@@ -30,21 +30,33 @@
 //! connection, not its writing.
 
 use std::io::{BufRead as _, BufReader, Read as _};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt as _;
+use std::path::Path;
 use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
 use atomos_confinement::layers::{self, Confinement};
+use atomos_dhcp::message::{HardwareAddress, Kind, Message as Message4};
+use atomos_dhcp::option as dhcp_option;
 use atomos_intrusion_detection::capture::confinement::{allow_list, limits};
 use atomos_intrusion_detection::capture::interface::{REFUSED, capture_call};
-use atomos_intrusion_detection::capture::serve::{self, CALL_WAITED};
+use atomos_intrusion_detection::capture::serve::{
+    self, CALL_WAITED, CLIENT_HARDWARE_ADDRESS, NETWORK,
+};
 use atomos_intrusion_detection::capture::slot::{CONNECTION, place};
 use atomos_intrusion_detection::network::Network;
+use atomos_journal::entry::FieldName;
 use atomos_journal::message::intrusion_detection as messages;
+use atomos_journal::message::{Message as JournalMessage, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
+use atomos_journal_export::Exported;
 use atomos_json::Value;
+use atomos_packet::checksum::{ipv4_pseudo_header, ipv6_pseudo_header};
+use atomos_packet::discovery::RouterAdvertisement;
+use atomos_packet::{ethernet, ipv4, ipv6, protocol, udp};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::packet::{Fanout, set_packet_fanout};
@@ -66,6 +78,12 @@ use atomos_varlink::message::{Call, Message, Reply};
 /// Set where the program is the engine: the socket it connects to, which
 /// stands in for systemd's accepting the reconciler's connection.
 const ENGINE: &str = "ATOMOS_INTRUSION_DETECTION_ENGINE";
+
+/// Where the engine says what it says by journald's native protocol, as
+/// it does under systemd: a datagram socket of the test's own, whose
+/// entries the test reads back field by field -- a finding's sender is in
+/// its fields alone, never in its text (decision E-3 of coretech-r107).
+const JOURNAL: &str = "ATOMOS_INTRUSION_DETECTION_JOURNAL";
 
 /// Set where the program is an attempt to send on its capture socket:
 /// `confined` or `unconfined`, a space, and the call it sends by,
@@ -175,6 +193,14 @@ fn main() -> ExitCode {
                 each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it_must,
         },
         Test {
+            name: "a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never",
+            body: a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never,
+        },
+        Test {
+            name: "a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes",
+            body: a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes,
+        },
+        Test {
             name: "a_reconciler_that_reads_no_more_ends_the_engine",
             body: a_reconciler_that_reads_no_more_ends_the_engine,
         },
@@ -214,11 +240,17 @@ fn engine_program(socket: &str) -> ExitCode {
     if let Ok(call) = std::env::var(UNSUPPORTED) {
         unsupported(&call);
     }
-    ExitCode::from(serve::serve(
-        connection,
-        memory,
-        &mut atomos_journal::Process,
-    ))
+    let mut process = atomos_journal::Process;
+    let mut native;
+    let journal: &mut dyn atomos_journal::Journal = match std::env::var_os(JOURNAL) {
+        Some(socket) => {
+            native = atomos_journal::System::to(Path::new(&socket), "atomos-intrusion-detection")
+                .expect("the test's journal");
+            &mut native
+        }
+        None => &mut process,
+    };
+    ExitCode::from(serve::serve(connection, memory, journal))
 }
 
 /// The calling thread -- the engine's one -- given a seccomp filter that
@@ -363,6 +395,98 @@ fn capture_socket(card: &str) -> OwnedFd {
 /// The network `name` of the test, its home the client's prefix.
 fn network(name: &str) -> Network {
     Network::new(name, vec!["192.168.1.0/24".parse().expect("a prefix")])
+        .on("02:00:00:00:00:01", vec![OWN])
+        .serving(Vec::new())
+}
+
+/// The router's own address on the test's network.
+const OWN: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 1);
+
+/// A frame from the card `card` of a router advertisement of `source`,
+/// sent to all nodes with the hop limit `hop_limit` -- 255 where sent on
+/// the link --, whose router lifetime is `lifetime` seconds.
+fn advertisement(card: [u8; 6], source: Ipv6Addr, hop_limit: u8, lifetime: u16) -> Vec<u8> {
+    let to = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
+    let (header, body) = RouterAdvertisement {
+        hop_limit: 64,
+        flags: 0,
+        router_lifetime: lifetime,
+        reachable_time: 0,
+        retransmission_timer: 0,
+        options: &[],
+    }
+    .write();
+    let length = u32::try_from(8 + body.len()).expect("short");
+    let message = header
+        .sealed_over(
+            ipv6_pseudo_header(source, to, protocol::ICMPV6, length),
+            &body,
+        )
+        .write(&body);
+    let packet = ipv6::Header {
+        version: ipv6::VERSION,
+        traffic_class: 0,
+        flow_label: 0,
+        payload_length: u16::try_from(message.len()).expect("short"),
+        next_header: protocol::ICMPV6,
+        hop_limit,
+        source,
+        destination: to,
+    }
+    .write(&message);
+    ethernet::write([0x33, 0x33, 0, 0, 0, 1], card, ethernet::IPV6, &packet)
+}
+
+/// A broadcast frame from the card `card` at `source`, from port `from`
+/// to `to`, carrying `message`.
+fn dhcp_frame(
+    card: [u8; 6],
+    source: Ipv4Addr,
+    (from, to): (u16, u16),
+    message: &Message4,
+) -> Vec<u8> {
+    let data = message.bytes();
+    let length = u16::try_from(8 + data.len()).expect("short");
+    let datagram = udp::Header {
+        source_port: from,
+        destination_port: to,
+        length,
+        checksum: 0,
+    }
+    .sealed(
+        ipv4_pseudo_header(source, Ipv4Addr::BROADCAST, protocol::UDP, length),
+        &data,
+    )
+    .write(&data);
+    let packet = ipv4::Header {
+        version: ipv4::VERSION,
+        header_words: 5,
+        type_of_service: 0,
+        total_length: u16::try_from(20 + datagram.len()).expect("short"),
+        identification: 1,
+        fragment: 0,
+        time_to_live: 64,
+        protocol: protocol::UDP,
+        checksum: 0,
+        source,
+        destination: Ipv4Addr::BROADCAST,
+    }
+    .sealed(&[])
+    .write(&[], &datagram);
+    ethernet::write(ethernet::BROADCAST, card, ethernet::IPV4, &packet)
+}
+
+/// A DHCP message of `kind` of the client `client`, naming `server` as
+/// its server and a lease of `lease` seconds.
+fn dhcp_message(kind: Kind, client: [u8; 6], server: Ipv4Addr, lease: u32) -> Message4 {
+    let mut message = Message4::new(kind, 7, HardwareAddress(client));
+    message
+        .options
+        .insert(dhcp_option::SERVER_IDENTIFIER, server.octets().to_vec());
+    message
+        .options
+        .insert(dhcp_option::LEASE_TIME, lease.to_be_bytes().to_vec());
+    message
 }
 
 /// A frame of IPv4 from 192.168.1.10 to 198.51.100.7, UDP from port
@@ -750,6 +874,336 @@ fn a_card_gone_down_is_said_and_the_other_networks_are_read_on() {
         )),
         "{said}"
     );
+}
+
+/// Verifies: REQ-IDS-39, REQ-IDS-40, REQ-IDS-41. Technique: scenario,
+/// state transition. Oracle: RFC 4861 section 4.2 and RFC 2131 sections
+/// 3.1 and 4.3.2, with packet(7) as the oracle of the way a frame came:
+/// a neighbour on the router's wire sends a router advertisement and a
+/// broadcast offer, each for two seconds, and a client's request names a
+/// third server, whose broadcast acknowledgement follows -- each finding
+/// is raised naming its sender, the third server said by the client's
+/// choice and again by its own card, the lease the client asked for in
+/// its request never taken as the server's, and each finding cleared once
+/// the lifetimes the servers gave have run out. The breaker: frames of
+/// the same kinds sent out of the router's own card, as its own servers
+/// would send them, and a client's request naming the router's own
+/// address, raise nothing -- a reader that judged by addresses, not by
+/// the way a frame came, says them.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario: the frames sent, every line expected in its order, and the breaker's"
+)]
+fn a_neighbour_s_router_and_dhcp_server_are_said_and_cleared_and_this_machine_s_own_frames_never() {
+    wired("r0", "r1");
+    let (_journal_directory, journal, at) = journal_socket();
+    let (_directory, mut connection, mut child) = engine_with(&[(JOURNAL, &at)], Stdio::inherit());
+    connection.send(
+        &capture_call(&[network("household")]).json(),
+        vec![capture_socket("r1")],
+    );
+    assert!(connection.flush().expect("sent"));
+    let first = reply(&mut connection, &mut child);
+    assert_eq!(first.error, None, "{first:?}");
+    let own_card = [2, 0, 0, 0, 0, 0x99];
+    let rogue = [2, 0, 0, 0, 0x66, 1];
+    let client = [2, 0, 0, 0, 0x10, 1];
+    let third = [2, 0, 0, 0, 0x77, 1];
+    let router = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x66);
+    let at = |host| Ipv4Addr::new(192, 168, 1, host);
+    // The router's own: sent out of its card.
+    let ours = capture_socket("r1");
+    for frame in [
+        advertisement(
+            own_card,
+            Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x99),
+            255,
+            2,
+        ),
+        dhcp_frame(
+            own_card,
+            at(99),
+            (67, 68),
+            &dhcp_message(Kind::Offer, client, at(99), 2),
+        ),
+    ] {
+        assert_eq!(net::send(&ours, &frame), Ok(frame.len()));
+    }
+    // The neighbour's, and a client of it.
+    let neighbour = capture_socket("r0");
+    for frame in [
+        advertisement(rogue, router, 255, 2),
+        dhcp_frame(
+            rogue,
+            at(66),
+            (67, 68),
+            &dhcp_message(Kind::Offer, client, at(66), 2),
+        ),
+        dhcp_frame(
+            client,
+            Ipv4Addr::UNSPECIFIED,
+            (68, 67),
+            &dhcp_message(Kind::Request, client, at(77), 3_600),
+        ),
+        dhcp_frame(
+            third,
+            at(77),
+            (67, 68),
+            &dhcp_message(Kind::Ack, client, at(77), 2),
+        ),
+        dhcp_frame(
+            client,
+            Ipv4Addr::UNSPECIFIED,
+            (68, 67),
+            &dhcp_message(Kind::Request, client, OWN, 2),
+        ),
+    ] {
+        assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
+    }
+    let neighbour_s = "02:00:00:00:66:01";
+    let (network, peer, hardware, client) = (
+        NETWORK,
+        PEER_ADDRESS,
+        PEER_HARDWARE_ADDRESS,
+        CLIENT_HARDWARE_ADDRESS,
+    );
+    let household = (&network, "household");
+    let expected: [Expected<'_>; 6] = [
+        (
+            &messages::ROGUE_IPV6_ROUTER,
+            "rogue-ipv6-router: a device (heard from its own card)",
+            vec![household, (&peer, "fe80::66"), (&hardware, neighbour_s)],
+        ),
+        (
+            &messages::ROGUE_DHCP_SERVER,
+            "rogue-dhcp-server: a device (heard from its own card)",
+            vec![household, (&peer, "192.168.1.66"), (&hardware, neighbour_s)],
+        ),
+        (
+            &messages::ROGUE_DHCP_SERVER,
+            "rogue-dhcp-server (one more): a device (chosen by a client's broadcast request)",
+            vec![
+                household,
+                (&peer, "192.168.1.77"),
+                (&client, "02:00:00:00:10:01"),
+            ],
+        ),
+        (
+            &messages::ROGUE_DHCP_SERVER,
+            "rogue-dhcp-server (one more): a device (heard from its own card)",
+            vec![
+                household,
+                (&peer, "192.168.1.77"),
+                (&hardware, "02:00:00:00:77:01"),
+            ],
+        ),
+        (
+            &messages::ROGUE_IPV6_ROUTER_CLEARED,
+            "rogue-ipv6-router cleared",
+            vec![household],
+        ),
+        (
+            &messages::ROGUE_DHCP_SERVER_CLEARED,
+            "rogue-dhcp-server cleared",
+            vec![household],
+        ),
+    ];
+    let mut heard = Vec::new();
+    for (message, text, fields) in &expected {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        loop {
+            let entry = heard_by(&journal, deadline).unwrap_or_else(|| {
+                panic!("{} {text:?} {fields:?} not said: {heard:#?}", message.name)
+            });
+            let found = is_entry(&entry, message, text, fields);
+            heard.push(entry);
+            if found {
+                break;
+            }
+        }
+    }
+    drop(connection);
+    assert_eq!(ended(&mut child), Some(0));
+    heard.extend(std::iter::from_fn(|| heard_by(&journal, Instant::now())));
+    // The router's own card and addresses are said in no field and no
+    // text, and no text names any address: the fields alone carry them.
+    said_nowhere(
+        &heard,
+        &[
+            "fe80::99",
+            "192.168.1.99",
+            "192.168.1.1",
+            "02:00:00:00:00:99",
+        ],
+    );
+    for entry in &heard {
+        let text = entry.text("MESSAGE").unwrap_or_default();
+        for address in ["fe80::66", "192.168.1.66", "192.168.1.77", "02:00:00:00:"] {
+            assert!(!text.contains(address), "{address} in the text: {entry:#?}");
+        }
+    }
+    let raised = |message: &JournalMessage| {
+        heard
+            .iter()
+            .filter(|entry| is_entry(entry, message, "", &[]))
+            .count()
+    };
+    assert_eq!(raised(&messages::ROGUE_IPV6_ROUTER), 1, "{heard:#?}");
+    assert_eq!(raised(&messages::ROGUE_DHCP_SERVER), 3, "{heard:#?}");
+}
+
+/// `RTF_EXPIRES`: a route of the kernel's that ends when its lifetime
+/// does (`include/uapi/linux/ipv6_route.h`).
+const EXPIRES: u32 = 0x0040_0000;
+
+/// Whether the kernel holds a default route through `router` on `card`
+/// that expires, as `/proc/net/ipv6_route` lists its routes: the
+/// destination and its length, the source and its length, the next hop,
+/// the metric, two counts, the flags and the card.
+fn default_route_through(router: Ipv6Addr, card: &str) -> bool {
+    let table = std::fs::read_to_string("/proc/net/ipv6_route").expect("the kernel's routes");
+    let hop = format!("{:032x}", u128::from(router));
+    table.lines().any(|route| {
+        let fields: Vec<&str> = route.split_whitespace().collect();
+        let flags = fields
+            .get(8)
+            .and_then(|flags| u32::from_str_radix(flags, 16).ok())
+            .unwrap_or(0);
+        fields.first() == Some(&"00000000000000000000000000000000")
+            && fields.get(1) == Some(&"00")
+            && fields.get(4) == Some(&hop.as_str())
+            && fields.get(9) == Some(&card)
+            && flags & EXPIRES == EXPIRES
+    })
+}
+
+/// Verifies: REQ-IDS-39. Technique: differential. Oracle: the Linux
+/// kernel as a host that takes router advertisements on its card
+/// (`accept_ra` 2; RFC 4861 sections 6.1.2 and 6.3.4): of three
+/// advertisements on the router's wire, the one the engine says makes the
+/// kernel a default route through its sender that expires, and the two it
+/// says nothing of -- one of hop limit 254, sent from beyond the link, and
+/// one from a global address -- make it none.
+fn a_router_advertisement_the_engine_says_is_one_the_kernel_as_a_host_takes() {
+    wired("k0", "k1");
+    std::fs::write("/proc/sys/net/ipv6/conf/k1/accept_ra", "2").expect("the card takes them");
+    let (_journal_directory, journal, at) = journal_socket();
+    let (_directory, mut connection, mut child) = engine_with(&[(JOURNAL, &at)], Stdio::inherit());
+    connection.send(
+        &capture_call(&[network("household")]).json(),
+        vec![capture_socket("k1")],
+    );
+    assert!(connection.flush().expect("sent"));
+    let first = reply(&mut connection, &mut child);
+    assert_eq!(first.error, None, "{first:?}");
+    let rogue = [2, 0, 0, 0, 0x66, 1];
+    let taken = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x66);
+    let beyond = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0x67);
+    let global = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x68);
+    let neighbour = capture_socket("k0");
+    for frame in [
+        advertisement(rogue, beyond, 254, 600),
+        advertisement(rogue, global, 255, 600),
+        advertisement(rogue, taken, 255, 600),
+    ] {
+        assert_eq!(net::send(&neighbour, &frame), Ok(frame.len()));
+    }
+    let text = "rogue-ipv6-router: a device (heard from its own card)";
+    let fields = [
+        (&NETWORK, "household"),
+        (&PEER_ADDRESS, "fe80::66"),
+        (&PEER_HARDWARE_ADDRESS, "02:00:00:00:66:01"),
+    ];
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut heard = Vec::new();
+    loop {
+        let entry = heard_by(&journal, deadline)
+            .unwrap_or_else(|| panic!("{text:?} {fields:?} not said: {heard:#?}"));
+        let found = is_entry(&entry, &messages::ROGUE_IPV6_ROUTER, text, &fields);
+        heard.push(entry);
+        if found {
+            break;
+        }
+    }
+    while !default_route_through(taken, "k1") {
+        assert!(
+            Instant::now() < deadline,
+            "the kernel took no route through fe80::66"
+        );
+        std::thread::yield_now();
+    }
+    assert!(!default_route_through(beyond, "k1"));
+    assert!(!default_route_through(global, "k1"));
+    drop(connection);
+    assert_eq!(ended(&mut child), Some(0));
+    heard.extend(std::iter::from_fn(|| heard_by(&journal, Instant::now())));
+    said_nowhere(&heard, &["fe80::67", "2001:db8::68"]);
+}
+
+/// An entry a test expects the engine to say: the catalogue's message,
+/// a text its own holds, and the fields it holds, each a name and its
+/// value.
+type Expected<'a> = (&'a JournalMessage, &'a str, Vec<(&'a FieldName, &'a str)>);
+
+/// A datagram socket of the test's own in a directory of its own, which
+/// the engine's journal sends its entries to ([`JOURNAL`]): the
+/// directory, the socket and its path.
+fn journal_socket() -> (tempfile::TempDir, UnixDatagram, String) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("journal");
+    let socket = UnixDatagram::bind(&path).expect("the engine's journal");
+    let path = path.to_str().expect("a path in UTF-8").to_owned();
+    (directory, socket, path)
+}
+
+/// The next entry the engine said to `journal` before `deadline`, read
+/// back from its datagram by the one reader of journald's native framing;
+/// none where nothing more came by then.
+fn heard_by(journal: &UnixDatagram, deadline: Instant) -> Option<Exported> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    let file = journal.as_fd();
+    let mut ready = [PollFd::new(&file, PollFlags::IN)];
+    poll(&mut ready, Some(&Timespec::from(left))).expect("waited");
+    let mut datagram = vec![0; 1 << 17];
+    journal
+        .set_nonblocking(true)
+        .expect("a socket read as it is");
+    let length = journal.recv(&mut datagram).ok()?;
+    Some(atomos_journal_export::native::read(&datagram[..length]).expect("one whole entry"))
+}
+
+/// Whether `entry` is an instance of the catalogue's `message` whose text
+/// holds `text` and whose fields hold each of `fields`, a name and its
+/// value.
+fn is_entry(
+    entry: &Exported,
+    message: &JournalMessage,
+    text: &str,
+    fields: &[(&FieldName, &str)],
+) -> bool {
+    entry.text("MESSAGE_ID") == Some(message.id().as_str())
+        && entry
+            .text("MESSAGE")
+            .is_some_and(|said| said.contains(text))
+        && fields
+            .iter()
+            .all(|(name, value)| entry.text(name.word()) == Some(*value))
+}
+
+/// That none of `never` is the value of a field of `heard`, nor stands in
+/// a text of it.
+fn said_nowhere(heard: &[Exported], never: &[&str]) {
+    for entry in heard {
+        for field in &entry.fields {
+            for never in never {
+                assert_ne!(field.value, never.as_bytes(), "{never}: {entry:#?}");
+            }
+        }
+        let text = entry.text("MESSAGE").unwrap_or_default();
+        for never in never {
+            assert!(!text.contains(never), "{never} in the text: {entry:#?}");
+        }
+    }
 }
 
 /// What the engine `child` says on its standard error, line by line, as it

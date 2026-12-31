@@ -17,11 +17,25 @@ type Overlap (
 )
 
 # A network watched: its name, its own prefixes (HOME_NET), at least one,
-# and the policies of overlap of its hosts where they are known; the rest
-# are Linux's.
+# the router's socket its frames come by as the machine's settings name it
+# (its card's hardware address or slot), this machine's own IPv4 addresses
+# on it, none where it holds none there, and the policies of overlap of its
+# hosts where they are known; the rest are Linux's. The socket and the own
+# addresses are what the engine names a server of the link by that is not
+# this machine: the port it was seen on, and whether a client's request
+# chose this machine's DHCP server or another's. Whether this machine
+# serves the network -- its DHCP server and router -- or joins it, as an
+# uplink: only where it serves is another server of the link said; and
+# there the cards of its partners, the other member of a router pair
+# ("02:00:00:00:00:02"), whose servers are the project's own; none on a
+# network it joins.
 type Network (
   name: string,
   home: []string,
+  socket: string,
+  own: []string,
+  serves: bool,
+  partners: []string,
   overlaps: []Overlap
 )
 
