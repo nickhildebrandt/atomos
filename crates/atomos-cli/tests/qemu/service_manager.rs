@@ -15,6 +15,14 @@
 //! test's own: started, frozen, thawed, and refused to a caller without
 //! privileges; and the race made certain, a run held under way by a gate
 //! the test opens, met by `systemctl start` and by the daemon's `run`.
+//! And a run of its own read by its unit after the cursor the daemon's
+//! `run` took (the feedclaimrace2 brief): the state transitions of the run
+//! before -- none, under way, ended with its last line still in journald's
+//! socket, journald held through its end -- by the new run's time -- quick,
+//! or slow, its line written once the step has taken its cursor; oracle:
+//! the line each run's program wrote with the run's number. Its breaker: a
+//! cursor taken once the run before had ended, without journald's
+//! synchronisation, after which that run's line lies.
 
 use std::path::Path;
 
@@ -65,11 +73,63 @@ const QUEUED: &str = "atomos-client-queued.service";
 /// step said `Waited=` with none, the run before forgotten).
 const KEEPING: &str = "atomos-client-keeping.target";
 
-/// The runs of [`QUEUED`] in this boot, one invocation a line in the order
-/// they began, as systemd's lines of the unit name them.
-const QUEUED_RUNS: &str = "journalctl --sync && journalctl -b _PID=1 \
-                           UNIT=atomos-client-queued.service --output=export | sed -n \
-                           's/^INVOCATION_ID=//p' | awk '!seen[$0]++'";
+/// The runs of [`QUEUED`] in this boot -- after the cursor in `$after`,
+/// where it holds one -- one invocation a line in the order they began, as
+/// systemd's lines of the unit name them, read whole by the test daemon.
+const QUEUED_RUNS: &str = "/usr/lib/atomos/atomos-testd read-journal -b _PID=1 \
+                           UNIT=atomos-client-queued.service ${after:+--after-cursor=\"$after\"} \
+                           --output=export | sed -n 's/^INVOCATION_ID=//p' | awk '!seen[$0]++'";
+
+/// The test's own template whose instance's run writes what the test hands
+/// it: past its gate, `/run/atomos-client-gate-<instance>` -- an empty file,
+/// or a named pipe it waits at until the test opens it --, its program,
+/// `cat`, reads `/run/atomos-client-numbered-<instance>` -- a file, ending
+/// at once, or a named pipe, ending once the test wrote it and closed it --
+/// and writes it on its stream, as a program writes its last line as it
+/// ends. A oneshot: its start's job lasts its run. Nothing holds its
+/// instances between their runs, unlike [`KEEPING`] [`QUEUED`]: systemd
+/// collects one at rest, and the step's own hold (`Ref`) is what keeps the
+/// run it starts on the object it listens to.
+const NUMBERED: &str = "atomos-client-numbered@.service";
+
+/// The step's synchronisation waited for, within half a minute: among the
+/// children of the step's daemon -- the children of the shell in `$s` that
+/// runs it -- a `journalctl --sync`, blocked in `ppoll` (x86-64's system
+/// call 271) for journald's answer, its request sent; said by its process
+/// (`synchronising=`), or the script ended where none came. A program's
+/// block in a call has no event to wait for: its state is read again, a
+/// tenth of a second apart.
+const SYNCHRONISING: &str = "{ n=0; asked=; while [ -z \"$asked\" ] && [ $n -lt 300 ]; \
+                             do for t in $(cat /proc/$s/task/*/children 2>/dev/null); do for \
+                             c in $(cat /proc/$t/task/*/children 2>/dev/null); do case $(tr \
+                             '\\0' ' ' < /proc/$c/cmdline 2>/dev/null) in 'journalctl --sync \
+                             '*) case $(cat /proc/$c/syscall 2>/dev/null) in '271 '*) \
+                             asked=$c ;; esac ;; esac; done; done; n=$((n + 1)); [ -n \
+                             \"$asked\" ] || sleep 0.1; done; [ -n \"$asked\" ] || { echo 'the \
+                             step asked journald for no synchronisation within 30 s' >&2; exit \
+                             1; }; echo \"synchronising=$asked\"; }";
+
+/// The run before the step's, as the step meets it.
+#[derive(Debug, Clone, Copy)]
+enum Before {
+    /// No run of the unit in this boot.
+    None,
+    /// A run under way as the step asks, which it waits out.
+    UnderWay,
+    /// A run ended, its line written as it ended and not yet read by
+    /// journald, held from before its start until the step is asked.
+    LateLines,
+}
+
+/// How long the step's own run lasts.
+#[derive(Debug, Clone, Copy)]
+enum Time {
+    /// Its line in a file, read at once.
+    Quick,
+    /// Its line in a named pipe, written only once the step said its
+    /// cursor: the run under way while the step waits for its end.
+    Slow,
+}
 
 /// What `script` says when root runs it, failing with `what` where it
 /// fails; printed, so that a run is read back, not only judged.
@@ -148,6 +208,7 @@ fn systemd_s_manager_answers_atomos_s_client_as_its_own_tools_read_it() {
     refused_without_privileges(port, &root, &key);
     a_run_under_way_is_waited_out_and_a_run_of_its_own_named(port, &root);
     a_queued_start_is_waited_out_and_a_run_of_its_own_named(port, &root);
+    a_run_of_its_own_is_read_by_its_unit_after_the_step_s_cursor_alone(port, &root);
 
     machine
         .power_off(Timeout::Boot.duration())
@@ -352,8 +413,8 @@ fn a_run_under_way_is_waited_out_and_a_run_of_its_own_named(port: u16, root: &Pa
             "systemctl start {GATED} && u=$({shown}) && echo \"under-way=$u\" && mkfifo \
              /run/atomos-said || exit 1; {{ {ASK} run {GATED} 60 > /run/atomos-said; echo \
              \"exit=$?\" > /run/atomos-ran; }} & exec 3< /run/atomos-said && read -r waited <&3 && \
-             echo \"$waited\" && {OPENED} && {ENDED}\"$u\" && {OPENED} && read -r named <&3 && \
-             echo \"$named\" && wait && cat /run/atomos-ran"
+             echo \"$waited\" && {OPENED} && {ENDED}\"$u\" && {OPENED} && cat <&3 && wait && cat \
+             /run/atomos-ran"
         ),
         "the daemon's run beside a run under way",
     );
@@ -446,6 +507,15 @@ fn a_queued_start_is_waited_out_and_a_run_of_its_own_named(port: u16, root: &Pat
         ),
         "the daemon's run beside a start queued",
     );
+    // After the step's cursor, systemd's lines of the unit name the step's
+    // run alone: the run before and the queued start's lie before it.
+    let after = field_of(&named, "Cursor");
+    let since = root_says(
+        port,
+        root,
+        &format!("after='{after}' && echo \"since=$({QUEUED_RUNS} | tr '\\n' ' ')\""),
+        "the queued unit's runs after the step's cursor",
+    );
     let runs: Vec<&str> = field_of(&named, "runs").split_whitespace().collect();
     assert_eq!(field_of(&named, "exit"), "0");
     assert_eq!(
@@ -469,6 +539,165 @@ fn a_queued_start_is_waited_out_and_a_run_of_its_own_named(port: u16, root: &Pat
         runs[2],
         "the step named other than a run begun after the queued start's"
     );
+    assert_eq!(
+        field_of(&since, "since")
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        [runs[2]],
+        "after the step's cursor, other runs than the step's own:\n{since}"
+    );
+}
+
+/// The state transitions of the run before the step's, by the step's own
+/// run's time ([`Before`], [`Time`]): each run's program writes its line,
+/// `run 1` the run before and `run 2` the step's, and the lines of the
+/// unit after the step's cursor -- read by the one reader of a run's lines,
+/// `reading::run_of` -- are the step's run's line alone. The run before
+/// with its line late is the open point of the feedclaimrace2 brief made
+/// certain: journald held from before its start (`SIGSTOP`, released on
+/// every way out, as measurement 0523 held it) until the step's own
+/// synchronisation waits for it -- its `journalctl --sync`, the step's
+/// child, blocked in `ppoll` for journald's answer, its request sent -- the
+/// line still in journald's socket once systemd said the run ended. Its
+/// breaker: a cursor taken then without the synchronisation -- the run
+/// waited out, as the step waits it out -- after which `run 1` lies; the
+/// step's own cursor, asked while that line still lay unread, has it
+/// before. Without the synchronisation the step asks none, and the case
+/// fails at its wait.
+fn a_run_of_its_own_is_read_by_its_unit_after_the_step_s_cursor_alone(port: u16, root: &Path) {
+    let cases = [
+        (Before::None, Time::Quick),
+        (Before::None, Time::Slow),
+        (Before::UnderWay, Time::Quick),
+        (Before::UnderWay, Time::Slow),
+        (Before::LateLines, Time::Quick),
+        (Before::LateLines, Time::Slow),
+    ];
+    let instances: Vec<String> = cases
+        .iter()
+        .map(|(before, time)| format!("{before:?}-{time:?}").to_lowercase())
+        .collect();
+    root_says(
+        port,
+        root,
+        &format!(
+            "printf '[Service]\\nType=oneshot\\nExecStartPre=/usr/bin/cat \
+             /run/atomos-client-gate-%%i\\nExecStart=/usr/bin/cat \
+             /run/atomos-client-numbered-%%i\\n' > /run/systemd/system/{NUMBERED} && systemctl \
+             daemon-reload"
+        ),
+        "the numbered template laid",
+    );
+    for ((before, time), instance) in cases.into_iter().zip(&instances) {
+        let said = root_says(
+            port,
+            root,
+            &numbered_run(instance, before, time),
+            &format!("the step after a run before {before:?}, its own {time:?}"),
+        );
+        let what = format!("{before:?}, {time:?}");
+        assert_eq!(field_of(&said, "exit"), "0", "{what}:\n{said}");
+        assert_eq!(
+            said.lines().any(|line| line.starts_with("Waited=")),
+            matches!(before, Before::UnderWay),
+            "{what}: the step waited for other than the run under way:\n{said}"
+        );
+        assert_eq!(
+            field_of(&said, "lines"),
+            "run 2,",
+            "{what}: the unit's lines after the step's cursor are not its own run's \
+             alone:\n{said}"
+        );
+        if matches!(before, Before::LateLines) {
+            assert_eq!(
+                field_of(&said, "unsynchronised"),
+                "run 1,run 2,",
+                "{what}: the run before's line did not come after a cursor taken without \
+                 journald's synchronisation, so the case did not hold it late:\n{said}"
+            );
+        }
+    }
+}
+
+/// The script of one case: the run before as `before` says, the step asked
+/// for a run of `instance`'s own lasting as `time` says, and what it said,
+/// its exit (`exit=`), and the unit's lines after its cursor (`lines=`,
+/// each ended by a comma) -- and where the run before's line is late, after
+/// a cursor taken without journald's synchronisation (`unsynchronised=`).
+/// Each run passes its gate and writes what its file holds; the run before
+/// under way waits at its gate, a named pipe, until the step said it waits
+/// for it -- as does the step's own run then, until the step said its
+/// cursor, so that each run's line is laid before it reads it and after the
+/// run before read its own.
+fn numbered_run(instance: &str, before: Before, time: Time) -> String {
+    let unit = NUMBERED.replace("@.", &format!("@{instance}."));
+    let gate = format!("/run/atomos-client-gate-{instance}");
+    let fed = format!("/run/atomos-client-numbered-{instance}");
+    let said = format!("/run/atomos-client-said-{instance}");
+    let lines = atomos_config::expectations::reading::read(&format!(
+        "--quiet --output=cat {}",
+        atomos_config::expectations::reading::run_of(&unit)
+    ));
+    // The gate opened and closed once, within half a minute: the one run
+    // waiting at it passes.
+    let opened = format!("timeout 30 tee {gate} < /dev/null > /dev/null");
+    // The step's own line laid: in a file, read at once; or a named pipe,
+    // written once the step said its cursor.
+    let own = match time {
+        Time::Quick => format!("rm -f {fed} && printf 'run 2\\n' > {fed}"),
+        Time::Slow => format!("rm -f {fed} && mkfifo {fed}"),
+    };
+    let written = match time {
+        Time::Quick => String::new(),
+        Time::Slow => format!(" && printf 'run 2\\n' | timeout 30 tee {fed} > /dev/null"),
+    };
+    let step = format!(
+        "mkfifo {said} || exit 1; {{ {ASK} run {unit} 60 > {said}; echo \"exit=$?\" > \
+         {said}.ran; }} & s=$!; exec 3< {said}"
+    );
+    let (prepared, asked, after_cursor) = match before {
+        Before::None => (format!(": > {gate} && {own}"), step, String::new()),
+        // The run before under way at its gate, its line in its file; the
+        // gate opened once the step said it waits for it. The step's own
+        // run waits at the gate in turn: its line laid once the step said
+        // its cursor, the run before ended, and the gate opened again.
+        Before::UnderWay => (
+            format!(
+                "rm -f {gate} {fed} && mkfifo {gate} && printf 'run 1\\n' > {fed} && systemctl \
+                 start --no-block {unit}"
+            ),
+            format!("{step} && read -r waited <&3 && echo \"$waited\" && {opened}"),
+            format!(" && {own} && {opened}"),
+        ),
+        // journald held from before the run's start, released on every way
+        // out; the run ends, its line in journald's socket, and a cursor is
+        // taken without synchronisation -- journalctl reads the files,
+        // which journald has not written it to; journald let go only once
+        // the step's synchronisation waits for its answer.
+        Before::LateLines => (
+            format!(
+                ": > {gate} && rm -f {fed} && printf 'run 1\\n' > {fed} && j=$(systemctl show -P \
+                 MainPID systemd-journald) && kill -STOP \"$j\" && trap 'kill -CONT \"$j\"' EXIT \
+                 && timeout 60 systemctl start {unit} && unsynchronised=$(journalctl --quiet \
+                 --show-cursor --lines=1 --output=cat | sed -n 's/^-- cursor: //p') && [ -n \
+                 \"$unsynchronised\" ] && {own}"
+            ),
+            format!("{step} && {SYNCHRONISING} && kill -CONT \"$j\" && trap - EXIT"),
+            String::new(),
+        ),
+    };
+    let late = match before {
+        Before::LateLines => {
+            format!("; cursor=$unsynchronised && echo \"unsynchronised=$({lines} | tr '\\n' ,)\"")
+        }
+        Before::None | Before::UnderWay => String::new(),
+    };
+    format!(
+        "{prepared} && {asked} && while read -r line <&3; do echo \"$line\"; case $line in \
+         Cursor=*) cursor=${{line#Cursor=}}; break ;; esac; done && [ -n \"$cursor\" \
+         ]{after_cursor}{written} && cat <&3 && wait && cat {said}.ran && echo \"lines=$({lines} \
+         | tr '\\n' ,)\"{late}"
+    )
 }
 
 /// Verifies: REQ-ARG-17. Technique: partition -- every question the test

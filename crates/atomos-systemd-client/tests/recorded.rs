@@ -2,8 +2,9 @@
 
 //! Each call of the client held to the call sd-bus makes for the same
 //! method, and each answer systemd gave it read into its type, from
-//! `fixtures/recorded/messages` and `fixtures/recorded/activation` (systemd
-//! 257.13, recorded with `busctl capture`; each one's header says how).
+//! `fixtures/recorded/messages`, `fixtures/recorded/activation` and
+//! `fixtures/recorded/reference` (systemd 257.13, recorded with `busctl
+//! capture`; each one's header says how).
 //!
 //! Requirement: the client speaks `org.freedesktop.systemd1` as systemd
 //! itself does (the brief's marshalling golden). Technique: golden of a
@@ -620,5 +621,30 @@ fn every_method_recorded_is_one_the_client_makes() {
     assert!(matches!(
         listed.body().expect("its body")[0],
         Value::Array(_)
+    ));
+}
+
+#[test]
+fn a_unit_held_for_the_caller_is_sd_bus_s_call_and_its_empty_answer_is_read() {
+    // `Ref` of the unit interface, at the unit's object, as sd-bus calls
+    // it, for a unit every manager has and for one none has: systemd loads
+    // the one it does not have and holds it all the same; each answer holds
+    // nothing.
+    let recorded = calls_of(include_str!("fixtures/recorded/reference"));
+    for (name, unit) in [("unit_ref", "init.scope"), ("unit_ref_absent", ABSENT)] {
+        held(
+            &recorded,
+            name,
+            unit::referenced(&UnitPath::of(unit)).expect("a call"),
+            |answer| answer.expect("held"),
+        );
+    }
+    // An answer that holds something -- LoadUnit's object -- is no hold.
+    let (_, reading) = unit::referenced(&UnitPath::of(GOLDEN_RUN))
+        .expect("a call")
+        .into_parts();
+    assert!(matches!(
+        reading.read(&calls_of(ACTIVATION)["load_unit"].1),
+        Err(Error::Unexpected { method: "Ref" })
     ));
 }

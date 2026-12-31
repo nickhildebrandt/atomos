@@ -22,6 +22,10 @@ pub(crate) const MANAGER: ReverseDomainName =
 /// The interface of every unit's object.
 pub(crate) const UNIT: &str = "org.freedesktop.systemd1.Unit";
 
+/// The interface of every unit's object, as a call names it.
+pub(crate) const UNIT_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, UNIT);
+
 /// The interface of a service's object.
 pub(crate) const SERVICE: &str = "org.freedesktop.systemd1.Service";
 
