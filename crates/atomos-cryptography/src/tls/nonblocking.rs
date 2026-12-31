@@ -177,7 +177,8 @@ impl Acceptor {
     }
 
     /// A server for `name`, under a certificate its own key signs, valid
-    /// for a day from now, as [`super::Server::self_certified`] makes one:
+    /// from a day before now to a day after, as
+    /// [`super::Server::self_certified`] makes one:
     /// for a world a test stands up itself, whose client is handed
     /// [`Acceptor::certificate`] to trust; `protocols` as
     /// [`Acceptor::presenting`] takes them.
