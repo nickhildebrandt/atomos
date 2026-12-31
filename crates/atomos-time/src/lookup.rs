@@ -34,6 +34,10 @@
 //! proven against the project's root alone and named for the resolver, its
 //! dates judged as the key exchange's are while the clock is not set
 //! (`atomos_cryptography::tls::Dates`) -- and nothing asked in the clear.
+//! The same resolvers are looked at once a day, the handshake alone
+//! ([`look`]): when each one's chain ends, or why it was refused, for the
+//! synchroniser to say ahead of the day its router's certificate ends and
+//! after it (decision 0392, REQ-TIME-287, REQ-TIME-288).
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
@@ -198,6 +202,99 @@ pub enum Error {
         /// way a name goes unanswered.
         source: Box<tls::Error>,
     },
+}
+
+impl Error {
+    /// The resolver over TLS refused for a certificate of its chain that
+    /// ended -- its name, its address and that certificate -- where that
+    /// is why no address was found: a router nobody updated for ninety
+    /// days (decision 0392), which the synchroniser names as the why of a
+    /// key exchange that failed (REQ-TIME-288). None for every other
+    /// reason, a certificate not valid yet among them.
+    #[must_use]
+    pub fn ended(&self) -> Option<(&str, SocketAddr, tls::Untimely)> {
+        match self {
+            Self::Unproven {
+                name,
+                address,
+                source,
+            } => match source.as_ref() {
+                tls::Error::OutOfTime { certificate, .. } if certificate.ended => {
+                    Some((name.as_str(), *address, *certificate))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+/// What a look at one of the project's resolvers over TLS found -- the
+/// handshake alone, no question asked -- which the synchroniser's daily
+/// look says ahead of the day and after it (REQ-TIME-287, REQ-TIME-288).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Looked {
+    /// Its chain was taken, and ends as this says: its own certificate
+    /// and the router's issuing intermediate above it.
+    Presented(tls::Ends),
+    /// Its chain was refused for a certificate's dates: ended, or not
+    /// valid yet.
+    OutOfTime(tls::Untimely),
+    /// It took the connection and closed it, or reset it, before its
+    /// handshake was done: what a router's own front does once its
+    /// certificate is outside its time (decision 0392), and what a front
+    /// cut off for any other reason does alike.
+    Closed,
+    /// Anything else -- no connection taken, a chain refused for its root
+    /// or its name, a handshake refused -- said as it failed: what the
+    /// failed lookups say already, and no claim of a date.
+    Failed(String),
+}
+
+/// What `result`, a look's handshake as `ResolverClient::look` ended it,
+/// found ([`Looked`]): a refusal of a certificate's dates told apart, and
+/// a stream that ended or was reset inside the handshake with no
+/// certificate refused read as a front that closed before it.
+#[must_use]
+pub fn looked_by(result: Result<tls::Ends, tls::Error>) -> Looked {
+    match result {
+        Ok(ends) => Looked::Presented(ends),
+        Err(tls::Error::OutOfTime { certificate, .. }) => Looked::OutOfTime(certificate),
+        Err(tls::Error::Transport { source, .. })
+            if matches!(
+                source.kind(),
+                std::io::ErrorKind::UnexpectedEof
+                    | std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+                    | std::io::ErrorKind::BrokenPipe
+            ) =>
+        {
+            Looked::Closed
+        }
+        Err(error) => Looked::Failed(atomos_error::said(&error)),
+    }
+}
+
+/// A look at each of `over`'s resolvers in turn, its chain judged by
+/// `dates`, each connection and its handshake within `within`: each
+/// resolver by its address and its name, and what was found ([`Looked`]).
+/// No question is asked: the look is the handshake alone (REQ-TIME-287).
+#[must_use]
+pub fn look(over: &OverTls, dates: Dates, within: Duration) -> Vec<(SocketAddr, String, Looked)> {
+    over.resolvers
+        .iter()
+        .map(|(address, name)| {
+            let found = match TcpStream::connect_timeout(address, within) {
+                Ok(stream) => {
+                    let mut bounded = Uninterrupted::new(stream, within);
+                    bounded.set_deadline(Some(Instant::now() + within));
+                    looked_by(over.client.look(name, bounded, dates))
+                }
+                Err(error) => Looked::Failed(atomos_error::said(&error)),
+            };
+            (*address, name.clone(), found)
+        })
+        .collect()
 }
 
 /// The resolvers a machine's names are asked of over TLS, and the client
