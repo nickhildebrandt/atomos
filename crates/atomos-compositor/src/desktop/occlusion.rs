@@ -51,6 +51,10 @@
 //! told, nor the shell's own parts: in GNOME they are the shell itself,
 //! which runs in the compositor, and is never told so.
 //!
+//! **Cast.** What a screen cast shows is seen as what the screen shows is
+//! ([`super::cast`]): its callbacks answered, its window not suspended --
+//! also while dark, when the casts' frames answer them.
+//!
 //! **Dark.** A dark screen hides every window, which is suspended after
 //! [`SUSPEND_AFTER_US`] like any hidden one, and its callbacks that wait
 //! answered at once, there being no frame, for its toolkit to apply the
@@ -251,6 +255,13 @@ impl Desktop {
         self.follow_suspension(now_us);
     }
 
+    /// Whether every output is dark: blanked, or the session away from the
+    /// front ([`Desktop::darken`]).
+    #[must_use]
+    pub const fn is_dark(&self) -> bool {
+        self.occlusion.dark
+    }
+
     /// Whether the last frame of the primary output found any of
     /// `surface` seen -- of a window withheld, seen were it drawn.
     #[must_use]
@@ -279,20 +290,31 @@ impl Desktop {
             .map(|held| held.callback)
             .collect();
         let mut waiting = Vec::new();
+        let cast = &self.casts.shown;
         for held in self.unexposed.drain(..).chain(self.callbacks.drain(..)) {
             let id = held.surface.id();
-            if !held.surface.is_alive() || exposed.contains(&id) || ready.contains(&id) {
+            if !held.surface.is_alive()
+                || exposed.contains(&id)
+                || ready.contains(&id)
+                || cast.contains(&id)
+            {
                 answered.push(held.callback);
             } else {
                 waiting.push(held);
             }
         }
+        self.unexposed = waiting;
+        self.count_held();
+        answered
+    }
+
+    /// The frame callbacks held counted again, client by client: those
+    /// waiting for their surface to be seen and those waiting for a frame.
+    pub(super) fn count_held(&mut self) {
         self.held.clear();
-        for held in &waiting {
+        for held in self.unexposed.iter().chain(&self.callbacks) {
             *self.held.entry(held.client.clone()).or_default() += 1;
         }
-        self.unexposed = waiting;
-        answered
     }
 
     /// How many frame callbacks wait for their surface to be seen.
@@ -305,7 +327,8 @@ impl Desktop {
     /// stands: hidden from now where nothing of it is seen, told it is not
     /// suspended where it was and is seen again. A window not shown was
     /// set anew as it went ([`super::focus::Gone`]).
-    fn follow_suspension(&mut self, now_us: i64) {
+    pub(super) fn follow_suspension(&mut self, now_us: i64) {
+        self.find_cast();
         for index in 0..self.windows.len() {
             let window = &self.windows[index];
             if window.part.is_some()
@@ -316,7 +339,10 @@ impl Desktop {
             }
             let seen = surface_tree(window.toplevel.wl_surface())
                 .iter()
-                .any(|(surface, _)| self.occlusion.exposed.contains(&surface.id()));
+                .any(|(surface, _)| {
+                    let id = surface.id();
+                    self.occlusion.exposed.contains(&id) || self.casts.shown.contains(&id)
+                });
             match (seen, window.suspension) {
                 (false, Suspension::Hidden { .. } | Suspension::Suspended) => {}
                 (true, Suspension::Suspended) => {
