@@ -449,3 +449,94 @@ fn every_answer_is_gio_s_over_the_machine_s_definitions() {
         first.join("\n")
     );
 }
+
+/// Verifies: decision 0393 and finding norms-r27-1, a name whose suffix
+/// globs of the heaviest weight name two types or more -- a tie, which
+/// nothing in the name decides -- is given the same type by GIO over
+/// update-mime-database's cache as over atomos's, and the crate guesses it
+/// so: the first type defined. Technique: every such suffix of the
+/// machine's definitions, asked by name alone. Oracle: GIO's program over
+/// update-mime-database's cache.
+#[test]
+#[ignore = "an oracle: needs GIO's program, update-mime-database and shared-mime-info's definitions, and the mechanism stage runs it"]
+fn a_tie_is_broken_as_gio_breaks_it_over_update_mime_database_s_cache() {
+    let packages = common::packages();
+    let ours = common::directory("mime-ties-ours-");
+    let (database, _, _) = common::compiled(&packages, ours.path());
+    let theirs = common::directory("mime-ties-theirs-");
+    let mime = theirs.path().join("mime");
+    let definitions = mime.join("packages");
+    std::fs::create_dir_all(&definitions)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (name, contents) in &packages {
+        std::fs::write(definitions.join(name), contents)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    let status = atomos_testkit::run::command("update-mime-database")
+        .env("PKGSYSTEM_ENABLE_FSYNC", "0")
+        .arg(&mime)
+        .status()
+        .unwrap_or_else(|error| panic!("update-mime-database: {}", atomos_error::said(&error)));
+    assert!(
+        status.success(),
+        "update-mime-database compiled the definitions"
+    );
+    // Each suffix with the types of its heaviest globs.
+    let mut heaviest: BTreeMap<&str, (u8, BTreeSet<&str>)> = BTreeMap::new();
+    for glob in database.globs() {
+        let Some(suffix) = glob.pattern.strip_prefix('*') else {
+            continue;
+        };
+        if suffix.contains(['*', '?', '[', '\\']) {
+            continue;
+        }
+        let held = heaviest
+            .entry(suffix)
+            .or_insert_with(|| (glob.weight, BTreeSet::new()));
+        if glob.weight > held.0 {
+            *held = (glob.weight, BTreeSet::new());
+        }
+        if glob.weight == held.0 {
+            held.1.insert(glob.mime_type.as_str());
+        }
+    }
+    let names: Vec<String> = heaviest
+        .iter()
+        .filter(|(_, (_, types))| types.len() > 1)
+        .map(|(suffix, _)| format!("file{suffix}"))
+        .collect();
+    assert!(!names.is_empty(), "the machine's definitions hold ties");
+    let files = common::directory("mime-ties-files-");
+    let paths: Vec<PathBuf> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let place = files.path().join(index.to_string());
+            std::fs::create_dir(&place)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let path = place.join(name);
+            // The name alone asked by a file holding a byte.
+            std::fs::write(&path, b"\x01")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            path
+        })
+        .collect();
+    let over_ours = said(&paths, ours.path());
+    let over_theirs = said(&paths, theirs.path());
+    let differing: Vec<String> = names
+        .iter()
+        .zip(over_ours.iter().zip(&over_theirs))
+        .filter_map(|(name, (ours, theirs))| {
+            let guessed = database.guess(Some(name), None);
+            (ours.fast_content_type != theirs.fast_content_type
+                || guessed != theirs.fast_content_type)
+                .then(|| {
+                    format!(
+                        "{name}: GIO over update-mime-database's cache {}, over atomos's {}, the crate {guessed}",
+                        theirs.fast_content_type, ours.fast_content_type
+                    )
+                })
+        })
+        .collect();
+    assert_eq!(differing, Vec::<String>::new(), "of {} ties", names.len());
+}

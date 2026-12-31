@@ -4,8 +4,10 @@
 //! machine's definitions compiled by both, and what the two wrote equal by
 //! every lookup -- not byte for byte, as update-mime-database lays its
 //! strings in the order of a hash table's and so no two of its runs need
-//! agree on where a string stands. The caches, each read back, hold the
-//! same aliases, parents, globs, magic, root elements and icons -- the
+//! agree on where a string stands. The caches, each read back by atomos's
+//! reader, hold the same aliases, parents, globs -- of one pattern in the
+//! order each cache's tree lays them, the order a tie is broken by, whose
+//! answers GIO gives in tests/gio.rs --, magic, root elements and icons -- the
 //! list of types update-mime-database writes names none, a defect of its
 //! own --; update-mime-database writes a document for each type atomos
 //! defines, element for element atomos's; and the volumes' `treemagic`

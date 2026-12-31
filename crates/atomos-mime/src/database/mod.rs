@@ -222,24 +222,36 @@ impl Matchlet {
 
 impl Database {
     /// Its lists put in the order of their meaning: the globs by their
-    /// pattern, the suffix globs of one pattern and type as one, at the
-    /// heaviest weight (the cache's tree holds one leaf for them); the
-    /// magic as it is tried -- a `magic-deleteall` first, then by priority,
-    /// highest first, then by type.
+    /// pattern, and of one pattern in the order they were defined in, the
+    /// suffix globs of one pattern and type as one, where the first came,
+    /// at the heaviest weight (the cache's tree holds one leaf for them);
+    /// the magic as it is tried -- a `magic-deleteall` first, then by
+    /// priority, highest first, then by type.
+    ///
+    /// The order of one pattern's globs is the one rule a tie is broken
+    /// by: of the globs a name matches that are of one weight and one
+    /// length, the first defined names its type ([`Database::guess`]),
+    /// as GLib answers over update-mime-database's cache, whose tree lays a
+    /// suffix's leaves in the order the packages, by their names, defined
+    /// them -- measured, not read: of 80 pairs of types each defined both
+    /// ways round, GIO named the first defined every time (finding
+    /// norms-r27-1, 2026-12-31).
     pub(crate) fn ordered(mut self) -> Self {
         self.arranged = Arranged::default();
-        self.globs.sort();
+        self.globs
+            .sort_by(|one, other| one.pattern.cmp(&other.pattern));
         let mut globs: Vec<Glob> = Vec::with_capacity(self.globs.len());
         for glob in self.globs {
-            match globs.last_mut() {
-                Some(last)
-                    if Kind::of(&glob.pattern) == Kind::Suffix
-                        && last.pattern == glob.pattern
-                        && last.mime_type == glob.mime_type =>
-                {
-                    last.weight = last.weight.max(glob.weight);
-                }
-                _ => globs.push(glob),
+            let held = globs
+                .iter_mut()
+                .rev()
+                .take_while(|held| held.pattern == glob.pattern)
+                .find(|held| {
+                    Kind::of(&glob.pattern) == Kind::Suffix && held.mime_type == glob.mime_type
+                });
+            match held {
+                Some(held) => held.weight = held.weight.max(glob.weight),
+                None => globs.push(glob),
             }
         }
         self.globs = globs;
