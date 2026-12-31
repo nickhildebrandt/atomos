@@ -1668,7 +1668,7 @@ entered by the block that adds it.
 | M5.272 | 2026-12-28 | in force | REQ-CLUSTER-320 |
 | M5.275 | - | in force | none: no requirement of the NET page names it yet |
 | M5.281 | - | in force | REQ-NET-844 |
-| M5.285 | - | in force | REQ-IDS-39, REQ-IDS-40, REQ-IDS-41, REQ-NET-56, REQ-NET-258, REQ-NET-262, REQ-NET-270, REQ-NET-853, REQ-SYSCALL-126 |
+| M5.285 | - | in force | REQ-IDS-39, REQ-IDS-40, REQ-IDS-41, REQ-IDS-42, REQ-NET-56, REQ-NET-258, REQ-NET-262, REQ-NET-270, REQ-NET-853, REQ-OBSERVE-393, REQ-SYSCALL-126 |
 | M5.286 | - | in force | REQ-CLUSTER-249, REQ-STORAGE-71, REQ-TEST-387 |
 | M5.287 | - | in force | REQ-CI-6221, REQ-FORMAT-288, REQ-FORMAT-289, REQ-NET-863, REQ-NET-864, REQ-NET-865, REQ-NET-866 |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |

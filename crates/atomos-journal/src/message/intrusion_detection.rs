@@ -136,6 +136,31 @@ messages! {
                  entries of the same moment.",
         finding: None,
     };
+    /// The engine's journal socket could not be taken, or journald's socket
+    /// it was connected to is gone, and the engine ends.
+    INTRUSION_DETECTION_UNHEARD = Message {
+        id: 0x3e1e_265b_6978_4177_a6ea_84e5_746c_bd63,
+        name: "intrusion-detection-unheard",
+        subject: "The intrusion detection engine cannot say its findings to the journal",
+        explanation: "The engine says its findings on a socket connected to \
+                      journald that its unit hands it, so that each keeps the \
+                      fields naming the device it found -- its address and \
+                      hardware address --, which the engine's standard error, \
+                      journald's stream, does not carry. That socket was not \
+                      handed as one, or journald's socket it was connected to \
+                      is gone: journald's socket unit was stopped or started \
+                      anew, which puts a new socket at its path, where a \
+                      restart of journald alone keeps the socket and loses \
+                      nothing. A finding said from then on would lose its \
+                      fields, so the engine ends, said on its standard error, \
+                      and is started anew, connected to the socket that \
+                      stands; the networks are not watched in between.",
+        remedy: "Where journald's socket unit was started anew, nothing: the \
+                 engine is too. Otherwise compare the engine's unit with the \
+                 one the image carries; a unit that hands it no journal \
+                 socket is a fault of the image.",
+        finding: None,
+    };
     /// A device that is not this machine sends router advertisements on a
     /// network this machine serves: `rogue-ipv6-router` of the network,
     /// raised by its first such router and said for each new one, ended by

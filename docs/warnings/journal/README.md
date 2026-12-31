@@ -478,6 +478,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`intrusion-detection-unread`](#intrusion-detection-unread) | `atomos-intrusion-detection` | The reconciler reads no more of what the intrusion detection engine answers |
 | [`intrusion-detection-counts-untaken`](#intrusion-detection-counts-untaken) | `atomos-intrusion-detection` | The intrusion detection engine could not take the kernel's counts |
 | [`intrusion-detection-socket-unread`](#intrusion-detection-socket-unread) | `atomos-intrusion-detection` | The intrusion detection engine could not read a capture socket |
+| [`intrusion-detection-unheard`](#intrusion-detection-unheard) | `atomos-intrusion-detection` | The intrusion detection engine cannot say its findings to the journal |
 | [`rogue-ipv6-router`](#rogue-ipv6-router) | `atomos-intrusion-detection` | A device advertises itself as an IPv6 router on a network this machine serves |
 | [`rogue-ipv6-router-cleared`](#rogue-ipv6-router-cleared) | `atomos-intrusion-detection` | No device advertises itself as an IPv6 router on a network this machine serves |
 | [`rogue-dhcp-server`](#rogue-dhcp-server) | `atomos-intrusion-detection` | A DHCP server that is not this machine serves a network this machine serves |
@@ -1099,6 +1100,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`main-loop-did-not-answer`](#main-loop-did-not-answer) | every app of the atomos Desktop | An application's main loop did not answer for a quarter of a second or longer |
 | [`access-decision`](#access-decision) | every mediator of access | A request for access decided |
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
+| [`entries-dropped`](#entries-dropped) | every program | Entries dropped at journald's full socket |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
 | [`accepting-again`](#accepting-again) | every program | Connections are accepted again |
 | [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
@@ -6781,6 +6783,18 @@ The engine reads every network's frames from its capture socket in turn. One cou
 ### What to do
 
 Where the network's card went down, nothing: its frames are read again once it is up. Otherwise read the network's entries of the same moment.
+
+## intrusion-detection-unheard
+
+**The intrusion detection engine cannot say its findings to the journal.** · Said by `atomos-intrusion-detection` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3e1e265b69784177a6ea84e5746cbd63`
+
+### What it says
+
+The engine says its findings on a socket connected to journald that its unit hands it, so that each keeps the fields naming the device it found -- its address and hardware address --, which the engine's standard error, journald's stream, does not carry. That socket was not handed as one, or journald's socket it was connected to is gone: journald's socket unit was stopped or started anew, which puts a new socket at its path, where a restart of journald alone keeps the socket and loses nothing. A finding said from then on would lose its fields, so the engine ends, said on its standard error, and is started anew, connected to the socket that stands; the networks are not watched in between.
+
+### What to do
+
+Where journald's socket unit was started anew, nothing: the engine is too. Otherwise compare the engine's unit with the one the image carries; a unit that hands it no journal socket is a fault of the image.
 
 ## rogue-ipv6-router
 
@@ -14243,6 +14257,18 @@ One line of the program's source said more entries within the interval than the 
 ### What to do
 
 Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
+## entries-dropped
+
+**Entries dropped at journald's full socket.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9df2db74848d49f1b98f238b5180b9e6`
+
+### What it says
+
+The program says its entries on a socket to journald that never waits, so that its work -- reading a network's frames, say -- is never held up by the journal. For a while journald took none, its socket full, and the program dropped what it said meanwhile, counted: the entry says how many. journald was busy or restarting, or the program said more than journald writes in the time.
+
+### What to do
+
+Read journald's own entries (systemd-journald.service) of the same moment, and the program's entries before this one: what was dropped is not said again. Where it comes often, report it with those entries.
 
 ## connection-not-accepted
 
