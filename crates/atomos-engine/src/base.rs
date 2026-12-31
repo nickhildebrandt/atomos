@@ -430,7 +430,7 @@ fn overlapping(built: &Built<'_>) -> Result<(), Error> {
         }
     }
     for (whole, output) in &outputs {
-        if !matches!(output.kind, Kind::Directory) {
+        if !matches!(output.kind, Kind::Directory { .. }) {
             continue;
         }
         let below = |path: &&(String, &Output)| {
@@ -532,11 +532,11 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
                 symlink(made)
             }
             (Kind::Link { .. }, _) => return Err(wrong("link")),
-            (Kind::Directory, Content::Directory) => {
+            (Kind::Directory { .. }, Content::Directory) => {
                 wholes.push(path.clone());
                 Entry::directory(0o755)
             }
-            (Kind::Directory, _) => return Err(wrong("directory")),
+            (Kind::Directory { .. }, _) => return Err(wrong("directory")),
         };
         declared.insert(path.clone());
         if runtime.contains(&path) {
@@ -549,7 +549,7 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
             );
         }
         // What is below a directory installed whole is laid with it.
-        if matches!(output.kind, Kind::Directory) {
+        if matches!(output.kind, Kind::Directory { .. }) {
             for (inner, entry) in whole(&recipe, entries, &path)? {
                 if runtime.contains(&path) {
                     placed.insert(
@@ -876,7 +876,7 @@ pub(crate) mod tests {
                     .put(&path, Entry::file(content(&path), mode))
                     .expect("a file"),
                 Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
-                Kind::Directory => {
+                Kind::Directory { .. } => {
                     tree.put(&path, Entry::directory(0o700))
                         .expect("a directory");
                     tree.put(&format!("{path}/one.h"), Entry::file(b"h".to_vec(), 0o644))
@@ -963,7 +963,7 @@ pub(crate) mod tests {
                     owner: Owner::ROOT,
                     xattrs: BTreeMap::new(),
                 },
-                Kind::Directory => {
+                Kind::Directory { .. } => {
                     declared.insert(format!("{key}/one.h"), Entry::file(b"h".to_vec(), 0o644));
                     Entry::directory(0o755)
                 }

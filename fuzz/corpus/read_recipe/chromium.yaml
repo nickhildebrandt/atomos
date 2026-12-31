@@ -36,7 +36,8 @@
 #
 # Not yet on the line, so laid from the build hosts' -dev packages for the
 # evidence and named in the report: GLib, GIO and GObject (02-glib), NSS
-# and NSPR (this block's NSS recipe), D-Bus, at-spi2-core, ATK, alsa-lib,
+# and NSPR (recipes of the line since nssrecipe, 2026-12-30, not yet this
+# recipe's inputs), D-Bus, at-spi2-core, ATK, alsa-lib,
 # libxkbcommon (M24.22), libpci, libpulse's headers (02-audiostack), and
 # the staging root itself (M24.8, item 1).
 name: chromium

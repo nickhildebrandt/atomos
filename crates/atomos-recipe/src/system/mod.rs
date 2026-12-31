@@ -34,7 +34,11 @@
 //! is a Makefile configured by nothing but the variables given on make's
 //! command line (zstd's, lz4's, libcap's: GNU make's own "overriding
 //! variables", section 9.5 of its manual), each of its switches a
-//! `variable`, spelled `N=V` on every make line of its build. `clear`
+//! `variable`, spelled `N=V` on every make line of its build. A `makefile`
+//! without install targets installs nothing itself (NSS's coreconf): it
+//! names none of the line's directories, and the plan lays its outputs
+//! from where it leaves them. One that sets its own flags names the
+//! variables it takes the line's by ([`MakeFlags`]). `clear`
 //! sets a string option to nothing, where the empty string is a value the
 //! project gives a meaning of its own (systemd's `dns-servers`: no
 //! fallback server at all; the kernel's module signing key: none made by
@@ -79,7 +83,12 @@
 //!   `autoreconf` makes (libcap-ng's), with the files automake requires
 //!   and the release lacks;
 //! - **`install`**: the Makefile's targets that install what is shipped,
-//!   where they are not `install` (jemalloc's).
+//!   where they are not `install` (jemalloc's);
+//! - **its `directory`**: the directory of the release its `configure` is
+//!   in, where it is not the release's top (NSPR's `nspr`, beside NSS);
+//! - **its `moment`**: the variables its Makefiles stamp the build's moment
+//!   into from the clock rather than from `SOURCE_DATE_EPOCH` (NSPR's
+//!   `SH_DATE`, `SH_NOW`), which the plan gives the release's ([`Stamped`]).
 //!
 //! A `cmake` build also takes:
 //!
@@ -129,16 +138,19 @@ use super::source::Source;
 use super::value::{Citations, GitObject, Moment, Sha256, Word};
 use gn::RawGn;
 use go::RawGo;
+use makefile::{COMPILER_OWNED, RawMakefile};
 
 pub use configure::{COMPONENTS, Configure, EVERYTHING, Licence, Listed};
 pub(crate) use gn::literal as gn_literal;
 pub use gn::{Gn, GnValue, Implied, Label as GnLabel, LinkFlag, Linked, OUT as GN_OUT, Tool};
 pub(crate) use go::CGO;
 pub use go::{Definitions, Embedded, Go, Program};
+pub use makefile::{DirectoryVariable, Kept, MakeFlags, Makefile};
 
 mod configure;
 mod gn;
 mod go;
+mod makefile;
 
 /// One switch a recipe sets, where its release's build file says what it
 /// does, why it is set, and -- worked out as its build is read, so that no
@@ -974,6 +986,55 @@ pub enum Unbuildable {
          at least, each variable once, and none relative to the prefix that is the prefix"
     )]
     MakefileDirectories,
+    /// A Makefile that installs nothing itself, naming directories it
+    /// would install into.
+    #[error(
+        "directories: a Makefile without install targets installs nothing itself -- the plan \
+         lays its outputs from where the build leaves them (from) -- so it is given none of the \
+         line's directories"
+    )]
+    UninstalledDirectories,
+    /// The variables a Makefile takes the line's flags by, one of them the
+    /// compiler's or the flags' own, or two the same.
+    #[error(
+        "{0}: the variables a Makefile takes the line's flags and its C++ compiler by are its own \
+         (NSS's XCFLAGS, DSO_LDOPTS, CCC), each once -- never the compiler's or the flags' own \
+         variables, which the plan gives"
+    )]
+    FlagVariable(String),
+    /// A Makefile's own value of its link variable, kept, that is not one
+    /// line of printable text or chooses a processor.
+    #[error(
+        "{0}: the Makefile's own value of its link variable is kept as make's data base prints \
+         it, one line of printable ASCII of at most 1024 bytes, and chooses no processor (-m...)"
+    )]
+    KeptWord(String),
+    /// A run path that is not a directory below the libraries' own.
+    #[error(
+        "{0}: a Makefile's run path is a directory below its libraries' own, its parts letters, \
+         digits, dots, dashes and underscores, none . or .."
+    )]
+    RunPath(String),
+    /// The variables an autotools build's Makefiles stamp the moment into
+    /// (`moment`), one of them the compiler's or the flags' own, or two
+    /// the same.
+    #[error(
+        "{0}: the variables a build's Makefiles stamp the release's moment into are their own \
+         (NSPR's SH_DATE, SH_NOW), each once -- never the compiler's or the flags' own variables, \
+         which the plan gives in the environment and the build's record holds"
+    )]
+    StampVariable(String),
+    /// A `moment` that names no variable.
+    #[error(
+        "moment: names the variables the build's Makefiles stamp the moment into, at least one"
+    )]
+    NoStamp,
+    /// A Makefile's switch on a variable its flags are given by.
+    #[error(
+        "{0}: the Makefile takes the line's flags or its C++ compiler by it, which the plan gives \
+         (flags), so no switch sets it"
+    )]
+    FlagsOwned(String),
     /// A Makefile's switch on a variable its directories name.
     #[error(
         "{0}: the Makefile reads one of the line's directories from it, which the plan gives \
@@ -1539,6 +1600,7 @@ pub enum Build {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Autotools {
     switches: Vec<Switch>,
+    directory: Option<ReleasePath>,
     apart: Option<Citations>,
     baseline: Option<LevelOption>,
     beside: Vec<Beside>,
@@ -1550,9 +1612,20 @@ pub struct Autotools {
     install: Option<Targets>,
     // Boxed: a build of every other kind would carry its size.
     definitions: Option<Box<Preprocessor>>,
+    moment: Option<Box<Stamped>>,
 }
 
 impl Autotools {
+    /// The directory of the release whose `configure` builds what is
+    /// shipped (NSPR's `nspr`, beside NSS in their one release): where the
+    /// plan bootstraps, configures, makes and installs, and where its
+    /// `config.log` is -- or, for a build apart, whose `configure` is run
+    /// in the build directory; none for the release's top.
+    #[must_use]
+    pub fn directory(&self) -> Option<&ReleasePath> {
+        self.directory.as_ref()
+    }
+
     /// Where its project demands it be built apart from its source; none
     /// where it is built in it.
     #[must_use]
@@ -1619,6 +1692,108 @@ impl Autotools {
     #[must_use]
     pub fn definitions(&self) -> Option<&Preprocessor> {
         self.definitions.as_deref()
+    }
+
+    /// The variables its Makefiles stamp the build's moment from, where
+    /// they take it from the clock rather than from `SOURCE_DATE_EPOCH`
+    /// (NSPR's); none where nothing of the build stamps the clock's.
+    #[must_use]
+    pub fn moment(&self) -> Option<&Stamped> {
+        self.moment.as_deref()
+    }
+}
+
+/// The make variables a release's Makefiles stamp its build's moment from
+/// by the clock -- NSPR's `SH_DATE`, `date "+%Y-%m-%d %T"`, and `SH_NOW`,
+/// the microseconds its `config/now.c` reads from `time()`
+/// (`pr/src/Makefile.in:215-233@NSPR_4_41_RTM`), neither of which reads
+/// `SOURCE_DATE_EPOCH` -- each with the form it is written in, and where
+/// the release says them: the plan gives each the release's moment
+/// (`released`) in that form on every make line, a value on make's command
+/// line taking the place of the Makefile's own, so that two builds of the
+/// release are the same bit for bit (D-20261224-0010).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawStamped")]
+pub struct Stamped {
+    /// Each variable and its form: at least one, each a make variable's
+    /// name of the Makefiles' own, once.
+    pub variables: Vec<Stamp>,
+    /// Where the release's Makefiles read the clock into them.
+    pub verified_in: Citations,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawStamped {
+    variables: Vec<Stamp>,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawStamped> for Stamped {
+    type Error = Unbuildable;
+
+    /// Each variable held to make's grammar of a variable's name, so that
+    /// it reaches make's command line as an assignment and never as an
+    /// option (`-B`, `--eval=...`), none the compiler's or the flags' own
+    /// (a command-line `CFLAGS` would take the place of the profile's),
+    /// none twice.
+    fn try_from(raw: RawStamped) -> Result<Self, Unbuildable> {
+        if raw.variables.is_empty() {
+            return Err(Unbuildable::NoStamp);
+        }
+        for (at, stamp) in raw.variables.iter().enumerate() {
+            let name = stamp.variable.as_str();
+            Grammar::Variable.held(name, "a stamped variable")?;
+            if COMPILER_OWNED.contains(&name)
+                || raw.variables[..at]
+                    .iter()
+                    .any(|earlier| earlier.variable == stamp.variable)
+            {
+                return Err(Unbuildable::StampVariable(name.to_owned()));
+            }
+        }
+        Ok(Self {
+            variables: raw.variables,
+            verified_in: raw.verified_in,
+        })
+    }
+}
+
+/// One make variable a Makefile stamps the build's moment into, and its
+/// form.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stamp {
+    /// The variable.
+    pub variable: Word,
+    /// The form it is written in.
+    pub form: StampForm,
+}
+
+/// How a Makefile writes the build's moment into a variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StampForm {
+    /// The date and time in UTC as `date "+%Y-%m-%d %T"` prints them:
+    /// `2026-12-04 18:42:30`.
+    Date,
+    /// The microseconds since 1970 began, as a decimal number.
+    Microseconds,
+}
+
+impl Stamp {
+    /// As make takes it on its command line, for a release of the moment
+    /// `released`: `SH_NOW=1796409750000000`.
+    #[must_use]
+    pub fn given(&self, released: &Moment) -> String {
+        let value = match self.form {
+            StampForm::Date => released
+                .to_string()
+                .trim_end_matches('Z')
+                .replacen('T', " ", 1),
+            StampForm::Microseconds => format!("{}000000", released.seconds()),
+        };
+        format!("{}={value}", self.variable)
     }
 }
 
@@ -1695,6 +1870,8 @@ struct RawAutotools {
     #[serde(default)]
     switches: Vec<Written>,
     #[serde(default)]
+    directory: Option<ReleasePath>,
+    #[serde(default)]
     apart: Option<Said>,
     #[serde(default)]
     baseline: Option<LevelOption>,
@@ -1714,6 +1891,8 @@ struct RawAutotools {
     install: Option<Targets>,
     #[serde(default)]
     definitions: Option<Preprocessor>,
+    #[serde(default)]
+    moment: Option<Stamped>,
 }
 
 /// Where a project says a thing of its build that is no switch: that it
@@ -1943,166 +2122,6 @@ pub enum Directory {
     /// The runtime state.
     Runstatedir,
 }
-
-/// A Makefile configured by the variables on make's command line alone
-/// (GNU make's manual, 9.5 "Overriding Variables"): zstd's, lz4's and
-/// libcap's, which no script configures and which write no record of their
-/// own. Each switch is a variable, given on every make line of the build
-/// and held to make's own data base of the variables it read
-/// ([`crate::effective::Format::MakeDatabase`]), where one the Makefile
-/// overrides shows; so is each variable it reads one of the line's
-/// directories from, whose value is the line's layout's. Its switches, in
-/// the order passed, are [`Build::switches`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Makefile {
-    directory: Option<ReleasePath>,
-    directories: Vec<DirectoryVariable>,
-    targets: Option<Targets>,
-    install: Targets,
-    switches: Vec<Switch>,
-}
-
-impl Makefile {
-    /// The directory of the release whose Makefile builds what is shipped
-    /// (`make --directory`: zstd's and lz4's `lib`); none for the
-    /// release's top.
-    #[must_use]
-    pub fn directory(&self) -> Option<&ReleasePath> {
-        self.directory.as_ref()
-    }
-
-    /// The variables it reads the line's directories from, in the order
-    /// passed: the prefix's and the libraries' among them.
-    #[must_use]
-    pub fn directories(&self) -> &[DirectoryVariable] {
-        &self.directories
-    }
-
-    /// The targets that build what is shipped; none for the Makefile's
-    /// default goal.
-    #[must_use]
-    pub fn targets(&self) -> Option<&Targets> {
-        self.targets.as_ref()
-    }
-
-    /// The targets that install what is shipped.
-    #[must_use]
-    pub fn install(&self) -> &Targets {
-        &self.install
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawMakefile {
-    #[serde(default)]
-    directory: Option<ReleasePath>,
-    directories: MakefileDirectories,
-    #[serde(default)]
-    targets: Option<Targets>,
-    install: Targets,
-    #[serde(default)]
-    switches: Vec<Written>,
-}
-
-/// A variable a Makefile reads one of the line's directories from, which
-/// directory, and where the Makefile reads it: so that the line's layout
-/// is the one source of where a Makefile installs, as it is of where
-/// `configure` does -- zstd's `PREFIX` the prefix, libcap's `lib` the
-/// libraries' directory relative to its `prefix` (`Make.Rules`:
-/// `LIBDIR=$(lib_prefix)/$(lib)`).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "RawDirectoryVariable")]
-pub struct DirectoryVariable {
-    /// The variable: a make variable's name, not the compiler's.
-    pub variable: Word,
-    /// The line's directory it is given.
-    pub directory: Directory,
-    /// Whether it is given relative to the prefix, as the Makefile joins
-    /// it to its prefix's variable, rather than absolute: never the prefix
-    /// itself.
-    pub relative: bool,
-    /// Where the Makefile reads it.
-    pub verified_in: Citations,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawDirectoryVariable {
-    variable: Word,
-    directory: Directory,
-    #[serde(default)]
-    relative: bool,
-    verified_in: Citations,
-}
-
-impl TryFrom<RawDirectoryVariable> for DirectoryVariable {
-    type Error = Unbuildable;
-
-    fn try_from(raw: RawDirectoryVariable) -> Result<Self, Unbuildable> {
-        let variable = raw.variable.as_str();
-        Grammar::Variable.held(variable, "a Makefile's directory variable")?;
-        if COMPILER_OWNED.contains(&variable) {
-            return Err(Unbuildable::CompilerOwned(variable.to_owned()));
-        }
-        if raw.relative && raw.directory == Directory::Prefix {
-            return Err(Unbuildable::MakefileDirectories);
-        }
-        Ok(Self {
-            variable: raw.variable,
-            directory: raw.directory,
-            relative: raw.relative,
-            verified_in: raw.verified_in,
-        })
-    }
-}
-
-impl DirectoryVariable {
-    /// Its value in `layout`: the directory, or its path below the prefix.
-    #[must_use]
-    pub fn value(&self, layout: &crate::Layout) -> String {
-        if self.relative {
-            layout.relative(self.directory)
-        } else {
-            layout.place(self.directory).to_owned()
-        }
-    }
-
-    /// As make takes it on its command line: `PREFIX=/usr`.
-    #[must_use]
-    pub fn spelled(&self, layout: &crate::Layout) -> String {
-        format!("{}={}", self.variable, self.value(layout))
-    }
-}
-
-/// A Makefile's directory variables: the prefix's and the libraries'
-/// among them, each variable once, a make variable's name and not the
-/// compiler's, none the prefix relative to itself.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "Vec<DirectoryVariable>")]
-struct MakefileDirectories(Vec<DirectoryVariable>);
-
-impl TryFrom<Vec<DirectoryVariable>> for MakefileDirectories {
-    type Error = Unbuildable;
-
-    fn try_from(directories: Vec<DirectoryVariable>) -> Result<Self, Unbuildable> {
-        let again = directories.iter().enumerate().any(|(at, directory)| {
-            directories[..at]
-                .iter()
-                .any(|before| before.variable == directory.variable)
-        });
-        let names = |which: Directory| directories.iter().any(|named| named.directory == which);
-        if !again && names(Directory::Prefix) && names(Directory::Libdir) {
-            Ok(Self(directories))
-        } else {
-            Err(Unbuildable::MakefileDirectories)
-        }
-    }
-}
-
-/// A Makefile's variables of the compiler and its flags, which its plan
-/// gives (the compiler on every make line, the flags in the environment).
-const COMPILER_OWNED: [&str; 6] = ["CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS"];
 
 /// A Makefile configured by the project's own script (OpenSSL's
 /// `Configure`). OpenSSL is the one project of this kind, and its plan
@@ -2355,6 +2374,7 @@ fn written_kinds(raw: RawBuild) -> Vec<(Build, Vec<Written>)> {
         raw.autotools.map(|raw| {
             let autotools = Autotools {
                 switches: Vec::new(),
+                directory: raw.directory,
                 apart: raw.apart.map(|said| said.verified_in),
                 baseline: raw.baseline,
                 beside: raw.beside,
@@ -2365,6 +2385,7 @@ fn written_kinds(raw: RawBuild) -> Vec<(Build, Vec<Written>)> {
                 bootstrap: raw.bootstrap,
                 install: raw.install,
                 definitions: raw.definitions.map(Box::new),
+                moment: raw.moment.map(Box::new),
             };
             (Build::Autotools(autotools), raw.switches)
         }),
@@ -2388,9 +2409,10 @@ fn written_kinds(raw: RawBuild) -> Vec<(Build, Vec<Written>)> {
         raw.makefile.map(|raw| {
             let makefile = Makefile {
                 directory: raw.directory,
-                directories: raw.directories.0,
+                directories: raw.directories,
                 targets: raw.targets,
                 install: raw.install,
+                flags: raw.flags.map(Box::new),
                 switches: Vec::new(),
             };
             (Build::Makefile(makefile), raw.switches)
@@ -2479,6 +2501,7 @@ impl Build {
             Self::Go(go) => go.sound(),
             Self::Gn(gn) => gn.sound(),
             Self::Configure(configure) => configure.sound(),
+            Self::Makefile(makefile) => makefile.sound(),
             _ => Ok(()),
         }
     }
@@ -2506,6 +2529,18 @@ impl Build {
     #[must_use]
     pub fn kernel_s_own(&self) -> bool {
         matches!(self, Self::Kernel(_) | Self::Headers(_))
+    }
+
+    /// Whether it installs nothing itself, so that the plan lays each output
+    /// from where the build leaves it: cargo's, Go's, GN's, and a Makefile's
+    /// without install targets (NSS's).
+    #[must_use]
+    pub fn installs_nothing(&self) -> bool {
+        match self {
+            Self::Cargo(_) | Self::Go(_) | Self::Gn(_) => true,
+            Self::Makefile(makefile) => makefile.install.is_none(),
+            _ => false,
+        }
     }
 
     /// Whether its compiler and every flag of it come from its own build
@@ -2541,6 +2576,14 @@ impl Build {
     #[must_use]
     pub fn release(&self) -> Release {
         match self {
+            // A Makefile that sets its own flags keeps its own optimisation
+            // in them, before the variable the line's are given by (NSS's
+            // `OPTIMIZER`, by `BUILD_OPT`).
+            Self::Makefile(makefile) if makefile.flags.is_some() => Release::Option {
+                level: "its Makefile's own compile line, which keeps its optimisation level before \
+                        the variable the line's flags are given by, so that a level there would be \
+                        a second way to the one choice",
+            },
             Self::Autotools(_) | Self::Make(_) | Self::Makefile(_) => Release::Flags,
             // Meson passes its `optimization` before the environment's
             // flags, where a CFLAGS level would take effect: a second way to
@@ -2688,6 +2731,11 @@ impl Build {
                 .any(|directory| directory.variable == *written.toggle.name())
         {
             return Err(Unbuildable::LayoutOwned(name()));
+        }
+        if let Self::Makefile(makefile) = self
+            && (makefile.flags()).is_some_and(|flags| flags.names(written.toggle.name().as_str()))
+        {
+            return Err(Unbuildable::FlagsOwned(name()));
         }
         if let Self::Autotools(autotools) = self
             && autotools.dickey.is_some()

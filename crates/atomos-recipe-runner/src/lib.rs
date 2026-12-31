@@ -326,6 +326,26 @@ pub enum Cause {
     /// A mode that is not one.
     #[error("{0:?} is no mode")]
     Mode(String),
+    /// A template of the release that its values do not fill in.
+    #[error("the template could not be filled in")]
+    Unfilled(#[from] atomos_recipe::outputs::Unfilled),
+    /// A template that is not text.
+    #[error("{} is no UTF-8 text, which a template is", path.display())]
+    Untext {
+        /// The template.
+        path: PathBuf,
+    },
+    /// What a directory laid whole holds that is neither a directory nor a
+    /// file: a link, a device, a socket -- which nothing says where it
+    /// leads or what it is.
+    #[error(
+        "{} is neither a directory nor a file, and a directory laid whole holds only those",
+        path.display()
+    )]
+    Unlaid {
+        /// What it holds.
+        path: PathBuf,
+    },
     /// The debug information could not be separated.
     #[error("the debug information could not be separated")]
     Debug(#[from] debug::Unseparated),
@@ -444,6 +464,7 @@ fn taken(
             symbols: tables,
             linked: flags,
             asked,
+            keeps,
         } => {
             let text = read(&at(record))?;
             let effective = effective::held_to(*format, asked, &text)?;
@@ -457,6 +478,9 @@ fn taken(
             symbols::held(symbols::strings(asked), &tables)?;
             if let Some(flags) = flags {
                 linked::held(flags, &read(&at(&flags.path))?)?;
+            }
+            if !keeps {
+                return Ok(());
             }
             let kept = made_for(root, SWITCHES)?;
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))
@@ -486,10 +510,7 @@ fn taken(
             std::fs::write(&file, text).map_err(unwritten(&file))
         }
         Step::Install { from, to, mode } => {
-            let bits = u32::from_str_radix(mode, 8)
-                .ok()
-                .filter(|bits| *bits <= 0o777)
-                .ok_or_else(|| Cause::Mode(mode.clone()))?;
+            let bits = mode_bits(mode)?;
             let (from, to) = (at(from), made_for(root, to)?);
             std::fs::copy(&from, &to).map_err(|cause| Cause::Uncopied {
                 from,
@@ -499,12 +520,80 @@ fn taken(
             std::fs::set_permissions(&to, std::os::unix::fs::PermissionsExt::from_mode(bits))
                 .map_err(unmoded(&to))
         }
+        Step::Tree { from, to } => tree(&at(from), &made_for(root, to)?),
+        Step::Substitute {
+            template,
+            to,
+            mode,
+            values,
+        } => substituted(&at(template), &made_for(root, to)?, mode, values),
         Step::Link { path, target } => {
             let link = made_for(root, path)?;
             std::os::unix::fs::symlink(target, &link).map_err(unwritten(&link))
         }
         Step::SeparateDebug => Ok(debug::separated(root, variables, start)?),
     }
+}
+
+/// A mode as a plan says it, octal permission bits and no more.
+fn mode_bits(mode: &str) -> Result<u32, Cause> {
+    u32::from_str_radix(mode, 8)
+        .ok()
+        .filter(|bits| *bits <= 0o777)
+        .ok_or_else(|| Cause::Mode(mode.to_owned()))
+}
+
+/// The file `to`, made with the mode `mode` from the release's `template`
+/// with each placeholder's value of `values`.
+fn substituted(
+    template: &Path,
+    to: &Path,
+    mode: &str,
+    values: &[(String, String)],
+) -> Result<(), Cause> {
+    let bits = mode_bits(mode)?;
+    let bytes = std::fs::read(template).map_err(unread(template))?;
+    let text = String::from_utf8(bytes).map_err(|_| Cause::Untext {
+        path: template.to_path_buf(),
+    })?;
+    let filled = atomos_recipe::outputs::filled(&text, values)?;
+    std::fs::write(to, filled).map_err(unwritten(to))?;
+    std::fs::set_permissions(to, std::os::unix::fs::PermissionsExt::from_mode(bits))
+        .map_err(unmoded(to))
+}
+
+/// The directory `from` the build left laid whole at `to`: each directory
+/// in it made `0755`, each file copied `0644`, in the order of their names;
+/// anything else in it -- a link, a device -- refused.
+fn tree(from: &Path, to: &Path) -> Result<(), Cause> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(to).map_err(|cause| Cause::Directory {
+        path: to.to_path_buf(),
+        cause,
+    })?;
+    std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o755)).map_err(unmoded(to))?;
+    let mut entries = std::fs::read_dir(from)
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        .map_err(unread(from))?;
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let (path, laid) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type().map_err(unread(&path))?;
+        if kind.is_dir() {
+            tree(&path, &laid)?;
+        } else if kind.is_file() {
+            std::fs::copy(&path, &laid).map_err(|cause| Cause::Uncopied {
+                from: path.clone(),
+                to: laid.clone(),
+                cause,
+            })?;
+            std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o644))
+                .map_err(unmoded(&laid))?;
+        } else {
+            return Err(Cause::Unlaid { path });
+        }
+    }
+    Ok(())
 }
 
 /// The empty file `file`, the plan's `path`, made where none is.

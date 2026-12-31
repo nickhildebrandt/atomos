@@ -312,8 +312,9 @@ pub enum Contradiction {
     /// Release flags where the build system asks its release by its own
     /// option, builds by its own profile, or takes no flag of the profile.
     #[error(
-        "a {0} build names no release flags: its build system is asked for its release by its \
-         own option or profile, or is built by its own configuration"
+        "this {0} build names no release flags: its build system is asked for its release by \
+         its own option or profile, keeps its level on its own compile line (a Makefile that \
+         takes the line's flags by its own variables), or is built by its own configuration"
     )]
     ReleaseFlagsNamed(&'static str),
     /// An optimisation level added where the build system's own option sets
@@ -323,22 +324,24 @@ pub enum Contradiction {
          option, a switch whose reason is the measurement"
     )]
     LevelBesideOption(&'static str, profile::Setting, &'static str),
-    /// A directory of a build that installs nothing itself -- cargo's or
-    /// Go's -- which no install would lay.
+    /// A directory of a build that installs nothing itself -- cargo's, Go's,
+    /// GN's or a Makefile's without install targets -- that says not where
+    /// the build leaves it, which no install would lay.
     #[error(
-        "{0}: cargo and go install nothing themselves, so no directory of their build is \
-         installed whole: each file is declared with where the build leaves it"
+        "{0}: cargo, go, gn and a Makefile without install targets install nothing themselves, \
+         so a directory of their build is laid whole only from where the build leaves it (from)"
     )]
     UninstalledDirectory(String),
-    /// A file's `from` outside a cargo or Go build, or missing in one.
+    /// An output's `from` where its build installs, or a file's missing
+    /// where it installs nothing itself.
     #[error(
-        "{0}: a file says where the build leaves it (from) where cargo or go builds, which \
-         install nothing themselves -- and only there"
+        "{0}: an output says where the build leaves it (from) where the build installs nothing \
+         itself -- cargo, go, gn, a Makefile without install targets -- and only there"
     )]
     MisplacedFrom(String),
-    /// A file's `from` that leaves the release's directory.
+    /// An output's `from` that leaves the release's directory.
     #[error(
-        "{0}: a file is taken from within the release's directory: its from is relative and \
+        "{0}: an output is taken from within the release's directory: its from is relative and \
          climbs no higher than that directory"
     )]
     FromOutsideSource(String),
@@ -447,17 +450,18 @@ impl TryFrom<RawRecipe> for Recipe {
 }
 
 /// Whether `outputs` fit `build`: a build that installs nothing itself --
-/// cargo's, Go's or GN's -- lays no directory whole and names where it leaves
-/// each file, one that installs names no such place, a file's `from`
-/// climbs no higher than the release's directory, and something is made.
-/// Returns the first contradiction found.
+/// cargo's, Go's, GN's, a Makefile's without install targets -- names where
+/// it leaves each file and each directory it lays whole, one that installs
+/// names no such place, a `from` climbs no higher than the release's
+/// directory, and something is made. Returns the first contradiction found.
 fn outputs_fit(build: &Build, outputs: &Outputs) -> Result<(), Contradiction> {
-    let installs_nothing = matches!(build, Build::Cargo(_) | Build::Go(_) | Build::Gn(_));
+    let installs_nothing = build.installs_nothing();
     // How deep in the release's directory a build that installs nothing
-    // itself runs: so far and no farther may a file's `from` climb.
+    // itself runs: so far and no farther may a `from` climb.
     let directory = match build {
         Build::Cargo(cargo) => Some(cargo.directory()),
         Build::Go(go) => go.directory(),
+        Build::Makefile(makefile) => makefile.directory(),
         _ => None,
     }
     .map(system::ReleasePath::as_str)
@@ -469,19 +473,17 @@ fn outputs_fit(build: &Build, outputs: &Outputs) -> Result<(), Contradiction> {
             .count()
     });
     for output in outputs.all() {
-        if installs_nothing && matches!(output.kind, Kind::Directory) {
+        let from = match &output.kind {
+            Kind::File { from, .. } | Kind::Directory { from } => from.as_ref(),
+            Kind::Link { .. } => continue,
+        };
+        if installs_nothing && from.is_none() && matches!(output.kind, Kind::Directory { .. }) {
             return Err(Contradiction::UninstalledDirectory(output.path.to_string()));
         }
-        if let Kind::File { from, .. } = &output.kind
-            && from.is_some() != installs_nothing
-        {
+        if from.is_some() != installs_nothing {
             return Err(Contradiction::MisplacedFrom(output.path.to_string()));
         }
-        if let Kind::File {
-            from: Some(from), ..
-        } = &output.kind
-            && !within(from.as_str(), depth)
-        {
+        if from.is_some_and(|from| !within(from.as_str(), depth)) {
             return Err(Contradiction::FromOutsideSource(output.path.to_string()));
         }
     }
@@ -789,8 +791,9 @@ mod tests {
         let refused = Contradiction::UninstalledDirectory("/usr/share/k3s".to_owned());
         assert_eq!(
             refused.to_string(),
-            "/usr/share/k3s: cargo and go install nothing themselves, so no directory of their \
-             build is installed whole: each file is declared with where the build leaves it"
+            "/usr/share/k3s: cargo, go, gn and a Makefile without install targets install nothing \
+             themselves, so a directory of their build is laid whole only from where the build \
+             leaves it (from)"
         );
     }
 }

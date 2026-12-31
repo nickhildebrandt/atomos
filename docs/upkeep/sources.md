@@ -31,7 +31,9 @@ atomos release (D-20261222-2140).
 - **A new stable Rust release**, as the machine's toolchain snapshot says
   it: due a week after it came out (CONTRIBUTING §2).
 - **A newer release of a recipe's project** (`watch:` of each recipe in
-  `crates/atomos-base-line/data/recipes/`), of the base line's toolchain
+  `crates/atomos-base-line/data/recipes/`) or of a project whose copy a
+  recipe's release carries (`watch.carries`: NSS's SQLite), of the base
+  line's toolchain
   (`crates/atomos-base-line/data/toolchain.yaml`), of a data set (the
   release a row of `ci/generated.tsv` names by `source:`), or of firmware:
   read by nothing today; the block watchall makes them items.

@@ -669,6 +669,172 @@ fn the_runners_own_steps_do_as_the_plan_says() {
     }
 }
 
+/// Requirement: a directory the build left is laid whole -- its
+/// directories 0755, its files 0644, whatever their modes were -- and a
+/// file the release writes as a template is made with the plan's value of
+/// each placeholder, a `%` that begins none kept (the brief of nssrecipe:
+/// NSS's headers and its `nss.pc`, which its make leaves in `dist` and
+/// `pkg`).
+///
+/// Verifies: M24.18. Technique: partition. Oracle: observation.
+#[test]
+fn a_directory_is_laid_whole_and_a_template_filled_in() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = root(&[]);
+    let at = |path| below(root.path(), path);
+    std::fs::create_dir_all(at("/source/dist/public/nss/sub")).expect("the build's headers");
+    std::fs::write(at("/source/dist/public/nss/b.h"), b"b").expect("a header");
+    std::fs::write(at("/source/dist/public/nss/sub/a.h"), b"a").expect("a header below");
+    std::fs::set_permissions(
+        at("/source/dist/public/nss/b.h"),
+        std::fs::Permissions::from_mode(0o600),
+    )
+    .expect("a mode of the build's");
+    std::fs::write(
+        at("/source/nss.pc.in"),
+        "prefix=%prefix%\nVersion: %NSS_VERSION% 100%\n",
+    )
+    .expect("a template");
+    let steps = [
+        Step::Tree {
+            from: "/source/dist/public/nss".to_owned(),
+            to: "/destination/usr/include/nss".to_owned(),
+        },
+        Step::Substitute {
+            template: "/source/nss.pc.in".to_owned(),
+            to: "/destination/usr/lib/pkgconfig/nss.pc".to_owned(),
+            mode: "644".to_owned(),
+            values: vec![
+                ("prefix".to_owned(), "/usr".to_owned()),
+                ("NSS_VERSION".to_owned(), "3.135.0".to_owned()),
+            ],
+        },
+    ];
+    let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    ended.expect("every step is taken");
+    assert_eq!(asked, Vec::<Asked>::new());
+    let mode = |path| {
+        std::fs::metadata(at(path))
+            .expect("laid")
+            .permissions()
+            .mode()
+            & 0o777
+    };
+    assert_eq!(mode("/destination/usr/include/nss"), 0o755);
+    assert_eq!(mode("/destination/usr/include/nss/sub"), 0o755);
+    assert_eq!(mode("/destination/usr/include/nss/b.h"), 0o644);
+    assert_eq!(
+        std::fs::read(at("/destination/usr/include/nss/sub/a.h")).expect("laid"),
+        b"a"
+    );
+    assert_eq!(
+        std::fs::read_to_string(at("/destination/usr/lib/pkgconfig/nss.pc")).expect("made"),
+        "prefix=/usr\nVersion: 3.135.0 100%\n"
+    );
+    assert_eq!(mode("/destination/usr/lib/pkgconfig/nss.pc"), 0o644);
+}
+
+/// Requirement: a directory holding a link, a template that is not text, a
+/// placeholder without a value, a value without its placeholder and a mode
+/// that is none each end the build at that step, the door asked nothing
+/// (the brief of nssrecipe).
+///
+/// Verifies: M24.18. Technique: partition. Oracle: specification.
+#[test]
+fn what_cannot_be_laid_whole_or_filled_in_ends_the_build() {
+    let root = root(&[]);
+    let at = |path| below(root.path(), path);
+    std::fs::create_dir_all(at("/source/dist/public/nss")).expect("the build's headers");
+    std::fs::write(at("/source/dist/public/nss/b.h"), b"b").expect("a header");
+    std::fs::write(
+        at("/source/nss.pc.in"),
+        "prefix=%prefix%\nVersion: %NSS_VERSION%\n",
+    )
+    .expect("a template");
+    std::os::unix::fs::symlink("b.h", at("/source/dist/public/nss/c.h")).expect("a link");
+    std::fs::write(at("/source/binary.in"), b"\xff%prefix%").expect("no text");
+    // A file the build left that cannot be read, and a file where the
+    // directory is to be laid.
+    std::fs::create_dir_all(at("/source/sealed")).expect("a directory");
+    std::fs::write(at("/source/sealed/a.h"), b"a").expect("a header");
+    std::fs::set_permissions(
+        at("/source/sealed/a.h"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o000),
+    )
+    .expect("unreadable");
+    std::fs::create_dir_all(at("/destination")).expect("the destination");
+    std::fs::write(at("/destination/file"), b"x").expect("a file in the way");
+    let substitute = |template: &str, values: &[(&str, &str)], mode: &str| Step::Substitute {
+        template: template.to_owned(),
+        to: "/destination/x.pc".to_owned(),
+        mode: mode.to_owned(),
+        values: (values.iter())
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect(),
+    };
+    let tree = |from: &str, to: &str| Step::Tree {
+        from: from.to_owned(),
+        to: to.to_owned(),
+    };
+    // Each step, and what its refusal says.
+    let refused: [(Step, &str); 7] = [
+        (
+            tree("/source/dist/public/nss", "/destination/again"),
+            "c.h is neither a directory nor a file, and a directory laid whole holds only those",
+        ),
+        (
+            tree("/source/sealed", "/destination/sealed"),
+            "could not be copied",
+        ),
+        (
+            tree("/source/dist/public/nss", "/destination/file"),
+            "/destination/file could not be made",
+        ),
+        (
+            substitute("/source/binary.in", &[("prefix", "/usr")], "644"),
+            "binary.in is no UTF-8 text, which a template is",
+        ),
+        (
+            substitute("/source/nss.pc.in", &[("prefix", "/usr")], "644"),
+            "the template's placeholder %NSS_VERSION% is given no value",
+        ),
+        (
+            substitute(
+                "/source/nss.pc.in",
+                &[
+                    ("prefix", "/usr"),
+                    ("NSS_VERSION", "1"),
+                    ("libdir", "/usr/lib"),
+                ],
+                "644",
+            ),
+            "the value of libdir is given for no placeholder of the template",
+        ),
+        (
+            substitute(
+                "/source/nss.pc.in",
+                &[("prefix", "/usr"), ("NSS_VERSION", "1")],
+                "rwx",
+            ),
+            "\"rwx\" is no mode",
+        ),
+    ];
+    for (step, says) in refused {
+        let steps = [step];
+        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        assert!(asked.is_empty(), "{}", steps[0]);
+        match ended {
+            Err(Failed::Step {
+                index: 1, cause, ..
+            }) => {
+                let said = atomos_error::said(&cause);
+                assert!(said.contains(says), "{}: {said}", steps[0]);
+            }
+            other => panic!("{}: {other:?}", steps[0]),
+        }
+    }
+}
+
 /// Requirement: a kernel's build is handed the line's configuration and
 /// the certificate its modules are trusted by, each laid beside the
 /// releases by its SHA-256 and held to it: the configuration is written as
@@ -1060,7 +1226,7 @@ fn a_build_that_cannot_be_laid_ends_first() {
 /// the configuration's log to every run-check having run its program; a
 /// record that differs, a check that ran no program, or a record that is
 /// not there ends the build; a build that writes no log is held by its
-/// record alone (roadmap M24.66). Technique: example-based,
+/// record alone (roadmap M24.66); a record held beside it keeps nothing. Technique: example-based,
 /// one hold kept and one per class of refusal. Oracle: the record's one
 /// reader (`effective::held_to`) for what is kept, and the cause.
 #[test]
@@ -1091,6 +1257,7 @@ fn a_record_is_held_to_the_switches_asked() {
             symbols: Vec::new(),
             linked: None,
             asked: asked(value),
+            keeps: true,
         }];
         let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
         assert!(asked.is_empty(), "no program is started for it");
@@ -1124,6 +1291,7 @@ fn a_record_is_held_to_the_switches_asked() {
         symbols: Vec::new(),
         linked: None,
         asked: asked("CONFIG_A=y"),
+        keeps: true,
     }];
     let (_, ended) = carried(unrecorded.path(), &order(None, &steps), succeeded);
     let unread = below(unrecorded.path(), "/build/.config");
@@ -1146,6 +1314,26 @@ fn a_record_is_held_to_the_switches_asked() {
     ended.expect("the record holds");
     assert_eq!(
         std::fs::read_to_string(below(unrecorded.path(), SWITCHES)).expect("kept"),
+        expected.to_string()
+    );
+
+    // A second record held beside the build system's own (a Makefile's
+    // own values) is held and keeps nothing: the effective switches stay
+    // the first record's (the review's fix round of nssrecipe).
+    std::fs::write(below(unrecorded.path(), "/build/.config"), "CONFIG_A=m\n").expect("another");
+    let beside = [Step::Hold {
+        record: "/build/.config".to_owned(),
+        format: Format::Kconfig,
+        log: None,
+        symbols: Vec::new(),
+        linked: None,
+        asked: asked("CONFIG_A=m"),
+        keeps: false,
+    }];
+    let (_, ended) = carried(unrecorded.path(), &order(None, &beside), succeeded);
+    ended.expect("the second record holds");
+    assert_eq!(
+        std::fs::read_to_string(below(unrecorded.path(), SWITCHES)).expect("still kept"),
         expected.to_string()
     );
 }
@@ -1183,6 +1371,7 @@ fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
                 key: "-X main.Version".to_owned(),
                 value: Some("1".to_owned()),
             }],
+            keeps: true,
         }];
         let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
         assert!(asked.is_empty(), "no program is started for it");
@@ -1237,6 +1426,7 @@ fn a_gn_build_s_link_is_held_to_the_flags_its_recipe_names() {
                 key: "thin_lto_enable_optimizations".to_owned(),
                 value: Some("true".to_owned()),
             }],
+            keeps: true,
         }];
         let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
         assert!(asked.is_empty(), "no program is started for it");

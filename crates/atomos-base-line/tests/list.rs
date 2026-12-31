@@ -82,14 +82,14 @@ const CHROMIUM_FFI: &str = include_str!("fixtures/chromium/ffi-symbols");
 
 /// Each library `chrome` needs, in its dynamic section's order, with the
 /// source the line's list names for it -- none where the line has no
-/// source of it yet: NSS and NSPR, ATK and at-spi2-core, D-Bus, alsa-lib.
+/// source of it yet: ATK and at-spi2-core, D-Bus, alsa-lib.
 const CHROMIUM_NEEDED: [(&str, Option<&str>); 21] = [
     ("libglib-2.0.so.0", Some("glib2.0")),
     ("libgobject-2.0.so.0", Some("glib2.0")),
-    ("libnspr4.so", None),
-    ("libnss3.so", None),
-    ("libnssutil3.so", None),
-    ("libsmime3.so", None),
+    ("libnspr4.so", Some("nspr")),
+    ("libnss3.so", Some("nss")),
+    ("libnssutil3.so", Some("nss")),
+    ("libsmime3.so", Some("nss")),
     ("libgio-2.0.so.0", Some("glib2.0")),
     ("libatk-1.0.so.0", None),
     ("libatk-bridge-2.0.so.0", None),

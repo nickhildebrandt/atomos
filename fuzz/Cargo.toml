@@ -543,8 +543,9 @@ atomos-base-line = { path = "../crates/atomos-base-line" }
 # of meson (`read_meson_log`), the options a configure script takes
 # (`judge_configure_options`), and its toolchain, held to its recipes
 # (`read_toolchain`, M24.5); an artefact's interface digest over the one
-# ELF reader (`read_elf`, roadmap M24.81); and the recipe list, held to
-# the line's recipes (`read_recipe_list`, M24.8).
+# ELF reader (`read_elf`, roadmap M24.81); the recipe list, held to
+# the line's recipes (`read_recipe_list`, M24.8); and a release's template
+# filled in with a recipe's values (`fill_template`, M24.18).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`), and a resume token's scope
@@ -2515,6 +2516,10 @@ path = "targets/read_openssl_options.rs"
 [[bin]]
 name = "read_make_database"
 path = "targets/read_make_database.rs"
+
+[[bin]]
+name = "fill_template"
+path = "targets/fill_template.rs"
 
 [[bin]]
 name = "read_dickey_log"

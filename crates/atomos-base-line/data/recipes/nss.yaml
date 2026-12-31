@@ -1,0 +1,245 @@
+# NSS 3.135, Network Security Services (builtins 2.94): for Chromium, whose
+# program names libnss3.so, libnssutil3.so and libsmime3.so as DT_NEEDED
+# (offload-scratch/debianexit/r4/chrome-159-needed.txt:6-9) and takes NSS by
+# pkg-config `nss`, without -lssl3 -- "We use our own TLS library"
+# (build/config/linux/nss/BUILD.gn:8-16@159.0.8154.112); libnss3 loads
+# libsoftokn3.so, and it libfreeblpriv3.so, as its internal PKCS #11 token
+# (the person's cert9.db and key4.db, client certificates and their keys);
+# Chromium loads libnssckbi.so by name (crypto/nss_util.cc:284-294) and
+# ignores the Mozilla roots it carries (net/cert/internal/
+# trust_store_nss.cc:87-109,273-282). And for the system's trusted roots:
+# Mozilla's certdata.txt of this release, a declared output, which the root
+# store reads (04-rootstore).
+#
+# Built by NSS's own coreconf make (nss/Makefile, nss/coreconf): the
+# release's other build, build.sh, is gyp and ninja (build.sh:8,36-37), and
+# gyp is on no build host (the coordinator's ruling on this block, 2026-12-30
+# 05:30). coreconf installs nothing: `install` is a synonym of `libs`
+# (coreconf/rules.mk:57), which leaves what it builds in its `dist` tree, so
+# the plan lays each output from there (`from`), headers and all, and makes
+# nss.pc from the release's own template as build.sh does
+# (build.sh:396-414). coreconf sets CFLAGS itself, appending XCFLAGS last
+# (coreconf/command.mk:15-16), and links a shared library by
+# `$(CC) $(DSO_LDOPTS)`, without LDFLAGS (coreconf/Linux.mk:154-161,204), so
+# the line's flags reach it by those two variables (`flags`); its C++
+# compiler is CCC (coreconf/Linux.mk:6-7). Every variable is held to make's
+# data base of the top Makefile, from whose command line every sub-make
+# takes it: no Makefile of the release overrides XCFLAGS, DSO_LDOPTS or
+# CCC, and below coreconf only Darwin's and gcov's builds assign DSO_LDOPTS
+# (lib/ckfw/builtins/Makefile:18-24). What each disable leaves out was
+# read in the built files too
+# (no DSA_NewKey or SEED_ in libfreeblpriv3, no PKIX_ in libnss3, no
+# libnssdbm3, no -DNSS_ALLOW_SSLKEYLOGFILE on any compile line:
+# atomos-build14, 2026-12-30).
+#
+# SQLite: NSS's own copy, lib/sqlite (3.53.0, sqlite3.h:149), built as its
+# shared libsqlite3.so, which libsoftokn3 names (lib/Makefile:42-44,
+# lib/softoken/config.mk:18-19). It is NSS's private library, not the
+# image's SQLite: named libsqlite3.so without a version, exporting only what
+# lib/sqlite/sqlite.def lists (lib/sqlite/manifest.mn:9-14), and its name
+# fixed by its Makefile (LIBRARY_NAME, LIBRARY_VERSION). So it lies in a
+# directory of NSS's own, /usr/lib/nss, never at /usr/lib/libsqlite3.so,
+# the name the image's one SQLite shall have, and each NSS library
+# searches there first ($ORIGIN/nss, `runpath`); it does not count as the
+# image's SQLite (decision 0300's amendment of 2026-12-25, M24.74 item 4;
+# the coordinator's ruling on the review, 2026-12-31 00:39). The line has
+# no SQLite recipe yet whose library NSS_USE_SYSTEM_SQLITE would take
+# instead (coreconf/location.mk:67-77); one SQLite for all is
+# 05-sqliterecipe's (M24.73). Its fixes are watched beside NSS's
+# (`watch.carries`).
+#
+# The release is the newest of NSS and of NSPR: NSS_3_135_RTM and NSPR
+# v4.41 are the newest in ftp.mozilla.org's /pub/security/nss/releases/
+# and /pub/nspr/releases/ (read 2026-12-31 00:39, the coordinator's
+# dispatch/notes/nss-newest.txt: this lane may fetch no page).
+#
+# Built, and not laid: libssl3.so (NSS's TLS: Chromium excludes it, and
+# OpenSSL is the image's one TLS library, D-20261223-0229-4; nss.pc names it
+# all the same, as its release writes it, and Chromium drops it from what
+# nss.pc says, build/config/linux/nss/BUILD.gn:11-16), libfreebl3.so and
+# libnsssysinit.so (no consumer), the .chk files of shlibsign (checksums of
+# the libraries as linked, which the separation of their debug information
+# makes stale: NSS's FIPS mode, which reads them, is not offered), the
+# static archives and the programs of dist/<OBJDIR>/bin.
+name: nss
+version: "3.135"
+tag: NSS_3_135_RTM
+# Unsigned: the moment Mozilla published the release, the Last-Modified of
+# its file on ftp.mozilla.org (HTTP HEAD on a build VM, 2026-12-30); the
+# release notes say "NSS 3.135 was released on 4 December 2026".
+released: 2026-12-04T18:42:30Z
+licence:
+  expression: MPL-2.0
+  verified_in: ["nss/COPYING:1-2"]
+source:
+  url: https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src/nss-3.135-with-nspr-4.41.tar.gz
+  sha256: 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181
+  size: 89177101
+  unsigned:
+    reason: "Mozilla publishes no signature for NSS or NSPR: the release directory https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src/ holds nss-3.135.tar.gz, nss-3.135-with-nspr-4.41.tar.gz, SHA1SUMS and SHA256SUMS only (unsigned lists, no .asc or .sig); the tag NSS_3_135_RTM on GitHub is a lightweight tag on an unsigned commit; hg.mozilla.org has no .hgsigs. The file's SHA-256 equals the one SHA256SUMS lists, which is only HTTPS's word (the corelibs evidence, 2026-12-24; held again on a build VM, 2026-12-30)"
+    announced: https://firefox-source-docs.mozilla.org/security/nss/releases/nss_3_135.html
+watch:
+  listing: https://ftp.mozilla.org/pub/security/nss/releases/
+  fixes_in: series
+  carries:
+    # lib/sqlite, built as NSS's private libsqlite3.so: SQLite's own
+    # repository's tags, version-3.53.0 and on.
+    - name: sqlite
+      version: 3.53.0
+      github: sqlite/sqlite
+      verified_in: ["nss/lib/sqlite/sqlite3.h:149"]
+build:
+  makefile:
+    directory: nss
+    flags:
+      compile: XCFLAGS
+      link: DSO_LDOPTS
+      # coreconf/Linux.mk:154-161's own value, as make's data base prints
+      # it, which the command line's takes the place of: held to the data
+      # base printed without the line's (atomos-build8, 2026-12-31).
+      kept: "-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG))"
+      # Where libsoftokn3 finds NSS's private SQLite: coreconf links every
+      # library alike (coreconf/Linux.mk:204), so each searches there.
+      runpath: nss
+      cxx: CCC
+      verified_in: ["nss/coreconf/command.mk:15-16", "nss/coreconf/Linux.mk:6-7,154-162,204", "nss/coreconf/rules.mk:220,317"]
+    # prepare_build (nsinstall, export of the headers), then libs: every
+    # library, and cmd's programs, shlibsign among them.
+    targets:
+      targets: [all]
+      verified_in: ["nss/manifest.mn:13,20-23", "nss/coreconf/rules.mk:17,57"]
+    switches:
+      # Without it x86-64 is built 32-bit (-m32, -Di386).
+      - variable: USE_64
+        value: "1"
+        verified_in: ["nss/coreconf/Linux.mk:69-81"]
+        reason: {upstream: ["nss/coreconf/Linux.mk:69-81"]}
+      # Its release build: OPTIMIZER -O2, and no key log where nothing
+      # says otherwise (lib/ssl/Makefile:42; said below all the same).
+      - variable: BUILD_OPT
+        value: "1"
+        verified_in: ["nss/coreconf/Linux.mk:116-120", "nss/lib/ssl/Makefile:42"]
+        reason: {row: M24.18}
+      # The build's directories are named after the build host's kernel
+      # release by default (coreconf/arch.mk:31-60,225-226), and the name
+      # reaches libnssckbi.so's bytes: built with two names on one machine,
+      # it differed, stripped too (atomos-build14, 2026-12-30). A name of
+      # its own makes every build host's the same.
+      - variable: OBJDIR_NAME
+        value: Linux_x86_64_glibc_PTH_64_OPT.OBJ
+        verified_in: ["nss/coreconf/arch.mk:225-226", "nss/coreconf/config.mk:50", "nss/coreconf/location.mk:27"]
+        reason: {decision: D-20261224-0010}
+      # The dist tree's files copied rather than linked, so that the plan
+      # lays its public headers whole, files alone.
+      - variable: NSDISTMODE
+        value: copy
+        verified_in: ["nss/coreconf/UNIX.mk:30-52"]
+        reason: {row: M24.18}
+      - variable: NSPR_INCLUDE_DIR
+        value: /inputs/nspr/usr/include/nspr
+        verified_in: ["nss/coreconf/location.mk:35-37"]
+        reason: {row: M24.18}
+      - variable: NSPR_LIB_DIR
+        value: /inputs/nspr/usr/lib
+        verified_in: ["nss/coreconf/location.mk:39-41"]
+        reason: {row: M24.18}
+      # The legacy databases (cert8.db, key3.db: Berkeley DB 1.85) out.
+      - variable: NSS_DISABLE_DBM
+        value: "1"
+        verified_in: ["nss/coreconf/config.mk:197-198", "nss/lib/Makefile:51", "nss/lib/softoken/manifest.mn:8,61"]
+        reason: {decision: D-20261223-0206}
+      # libpkix out: Chromium verifies with its own verifier.
+      - variable: NSS_DISABLE_LIBPKIX
+        value: "1"
+        verified_in: ["nss/coreconf/config.mk:193-194", "nss/lib/Makefile:55"]
+        reason: {decision: D-20261223-0556-4}
+      - variable: NSS_DISABLE_DSA
+        value: "1"
+        verified_in: ["nss/coreconf/config.mk:201-202"]
+        reason: {decision: D-20261223-0206}
+      - variable: NSS_DISABLE_DEPRECATED_SEED
+        value: "1"
+        verified_in: ["nss/coreconf/config.mk:217-218", "nss/lib/freebl/manifest.mn:165"]
+        reason: {decision: D-20261223-0206}
+      # Its suite's programs not built: a foreign suite is not run for
+      # what atomos only builds.
+      - variable: NSS_DISABLE_GTESTS
+        value: "1"
+        verified_in: ["nss/Makefile:29-31"]
+        reason: {decision: D-20261225-0414-8}
+      # No key log (SSLKEYLOGFILE): said, rather than left to BUILD_OPT.
+      - variable: NSS_ALLOW_SSLKEYLOGFILE
+        value: "0"
+        verified_in: ["nss/lib/ssl/Makefile:42-44"]
+        reason: {row: M24.18}
+  # Kept at the release's default, on purpose: RC2 (legacy PKCS #12 files,
+  # client certificates, use RC2-40; NSS_DISABLE_DEPRECATED_RC2,
+  # coreconf/config.mk:221-222, open), ChaCha20-Poly1305 and TLS 1.3.
+inputs:
+  # shlibsign, which the build runs, loads NSPR (cmd/shlibsign/sign.sh:40-41,
+  # cmd/shlibsign/Makefile:97): an input run, not only linked against.
+  - run: nspr
+    verified_in: ["nss/coreconf/location.mk:35-41", "nss/cmd/shlibsign/sign.sh:40-41", "nss/cmd/shlibsign/Makefile:97"]
+  # cmd's selfserv and tstclnt link the system's zlib rather than lib/zlib
+  # (coreconf/Linux.mk:191-192, lib/Makefile:37-38); no library NSS ships
+  # does.
+  - link: zlib-rs
+    verified_in: ["nss/coreconf/Linux.mk:191-192", "nss/lib/Makefile:37-38"]
+profile:
+  # Tuning row (M24.55): its project's release as it is (BUILD_OPT's
+  # OPTIMIZER -O2); no measurement has been made for it.
+  kept: "its project's release build, BUILD_OPT's -O2, taken as it is; no measurement has been made for this recipe"
+outputs:
+  runtime:
+    - file: /usr/lib/libnss3.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libnss3.so
+    - file: /usr/lib/libnssutil3.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libnssutil3.so
+    - file: /usr/lib/libsmime3.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libsmime3.so
+    - file: /usr/lib/libsoftokn3.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libsoftokn3.so
+    # Its HACL* code MIT (lib/freebl/verified/Hacl_P521.h:1-3), libcrux's
+    # ML-KEM and ML-DSA MIT or Apache-2.0 (lib/freebl/libcrux/
+    # combined_core.h:4), the rest MPL-2.0.
+    - file: /usr/lib/libfreeblpriv3.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libfreeblpriv3.so
+      licence: MPL-2.0 AND MIT AND (MIT OR Apache-2.0)
+    # Loaded by Chromium (crypto/nss_util.cc:294), its roots ignored
+    # (trust_store_nss.cc:278-282); whether an image lays it is the
+    # composition's (M24.3).
+    - file: /usr/lib/libnssckbi.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libnssckbi.so
+    # SQLite's own, NSS's private copy, in NSS's own directory (above):
+    # in the public domain, its blessing in place of a licence
+    # (lib/sqlite/sqlite3.c:35-36).
+    - file: /usr/lib/nss/libsqlite3.so
+      mode: "0644"
+      from: ../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libsqlite3.so
+      licence: blessing
+  development:
+    - directory: /usr/include/nss
+      from: ../dist/public/nss
+    - file: /usr/lib/pkgconfig/nss.pc
+      mode: "0644"
+      from: pkg/pkg-config/nss.pc.in
+      template:
+        values:
+          - {placeholder: prefix, value: /usr}
+          - {placeholder: exec_prefix, value: "${prefix}"}
+          - {placeholder: libdir, value: "${exec_prefix}/lib"}
+          - {placeholder: includedir, value: "${prefix}/include/nss"}
+          - {placeholder: NSS_VERSION, value: 3.135.0}
+          - {placeholder: NSPR_VERSION, value: 4.41.0}
+        verified_in: ["nss/build.sh:396-414", "nss/lib/nss/nss.h:26-28", "nss/pkg/pkg-config/nss.pc.in:1-11"]
+    # Mozilla's root certificates and their trust, the release's own, which
+    # the system's root store is made from (04-rootstore).
+    - file: /usr/share/nss/certdata.txt
+      mode: "0644"
+      from: lib/ckfw/builtins/certdata.txt

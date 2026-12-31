@@ -3979,6 +3979,113 @@ output development file /usr/lib/pkgconfig/panelw.pc 0644
 output development file /usr/lib/pkgconfig/menuw.pc 0644
 output development file /usr/lib/pkgconfig/formw.pc 0644
 effective /effective/switches read from /source/config.log, Dickey autoconf's config.log
+== nspr 4.41 (NSPR_4_41_RTM, autotools build)
+tuning: kept -- its project's release flags, its configure's -O2 of --enable-optimize, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- nspr/configure.in:164-173@NSPR_4_41_RTM nspr/configure.in:1260,1285@NSPR_4_41_RTM nspr/configure.in:2213-2216@NSPR_4_41_RTM
+switch --enable-64bit -- nspr/configure.in:27,236-240@NSPR_4_41_RTM nspr/configure.in:1541-1545@NSPR_4_41_RTM -- upstream nspr/configure.in:236-240@NSPR_4_41_RTM -- held: output USE_64 1
+switch --enable-optimize -- nspr/configure.in:34,164-173@NSPR_4_41_RTM -- row M24.18 -- held: output MOZ_OPTIMIZE 1
+switch --disable-debug -- nspr/configure.in:33,175-187@NSPR_4_41_RTM -- row M24.18 -- held: define DEBUG not defined
+switch --with-pthreads -- nspr/configure.in:22,1956-1990@NSPR_4_41_RTM -- row M24.18 -- held: output USE_PTHREADS 1
+environment SOURCE_DATE_EPOCH=1796409750
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source/nspr: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-64bit --enable-optimize --disable-debug --with-pthreads
+hold /source/nspr/config.log, autoconf's config.log, to the switches asked, and /source/nspr/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    output USE_64 1
+    output MOZ_OPTIMIZE 1
+    define DEBUG not defined
+    output USE_PTHREADS 1
+run in /source/nspr: make 'SH_DATE=2026-12-04 18:42:30' SH_NOW=1796409750000000
+run in /source/nspr: make install DESTDIR=/destination 'SH_DATE=2026-12-04 18:42:30' SH_NOW=1796409750000000
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libnspr4.so 0644 licence MPL-2.0 AND BSD-3-Clause AND HPND-DEC AND HPND AND dtoa
+output runtime file /usr/lib/libplc4.so 0644
+output runtime file /usr/lib/libplds4.so 0644
+output development directory /usr/include/nspr
+output development file /usr/lib/pkgconfig/nspr.pc 0644
+output left out /usr/lib/libnspr4.a
+output left out /usr/lib/libplc4.a
+output left out /usr/lib/libplds4.a
+output left out /usr/bin/nspr-config
+output left out /usr/bin/compile-et.pl
+output left out /usr/bin/prerr.properties
+output left out /usr/share/aclocal/nspr.m4
+effective /effective/switches read from /source/nspr/config.log, autoconf's config.log
+== nss 3.135 (NSS_3_135_RTM, makefile build)
+tuning: kept -- its project's release build, BUILD_OPT's -O2, taken as it is; no measurement has been made for this recipe
+switch USE_64=1 -- nss/coreconf/Linux.mk:69-81@NSS_3_135_RTM -- upstream nss/coreconf/Linux.mk:69-81@NSS_3_135_RTM -- held: USE_64 1
+switch BUILD_OPT=1 -- nss/coreconf/Linux.mk:116-120@NSS_3_135_RTM nss/lib/ssl/Makefile:42@NSS_3_135_RTM -- row M24.18 -- held: BUILD_OPT 1
+switch OBJDIR_NAME=Linux_x86_64_glibc_PTH_64_OPT.OBJ -- nss/coreconf/arch.mk:225-226@NSS_3_135_RTM nss/coreconf/config.mk:50@NSS_3_135_RTM nss/coreconf/location.mk:27@NSS_3_135_RTM -- decision D-20261224-0010 -- held: OBJDIR_NAME Linux_x86_64_glibc_PTH_64_OPT.OBJ
+switch NSDISTMODE=copy -- nss/coreconf/UNIX.mk:30-52@NSS_3_135_RTM -- row M24.18 -- held: NSDISTMODE copy
+switch NSPR_INCLUDE_DIR=/inputs/nspr/usr/include/nspr -- nss/coreconf/location.mk:35-37@NSS_3_135_RTM -- row M24.18 -- held: NSPR_INCLUDE_DIR /inputs/nspr/usr/include/nspr
+switch NSPR_LIB_DIR=/inputs/nspr/usr/lib -- nss/coreconf/location.mk:39-41@NSS_3_135_RTM -- row M24.18 -- held: NSPR_LIB_DIR /inputs/nspr/usr/lib
+switch NSS_DISABLE_DBM=1 -- nss/coreconf/config.mk:197-198@NSS_3_135_RTM nss/lib/Makefile:51@NSS_3_135_RTM nss/lib/softoken/manifest.mn:8,61@NSS_3_135_RTM -- decision D-20261223-0206 -- held: NSS_DISABLE_DBM 1
+switch NSS_DISABLE_LIBPKIX=1 -- nss/coreconf/config.mk:193-194@NSS_3_135_RTM nss/lib/Makefile:55@NSS_3_135_RTM -- decision D-20261223-0556-4 -- held: NSS_DISABLE_LIBPKIX 1
+switch NSS_DISABLE_DSA=1 -- nss/coreconf/config.mk:201-202@NSS_3_135_RTM -- decision D-20261223-0206 -- held: NSS_DISABLE_DSA 1
+switch NSS_DISABLE_DEPRECATED_SEED=1 -- nss/coreconf/config.mk:217-218@NSS_3_135_RTM nss/lib/freebl/manifest.mn:165@NSS_3_135_RTM -- decision D-20261223-0206 -- held: NSS_DISABLE_DEPRECATED_SEED 1
+switch NSS_DISABLE_GTESTS=1 -- nss/Makefile:29-31@NSS_3_135_RTM -- decision D-20261225-0414-8 -- held: NSS_DISABLE_GTESTS 1
+switch NSS_ALLOW_SSLKEYLOGFILE=0 -- nss/lib/ssl/Makefile:42-44@NSS_3_135_RTM -- row M24.18 -- held: NSS_ALLOW_SSLKEYLOGFILE 0
+environment SOURCE_DATE_EPOCH=1796409750
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/nspr/usr/lib -L/inputs/zlib-rs/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/nspr/usr/lib/pkgconfig:/inputs/nspr/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/nspr/usr:/inputs/zlib-rs/usr
+environment LC_ALL=C
+capture in /source: make --directory=nss --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CCC=clang++ 'XCFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/nspr/usr/include -I/inputs/zlib-rs/usr/include' 'DSO_LDOPTS=-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG)) -Wl,-rpath,'\''$$ORIGIN/nss'\'' -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/nspr/usr/lib -L/inputs/zlib-rs/usr/lib' USE_64=1 BUILD_OPT=1 OBJDIR_NAME=Linux_x86_64_glibc_PTH_64_OPT.OBJ NSDISTMODE=copy NSPR_INCLUDE_DIR=/inputs/nspr/usr/include/nspr NSPR_LIB_DIR=/inputs/nspr/usr/lib NSS_DISABLE_DBM=1 NSS_DISABLE_LIBPKIX=1 NSS_DISABLE_DSA=1 NSS_DISABLE_DEPRECATED_SEED=1 NSS_DISABLE_GTESTS=1 NSS_ALLOW_SSLKEYLOGFILE=0 into /effective/make-database
+hold /effective/make-database, GNU make's data base, to the switches asked, and keep what it took as /effective/switches:
+    USE_64 1
+    BUILD_OPT 1
+    OBJDIR_NAME Linux_x86_64_glibc_PTH_64_OPT.OBJ
+    NSDISTMODE copy
+    NSPR_INCLUDE_DIR /inputs/nspr/usr/include/nspr
+    NSPR_LIB_DIR /inputs/nspr/usr/lib
+    NSS_DISABLE_DBM 1
+    NSS_DISABLE_LIBPKIX 1
+    NSS_DISABLE_DSA 1
+    NSS_DISABLE_DEPRECATED_SEED 1
+    NSS_DISABLE_GTESTS 1
+    NSS_ALLOW_SSLKEYLOGFILE 0
+    XCFLAGS -march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/nspr/usr/include -I/inputs/zlib-rs/usr/include
+    DSO_LDOPTS -shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG)) -Wl,-rpath,'$$ORIGIN/nss' -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/nspr/usr/lib -L/inputs/zlib-rs/usr/lib
+capture in /source: make --directory=nss --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CCC=clang++ 'XCFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/nspr/usr/include -I/inputs/zlib-rs/usr/include' USE_64=1 BUILD_OPT=1 OBJDIR_NAME=Linux_x86_64_glibc_PTH_64_OPT.OBJ NSDISTMODE=copy NSPR_INCLUDE_DIR=/inputs/nspr/usr/include/nspr NSPR_LIB_DIR=/inputs/nspr/usr/lib NSS_DISABLE_DBM=1 NSS_DISABLE_LIBPKIX=1 NSS_DISABLE_DSA=1 NSS_DISABLE_DEPRECATED_SEED=1 NSS_DISABLE_GTESTS=1 NSS_ALLOW_SSLKEYLOGFILE=0 into /effective/make-database-own
+hold /effective/make-database-own, the Makefile's own values of GNU make's data base, to the switches asked:
+    DSO_LDOPTS -shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG))
+run in /source: make --directory=nss all CC=clang CCC=clang++ 'XCFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/nspr/usr/include -I/inputs/zlib-rs/usr/include' 'DSO_LDOPTS=-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG)) -Wl,-rpath,'\''$$ORIGIN/nss'\'' -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/nspr/usr/lib -L/inputs/zlib-rs/usr/lib' USE_64=1 BUILD_OPT=1 OBJDIR_NAME=Linux_x86_64_glibc_PTH_64_OPT.OBJ NSDISTMODE=copy NSPR_INCLUDE_DIR=/inputs/nspr/usr/include/nspr NSPR_LIB_DIR=/inputs/nspr/usr/lib NSS_DISABLE_DBM=1 NSS_DISABLE_LIBPKIX=1 NSS_DISABLE_DSA=1 NSS_DISABLE_DEPRECATED_SEED=1 NSS_DISABLE_GTESTS=1 NSS_ALLOW_SSLKEYLOGFILE=0
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libnss3.so as /destination/usr/lib/libnss3.so 0644
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libnssutil3.so as /destination/usr/lib/libnssutil3.so 0644
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libsmime3.so as /destination/usr/lib/libsmime3.so 0644
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libsoftokn3.so as /destination/usr/lib/libsoftokn3.so 0644
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libfreeblpriv3.so as /destination/usr/lib/libfreeblpriv3.so 0644
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libnssckbi.so as /destination/usr/lib/libnssckbi.so 0644
+install /source/nss/../dist/Linux_x86_64_glibc_PTH_64_OPT.OBJ/lib/libsqlite3.so as /destination/usr/lib/nss/libsqlite3.so 0644
+install the directory /source/nss/../dist/public/nss as /destination/usr/include/nss, its directories 0755 and its files 0644
+make /destination/usr/lib/pkgconfig/nss.pc 0644 from the template /source/nss/pkg/pkg-config/nss.pc.in:
+    %prefix% -> /usr
+    %exec_prefix% -> ${prefix}
+    %libdir% -> ${exec_prefix}/lib
+    %includedir% -> ${prefix}/include/nss
+    %NSS_VERSION% -> 3.135.0
+    %NSPR_VERSION% -> 4.41.0
+install /source/nss/lib/ckfw/builtins/certdata.txt as /destination/usr/share/nss/certdata.txt 0644
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libnss3.so 0644
+output runtime file /usr/lib/libnssutil3.so 0644
+output runtime file /usr/lib/libsmime3.so 0644
+output runtime file /usr/lib/libsoftokn3.so 0644
+output runtime file /usr/lib/libfreeblpriv3.so 0644 licence MPL-2.0 AND MIT AND (MIT OR Apache-2.0)
+output runtime file /usr/lib/libnssckbi.so 0644
+output runtime file /usr/lib/nss/libsqlite3.so 0644 licence blessing
+output development directory /usr/include/nss
+output development file /usr/lib/pkgconfig/nss.pc 0644
+output development file /usr/share/nss/certdata.txt 0644
+effective /effective/switches read from /effective/make-database, GNU make's data base
 == openh264 2.7.0 (v2.7.0, meson build)
 tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
 switch -Dtests=disabled -- meson_options.txt:1@v2.7.0 meson.build:202@v2.7.0 -- decision D-20261225-0414-8 -- held: tests disabled

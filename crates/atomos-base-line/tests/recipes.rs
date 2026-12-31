@@ -11,7 +11,7 @@ use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
-use atomos_recipe::plan::{HEAP_STEP, Plan, Step, plan};
+use atomos_recipe::plan::{HEAP_STEP, Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
@@ -27,6 +27,11 @@ mod go;
 /// the release the line's `SELinux` recipes pin.
 #[path = "recipes/oracle.rs"]
 mod oracle;
+
+/// The plans of the line's recipes and of generated ones, held to the
+/// recipes page's table of a plan's steps by kind.
+#[path = "recipes/steps.rs"]
+mod steps;
 
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
@@ -1832,9 +1837,9 @@ enum Libdir {
 struct Forms {
     /// A makefile build rather than an autotools one.
     makefile: bool,
-    /// The directory the makefile build runs in; and whether the autotools
-    /// build's script is an older autoconf's (no `--runstatedir`) and is
-    /// built apart from its source.
+    /// The directory the build runs in (the autotools build's script's);
+    /// and whether the autotools build's script is an older autoconf's (no
+    /// `--runstatedir`) and is built apart from its source.
     directory: Option<String>,
     older: [bool; 2],
     /// The targets that build (makefile) and that install (both).
@@ -1847,6 +1852,11 @@ struct Forms {
     dickey: bool,
     builddir: bool,
     bootstrap: Option<String>,
+    /// The makefile's own variables the line's flags are given by (their
+    /// names' common part); the autotools build's variable its Makefiles
+    /// stamp the build's moment into.
+    flagged: Option<String>,
+    stamped: Option<String>,
     /// The switches: a name, a value, and for autotools the symbol's form
     /// (0 a define of an enable, which sets no value; 1 a define with the
     /// value it records; 2 an inverse define of a disable; 3 an output
@@ -1857,12 +1867,35 @@ struct Forms {
 }
 
 impl Forms {
-    /// The recipe as written: util-linux's with this build.
+    /// The recipe as written: util-linux's with this build -- without its
+    /// release's flags where a makefile takes the line's by its own
+    /// variables, whose level is its own compile line's.
     fn recipe(&self) -> String {
-        util_linux_built_by(&self.build())
+        let text = util_linux_built_by(&self.build());
+        if self.makefile && self.flagged.is_some() {
+            text.replace(
+                "  release:\n    flags: [-O2]\n    verified_in: \
+                 [\"configure:5101,5107,7497,7503\"]\n",
+                "",
+            )
+        } else {
+            text
+        }
     }
 
     /// The recipe's build section as written.
+    /// A Makefile's flags, where the form has them: its own variables, the
+    /// value it keeps of its link variable's, its run path.
+    fn flags(&self) -> String {
+        self.flagged.as_ref().map_or_else(String::new, |flagged| {
+            format!(
+                "    flags:\n      compile: c_{flagged}\n      link: l_{flagged}\n      kept: \
+                 \"-shared $(A_{flagged})\"\n      runpath: r_{flagged}\n      verified_in: \
+                 [Makefile:6]\n"
+            )
+        })
+    }
+
     fn build(&self) -> String {
         let mut text = String::new();
         let targets = |text: &mut String, key: &str, targets: &str| {
@@ -1891,8 +1924,19 @@ impl Forms {
                 "install",
                 self.install.as_deref().unwrap_or("install"),
             );
+            text.push_str(&self.flags());
         } else {
             text.push_str("  autotools:\n");
+            if let Some(directory) = &self.directory {
+                let _ = writeln!(text, "    directory: {directory}");
+            }
+            if let Some(stamped) = &self.stamped {
+                let _ = write!(
+                    text,
+                    "    moment:\n      variables:\n        - variable: S_{stamped}\n          \
+                     form: date\n      verified_in: [Makefile.in:7]\n"
+                );
+            }
             if self.dickey {
                 text.push_str("    dickey:\n      verified_in: [configure:4]\n");
             }
@@ -1953,7 +1997,7 @@ impl Forms {
     /// build's bytes depend on.
     fn changed(&self, which: usize) -> Self {
         let mut other = self.clone();
-        match which % 10 {
+        match which % 12 {
             // A define's switch enables and an inverse define's disables:
             // neither has a value.
             0 if self.makefile || !matches!(self.switches[0].2, 0 | 2) => {
@@ -1966,6 +2010,19 @@ impl Forms {
             3 => {
                 other.install = Some(format!("{}x", self.install.as_deref().unwrap_or("install")));
             }
+            10 if self.makefile => {
+                other.flagged = Some(format!("{}x", self.flagged.as_deref().unwrap_or("a")));
+            }
+            11 if self.makefile => {
+                other.flagged = match self.flagged {
+                    Some(_) => None,
+                    None => Some("k".to_owned()),
+                };
+            }
+            10 => {
+                other.directory = Some(format!("{}x", self.directory.as_deref().unwrap_or("nspr")));
+            }
+            11 => other.stamped = Some(format!("{}x", self.stamped.as_deref().unwrap_or("a"))),
             4 if self.makefile => {
                 other.directory = Some(format!("{}x", self.directory.as_deref().unwrap_or("lib")));
             }
@@ -2002,6 +2059,10 @@ fn forms() -> impl Strategy<Value = Forms> {
         any::<bool>(),
         any::<(bool, bool)>(),
         proptest::option::of("[A-Z]{1,8}"),
+        (
+            proptest::option::of("[a-z]{1,6}"),
+            proptest::option::of("[a-z]{1,6}"),
+        ),
         proptest::collection::vec(
             (
                 "[A-Z][A-Z0-9_]{0,7}",
@@ -2031,6 +2092,7 @@ fn forms() -> impl Strategy<Value = Forms> {
                 relative,
                 (dickey, builddir),
                 bootstrap,
+                (flagged, stamped),
                 switches,
             )| Forms {
                 makefile,
@@ -2046,6 +2108,8 @@ fn forms() -> impl Strategy<Value = Forms> {
                 dickey,
                 builddir,
                 bootstrap,
+                flagged,
+                stamped,
                 switches,
             },
         )
@@ -2055,11 +2119,13 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
     /// A recipe written with the new forms -- a makefile's directory, its
-    /// directory variables absolute or relative, targets and variables;
-    /// configure's older autoconf, its build apart and its install
-    /// targets; the values a define, an inverse define, an output variable
-    /// and a check's result record; a script by Dickey's autoconf,
-    /// configured in place, bootstrapped -- is planned to the same key each
+    /// directory variables absolute or relative, targets and variables, the
+    /// variables its own flags are given by; configure's directory, older
+    /// autoconf, its build apart, its install targets and the variable its
+    /// Makefiles stamp the build's moment into; the values a define, an
+    /// inverse define, an output variable and a check's result record; a
+    /// script by Dickey's autoconf, configured in place, bootstrapped -- is
+    /// planned to the same key each
     /// time it is read, and a change of any one of them changes the key, so
     /// that a changed field rebuilds and an unchanged recipe is reused (brief
     /// recipekinds, item 3 and its tests;
@@ -2069,7 +2135,7 @@ proptest! {
     ///
     /// Verifies: 0300, D-20261224-0025. Technique: property. Oracle: invariant.
     #[test]
-    fn a_new_form_s_every_field_is_in_the_key(generated in forms(), which in 0..10_usize) {
+    fn a_new_form_s_every_field_is_in_the_key(generated in forms(), which in 0..12_usize) {
         let keyed = |forms: &Forms| {
             read("formed", &forms.recipe()).map_or_else(
                 |refused| panic!("{}\n{}", forms.recipe(), atomos_error::said(&refused)),
@@ -2080,256 +2146,6 @@ proptest! {
         prop_assert_eq!(key, keyed(&generated), "the same each time");
         let changed = generated.changed(which);
         prop_assert_ne!(key, keyed(&changed), "{:?}", changed);
-    }
-}
-
-/// A step's kind, as the recipes page's table of a plan's steps names it
-/// (`docs/build/recipes.md`, "A plan's steps, by kind"): every kind of
-/// [`Step`], so that a kind the plan gains is named here before it
-/// compiles.
-fn kind_of(step: &Step) -> &'static str {
-    match step {
-        Step::Run { .. } => "run",
-        Step::Capture { .. } => "capture",
-        Step::Hold { .. } => "hold",
-        Step::Unpack { .. } => "unpack",
-        Step::Accepts { .. } => "accepts",
-        Step::Create { .. } => "create",
-        Step::Certificate { .. } => "certificate",
-        Step::Configure { .. } => "configure",
-        Step::Write { .. } => "write",
-        Step::Install { .. } => "install",
-        Step::Link { .. } => "link",
-        Step::SeparateDebug => "separate-debug",
-    }
-}
-
-/// One item of a kind's row in the recipes page's table: a step's kind or
-/// a group of items, and how often it comes -- at least and at most.
-#[derive(Debug)]
-struct Item {
-    /// The step's kind, or the group.
-    what: Either,
-    /// At least, and at most (none: no bound).
-    times: (usize, Option<usize>),
-}
-
-/// A step's kind, or a group of items in parentheses.
-#[derive(Debug)]
-enum Either {
-    Kind(String),
-    Group(Vec<Item>),
-}
-
-impl Item {
-    /// The item a word of the table writes: `run`, `run?`, `unpack*`,
-    /// `run+`, `(create* run)?`.
-    fn written(word: &str) -> Self {
-        let (body, times) = match word.chars().last() {
-            Some('?') => (&word[..word.len() - 1], (0, Some(1))),
-            Some('*') => (&word[..word.len() - 1], (0, None)),
-            Some('+') => (&word[..word.len() - 1], (1, None)),
-            _ => (word, (1, Some(1))),
-        };
-        let what = match body
-            .strip_prefix('(')
-            .and_then(|body| body.strip_suffix(')'))
-        {
-            Some(group) => Either::Group(group.split(' ').map(Self::written).collect()),
-            None => Either::Kind(body.to_owned()),
-        };
-        Self { what, times }
-    }
-
-    /// Each length of a beginning of `steps` that the item takes once.
-    fn once(&self, steps: &[&str]) -> Vec<usize> {
-        match &self.what {
-            Either::Kind(kind) => {
-                if steps.first() == Some(&kind.as_str()) {
-                    vec![1]
-                } else {
-                    Vec::new()
-                }
-            }
-            Either::Group(items) => (0..=steps.len())
-                .filter(|&length| sequence(items, &steps[..length]))
-                .collect(),
-        }
-    }
-}
-
-/// Whether `steps` are the sequence `items` write, whole.
-fn sequence(items: &[Item], steps: &[&str]) -> bool {
-    let Some((item, rest)) = items.split_first() else {
-        return steps.is_empty();
-    };
-    let (least, most) = item.times;
-    // Where the item may have ended after `count` times.
-    let mut ends = vec![0_usize];
-    let mut count = 0;
-    loop {
-        if count >= least && ends.iter().any(|&end| sequence(rest, &steps[end..])) {
-            return true;
-        }
-        if Some(count) == most {
-            return false;
-        }
-        let mut next: Vec<usize> = (ends.iter())
-            .flat_map(|&end| {
-                item.once(&steps[end..])
-                    .into_iter()
-                    .map(move |taken| end + taken)
-            })
-            .collect();
-        next.sort_unstable();
-        next.dedup();
-        if next.is_empty() {
-            return false;
-        }
-        if next == ends {
-            // The item takes nothing more: as often again as it must, it
-            // ends where it ends now.
-            return ends.iter().any(|&end| sequence(rest, &steps[end..]));
-        }
-        ends = next;
-        count += 1;
-    }
-}
-
-/// The recipes page's table of a plan's steps, by kind: each build
-/// system's kind with its row's items.
-fn steps_by_kind() -> std::collections::BTreeMap<String, Vec<Item>> {
-    let page =
-        std::fs::read_to_string(std::path::Path::new(HERE).join("../../docs/build/recipes.md"))
-            .expect("the recipes' page");
-    let (_, table) = page
-        .split_once("### A plan's steps, by kind\n")
-        .expect("the page's table of a plan's steps");
-    table
-        .lines()
-        .skip_while(|line| !line.starts_with("| Kind |"))
-        .skip(2)
-        .take_while(|line| line.starts_with("| `"))
-        .map(|line| {
-            let cells: Vec<&str> = line.split(" | ").collect();
-            let kind = cells[0].trim_start_matches("| ").trim_matches('`');
-            let items = (cells[1].trim_end_matches(" |").split("` `"))
-                .map(|word| Item::written(word.trim_matches('`')))
-                .collect();
-            (kind.to_owned(), items)
-        })
-        .collect()
-}
-
-/// The steps of `recipe`'s plan for an image, each by its kind. The plan
-/// is taken apart whole, every field named and none passed over by `..`:
-/// a part a plan gains -- a list of steps beside its build's, as the
-/// release's own tests once had -- is named here before this compiles
-/// (REQ-BUILD-738, held by this construction and the plans' golden).
-fn kinds(recipe: &Recipe) -> Vec<&'static str> {
-    let Plan {
-        environment: _,
-        steps,
-        outputs: _,
-        effective: _,
-    } = plan(recipe, &BASE);
-    steps.iter().map(kind_of).collect()
-}
-
-/// Verifies: REQ-BUILD-735. Technique: exhaustive -- every recipe of
-/// `data/recipes`, the line's and the toolchain's, each planned for an
-/// image. Oracle: specification -- the recipes page's table of a plan's
-/// steps by kind: each recipe's plan is its kind's row, in its order
-/// (D-20261225-0414-8), and the table names every kind of build. The test
-/// holds the order of the steps by their kinds; that none of them runs the
-/// release's own tests is REQ-BUILD-738's, held by the construction -- the
-/// reader's `deny_unknown_fields`, and `Plan`'s fields and `Step`'s
-/// variants named whole here ([`kinds`], [`kind_of`]) -- and by the plans'
-/// golden, which shows every step's command.
-#[test]
-fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
-    let rows = steps_by_kind();
-    let named: Vec<&str> = rows.keys().map(String::as_str).collect();
-    assert_eq!(
-        named,
-        [
-            "autotools",
-            "cargo",
-            "cmake",
-            "configure",
-            "gn",
-            "go",
-            "headers",
-            "kernel",
-            "make",
-            "makefile",
-            "meson"
-        ]
-    );
-    let mut seen = std::collections::BTreeSet::new();
-    let line = atomos_base_line::recipes().expect("the line's recipes");
-    let toolchain = atomos_base_line::toolchain_recipes().expect("the toolchain's recipes");
-    for recipe in line.iter().chain(&toolchain) {
-        let kind = recipe.build.kind();
-        let steps = kinds(recipe);
-        assert!(
-            sequence(&rows[kind], &steps),
-            "{}, a {kind} build: {steps:?}",
-            recipe.name
-        );
-        seen.insert(kind);
-    }
-    // The recipes build by every kind the table names: the kernel's
-    // headers are the toolchain's.
-    assert_eq!(seen.len(), named.len(), "{seen:?}");
-    // The reader of the table is held to it: a step the row does not name,
-    // or one it names left out, is no sequence of it.
-    let meson = &rows["meson"];
-    assert!(sequence(
-        meson,
-        &["run", "hold", "run", "run", "separate-debug"]
-    ));
-    assert!(!sequence(
-        meson,
-        &["run", "hold", "run", "run", "run", "separate-debug"]
-    ));
-    assert!(!sequence(meson, &["run", "run", "run", "separate-debug"]));
-    let autotools = &rows["autotools"];
-    let plain = ["run", "hold", "run", "run", "separate-debug"];
-    assert!(sequence(autotools, &plain));
-    assert!(sequence(
-        autotools,
-        &[["create", "run"].as_slice(), &plain].concat()
-    ));
-    assert!(!sequence(
-        autotools,
-        &[["create"].as_slice(), &plain].concat()
-    ));
-    // A group that may take nothing, wanted at least once, takes nothing.
-    let any_runs = [Item::written("(run*)+")];
-    assert!(sequence(&any_runs, &[]));
-    assert!(sequence(&any_runs, &["run", "run"]));
-    assert!(!sequence(&any_runs, &["hold"]));
-}
-
-proptest! {
-    #![proptest_config(atomos_testkit::properties::configuration())]
-
-    /// Verifies: REQ-BUILD-735. Technique: property -- recipes generated
-    /// with the new forms (a makefile's directory and targets; configure's
-    /// older autoconf, its build apart, Dickey's script, a bootstrap).
-    /// Oracle: specification -- the recipes page's table of a plan's steps
-    /// by kind: the plan of each is its kind's row, in its order. That no
-    /// step runs the release's own tests this does not judge: it is
-    /// REQ-BUILD-738's, held by the construction and the plans' golden.
-    #[test]
-    fn a_generated_recipe_s_plan_is_its_kind_s_build_steps_alone(generated in forms()) {
-        let recipe = read("formed", &generated.recipe()).map_err(|refused| {
-            TestCaseError::fail(format!("{}\n{}", generated.recipe(), atomos_error::said(&refused)))
-        })?;
-        let kind = recipe.build.kind();
-        let steps = kinds(&recipe);
-        prop_assert!(sequence(&steps_by_kind()[kind], &steps), "{kind}: {steps:?}");
     }
 }
 
@@ -2393,7 +2209,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
                 "  development:\n",
                 "  development:\n    - directory: /usr/include/z\n",
             ),
-            "no directory of their build",
+            "laid whole only from where the build leaves it",
         ),
         (
             openssl.replace("mode: \"0755\"", "mode: \"+755\""),
@@ -2515,7 +2331,7 @@ fn a_recipe_s_profile_that_does_not_fit_or_lacks_its_tuning_row_is_refused() {
                 zlib,
                 "  kept: none measured\n  release:\n    flags: [-O3]\n    verified_in: [Cargo.toml:1]\n",
             ),
-            "a cargo build names no release flags",
+            "this cargo build names no release flags",
         ),
     ] {
         let refused = read("openssl", &text).expect_err(says);
@@ -2631,7 +2447,8 @@ fn a_file_from_within_the_release_is_taken_however_written() {
 /// one kept, built by its blessed plan on a build VM -- OpenSSL's and
 /// util-linux's with the host's GCC 14, zlib-rs's and libbz2-rs's with the
 /// host's Clang (2026-12-24), kbd's loadkeys with it too (2026-12-26),
-/// each standing in for M24.5's toolchain --
+/// NSS's libnss3.so and NSPR's libnspr4.so too, by their plans as printed
+/// (atomos-build12, 2026-12-30), each standing in for M24.5's toolchain --
 /// kept as a header skeleton -- every byte the loader does
 /// not read for these protections zeroed and the section headers dropped;
 /// readelf said the same of each skeleton as of its binary (M24.2's
@@ -2649,6 +2466,8 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         ("zlib-rs", "libz.so.1", false),
         ("libbz2-rs", "libbz2.so.1.0", false),
         ("kbd", "loadkeys", true),
+        ("nss", "libnss3.so", false),
+        ("nspr", "libnspr4.so", false),
     ] {
         // The fixture is one of the outputs its recipe declares.
         let declared = recipe(recipe_name);
@@ -2903,6 +2722,8 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("mpfi".to_owned(), 1_648_904_265),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
+            ("nspr".to_owned(), 1_796_409_750),
+            ("nss".to_owned(), 1_796_409_750),
             ("openh264".to_owned(), 1_792_655_395),
             ("openssl".to_owned(), 1_796_135_136),
             ("opus".to_owned(), 1_768_341_728),

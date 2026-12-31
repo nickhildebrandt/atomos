@@ -412,6 +412,82 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
     ));
 }
 
+/// Requirement: NSS's and NSPR's one release, which Mozilla does not sign
+/// (SHA256SUMS beside it is unsigned), is taken by atomos's pin alone --
+/// its SHA-256 and its size -- and refused once either is changed: a file
+/// of other bytes against the pin, and the file against a pin changed in
+/// one digit of its SHA-256 or one byte of its size (the brief of
+/// nssrecipe: "the release's checksum refused when changed"); the release
+/// itself was held to the pin on a build VM (atomos-build14, 2026-12-30).
+///
+/// Verifies: M24.18. Technique: partition. Oracle: specification.
+#[test]
+fn nss_s_unsigned_release_is_taken_by_its_pin_alone_and_refused_once_changed() {
+    use atomos_recipe::source::Pin;
+    let now = SystemTime::now();
+    let line = atomos_base_line::recipes().expect("the line's recipes");
+    let recipe = |name: &str| {
+        (line.iter())
+            .find(|recipe| recipe.name.as_str() == name)
+            .expect("on the line")
+    };
+    let (nss, nspr) = (recipe("nss"), recipe("nspr"));
+    assert_eq!(
+        (&nss.source.url, &nss.source.pin),
+        (&nspr.source.url, &nspr.source.pin),
+        "one release, pinned alike"
+    );
+    assert!(matches!(
+        nspr.source.authentication,
+        Authentication::Unsigned { .. }
+    ));
+    assert!(matches!(
+        nss.source.authentication,
+        Authentication::Unsigned { .. }
+    ));
+    let Pin::File { sha256, size } = &nss.source.pin else {
+        panic!("a file's pin");
+    };
+    assert_eq!(*size, 89_177_101);
+    // The release's bytes stand in by bytes of their own, pinned as the
+    // recipe pins the release: taken, said unsigned.
+    let bytes = b"nss-3.135-with-nspr-4.41.tar.gz".to_vec();
+    let pinned = |sha256: Sha256, size: u64| {
+        let mut source = nss.source.clone();
+        source.pin = Pin::File { sha256, size };
+        source
+    };
+    let taken = |source: &Source, file: &[u8]| {
+        verify(
+            source,
+            (nss.tag.as_str(), Some(&nss.released)),
+            file,
+            Evidence::default(),
+            now,
+        )
+    };
+    let own = Sha256::of(&bytes);
+    let length = u64::try_from(bytes.len()).expect("a length");
+    let verified = taken(&pinned(own, length), &bytes).expect("taken on its pin");
+    assert_eq!((verified.kind, verified.signers.len()), ("unsigned", 0));
+    // The recipe's own pin refuses other bytes.
+    assert!(matches!(
+        taken(&nss.source, &bytes),
+        Err(Unverified::NotPinned { pinned, .. }) if pinned == sha256.to_string()
+    ));
+    // A pin changed in one digit, or in its size, refuses the bytes.
+    let mut digits = own.to_string();
+    let last = if digits.ends_with('0') { "1" } else { "0" };
+    digits.replace_range(digits.len() - 1.., last);
+    let changed = Sha256::try_from(digits).expect("a digest");
+    for source in [pinned(changed, length), pinned(own, length + 1)] {
+        assert!(matches!(
+            taken(&source, &bytes),
+            Err(Unverified::NotPinned { .. })
+        ));
+    }
+}
+
 /// Verifies: REQ-SIGN-193. Requirement: the watch is told when the key that
 /// signed a release stops signing, from sixty days before its end (the corelibs
 /// ruling of 2026-12-24, item 10): the last end of the keys that signed it, as

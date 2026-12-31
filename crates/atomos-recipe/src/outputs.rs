@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use serde::Deserialize;
 
 use super::reason::Reason;
-use super::value::{ImagePath, Licence, Name, Word};
+use super::value::{Citations, ImagePath, Licence, Name, Word};
 
 /// A recipe's outputs, in two parts, and what it leaves out; none by
 /// default, as a pass of the toolchain that installs nothing into the
@@ -63,7 +63,7 @@ impl Outputs {
     pub fn shipped_names(&self) -> impl Iterator<Item = &str> {
         self.runtime
             .iter()
-            .filter(|output| !matches!(output.kind, Kind::Directory))
+            .filter(|output| !matches!(output.kind, Kind::Directory { .. }))
             .filter_map(|output| output.path.as_str().rsplit('/').next())
     }
 
@@ -76,7 +76,7 @@ impl Outputs {
     pub fn named_in<'a>(&'a self, directory: &'a str) -> impl Iterator<Item = &'a str> {
         self.runtime
             .iter()
-            .filter(|output| !matches!(output.kind, Kind::Directory))
+            .filter(|output| !matches!(output.kind, Kind::Directory { .. }))
             .filter_map(move |output| {
                 let (parent, name) = output.path.as_str().rsplit_once('/')?;
                 (parent == directory).then_some(name)
@@ -129,7 +129,7 @@ fn built(output: &Output) -> String {
     match &output.kind {
         Kind::File { mode, .. } => format!("file {} {mode}", output.path),
         Kind::Link { target } => format!("link {} -> {target}", output.path),
-        Kind::Directory => format!("directory {}", output.path),
+        Kind::Directory { .. } => format!("directory {}", output.path),
     }
 }
 
@@ -151,7 +151,9 @@ pub struct Output {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     /// A file, with its mode, and where in the build tree it is taken from
-    /// for a build that installs nothing itself (cargo's).
+    /// for a build that installs nothing itself (cargo's) -- or, made from
+    /// a template of the release where its build makes none (NSS's
+    /// `nss.pc`), the template and its values.
     File {
         /// Its mode as shipped, which the output is given whatever the
         /// release's install left: libtool and OpenSSL install a shared
@@ -163,6 +165,10 @@ pub enum Kind {
         /// file of the release beside it), never above the release's own
         /// directory ([`super::Contradiction::FromOutsideSource`]).
         from: Option<Word>,
+        /// The values its placeholders are given, where `from` is a
+        /// template of the release rather than a file the build left; none
+        /// otherwise.
+        template: Option<Template>,
     },
     /// A symbolic link to `target`.
     Link {
@@ -170,8 +176,193 @@ pub enum Kind {
         target: Word,
     },
     /// A directory, with everything the build installs below it: its
-    /// files' modes as the release's install gives them, `0644` and `0755`.
-    Directory,
+    /// files' modes as the release's install gives them, `0644` and `0755`
+    /// -- or, for a build that installs nothing itself, where in the build
+    /// tree it is taken from whole (NSS's public headers, `dist/public/nss`),
+    /// its directories `0755` and its files `0644`.
+    Directory {
+        /// Where the build leaves it, relative to the directory the build
+        /// runs in, as a file's `from` is; none where the release's install
+        /// lays it.
+        from: Option<Word>,
+    },
+}
+
+/// The values a template's placeholders are given -- each `%name%` of it,
+/// as NSS's templates write them and its `build.sh` fills them in
+/// (`build.sh:398-414@NSS_3_135_RTM`) -- and where the release says them:
+/// every placeholder of the template is given a value, and every value is a
+/// placeholder's, or the file is not made.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawTemplate")]
+pub struct Template {
+    /// Each placeholder and its value, in the order written.
+    pub values: Vec<Substitution>,
+    /// Where the release fills the template in, or says what it is given.
+    pub verified_in: Citations,
+}
+
+/// One placeholder of a template and the value it is given.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Substitution {
+    /// The placeholder's name, written `%name%` in the template: letters,
+    /// digits and `_`.
+    pub placeholder: Placeholder,
+    /// What it is replaced by.
+    pub value: Substituted,
+}
+
+/// A placeholder's name: ASCII letters, digits and `_`, at most 64.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Placeholder(String);
+
+impl Placeholder {
+    /// The name as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Placeholder {
+    type Error = Misdeclared;
+
+    fn try_from(text: String) -> Result<Self, Misdeclared> {
+        if !text.is_empty()
+            && text.len() <= 64
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            Ok(Self(text))
+        } else {
+            Err(Misdeclared::Placeholder(text))
+        }
+    }
+}
+
+/// A placeholder's value: printable ASCII and spaces, at most 256, none a
+/// `%`, which would begin another placeholder, and no line break.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Substituted(String);
+
+impl Substituted {
+    /// The value as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Substituted {
+    type Error = Misdeclared;
+
+    fn try_from(text: String) -> Result<Self, Misdeclared> {
+        if !text.is_empty()
+            && text.len() <= 256
+            && text
+                .bytes()
+                .all(|byte| (byte.is_ascii_graphic() || byte == b' ') && byte != b'%')
+        {
+            Ok(Self(text))
+        } else {
+            Err(Misdeclared::Substituted(text))
+        }
+    }
+}
+
+/// Why a template was not filled in.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unfilled {
+    /// A placeholder of the template no value is given for.
+    #[error(
+        "the template's placeholder %{0}% is given no value: the file would keep it, which no \
+         reader of the file takes"
+    )]
+    Ungiven(String),
+    /// A value given for no placeholder of the template.
+    #[error(
+        "the value of {0} is given for no placeholder of the template: the release's template \
+         is not the one its recipe was written for"
+    )]
+    Unused(String),
+}
+
+/// `template` with each placeholder `%name%` of `values` replaced by its
+/// value: a `%` that begins no placeholder -- one not followed by a name
+/// of ASCII letters, digits and `_` and a closing `%` on the same line --
+/// stays as it is.
+///
+/// # Errors
+///
+/// [`Unfilled::Ungiven`]: a placeholder of the template that `values` does
+/// not name; [`Unfilled::Unused`]: a value of `values` for no placeholder of
+/// it.
+pub fn filled(template: &str, values: &[(String, String)]) -> Result<String, Unfilled> {
+    let mut used = vec![false; values.len()];
+    let mut text = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find('%') {
+        text.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let named = after.find('%').map(|end| &after[..end]).filter(|name| {
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        });
+        let Some(name) = named else {
+            text.push('%');
+            rest = after;
+            continue;
+        };
+        let Some(given) = values
+            .iter()
+            .position(|(placeholder, _)| placeholder == name)
+        else {
+            return Err(Unfilled::Ungiven(name.to_owned()));
+        };
+        used[given] = true;
+        text.push_str(&values[given].1);
+        rest = &after[name.len() + 1..];
+    }
+    text.push_str(rest);
+    match used.iter().position(|used| !used) {
+        Some(unused) => Err(Unfilled::Unused(values[unused].0.clone())),
+        None => Ok(text),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTemplate {
+    values: Vec<Substitution>,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawTemplate> for Template {
+    type Error = Misdeclared;
+
+    fn try_from(raw: RawTemplate) -> Result<Self, Misdeclared> {
+        if raw.values.is_empty() {
+            return Err(Misdeclared::NoValues);
+        }
+        if let Some(again) = raw.values.iter().enumerate().find_map(|(at, value)| {
+            raw.values[..at]
+                .iter()
+                .any(|before| before.placeholder == value.placeholder)
+                .then(|| value.placeholder.as_str().to_owned())
+        }) {
+            return Err(Misdeclared::PlaceholderTwice(again));
+        }
+        Ok(Self {
+            values: raw.values,
+            verified_in: raw.verified_in,
+        })
+    }
 }
 
 /// A file's mode: permission bits, no set-user-ID, set-group-ID or sticky
@@ -209,8 +400,26 @@ pub enum Misdeclared {
     #[error("the link {0} has neither a mode nor a from")]
     LinkModed(String),
     /// A directory with a file's or a link's fields.
-    #[error("the directory {0} is installed whole: no mode, from or target")]
+    #[error("the directory {0} is installed whole: no mode, template or target")]
     DirectoryFields(String),
+    /// A template without the template it fills in.
+    #[error("the file {0} is made from a template: from names the release's template")]
+    TemplateUnnamed(String),
+    /// A placeholder's name that is not one.
+    #[error("{0:?}: a placeholder's name is ASCII letters, digits and _, at most 64")]
+    Placeholder(String),
+    /// A placeholder's value that is not one.
+    #[error(
+        "{0:?}: a placeholder's value is printable ASCII and spaces, at most 256, with no % and no \
+         line break"
+    )]
+    Substituted(String),
+    /// A template given no value.
+    #[error("a template is given the value of each of its placeholders: none would make no file")]
+    NoValues,
+    /// A placeholder given twice.
+    #[error("the placeholder {0} is given a value twice")]
+    PlaceholderTwice(String),
     /// None, or more than one, of the three kinds.
     #[error("an output is one of file, link or directory -- exactly one")]
     NotOneKind,
@@ -258,6 +467,8 @@ struct RawOutput {
     #[serde(default)]
     from: Option<Word>,
     #[serde(default)]
+    template: Option<Template>,
+    #[serde(default)]
     target: Option<Word>,
     #[serde(default)]
     owner: Option<Name>,
@@ -284,11 +495,15 @@ impl TryFrom<RawOutput> for Output {
                     .mode
                     .ok_or_else(|| Misdeclared::FileModeless(path.to_string()))
                     .and_then(Mode::try_from)?;
+                if raw.template.is_some() && raw.from.is_none() {
+                    return Err(Misdeclared::TemplateUnnamed(path.to_string()));
+                }
                 (
                     path,
                     Kind::File {
                         mode,
                         from: raw.from,
+                        template: raw.template,
                     },
                 )
             }
@@ -296,16 +511,16 @@ impl TryFrom<RawOutput> for Output {
                 let target = raw
                     .target
                     .ok_or_else(|| Misdeclared::LinkTargetless(path.to_string()))?;
-                if raw.mode.is_some() || raw.from.is_some() {
+                if raw.mode.is_some() || raw.from.is_some() || raw.template.is_some() {
                     return Err(Misdeclared::LinkModed(path.to_string()));
                 }
                 (path, Kind::Link { target })
             }
             (None, None, Some(path)) => {
-                if raw.mode.is_some() || raw.from.is_some() || raw.target.is_some() {
+                if raw.mode.is_some() || raw.template.is_some() || raw.target.is_some() {
                     return Err(Misdeclared::DirectoryFields(path.to_string()));
                 }
-                (path, Kind::Directory)
+                (path, Kind::Directory { from: raw.from })
             }
             _ => {
                 return Err(Misdeclared::NotOneKind);
@@ -332,7 +547,9 @@ impl TryFrom<RawOutput> for Output {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Mode, Output, Outputs};
+    use std::fmt::Write as _;
+
+    use super::{Kind, Mode, Output, Outputs, Unfilled, filled};
 
     fn output(text: &str) -> Result<Output, atomos_yaml::Error> {
         atomos_yaml::read(text)
@@ -350,7 +567,8 @@ mod tests {
             file.kind,
             Kind::File {
                 mode: Mode(0o644),
-                from: None
+                from: None,
+                template: None,
             }
         );
         assert_eq!(file.owner, None);
@@ -371,7 +589,7 @@ mod tests {
             output("directory: /usr/include/openssl\n")
                 .expect("a directory")
                 .kind,
-            Kind::Directory
+            Kind::Directory { from: None }
         );
         for (text, says) in [
             ("file: /a\n", "says no mode"),
@@ -413,6 +631,182 @@ mod tests {
                 "development directory /b"
             ]
         );
+    }
+
+    /// Requirement: a file a build that installs nothing makes from a
+    /// template of its release names the template (`from`) and gives each
+    /// of its placeholders a value -- each placeholder once, its name a
+    /// placeholder's, its value one line without `%` -- and a directory
+    /// such a build leaves names where it is taken from whole (the brief
+    /// of nssrecipe: NSS's `nss.pc`, from `pkg/pkg-config/nss.pc.in` as its
+    /// `build.sh:396-414` fills it in, and its headers).
+    ///
+    /// Verifies: M24.18. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_template_names_its_file_and_gives_each_placeholder_once() {
+        let made = output(
+            "file: /usr/lib/pkgconfig/nss.pc\nmode: \"0644\"\nfrom: pkg/nss.pc.in\ntemplate:\n  \
+             values:\n    - {placeholder: prefix, value: /usr}\n    - {placeholder: libdir, value: \
+             \"${prefix}/lib\"}\n  verified_in: [build.sh:396-414]\n",
+        )
+        .expect("a template");
+        let Kind::File {
+            template: Some(template),
+            ..
+        } = made.kind
+        else {
+            panic!("a file made from a template");
+        };
+        let values: Vec<(&str, &str)> = (template.values.iter())
+            .map(|value| (value.placeholder.as_str(), value.value.as_str()))
+            .collect();
+        assert_eq!(values, [("prefix", "/usr"), ("libdir", "${prefix}/lib")]);
+        assert_eq!(
+            output("directory: /usr/include/nss\nfrom: ../dist/public/nss\n")
+                .expect("a directory taken whole")
+                .kind,
+            Kind::Directory {
+                from: Some(
+                    crate::value::Word::try_from("../dist/public/nss".to_owned()).expect("a word")
+                )
+            }
+        );
+        let templated = |values: &str| {
+            output(&format!(
+                "file: /a.pc\nmode: \"0644\"\nfrom: a.pc.in\ntemplate:\n  values: {values}\n  \
+                 verified_in: [a:1]\n"
+            ))
+        };
+        let long = "a".repeat(65);
+        let wide = "a".repeat(257);
+        templated(&format!(
+            "[{{placeholder: {}, value: {}}}]",
+            &long[..64],
+            &wide[..256]
+        ))
+        .expect("at each bound");
+        for (values, says) in [
+            ("[]".to_owned(), "none would make no file"),
+            (
+                "[{placeholder: a, value: b}, {placeholder: a, value: c}]".to_owned(),
+                "the placeholder a is given a value twice",
+            ),
+            (
+                format!("[{{placeholder: {long}, value: b}}]"),
+                "a placeholder's name is",
+            ),
+            (
+                "[{placeholder: a-b, value: b}]".to_owned(),
+                "a placeholder's name is",
+            ),
+            (
+                "[{placeholder: \"\", value: b}]".to_owned(),
+                "a placeholder's name is",
+            ),
+            (
+                format!("[{{placeholder: a, value: {wide}}}]"),
+                "a placeholder's value is",
+            ),
+            (
+                "[{placeholder: a, value: \"100%\"}]".to_owned(),
+                "a placeholder's value is",
+            ),
+            (
+                "[{placeholder: a, value: \"a\\nb\"}]".to_owned(),
+                "a placeholder's value is",
+            ),
+            (
+                "[{placeholder: a, value: \"\"}]".to_owned(),
+                "a placeholder's value is",
+            ),
+        ] {
+            let refused = templated(&values).expect_err(&values);
+            assert!(
+                atomos_error::said(&refused).contains(says),
+                "{values}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+        let value = "template:\n  values: [{placeholder: a, value: b}]\n  verified_in: [a:1]\n";
+        for (text, says) in [
+            (
+                format!("file: /a\nmode: \"0644\"\n{value}"),
+                "from names the release's template",
+            ),
+            (format!("link: /a\ntarget: b\n{value}"), "neither a mode"),
+            (format!("directory: /a\n{value}"), "installed whole"),
+        ] {
+            let refused = output(&text).expect_err(&text);
+            assert!(
+                atomos_error::said(&refused).contains(says),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    /// Requirement: a template is filled in with each placeholder's value,
+    /// a `%` that begins none kept as it is; a placeholder without a value
+    /// and a value without its placeholder are refused, so that a release
+    /// whose template changed does not lay a file half filled (the brief of
+    /// nssrecipe): the texts written by hand.
+    ///
+    /// Verifies: M24.18. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_template_is_filled_in_whole() {
+        let values = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            (pairs.iter())
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            filled(
+                "prefix=%prefix%\nlibdir=%libdir%/x 100% %-% %%\n%prefix%",
+                &values(&[("prefix", "/usr"), ("libdir", "${prefix}/lib")])
+            ),
+            Ok("prefix=/usr\nlibdir=${prefix}/lib/x 100% %-% %%\n/usr".to_owned())
+        );
+        assert_eq!(
+            filled("%a% %b%", &values(&[("a", "1")])),
+            Err(Unfilled::Ungiven("b".to_owned()))
+        );
+        assert_eq!(
+            filled("%a%", &values(&[("a", "1"), ("c", "2")])),
+            Err(Unfilled::Unused("c".to_owned()))
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: a template of any text, with each of its
+        /// placeholders given a value, is filled in to that text with each
+        /// placeholder replaced by its value (the brief of nssrecipe): the
+        /// text built from its parts.
+        ///
+        /// Verifies: M24.18. Technique: property. Oracle: specification.
+        #[test]
+        fn a_template_of_any_text_is_filled_in_to_its_parts(
+            parts in proptest::collection::vec(("[^%]{0,8}", 0..3_usize), 1..6),
+            given in proptest::collection::vec("[ -$&-~]{1,6}", 3),
+        ) {
+            let names = ["a", "B_1", "c9"];
+            let mut template = String::new();
+            let mut expected = String::new();
+            let mut used = [false; 3];
+            for (text, name) in &parts {
+                template.push_str(text);
+                expected.push_str(text);
+                let _ = write!(template, "%{}%", names[*name]);
+                expected.push_str(&given[*name]);
+                used[*name] = true;
+            }
+            let pairs: Vec<(String, String)> = (0..3)
+                .filter(|&at| used[at])
+                .map(|at| (names[at].to_owned(), given[at].clone()))
+                .collect();
+            proptest::prop_assert_eq!(filled(&template, &pairs), Ok(expected));
+        }
     }
 
     /// Requirement: what the loader finds by name in a directory is what

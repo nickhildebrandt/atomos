@@ -108,7 +108,7 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
                 )
                 .expect("a file"),
             Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
-            Kind::Directory => {
+            Kind::Directory { .. } => {
                 tree.put(&path, Entry::directory(0o755))
                     .expect("a directory");
                 tree.put(&format!("{path}/one.h"), Entry::file(b"h".to_vec(), 0o644))

@@ -1,0 +1,139 @@
+# NSPR 4.41, the Netscape Portable Runtime: the release NSS 3.135 requires
+# and ships beside itself in its one release, nss-3.135-with-nspr-4.41
+# (nss/automation/release/nspr-version.txt:1 says 4.41: "the minimum
+# required version of NSPR"). Its consumers: the nss recipe, every library
+# of which links libnspr4, libplc4 and libplds4, and whose build runs a
+# program that loads them (shlibsign, nss's `run` input); and Chromium,
+# whose program names libnspr4.so as DT_NEEDED
+# (offload-scratch/debianexit/r4/chrome-159-needed.txt:6).
+#
+# Its release's configure is in the release's directory `nspr`, beside
+# nss's (`directory`): configured, made and installed there, its config.log
+# held there. NSPR has no config.h and no summary: what its switches decide
+# is configure's output variables, each held to the value its config.log
+# keeps (`output`, `records`), and its build type to the definition DEBUG,
+# which a release build does not make.
+#
+# Its Makefiles stamp the build's moment by the clock -- `date "+%Y-%m-%d
+# %T"` and the microseconds config/now.c reads from time(), neither from
+# SOURCE_DATE_EPOCH (pr/src/Makefile.in:215-233) -- into the library's
+# PRVersionDescription: built twice on one machine, libnspr4.so,
+# libplc4.so and libplds4.so differed (atomos-build14, 2026-12-30, the
+# nssrecipe block's lab). The plan gives both the release's moment
+# (`moment`).
+#
+# Kept as the release has it: IPv6 (glibc's NSPR defines _PR_INET6 itself,
+# pr/include/md/_linux.h:346-352); --enable-strip off, the plan separates
+# the debug information.
+name: nspr
+version: "4.41"
+tag: NSPR_4_41_RTM
+# Unsigned: the moment Mozilla published the release, the Last-Modified of
+# its file on ftp.mozilla.org (HTTP HEAD on a build VM, 2026-12-30).
+released: 2026-12-04T18:42:30Z
+licence:
+  # The release's; libnspr4.so carries three files with notices of their
+  # own (its output's licence).
+  expression: MPL-2.0
+  verified_in: ["nspr/LICENSE:1-2"]
+source:
+  # The one release of NSS and the NSPR it requires, which the nss recipe
+  # is built from too: one file, pinned once in each.
+  url: https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src/nss-3.135-with-nspr-4.41.tar.gz
+  sha256: 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181
+  size: 89177101
+  unsigned:
+    reason: "Mozilla publishes no signature for NSS or NSPR: the release directory https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src/ holds nss-3.135.tar.gz, nss-3.135-with-nspr-4.41.tar.gz, SHA1SUMS and SHA256SUMS only (unsigned lists, no .asc or .sig); the tags NSS_3_135_RTM and NSPR_4_41_RTM on GitHub are lightweight tags on unsigned commits; hg.mozilla.org has no .hgsigs. The file's SHA-256 equals the one SHA256SUMS lists, which is only HTTPS's word (the corelibs evidence, 2026-12-24; held again on a build VM, 2026-12-30)"
+    announced: https://firefox-source-docs.mozilla.org/security/nss/releases/nss_3_135.html
+watch:
+  # NSPR comes with NSS's releases: a new NSS release names the NSPR it
+  # requires and ships it beside itself.
+  listing: https://ftp.mozilla.org/pub/security/nss/releases/
+  fixes_in: series
+build:
+  autotools:
+    directory: nspr
+    moment:
+      variables:
+        - variable: SH_DATE
+          form: date
+        - variable: SH_NOW
+          form: microseconds
+      verified_in: ["nspr/pr/src/Makefile.in:215-233", "nspr/config/now.c:8-37", "nspr/pr/src/prvrsion.c:12-41"]
+    switches:
+      # Without it x86-64 is built 32-bit (-m32, os_Linux_x86.s).
+      - enable: 64bit
+        verified_in: ["nspr/configure.in:27,236-240", "nspr/configure.in:1541-1545"]
+        reason: {upstream: ["nspr/configure.in:236-240"]}
+        output: USE_64
+        records: "1"
+      # NSS's own release build of NSPR (BUILD_OPT, nss/Makefile:73-75).
+      - enable: optimize
+        verified_in: ["nspr/configure.in:34,164-173"]
+        reason: {row: M24.18}
+        output: MOZ_OPTIMIZE
+        records: "1"
+      # A release build: no DEBUG, NDEBUG made instead.
+      - disable: debug
+        verified_in: ["nspr/configure.in:33,175-187"]
+        reason: {row: M24.18}
+        define: DEBUG
+      # A check's default (pthread_create found): said, so that the build
+      # host does not decide it.
+      - with: pthreads
+        verified_in: ["nspr/configure.in:22,1956-1990"]
+        reason: {row: M24.18}
+        output: USE_PTHREADS
+        records: "1"
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement
+  # has been made for it.
+  kept: "its project's release flags, its configure's -O2 of --enable-optimize, taken as they are; no measurement has been made for this recipe"
+  # Linux's level, -O2 (configure.in:1285), which --enable-optimize
+  # appends to CFLAGS after the environment's (configure.in:2213-2216): the
+  # compile line carries the line's -O2 and then configure's (atomos-build14,
+  # 2026-12-30), so the level is --enable-optimize's in any case, and a
+  # departure from it would be that switch's value, not a flag.
+  release:
+    flags: [-O2]
+    verified_in: ["nspr/configure.in:164-173", "nspr/configure.in:1260,1285", "nspr/configure.in:2213-2216"]
+outputs:
+  runtime:
+    # David M. Gay's dtoa, which prdtoa.c carries (pr/src/misc/prdtoa.c:59-74),
+    # the University of California's inet_aton with Digital Equipment's
+    # portions (pr/src/misc/praton.c:9-55) and MIT SIPB's error tables
+    # (pr/src/misc/prerrortable.c:7-20), beside the MPL-2.0 rest.
+    - file: /usr/lib/libnspr4.so
+      mode: "0644"
+      licence: MPL-2.0 AND BSD-3-Clause AND HPND-DEC AND HPND AND dtoa
+    - file: /usr/lib/libplc4.so
+      mode: "0644"
+    - file: /usr/lib/libplds4.so
+      mode: "0644"
+  development:
+    - directory: /usr/include/nspr
+    - file: /usr/lib/pkgconfig/nspr.pc
+      mode: "0644"
+  # The install lays these, and no switch of the release leaves them out
+  # (nspr/config/rules.mk:183-191, nspr/config/Makefile.in:25,94-98,
+  # nspr/pr/src/misc/Makefile.in:54).
+  left_out:
+    # Static archives: every consumer links the shared libraries.
+    - path: /usr/lib/libnspr4.a
+      reason: {row: M24.18}
+    - path: /usr/lib/libplc4.a
+      reason: {row: M24.18}
+    - path: /usr/lib/libplds4.a
+      reason: {row: M24.18}
+    # A shell script, and the error-table compiler (Perl) with its table:
+    # no consumer runs them; NSS and Chromium find NSPR by pkg-config.
+    - path: /usr/bin/nspr-config
+      reason: {decision: D-20261223-0745}
+    - path: /usr/bin/compile-et.pl
+      reason: {row: M24.18}
+    - path: /usr/bin/prerr.properties
+      reason: {row: M24.18}
+    # Autoconf's macro for finding NSPR: no recipe of the line runs
+    # autoconf against it.
+    - path: /usr/share/aclocal/nspr.m4
+      reason: {row: M24.18}

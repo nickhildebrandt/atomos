@@ -19,6 +19,12 @@
 //! Chromium, which follows Google's Stable). The intake (M24.9) holds a new
 //! series of a `point` project and takes the others' normal updates.
 //!
+//! **`carries`**: the copies of other projects a release carries and
+//! builds as its own -- NSS's SQLite, `lib/sqlite` -- each with the
+//! version carried and where that project's releases are seen, so that a
+//! fix of the copy's project is seen too, though no recipe of the line
+//! builds it.
+//!
 //! **`limited_by`**: a recipe whose own metadata bounds which series of
 //! this one the line may take -- the kernel's, by OpenZFS's `META`
 //! (`Linux-Maximum`). The watch reads that datum at the pinned version of
@@ -38,6 +44,53 @@ pub struct Watch {
     pub fixes_in: Cadence,
     /// The recipe whose metadata bounds which series is taken, if any.
     pub limited_by: Option<Name>,
+    /// The copies of other projects its release carries.
+    pub carries: Vec<Carried>,
+}
+
+/// A copy of another project a release carries and builds as its own.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawCarried")]
+pub struct Carried {
+    /// The project: `sqlite`.
+    pub name: Name,
+    /// The version carried, as its project numbers it.
+    pub version: Word,
+    /// Where the project's releases are seen: a GitHub repository or a
+    /// listing.
+    pub releases: Releases,
+    /// Where the release says the copy's version.
+    pub verified_in: super::value::Citations,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCarried {
+    name: Name,
+    version: Word,
+    #[serde(default)]
+    github: Option<Word>,
+    #[serde(default)]
+    listing: Option<Https>,
+    verified_in: super::value::Citations,
+}
+
+impl TryFrom<RawCarried> for Carried {
+    type Error = Unwatchable;
+
+    fn try_from(raw: RawCarried) -> Result<Self, Unwatchable> {
+        let releases = match (raw.github, raw.listing) {
+            (Some(repository), None) => Releases::Github(repository),
+            (None, Some(listing)) => Releases::Listing(listing),
+            _ => return Err(Unwatchable::NotOnePlace),
+        };
+        Ok(Self {
+            name: raw.name,
+            version: raw.version,
+            releases,
+            verified_in: raw.verified_in,
+        })
+    }
 }
 
 /// Where a project's releases are seen.
@@ -87,6 +140,8 @@ struct RawWatch {
     fixes_in: Cadence,
     #[serde(default)]
     limited_by: Option<Name>,
+    #[serde(default)]
+    carries: Vec<Carried>,
 }
 
 /// Why a watch as written is not one.
@@ -129,13 +184,14 @@ impl TryFrom<RawWatch> for Watch {
             releases,
             fixes_in: raw.fixes_in,
             limited_by: raw.limited_by,
+            carries: raw.carries,
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Cadence, Releases, Watch};
+    use super::{Cadence, Carried, Releases, Watch};
 
     /// Requirement: a watch entry names one place releases are seen and the
     /// cadence class M24.9's intake reads (brief; debianexit's addendum,
@@ -178,5 +234,64 @@ mod tests {
         ] {
             assert!(watch(text).is_ok(), "{text}");
         }
+    }
+
+    /// Requirement: a watch names each copy of another project its release
+    /// carries, with the version carried and one place that project's
+    /// releases are seen (the coordinator's ruling on nssrecipe's review,
+    /// 2026-12-31 00:39: nss's watch names SQLite), so that a fix of the
+    /// copy is seen though no recipe builds it.
+    ///
+    /// Verifies: M24.9, M24.18. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_watch_names_each_carried_copy_by_one_place() {
+        let watch = |carried: &str| {
+            atomos_yaml::read::<Watch>(&format!(
+                "listing: https://ftp.mozilla.org/pub/security/nss/releases/\nfixes_in: series\n\
+                 carries:\n  - name: sqlite\n    version: 3.53.0\n{carried}    verified_in: \
+                 [\"nss/lib/sqlite/sqlite3.h:149\"]\n"
+            ))
+        };
+        let read = watch(
+            "    github: sqlite/sqlite
+",
+        )
+        .expect("one place");
+        let [
+            Carried {
+                name,
+                version,
+                releases: Releases::Github(repository),
+                ..
+            },
+        ] = read.carries.as_slice()
+        else {
+            panic!("one copy, by its repository: {:?}", read.carries);
+        };
+        assert_eq!(
+            (name.to_string(), version.as_str(), repository.as_str()),
+            ("sqlite".to_owned(), "3.53.0", "sqlite/sqlite")
+        );
+        assert!(matches!(
+            watch(
+                "    listing: https://sqlite.org/download.html
+"
+            )
+            .expect("a listing")
+            .carries[0]
+                .releases,
+            Releases::Listing(_)
+        ));
+        for places in [
+            "",
+            "    github: sqlite/sqlite
+    listing: https://sqlite.org/download.html
+",
+        ] {
+            let refused = watch(places).expect_err(places);
+            assert!(refused.to_string().contains("exactly one"), "{places}");
+        }
+        let plain = atomos_yaml::read::<Watch>("github: a/b\nfixes_in: point\n").expect("plain");
+        assert_eq!(plain.carries.len(), 0);
     }
 }

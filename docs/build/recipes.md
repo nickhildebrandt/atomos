@@ -31,7 +31,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `released` | The moment its project signed the release, RFC 3339 in UTC to the second (`2026-12-01T14:25:36Z`): every program of its build is given it as `SOURCE_DATE_EPOCH` (Q-277 as amended by [decision 0300](../decisions/0300-the-exit-from-debian.md); [the release index](#the-release-index-and-the-date-of-a-base)), and the verification below holds it to the project's signature. |
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
-| `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
+| `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`); each copy of another project the release carries and builds as its own, its version and where that project's releases are seen (`carries: [{name: sqlite, version: 3.53.0, github: sqlite/sqlite, verified_in: [...]}]`, NSS's SQLite), so that a fix of the copy is seen too. |
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go`, `gn` or `configure` (a configure script of FFmpeg's design: FFmpeg's, libvpx's; [below](#ffmpeg-and-its-codecs)) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
@@ -189,6 +189,22 @@ parser knows no `runstatedir` and refuses `--runstatedir`, GMP's, GCC's
 and binutils', so the plan passes the four directories it takes) and the
 Makefile's targets that install what is shipped (`install: {targets:
 [...], verified_in: [...]}`: `make install` where it says nothing). A
+release whose `configure` is in a directory of its own (NSPR's `nspr`,
+beside NSS in their one release) names it (`directory: nspr`, one within
+the release): the plan bootstraps, configures, makes and installs there,
+and reads its `config.log` there. A release whose Makefiles stamp the
+build's moment from the clock rather than from `SOURCE_DATE_EPOCH` names
+each variable they stamp it into and its form (`moment: {variables:
+[{variable: SH_DATE, form: date}, {variable: SH_NOW, form: microseconds}],
+verified_in: [...]}`, NSPR's `pr/src/Makefile.in:215-233`): the plan gives
+each the release's moment in that form -- `date`, `2026-12-04 18:42:30` in
+UTC; `microseconds`, since 1970 -- on every make line, where a value on
+make's command line takes the place of the Makefile's own, so that two
+builds are the same bit for bit (D-20261224-0010). Each is a make
+variable's name of the Makefiles' own, named once and at least one: never
+the compiler's or the flags' own (`CFLAGS`, `LDFLAGS`: a command-line
+value would take the place of the profile's), and never a word make takes
+as an option (`-B`, `--eval=...`). A
 release whose `configure` runs itself again in a directory of its own
 (autoconf-archive's `AX_ENABLE_BUILDDIR`, libffi's) says where it does
 (`builddir: {verified_in: [...]}`), and the plan configures it in place
@@ -225,7 +241,52 @@ directories from (`directories`), the targets that build it (`targets`;
 the default goal where it says none), the targets that install it
 (`install`), and its variables, each a switch of its own (`variable`,
 `value`) given on every make line of the build -- never a list of them
-passed as one string. The line's layout is the one source of where a
+passed as one string. A Makefile that installs nothing itself (NSS's
+coreconf, whose `install` is a synonym of `libs`, `coreconf/rules.mk:57`,
+leaving what it builds in its `dist` tree) names no install targets and no
+`directories`, which it would not read, and the plan lays each output from
+where the build left it (`from`, relative to the Makefile's directory, as
+cargo's, Go's and GN's are): a file by `install`, a directory of headers
+whole by `tree` (`directory: /usr/include/nss`, `from: ../dist/public/nss`:
+its directories 0755, its files 0644, anything else refused), and a file
+its release writes as a template, as `nss.pc` from `pkg/pkg-config/nss.pc.in`,
+by `substitute`, with the recipe's value of each `%placeholder%`
+(`template: {values: [{placeholder: prefix, value: /usr}, ...],
+verified_in: [...]}`, the release's own build's values where they are said,
+NSS's `build.sh:396-414`): a placeholder of the file without a value, or a
+value whose placeholder the file lacks, fails the step.
+
+A Makefile that sets its own `CFLAGS` and links its libraries without
+`LDFLAGS` -- coreconf assigns `CFLAGS` and appends `XCFLAGS` last
+(`coreconf/command.mk:15-16@NSS_3_135_RTM`), and links a shared library by
+`$(CC) $(DSO_LDOPTS)` (`coreconf/Linux.mk:154-161,204`) -- names the
+variables it takes the line's flags by (`flags: {compile: XCFLAGS, link:
+DSO_LDOPTS, kept: "...", runpath: nss, cxx: CCC, verified_in: [...]}`):
+the plan gives the compile line as `compile` and the link line as `link`
+on every make line, after the Makefile's own value of `link` (`kept`,
+written whole as make's data base prints it -- coreconf's `-shared
+$(ARCHFLAG) -Wl,--gc-sections $(if $(findstring
+2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG))` -- one line, choosing no
+processor, `-m...`), which a value on make's command line takes the place
+of. The plan prints make's data base a second time without the link
+variable's value and holds the Makefile's own value, of origin `makefile`,
+to `kept`, so that a word a new release adds to it fails the build rather
+than being dropped unseen. A run path (`runpath: nss`) is a directory
+below the libraries' own where the recipe lays a library of its own that
+no other recipe may provide under its name -- NSS's private SQLite, which
+`libsoftokn3` needs -- given after `kept` as `-Wl,-rpath,'$$ORIGIN/nss'`:
+coreconf links every library by the one `MKSHLIB`
+(`coreconf/Linux.mk:204`), so each carries it. The C++ compiler as `cxx` where the Makefile reads it from a
+variable other than `CXX` (coreconf's `CCC`, `Linux.mk:6-7`); and of the
+profile's variables only `LDFLAGS` in the environment, which such a
+Makefile still appends to for its programs, so that no line is given
+twice (a word the Makefile keeps may be the line's too: coreconf's own
+`-Wl,--gc-sections`). Each of these variables is its own, none the compiler's or the
+flags', each named once, and no switch sets one; both lines are held to
+make's data base as switches are. Its optimisation level is its own
+compile line's (coreconf's `OPTIMIZER`, by `BUILD_OPT`), before the
+variable the line is given by: a level in the recipe's profile would be a
+second way to the one choice. The line's layout is the one source of where a
 Makefile installs, as it is of where `configure` does: each of
 `directories` names a variable, which of the line's directories it is
 (`prefix`, `libdir`, `sysconfdir`, `localstatedir`, `runstatedir`), where
@@ -359,7 +420,7 @@ real builds wrote ("What was read back", below).
 | autotools | `/source/config.log` (`/build/config.log` for a build `apart`): the output variables and `confdefs.h` its exit trap writes last, the results it logged for its checks, and its summary | what the switch names: an automake conditional (`conditional:`); a `config.h` definition (`define:` -- defined as `1` where it enables, so that `#define X 0` is not taken for on; not defined where it disables; or the text it `records:` as config.log writes it, where the switch makes it: glibc's stack protector level and its kernel version, an expression, jemalloc's space -- a `records:` on a define whose switch turns something off is refused, as is one on an inverse definition whose switch turns something on, since neither is made); a definition made where the switch turns something off (`inverse_define:`, curl's `CURL_DISABLE_X`); the output variable (`AC_SUBST`) it sets (`output:`, by its value: the text it `records`, the switch's own value, or `yes` and `no` where it enables or disables -- glibc's `use_nscd`, libxcrypt's `hashes_enabled`); a check's logged result (`checked:` with the value it `records`: libtool's `whether to build static libraries`, `no` for `--disable-static`); or the line of the summary `configure` logs last (`summary:`, by its label: `no` where its value is empty or `no`, `yes` where it is anything else) -- so that every switch is held and none the build ignores passes. A switch that sets a value is held to an output variable, a definition with the text it records, or a check's result, which keep values; a conditional, an inverse definition, a definition said only as made and a summary line say only on or off | `--enable-option-checking=fatal`: an option the release lacks fails |
 | autotools by Thomas Dickey's autoconf (`dickey`, ncurses's) | `/source/config.log`: its `confdefs.h` (titled `## confdefs.h.  ##`) and the results it logged for its checks; it logs no output variables and no summary | a definition (`define:`, `inverse_define:`) or a check's result (`checked:`); a switch held to an output variable, a conditional or a summary line is refused where the recipe is read | before it runs, `/source/configure` held to taking every switch, read from the script (`atomos_recipe::options`): the comment autoconf writes above an `--enable-`'s or a `--with-`'s handling, its parser's pattern for `--x=v` -- the script has no `--enable-option-checking`, and takes an unknown option as quietly as a known one |
 | make (OpenSSL) | what `perl configdata.pm --options` prints, captured into `/effective/configdata-options` | its feature, enabled or disabled | -- |
-| makefile | GNU make's data base, as `make --print-data-base --dry-run` prints it with the recipe's variables for a target the plan defines empty (`--eval='atomos-record: ;'`), captured into `/effective/make-database` before anything is built | its variable, of origin `command line` with its value -- and each of the Makefile's directory variables with the layout's directory: an `override` directive of the Makefile, which takes the place of a value the command line gives, is refused there. Make takes a variable the Makefile never reads without a word, so each variable's citation is where the Makefile reads it | `LC_ALL=C` in the environment: make names a variable's origin in its locale's language |
+| makefile | GNU make's data base, as `make --print-data-base --dry-run` prints it with the recipe's variables for a target the plan defines empty (`--eval='atomos-record: ;'`), captured into `/effective/make-database` before anything is built; of a Makefile given the line's flags by its own variables (`flags`), the data base again without the link variable's value, into `/effective/make-database-own` | its variable, of origin `command line` with its value -- and each of the Makefile's directory variables with the layout's directory: an `override` directive of the Makefile, which takes the place of a value the command line gives, is refused there; the link variable's own value, of origin `makefile`, is held to what the recipe keeps of it (`kept`). Make takes a variable the Makefile never reads without a word, so each variable's citation is where the Makefile reads it | `LC_ALL=C` in the environment: make names a variable's origin in its locale's language |
 | cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project, what a `variable` switch alone is held to; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
 | configure (FFmpeg's design) | the files of `/build` the recipe names (`records`: FFmpeg's `config.h`, `config_components.h` and `ffbuild/config.mak`; libvpx's `vpx_config.h`), captured by `tail -v -n +1` into `/effective/configure-records`: every `#define` of a header as `define X`, every plain `X=v` of a make fragment as `output X` | the definition the script writes for the switch's option, `CONFIG_X` `1` on and `0` off (each `-` an `_`: FFmpeg's `print_config`, `configure:890-915@n9.1`), or the definition or make variable it names (`define:`, `output:`) with the text it `records` -- a `set`'s always (`--build-suffix=_pool`, `define: BUILDSUF`, `records: '"_pool"'`); with a component list, `disable: everything` is held to the entry `components`, every component its header of components (`config_components.h`, `configure:8676-8688@n9.1`) defines as `1` (`CONFIG_<NAME>_<CLASS>`; an option of `config.h` named like one, `CONFIG_FRAME_THREAD_ENCODER`, is none), said as `<class> <name>, ...` -- exactly the list's set for the build; and the licence the header records (`licence:`, FFmpeg's `FFMPEG_LICENSE`) | the script refuses an option it does not know (`die_unknown`); `--cc` and `--cxx` with the recipe's compilers where it reads no `CC` (`compiler:`) |
@@ -965,7 +1026,9 @@ these and in this order -- each a step's kind as the runner takes it
 the build system's record, `hold` the record to the switches asked,
 `accepts` the configuring script held to taking every switch,
 `certificate` and `configure` the kernel's module certificate and
-configuration laid, `install` a file the build left, `link` a link made,
+configuration laid, `install` a file the build left, `tree` a directory
+the build left, its files and directories laid whole, `substitute` a file
+made from a template of the release with the recipe's values, `link` a link made,
 `separate-debug` the debug information split off. A word or a group in
 parentheses followed by `?` is there at most once, by `*` any number of
 times, by `+` at least once; without one, once. A test holds every
@@ -981,12 +1044,12 @@ golden holds ([the toolchain](toolchain.md)).
 | `meson` | `unpack*` `run` `hold` `run` `run` `separate-debug` |
 | `cmake` | `unpack*` `run` `hold` `run` `run` `separate-debug` |
 | `make` | `unpack*` `run` `capture` `hold` `run` `run` `separate-debug` |
-| `makefile` | `unpack*` `capture` `hold` `run` `run` `separate-debug` |
-| `cargo` | `unpack*` `capture` `hold` `run` `run?` `install*` `link*` `separate-debug` |
+| `makefile` | `unpack*` `capture` `hold` `(capture hold)?` `run` `run?` `(install? tree? substitute?)*` `link*` `separate-debug` |
+| `cargo` | `unpack*` `capture` `hold` `run` `run?` `(install? tree? substitute?)*` `link*` `separate-debug` |
 | `kernel` | `unpack*` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
 | `headers` | `unpack*` `run` |
-| `go` | `unpack*` `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
-| `gn` | `run` `capture` `capture?` `hold` `run` `install*` `link*` `separate-debug` |
+| `go` | `unpack*` `run+` `capture+` `hold` `(install? tree? substitute?)*` `link*` `separate-debug` |
+| `gn` | `run` `capture` `capture?` `hold` `run` `(install? tree? substitute?)*` `link*` `separate-debug` |
 | `configure` | `run` `capture` `hold` `run` `run` `separate-debug` |
 
 An autotools build's first `create` and `run` bootstrap a tag without
@@ -995,7 +1058,10 @@ its generated build (`bootstrap`: the files it lacks made empty, then
 runs; then `configure`, its record held where the recipe reads it, make,
 and make's install. Meson and CMake configure, hold, build and install;
 OpenSSL's `make` kind runs its `Configure` and captures `configdata.pm
---options` before it holds; a `makefile` build captures make's data base.
+--options` before it holds; a `makefile` build captures make's data base,
+and one without install targets lays each output from where the build
+left it (`install`, `tree`, `substitute`) and makes its links, as a
+cargo, Go or GN build does.
 A cargo build captures `cargo tree`, builds, and links its C library from
 cargo's static archive where it makes one, then installs and links what
 it declares. The kernel's `run*` moves the modules only the tests load
@@ -1157,6 +1223,8 @@ name Clang, and they run again on M24.5's toolchain by the line's run
 | util-linux's five libraries | yes | yes | yes | yes | no |
 | zlib-rs's `libz.so.1` | yes | yes | yes | yes | no |
 | libbz2-rs's `libbz2.so.1.0` | yes | yes | yes | yes | no |
+| NSPR's three libraries (Clang, 2026-12-30) | yes | yes | yes | yes | no |
+| NSS's seven libraries (Clang, 2026-12-30) | yes | yes | yes | yes | no: freebl's assembly besides the start files |
 
 One binary of each recipe in this table is kept as a header skeleton in
 `crates/atomos-base-line/tests/fixtures/outputs/`, and a test holds it to the first four
@@ -1167,7 +1235,15 @@ carries both features. The linker marks a library or a program only with
 the features *every* object linked into it has, and Debian's glibc start
 files -- `crti.o`, `crtn.o`, `libc_nonshared.a` -- carry no property note.
 M24.5's glibc is built with them. Rust has no stable `-Z cf-protection`, so
-zlib-rs's library will lack them even then.
+zlib-rs's library will lack them even then. NSS has a cause of its own:
+linked with `-z cet-report=warning` (atomos-build8, 2026-12-31), NSPR's
+libraries lack the features only for `crti.o` and `crtn.o` (and its
+programs for `Scrt1.o`), but NSS's `libfreeblpriv3.so` also for four
+objects of freebl's own assembly, which carry no property note:
+`arcfour-amd64-gas.o`, `intel-aes.o`, `intel-gcm.o` and
+`mpi_amd64_common.o` (`lib/freebl/*.s`). M24.5's glibc does not mend
+those; M24.18 carries them -- the note added to those four files, or
+freebl built without them.
 
 Two more things the evidence build showed:
 
@@ -1342,6 +1418,8 @@ declared GMP its input since the giacfamily block, [below](#giac-and-the-librari
 | libffi 3.8.3 | autotools | unsigned | `make check` with DejaGnu 1.6.3: 1996 passed, 3 unsupported (other targets) |
 | ncurses 6.6 (wide characters, `libtinfow` apart) | autotools (Dickey's) | signature | none: its `make check` needs a library built `--with-trace`, not the one shipped |
 | libcap-ng 1.0 | autotools, bootstrapped | unsigned | `make -C src check`: 7 of 7 |
+| NSPR 4.41 (`libnspr4.so`, `libplc4.so`, `libplds4.so`) | autotools, in `nspr` | unsigned | none in the product (D-20261225-0414-8); run once in the lab, the brief's "run once in the lab": `pr/tests/runtests.sh` over a build with the profile's flags, 101 passed, none failed (atomos-build8, 2026-12-31) |
+| NSS 3.135 (Chromium's libraries; `certdata.txt`) | makefile, without install | unsigned | none in the product (`NSS_DISABLE_GTESTS`, D-20261225-0414-8); `certutil -N` and `-L` against the built libraries in a test root (2026-12-30, again with SQLite in `/usr/lib/nss` 2026-12-31); run once in the lab: a build with its tests and the key log its `ssl_gtest` tests, otherwise the recipe's variables, `tests/all.sh`'s standard cycle, its 21 suites, gtests among them: 25580 passed, none failed, 2 unknown -- `softoken_static_gtest` and `mozpkix_gtest`, which that build does not make (atomos-build8, 2026-12-31) |
 
 **zlib and bzip2 in Rust, as the C libraries too.** zlib-rs's
 `libz.so.1` and libbz2-rs's `libbz2.so.1.0` stand in for zlib's and
@@ -1363,6 +1441,39 @@ declare. Measured against zlib 1.4 as the one `libz.so.1` ([measurement
 0340](../measurements/0340-zlib-rs-as-libz-against-zlib-1-4.md)):
 deflating two to three and a half times and inflating 1.8 to 2.4 times as
 fast, the same memory, other compressed bytes.
+
+**NSS and NSPR, from Mozilla's one release.** Mozilla publishes NSS
+with NSPR as one file (`nss-3.135-with-nspr-4.41.tar.gz`), which it does
+not sign: two recipes pin it by atomos's own SHA-256 and size, NSPR's
+built by its `configure` in `nspr` (`directory`), NSS's by its coreconf
+make in `nss`, the one build without gyp, which no build host has. NSPR
+stamps its build's moment from the clock (`moment`); NSS names its
+build directory after the build host's kernel release unless told
+(`OBJDIR_NAME`), a name that reached `libnssckbi.so`'s bytes when
+measured. With both given, two builds of the plans' commands lay the
+same bytes, NSPR's 79 files and NSS's 118 (atomos-build12, 2026-12-30):
+the build's commands as the plans print them, in a sandbox at the plans'
+places, but the plans' own steps (`install`, `tree`, `substitute`) done
+by equivalent shell commands rather than by the runner, and with the
+build VM's Clang rather than the line's toolchain -- the runner's steps
+are held by its own tests, not yet by a build of these recipes. Every
+library is linked `BIND_NOW` with a `GNU_RELRO` segment, its stack not
+executable, and its only run path is `$ORIGIN/nss` (`runpath`); and
+`certutil -N` and `-L`, run against the laid libraries in a test root,
+exit 0, with SQLite found in `/usr/lib/nss` by that run path alone
+(atomos-build8, 2026-12-31). The product builds no suite of NSS's
+(`NSS_DISABLE_GTESTS`, D-20261225-0414-8); its suite and NSPR's were run
+once in the lab, as the table above says. What it lays: the libraries
+Chromium needs (`libnss3`, `libnssutil3`, `libsmime3`) and those they
+load (`libsoftokn3`, `libfreeblpriv3`, `libnssckbi`), NSS's own copy of
+SQLite, which `libsoftokn3` needs, in a directory of NSS's own
+(`/usr/lib/nss/libsqlite3.so`: it is not the image's SQLite, whose name
+`/usr/lib/libsqlite3.so` stays free), its headers and `nss.pc`,
+and Mozilla's `certdata.txt` of the release, from which the system's root
+store is made. Built and not laid: `libssl3` (OpenSSL is the one TLS
+library), `libfreebl3`, `libnsssysinit`, and shlibsign's `.chk` files,
+which the separation of the debug information makes stale (NSS's FIPS
+mode, which reads them, is not offered).
 
 **What the format says since M24.73, and what still waits.** The
 recipes above that M24.73 laid each needed a form the format lacked: a
@@ -1386,15 +1497,15 @@ which refuses no unknown option and so is held to taking every switch,
 read from its own text, before it runs. What still waits, as written
 recipes outside the line:
 
-- NSS, and with it NSPR and SQLite, its inputs alone: NSS is decided
-  with the Chromium recipe, by what Chromium reads (the corelibs ruling
-  of 2026-12-24, item 7; decision 0300, point 3). Two forms wait with them:
-  SQLite's autosetup -- an option grammar of its own (`--x`, `--x=v`, no
-  `--with-`) and a record of its own (`config.defines.txt`, by
-  `--dump-defines`) -- and NSPR's: a `configure` in a directory of the
-  release (`nspr`). It is written and tested, and kept for that
-  block as a patch (`~/tcc/offload-scratch/recipekinds/autotools-directory.patch`)
-  rather than in the format with no recipe to use it.
+- SQLite as a recipe of its own: its autosetup -- an option grammar of
+  its own (`--x`, `--x=v`, no `--with-`) and a record of its own
+  (`config.defines.txt`, by `--dump-defines`) -- is a form the format
+  lacks. Until it has one, an image has no SQLite of its own: NSS's copy
+  (3.53.0, `lib/sqlite`) is NSS's private library in `/usr/lib/nss`,
+  which does not count as one, and which NSS's make replaces by the
+  line's once there is one (`NSS_USE_SYSTEM_SQLITE`,
+  `coreconf/location.mk:67-77`; 05-sqliterecipe, M24.73). Its fixes are
+  watched beside NSS's (`watch.carries`).
 - jemalloc's prefix and its compiled-in configuration, which the line
   wants empty (`--with-jemalloc-prefix=`, `--with-malloc-conf=`): a switch's
   value is a word, never empty, and `clear`, an option set to nothing, is

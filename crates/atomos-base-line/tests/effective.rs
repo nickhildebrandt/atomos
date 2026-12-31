@@ -542,6 +542,157 @@ fn selinux_s_libraries_make_databases_hold_every_variable_their_recipes_give() {
     );
 }
 
+/// Requirement: NSS's coreconf took every variable its recipe gives on
+/// make's command line -- among them the line's compile and link lines by
+/// the Makefile's own variables, `XCFLAGS` and `DSO_LDOPTS`, and its C++
+/// compiler by `CCC` -- and a line its Makefile overrides is refused (the
+/// brief of nssrecipe: "the hardening profile through NSS's own variables
+/// and the switches recorded as every other kind records them"). Its
+/// inputs: integration over the data base the plan's capture printed,
+/// NSS 3.135 in the plan's places on a build VM (atomos-build12,
+/// 2026-12-30); what decides: the upstream record itself, and GNU make's
+/// origins.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// reference.
+#[test]
+fn nss_s_make_database_holds_its_variables_and_the_line_s_flags() {
+    let recipe = line_recipe("nss");
+    let Some(Step::Hold { format, asked, .. }) = plan(&recipe, &BASE)
+        .steps
+        .into_iter()
+        .find(|step| matches!(step, Step::Hold { .. }))
+    else {
+        panic!("a hold");
+    };
+    let database = record("nss/make-database");
+    let effective = held_to(format, &asked, &database).expect("taken as asked");
+    for (variable, value) in [
+        ("OBJDIR_NAME", "Linux_x86_64_glibc_PTH_64_OPT.OBJ"),
+        ("NSDISTMODE", "copy"),
+        ("NSS_DISABLE_DBM", "1"),
+        ("NSS_ALLOW_SSLKEYLOGFILE", "0"),
+    ] {
+        assert_eq!(
+            effective.entries.get(variable).map(String::as_str),
+            Some(value),
+            "{variable}"
+        );
+    }
+    let compile = effective.entries.get("XCFLAGS").expect("the compile line");
+    assert!(
+        compile.starts_with("-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3"),
+        "{compile}"
+    );
+    let link = effective.entries.get("DSO_LDOPTS").expect("the link line");
+    assert!(
+        link.starts_with(
+            "-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) \
+             -v)),,$(ZDEFS_FLAG)) -Wl,-rpath,'$$ORIGIN/nss' -Wl,-z,relro,-z,now"
+        ),
+        "{link}"
+    );
+    // The line a Makefile's override puts in place of the one given is
+    // refused, as a switch's is.
+    let given = format!("# command line\nXCFLAGS = {compile}\n");
+    let overridden = database.replace(
+        &given,
+        "# 'override' directive (from 'coreconf/config.mk', line 1)\nXCFLAGS := -O0\n",
+    );
+    assert_ne!(overridden, database, "the fixture's line");
+    let refused = held_to(format, &asked, &overridden).expect_err("overridden");
+    assert!(
+        atomos_error::said(&refused).contains("set by an override directive of the Makefile"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Requirement: what nss's recipe keeps of coreconf's own `DSO_LDOPTS` is
+/// the Makefile's own value, held to make's data base printed without the
+/// line's (the plan's second capture); and a word a release adds to it
+/// fails the hold rather than being dropped unseen (the review of
+/// nssrecipe, finding 3). Its inputs: the data base the plan's second
+/// capture printed, NSS 3.135 in the plan's places on a build VM
+/// (2026-12-31), and the same with one word more; what decides: the
+/// upstream record, `coreconf/Linux.mk:154-161`.
+///
+/// Verifies: M24.18, M24.73. Technique: partition. Oracle: reference.
+#[test]
+fn nss_s_own_link_value_is_what_its_recipe_keeps() {
+    let recipe = line_recipe("nss");
+    let holds: Vec<Step> = (plan(&recipe, &BASE).steps.into_iter())
+        .filter(|step| matches!(step, Step::Hold { .. }))
+        .collect();
+    let [
+        _,
+        Step::Hold {
+            record: own,
+            format,
+            asked,
+            keeps: false,
+            ..
+        },
+    ] = holds.as_slice()
+    else {
+        panic!("two holds, the second keeping nothing: {holds:?}");
+    };
+    assert_eq!(own, "/effective/make-database-own");
+    let database = record("nss/make-database-own");
+    let effective = held_to(*format, asked, &database).expect("kept as the Makefile writes it");
+    assert_eq!(
+        effective.entries.get("DSO_LDOPTS").map(String::as_str),
+        Some(
+            "-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) \
+             -v)),,$(ZDEFS_FLAG))"
+        )
+    );
+    // A release that adds a word to its own value fails the hold.
+    let grown = database.replace(
+        "\nDSO_LDOPTS = -shared $(ARCHFLAG) -Wl,--gc-sections",
+        "\nDSO_LDOPTS = -shared $(ARCHFLAG) -Wl,--gc-sections -Wl,--version-script=x",
+    );
+    assert_ne!(grown, database, "the fixture's line");
+    assert!(matches!(
+        held_to(*format, asked, &grown),
+        Err(Refused::Differs(differences)) if differences[0].switch.starts_with("kept: ")
+    ));
+}
+
+/// Requirement: NSPR's `configure`, run in its directory of the release,
+/// took every switch its recipe asks -- 64-bit, optimised, without its
+/// debug build, on the system's threads -- each held where its
+/// `config.log` records it (the brief of nssrecipe). Its inputs:
+/// integration over the `config.log` the plan's configure wrote, NSPR 4.41
+/// in the plan's places on a build VM (atomos-build12, 2026-12-30); what
+/// decides: the upstream record itself.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// reference.
+#[test]
+fn nspr_s_config_log_holds_every_switch_its_recipe_asks() {
+    let build = line_build("nspr");
+    let log = record("nspr/config.log");
+    let effective = line_held(&build, &log).expect("taken as asked");
+    for (entry, value) in [
+        ("output USE_64", "1"),
+        ("output MOZ_OPTIMIZE", "1"),
+        ("output USE_PTHREADS", "1"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    let debug = log.replace("MOZ_OPTIMIZE='1'", "MOZ_OPTIMIZE=''");
+    assert_ne!(debug, log, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&build, &debug)),
+        ["--enable-optimize: requested 1, effective "]
+    );
+}
+
 /// Configure's settings that no conditional or definition records are held
 /// where they are recorded -- libxcrypt's valued switch
 /// `--enable-hashes=yescrypt` by its output variable, libtool's
@@ -1800,6 +1951,11 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
             "read_make_database",
             "zstd/make-database",
             Format::MakeDatabase,
+        ),
+        (
+            "read_make_database",
+            "nss/make-database-own",
+            Format::MakeOwn,
         ),
         ("read_dickey_log", "ncurses/config.log", Format::Dickey),
         (

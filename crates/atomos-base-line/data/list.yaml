@@ -116,6 +116,15 @@ mpfr4:
   development: [libmpfr-dev]
 ncurses:
   recipe: [ncurses]
+# NSS and NSPR, built from Mozilla's one release (M24.18): Chromium's
+# libraries, and the release's certdata.txt, which the system's root store
+# is made from. NSS ships its own copy of SQLite, libsqlite3.so, which
+# libsoftokn3 needs: the nss source's here, as the line has no SQLite recipe
+# (decision 0300, point 3 as amended 2026-12-25).
+nspr:
+  recipe: [nspr]
+nss:
+  recipe: [nss]
 openssl:
   recipe: [openssl]
   development: [libssl-dev]

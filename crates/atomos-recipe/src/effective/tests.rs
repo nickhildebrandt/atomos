@@ -410,6 +410,45 @@ fn make_s_data_base_is_read_for_the_command_line_s_variables() {
     }
 }
 
+/// Requirement: GNU make's data base is read for the Makefile's own values
+/// too, as a record of its own ([`Format::MakeOwn`]): each variable the
+/// Makefile sets, of origin `makefile`, with its value as written, and
+/// nothing else -- the command line's, an override's, the environment's,
+/// make's defaults -- so that what a recipe keeps of a link variable's own
+/// value is held to it (the review of nssrecipe, finding 3).
+///
+/// Verifies: M24.18, M24.73. Technique: partition. Oracle: specification.
+#[test]
+fn make_s_data_base_is_read_for_the_makefile_s_own_values() {
+    let database = "# Variables\n\n# environment\nPATH = /usr/bin\n# command line\nPREFIX = /usr\n\
+                    # 'override' directive (from 'Makefile', line 4)\nLIB := lib64\n\
+                    # makefile (from 'coreconf/Linux.mk', line 161)\nDSO_LDOPTS = -shared \
+                    $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) \
+                    -v)),,$(ZDEFS_FLAG))\n# makefile (from 'Makefile', line 6)\ndefine MULTI\n\
+                    line1\nendef\n# makefile\nBARE := x\n# variable set hash-table stats:\n";
+    let entries = Format::MakeOwn.read(database).expect("a record").entries;
+    let own: Vec<(&str, &str)> = (entries.iter())
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(
+        own,
+        [(
+            "DSO_LDOPTS",
+            "-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) \
+             -v)),,$(ZDEFS_FLAG))"
+        )]
+    );
+    let given = Format::MakeDatabase
+        .read(database)
+        .expect("a record")
+        .entries;
+    assert!(!given.contains_key("DSO_LDOPTS") && given.contains_key("PREFIX"));
+    assert_eq!(
+        Format::MakeOwn.to_string(),
+        "the Makefile's own values of GNU make's data base"
+    );
+}
+
 /// Requirement: Go's record is read whole, as `go version -m` prints it
 /// (brief k3srecipe, item 2). Technique: equivalence partitioning --
 /// two programs built alike, with each form of line and setting Go

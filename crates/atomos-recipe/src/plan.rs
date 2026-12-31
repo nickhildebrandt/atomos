@@ -106,11 +106,11 @@ use super::checks::Log;
 use super::effective::{Format, Requested};
 use super::key::INPUTS;
 use super::options;
-use super::outputs::{Kind, Outputs};
+use super::outputs::{Kind, Outputs, Template};
 use super::profile::{CMAKE_RELEASE, GN_PLANNED, Language, MESON_RELEASE, Phase};
 use super::system::{
-    Autotools, Build, Configuration, Configure, DirectoryVariable, Kernel, Makefile, ReleasePath,
-    Switch, Targets, Toggle,
+    Autotools, Build, Configuration, Configure, Kernel, Makefile, ReleasePath, Switch, Targets,
+    Toggle,
 };
 use super::value::Word;
 use super::{Line, Recipe};
@@ -313,12 +313,13 @@ impl Record {
 }
 
 /// Where an autotools build is configured: apart from its source where its
-/// project demands it, in its source otherwise.
-fn configured_in(autotools: &Autotools) -> &'static str {
+/// project demands it, in its source -- the directory of it its recipe
+/// names, where it names one -- otherwise.
+fn configured_in(autotools: &Autotools) -> String {
     if autotools.apart().is_some() {
-        BUILD
+        BUILD.to_owned()
     } else {
-        SOURCE
+        within(autotools.directory())
     }
 }
 
@@ -370,6 +371,11 @@ pub enum Step {
         /// and printed as the record says it ([`Requested::said`]), so that
         /// a recipe's key changes with what its build is held to.
         asked: Vec<Requested>,
+        /// Whether what it read is kept as the recipe's effective switches
+        /// ([`SWITCHES`]): the build system's record of them, and never a
+        /// second record held beside it -- a Makefile's own values
+        /// ([`Format::MakeOwn`]), which would take its place.
+        keeps: bool,
     },
     /// A release beside the recipe's own, unpacked into a directory of the
     /// source tree, its top directory stripped.
@@ -435,6 +441,29 @@ pub enum Step {
         /// Its mode.
         mode: String,
     },
+    /// A directory the build leaves, laid whole: its directories `0755`,
+    /// its files `0644`, and nothing in it but directories and files -- for
+    /// a build that installs nothing itself (NSS's public headers).
+    Tree {
+        /// Where the build leaves it.
+        from: String,
+        /// Where it goes.
+        to: String,
+    },
+    /// A file made from a template of the release, each placeholder
+    /// `%name%` replaced by its value: every placeholder of the template
+    /// given one, and every value a placeholder's, or the step fails -- for
+    /// a build that makes no such file itself (NSS's `nss.pc`).
+    Substitute {
+        /// The template.
+        template: String,
+        /// Where the file goes.
+        to: String,
+        /// Its mode.
+        mode: String,
+        /// Each placeholder's name and its value.
+        values: Vec<(String, String)>,
+    },
     /// A link installed.
     Link {
         /// Where it goes.
@@ -474,6 +503,7 @@ impl fmt::Display for Step {
                 symbols,
                 linked,
                 asked,
+                keeps,
             } => write_hold(
                 formatter,
                 record,
@@ -482,6 +512,7 @@ impl fmt::Display for Step {
                     log: log.as_ref(),
                     symbols,
                     linked: linked.as_ref(),
+                    keeps: *keeps,
                 },
                 asked,
             ),
@@ -526,6 +557,22 @@ impl fmt::Display for Step {
             }
             Self::Unpack { file, into } => write!(formatter, "unpack {file} into {into}"),
             Self::Install { from, to, mode } => write!(formatter, "install {from} as {to} {mode}"),
+            Self::Tree { from, to } => write!(
+                formatter,
+                "install the directory {from} as {to}, its directories 0755 and its files 0644"
+            ),
+            Self::Substitute {
+                template,
+                to,
+                mode,
+                values,
+            } => {
+                write!(formatter, "make {to} {mode} from the template {template}:")?;
+                for (placeholder, value) in values {
+                    write!(formatter, "\n    %{placeholder}% -> {value}")?;
+                }
+                Ok(())
+            }
             Self::Link { path, target } => write!(formatter, "link {path} -> {target}"),
             Self::SeparateDebug => write!(
                 formatter,
@@ -536,11 +583,13 @@ impl fmt::Display for Step {
 }
 
 /// What a [`Step::Hold`] holds beside its record: the configuration's log,
-/// the programs' symbols, the flags of a target's link.
+/// the programs' symbols, the flags of a target's link; and whether what
+/// it read is kept as the effective switches.
 struct Holds<'a> {
     log: Option<&'a Logged>,
     symbols: &'a [String],
     linked: Option<&'a Linked>,
+    keeps: bool,
 }
 
 /// Writes a [`Step::Hold`] as a plan prints it: the record `record` in
@@ -557,6 +606,7 @@ fn write_hold(
         log,
         symbols,
         linked,
+        keeps,
     }: Holds<'_>,
     asked: &[Requested],
 ) -> Result<(), fmt::Error> {
@@ -579,7 +629,10 @@ fn write_hold(
         );
         formatter.write_str(&taken)?;
     }
-    write!(formatter, ", and keep what it took as {SWITCHES}:")?;
+    if keeps {
+        write!(formatter, ", and keep what it took as {SWITCHES}")?;
+    }
+    formatter.write_str(":")?;
     for entry in asked {
         write!(formatter, "\n    {}", entry.said(format))?;
     }
@@ -789,15 +842,6 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         &[]
     };
     let passed: Vec<&Switch> = own.iter().chain(placement.switches).collect();
-    let given = Given {
-        recipe,
-        line,
-        placement,
-        applied: &applied,
-        switches: passed.iter().map(|switch| switch.spelled()).collect(),
-        passed,
-        record: Record::of(&recipe.build),
-    };
     let mut environment = seen_first(recipe, placement);
     // Each input at a place of its own ([`super::key::INPUTS`]), found
     // where every kind of build looks for what it builds against:
@@ -807,9 +851,17 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         .iter()
         .map(|input| format!("{INPUTS}/{}", input.recipe))
         .collect();
-    if placement.profile && language == Language::C && !recipe.build.own_compiler() {
-        environment.extend(compile_line(recipe, line, &applied, &places, placement));
-    }
+    let flags = profiled(recipe, line, &applied, &places, placement, &mut environment);
+    let given = Given {
+        recipe,
+        line,
+        placement,
+        applied: &applied,
+        switches: passed.iter().map(|switch| switch.spelled()).collect(),
+        passed,
+        record: Record::of(&recipe.build),
+        flags,
+    };
     environment.extend(searched(line, &places));
     let mut steps: Vec<Step> = recipe
         .build
@@ -884,6 +936,48 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             Outputs::default()
         },
         effective: given.record,
+    }
+}
+
+/// The profile's compile and link lines of `recipe` placed as `placement`
+/// says, where its build takes them: into `environment`, but for a
+/// Makefile that sets its own flags, which takes them by its own variables
+/// on its command line ([`super::system::MakeFlags`]) -- returned -- and
+/// keeps in the environment only the `LDFLAGS` it appends to for its
+/// programs.
+fn profiled(
+    recipe: &Recipe,
+    line: &Line,
+    applied: &[(Phase, String)],
+    places: &[String],
+    placement: &Placement<'_>,
+    environment: &mut Vec<(String, String)>,
+) -> Option<Flagged> {
+    if !placement.profile || recipe.language() != Language::C || recipe.build.own_compiler() {
+        return None;
+    }
+    let compiled = compile_line(recipe, line, applied, places, placement);
+    if let Build::Makefile(makefile) = &recipe.build
+        && let Some(own) = makefile.flags()
+    {
+        let of = |name: &str| {
+            (compiled.iter())
+                .find(|(variable, _)| variable == name)
+                .map_or_else(String::new, |(_, value)| value.clone())
+        };
+        let flagged = Flagged {
+            compile: format!("{}={}", own.compile, of("CFLAGS")),
+            link: format!("{}={}", own.link, own.linked(&of("LDFLAGS"))),
+        };
+        environment.extend(
+            compiled
+                .into_iter()
+                .filter(|(variable, _)| variable == "LDFLAGS"),
+        );
+        Some(flagged)
+    } else {
+        environment.extend(compiled);
+        None
     }
 }
 
@@ -1037,6 +1131,27 @@ struct Given<'a> {
     /// Each of them as its build system spells it.
     switches: Vec<&'a str>,
     record: Option<Record>,
+    /// The compile and link lines as a Makefile that sets its own flags
+    /// takes them on its command line; none for every other build.
+    flags: Option<Flagged>,
+}
+
+/// The compile and link lines of a Makefile that sets its own flags, each
+/// as make takes it on its command line, `NAME=value`
+/// ([`super::system::MakeFlags`]).
+struct Flagged {
+    /// Its compile variable and the line's compile line.
+    compile: String,
+    /// Its link variable, the words it keeps of its own, and the line's
+    /// link line.
+    link: String,
+}
+
+impl Flagged {
+    /// Both, compile first, as they reach make's command line.
+    fn words(&self) -> [&str; 2] {
+        [&self.compile, &self.link]
+    }
 }
 
 impl Given<'_> {
@@ -1054,6 +1169,19 @@ impl Given<'_> {
         asked.extend(
             (self.placement.switches.iter()).filter_map(|switch| switch.held().ok().cloned()),
         );
+        // The compile and link lines a Makefile that sets its own flags is
+        // given by its own variables, held as a switch is: so that one its
+        // Makefile overrides, or never receives, fails the build.
+        if let Some(flags) = &self.flags {
+            asked.extend(flags.words().into_iter().filter_map(|word| {
+                let (key, value) = word.split_once('=')?;
+                Some(Requested {
+                    switch: word.to_owned(),
+                    key: key.to_owned(),
+                    value: Some(value.to_owned()),
+                })
+            }));
+        }
         // The compilers a configure of FFmpeg's design is given as its own
         // options, held to what its make fragment says it took.
         if let Build::Configure(configure) = &self.recipe.build {
@@ -1067,6 +1195,7 @@ impl Given<'_> {
             symbols: record.symbols.clone(),
             linked: record.linked.clone(),
             asked,
+            keeps: true,
         })
     }
 
@@ -1124,19 +1253,23 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
     let layout = &given.line.layout;
     let placement = given.placement;
     let directory = configured_in(autotools);
+    let directory = directory.as_str();
+    // Where its `configure` is: the release's top, or the directory of it
+    // the recipe names (NSPR's `nspr`).
+    let script = within(autotools.directory());
     let mut steps = Vec::new();
     if let Some(bootstrap) = autotools.bootstrap() {
         steps.extend(bootstrap.empty.iter().map(|file| Step::Create {
-            path: format!("{SOURCE}/{file}"),
+            path: format!("{script}/{file}"),
         }));
         steps.push(run(
-            SOURCE,
+            &script,
             &["autoreconf", "--force", "--install", "--verbose"],
         ));
     }
     let mut configure = vec![
         if autotools.apart().is_some() {
-            format!("{SOURCE}/configure")
+            format!("{script}/configure")
         } else {
             "./configure".to_owned()
         },
@@ -1156,7 +1289,7 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
         // A script that refuses no unknown option is held to taking each
         // switch, read from its own text, before it runs.
         steps.push(Step::Accepts {
-            script: format!("{SOURCE}/configure"),
+            script: format!("{script}/configure"),
             options: (given.passed.iter())
                 .filter_map(|switch| options::option(switch.toggle()))
                 .collect(),
@@ -1187,12 +1320,19 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
         command: configure,
     });
     steps.extend(given.hold());
-    steps.push(made_by(directory, placement.make, None, None));
+    // The release's moment where its Makefiles stamp the clock's, on every
+    // make line: the install's too, which would make what is missing.
+    let stamped: Vec<String> = (autotools.moment().iter())
+        .flat_map(|moment| &moment.variables)
+        .map(|stamp| stamp.given(&given.recipe.released))
+        .collect();
+    steps.push(made_by(directory, placement.make, None, None, &stamped));
     steps.push(made_by(
         directory,
         placement.install.or(autotools.install()),
         Some("install"),
         given.destdir(),
+        &stamped,
     ));
     steps
 }
@@ -1236,18 +1376,20 @@ fn configured_own(given: &Given<'_>, configure: &Configure) -> Vec<Step> {
         },
     ];
     steps.extend(given.hold());
-    steps.push(made_by(BUILD, None, None, None));
-    steps.push(made_by(BUILD, None, Some("install"), given.destdir()));
+    steps.push(made_by(BUILD, None, None, None, &[]));
+    steps.push(made_by(BUILD, None, Some("install"), given.destdir(), &[]));
     steps
 }
 
 /// make in `directory`: the targets given, or else `default` (none: the
-/// Makefile's own), and a variable after them.
+/// Makefile's own), a variable after them, and the words that stamp the
+/// release's moment last.
 fn made_by(
     directory: &str,
     targets: Option<&Targets>,
     default: Option<&str>,
     variable: Option<String>,
+    stamped: &[String],
 ) -> Step {
     let mut command = vec!["make".to_owned()];
     match targets {
@@ -1255,6 +1397,7 @@ fn made_by(
         None => command.extend(default.map(str::to_owned)),
     }
     command.extend(variable);
+    command.extend(stamped.iter().cloned());
     Step::Run {
         directory: directory.to_owned(),
         command,
@@ -1409,12 +1552,12 @@ const RECORDED: &str = "atomos-record";
 
 /// A Makefile configured by its variables alone: make's data base with the
 /// variables, captured and held, make with the targets that build, and
-/// make with the install targets -- the variables given on each
-/// make line, as the Makefile reads them, its directory where it has one.
+/// make with the install targets where it has any -- the variables given on
+/// each make line, as the Makefile reads them, its directory where it has
+/// one. One without install targets leaves what it builds in its tree, and
+/// the plan lays each output from there ([`installed`]).
 fn variables(given: &Given<'_>, makefile: &Makefile) -> Vec<Step> {
-    let with = |targets: Vec<String>| {
-        make_line(given, makefile.directory(), makefile.directories(), targets)
-    };
+    let with = |targets: Vec<String>| make_line(given, makefile, targets);
     let recorded = [
         "--print-data-base".to_owned(),
         "--dry-run".to_owned(),
@@ -1427,40 +1570,75 @@ fn variables(given: &Given<'_>, makefile: &Makefile) -> Vec<Step> {
         into: given.record_path(),
     }];
     steps.extend(given.hold());
+    // A Makefile given the line's link flags by its own link variable:
+    // the data base again without them, and the Makefile's own value held
+    // to what the recipe keeps of it, so that a word a release adds is
+    // never dropped unseen.
+    if let Some(flags) = makefile.flags()
+        && given.flags.is_some()
+    {
+        let link = format!("{}=", flags.link);
+        let own = format!("{}-own", given.record_path());
+        steps.push(Step::Capture {
+            directory: SOURCE.to_owned(),
+            command: (with(recorded.to_vec()).into_iter())
+                .filter(|word| !word.starts_with(&link))
+                .collect(),
+            into: own.clone(),
+        });
+        steps.push(Step::Hold {
+            record: own,
+            format: Format::MakeOwn,
+            log: None,
+            symbols: Vec::new(),
+            linked: None,
+            asked: vec![Requested {
+                switch: format!("kept: {}", flags.kept.as_str()),
+                key: flags.link.to_string(),
+                value: Some(flags.kept.as_str().to_owned()),
+            }],
+            keeps: false,
+        });
+    }
     steps.push(Step::Run {
         directory: SOURCE.to_owned(),
         command: with(makefile.targets().map_or_else(Vec::new, words)),
     });
-    let mut install = with(words(makefile.install()));
-    install.extend(given.destdir());
-    steps.push(Step::Run {
-        directory: SOURCE.to_owned(),
-        command: install,
-    });
+    if let Some(targets) = makefile.install() {
+        let mut install = with(words(targets));
+        install.extend(given.destdir());
+        steps.push(Step::Run {
+            directory: SOURCE.to_owned(),
+            command: install,
+        });
+    }
     steps
 }
 
-/// `make` in `directory` of the release -- its top where none -- making
-/// `targets` with the recipe's compiler, the line's directories as
-/// `directories` name them, and the build's variables.
-fn make_line(
-    given: &Given<'_>,
-    directory: Option<&ReleasePath>,
-    directories: &[DirectoryVariable],
-    targets: Vec<String>,
-) -> Vec<String> {
+/// `make` in the Makefile's directory of the release -- its top where
+/// none -- making `targets` with the recipe's compiler, the line's
+/// directories as the Makefile's variables name them, and the build's
+/// variables.
+fn make_line(given: &Given<'_>, makefile: &Makefile, targets: Vec<String>) -> Vec<String> {
     let mut make = vec!["make".to_owned()];
-    make.extend(directory.map(|directory| format!("--directory={directory}")));
+    make.extend((makefile.directory()).map(|directory| format!("--directory={directory}")));
     make.extend(targets);
     // The recipe's compiler on the command line, which a Makefile's own
     // assignment does not override (libcap's `CC := gcc`, Make.Rules:68),
-    // as the environment's would be.
+    // as the environment's would be -- its C++ compiler by the variable the
+    // Makefile reads it from (NSS's `CCC`).
+    let cxx = (makefile.flags())
+        .and_then(|flags| flags.cxx.as_ref())
+        .map_or("CXX", Word::as_str);
     make.push(format!("CC={}", given.recipe.compiler.c()));
-    make.push(format!("CXX={}", given.recipe.compiler.cxx()));
+    make.push(format!("{cxx}={}", given.recipe.compiler.cxx()));
     make.extend(
-        directories
-            .iter()
-            .map(|directory| directory.spelled(&given.line.layout)),
+        (makefile.directories().iter()).map(|directory| directory.spelled(&given.line.layout)),
+    );
+    make.extend(
+        (given.flags.iter())
+            .flat_map(Flagged::words)
+            .map(str::to_owned),
     );
     make.extend(given.switches.iter().map(|switch| (*switch).to_owned()));
     make
@@ -1934,14 +2112,17 @@ fn headers(given: &Given<'_>) -> Vec<Step> {
     )]
 }
 
-/// What a build that installs nothing itself (cargo's, Go's, GN's) leaves
-/// to the plan: each file it declares taken from where the build left it, then
-/// each link made -- to it, as a link's target is there by then.
+/// What a build that installs nothing itself (cargo's, Go's, GN's, a
+/// Makefile's without install targets) leaves to the plan: each file and
+/// directory it declares taken from where the build left it -- a file made
+/// from a template of the release given its values -- then each link made,
+/// to it, as a link's target is there by then.
 fn installed(recipe: &Recipe) -> Vec<Step> {
     let directory = match &recipe.build {
         Build::Cargo(cargo) => within(Some(cargo.directory())),
         Build::Go(go) => within(go.directory()),
         Build::Gn(_) => format!("{SOURCE}/{}", super::system::GN_OUT),
+        Build::Makefile(makefile) if makefile.install().is_none() => within(makefile.directory()),
         _ => return Vec::new(),
     };
     let files = recipe
@@ -1951,10 +2132,32 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
             Kind::File {
                 mode,
                 from: Some(from),
+                template: None,
             } => Some(Step::Install {
                 from: format!("{directory}/{from}"),
                 to: format!("{DESTINATION}{}", output.path),
                 mode: mode.to_string(),
+            }),
+            Kind::File {
+                mode,
+                from: Some(from),
+                template: Some(Template { values, .. }),
+            } => Some(Step::Substitute {
+                template: format!("{directory}/{from}"),
+                to: format!("{DESTINATION}{}", output.path),
+                mode: mode.to_string(),
+                values: (values.iter())
+                    .map(|value| {
+                        (
+                            value.placeholder.as_str().to_owned(),
+                            value.value.as_str().to_owned(),
+                        )
+                    })
+                    .collect(),
+            }),
+            Kind::Directory { from: Some(from) } => Some(Step::Tree {
+                from: format!("{directory}/{from}"),
+                to: format!("{DESTINATION}{}", output.path),
             }),
             _ => None,
         });

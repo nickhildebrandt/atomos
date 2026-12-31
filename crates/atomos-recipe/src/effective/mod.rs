@@ -29,7 +29,7 @@
 //! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition, output variable, check's result or line of `configure`'s summary the switch names ([`Symbol`]), a definition, an output variable or a result by its value |
 //! | `autotools` of Dickey's autoconf | its `config.log`, the script held to taking every switch before it runs | the definition or check's result the switch names |
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
-//! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given | its variable, given on the command line with its value -- not overridden by the Makefile |
+//! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given; with the line's flags given by its own variables, printed again without the link variable's value ([`Format::MakeOwn`]) | its variable, given on the command line with its value -- not overridden by the Makefile; the link variable's own value, of origin `makefile`, the value the recipe keeps |
 //! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one; a `variable`, which the project reads and declares no entry for, its `UNINITIALIZED` entry as given |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
 //! | `configure` (FFmpeg's design) | its headers and make fragments, as `tail -v -n +1` prints them | the definition `CONFIG_N` its header writes for the switch's option, `1` or `0`, or the definition or make variable it names with its value; with a component list, `disable: everything` the set of every component built, as its header of components (`config_components.h`) says it in `CONFIG_<NAME>_<CLASS>` |
@@ -82,6 +82,14 @@ pub enum Format {
     /// variable make read, each with its origin -- the command line, the
     /// Makefile, an `override` directive, the environment.
     MakeDatabase,
+    /// GNU make's data base as [`Self::MakeDatabase`], printed without the
+    /// value the plan gives a Makefile's link variable ([`MakeFlags`]):
+    /// each variable the Makefile itself sets, with its value as the
+    /// Makefile writes it -- what the plan keeps of the link variable's
+    /// own value is held to it.
+    ///
+    /// [`MakeFlags`]: crate::system::MakeFlags
+    MakeOwn,
     /// `CMake`'s `CMakeCache.txt`: every cache entry, its type and value.
     Cmake,
     /// What `cargo tree --prefix none --format '{p}\t{f}'` prints: every
@@ -142,6 +150,7 @@ impl fmt::Display for Format {
             Self::Dickey => "Dickey autoconf's config.log",
             Self::Openssl => "OpenSSL's configdata.pm --options",
             Self::MakeDatabase => "GNU make's data base",
+            Self::MakeOwn => "the Makefile's own values of GNU make's data base",
             Self::Cmake => "CMake's CMakeCache.txt",
             Self::Cargo => "cargo tree's features",
             Self::Go => "Go's build information",
@@ -205,7 +214,8 @@ impl Format {
             Self::Autoconf => autoconf(text, refused)?,
             Self::Dickey => dickey(text, refused)?,
             Self::Openssl => openssl(text, refused)?,
-            Self::MakeDatabase => make_database(text, refused)?,
+            Self::MakeDatabase => make_database(text, refused, Origin::CommandLine)?,
+            Self::MakeOwn => make_database(text, refused, Origin::Makefile)?,
             Self::Cmake => cmake(text, refused)?,
             Self::Cargo => cargo(text, refused)?,
             Self::Go => go(text, refused)?,
@@ -938,12 +948,14 @@ fn openssl(
 /// it says: of what a switch can be held to, the command line, or an
 /// `override` directive of the Makefile, which takes the place of a value
 /// the command line gave (GNU make's manual, 6.7 "The override Directive").
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Origin {
     /// `# command line`.
     CommandLine,
     /// `# 'override' directive (from '<file>', line <n>)`.
     Override,
+    /// `# makefile (from '<file>', line <n>)`: the Makefile's own.
+    Makefile,
     /// Any other: the Makefile, the environment, make's defaults, an
     /// automatic variable -- what no switch gave.
     Other,
@@ -959,11 +971,14 @@ enum Origin {
 /// entry, `NAME` with its value; one an `override` directive set is an
 /// entry whose value says so, so that no switch is held to it; the others
 /// -- the Makefile's own, the environment's, make's defaults -- are what no
-/// switch gave, and none. What make prints around the data base (its
-/// version, the date, `Entering directory`) is not read.
+/// switch gave, and none. Read for the Makefile's own values (`read` the
+/// Makefile's origin), each variable the Makefile sets is the entry, with
+/// its value as written, and none other. What make prints around the data
+/// base (its version, the date, `Entering directory`) is not read.
 fn make_database(
     text: &str,
     refused: impl Fn(usize, &str) -> Unread,
+    read: Origin,
 ) -> Result<BTreeMap<String, String>, Unread> {
     let lines: Vec<&str> = text.lines().collect();
     let Some(start) = lines.iter().position(|line| *line == "# Variables") else {
@@ -994,6 +1009,7 @@ fn make_database(
             origin = Some(match comment {
                 "command line" => Origin::CommandLine,
                 _ if comment.starts_with("'override' directive") => Origin::Override,
+                _ if comment.starts_with("makefile (from ") => Origin::Makefile,
                 _ => Origin::Other,
             });
             continue;
@@ -1019,10 +1035,14 @@ fn make_database(
                 "a variable is its name, an operator (=, :=, ::= or :::=) and its value",
             ));
         };
-        let value = match from {
-            Origin::CommandLine => value.to_owned(),
-            Origin::Override => format!("{value}, set by an override directive of the Makefile"),
-            Origin::Other => continue,
+        let value = match (read, from) {
+            (Origin::CommandLine, Origin::CommandLine) | (Origin::Makefile, Origin::Makefile) => {
+                value.to_owned()
+            }
+            (Origin::CommandLine, Origin::Override) => {
+                format!("{value}, set by an override directive of the Makefile")
+            }
+            _ => continue,
         };
         insert(&mut entries, name.to_owned(), value, || {
             refused(line_number, "a variable said twice")

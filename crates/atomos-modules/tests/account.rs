@@ -816,7 +816,7 @@ fn systemd_base() -> Rootfs {
             atomos_recipe::outputs::Kind::Link { target } => {
                 destination.link(&path, target.as_str()).expect("a link");
             }
-            atomos_recipe::outputs::Kind::Directory => {
+            atomos_recipe::outputs::Kind::Directory { .. } => {
                 destination
                     .put(&path, Entry::directory(0o755))
                     .expect("a directory");
