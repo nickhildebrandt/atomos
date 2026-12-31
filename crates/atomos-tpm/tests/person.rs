@@ -229,7 +229,9 @@ fn an_object_planted_without_dictionary_attack_protection_is_never_tried() {
 /// Verifies: REQ-SECRETS-79. Technique: fault-injection. Oracle: observation.
 ///
 /// In dictionary-attack lockout, the TPM opens the record to no
-/// password, the right one neither, and says so as its own refusal.
+/// password, the right one neither, and says so as its own refusal; the
+/// machine's naming key, `noDA`, opens all the same (attack-r46, item 2),
+/// so that every person's record is still found by its name.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn in_lockout_the_record_opens_to_no_password() {
@@ -243,6 +245,8 @@ fn in_lockout_the_record_opens_to_no_password() {
         Cost::FLOOR,
     )
     .expect("sealed");
+    let naming = person::new_key().expect("a naming key");
+    let names = person::names(&mut tpm, &parent, &naming).expect("made");
     // One failure locks the TPM out, as a machine's does after its own
     // number of them.
     emulator.tool(
@@ -260,6 +264,8 @@ fn in_lockout_the_record_opens_to_no_password() {
         matches!(right, Err(Error::Tpm(tpm::Error::LockedOut("TPM2_Unseal")))),
         "{right:?}"
     );
+    let opened = person::naming(&mut tpm, &parent, &names).expect("noDA: it opens");
+    assert_eq!(opened.expose_secret(), naming.expose_secret());
 }
 
 /// Verifies: REQ-SECRETS-79. Technique: scenario. Oracle: observation.

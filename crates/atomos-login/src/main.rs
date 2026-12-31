@@ -4,7 +4,7 @@
 //!
 //! Its command line ([`atomos_login::command_line`]), which answers
 //! `--help` and `--version` too: `atomos-login serve --socket=PATH
-//! --attempts=PATH`, the daemon, which its unit starts, and
+//! --attempts=PATH --offline=PATH`, the daemon, which its unit starts, and
 //! `atomos-login verify --socket=PATH`, the program `pam_exec` runs for
 //! every other service that asks a person's password (decision 0270);
 //! what each does is [`atomos_login::program`]'s.

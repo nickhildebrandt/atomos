@@ -8,15 +8,18 @@
 //! the store's own unit alone, and every wrong password the TPM is asked
 //! with is counted by the TPM -- read back from the TPM's state once the
 //! machine is off (`TPM2_PT_LOCKOUT_COUNTER`), the oracle no code of
-//! atomos's answers --; and the TPM's own count holds a guess at the
-//! password before once it stands at four, across a restart of the daemon,
-//! until the TPM has healed failures after its time (D-20261230-0240-6).
+//! atomos's answers --; and every try at the TPM is held by the person's
+//! own wait and by the machine's gate, the TPM's own count, read before
+//! each, so that one person's wrong tries hold that person alone
+//! (D-20261230-0939 and D-20261230-0240-6 as amended 2026-12-31,
+//! REQ-VAULT-356).
 //!
 //! What stands in, and why: the login daemon runs as a transient unit of
 //! root's, as in the login screen's claim (`greeter.rs`) -- its own unit is
 //! the wiring's (greeter2, M22.16) --, with a PAM stack of the test's whose
-//! password is a file the test changes, as a password changed elsewhere
-//! is; the login screen is the guest's program of this test
+//! password is a file of each person's the test changes, as a password
+//! changed elsewhere is, and whose accounts are the machine's and one more
+//! person's, bound over `/etc/passwd` for the daemon alone; the login screen is the guest's program of this test
 //! (`tests/programs/store_handed_guest.rs`) run in the login screen's own
 //! unit, in place of the real one, which a test cannot type into; and the
 //! person's store, which no image carries before M6.29, is that program
@@ -27,10 +30,12 @@
 use std::path::Path;
 
 use atomos_journal::message::login::{
-    LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED,
-    LOGIN_STORE_KEY_RESEALED,
+    LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_OFFLINE_TRY_WAITS, LOGIN_STORE_KEY_HANDED,
+    LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_RESEALED, LOGIN_TPM_START_UNORDERLY,
 };
-use atomos_login::server::{NOT_HANDED, PREVIOUS, PREVIOUS_WRONG, stays_locked};
+use atomos_login::server::{
+    NOT_HANDED, NOT_OPENED, PREVIOUS, PREVIOUS_WRONG, opens_later, stays_locked,
+};
 use atomos_qemu::machine::Display;
 use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -54,8 +59,17 @@ const GUEST: &str = "/run/store-handed/guest";
 const LOGINS: &str = "/run/store-handed/logins";
 const REPLIES: &str = "/run/store-handed/replies";
 
-/// The file the test's PAM stack reads the person's password from.
-const PASSWORD: &str = "/run/store-handed/password";
+/// The directory of the files the test's PAM stack reads each person's
+/// password from, one named by the account.
+const PASSWORDS: &str = "/run/store-handed/passwords";
+
+/// The accounts the daemon reads: the machine's, and [`OTHER`]'s.
+const PASSWD: &str = "/run/store-handed/passwd";
+
+/// The daemon's file of each account's tries at the TPM, and where the
+/// test keeps an older copy of it, on the machine's disk.
+const OFFLINE: &str = "/var/lib/atomos-login/offline";
+const OLDER: &str = "/var/lib/store-handed-offline";
 
 /// The test's PAM stacks' directory, bound over `/etc/pam.d` for the
 /// daemon alone.
@@ -63,6 +77,14 @@ const STACKS: &str = "/run/store-handed/pam.d";
 
 /// The person whose key it is.
 const PERSON: &str = "ada";
+
+/// Another person at the same machine, an account the daemon alone reads,
+/// and her password.
+const OTHER: &str = "bea";
+const OTHERS: &str = "store claim 4Hm her own";
+
+/// Her user ID, which no account of the machine's has.
+const OTHER_UID: u32 = 1999;
 
 /// The person's passwords: the first, the one it is changed to elsewhere,
 /// a typo of the first, and one PAM refuses -- none on the list of
@@ -107,7 +129,8 @@ fn store_guest_built(at: &Path) -> Vec<u8> {
 /// stopped, so that the login screen's compositor takes the first
 /// console; the daemon started on the test's PAM stack, the person's
 /// password [`FIRST`]; and the login screen's unit running the guest's
-/// program. The person's user ID.
+/// program; and [`OTHER`] among the accounts the daemon reads, her
+/// password [`OTHERS`]. The person's user ID.
 fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
     let said = seated.as_root(&format!("id -u {PERSON}"));
     let uid: u32 = said
@@ -115,19 +138,23 @@ fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
         .parse()
         .unwrap_or_else(|_| panic!("no id: {said}"));
     seated.as_root(&format!(
-        "mkdir -p {HERE} {STACKS} /run/systemd/system/{SCREEN_UNIT}.d \
+        "mkdir -p {HERE} {STACKS} {PASSWORDS} /run/systemd/system/{SCREEN_UNIT}.d \
          /run/systemd/system/atomos-credentials-store@{uid}.service.d && \
-         mkfifo -m 0644 {LOGINS} && mkfifo -m 0622 {REPLIES}"
+         mkfifo -m 0644 {LOGINS} && mkfifo -m 0622 {REPLIES} && \
+         ! getent passwd {OTHER} && ! getent passwd {OTHER_UID} && cp /etc/passwd {PASSWD} && \
+         echo '{OTHER}:x:{OTHER_UID}:{OTHER_UID}:Bea:/nonexistent:/bin/sh' >> {PASSWD}"
     ));
     seated.written_by_root(GUEST, guest);
-    seated.written_by_root(PASSWORD, FIRST.as_bytes());
+    password_set(seated, PERSON, FIRST);
+    password_set(seated, OTHER, OTHERS);
     // The checker pam_exec runs, given the password on its standard input
-    // with `expose_authtok` and a NUL after it, holds it to the file's.
+    // with `expose_authtok` and a NUL after it, holds it to the file of the
+    // account pam_exec names.
     seated.written_by_root(
         &format!("{STACKS}/atomos-login"),
         format!(
             "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet \
-             /bin/sh -c [test \"$(tr -d '\\000')\" = \"$(cat {PASSWORD})\"]\n\
+             /bin/sh -c [test \"$(tr -d '\\000')\" = \"$(cat {PASSWORDS}/$PAM_USER)\"]\n\
              auth requisite pam_deny.so\n\
              auth required pam_permit.so\n\
              account required pam_permit.so\n"
@@ -142,37 +169,50 @@ fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
         )
         .as_bytes(),
     );
-    seated.as_root(&format!("chmod 0755 {GUEST} && chmod 0644 {PASSWORD}"));
+    seated.as_root(&format!("chmod 0755 {GUEST} && chmod 0644 {PASSWD}"));
     seated.as_root("systemctl daemon-reload && systemctl stop atomos-desktop.service");
     store_daemon_started(seated);
     seated.as_root(&format!("systemctl start {SCREEN_UNIT}"));
     uid
 }
 
+/// `person`'s password, as the test's PAM stack reads it, made `text`.
+fn password_set(seated: &Seated, person: &str, text: &str) {
+    let file = format!("{PASSWORDS}/{person}");
+    seated.written_by_root(&file, text.as_bytes());
+    seated.as_root(&format!("chmod 0644 {file}"));
+}
+
 /// The login daemon started as its transient unit, on the test's PAM
-/// stack: the persons' records in their place, `/var/lib/atomos-persons`,
-/// and its failed attempts in its own state directory, as its unit will
-/// keep them -- both on the machine's disk, which no start of the daemon
-/// clears.
+/// stack and accounts: the persons' records in their place,
+/// `/var/lib/atomos-persons`, and its failed attempts and each account's
+/// tries at the TPM in its own state directory, as its unit will keep them
+/// (`atomos_config::state::ATTEMPTS`) -- both on the machine's disk, which
+/// no start of the daemon or of the machine clears.
 fn store_daemon_started(seated: &Seated) {
     seated.as_root(&format!(
         "systemd-run --unit={LOGIN_UNIT} --service-type=notify -p RuntimeDirectory=atomos-login \
          -p StateDirectory=atomos-login -p StateDirectory=atomos-persons \
-         -p BindReadOnlyPaths={STACKS}:/etc/pam.d {}",
-        super::greeter::login_served("/var/lib/atomos-login/attempts")
+         -p BindReadOnlyPaths={STACKS}:/etc/pam.d -p BindReadOnlyPaths={PASSWD}:/etc/passwd {}",
+        super::greeter::login_served("/var/lib/atomos-login/attempts", OFFLINE)
     ));
 }
 
-/// The replies of one login of the person's at the login screen, with
+/// The replies of one login of [`PERSON`]'s, as [`store_login_as`].
+fn store_login(seated: &Seated, answers: &[&str]) -> Vec<String> {
+    store_login_as(seated, PERSON, answers)
+}
+
+/// The replies of one login of `person`'s at the login screen, with
 /// `answers`, each in turn: written to the login screen, and its replies
 /// read, each wait bounded by an answer's time.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn store_login(seated: &Seated, answers: &[&str]) -> Vec<String> {
+fn store_login_as(seated: &Seated, person: &str, answers: &[&str]) -> Vec<String> {
     let seconds = Timeout::Answer.duration().as_secs();
-    let login = std::iter::once(PERSON)
+    let login = std::iter::once(person)
         .chain(answers.iter().copied())
         .collect::<Vec<_>>()
         .join("\t");
@@ -181,44 +221,6 @@ fn store_login(seated: &Seated, answers: &[&str]) -> Vec<String> {
         "timeout {seconds} sh -c 'cat {HERE}/login > {LOGINS}' && timeout {seconds} cat {REPLIES}"
     ));
     println!("READ store-handed: a login's replies\n{said}");
-    said.lines()
-        .filter_map(|line| line.strip_prefix("REPLY "))
-        .map(str::to_owned)
-        .collect()
-}
-
-/// The replies of one login of the person's, as [`store_login`], made by
-/// the machine itself once `seconds` of its running time have passed: a
-/// timer of its own on its monotonic clock, which the daemon's wait is
-/// counted on, starts it, and the login's end is said on the serial line
-/// -- the event the test waits for, never a pause of its own.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn store_login_after(seated: &Seated, seconds: u64, answers: &[&str]) -> Vec<String> {
-    let answer = Timeout::Answer.duration().as_secs();
-    let login = std::iter::once(PERSON)
-        .chain(answers.iter().copied())
-        .collect::<Vec<_>>()
-        .join("\t");
-    seated.written_by_root(&format!("{HERE}/login"), format!("{login}\n").as_bytes());
-    // The marker is printed in two halves, so that no line of the unit's
-    // own start, which the journal forwards to the console, holds it.
-    seated.as_root(&format!(
-        "systemd-run --unit=store-handed-later --description='a login after its wait' \
-         --on-active={seconds}s --timer-property=AccuracySec=1us \
-         sh -c 'timeout {answer} sh -c \"cat {HERE}/login > {LOGINS}\" && \
-         timeout {answer} cat {REPLIES} > {HERE}/later; \
-         printf \"%s-%s\\n\" STORE-HANDED LATER > /dev/ttyS0'"
-    ));
-    let ended = seated.machine.until(
-        &["STORE-HANDED-LATER"],
-        std::time::Duration::from_secs(seconds) + Timeout::Scenario.duration(),
-    );
-    assert!(ended.contains("STORE-HANDED-LATER"), "{ended}");
-    let said = seated.as_root(&format!("cat {HERE}/later"));
-    println!("READ store-handed: a login's replies after its wait\n{said}");
     said.lines()
         .filter_map(|line| line.strip_prefix("REPLY "))
         .map(str::to_owned)
@@ -296,10 +298,11 @@ fn store_lockout_counter(at: &Path) -> u32 {
     u32::from_str_radix(value.trim_start_matches("0x"), 16).unwrap_or_else(|_| panic!("{value}"))
 }
 
-/// Verifies: REQ-SECRETS-78, REQ-SECRETS-79, REQ-SECRETS-80. Technique:
-/// scenario on the desktop image, with a breaker -- another unit's process
-/// at the store's socket. Oracle: what the machine's TPM counted, read
-/// back from its state, and what the daemon and the store's unit said.
+/// Verifies: REQ-SECRETS-78, REQ-SECRETS-79, REQ-SECRETS-80,
+/// REQ-VAULT-356. Technique: scenario on the desktop image, with breakers
+/// -- another unit's process at the store's socket; the TPM in its
+/// lockout. Oracle: what the machine's TPM counted, read back from its
+/// state, and what the daemon and the store's unit said.
 ///
 /// The person's first login makes their key, and with no store to start
 /// the hand-over is said, to them and in the journal; at the next login
@@ -308,7 +311,12 @@ fn store_lockout_counter(at: &Path) -> u32 {
 /// before -- after a typo of it -- seals the key anew and hands it. A
 /// process of another unit at the store's socket is handed nothing, said.
 /// A password PAM refuses never reaches the TPM. The TPM counted the
-/// changed password and the typo: two failures, and nothing else.
+/// changed password and the typo: two failures, and nothing else. In the
+/// TPM's lockout -- its tries made one, and one wrong authorization of an
+/// index of the test's -- the daemon started again still names the person's record, as
+/// the naming key is sealed under `noDA` (attack-r46, D-20261230-0939 as
+/// amended 2026-12-31), and holds the password PAM took at the machine's
+/// gate, letting the person in; nothing of the daemon's reaches the TPM.
 #[test]
 fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_password() {
     // The seated desktop, as `acceptance::desktop` gives its machine.
@@ -362,7 +370,7 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
 
     // Changed elsewhere: the password before asked for, a typo of it said
     // and asked again, and the right one seals the key anew and hands it.
-    seated.written_by_root(PASSWORD, SECOND.as_bytes());
+    password_set(&seated, PERSON, SECOND);
     let changed = store_cursor(&seated);
     let replies = store_login(&seated, &[SECOND, TYPO, FIRST]);
     assert_eq!(replies.len(), 4, "{replies:?}");
@@ -413,6 +421,13 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
             .is_some_and(|reply| reply.contains("AuthenticationFailed")),
         "{replies:?}"
     );
+    assert_eq!(
+        store_failures(&seated),
+        2,
+        "the TPM counted the changed password and the typo alone"
+    );
+
+    let counted = store_held_in_the_lockout(&seated);
 
     seated
         .machine
@@ -420,103 +435,272 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
         .expect("the machine shut down");
     assert_eq!(
         store_lockout_counter(&at),
-        2,
-        "the TPM counted the changed password and the typo alone"
+        counted,
+        "nothing of the daemon's reached the TPM in its lockout"
     );
 }
 
 /// Verifies: REQ-VAULT-356, REQ-VAULT-98. Technique: scenario on the
-/// desktop image, boundary. Oracle: D-20261230-0240-6, what the daemon
-/// said, and what the machine's TPM counted, read back from its state.
+/// desktop image, boundary, with breakers -- an older copy of the file of
+/// tries put back, again and again; a cut of the machine's power. Oracle:
+/// D-20261230-0939 and D-20261230-0240-6 as amended 2026-12-31, what the
+/// daemon said, and what the machine's TPM counted, read by the guest as
+/// it went and back from its state at the end.
 ///
-/// The person's password changed elsewhere: the password PAM took is
-/// refused by the TPM, which counts it, and three guesses at the password
-/// before are tried; with four failures counted the fourth is not tried --
-/// the TPM not asked -- and the person is let in all the same, their store
-/// shut, told to sign in again after the TPM's own interval, as the journal
-/// says. The daemon started again keeps the count, which is the TPM's: the
-/// password PAM took is asked once more and counted, and the person is let
-/// in at once, not asked for the password before, told twice the
-/// interval. After
-/// that wait and one interval more -- for the password PAM took, which
-/// the login asks the TPM with first --, the password before is tried, and
-/// seals the record anew. The TPM counted each failure, read by the guest
-/// as it went -- below REQ-VAULT-98's 32 -- and never a refused guess. The
-/// TPM heals one failure a minute here, so that the claim waits minutes,
-/// not the machine's quarter of an hour: the gate reads the TPM's figures,
-/// whichever they are.
+/// The TPM's protection as a machine's is set (REQ-VAULT-98: 32 tries, its
+/// lockout authorization set), so the machine's gate stands at 28; it
+/// heals one failure an hour, so that none is healed while the claim
+/// runs. Two persons sign in. The first's password is changed elsewhere:
+/// the password PAM took and her guesses at the one before are each
+/// counted by the TPM until her own wait holds the sixth, five in all, and
+/// she is let in with her store shut, as again at once with the password
+/// PAM took, which is not tried. The second signs in at once, her store
+/// opened, the TPM's count five, below the gate. An older copy of the file
+/// of tries put back, the daemon started again, gives the first person her
+/// own five free tries again and no more; put back again and again, it
+/// brings the TPM's count to the gate and not past it: there every try is
+/// held, the first person's and the second's, and both are let in, told
+/// when their stores open. The machine's power cut, the daemon started
+/// again says the TPM's start after no shutdown as a security event with
+/// the count the TPM keeps, and still tries nothing at or past the gate,
+/// not even the password her record was sealed under; nothing it tries
+/// after the cut is counted.
 #[test]
-fn the_machine_s_offline_tries_hold_a_guess_across_a_restart_until_one_comes_back() {
+fn one_person_s_wrong_tries_hold_her_alone_and_an_older_copy_buys_nothing_past_the_gate() {
     // The seated desktop, as `acceptance::desktop` gives its machine.
     let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
     let at = workspace();
     let guest = store_guest_built(&at);
-    let seated = a_seated_desktop(&at);
+    let mut seated = a_seated_desktop(&at);
     store_claim_readied(&seated, &guest);
-    // The TPM's protection as REQ-VAULT-98 sets a machine's, which
-    // 05-setupdeviceact2 lays, but healing one failure a minute: before it,
-    // a TPM has its maker's -- the reference's three tries.
-    let set = seated.as_root(&format!("{GUEST} dictionary-attack 32 60 86400"));
+    let set = seated.as_root(&format!(
+        "{GUEST} dictionary-attack 32 3600 86400 && {GUEST} lockout-authorization 'store claim lockout'"
+    ));
     assert!(set.contains("DICTIONARY-ATTACK set"), "{set}");
-    let replies = store_login(&seated, &[FIRST]);
-    assert_eq!(replies.len(), 2, "{replies:?}");
-    assert_eq!(store_failures(&seated), 0, "nothing counted yet");
+    assert!(set.contains("LOCKOUT-AUTHORIZATION set"), "{set}");
 
-    // Changed elsewhere: four failures counted, the fifth guess not tried,
-    // and the person let in with their store shut.
-    seated.written_by_root(PASSWORD, SECOND.as_bytes());
-    let spent = store_cursor(&seated);
-    let replies = store_login(
-        &seated,
-        &[
-            SECOND,
-            "guess one",
-            "guess two",
-            "guess three",
-            "guess four",
-        ],
-    );
-    assert_eq!(replies.len(), 6, "{replies:?}");
-    assert!(replies[1].contains(PREVIOUS), "{replies:?}");
-    for reply in &replies[2..5] {
+    // Both persons' records made, and opened: each try charged and given
+    // back, nothing counted; the file of tries as it stands kept.
+    for (person, password) in [
+        (PERSON, FIRST),
+        (OTHER, OTHERS),
+        (PERSON, FIRST),
+        (OTHER, OTHERS),
+    ] {
+        let replies = store_login_as(&seated, person, &[password]);
+        assert_eq!(replies.len(), 2, "{replies:?}");
+        assert!(replies[1].contains(NOT_HANDED), "{replies:?}");
+    }
+    assert_eq!(store_failures(&seated), 0, "nothing counted yet");
+    seated.as_root(&format!("cp -p {OFFLINE} {OLDER}"));
+
+    store_tries_put_back_to_25(&seated);
+
+    // At 25, her tries reach the gate and stop there.
+    let gate = store_cursor(&seated);
+    let replies = store_login(&seated, &[SECOND, "guess one", "guess two", "guess three"]);
+    assert_eq!(replies.len(), 5, "{replies:?}");
+    for reply in &replies[2..4] {
         assert!(reply.contains(PREVIOUS_WRONG), "{replies:?}");
     }
-    assert!(replies[5].contains(&stays_locked(Some(60))), "{replies:?}");
-    let said = store_said(&seated, &spent, &LOGIN_OFFLINE_TRIES_USED_UP);
-    assert!(said.contains("the TPM counts 4 failures of 32"), "{said}");
-    assert_eq!(store_failures(&seated), 4, "the fifth never reached it");
-
-    // The daemon started again: still held, as the count is the TPM's --
-    // the person let in at once, not asked for the password before.
-    seated.as_root(&format!("systemctl restart {LOGIN_UNIT}"));
+    assert!(replies[4].contains(&stays_locked(3600)), "{replies:?}");
+    let said = store_said(&seated, &gate, &LOGIN_OFFLINE_TRIES_USED_UP);
+    assert!(
+        said.contains("it counts 28 failures, at or past the machine's gate of 28, of 32"),
+        "{said}"
+    );
+    assert_eq!(store_failures(&seated), 28, "held at the gate");
+    // There every person's try is held, and each is let in, told when:
+    // she, whose password before is still to be found, when she is asked
+    // for it; the other, the password PAM took not tried, when her store
+    // opens.
     let replies = store_login(&seated, &[SECOND]);
     assert_eq!(replies.len(), 2, "{replies:?}");
-    assert!(!replies[1].contains(PREVIOUS), "{replies:?}");
-    let wait = 120;
+    assert!(replies[1].contains(&stays_locked(3600)), "{replies:?}");
+    let replies = store_login_as(&seated, OTHER, &[OTHERS]);
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert!(replies[1].contains(&opens_later(3600)), "{replies:?}");
+    assert_eq!(store_failures(&seated), 28, "nothing tried at the gate");
+
+    let after = store_said_after_the_cut(&seated, &guest);
+
+    seated
+        .machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
+    assert_eq!(
+        store_lockout_counter(&at),
+        after,
+        "nothing of the daemon's counted after the cut"
+    );
+}
+
+/// The TPM put in its lockout -- its tries made one, and one wrong
+/// authorization of an index of the guest's spends it --, the daemon
+/// started again: it opens the naming key anew, which a lockout would
+/// refuse were it under the protection, and holds the password PAM took at
+/// the gate, not tried, the person let in and told when. The TPM's count.
+fn store_held_in_the_lockout(seated: &Seated) -> u32 {
+    let set = seated.as_root(&format!("{GUEST} dictionary-attack 1 900 86400"));
+    assert!(set.contains("DICTIONARY-ATTACK set"), "{set}");
+    let guessed = seated.as_root(&format!("{GUEST} guessed"));
+    assert!(guessed.contains("GUESSED refused"), "{guessed}");
+    let counted = store_failures(seated);
+    assert!(counted >= 1, "the TPM is in its lockout: {counted}");
+    seated.as_root(&format!("systemctl restart {LOGIN_UNIT}"));
+    let locked = store_cursor(seated);
+    let replies = store_login(seated, &[SECOND]);
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert!(!replies[1].contains(NOT_OPENED), "{replies:?}");
     assert!(
-        replies[1].contains(&stays_locked(Some(wait))),
+        replies[1].contains(&opens_later(900 * (u64::from(counted) + 1))),
         "{replies:?}"
     );
-    assert_eq!(store_failures(&seated), 5, "the password PAM took, counted");
-
-    // After the wait and one interval more, the TPM has healed three: the
-    // password PAM took counted once more, the password before opens the
-    // record and seals it anew.
-    let back = store_cursor(&seated);
-    let replies = store_login_after(&seated, wait + 60, &[SECOND, FIRST]);
-    assert_eq!(replies.len(), 3, "{replies:?}");
-    assert!(replies[1].contains(PREVIOUS), "{replies:?}");
-    assert!(!replies[2].contains("LockedOut"), "{replies:?}");
-    assert!(!replies[2].contains(PREVIOUS), "{replies:?}");
-    store_said(&seated, &back, &LOGIN_STORE_KEY_RESEALED);
-
-    // The TPM healed what its own time gave back: never more than it
-    // counted, never its lockout.
-    let after = store_failures(&seated);
+    let held = store_said(seated, &locked, &LOGIN_OFFLINE_TRIES_USED_UP);
     assert!(
-        after <= 5,
-        "never more than it counted, never its lockout: {after}"
+        held.contains(&format!(
+            "it counts {counted} failures, at or past the machine's gate of 0, of 1"
+        )),
+        "{held}"
     );
+    counted
+}
+
+/// The first person's password changed elsewhere, five rounds: the
+/// password PAM took and four guesses counted by the TPM, the fifth held by
+/// her own wait -- in the first, again at once, and the other person signs
+/// in at once --; after each, the older copy of the file of tries put back
+/// and the daemon started again on it. The TPM counts 25.
+fn store_tries_put_back_to_25(seated: &Seated) {
+    password_set(seated, PERSON, SECOND);
+    let mut counted = 0;
+    for round in 1..=5 {
+        let waits = store_cursor(seated);
+        let replies = store_login(
+            seated,
+            &[
+                SECOND,
+                "guess one",
+                "guess two",
+                "guess three",
+                "guess four",
+                "guess five",
+            ],
+        );
+        assert_eq!(replies.len(), 7, "round {round}: {replies:?}");
+        assert!(replies[1].contains(PREVIOUS), "{replies:?}");
+        for reply in &replies[2..6] {
+            assert!(reply.contains(PREVIOUS_WRONG), "{replies:?}");
+        }
+        assert!(replies[6].contains(&stays_locked(30)), "{replies:?}");
+        if round == 1 {
+            // Held by her own wait, some 30 s less what the guesses took:
+            // signing in again at once, nothing is tried, and she is let in.
+            let replies = store_login(seated, &[SECOND]);
+            assert_eq!(replies.len(), 2, "{replies:?}");
+            assert!(replies[1].contains(&stays_locked(30)), "{replies:?}");
+        }
+        let said = store_said(seated, &waits, &LOGIN_OFFLINE_TRY_WAITS);
+        assert!(said.contains("s for its own wrong tries"), "{said}");
+        counted += 5;
+        assert_eq!(store_failures(seated), counted, "her own five alone");
+        if round == 1 {
+            // The other person signs in at once, her store opened -- and
+            // handed, but that no store runs here --, the count below the
+            // gate.
+            let replies = store_login_as(seated, OTHER, &[OTHERS]);
+            assert_eq!(replies.len(), 2, "{replies:?}");
+            assert!(replies[1].contains(NOT_HANDED), "{replies:?}");
+            for refusal in [PREVIOUS, NOT_OPENED, &stays_locked(30)] {
+                assert!(!replies[1].contains(refusal), "{replies:?}");
+            }
+            assert_eq!(store_failures(seated), 5, "nothing more counted");
+        }
+        // The older copy put back, and the daemon started again on it.
+        seated.as_root(&format!(
+            "cp -p {OLDER} {OFFLINE} && systemctl restart {LOGIN_UNIT}"
+        ));
+    }
+}
+
+/// The machine's power cut, the claim readied again -- her password the
+/// test's first, the one her record was sealed under --: the daemon says
+/// the TPM's start after no shutdown as a security event, with the count
+/// the TPM keeps after it -- the gate's 28 and the cut's own, 29 --, and
+/// tries nothing at or past the gate: held, she is let in, told when. The
+/// TPM's count after the cut.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn store_said_after_the_cut(seated: &Seated, guest: &[u8]) -> u32 {
+    let before = seated.machine.said();
+    let since = before.transcript().len();
+    seated
+        .machine
+        .reset()
+        .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
+    let _back = seated.machine.waiting_for(
+        "its claims told again after the cut",
+        Timeout::Boot.duration(),
+        |said| {
+            said.transcript()
+                .get(since..)
+                .is_some_and(|own| own.contains("TESTD summary"))
+        },
+    );
+    // Readied again, her password the test's first: the one her record
+    // was sealed under, held at the gate all the same.
+    store_claim_readied(seated, guest);
+    let unorderly = seated.as_root(&format!(
+        "journalctl --sync && journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={LOGIN_UNIT} \
+         MESSAGE_ID={}",
+        atomos_journal::message::id(&LOGIN_TPM_START_UNORDERLY)
+    ));
+    println!(
+        "READ store-handed: {}\n{unorderly}",
+        LOGIN_TPM_START_UNORDERLY.id
+    );
+    assert!(unorderly.contains("followed no shutdown"), "{unorderly}");
+    // The cut counted as one more failure, and said.
+    let after = store_failures(seated);
+    assert_eq!(after, 29, "the gate's 28 and the cut's own");
+    assert!(
+        unorderly.contains("it counts 29 failures, the machine's gate stands at 28"),
+        "{unorderly}"
+    );
+    // What the machine kept of the daemon's places through the cut: the
+    // test image lays neither as a kept place (the login daemon's unit,
+    // M22.16, does), so her record may be gone and made anew at her first
+    // sign-in -- no try at the TPM. At the next, the record is tried only
+    // below the gate.
+    let places = seated.as_root(&format!(
+        "ls -l {OFFLINE} /var/lib/atomos-persons 2>&1 || true"
+    ));
+    println!("READ store-handed: the daemon's places after the cut\n{places}");
+    for _ in 0..2 {
+        let replies = store_login(seated, &[FIRST]);
+        assert_eq!(replies.len(), 2, "{replies:?}");
+        for refusal in [PREVIOUS, NOT_OPENED] {
+            assert!(!replies[1].contains(refusal), "{replies:?}");
+        }
+        assert_eq!(
+            store_failures(seated),
+            after,
+            "no failure counted after the cut"
+        );
+    }
+    let replies = store_login(seated, &[FIRST]);
+    assert!(
+        replies[1].contains(&opens_later(3600 * 2)),
+        "held at the gate: {replies:?}"
+    );
+    assert_eq!(
+        store_failures(seated),
+        after,
+        "no failure counted after the cut"
+    );
+    after
 }
 
 /// The TPM's count of authorization failures now, as the guest asks it.
