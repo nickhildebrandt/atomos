@@ -17,7 +17,9 @@
 //! | `protocol` | the epoch of the code that carries a plan out: how a step of the plan runs, what the sandbox shows the build, and how its result is taken back out (decision 0056's "the engine's code that ran it"); the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
 //! | `environment` | the output digest of the build environment: the tools every recipe runs |
 //! | `description` | the digest of the environment's description: what a probe inside the sandbox reads of it |
-//! | `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler, and Rust for a cargo build |
+//! | `root` | the output digest of the toolchain's root, laid at [`crate::plan::ROOT`]: the C library, kernel headers and compiler runtime every build is compiled and linked against |
+//! | `compiler gcc` | of a recipe GCC compiles, GCC's identity: the toolchain's artefact, which no tree of its own lays |
+//! | `tool <name>` | the identity of each tree of programs laid for the build at a place of its own ([`Tool`]): the official LLVM for every build -- its Clang compiles, its `llvm-objcopy` splits every build's debug information -- and Rust's release for a cargo build |
 //! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
 //! | `module certificate` | of a kernel's build, the certificate its modules are checked against: who issued it and its SHA-256 ([`ModuleCertificate`]) |
 //!
@@ -82,8 +84,9 @@ pub struct Compilers {
     pub clang: Digest,
     /// GCC's artefact's, built from its release.
     pub gcc: Digest,
-    /// The official Rust release's.
-    pub rust: Digest,
+    /// The official Rust release's: none where the line holds none, and
+    /// then a cargo build is refused unkeyed, naming it.
+    pub rust: Option<Digest>,
 }
 
 /// The certificate a kernel's build trusts its modules by: built into its
@@ -122,6 +125,26 @@ impl Issued {
     }
 }
 
+/// Where the official Rust release is laid for a cargo build, as the
+/// official LLVM is at [`crate::toolchain::LLVM`].
+pub const RUST: &str = "/opt/rust";
+
+/// A tree of programs laid for a build at a place of its own -- read-only,
+/// its programs run -- with the identity it is laid by: the digest of the
+/// official release it was fetched as. The line lays a build exactly the
+/// tools its key holds ([`Keyed::tools`]): one list, so that a tree laid
+/// and not keyed cannot be written, and a new LLVM moves the key of every
+/// build it is laid in, GCC's too (buildspeed-r12-4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tool {
+    /// Its name, as its part of the key names it: `llvm`, `rust`.
+    pub name: &'static str,
+    /// Where it is laid.
+    pub path: &'static str,
+    /// Its identity.
+    pub identity: Digest,
+}
+
 /// What a recipe's key is made of besides the recipe and its line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Given<'a> {
@@ -129,6 +152,9 @@ pub struct Given<'a> {
     pub protocol: &'a Digest,
     /// The build environment.
     pub environment: &'a Environment,
+    /// The toolchain's root, by its output digest: what every build is
+    /// compiled and linked against, laid at [`crate::plan::ROOT`].
+    pub root: &'a Digest,
     /// The line's compilers.
     pub compilers: &'a Compilers,
     /// The artefact of each input, by its recipe's name: exactly the
@@ -160,6 +186,15 @@ pub enum Unkeyed {
         recipe: String,
         /// The artefact's recipe.
         input: String,
+    },
+    /// A cargo build where the line holds no Rust release to lay for it.
+    #[error(
+        "{recipe}: cargo builds it, and the line holds no official Rust release to lay at \
+         {RUST}: the line's Rust toolchain lays one (01-linerust)"
+    )]
+    Unreleased {
+        /// The recipe.
+        recipe: String,
     },
     /// A kernel's build given no certificate to trust its modules by.
     #[error(
@@ -303,7 +338,7 @@ pub struct Place {
 pub struct Keyed {
     key: Key,
     places: Vec<Place>,
-    compilers: Vec<(&'static str, Digest)>,
+    tools: Vec<Tool>,
     environment: Environment,
 }
 
@@ -320,10 +355,11 @@ impl Keyed {
         &self.places
     }
 
-    /// Each compiler laid for the build, by its name and identity.
+    /// Each tree of programs laid for the build: what the line lays it,
+    /// and nothing besides.
     #[must_use]
-    pub fn compilers(&self) -> &[(&'static str, Digest)] {
-        &self.compilers
+    pub fn tools(&self) -> &[Tool] {
+        &self.tools
     }
 
     /// The environment it is built in.
@@ -382,25 +418,35 @@ pub(crate) fn line_part(line: &Line) -> Part {
     )
 }
 
-/// Each compiler a recipe's build is given: its C and C++ compiler, and
-/// Rust where cargo builds it.
-fn compilers(recipe: &Recipe, given: &Compilers) -> Vec<(&'static str, Digest)> {
-    let mut laid = vec![match recipe.compiler {
-        Compiler::Clang => ("clang", given.clang),
-        Compiler::Gcc(_) => ("gcc", given.gcc),
+/// Each tree of programs a recipe's build is laid: the official LLVM for
+/// every build -- its Clang the compiler of a recipe of `compiler: clang`,
+/// its `llvm-objcopy` what splits off every build's debug information --
+/// and Rust's release where cargo builds it.
+fn tools(recipe: &Recipe, given: &Compilers) -> Result<Vec<Tool>, Unkeyed> {
+    let mut laid = vec![Tool {
+        name: "llvm",
+        path: crate::toolchain::LLVM,
+        identity: given.clang,
     }];
     if matches!(recipe.build, Build::Cargo(_)) {
-        laid.push(("rust", given.rust));
+        laid.push(Tool {
+            name: "rust",
+            path: RUST,
+            identity: given.rust.ok_or_else(|| Unkeyed::Unreleased {
+                recipe: recipe.name.to_string(),
+            })?,
+        });
     }
-    laid
+    Ok(laid)
 }
 
 /// `recipe` in `line`, keyed by what it is given.
 ///
 /// # Errors
 ///
-/// [`Unkeyed`]: an input it declares that is not given, or an artefact
-/// given that it does not declare.
+/// [`Unkeyed`]: an input it declares that is not given, an artefact given
+/// that it does not declare, a cargo build with no Rust release, or a
+/// kernel's with no certificate.
 pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, Unkeyed> {
     let name = recipe.name.as_str();
     if let Some(extra) = given
@@ -415,7 +461,7 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
     }
     let planned = plan::plan(recipe, line);
     let built = planned.build_text();
-    let laid = compilers(recipe, given.compilers);
+    let laid = tools(recipe, given.compilers)?;
     let mut parts = vec![
         source(recipe),
         part("plan", &[built.as_bytes()]),
@@ -423,9 +469,16 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
         part("protocol", &[given.protocol]),
         part("environment", &[&given.environment.output]),
         part("description", &[&given.environment.description]),
+        part("root", &[crate::plan::ROOT.as_bytes(), given.root]),
     ];
-    for (compiler, identity) in &laid {
-        parts.push(part(&format!("compiler {compiler}"), &[identity]));
+    if let Compiler::Gcc(_) = recipe.compiler {
+        parts.push(part("compiler gcc", &[&given.compilers.gcc]));
+    }
+    for tool in &laid {
+        parts.push(part(
+            &format!("tool {}", tool.name),
+            &[tool.path.as_bytes(), &tool.identity],
+        ));
     }
     if let Build::Kernel(_) = &recipe.build {
         let certificate = given
@@ -463,7 +516,7 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
     Ok(Keyed {
         key: Key::of("atomos recipe", parts),
         places,
-        compilers: laid,
+        tools: laid,
         environment: *given.environment,
     })
 }

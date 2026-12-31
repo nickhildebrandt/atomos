@@ -91,6 +91,11 @@ const TESTS: &[common::Named] = &[
          laid",
         a_lock_list_held_without_a_state,
     ),
+    (
+        "the grounds of a run are the environment of the toolchain's packages held to its \
+         releases' asks and described, and the official LLVM had by its pin and unpacked",
+        the_grounds_of_a_run,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -150,16 +155,16 @@ fn answered(url: &str, most: u64, breaking: Breaking) -> Result<Vec<u8>, Unfetch
     Ok(bytes)
 }
 
-/// The environment of `variant` with [`NAMES`] laid in `work` from the test
-/// archive `served`, as `locking` says, through `lay`, the archive broken as
-/// `breaking` says.
-fn environment_in(
+/// What laying an environment in `work` from the test archive `served`
+/// takes, through `lay`, the archive broken as `breaking` says, handed to
+/// `then` with the sandbox it runs in.
+fn with_means<R>(
     work: &Path,
     served_from: &Served,
-    (variant, locking): (Variant, &Locking),
     breaking: Breaking,
     lay: &atomos_modulekit::facility::Lay<'_>,
-) -> Result<Environment, environment::Error> {
+    then: impl FnOnce(&Means<'_>, &Sandbox) -> R,
+) -> R {
     let registry = common::registry(
         vec![Box::new(Installs {
             components: &["main"],
@@ -179,7 +184,6 @@ fn environment_in(
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let names: Vec<String> = NAMES.iter().map(|name| (*name).to_owned()).collect();
     let download = |url: &str, most: u64| answered(url, most, breaking);
     // The build machine's mirror of the archive: the test archive.
     let mirrors = Mirrors::network().named("debian", &served_from.root());
@@ -197,15 +201,31 @@ fn environment_in(
         format!("{means:?}").starts_with("Means"),
         "said without what it holds"
     );
-    environment::laid(
-        &Wanted {
-            variant,
-            names: &names,
-            locking,
-        },
-        &means,
-        &atomos_engine::progress::Silent,
-    )
+    then(&means, &sandbox)
+}
+
+/// The environment of `variant` with [`NAMES`] laid in `work` from the test
+/// archive `served`, as `locking` says, through `lay`, the archive broken as
+/// `breaking` says.
+fn environment_in(
+    work: &Path,
+    served_from: &Served,
+    (variant, locking): (Variant, &Locking),
+    breaking: Breaking,
+    lay: &atomos_modulekit::facility::Lay<'_>,
+) -> Result<Environment, environment::Error> {
+    let names: Vec<String> = NAMES.iter().map(|name| (*name).to_owned()).collect();
+    with_means(work, served_from, breaking, lay, |means, _| {
+        environment::laid(
+            &Wanted {
+                variant,
+                names: &names,
+                locking,
+            },
+            means,
+            &atomos_engine::progress::Silent,
+        )
+    })
 }
 
 /// The test archive's environment, as `atomos_modules::apt::lay_environment`
@@ -721,4 +741,168 @@ fn a_lock_list_held_without_a_state(work: &Path) {
         "{said}"
     );
     assert_eq!(lays.load(Ordering::SeqCst), 0, "nothing laid");
+}
+
+/// The official LLVM's archive the grounds are given: one program and a
+/// link to it below the release's one top directory, compressed by
+/// Zstandard as LLVM's own archive is.
+fn llvm_archive(top: &str) -> Vec<u8> {
+    use atomos_archive::tar::{Format, Header, Writer};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
+    let mut put = |name: &str, header: Header<'_>, mut data: &[u8]| {
+        let header = Header {
+            name: name.as_bytes(),
+            ..header
+        };
+        writer.put(&header, &mut data).expect("a member");
+    };
+    put(&format!("{top}/"), Header::directory(b""), b"");
+    put(&format!("{top}/bin/"), Header::directory(b""), b"");
+    let compiler = b"a compiler";
+    put(
+        &format!("{top}/bin/clang-23"),
+        Header {
+            mode: 0o755,
+            ..Header::file(b"", compiler.len() as u64)
+        },
+        compiler,
+    );
+    put(
+        &format!("{top}/bin/clang"),
+        Header::symlink(b"", b"clang-23"),
+        b"",
+    );
+    let tar = writer.finish().expect("the tar");
+    let mut zstd = Encoder::new(Encoding::Zstd(atomos_archive_methods::Zstd(3)), Vec::new())
+        .expect("an encoder");
+    std::io::Write::write_all(&mut zstd, &tar).expect("compressed");
+    zstd.finish().expect("the stream")
+}
+
+/// The line's toolchain, its environment the test archive's package alone,
+/// one release asking `at_least` of it, and its compiler the archive
+/// `archive`, pinned.
+fn toolchain_asking(
+    line: &atomos_recipe::toolchain::Toolchain,
+    archive: &[u8],
+    at_least: &str,
+) -> atomos_recipe::toolchain::Toolchain {
+    use atomos_recipe::value::{Sha256, Word};
+    let named = |text: &str| Word::try_from(text.to_owned()).expect("a word");
+    let mut toolchain = line.clone();
+    toolchain.environment.packages = vec![named(GREETING.name)];
+    let first = toolchain.environment.requires[0].clone();
+    toolchain.environment.requires = vec![atomos_recipe::toolchain::Requirement {
+        tool: named("greet"),
+        package: named(GREETING.name),
+        at_least: named(at_least),
+        ..first
+    }];
+    toolchain.compiler.source.pin = atomos_recipe::source::Pin::File {
+        sha256: Sha256::of(archive),
+        size: archive.len() as u64,
+    };
+    toolchain
+}
+
+/// Verifies: buildpath's hand-over 2 item 2 (roadmap M24.2). Technique:
+/// the requirement's own scenario -- the line's toolchain, its environment
+/// the test archive's package and its compiler an archive served for it,
+/// assembled -- and its breaker, a release that asks more of the package
+/// than the archive has. Oracle: the environment holds the package, its
+/// digests are those of its root and of the sandbox's own description,
+/// the LLVM tree is the archive's below its top directory and its identity
+/// the archive's SHA-256; an ask not met is refused by the package and
+/// both versions before the compiler is fetched.
+fn the_grounds_of_a_run(work: &Path) {
+    use atomos_engine::grounds::{self, Unassembled};
+    use atomos_recipe::value::Sha256;
+    let served = Served::start(&fixtures());
+    let locking = common::offline::kept(Lock::default(), IMAGE);
+    let line = atomos_base_line::toolchain().expect("the line's toolchain");
+    let file = line.compiler.source.url.file().to_owned();
+    let top = file
+        .split_once(".tar.")
+        .map_or(file.as_str(), |(top, _)| top);
+    let archive = llvm_archive(top);
+    let asking = |at_least: &str| toolchain_asking(&line, &archive, at_least);
+    let fetched = AtomicUsize::new(0);
+    let release = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        fetched.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(url, line.compiler.source.url.to_string());
+        Ok(archive.clone())
+    };
+    let nothing = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        panic!("the official LLVM's release has no evidence beside it")
+    };
+    let carried = atomos_engine::facility::Carried {
+        keys: |_| None,
+        tags: |_| None,
+    };
+    let assembled = |toolchain: &atomos_recipe::toolchain::Toolchain| {
+        with_means(
+            work,
+            &served,
+            Breaking::default(),
+            &the_test_archive_s,
+            |means, sandbox| {
+                let assembling = grounds::Means {
+                    environment: means,
+                    locking: &locking,
+                    progress: &atomos_engine::progress::Silent,
+                    sandbox,
+                    fetching: (&nothing, &release),
+                    carried,
+                    now: std::time::SystemTime::now(),
+                };
+                assert!(format!("{assembling:?}").starts_with("Means"));
+                grounds::assembled(toolchain, &assembling).map(|assembled| {
+                    let described = sandbox.describe_plans(&assembled.environment.root);
+                    (assembled, described)
+                })
+            },
+        )
+    };
+    // Asked more than the archive's 2.0-1: refused by the package, before
+    // the compiler is fetched.
+    match assembled(&asking("2.1")) {
+        Err(refused @ Unassembled::Unmet(_)) => {
+            let said = atomos_error::said(&refused);
+            assert!(
+                said.contains(GREETING.name) && said.contains("2.0-1") && said.contains("2.1"),
+                "{said}"
+            );
+        }
+        other => panic!("{:?}", other.map(|_| "assembled")),
+    }
+    assert_eq!(fetched.load(Ordering::SeqCst), 0, "nothing fetched");
+    let (grounds, described) =
+        assembled(&asking("2.0")).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(fetched.load(Ordering::SeqCst), 1, "fetched once");
+    assert!(
+        (grounds.environment.packages.iter()).any(|package| package.name == GREETING.name),
+        "the toolchain's package laid"
+    );
+    let described = described.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        grounds.digests.description, described.digest,
+        "described by the sandbox's probe"
+    );
+    assert_eq!(
+        grounds.digests.output,
+        atomos_engine::line::artefact_of(&grounds.environment.root)
+            .digests()
+            .output
+    );
+    assert_eq!(grounds.clang, *Sha256::of(&archive).bytes());
+    assert_eq!(grounds.llvm.read("/bin/clang-23"), Some(&b"a compiler"[..]));
+    let lent = grounds.grounds([1; 32], 4, None);
+    assert_eq!(lent.clang, grounds.clang);
+    assert!(lent.rust.is_none(), "no Rust release yet (01-linerust)");
+    // Had again from the store it was kept in, never fetched twice.
+    let (again, _) =
+        assembled(&asking("2.0")).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(fetched.load(Ordering::SeqCst), 1, "kept, not fetched again");
+    assert_eq!(again.digests, grounds.digests);
 }

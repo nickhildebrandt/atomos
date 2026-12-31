@@ -322,6 +322,36 @@ pub fn releases(
     Ok(had)
 }
 
+/// The official release `toolchain`'s compiler is fetched as -- the
+/// official LLVM's archive ([`atomos_recipe::toolchain::Compiler`]) -- its
+/// file's name and bytes, had as a recipe's own release is ([`releases`]):
+/// from the source store where it is kept and holds, or fetched by `files`
+/// and held to its pin and to its project's word by the one verifier
+/// ([`crate::release`]) before the store keeps it. No recipe tags it and no
+/// recipe says the moment it was signed at: its own version stands for the
+/// tag, and no moment is said.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the file that could not be had or does not hold.
+pub fn compiler(
+    cache: &Cache,
+    fetching: (&Download<'_>, &dyn crate::pool::Fetcher),
+    toolchain: &atomos_recipe::toolchain::Toolchain,
+    carried: Carried,
+    now: SystemTime,
+) -> Result<(String, Vec<u8>), Refusal> {
+    let compiler = &toolchain.compiler;
+    release(
+        cache,
+        fetching,
+        &compiler.source,
+        (compiler.version.as_str(), None),
+        carried,
+        now,
+    )
+}
+
 /// The largest crate fetched: crates.io refuses one past 10 MiB; the bound
 /// leaves room for a registry that allows more.
 const LARGEST_CRATE: u64 = 256 << 20;

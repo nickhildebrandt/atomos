@@ -14,7 +14,7 @@ use atomos_engine::line::{self, CertificateFile, Definition, Failure, Grounds, I
 use atomos_engine::sandbox::{self, Access, Realisation, Realised};
 use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
 use atomos_modulekit::facility::Made;
-use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Mark, Rootfs};
 use atomos_recipe::key::{Environment, Issued};
 use atomos_recipe::outputs::Kind;
 use atomos_recipe::proof::Proof;
@@ -78,7 +78,9 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
             description: [2; 32],
         },
         clang: [3; 32],
-        rust: [4; 32],
+        // The official Rust release, a tree of its own in a real run; here
+        // the stand-in LLVM's, which no test reads.
+        rust: Some(([4; 32], llvm)),
         llvm,
         protocol: [5; 32],
         jobs: 16,
@@ -163,8 +165,25 @@ struct Builder<'a> {
     passes_make: Vec<(&'a str, &'a [u8])>,
     effective: Option<&'a [u8]>,
     debug_linked: bool,
+    /// Each recipe every file of whose destination holds these bytes in
+    /// place of its path and salt.
+    made_as: BTreeMap<&'a str, Vec<u8>>,
     asked: Mutex<Vec<String>>,
     handed: Mutex<BTreeMap<String, Handed>>,
+    /// What the sandbox was asked, in one order: each plan's trees laid,
+    /// each tree let go.
+    standing: Mutex<Vec<Standing>>,
+    /// Whether the sandbox's warden fails to take a tree let go away.
+    keeping: bool,
+}
+
+/// One thing the stand-in sandbox was asked about the trees it lays.
+#[derive(Debug, Clone)]
+enum Standing {
+    /// A plan realised, by its title, and the trees it laid.
+    Laid(String, Vec<Mark>),
+    /// A tree let go.
+    LetGo(Mark),
 }
 
 impl<'a> Builder<'a> {
@@ -177,9 +196,29 @@ impl<'a> Builder<'a> {
             passes_make: Vec::new(),
             effective: None,
             debug_linked: false,
+            made_as: BTreeMap::new(),
             asked: Mutex::new(Vec::new()),
             handed: Mutex::new(BTreeMap::new()),
+            standing: Mutex::new(Vec::new()),
+            keeping: false,
         }
+    }
+
+    /// The sandbox's own: a tree let go, recorded.
+    fn let_go(&self, tree: &Rootfs) -> Result<(), sandbox::Error> {
+        let mut standing = self.standing.lock().expect("the record");
+        standing.push(Standing::LetGo(tree.mark()));
+        if self.keeping {
+            return Err(sandbox::Error::Refused {
+                program: "the warden".to_owned(),
+                status: "the tree's directory is not taken away".to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    fn standing(&self) -> Vec<Standing> {
+        self.standing.lock().expect("the record").clone()
     }
 
     fn handed_to(&self, title: &str) -> Handed {
@@ -188,6 +227,37 @@ impl<'a> Builder<'a> {
 
     fn asked(&self) -> Vec<String> {
         self.asked.lock().expect("the record").clone()
+    }
+
+    /// What the stand-in makes of the recipe `name`, `recipe` where it is
+    /// one of the line's: its declared outputs, salted and made as the test
+    /// says; a proof's programs; or a toolchain pass's files.
+    fn made(&self, recipe: Option<&Recipe>, name: &str) -> Rootfs {
+        if let Some(recipe) = recipe {
+            let mut made = as_declared(recipe, self.salted.get(name).copied().unwrap_or(""));
+            if let Some(bytes) = self.made_as.get(name) {
+                let files: Vec<String> = (made.entries().iter())
+                    .filter(|(_, entry)| matches!(entry.content, Content::File(_)))
+                    .map(|(path, _)| format!("/{path}"))
+                    .collect();
+                for path in files {
+                    made.write(&path, bytes, 0o644).expect("a file");
+                }
+            }
+            made
+        } else if let Some(proof) = name.strip_suffix(", compiled") {
+            // A proof's programs: a tree of their own, the root's paths none of it.
+            let mut made = Rootfs::new();
+            made.write(&format!("/{proof} programs"), b"compiled", 0o755)
+                .expect("a file");
+            made
+        } else {
+            let mut made = Rootfs::new();
+            for (path, bytes) in &self.passes_make {
+                made.write(path, bytes, 0o644).expect("a file");
+            }
+            made
+        }
     }
 
     #[expect(
@@ -199,6 +269,15 @@ impl<'a> Builder<'a> {
             .lock()
             .expect("the record")
             .push(realisation.recipe.to_owned());
+        self.standing
+            .lock()
+            .expect("the record")
+            .push(Standing::Laid(
+                realisation.recipe.to_owned(),
+                (realisation.laid.iter())
+                    .map(|laid| laid.tree.mark())
+                    .collect(),
+            ));
         self.handed.lock().expect("the record").insert(
             realisation.recipe.to_owned(),
             Handed {
@@ -259,24 +338,7 @@ impl<'a> Builder<'a> {
             .collect();
         let recipe =
             (self.recipes.iter()).find(|recipe| recipe.name.as_str() == realisation.recipe);
-        let destination = if let Some(recipe) = recipe {
-            as_declared(
-                recipe,
-                self.salted.get(realisation.recipe).copied().unwrap_or(""),
-            )
-        } else if let Some(proof) = realisation.recipe.strip_suffix(", compiled") {
-            // A proof's programs: a tree of their own, the root's paths none of it.
-            let mut made = Rootfs::new();
-            made.write(&format!("/{proof} programs"), b"compiled", 0o755)
-                .expect("a file");
-            made
-        } else {
-            let mut made = Rootfs::new();
-            for (path, bytes) in &self.passes_make {
-                made.write(path, bytes, 0o644).expect("a file");
-            }
-            made
-        };
+        let destination = self.made(recipe, realisation.recipe);
         let mut debug = Rootfs::new();
         if self.debug_linked {
             debug
@@ -343,9 +405,15 @@ fn run_line_on(
     releases: &(dyn Fn(&Recipe) -> Result<line::Releases, Unmade> + Sync),
 ) -> Result<line::Built, Failure> {
     let planned = line::planned(written.definition()).expect("the line is a graph");
-    line::run(&planned, grounds, cache, releases, &|realisation| {
-        builder.realise(realisation)
-    })
+    line::run(
+        &planned,
+        grounds,
+        cache,
+        releases,
+        (&|realisation| builder.realise(realisation), &|tree| {
+            builder.let_go(tree)
+        }),
+    )
 }
 
 /// Each node's key, by its name.
@@ -353,6 +421,88 @@ fn keys(built: &line::Built) -> BTreeMap<String, [u8; 32]> {
     (built.iter())
         .map(|(item, made)| (item.to_string(), made.under))
         .collect()
+}
+
+/// buildpath's hand-over 2 item 5, the coordinator's ruling of 2026-12-30
+/// 23:13 on its review, 5 (a) (requirement: the tree a node made is let go
+/// once no node still to end lays it -- never before a plan that lays it,
+/// once, and only where a plan laid it -- so that what stands is what is
+/// still to be read; technique: state transition over the whole line run
+/// cold, the stand-in sandbox recording each plan's trees laid and each
+/// tree let go in one order; oracle: that order, against what each node
+/// made).
+#[test]
+fn a_tree_is_let_go_once_its_last_reader_is_made() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let builder = Builder::new(&written.recipes);
+    let built = run_line(&written, &cache(directory.path()), &builder).expect("the line built");
+    let standing = builder.standing();
+    let laid_by = |mark: Mark, among: &[Standing]| -> Vec<String> {
+        (among.iter())
+            .filter_map(|each| match each {
+                Standing::Laid(title, marks) if marks.contains(&mark) => Some(title.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut let_go = Vec::new();
+    for (at, each) in standing.iter().enumerate() {
+        let Standing::LetGo(mark) = each else {
+            continue;
+        };
+        let (before, after) = standing.split_at(at);
+        assert!(
+            !laid_by(*mark, before).is_empty(),
+            "a tree let go no plan laid: {mark:?}"
+        );
+        assert_eq!(
+            laid_by(*mark, after),
+            Vec::<String>::new(),
+            "laid after it was let go"
+        );
+        let_go.push(*mark);
+    }
+    let mut read = 0_usize;
+    for (item, made) in &built {
+        let mark = made.realised.destination.mark();
+        let readers = laid_by(mark, &standing);
+        let times = let_go.iter().filter(|gone| **gone == mark).count();
+        assert_eq!(
+            times,
+            usize::from(!readers.is_empty()),
+            "{item}, laid by {readers:?}, let go {times} times"
+        );
+        read += usize::from(!readers.is_empty());
+    }
+    assert!(read > 2, "the toolchain and the recipes read: {read}");
+    let compiled = (standing.iter())
+        .filter(|each| matches!(each, Standing::Laid(title, _) if title.ends_with(", compiled")))
+        .count();
+    assert_eq!(
+        let_go.len(),
+        read + compiled,
+        "each tree read let go, and each proof's programs once its run is"
+    );
+}
+
+/// The same (technique: error guessing -- a warden that cannot take a
+/// tree let go away; oracle: the failure): the run fails, naming the node
+/// whose tree was let go and the step, never going on with a directory it
+/// believes gone.
+#[test]
+fn a_tree_that_cannot_be_let_go_fails_the_run() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.keeping = true;
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade { item, cause }) => assert!(
+            matches!(&*cause, Unmade::Sandbox { step, .. } if *step == format!("{item}, let go")),
+            "{item}: {cause:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
 }
 
 /// The golden's path.
@@ -489,6 +639,216 @@ fn a_node_is_keyed_by_what_its_inputs_built() {
     );
     assert_eq!(first[other], second[other], "what does not read it is not");
     assert_eq!(first["the toolchain"], second["the toolchain"]);
+}
+
+/// A library as the one writer of a test's ELF files writes one: marked
+/// for indirect branch tracking and the shadow stack where `marked`, by
+/// the property note (`NT_GNU_PROPERTY_TYPE_0`, its x86 feature
+/// `GNU_PROPERTY_X86_FEATURE_1_AND` of IBT and SHSTK) a link under the
+/// profile's `-fcf-protection=full` gives it.
+fn library(marked: bool) -> Vec<u8> {
+    let mut library = atomos_testkit::elf::Builder::new();
+    if marked {
+        let mut property = 0xc000_0002_u32.to_le_bytes().to_vec();
+        property.extend_from_slice(&4_u32.to_le_bytes());
+        property.extend_from_slice(&3_u32.to_le_bytes());
+        property.resize(16, 0);
+        let note = atomos_testkit::elf::note(b"GNU", 5, &property, 8);
+        let at = library.blob(&note);
+        library.segment(0x6474_e553, at, note.len() as u64, 8);
+    }
+    library.bytes()
+}
+
+/// buildpath's hand-over 2 item 4 (requirement: every recipe is compiled
+/// and linked against the toolchain's root -- laid read-only at
+/// `/sysroot`, named by the compile and link lines, its output digest in
+/// the key; technique: the requirement's own scenario, the line run with
+/// two toolchains' roots; oracle: the stand-in's record of what each build
+/// was laid and its plan, and the keys).
+#[test]
+fn every_recipe_is_built_against_the_toolchain_s_root() {
+    let written = written();
+    let run = |made: &'static [u8]| {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut builder = Builder::new(&written.recipes);
+        builder.passes_make = vec![("/usr/lib/notes.txt", made)];
+        let built = run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        for recipe in &written.recipes {
+            let handed = builder.handed_to(recipe.name.as_str());
+            assert!(
+                handed
+                    .laid
+                    .contains(&("/sysroot".to_owned(), Access::Linked)),
+                "{}: {:?}",
+                recipe.name,
+                handed.laid
+            );
+            assert_eq!(
+                handed
+                    .trees
+                    .get("/sysroot")
+                    .map(|paths| paths.contains("usr/lib/notes.txt")),
+                Some(true),
+                "{}: the toolchain's root",
+                recipe.name
+            );
+        }
+        keys(&built)
+    };
+    let (first, other) = (run(b"one root"), run(b"another root"));
+    for recipe in &written.recipes {
+        let name = recipe.name.as_str();
+        assert_ne!(first[name], other[name], "{name}: keyed by the root");
+    }
+    let curl = written
+        .recipes
+        .iter()
+        .find(|recipe| recipe.name.as_str() == "curl")
+        .expect("curl");
+    let planned = atomos_recipe::plan::plan(curl, &written.line);
+    let flags: BTreeMap<&str, &str> = (planned.environment.iter())
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    for (variable, word) in [
+        ("CFLAGS", "--sysroot=/sysroot"),
+        ("CFLAGS", "--target=x86_64-pc-linux-gnu"),
+        ("LDFLAGS", "--sysroot=/sysroot"),
+        ("LDFLAGS", "-resource-dir=/sysroot/usr/lib/clang/23"),
+        ("LDFLAGS", "--rtlib=compiler-rt"),
+        ("LDFLAGS", "--unwindlib=libgcc"),
+    ] {
+        assert!(
+            flags[variable].split(' ').any(|said| said == word),
+            "{variable}: {}",
+            flags[variable]
+        );
+    }
+}
+
+/// decisions-r11 R11-5 (requirement: every recipe's destination is held by
+/// the one leak check before the store keeps it, as the toolchain's root
+/// is -- a library linked against the environment's `libc6-dev` refused,
+/// naming the file and the directory it names; technique: error guessing,
+/// the breaker the finding names; oracle: the refusal, and the store, which
+/// kept nothing of it: a run after builds it again).
+#[test]
+fn a_recipe_that_names_its_environment_is_refused_before_it_is_kept() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder
+        .salted
+        .insert("zstd", " -L/usr/lib/x86_64-linux-gnu -lc");
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Recipe(name),
+            cause,
+        }) if name == "zstd" => match *cause {
+            Unmade::Contaminated { path, why } => {
+                assert!(path.starts_with("usr/"), "{path}");
+                assert_eq!(
+                    why,
+                    atomos_engine::contamination::Contamination::Path("/x86_64-linux-gnu")
+                );
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+    let builder = Builder::new(&written.recipes);
+    run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert!(
+        builder.asked().iter().any(|title| title == "zstd"),
+        "nothing was kept of it"
+    );
+}
+
+/// decisions-r11 R11-5, the coordinator's ruling of 2026-12-30 23:13, 2
+/// (b) (requirement: the control-flow marks are counted by the tree's one
+/// reader of hardening, never held before the first cold run's count --
+/// a library compiled under the profile's `-fcf-protection=full` and one
+/// of a cargo build each named where unmarked, neither refused, none
+/// excepted; technique: decision table, compiled under the protection or
+/// not, marked or not; oracle: `Made::unmarked`, and the run that ends).
+#[test]
+fn a_library_without_its_control_flow_marks_is_counted_never_refused() {
+    let written = written();
+    let cargo = (written.recipes.iter())
+        .find(|recipe| matches!(recipe.build, Build::Cargo(_)))
+        .expect("a cargo recipe")
+        .name
+        .as_str();
+    let protected = "zstd";
+    let run = |made_as: &[(&str, bool)]| {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut builder = Builder::new(&written.recipes);
+        for (recipe, marked) in made_as {
+            builder.made_as.insert(recipe, library(*marked));
+        }
+        run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)))
+    };
+    let unmarked = |built: &line::Built, recipe: &str| {
+        built[&Item::Recipe(recipe.to_owned())].unmarked.clone()
+    };
+    let marked = run(&[(protected, true), (cargo, false)]);
+    assert_eq!(unmarked(&marked, protected), Vec::<String>::new());
+    assert!(
+        !unmarked(&marked, cargo).is_empty(),
+        "{cargo}'s unmarked library is named"
+    );
+    let counted = run(&[(protected, false), (cargo, true)]);
+    let named = unmarked(&counted, protected);
+    assert!(
+        !named.is_empty() && named.iter().all(|path| path.starts_with("usr/")),
+        "{protected}, compiled for the marks and built without them, is named: {named:?}"
+    );
+    assert_eq!(unmarked(&counted, cargo), Vec::<String>::new());
+}
+
+/// buildspeed-r12-4 (requirement: every tree laid into a recipe's build
+/// is in its key -- the official LLVM, whose `llvm-objcopy` splits off
+/// every build's debug information, in a build GCC compiles too -- laid
+/// from the one list the key holds; technique: metamorphic, the line run
+/// three times, LLVM's identity the same and then another; oracle: the
+/// keys, and the stand-in's record of what each build was laid).
+#[test]
+fn a_build_gcc_compiles_is_laid_and_keyed_by_the_llvm_of_its_run() {
+    let written = written();
+    let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    let gcc = (written.recipes.iter())
+        .find(|recipe| matches!(recipe.compiler, atomos_recipe::compiler::Compiler::Gcc(_)))
+        .expect("a recipe GCC compiles")
+        .name
+        .to_string();
+    let run = |clang: [u8; 32]| {
+        let directory = tempfile::tempdir().expect("a directory");
+        let builder = Builder::new(&written.recipes);
+        let grounds = Grounds {
+            clang,
+            ..grounds(&environment, &llvm)
+        };
+        let built = run_line_on(
+            &written,
+            &grounds,
+            &cache(directory.path()),
+            &builder,
+            &|_| Ok(Vec::new()),
+        )
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        assert!(
+            (builder.handed_to(&gcc).laid.iter())
+                .any(|laid| *laid == ("/opt/llvm".to_owned(), Access::Run)),
+            "{gcc} is laid the LLVM"
+        );
+        keys(&built)
+    };
+    let (first, again, other) = (run([3; 32]), run([3; 32]), run([13; 32]));
+    assert_eq!(first[&gcc], again[&gcc], "the same LLVM, the same key");
+    assert_ne!(first[&gcc], other[&gcc], "another LLVM, another key");
 }
 
 /// Roadmap M24.4 (requirement: a node whose build fails ends the run,

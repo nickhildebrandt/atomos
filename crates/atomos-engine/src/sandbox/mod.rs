@@ -288,6 +288,9 @@ pub struct Sandbox {
     /// Which image the tree on disk is, and as of when -- or nothing, and it
     /// is written whole at the next run.
     kept: std::sync::Mutex<Option<Mark>>,
+    /// The read-only trees a plan's build is laid, written out once from
+    /// one plan to the next ([`realise::Standing`]).
+    standing: std::sync::Mutex<realise::Standing>,
     /// The helper of each run in progress, this sandbox's and its siblings',
     /// until it has ended -- taken out before it is reaped: what a step past
     /// its limit ends (decision 0051).
@@ -307,10 +310,10 @@ pub struct Sandbox {
     /// step's group, where it has one, before it is told to go on
     /// ([`crate::accounting`]); none for a sandbox nothing measures.
     accounting: Option<std::sync::Arc<crate::accounting::Accounting>>,
-    /// What a recipe's build saw in this sandbox, as its first build
-    /// described it: every later build sees the same, or is refused
-    /// (roadmap M24.72).
-    described: std::sync::Mutex<Option<Description>>,
+    /// What a recipe's build and a plan's steps saw in this sandbox, as
+    /// the first of each described it: every later one sees the same, or
+    /// is refused (roadmap M24.72).
+    described: std::sync::Mutex<description::Described>,
 }
 
 /// The room of a run of nothing: the probe's ([`Sandbox::probe`]), and the
@@ -737,6 +740,7 @@ impl Sandbox {
             packages: packages.into(),
             _held: held,
             kept: std::sync::Mutex::new(None),
+            standing: std::sync::Mutex::default(),
             running: std::sync::Arc::default(),
             warden: std::sync::Mutex::new(None),
             left: Vec::new(),
@@ -1992,7 +1996,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let handed = decoded(commands)?;
     // A plan's sandbox is handed its order and no other is ([`decoded`]).
     if let Some(order) = &handed.order {
-        return realise::first_process(work, commands, &order.placed);
+        return realise::first_process(work, commands, order);
     }
     if handed.shape == Shape::Recipe {
         return recipe::first_process(work, commands);
@@ -2279,13 +2283,13 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     } else {
         None
     };
-    // And, for a recipe, where it describes what a build sees (roadmap
-    // M24.72).
+    // And where a recipe's or a plan's build is described (roadmap M24.72):
+    // by the shape that runs it, so that a key holds what its steps read.
     let recipe = handed.shape == Shape::Recipe;
-    let description = if recipe {
-        Some(std::fs::File::create(work.join(hermetic::DESCRIPTION)).map_err(at)?)
-    } else {
-        None
+    let machine = handed.shape.machine(work);
+    let description = match machine {
+        Some(_) => Some(std::fs::File::create(work.join(hermetic::DESCRIPTION)).map_err(at)?),
+        None => None,
     };
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
@@ -2314,10 +2318,10 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
         "",
     )
     .in_step(Step::Proc, "/proc could not be mounted in the tree")?;
-    // A recipe's build sees the machine of the sandbox's own, never the
-    // build machine (roadmap M24.72).
-    if recipe {
-        hermetic::the_machine_laid(work, &merged)?;
+    // A recipe's build and a plan's see the machine's files of the
+    // sandbox's own, never the build machine's (roadmap M24.72).
+    if let Some(machine) = &machine {
+        hermetic::the_machine_laid(machine, &merged)?;
     }
     become_the_root(&merged)?;
     if recipe {
@@ -2355,7 +2359,7 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
         action::fixed()
     };
     if let Some(file) = description {
-        hermetic::described(file, &answered)?;
+        hermetic::described(file, recipe, &answered)?;
     }
     let ran = match &handed.order {
         Some(order) => realise::carried_out(order, &mut status_file),

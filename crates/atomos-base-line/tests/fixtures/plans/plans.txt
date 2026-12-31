@@ -7,10 +7,10 @@ environment SOURCE_DATE_EPOCH=1792610854
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
@@ -616,9 +616,9 @@ environment SOURCE_DATE_EPOCH=1796798847
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-openssl --without-gnutls --without-mbedtls --without-wolfssl --without-rustls --without-ca-bundle --without-ca-path --with-ca-fallback --with-nghttp2 --without-ngtcp2 --without-nghttp3 --without-quiche --with-libpsl --with-zlib --with-brotli --with-zstd --without-libidn2 --without-libssh2 --without-libssh --without-gssapi --without-libgsasl --disable-kerberos-auth --disable-negotiate-auth --disable-ldap --disable-ldaps --disable-dict --disable-file --disable-ftp --disable-gopher --disable-imap --disable-mqtt --disable-pop3 --disable-rtsp --disable-smtp --disable-telnet --disable-tftp --disable-websockets --disable-ipfs --enable-ipv6 --enable-threaded-resolver --disable-ares --enable-unix-sockets --enable-symbol-hiding --disable-docs --disable-manual --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -690,9 +690,9 @@ environment SOURCE_DATE_EPOCH=1798267012
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Denable_tools=false -Denable_tests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -722,9 +722,9 @@ environment SOURCE_DATE_EPOCH=1792454242
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2 -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2 -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/zlib-rs/usr/lib -L/inputs/zstd/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2 --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2 --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/zlib-rs/usr/lib -L/inputs/zstd/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/zstd/usr/lib/pkgconfig:/inputs/zstd/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/zlib-rs/usr:/inputs/zstd/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod
@@ -779,9 +779,9 @@ environment SOURCE_DATE_EPOCH=1795456668
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --without-xmlwf --without-examples --without-tests --without-docbook --with-arc4random-buf --without-arc4random --without-getentropy --without-getrandom --without-sys-getrandom --without-dev-urandom --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -971,9 +971,9 @@ environment SOURCE_DATE_EPOCH=1795133900
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/openh264/usr/include -I/inputs/kvazaar/usr/include -I/inputs/libtheora/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/openh264/usr/include -I/inputs/kvazaar/usr/include -I/inputs/libtheora/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/openh264/usr/lib -L/inputs/kvazaar/usr/lib -L/inputs/libtheora/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/openh264/usr/include -I/inputs/kvazaar/usr/include -I/inputs/libtheora/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/openh264/usr/include -I/inputs/kvazaar/usr/include -I/inputs/libtheora/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/openh264/usr/lib -L/inputs/kvazaar/usr/lib -L/inputs/libtheora/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/dav1d/usr/lib/pkgconfig:/inputs/dav1d/usr/share/pkgconfig:/inputs/opus/usr/lib/pkgconfig:/inputs/opus/usr/share/pkgconfig:/inputs/libvorbis/usr/lib/pkgconfig:/inputs/libvorbis/usr/share/pkgconfig:/inputs/lame/usr/lib/pkgconfig:/inputs/lame/usr/share/pkgconfig:/inputs/libvpx/usr/lib/pkgconfig:/inputs/libvpx/usr/share/pkgconfig:/inputs/svt-av1/usr/lib/pkgconfig:/inputs/svt-av1/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/openh264/usr/lib/pkgconfig:/inputs/openh264/usr/share/pkgconfig:/inputs/kvazaar/usr/lib/pkgconfig:/inputs/kvazaar/usr/share/pkgconfig:/inputs/libtheora/usr/lib/pkgconfig:/inputs/libtheora/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/dav1d/usr:/inputs/opus/usr:/inputs/libvorbis/usr:/inputs/lame/usr:/inputs/libvpx/usr:/inputs/svt-av1/usr:/inputs/libva/usr:/inputs/libdrm/usr:/inputs/zlib-rs/usr:/inputs/openh264/usr:/inputs/kvazaar/usr:/inputs/libtheora/usr
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --cc=clang --cxx=clang++ --disable-everything --enable-shared --disable-static --disable-stripping --disable-doc --disable-network --disable-autodetect --disable-avdevice --enable-swscale --enable-ffmpeg --disable-ffprobe --disable-ffplay --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib --disable-iconv --enable-libopus --enable-libvorbis --enable-libmp3lame --enable-libvpx --enable-libsvtav1 --enable-libopenh264 --enable-libkvazaar --enable-libtheora --build-suffix=_corpus --enable-decoder=alac --enable-decoder=ass --enable-decoder=av1 --enable-decoder=dds --enable-decoder=exr --enable-decoder=flac --enable-decoder=gif --enable-decoder=hdr --enable-decoder=libdav1d --enable-decoder=movtext --enable-decoder=mp3 --enable-decoder=mp3float --enable-decoder=opus --enable-decoder=pam --enable-decoder=pbm --enable-decoder=pcm_f32le --enable-decoder=pcm_s16le --enable-decoder=pcm_s24le --enable-decoder=pcm_s32le --enable-decoder=pcm_u8 --enable-decoder=pfm --enable-decoder=pgm --enable-decoder=phm --enable-decoder=ppm --enable-decoder=qoi --enable-decoder=ssa --enable-decoder=subrip --enable-decoder=targa --enable-decoder=theora --enable-decoder=vorbis --enable-decoder=vp8 --enable-decoder=vp9 --enable-decoder=wavpack --enable-decoder=webvtt --enable-decoder=xbm --enable-decoder=xpm --enable-demuxer=aac --enable-demuxer=flac --enable-demuxer=gif --enable-demuxer=image2pipe --enable-demuxer=image_dds_pipe --enable-demuxer=image_exr_pipe --enable-demuxer=image_hdr_pipe --enable-demuxer=image_pam_pipe --enable-demuxer=image_pbm_pipe --enable-demuxer=image_pfm_pipe --enable-demuxer=image_pgm_pipe --enable-demuxer=image_phm_pipe --enable-demuxer=image_ppm_pipe --enable-demuxer=image_qoi_pipe --enable-demuxer=image_xbm_pipe --enable-demuxer=image_xpm_pipe --enable-demuxer=matroska --enable-demuxer=mov --enable-demuxer=mp3 --enable-demuxer=mpegts --enable-demuxer=ogg --enable-demuxer=wav --enable-demuxer=wv --enable-encoder=av1_vaapi --enable-encoder=flac --enable-encoder=gif --enable-encoder=libmp3lame --enable-encoder=libopus --enable-encoder=libsvtav1 --enable-encoder=libvorbis --enable-encoder=libvpx_vp9 --enable-encoder=vp9_vaapi --enable-filter=bwdif --enable-filter=deinterlace_vaapi --enable-filter=format --enable-filter=palettegen --enable-filter=paletteuse --enable-hwaccel=av1_vaapi --enable-hwaccel=vp8_vaapi --enable-hwaccel=vp9_vaapi --enable-muxer=flac --enable-muxer=gif --enable-muxer=matroska --enable-muxer=mp3 --enable-muxer=mp4 --enable-muxer=ogg --enable-muxer=webm --enable-parser=av1 --enable-parser=flac --enable-parser=mpegaudio --enable-parser=opus --enable-parser=vorbis --enable-parser=vp3 --enable-parser=vp8 --enable-parser=vp9 --enable-decoder=aac --enable-decoder=aac_latm --enable-decoder=h264 --enable-decoder=hevc --enable-encoder=aac --enable-encoder=h264_vaapi --enable-encoder=hevc_vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-parser=aac --enable-parser=aac_latm --enable-parser=h264 --enable-parser=hevc --enable-decoder=rawvideo --enable-demuxer=hevc --enable-demuxer=pcm_f32le --enable-demuxer=pcm_s16le --enable-demuxer=rawvideo --enable-encoder=libkvazaar --enable-encoder=libopenh264 --enable-encoder=libtheora --enable-encoder=pcm_f32le --enable-encoder=pcm_s16le --enable-encoder=rawvideo --enable-encoder=wavpack --enable-filter=aresample --enable-filter=scale --enable-muxer=adts --enable-muxer=mpegts --enable-muxer=null --enable-muxer=pcm_f32le --enable-muxer=pcm_s16le --enable-muxer=rawvideo --enable-muxer=wav --enable-muxer=wv --enable-protocol=file --enable-protocol=pipe
@@ -1311,9 +1311,9 @@ environment SOURCE_DATE_EPOCH=1795133900
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/dav1d/usr/lib/pkgconfig:/inputs/dav1d/usr/share/pkgconfig:/inputs/opus/usr/lib/pkgconfig:/inputs/opus/usr/share/pkgconfig:/inputs/libvorbis/usr/lib/pkgconfig:/inputs/libvorbis/usr/share/pkgconfig:/inputs/lame/usr/lib/pkgconfig:/inputs/lame/usr/share/pkgconfig:/inputs/libvpx/usr/lib/pkgconfig:/inputs/libvpx/usr/share/pkgconfig:/inputs/svt-av1/usr/lib/pkgconfig:/inputs/svt-av1/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/dav1d/usr:/inputs/opus/usr:/inputs/libvorbis/usr:/inputs/lame/usr:/inputs/libvpx/usr:/inputs/svt-av1/usr:/inputs/libva/usr:/inputs/libdrm/usr:/inputs/zlib-rs/usr
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --cc=clang --cxx=clang++ --disable-everything --enable-shared --disable-static --disable-stripping --disable-doc --disable-network --disable-autodetect --disable-avdevice --disable-swscale --disable-ffmpeg --disable-ffprobe --disable-ffplay --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib --disable-iconv --enable-libopus --enable-libvorbis --enable-libmp3lame --enable-libvpx --enable-libsvtav1 --build-suffix=_pool --enable-decoder=alac --enable-decoder=ass --enable-decoder=av1 --enable-decoder=dds --enable-decoder=exr --enable-decoder=flac --enable-decoder=gif --enable-decoder=hdr --enable-decoder=libdav1d --enable-decoder=movtext --enable-decoder=mp3 --enable-decoder=mp3float --enable-decoder=opus --enable-decoder=pam --enable-decoder=pbm --enable-decoder=pcm_f32le --enable-decoder=pcm_s16le --enable-decoder=pcm_s24le --enable-decoder=pcm_s32le --enable-decoder=pcm_u8 --enable-decoder=pfm --enable-decoder=pgm --enable-decoder=phm --enable-decoder=ppm --enable-decoder=qoi --enable-decoder=ssa --enable-decoder=subrip --enable-decoder=targa --enable-decoder=theora --enable-decoder=vorbis --enable-decoder=vp8 --enable-decoder=vp9 --enable-decoder=wavpack --enable-decoder=webvtt --enable-decoder=xbm --enable-decoder=xpm --enable-demuxer=aac --enable-demuxer=flac --enable-demuxer=gif --enable-demuxer=image2pipe --enable-demuxer=image_dds_pipe --enable-demuxer=image_exr_pipe --enable-demuxer=image_hdr_pipe --enable-demuxer=image_pam_pipe --enable-demuxer=image_pbm_pipe --enable-demuxer=image_pfm_pipe --enable-demuxer=image_pgm_pipe --enable-demuxer=image_phm_pipe --enable-demuxer=image_ppm_pipe --enable-demuxer=image_qoi_pipe --enable-demuxer=image_xbm_pipe --enable-demuxer=image_xpm_pipe --enable-demuxer=matroska --enable-demuxer=mov --enable-demuxer=mp3 --enable-demuxer=mpegts --enable-demuxer=ogg --enable-demuxer=wav --enable-demuxer=wv --enable-encoder=av1_vaapi --enable-encoder=flac --enable-encoder=gif --enable-encoder=libmp3lame --enable-encoder=libopus --enable-encoder=libsvtav1 --enable-encoder=libvorbis --enable-encoder=libvpx_vp9 --enable-encoder=vp9_vaapi --enable-filter=bwdif --enable-filter=deinterlace_vaapi --enable-filter=format --enable-filter=palettegen --enable-filter=paletteuse --enable-hwaccel=av1_vaapi --enable-hwaccel=vp8_vaapi --enable-hwaccel=vp9_vaapi --enable-muxer=flac --enable-muxer=gif --enable-muxer=matroska --enable-muxer=mp3 --enable-muxer=mp4 --enable-muxer=ogg --enable-muxer=webm --enable-parser=av1 --enable-parser=flac --enable-parser=mpegaudio --enable-parser=opus --enable-parser=vorbis --enable-parser=vp3 --enable-parser=vp8 --enable-parser=vp9 --enable-decoder=aac --enable-decoder=aac_latm --enable-decoder=h264 --enable-decoder=hevc --enable-encoder=aac --enable-encoder=h264_vaapi --enable-encoder=hevc_vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-parser=aac --enable-parser=aac_latm --enable-parser=h264 --enable-parser=hevc
@@ -1598,9 +1598,9 @@ environment SOURCE_DATE_EPOCH=1795133900
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/dav1d/usr/lib/pkgconfig:/inputs/dav1d/usr/share/pkgconfig:/inputs/opus/usr/lib/pkgconfig:/inputs/opus/usr/share/pkgconfig:/inputs/libvorbis/usr/lib/pkgconfig:/inputs/libvorbis/usr/share/pkgconfig:/inputs/lame/usr/lib/pkgconfig:/inputs/lame/usr/share/pkgconfig:/inputs/libvpx/usr/lib/pkgconfig:/inputs/libvpx/usr/share/pkgconfig:/inputs/svt-av1/usr/lib/pkgconfig:/inputs/svt-av1/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/dav1d/usr:/inputs/opus/usr:/inputs/libvorbis/usr:/inputs/lame/usr:/inputs/libvpx/usr:/inputs/svt-av1/usr:/inputs/libva/usr:/inputs/libdrm/usr:/inputs/zlib-rs/usr
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --cc=clang --cxx=clang++ --disable-everything --enable-shared --disable-static --disable-stripping --disable-doc --disable-network --disable-autodetect --disable-avdevice --disable-swscale --disable-ffmpeg --disable-ffprobe --disable-ffplay --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib --disable-iconv --enable-libopus --enable-libvorbis --enable-libmp3lame --enable-libvpx --enable-libsvtav1 --enable-decoder=alac --enable-decoder=ass --enable-decoder=av1 --enable-decoder=dds --enable-decoder=exr --enable-decoder=flac --enable-decoder=gif --enable-decoder=hdr --enable-decoder=libdav1d --enable-decoder=movtext --enable-decoder=mp3 --enable-decoder=mp3float --enable-decoder=opus --enable-decoder=pam --enable-decoder=pbm --enable-decoder=pcm_f32le --enable-decoder=pcm_s16le --enable-decoder=pcm_s24le --enable-decoder=pcm_s32le --enable-decoder=pcm_u8 --enable-decoder=pfm --enable-decoder=pgm --enable-decoder=phm --enable-decoder=ppm --enable-decoder=qoi --enable-decoder=ssa --enable-decoder=subrip --enable-decoder=targa --enable-decoder=theora --enable-decoder=vorbis --enable-decoder=vp8 --enable-decoder=vp9 --enable-decoder=wavpack --enable-decoder=webvtt --enable-decoder=xbm --enable-decoder=xpm --enable-demuxer=aac --enable-demuxer=flac --enable-demuxer=gif --enable-demuxer=image2pipe --enable-demuxer=image_dds_pipe --enable-demuxer=image_exr_pipe --enable-demuxer=image_hdr_pipe --enable-demuxer=image_pam_pipe --enable-demuxer=image_pbm_pipe --enable-demuxer=image_pfm_pipe --enable-demuxer=image_pgm_pipe --enable-demuxer=image_phm_pipe --enable-demuxer=image_ppm_pipe --enable-demuxer=image_qoi_pipe --enable-demuxer=image_xbm_pipe --enable-demuxer=image_xpm_pipe --enable-demuxer=matroska --enable-demuxer=mov --enable-demuxer=mp3 --enable-demuxer=mpegts --enable-demuxer=ogg --enable-demuxer=wav --enable-demuxer=wv --enable-encoder=av1_vaapi --enable-encoder=flac --enable-encoder=gif --enable-encoder=libmp3lame --enable-encoder=libopus --enable-encoder=libsvtav1 --enable-encoder=libvorbis --enable-encoder=libvpx_vp9 --enable-encoder=vp9_vaapi --enable-filter=bwdif --enable-filter=deinterlace_vaapi --enable-filter=format --enable-filter=palettegen --enable-filter=paletteuse --enable-hwaccel=av1_vaapi --enable-hwaccel=vp8_vaapi --enable-hwaccel=vp9_vaapi --enable-muxer=flac --enable-muxer=gif --enable-muxer=matroska --enable-muxer=mp3 --enable-muxer=mp4 --enable-muxer=ogg --enable-muxer=webm --enable-parser=av1 --enable-parser=flac --enable-parser=mpegaudio --enable-parser=opus --enable-parser=vorbis --enable-parser=vp3 --enable-parser=vp8 --enable-parser=vp9
@@ -1782,9 +1782,9 @@ environment SOURCE_DATE_EPOCH=1797573821
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/gmp/usr/include -I/inputs/gsl/usr/include -I/inputs/mpfi/usr/include -I/inputs/mpfr/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/gmp/usr/include -I/inputs/gsl/usr/include -I/inputs/mpfi/usr/include -I/inputs/mpfr/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/gmp/usr/lib -L/inputs/gsl/usr/lib -L/inputs/mpfi/usr/lib -L/inputs/mpfr/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/gmp/usr/include -I/inputs/gsl/usr/include -I/inputs/mpfi/usr/include -I/inputs/mpfr/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/gmp/usr/include -I/inputs/gsl/usr/include -I/inputs/mpfi/usr/include -I/inputs/mpfr/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/gmp/usr/lib -L/inputs/gsl/usr/lib -L/inputs/mpfi/usr/lib -L/inputs/mpfr/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/gmp/usr/lib/pkgconfig:/inputs/gmp/usr/share/pkgconfig:/inputs/gsl/usr/lib/pkgconfig:/inputs/gsl/usr/share/pkgconfig:/inputs/mpfi/usr/lib/pkgconfig:/inputs/mpfi/usr/share/pkgconfig:/inputs/mpfr/usr/lib/pkgconfig:/inputs/mpfr/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/gmp/usr:/inputs/gsl/usr:/inputs/mpfi/usr:/inputs/mpfr/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static --disable-gmpxx --disable-ecm --disable-bernmm --disable-ntl --disable-pari --disable-debug --disable-png --disable-dl --enable-gsl --disable-lapack --disable-cocoa --disable-ao --disable-glpk --disable-samplerate --disable-curl --disable-fltk --enable-gettext --disable-khicas --disable-micropy --disable-quickjs ac_cv_header_mpfi_h=yes ac_cv_header_readline_readline_h=no
@@ -1863,9 +1863,9 @@ environment SOURCE_DATE_EPOCH=1690719513
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
 environment CXX=g++
-environment CFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --sysroot=/sysroot
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --enable-option-checking=fatal --build=haswell-pc-linux-gnu --disable-fat --disable-cxx --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -1894,9 +1894,9 @@ environment SOURCE_DATE_EPOCH=1796085342
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -1940,9 +1940,9 @@ environment SOURCE_DATE_EPOCH=1789669890
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-cxx --disable-prof --disable-dss --disable-static --enable-libdl --enable-syscall --with-lg-page=12 --with-lg-hugepage=21 --with-lg-vaddr=48
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2001,9 +2001,9 @@ environment CC=clang
 environment CXX=clang++
 environment PKG_CONFIG_LIBDIR=
 environment CGO_ENABLED=1
-environment CGO_CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CGO_CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DISABLE_INTRINSIC -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBPAGE_VTAB -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_MEMORY_MANAGEMENT -DSQLITE_ENABLE_OFFSET_SQL_FUNC -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_RBU -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_STAT4 -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_LIKE_DOESNT_MATCH_BLOBS -DSQLITE_THREADSAFE=1 -DSQLITE_WITHOUT_ZONEMALLOC
-environment CGO_LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CGO_CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment CGO_CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DISABLE_INTRINSIC -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBPAGE_VTAB -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_MEMORY_MANAGEMENT -DSQLITE_ENABLE_OFFSET_SQL_FUNC -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_RBU -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_STAT4 -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_LIKE_DOESNT_MATCH_BLOBS -DSQLITE_THREADSAFE=1 -DSQLITE_WITHOUT_ZONEMALLOC
+environment CGO_LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment GOOS=linux
 environment GOARCH=amd64
 environment GOAMD64=v3
@@ -2079,9 +2079,9 @@ environment SOURCE_DATE_EPOCH=1779694828
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-vlock --disable-compress --without-zlib --without-bzip2 --without-lzma --without-zstd --disable-xkb --disable-memcheck --disable-tests --disable-optional-progs --disable-libkeymap --disable-libkfont --enable-nls
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2175,9 +2175,9 @@ environment SOURCE_DATE_EPOCH=1758105707
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 environment CPPFLAGS=-DKVZ_BIT_DEPTH=10
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-shared --program-suffix=-main10
@@ -2204,9 +2204,9 @@ environment SOURCE_DATE_EPOCH=1758105707
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2236,9 +2236,9 @@ environment SOURCE_DATE_EPOCH=1796820700
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-frontend --disable-decoder --disable-unit-tests --disable-hardening --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2295,9 +2295,9 @@ environment SOURCE_DATE_EPOCH=1796143491
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 create /source/NEWS, empty, where the release has none
 run in /source: autoreconf --force --install --verbose
@@ -2337,9 +2337,9 @@ environment SOURCE_DATE_EPOCH=1775412590
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --directory=libcap --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no into /effective/make-database
@@ -2366,9 +2366,9 @@ environment SOURCE_DATE_EPOCH=1780044610
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Damdgpu=enabled -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2404,9 +2404,9 @@ environment SOURCE_DATE_EPOCH=1796390073
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-builddir --enable-exec-static-tramp --disable-docs --disable-static --enable-symvers
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2448,9 +2448,9 @@ environment SOURCE_DATE_EPOCH=1796652645
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-doc --enable-aesni-support --enable-shaext-support --enable-pclmul-support --enable-sse41-support --enable-avx-support --enable-avx2-support --enable-avx512-support --enable-gfni-support --enable-drng-support --enable-padlock-support --enable-jent-support
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2491,9 +2491,9 @@ environment SOURCE_DATE_EPOCH=1797013151
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dasm=enabled -Dentrypoint-patching=disabled -Dx11=disabled -Dglx=disabled -Dgles1=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2538,9 +2538,9 @@ environment SOURCE_DATE_EPOCH=1750089751
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -ffast-math -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -ffast-math -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -ffast-math -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -ffast-math -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2567,9 +2567,9 @@ environment SOURCE_DATE_EPOCH=1786727419
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2601,9 +2601,9 @@ environment SOURCE_DATE_EPOCH=1795206333
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-python --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2669,9 +2669,9 @@ environment SOURCE_DATE_EPOCH=1798539024
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -g -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libsepol/usr/include -I/inputs/pcre2/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -g -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libsepol/usr/include -I/inputs/pcre2/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libsepol/usr/lib -L/inputs/pcre2/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -g -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/libsepol/usr/include -I/inputs/pcre2/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -g -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/libsepol/usr/include -I/inputs/pcre2/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/libsepol/usr/lib -L/inputs/pcre2/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libsepol/usr/lib/pkgconfig:/inputs/libsepol/usr/share/pkgconfig:/inputs/pcre2/usr/lib/pkgconfig:/inputs/pcre2/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libsepol/usr:/inputs/pcre2/usr
 environment LC_ALL=C
@@ -2705,9 +2705,9 @@ environment SOURCE_DATE_EPOCH=1798539025
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib DISABLE_SHARED=y DISABLE_CIL=y into /effective/make-database
@@ -2736,9 +2736,9 @@ environment SOURCE_DATE_EPOCH=1743228496
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libogg/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/libogg/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/libogg/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/libogg/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libogg/usr/lib/pkgconfig:/inputs/libogg/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libogg/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-examples --disable-spec --disable-doc --disable-static
@@ -2781,9 +2781,9 @@ environment SOURCE_DATE_EPOCH=1789309279
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-gssapi --disable-authdes --disable-rpcdb --enable-ipv6 --enable-symvers --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -2835,9 +2835,9 @@ environment SOURCE_DATE_EPOCH=1783498558
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/libdrm/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/libdrm/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/libdrm/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dwith_x11=no -Dwith_glx=no -Dwith_wayland=no -Dwith_win32=no
@@ -2871,9 +2871,9 @@ environment SOURCE_DATE_EPOCH=1593844377
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O3 -ffast-math -D_REENTRANT -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O3 -ffast-math -D_REENTRANT -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libogg/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O3 -ffast-math -D_REENTRANT -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/libogg/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O3 -ffast-math -D_REENTRANT -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/libogg/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/libogg/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libogg/usr/lib/pkgconfig:/inputs/libogg/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libogg/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-docs --disable-examples --disable-static
@@ -2918,9 +2918,9 @@ environment SOURCE_DATE_EPOCH=1787323272
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --enable-shared --disable-static --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-vp8 --disable-vp9-decoder --enable-vp9-highbitdepth
 capture in /build: tail -v -n +1 vpx_config.h config.mk into /effective/configure-records
@@ -2963,9 +2963,9 @@ environment SOURCE_DATE_EPOCH=1762795951
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
 environment CXX=g++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --sysroot=/sysroot
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-hashes=yescrypt --disable-obsolete-api --disable-xcrypt-compat-files --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -3652,9 +3652,9 @@ environment SOURCE_DATE_EPOCH=1794289748
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --directory=lib --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1 into /effective/make-database
@@ -3694,9 +3694,9 @@ environment SOURCE_DATE_EPOCH=1797891068
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-llvm-translator/usr/lib -L/inputs/spirv-tools/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/spirv-llvm-translator/usr/lib -L/inputs/spirv-tools/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/spirv-llvm-translator/usr/lib/pkgconfig:/inputs/spirv-llvm-translator/usr/share/pkgconfig:/inputs/spirv-tools/usr/lib/pkgconfig:/inputs/spirv-tools/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/spirv-llvm-translator/usr:/inputs/spirv-tools/usr
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers= -Dglx=disabled -Dopengl=false -Dmesa-clc=enabled -Dinstall-mesa-clc=true -Dllvm=enabled -Dshared-llvm=disabled -Dcpp_rtti=false -Dspirv-tools=enabled -Dzlib=disabled
@@ -3746,9 +3746,9 @@ environment SOURCE_DATE_EPOCH=1797891068
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib -L/inputs/libglvnd/usr/lib -L/inputs/libva/usr/lib -L/inputs/wayland/usr/lib -L/inputs/wayland-protocols/usr/lib -L/inputs/elfutils/usr/lib -L/inputs/zstd/usr/lib -L/inputs/expat/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/mesa-clc/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/libdrm/usr/lib -L/inputs/libglvnd/usr/lib -L/inputs/libva/usr/lib -L/inputs/wayland/usr/lib -L/inputs/wayland-protocols/usr/lib -L/inputs/elfutils/usr/lib -L/inputs/zstd/usr/lib -L/inputs/expat/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/mesa-clc/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/libglvnd/usr/lib/pkgconfig:/inputs/libglvnd/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig:/inputs/wayland-protocols/usr/lib/pkgconfig:/inputs/wayland-protocols/usr/share/pkgconfig:/inputs/elfutils/usr/lib/pkgconfig:/inputs/elfutils/usr/share/pkgconfig:/inputs/zstd/usr/lib/pkgconfig:/inputs/zstd/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/mesa-clc/usr/lib/pkgconfig:/inputs/mesa-clc/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/libglvnd/usr:/inputs/libva/usr:/inputs/wayland/usr:/inputs/wayland-protocols/usr:/inputs/elfutils/usr:/inputs/zstd/usr:/inputs/expat/usr:/inputs/zlib-rs/usr:/inputs/mesa-clc/usr
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dplatforms=wayland -Dgallium-drivers=iris,radeonsi,virgl -Dvulkan-drivers=intel,amd -Dvulkan-layers=device-select -Degl=enabled -Dgbm=enabled -Dgles2=enabled -Dglx=disabled -Dglvnd=enabled -Dgallium-va=enabled -Dvideo-codecs=av1dec,av1enc,vp9dec,jpegdec -Dllvm=disabled -Damd-use-llvm=false -Dmesa-clc=system -Dshader-cache=enabled -Dzstd=enabled -Dexpat=enabled -Dallow-kcmp=enabled -Dintel-rt=enabled
@@ -3810,9 +3810,9 @@ environment SOURCE_DATE_EPOCH=1648904265
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/gmp/usr/include -I/inputs/mpfr/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/gmp/usr/include -I/inputs/mpfr/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/gmp/usr/lib -L/inputs/mpfr/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/gmp/usr/include -I/inputs/mpfr/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/gmp/usr/include -I/inputs/mpfr/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/gmp/usr/lib -L/inputs/mpfr/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/gmp/usr/lib/pkgconfig:/inputs/gmp/usr/share/pkgconfig:/inputs/mpfr/usr/lib/pkgconfig:/inputs/mpfr/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/gmp/usr:/inputs/mpfr/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static
@@ -3843,9 +3843,9 @@ environment SOURCE_DATE_EPOCH=1742462545
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
 environment CXX=g++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/gmp/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/gmp/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/gmp/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --sysroot=/sysroot -I/inputs/gmp/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --sysroot=/sysroot -I/inputs/gmp/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --sysroot=/sysroot -L/inputs/gmp/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/gmp/usr/lib/pkgconfig:/inputs/gmp/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/gmp/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-thread-safe --disable-shared-cache --disable-decimal-float --disable-float128 --disable-static
@@ -3891,9 +3891,9 @@ environment SOURCE_DATE_EPOCH=1767174573
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 hold /source/configure to taking every option asked:
     --with-shared
@@ -3986,9 +3986,9 @@ environment SOURCE_DATE_EPOCH=1792655395
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dtests=disabled
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -4050,9 +4050,9 @@ environment SOURCE_DATE_EPOCH=1796135136
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./Configure linux-x86_64 --prefix=/usr --libdir=/usr/lib --openssldir=/etc/ssl enable-ktls enable-ec_nistp_64_gcc_128 enable-tls1 enable-tls1_1 enable-legacy enable-md4 enable-des enable-rc4 enable-deprecated enable-thread-pool enable-default-thread-pool no-aria no-bf no-camellia no-cast no-comp no-docs no-ec2m no-engine no-gost no-idea no-mdc2 no-psk no-quic no-rc2 no-rc5 no-seed no-sm2 no-sm3 no-sm4 no-srp no-weak-ssl-ciphers no-whirlpool no-ssl3 no-ssl3-method no-dtls1 no-dtls1-method no-tests
 capture in /source: perl configdata.pm --options into /effective/configdata-options
@@ -4119,9 +4119,9 @@ environment SOURCE_DATE_EPOCH=1768341728
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dintrinsics=enabled -Drtcd=enabled -Dtests=disabled
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -4155,10 +4155,10 @@ environment SOURCE_DATE_EPOCH=1797328417
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_UNICODE=ON -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=OFF -DPCRE2_SYMVERS=ON
@@ -4307,10 +4307,10 @@ environment SOURCE_DATE_EPOCH=1795209277
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DSPIRV_HEADERS_ENABLE_TESTS=OFF
@@ -4332,10 +4332,10 @@ environment SOURCE_DATE_EPOCH=1795700379
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-headers/usr/lib
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/spirv-headers/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/spirv-headers/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/spirv-headers/usr/lib
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/spirv-headers/usr/include
 environment PKG_CONFIG_LIBDIR=/inputs/spirv-headers/usr/lib/pkgconfig:/inputs/spirv-headers/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/spirv-headers/usr
 environment DESTDIR=/destination
@@ -4360,10 +4360,10 @@ environment SOURCE_DATE_EPOCH=1795533365
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-headers/usr/lib
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/spirv-headers/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/spirv-headers/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/spirv-headers/usr/lib
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/spirv-headers/usr/include
 environment PKG_CONFIG_LIBDIR=/inputs/spirv-headers/usr/lib/pkgconfig:/inputs/spirv-headers/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/spirv-headers/usr
 environment DESTDIR=/destination
@@ -4401,10 +4401,10 @@ environment SOURCE_DATE_EPOCH=1793604323
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_APPS=OFF -DBUILD_TESTING=OFF
@@ -4528,9 +4528,9 @@ environment SOURCE_DATE_EPOCH=1797518573
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dselinux=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127 -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -4891,9 +4891,9 @@ environment SOURCE_DATE_EPOCH=1789987631
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ncurses/usr/lib -L/inputs/libcap-ng/usr/lib
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/ncurses/usr/lib -L/inputs/libcap-ng/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/ncurses/usr/lib/pkgconfig:/inputs/ncurses/usr/share/pkgconfig:/inputs/libcap-ng/usr/lib/pkgconfig:/inputs/libcap-ng/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/ncurses/usr:/inputs/libcap-ng/usr
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --bindir=/usr/bin --sbindir=/usr/sbin --disable-static --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --without-udev --disable-libmount-udev-support --enable-libmount-mountfd-support --enable-widechar --without-selinux --without-audit --with-btrfs --without-econf --without-cryptsetup --disable-login --disable-su --disable-runuser --disable-chfn-chsh --without-user --disable-agetty --disable-sulogin --disable-makeinstall-setuid --disable-makeinstall-chown --disable-makeinstall-tty-setgid --with-ncursesw --with-tinfo --without-readline --with-cap-ng --without-libmagic --disable-cramfs --disable-minix --disable-bfs --with-util --enable-hwclock-gplv3 --enable-hwclock-cmos --disable-asciidoc --disable-poman --disable-bash-completion --enable-nls
@@ -5137,10 +5137,10 @@ environment SOURCE_DATE_EPOCH=1797565990
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
 run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DVULKAN_HEADERS_ENABLE_TESTS=OFF
@@ -5164,10 +5164,10 @@ environment SOURCE_DATE_EPOCH=1797573575
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/vulkan-headers/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/vulkan-headers/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/vulkan-headers/usr/lib
-environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/vulkan-headers/usr/include
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/vulkan-headers/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/vulkan-headers/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/vulkan-headers/usr/lib
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/vulkan-headers/usr/include
 environment PKG_CONFIG_LIBDIR=/inputs/vulkan-headers/usr/lib/pkgconfig:/inputs/vulkan-headers/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/vulkan-headers/usr
 environment DESTDIR=/destination
@@ -5193,9 +5193,9 @@ environment SOURCE_DATE_EPOCH=1793289692
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/wayland/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/wayland/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/wayland/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/wayland/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/wayland/usr
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dtests=false
@@ -5219,9 +5219,9 @@ environment SOURCE_DATE_EPOCH=1784215525
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libffi/usr/lib -L/inputs/expat/usr/lib
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1 -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -L/inputs/libffi/usr/lib -L/inputs/expat/usr/lib
 environment PKG_CONFIG_LIBDIR=/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libffi/usr:/inputs/expat/usr
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Ddocumentation=false -Ddtd_validation=false -Dtests=false
@@ -5291,9 +5291,9 @@ environment SOURCE_DATE_EPOCH=1796314337
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-lzma-links --disable-scripts --disable-doc --disable-microlzma --enable-lzip-decoder --enable-threads --enable-symbol-versions --enable-clmul-crc --enable-nls --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
@@ -5389,9 +5389,9 @@ environment SOURCE_DATE_EPOCH=1795475515
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc
 environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --directory=lib --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1 into /effective/make-database

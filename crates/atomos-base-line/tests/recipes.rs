@@ -5,6 +5,10 @@
 //! properties, the plans of each build system's kind, a recipe that
 //! contradicts itself, and what the recipes' plans made, read back.
 
+/// The line's Go recipe planned, and a Go recipe that contradicts itself.
+#[path = "recipes/go.rs"]
+mod go;
+
 use std::fmt::Write as _;
 
 use atomos_base_line::BASE;
@@ -19,9 +23,7 @@ use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
-/// The line's Go recipe planned, and a Go recipe that contradicts itself.
-#[path = "recipes/go.rs"]
-mod go;
+use go::{CXX, LINKED, ROOTED};
 
 /// The oracle of atomos's CIL compiler, `secilc`, built in its guest from
 /// the release the line's `SELinux` recipes pin.
@@ -360,12 +362,13 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
     let compilers = Compilers {
         clang: [1; 32],
         gcc: [2; 32],
-        rust: [3; 32],
+        rust: Some([3; 32]),
     };
     let inputs = built_inputs(recipe);
     let given = Given {
         protocol,
         environment: &environment,
+        root: &[4; 32],
         compilers: &compilers,
         inputs: &inputs,
         module_certificate: Some(&TEST_CERTIFICATE),
@@ -376,24 +379,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
 /// The key of `recipe` in the line, with fixed environments, compilers and
 /// protocol.
 fn keys(recipe: &Recipe) -> [u8; 32] {
-    let environment = Environment {
-        output: [0; 32],
-        description: [0; 32],
-    };
-    let compilers = Compilers {
-        clang: [1; 32],
-        gcc: [2; 32],
-        rust: [3; 32],
-    };
-    let inputs = built_inputs(recipe);
-    let given = Given {
-        protocol: &[0; 32],
-        environment: &environment,
-        compilers: &compilers,
-        inputs: &inputs,
-        module_certificate: Some(&TEST_CERTIFICATE),
-    };
-    *recipe.keyed(&BASE, &given).expect("keyed").key().digest()
+    key(recipe, &BASE, &[0; 32], &[0; 32])
 }
 
 /// A profile other than the line's in one setting.
@@ -606,15 +592,15 @@ proptest! {
         let mut compile = vec![format!("-march={}", BASE.baseline.word())];
         compile.extend(defaults.iter().enumerate().filter(|(at, flag)| stays(*at) && !link_flag(flag)).map(|(_, flag)| (*flag).to_owned()));
         compile.extend(adds.iter().filter(|flag| !link_flag(flag)).map(|flag| (*flag).to_owned()));
+        // Each line closed by the toolchain's root it compiles against.
+        compile.extend(ROOTED.map(str::to_owned));
         prop_assert_eq!(variable("CFLAGS"), compile.clone());
+        compile.extend(CXX.map(str::to_owned));
         prop_assert_eq!(variable("CXXFLAGS"), compile);
         let mut link: Vec<String> = defaults.iter().enumerate().filter(|(at, flag)| stays(*at) && link_flag(flag)).map(|(_, flag)| (*flag).to_owned()).collect();
         link.extend(adds.iter().filter(|flag| link_flag(flag)).map(|flag| (*flag).to_owned()));
-        if link.is_empty() {
-            prop_assert_eq!(variable("LDFLAGS"), vec![String::new()]);
-        } else {
-            prop_assert_eq!(variable("LDFLAGS"), link);
-        }
+        link.extend(ROOTED.into_iter().chain(LINKED).map(str::to_owned));
+        prop_assert_eq!(variable("LDFLAGS"), link);
     }
 }
 
@@ -1436,6 +1422,7 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
         // line is the baseline and the common part, no release flag.
         let mut compile = vec![format!("-march={}", BASE.baseline.word())];
         compile.extend(PROFILE.compile.iter().map(|flag| (*flag).to_owned()));
+        compile.extend(ROOTED.map(str::to_owned));
         assert!(
             each.environment
                 .contains(&("CFLAGS".to_owned(), compile.join(" "))),

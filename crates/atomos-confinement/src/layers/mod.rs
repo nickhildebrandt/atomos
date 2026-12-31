@@ -177,27 +177,6 @@ pub enum Error {
         /// What it was asked to be.
         bytes: u64,
     },
-    /// The hard limit this process was started with is below the one a
-    /// program action holds exactly: raising it needs a capability, and a
-    /// lower one would show a build another machine (roadmap M24.72).
-    #[error(
-        "this machine's hard limit of {resource} is {}, below the {} every build has: start the build with that hard limit or more (systemd's `LimitNOFILE=` and `LimitSTACK=`, a shell's `ulimit -H`), for a build is never shown a lower one",
-        said_limit(*machine),
-        said_limit(*needed)
-    )]
-    Below {
-        /// The limit, as getrlimit(2) names it.
-        resource: &'static str,
-        /// The machine's hard limit: none for none.
-        machine: Option<u64>,
-        /// The hard limit the action holds: none for none.
-        needed: Option<u64>,
-    },
-}
-
-/// A limit as getrlimit(2)'s reader says it: its number, or `unlimited`.
-fn said_limit(limit: Option<u64>) -> String {
-    limit.map_or_else(|| "unlimited".to_owned(), |limit| limit.to_string())
 }
 
 /// The bounds of a helper's resources, each its soft and hard limit, and

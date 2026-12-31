@@ -942,3 +942,15 @@ fn every_pass_of_the_toolchain_is_given_glibc_s_heap_step_of_64_mib() {
     }
     assert_eq!(passes, 11);
 }
+
+/// Verifies: buildpath's hand-over 2 item 4 (an image's recipe is
+/// compiled against the toolchain's root, its compile line the profile's
+/// and the root's). Technique: the requirement's own scenario, the line
+/// against its toolchain. Oracle: the root's own resource directory, as
+/// the toolchain names it from its compiler's release: the one an image's
+/// link line takes compiler-rt from is the one the root holds.
+#[test]
+fn the_line_links_against_the_resource_directory_its_toolchain_lays() {
+    let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
+    assert_eq!(BASE.resources, toolchain.resources());
+}

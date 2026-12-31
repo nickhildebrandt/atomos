@@ -96,6 +96,7 @@
 //!         state: "/var",
 //!         runtime: "/run",
 //!     },
+//!     resources: "/usr/lib/clang/23",
 //! };
 //! // A recipe, read from its file's text: the kernel's headers.
 //! let recipe = atomos_recipe::read(
@@ -133,13 +134,14 @@
 //! "#,
 //! )?;
 //! let environment = Environment { output: [1; 32], description: [2; 32] };
-//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: Some([5; 32]) };
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
 //! let given = Given {
 //!     protocol: &[0; 32],
 //!     environment: &environment,
+//!     root: &[7; 32],
 //!     compilers: &compilers,
 //!     inputs: &BTreeMap::new(),
 //!     module_certificate: Some(&certificate),
@@ -719,6 +721,13 @@ pub struct Line {
     pub profile: BuildProfile,
     /// Where it installs into.
     pub layout: Layout,
+    /// Where the toolchain's root -- which every image recipe is compiled
+    /// and linked against, laid at [`plan::ROOT`] -- holds its compiler's
+    /// runtime, compiler-rt's builtins and start files: the resource
+    /// directory a Clang of the toolchain's release names
+    /// ([`toolchain::Toolchain::resources`], `/usr/lib/clang/23`); the base
+    /// line's tests hold the two the same.
+    pub resources: &'static str,
 }
 
 impl Recipe {

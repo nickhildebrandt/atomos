@@ -50,10 +50,11 @@ atomos-accounts = { workspace = true }
 # tests make packages' and images' archives with (decision 0135).
 atomos-archive = { workspace = true }
 # What arrives compressed -- the archive's xz index, a package's data.tar in
-# xz or gzip, a crate's gzip and a toolchain's xz tarball -- decoded by the
+# xz or gzip, a crate's gzip, a toolchain's xz tarball and the official
+# LLVM's Zstandard archive the line's grounds unpack -- decoded by the
 # one bounded decoder (roadmap M4.80), Debian's liblzma and zlib, linked
 # dynamically (decision 0039).
-atomos-archive-decoder = { features = ["deflate", "xz"], workspace = true }
+atomos-archive-decoder = { features = ["deflate", "xz", "zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
@@ -238,7 +239,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # Indexes, packages and tarballs compressed as Debian and the upstreams
 # compress them, by the one encoder (C-FORMATS-1).
-atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
+atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = true }
 # The line's recipes, its toolchain and the keys they name: the base laid
 # from the line's own outputs, each release's pin held to its project's key,
 # and the toolchain's root held to no file of the environment (roadmap

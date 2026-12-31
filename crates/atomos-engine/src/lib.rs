@@ -27,6 +27,7 @@ pub mod ecosystem;
 pub mod edges;
 pub mod environment;
 pub mod facility;
+pub mod grounds;
 pub mod host;
 pub mod image_caches;
 pub mod images;

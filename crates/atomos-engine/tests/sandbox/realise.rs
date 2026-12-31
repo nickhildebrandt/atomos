@@ -471,3 +471,227 @@ pub(super) fn a_laid_crate_is_read_only_and_only_the_one_pinned(work: &Path) {
     );
     assert!(directories(work).is_empty(), "nothing is left");
 }
+
+/// The standing directories of the one sandbox in `work`
+/// (`Sandbox::realise`'s trees written once), by name.
+fn standing(work: &Path) -> Vec<String> {
+    let mut names: Vec<String> = directories(work)
+        .into_iter()
+        .filter_map(|sandbox| std::fs::read_dir(sandbox.join("standing")).ok())
+        .flatten()
+        .map(|entry| {
+            entry
+                .expect("a standing directory")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// buildpath's hand-over 2 item 5 (requirement: a tree laid read-only is
+/// written once for every plan of a sandbox while it is as it was, and
+/// written anew once it changed; the root is an overlay whose upper layer
+/// is the plan's own, so that a plan sees none of the mount points of the
+/// one before and writes nothing into the root; technique: state
+/// transition over five plans on one sandbox -- one with an input, one
+/// without, one that writes into the root, one on the root changed, and
+/// the input laid again once it was let go; oracle: the standing
+/// directories on disk, what `ls` shows of `/`, and `mount(2)`'s
+/// `MS_RDONLY`, `EROFS`). A tree let go after its last reader is taken
+/// away then (the coordinator's ruling of 2026-12-30 23:13, 5 (a)).
+/// Nothing is left once the sandbox is dropped.
+pub(super) fn a_tree_laid_again_is_written_once(work: &Path) {
+    let mut root = with_a_shell();
+    let mut input = Rootfs::new();
+    input
+        .write("/lib/libz.a", b"!<arch>\n", 0o644)
+        .expect("an input's file");
+    let sandbox = sandbox_in(work);
+    let top = plan(vec![Step::Capture {
+        directory: "/build".to_owned(),
+        command: words(&["busybox", "ls", "/"]),
+        into: "/destination/top".to_owned(),
+    }]);
+    let realise = |root: &Rootfs, plan: &Plan, laid: &[Laid<'_>]| {
+        sandbox.realise(&Realisation {
+            recipe: "hello",
+            root,
+            plan,
+            release: None,
+            releases: &[],
+            certificate: None,
+            crates: &[],
+            laid,
+            jobs: 1,
+        })
+    };
+    let seen = |realised: Result<Realised, sandbox::Error>| -> Vec<String> {
+        let realised = realised.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        String::from_utf8_lossy(realised.destination.read("/top").expect("what ls showed"))
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect()
+    };
+    let with_input = [Laid {
+        path: "/inputs/zlib",
+        tree: &input,
+        access: Access::Linked,
+    }];
+    let first = seen(realise(&root, &top, &with_input));
+    assert!(first.contains(&"inputs".to_owned()), "{first:?}");
+    assert_eq!(standing(work), ["0", "1"], "the root and the input");
+
+    let second = seen(realise(&root, &top, &[]));
+    assert!(
+        !second.contains(&"inputs".to_owned()),
+        "the first plan's mount point is gone with its upper layer: {second:?}"
+    );
+    assert_eq!(standing(work), ["0", "1"], "the root is not written again");
+
+    let writing = plan(vec![Step::Run {
+        directory: "/build".to_owned(),
+        command: words(&["busybox", "touch", "/written"]),
+    }]);
+    match realise(&root, &writing, &[]) {
+        Err(sandbox::Error::Refused { status, .. }) => {
+            assert!(status.contains("step 1 of the plan failed"), "{status}");
+        }
+        other => panic!("a write into the root: {other:?}"),
+    }
+    let third = seen(realise(&root, &top, &[]));
+    assert!(!third.contains(&"written".to_owned()), "{third:?}");
+
+    root.write("/etc/hostname", b"changed\n", 0o644)
+        .expect("written");
+    let changed = seen(realise(&root, &top, &[]));
+    assert_eq!(changed, second, "the same paths at the top");
+    assert_eq!(
+        standing(work),
+        ["1", "2"],
+        "the root written anew, the old one taken away, the input standing"
+    );
+
+    // Its last reader realised, the input is let go: its directory goes
+    // now, not with the sandbox; laid once more, it is written anew.
+    sandbox.let_go(&input).expect("the input let go");
+    assert_eq!(standing(work), ["2"], "the input's directory taken away");
+    sandbox.let_go(&input).expect("nothing stands to let go");
+    assert_eq!(standing(work), ["2"]);
+    assert_eq!(seen(realise(&root, &top, &with_input)), first);
+    assert_eq!(standing(work), ["2", "3"], "the input written anew");
+    drop(sandbox);
+    assert!(directories(work).is_empty(), "nothing is left");
+}
+
+/// The kernel's settings a build reads, under `/proc/sys`, and the value
+/// the sandbox shows of each (`hermetic::SETTINGS`), as a plan's step
+/// reads them.
+const SETTINGS: [(&str, &str); 7] = [
+    ("kernel/randomize_va_space", "2"),
+    ("vm/mmap_rnd_bits", "28"),
+    ("vm/mmap_rnd_compat_bits", "8"),
+    ("fs/protected_fifos", "1"),
+    ("fs/protected_hardlinks", "1"),
+    ("fs/protected_regular", "1"),
+    ("fs/protected_symlinks", "1"),
+];
+
+/// Verifies: acts-r9's addendum of 2026-12-30 07:42 and the coordinator's
+/// ruling of 23:13 on linegrounds' review, 1 (the key and the steps read
+/// the same ground). Technique: the requirement's own scenario -- a plan
+/// of the line's shape that reads every kernel setting a build reads, run
+/// on two sandboxes, each described by the shape the plan runs in -- and
+/// partition against this machine's own settings. Oracle: the values the
+/// sandbox shows (decision 0300 point 7 as amended 2026-12-30): each file
+/// is the sandbox's, laid over the kernel's in the steps' mount table, the
+/// steps' bytes and the description's lines say them on both, whatever
+/// this machine's are, and the two descriptions, so the two keys, are one.
+pub(super) fn a_plan_s_steps_read_the_machine_its_key_holds(work: &Path) {
+    let root = with_a_shell();
+    let read = plan(vec![Step::Run {
+        directory: "/build".to_owned(),
+        command: words(&[
+            "busybox",
+            "sh",
+            "-c",
+            "cd /proc/sys && for setting in kernel/randomize_va_space vm/mmap_rnd_bits \
+             vm/mmap_rnd_compat_bits fs/protected_fifos fs/protected_hardlinks \
+             fs/protected_regular fs/protected_symlinks; do \
+             echo \"$setting $(busybox cat $setting)\"; done > /destination/settings; \
+             busybox cut -d ' ' -f 5 /proc/self/mountinfo > /destination/mounts",
+        ]),
+    }]);
+    let shown: String = SETTINGS
+        .iter()
+        .flat_map(|&(setting, value)| [setting, " ", value, "\n"])
+        .collect();
+    let on = |work: &Path| {
+        let sandbox = sandbox_in(work);
+        let described = sandbox
+            .describe_plans(&root)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let realised = sandbox
+            .realise(&Realisation {
+                recipe: "settings",
+                root: &root,
+                plan: &read,
+                release: None,
+                releases: &[],
+                certificate: None,
+                crates: &[],
+                laid: &[],
+                jobs: 1,
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let bytes = realised
+            .destination
+            .read("/settings")
+            .expect("what the step read")
+            .to_vec();
+        let mounts = String::from_utf8_lossy(
+            realised
+                .destination
+                .read("/mounts")
+                .expect("where the step's mounts are"),
+        )
+        .into_owned();
+        (described, bytes, mounts)
+    };
+    let (one, read_on_one, mounts) = on(&work.join("one"));
+    let (other, read_on_other, _) = on(&work.join("other"));
+    // The sandbox's own files, wherever this machine's values are the same.
+    for (setting, _) in SETTINGS {
+        let place = format!("/proc/sys/{setting}");
+        assert!(
+            mounts.lines().any(|point| point == place),
+            "{place} is laid over the kernel's:\n{mounts}"
+        );
+    }
+    // The machine's own, which neither the steps nor the key read.
+    let own: Vec<String> = SETTINGS
+        .iter()
+        .map(|(setting, _)| {
+            let value = std::fs::read_to_string(Path::new("/proc/sys").join(setting))
+                .unwrap_or_else(|error| atomos_error::said(&error));
+            format!("{setting} {}", value.trim_end())
+        })
+        .collect();
+    assert_eq!(
+        String::from_utf8_lossy(&read_on_one),
+        shown,
+        "this machine's own: {own:?}"
+    );
+    assert_eq!(read_on_other, read_on_one);
+    let record = String::from_utf8_lossy(&one.record).into_owned();
+    for (setting, value) in SETTINGS {
+        let line = format!("setting\t{setting}\t\"{value}\"");
+        assert!(
+            record.lines().any(|found| found == line),
+            "{line}:\n{record}"
+        );
+    }
+    assert_eq!(other.digest, one.digest, "one description, so one key");
+}

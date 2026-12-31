@@ -24,6 +24,11 @@ const READ_OF_THE_MACHINE: &str = "set -e
      cat /proc/version > /destination/proc-version
      cat /proc/sys/kernel/osrelease > /destination/osrelease
      cat /proc/sys/kernel/random/boot_id > /destination/boot-id
+     cd /proc/sys
+     cat kernel/randomize_va_space vm/mmap_rnd_bits vm/mmap_rnd_compat_bits \
+         fs/protected_fifos fs/protected_hardlinks fs/protected_regular \
+         fs/protected_symlinks | tr '\\n' ' ' > /destination/settings
+     cd /
      nproc > /destination/nproc
      grep -c ^processor /proc/cpuinfo > /destination/processors
      grep -o avx2 /proc/cpuinfo > /destination/avx2
@@ -115,6 +120,9 @@ pub(super) fn a_recipe_sees_the_description_s_machine(work: &Path) {
             "/boot-id",
             "a70a0000-0000-4000-8000-000000000072".to_owned(),
         ),
+        // The kernel's settings a build reads, the sandbox's own whatever
+        // this machine's are (acts-r9, 2026-12-30 07:42).
+        ("/settings", "2 28 8 1 1 1 1".to_owned()),
         ("/nproc", "1".to_owned()),
         ("/processors", "1".to_owned()),
         ("/avx2", "avx2".to_owned()),
@@ -152,6 +160,8 @@ pub(super) fn a_recipe_sees_the_description_s_machine(work: &Path) {
         "sysinfo\tmemory\t\"34359738368\"",
         "affinity\tprocessors\t\"[0]\"",
         "environment\tPYTHONHASHSEED\t\"0\"",
+        "setting\tkernel/randomize_va_space\t\"2\"",
+        "setting\tfs/protected_regular\t\"1\"",
     ] {
         assert!(
             record.lines().any(|found| found == line),
