@@ -4,7 +4,9 @@
 //! alone under the profile atomos's servers speak to the outside
 //! ([`policy::TLS_SERVING`]) -- its groups and its suites, in the server's
 //! order -- showing one certificate and the chain above it, as the keyring
-//! issues `dns.pem`.
+//! issues `dns.pem`, and saying the times at which every certificate it
+//! shows is valid ([`ResolverServer::window`]), read once as it is made,
+//! by which its front presents none outside them.
 //! ALPN's `dot` (RFC 7858 section 3.1's registration, the IANA's TLS
 //! Application-Layer Protocol Negotiation registry) is agreed with a
 //! client that offers it; a client that offers other protocols alone gets
@@ -22,14 +24,18 @@
 use std::fmt;
 use std::io::{Read, Write};
 
+use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
+use atomos_openssl::error::ErrorStack;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
     SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVersion, Unagreed,
     select_next_proto,
 };
-use atomos_openssl::x509::X509;
+use atomos_openssl::x509::{X509, X509Ref};
 
-use super::{Dates, Error, GROUPS, Stream, Validity, failed, nts, roots, server, unmade, unmet};
+use super::{
+    Dates, Error, GROUPS, Stream, Validity, Window, failed, nts, roots, server, unmade, unmet,
+};
 use crate::policy::{self, Peer};
 
 /// The protocol DNS over TLS is asked for by ALPN.
@@ -43,6 +49,8 @@ const AGREED: &[u8] = b"\x03dot";
 /// A server of DNS over TLS, showing one certificate and its chain.
 pub struct ResolverServer {
     acceptor: SslAcceptor,
+    /// The times at which every certificate it shows is valid.
+    window: Window,
 }
 
 impl fmt::Debug for ResolverServer {
@@ -65,10 +73,17 @@ impl ResolverServer {
     /// (D-20261231-0725-3). [`Peer::Own`] is for a network the plan says
     /// only the project's machines join, and no plan says so today.
     ///
+    /// Its certificate's dates, and those of each certificate of the chain
+    /// above it, are read once, as it is made: its window
+    /// ([`ResolverServer::window`]). It shows them whatever the clock says
+    /// -- OpenSSL's server judges no date of its own -- and its front judges
+    /// whether to present them at all.
+    ///
     /// # Errors
     ///
-    /// [`Error::Unmade`] where OpenSSL reads no certificate or key, or the
-    /// key is not the certificate's.
+    /// [`Error::Unmade`] where OpenSSL reads no certificate or key, the key
+    /// is not the certificate's, or a certificate's dates cannot be counted
+    /// in seconds since 1970.
     pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
         Self::presenting_to(certificate, key, Peer::Visitor(None))
     }
@@ -79,7 +94,13 @@ impl ResolverServer {
             let own = X509::from_pem(certificate)?;
             let key = PKey::private_key_from_pem(key)?;
             let mut acceptor = server::acceptor(&own, &key, peer)?;
+            let mut window = dated(&own)?;
             for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
+                let its = dated(&above)?;
+                window = Window {
+                    begins: window.begins.max(its.begins),
+                    ends: window.ends.min(its.ends),
+                };
                 acceptor.add_extra_chain_cert(above)?;
             }
             acceptor.set_alpn_select_callback(|_, offered| {
@@ -87,9 +108,20 @@ impl ResolverServer {
             });
             Ok(Self {
                 acceptor: acceptor.build(),
+                window,
             })
         })();
         made.map_err(unmade)
+    }
+
+    /// The times at which every certificate it shows is valid, in seconds
+    /// since 1970: from the latest `notBefore` of its certificate and the
+    /// chain above it to the earliest `notAfter`, read once as it was made.
+    /// A time outside it is one at which a client that checks the dates by
+    /// a clock that is set refuses the chain.
+    #[must_use]
+    pub const fn window(&self) -> Window {
+        self.window
     }
 
     /// The handshake of a client over `stream`: the connection, or why
@@ -105,6 +137,21 @@ impl ResolverServer {
             .map(Stream::unjudged)
             .map_err(|error| Error::Unaccepted { why: unmet(error) })
     }
+}
+
+/// The times `certificate` is valid at, its own `notBefore` and `notAfter`
+/// in seconds since 1970.
+fn dated(certificate: &X509Ref) -> Result<Window, ErrorStack> {
+    Ok(Window {
+        begins: seconds(certificate.not_before())?,
+        ends: seconds(certificate.not_after())?,
+    })
+}
+
+/// `time` in seconds since 1970.
+fn seconds(time: &Asn1TimeRef) -> Result<i64, ErrorStack> {
+    let since = Asn1Time::from_unix(0)?.diff(time)?;
+    Ok(i64::from(since.days) * 86_400 + i64::from(since.secs))
 }
 
 /// [`DOT_PROTOCOL`] among the protocols a client `offered` by ALPN, as its
@@ -180,13 +227,86 @@ impl ResolverClient {
         dates: Dates,
         now: i64,
     ) -> Result<(Stream<S>, Validity), Error> {
+        self.presented_at(host, stream, dates, now)
+            .map(|(stream, validity, _)| (stream, validity))
+    }
+
+    /// A look at the resolver `host`'s front over `stream`, its chain
+    /// judged by `dates` as [`ResolverClient::connect`] judges it: the
+    /// handshake alone, nothing asked, the connection closed as TLS closes
+    /// one -- and when the chain it presented ends, its own certificate and
+    /// the one that issued it, on a router's front its issuing
+    /// intermediate (decision 0392). What the time service looks at every
+    /// day of each of the project's resolvers (REQ-TIME-287).
+    ///
+    /// # Errors
+    ///
+    /// As [`ResolverClient::connect`], and [`Error::OutOfTime`] where the
+    /// handshake was refused for a certificate's dates -- ended, or not
+    /// valid yet -- with those dates (REQ-TIME-288).
+    pub fn look<S: Read + Write>(
+        &self,
+        host: &str,
+        stream: S,
+        dates: Dates,
+    ) -> Result<nts::Ends, Error> {
+        self.look_at(host, stream, dates, nts::now())
+    }
+
+    /// [`ResolverClient::look`], the machine's clock reading `now`.
+    pub(super) fn look_at<S: Read + Write>(
+        &self,
+        host: &str,
+        stream: S,
+        dates: Dates,
+        now: i64,
+    ) -> Result<nts::Ends, Error> {
+        let (stream, _, ends) = self.presented_at(host, stream, dates, now)?;
+        stream.close();
+        Ok(ends)
+    }
+
+    /// The handshake of [`ResolverClient::connect`], the machine's clock
+    /// reading `now`: the connection, how its chain was taken and when it
+    /// ends -- or why there is none, a refusal for a certificate's dates
+    /// told apart from every other ([`refused_in_time`]).
+    fn presented_at<S: Read + Write>(
+        &self,
+        host: &str,
+        stream: S,
+        dates: Dates,
+        now: i64,
+    ) -> Result<(Stream<S>, Validity, nts::Ends), Error> {
         nts::dated(
             &self.connector,
             (host, stream),
             (dates, now),
+            // No revocation source yet: the front's chain ends in the
+            // project's own root, whose lists 05-privaterevocation reads
+            // (decision 0415, M4.296), and gives this client its `Checked`.
             None,
-            |error| failed(host, error),
+            |error, untimely| refused_in_time(host, error, untimely),
         )
+    }
+}
+
+/// Why a handshake with the resolver `host` did not come to a connection,
+/// as [`failed`] says it -- but [`Error::OutOfTime`] where the verdict that
+/// refused it was a certificate's dates, `untimely`: so that the time
+/// service tells a router whose certificate ended, which nobody updated
+/// for ninety days, apart from every other refusal (REQ-TIME-288).
+fn refused_in_time<S>(
+    host: &str,
+    error: atomos_openssl::ssl::Unfinished<S>,
+    untimely: Option<nts::Untimely>,
+) -> Error {
+    match (failed(host, error), untimely) {
+        (Error::Unmet { host, why }, Some(certificate)) => Error::OutOfTime {
+            host,
+            why,
+            certificate,
+        },
+        (error, _) => error,
     }
 }
 
@@ -483,6 +603,43 @@ mod tests {
                 atomos_error::said(&error)
             );
         }
+    }
+
+    /// Verifies: REQ-NET-881. Technique: boundary. Oracle: specification.
+    ///
+    /// A server's window is its certificate's own dates where it shows
+    /// that alone; shown with the chain above it, an authority that ends
+    /// sooner ends the window there -- every certificate it shows valid
+    /// inside it, none past it -- and one that began earlier moves nothing.
+    #[test]
+    fn a_server_s_window_is_where_every_certificate_it_shows_is_valid() {
+        let today = nts::now();
+        let root = certified("Project Test Root", today - 10 * DAY, today + 30 * DAY);
+        let (leaf, key) = issued(
+            &["gw.test"],
+            (today - DAY, today + 90 * DAY),
+            (&root.0, &root.1),
+            false,
+        );
+        let key = key.private_key_to_pem_pkcs8().expect("its PEM");
+        let own = leaf.to_pem().expect("its PEM");
+        let alone = ResolverServer::presenting(&own, key.expose_secret()).expect("a server");
+        assert_eq!(
+            alone.window(),
+            Window {
+                begins: today - DAY,
+                ends: today + 90 * DAY
+            }
+        );
+        let chain = [own, root.0.to_pem().expect("its PEM")].concat();
+        let chained = ResolverServer::presenting(&chain, key.expose_secret()).expect("a server");
+        assert_eq!(
+            chained.window(),
+            Window {
+                begins: today - DAY,
+                ends: today + 30 * DAY
+            }
+        );
     }
 
     // The client the time service asks the router's resolver with for its
