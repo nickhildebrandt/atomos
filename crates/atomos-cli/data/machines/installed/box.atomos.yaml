@@ -1,8 +1,12 @@
 # A machine installed onto its disk by `atomos install --settings` (V4,
-# docs/planning/the-installer.md's 5a): one pool on one disk, its wiring and
-# which disk is the pool's in the settings beside it.
+# docs/planning/the-installer.md's 5a): one disk, its boot region and one pool
+# on it, its wiring and which disk it is in the settings beside it.
 
 target: installation
+
+# One disk: the boot set of one, where the standard is two (Q-508).
+boot:
+  disks: 1
 
 networks:
   - network: lan
@@ -19,6 +23,9 @@ pools:
 acknowledge:
   - warning: data-without-backup
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: a test of the installation, whose disk is thrown away with it
+  - warning: single-disk-machine
+    digest: 3cde5c7336e674cac79d6e668357cf272a1a7f1659e48024d3dba95a40fe973f
     because: a test of the installation, whose disk is thrown away with it
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

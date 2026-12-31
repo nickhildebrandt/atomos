@@ -372,11 +372,9 @@ impl FrontEnd for Setup<'_> {
         self.erased(machine, targets)?;
         for target in targets {
             self.output.note(&format!(
-                "atomos Setup erases {} ({}), the disk {} of the pool {}, which {}",
+                "atomos Setup erases {} ({}), {target}, which {}",
                 target.path.display(),
                 target.said,
-                target.serial,
-                target.pool,
                 target.holds
             ));
         }
@@ -703,8 +701,10 @@ mod tests {
         );
         crate::started::tests::made(
             &file,
-            format!("machine box\nnaming itself\nkeyed\n{HARDWARE}pool data 1 67108864 internal\n")
-                .as_bytes(),
+            format!(
+                "machine box\nnaming itself\nkeyed\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            )
+            .as_bytes(),
         );
         let keyed = said(run(root.path(), &BTreeMap::new()).expect_err("keyed"));
         assert!(
@@ -715,8 +715,10 @@ mod tests {
         );
         crate::started::tests::made(
             &file,
-            format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n")
-                .as_bytes(),
+            format!(
+                "machine box\nnaming itself\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            )
+            .as_bytes(),
         );
         let entry = said(run(root.path(), &BTreeMap::new()).expect_err("no entry"));
         assert!(
@@ -803,10 +805,12 @@ mod tests {
         // the disk read back by the image crate's reader.
         let directory = tempfile::tempdir().expect("a directory");
         // No hostname: a class's machine, the machine the image declares.
-        let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
+        let settings = "boot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
-            &format!("machine box\nnaming by-its-image\n{HARDWARE}pool data 1 67108864 internal\n"),
+            &format!(
+                "machine box\nnaming by-its-image\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            ),
             settings,
         );
         // Written, and not started again: a disk that is a file is another
@@ -845,10 +849,12 @@ mod tests {
         // other bytes, then the writing. Oracle: the disk read back by the
         // image crate's reader, and the bytes the machine started from.
         let directory = tempfile::tempdir().expect("a directory");
-        let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
+        let settings = "boot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
-            &format!("machine box\nnaming by-its-image\n{HARDWARE}pool data 1 67108864 internal\n"),
+            &format!(
+                "machine box\nnaming by-its-image\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            ),
             settings,
         );
         let root = directory.path().join("root");
@@ -892,10 +898,12 @@ mod tests {
         // Oracle: the disk read back by the image crate's reader -- the
         // medium's UKI, and the machine's settings on its ESP.
         let directory = tempfile::tempdir().expect("a directory");
-        let settings = "hostname: box\npools:\n  - pool: data\n    disks: [S1]\n";
+        let settings = "hostname: box\nboot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
-            &format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n"),
+            &format!(
+                "machine box\nnaming itself\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            ),
             "hostname: another\n",
         );
         let esp = &laid.esp;
@@ -972,10 +980,12 @@ mod tests {
         // -- and the refusal's words and finding.
         let directory = tempfile::tempdir().expect("a directory");
         let declared = |machine: &str| {
-            format!("machine {machine}\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n")
+            format!(
+                "machine {machine}\nnaming itself\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            )
         };
         let settings = |machine: &str| {
-            format!("hostname: {machine}\npools:\n  - pool: data\n    disks: [S1]\n")
+            format!("hostname: {machine}\nboot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n")
         };
         let (laid, named) = started(directory.path(), &declared("other"), &settings("other"));
         let root = directory.path().join("root");
@@ -1088,9 +1098,11 @@ mod tests {
     /// `holds`.
     fn target(holds: atomos_installer::contents::Holds) -> atomos_installer::install::Target {
         atomos_installer::install::Target {
-            pool: "data".to_owned(),
-            member: 1,
-            partition: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
+            role: atomos_settings::Role::Member(atomos_installer::install::Member {
+                pool: "data".to_owned(),
+                number: 1,
+                partition: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
+            }),
             serial: "S1".to_owned(),
             identification: atomos_installer::serial::Identification::BySerial,
             path: std::path::PathBuf::from("/dev/sdb"),
@@ -1380,10 +1392,12 @@ mod tests {
         // names, and the disk's table and ESP read back.
         use std::io::Read as _;
         let directory = tempfile::tempdir().expect("a directory");
-        let settings = "hostname: box\npools:\n  - pool: data\n    disks: [S1]\n";
+        let settings = "hostname: box\nboot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n";
         let (_laid, named) = started(
             directory.path(),
-            &format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n"),
+            &format!(
+                "machine box\nnaming itself\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            ),
             settings,
         );
         let root = directory.path().join("root");

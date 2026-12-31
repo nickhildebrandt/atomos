@@ -32,6 +32,8 @@ networks:
     socket: a4:bb:6d:00:1f:02
     tagged: true
 
+boot: [S3Z8NB0KA12345, S3Z8NB0KA67890]
+
 pools:
   - pool: data
     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
@@ -41,8 +43,9 @@ layout: 0e5c1d2b9a7f4e63
 ```
 
 The words are the configuration's: a network's entry names the `network` it
-binds and the `socket` it is on, a bond lists its `sockets`, and the disks are
-listed under `pools`, as in a machine's file.
+binds and the `socket` it is on, a bond lists its `sockets`, the disks of the
+boot set are listed under `boot` and each pool's under `pools`, as in a
+machine's file.
 
 `atomos validate --settings` reads such a file, by the one reader `atomos
 build` and `atomos install` read it with, refuses one that contradicts
@@ -80,6 +83,8 @@ Check gw01.settings.yaml · 1 step
 │ wan      uplink             untagged, and the bond's device has this name                        │
 │ private  a4:bb:6d:00:1f:02  untagged beside VLANs, on the socket named private_port              │
 │ guests   a4:bb:6d:00:1f:02  tagged, on top of private_port                                       │
+├─ Boot set ───────────────────────────────────────────────────────────────────────────────────────┤
+│ 2 disk(s)  S3Z8NB0KA12345, S3Z8NB0KA67890                                                        │
 ├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Pool  How                    Disks                                                               │
 │ data  2 disks, created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                      │
@@ -202,6 +207,18 @@ order two controllers answered in eventually does not start. `adopt` says the
 pool is being *taken over* rather than created, which is a different set of
 refusals — the installer has to recognise a pool it did not make and leave every
 byte in it alone.
+
+**The boot set** (Q-508; decisions 0003 and 0061 as amended 2026-12-20), by
+serial number, in the order the firmware is to try them: the disks that carry
+the boot region -- the ESP and both slots with their verity -- each a copy,
+before any member of a pool on it. As many as the image's `boot.disks` says,
+two where it says nothing, which the installer holds the settings to before
+it writes anything; every other disk a pool names carries its member alone,
+and never a copy of the boot region. A disk may be both, as both above are;
+one named twice here is refused, and so is a copy of the region asked of a
+disk beyond the boot set's number. Whoever writes the settings names them;
+Setup's proposal of them, the storage design's §3.4, is roadmap M19.32's, and
+a later act that changes them M19.23's.
 
 **The layout checksum** is the storage layout this machine was installed against
 (master prompt section 9). Opaque here on purpose: what goes into it is the

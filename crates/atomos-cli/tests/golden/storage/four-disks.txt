@@ -5,7 +5,7 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  311                                                                                │
+│ Expectations  312                                                                                │
 │ Build steps   29                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision     Decided                          Why                                                │
@@ -32,6 +32,12 @@ exit: 0
 │              image's kernel                   the OpenZFS release this atomos pins, once per     │
 │                                               kernel, and signs its module with the project's    │
 │                                               Secure Boot db key                                 │
+│ boot set     2 disks, mirrored boot: the      it is atomos's standard where `boot.disks` is not  │
+│              machine starts with 1 of them    written (Q-508, decision 0100); the pool tank      │
+│              lost                             survives 2 of its disks, and `boot.disks: 3`       │
+│                                               starts the machine as long as it lives where three │
+│                                               of its disks suit -- recommended (the storage      │
+│                                               design's §3.1)                                     │
 │ redundancy   the pool tank survives 2 of its  `survives` is atomos's standard where it is not    │
 │              4 disk(s): RAIDZ2 of 4           written (Q-509, decision 0100): the table says 2   │
 │                                               on rotational disks (RAIDZ2), 1 on solid-state     │

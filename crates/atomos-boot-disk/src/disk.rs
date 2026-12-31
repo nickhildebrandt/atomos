@@ -43,7 +43,8 @@ pub fn aligned(sector: sector::Size) -> u64 {
     ALIGNMENT / sector.bytes()
 }
 
-/// The EFI System Partition: one gibibyte, on every disk (Q-403). Two UKIs
+/// The EFI System Partition: one gibibyte, on every disk of the boot set
+/// (Q-403; decision 0003 as amended 2026-12-20). Two UKIs
 /// of a kernel, a small initramfs and a command line -- about a hundred
 /// megabytes each -- and the ESP's atomos files, the machine's ID and its
 /// settings, many times over; FAT32's tables take four megabytes of it.
@@ -68,7 +69,7 @@ pub const SYSTEM: u64 = 8 << 30;
 /// over, so that more roots stay possible without a new layout.
 pub const VERITY: u64 = 256 << 20;
 
-/// The least a boot disk of atomos's is, without a pool: the table and its
+/// The least a disk of the boot set is, without a pool: the table and its
 /// backup, the ESP and both slots, each on a mebibyte -- the same in sectors
 /// of either size.
 pub const BOOT_DISK: u64 = ALIGNMENT + ESP + 2 * (SYSTEM + VERITY) + ALIGNMENT;

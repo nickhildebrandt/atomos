@@ -81,7 +81,8 @@ impl Settings {
     /// The settings of the virtual machine `machine` of the project
     /// `project`: its name, and each of `networks` -- those the image does
     /// not bind itself -- untagged on a card of its own, at
-    /// [`hardware_address`]. Nothing else: no bonds, no pools, no layout.
+    /// [`hardware_address`]. Nothing else: no bonds, no pools, no boot set, no
+    /// layout.
     #[must_use]
     pub fn derived<'a>(
         project: &str,
@@ -100,6 +101,7 @@ impl Settings {
                 })
                 .collect(),
             pools: Vec::new(),
+            boot: Vec::new(),
             layout: None,
         }
     }
