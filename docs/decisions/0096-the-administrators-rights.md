@@ -13,7 +13,10 @@ amended says);
 Q-491 (2026-12-16: a project lives in atomos's own project store, not in
 Git; this record's sentence on mail addresses in a Git history pointed
 there, and to the admission register, on 2026-12-31 by the block of
-decision 0445)
+decision 0445);
+[0456](0456-who-may-do-what-on-a-device-as-one-model.md), 2026-12-31 (a
+sixth right, `administer`, root on its scope and never on infrastructure;
+the scope `images`; a grant's label and its `until`)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
@@ -91,6 +94,30 @@ decision 0445)
 > `full`, the alarm and the record of every critical act, and
 > notification -- and the Consequence "the brake's co-signing reads them"
 > are superseded by this note.
+
+> **Amended 2026-12-31** by [decision
+> 0456](0456-who-may-do-what-on-a-device-as-one-model.md) (the
+> coordinator's D-20261229-2236 of 2026-12-29 on the owner's delegation of
+> 21:52, adm-1 (a)): **a sixth right, `administer`**: root on the machines
+> its scope covers that are not infrastructure -- run0 at the machine's
+> screen and in the administrator's own SSH session from another machine,
+> the shell relay, ending a machine's services -- infrastructure judged by
+> the role of the machine's admission (a router, the plane's host,
+> Identity's database, a backup hub, any machine that serves others) or a
+> plane instance: a `machines` scope that names such a machine is refused
+> at its field, while a `sites` or `images` scope stands and gives no root
+> on the infrastructure machines in it; `full` holds it everywhere and
+> alone is root on infrastructure. It is decided and not yet in the code:
+> 01-administerright adds `Right::Administer` and the one judgement of root,
+> `may_become_root`. **A further scope, `images`**, beside `machines` and
+> `sites`, for every right but `full`: the project's one way to group
+> machines, with no group object of devices (Q-486). **A grant** is one act
+> of the admission register to a person's key, with its `until`, which
+> bounds the short credential issued for it (43-personcert); a group of
+> Identity is the act's label and holds no right. The table below names
+> the five rights of 2026-12-16; the catalogue as decided, `persons` of
+> D-20261229-2312 among it (written here by 11-actforperson), is 0456's
+> section 1, and `Right::ALL` is the code's.
 
 ## Context
 

@@ -867,11 +867,14 @@ Four words are easily taken for one another; each has one sense:
   ledger (Q-354, Q-356). It permits nothing until it is assigned a role,
   and the assignment is runtime data too, which is to name a role of the
   project's catalogue or be refused (roadmap M6.10).
-- **S-ROLE-3. A right is an administrator's**: one of atomos's fixed five in the
-  signed administrator list (Q-482, [decision
-  0096](../decisions/0096-the-administrators-rights.md)), the control
-  plane's, which knows nothing of Identity (Q-392). A role is never a right:
-  no role is named with a right's word, and Identity never grants one.
+- **S-ROLE-3. A right is an administrator's**: one of the rights of atomos's
+  fixed catalogue, `Right::ALL`, in the signed administrator list (Q-482,
+  [decision 0096](../decisions/0096-the-administrators-rights.md), amended
+  2026-12-31 by [decision
+  0456](../decisions/0456-who-may-do-what-on-a-device-as-one-model.md),
+  D-20261229-2236 and D-20261229-2312), the control plane's, which knows
+  nothing of Identity (Q-392). A role is never a right: no role is named
+  with a right's word, and Identity never grants one.
 - **S-ROLE-4. An account's `groups`** are the Unix supplementary groups of an
   account a machine's file declares: the machine's own, never an Identity
   group.

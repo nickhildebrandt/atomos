@@ -19,7 +19,11 @@ trusteddialog's report, kept with the project's coordination records.
 2026-12-26: the dialog drawn by atomos's own library on the graphics card;
 the owner's answers of 2026-12-27 15:26 (D-20261227-1526-31, -32):
 questions 3 and 7; D-20261230-0009 (the owner, 2026-12-30: no machine has
-a start PIN)
+a start PIN);
+[0456](0456-who-may-do-what-on-a-device-as-one-model.md), 2026-12-31
+(D-20261229-2236, D-20261229-2312): question 6's "no sixth right"
+replaced by `administer`, and the certificate's right of question 7 the
+one that makes root there
 
 **Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
 R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
@@ -28,7 +32,7 @@ M6.31, M22.227 to M22.238, and M4.126, held on question 3 (dropped
 2026-12-28: question 3 answered no); the existing rows
 it amends are named under Consequences.
 
-**Builds on:** [0096](0096-the-administrators-rights.md) (five rights),
+**Builds on:** [0096](0096-the-administrators-rights.md) (its fixed rights),
 [0216](0216-a-peer-s-identity-by-its-pidfd.md) (a peer by its pidfd),
 [0228](0228-the-d-bus-broker-s-core.md) (the broker),
 [0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
@@ -83,25 +87,29 @@ permission model)
 >   valid once an existing one has signed. The rest of D-20261225-0852
 >   stands. The groups are built by 04-adminidentity, which the
 >   coordinator re-frames for them and which amends 0096, Q-392 and Q-482.
-> - **Question 7 is answered yes**, as the owner put it (translated):
->   "only with an administrator's certificate and never from the same
->   machine, so that malware does not log itself in" -- the question's own
->   words, which he read out and approved ("makes sense in any case"). A
->   root-granting action goes without a prompt over SSH only where both
->   hold, each read from a source the person cannot write: the login used
->   an administrator's certificate holding a right on this machine; and
->   the connection did not come from the machine itself -- the route back
->   to the peer leaves by an interface that leads off the machine (a
->   physical link or a configured tunnel), never by the loopback or an
->   interface the machine made for its own pods, virtual machines,
->   containers or development environments, since malware in a guest on
->   the same machine is "the same machine". Both are read by 42-pamexit2's
->   session registrar -- the remote end from the SSH session's own socket,
->   never from `SSH_CONNECTION`, and, once the registrar records it beside
->   the remote end (the study's addendum A-7 to 42-pamexit2, not yet in its
->   brief), the administrator's certificate the login used -- and judged
->   in the authority's one predicate; carried by 43-sshrights, after
->   42-pamexit2 and so after systemd 263.
+> - **Question 7 is answered yes**, as the owner put it (translated): "only
+>   with an administrator's certificate and never from the same machine, so
+>   that malware does not log itself in" -- the question's own words, which
+>   he read out and approved ("makes sense in any case"). A root-granting
+>   action goes without a prompt over SSH only where both hold, each read
+>   from a source the person cannot write: the login used an administrator's
+>   certificate holding a right that makes root on this machine, by
+>   `may_become_root` (*amended 2026-12-31*, [decision
+>   0456](0456-who-may-do-what-on-a-device-as-one-model.md), D-20261229-2236
+>   and D-20261229-2312: before, "holding a right on this machine", which
+>   read literally gave root to a holder of `lock` or `diagnostics`); and
+>   the connection did not come from the machine itself -- the route back to
+>   the peer leaves by an interface that leads off the machine (a physical
+>   link or a configured tunnel), never by the loopback or an interface the
+>   machine made for its own pods, virtual machines, containers or
+>   development environments, since malware in a guest on the same machine
+>   is "the same machine". Both are read by 42-pamexit2's session registrar
+>   -- the remote end from the SSH session's own socket, never from
+>   `SSH_CONNECTION`, and, once the registrar records it beside the remote
+>   end (the study's addendum A-7 to 42-pamexit2, not yet in its brief), the
+>   administrator's certificate the login used -- and judged in the
+>   authority's one predicate; carried by 43-sshrights, after 42-pamexit2
+>   and so after systemd 263.
 > - **The recommendation's fourth condition, "the key was not
 >   agent-forwarded", is not built.** The owner did not ask for it, and no
 >   server can read it: a signature made through a forwarded agent is the
@@ -222,7 +230,8 @@ What the study found against these decisions:
      signed, D-20261228-0305-4; the amendment of 2026-12-28 above). The
      owner's 2026-12-23 08:18 gives becoming root to project administrators
      alone and adds no right (question 6 below); this record reads that as
-     0096's `full`, the one of its five rights that allows everything;
+     0096's `full`, the one of its rights that allows everything (and,
+     since 2026-12-31, `administer` on its scope: question 6 as amended);
    - no rule engine, no agents, no set-user-ID helper;
    - alone, not joined with the broker, the login daemon, the keyring or the
      dialog: least privilege per job, sharing crates, not a process;
@@ -322,6 +331,15 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
    administrators alone; no right to elevate for anyone else; no sixth
    right; people who need tools work in development environments. This
    record reads root-granting actions as following `full` (point 4).
+   **The clause "no sixth right" replaced 2026-12-31** ([decision
+   0456](0456-who-may-do-what-on-a-device-as-one-model.md); the
+   coordinator's D-20261229-2236 of 2026-12-29 on the owner's delegation,
+   and D-20261229-2312): `administer` is a right of the catalogue, root on
+   the machines of its scope that are not infrastructure, decided with
+   `full` by one function, `may_become_root`; a right to act for persons,
+   `persons`, is another, which gives no root. The rest stands: becoming
+   root is run0 and for project administrators alone, and no right to
+   elevate is given to anyone else.
 7. **Prompt-free elevation over SSH narrowed to an administrator's
    certificate.** **Settled yes 2026-12-27** at 15:26 by the owner
    (D-20261227-1526-32; the amendment of 2026-12-28 above): the
@@ -335,9 +353,11 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
    loopback, or a forwarded agent's key used from another machine.
    - Recommended: yes. Without a prompt only where all hold, each read from
      a source the person cannot write: the session is SSH's, its login used
-     an administrator's certificate holding a right on this machine, the
-     connection did not come from the machine itself, and the key was not
-     agent-forwarded; any condition that cannot be read trustworthily
+     an administrator's certificate holding a right that makes root on
+     this machine, by `may_become_root` (amended 2026-12-31 by decision
+     0456, D-20261229-2236 and D-20261229-2312, as in the answer above),
+     the connection did not come from the machine itself, and the key was
+     not agent-forwarded; any condition that cannot be read trustworthily
      refuses.
    - Until he answers, and with no: the authority builds Q-364's form, the
      optional absence of the prompt for project administrators as the

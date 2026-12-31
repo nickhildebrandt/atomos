@@ -10,7 +10,96 @@ versions and look after its machines. Not all of them need everything. A
 helpdesk that looks at a machine at night needs to read its state; a
 technician at a branch office needs to roll out an update there. This page
 explains how atomos says who may do what, where that is decided, and what
-each machine does with it.
+each machine does with it. It begins with the one table that says it.
+
+## Who may do what here
+
+Rights are given in the services, finely, and never by devices. Holding a
+device -- a laptop handed to a person, a server a team looks after, a
+screen in a meeting room -- gives no right of any kind and no sign-in.
+What a device has are the administrators' rights that atomos defines, and
+where each of them holds: a scope says where an administrator's right
+applies, and it is no right that a device gives.
+
+| Right | What it allows | Where it can be held | In the catalogue today |
+| --- | --- | --- | --- |
+| `full` | Everything but acting for persons: author and sign a new version of the project, admit and remove administrators, open the whole vault and act as root on every machine | The whole project | yes |
+| `rollout` | Start, pause and advance the rollout of a version already signed, and of security updates | The project, some machines or some sites | yes |
+| `enrol` | Install a device and admit it to the project | The project, some machines or some sites | yes |
+| `diagnostics` | Read a machine's state, without changing it | The project, some machines or some sites | yes |
+| `lock` | Lock a device or report it lost; unlocking it is an owner's act | The project, some machines or some sites | yes |
+| `administer` | Act as root on the machines it is held on, and never on a router, the Management Plane, Identity's database, a backup hub or any other machine that serves others | Some machines, some sites or some images, never the whole project | no: decided, not built yet |
+| `persons` | Answer a person's request about their data, the answer going to the person or to the project's data protection contact and never to the administrator who holds the right | The project or some sites | no: decided, not built yet |
+
+The last column says whether atomos's catalogue has the right today. It
+does not say that every place that enforces the right is built: those that
+are not are named under *What is not built yet*.
+
+Images are to become a scope too, decided with `administer` and not built
+yet, for every right but `full`: an image is the project's one way to
+group machines, as the machines built from it share one configuration, so
+a right held on an image is to hold on every machine built from it.
+
+Besides the rights, two things decide what happens on a device:
+
+- **Signing in** is what a role of the project allows: the role names the
+  images, sites or machines where its members may sign in, and atomos
+  Identity says which groups hold the role -- or, without Identity, the
+  project's file does. Where no role names a machine, every person of the
+  project may sign in on a machine with a desktop for people, and only the
+  administrators on a machine without one. Administrators sign in where
+  they are root. A laptop meant for one person is said by a role, not by
+  handing it over. Each person's data is sealed for that person, so a
+  second person at the machine reads nothing of the first's. This is
+  decided and not built yet; today a machine lets in the accounts its
+  configuration names.
+- **The person who holds a device** may report it lost, and nothing else;
+  every administrator is told of the report. This is decided and not
+  built yet.
+
+Root on a machine is decided so, and not built yet: `full` is root on
+every machine, and `administer` on the machines it is held on that are not
+infrastructure. One function decides it wherever root is asked for, and no
+group, no `sudo` and no other right grants it. Root reads the machine's
+secrets and, while a person is signed in there, the data that person has
+open, as root by `full` can; once SELinux enforces on the image, a root
+session is to open no person's files and no unlocked passwords, as atomos
+builds it unless the owner decides otherwise. Nobody but the person opens
+the data of a person who is signed out, nor any backup of it. Today no
+person's account on a machine reaches root, as *What is not built yet*
+says below.
+
+No machine is to keep a list of administrators either, which is decided
+and not built yet: an administrator who acts as root shows a short
+certificate, issued through atomos Identity, or through the vault where
+Identity cannot be reached, for the rights they hold there, and the
+machine checks that it leads to the project's own root, that it is still
+valid and that its key is not locked -- nothing by name. Each time an
+administrator becomes root, the administrators' own log records who,
+where, by which right and for how long; the person at the machine is not
+told. Until then a machine is built knowing its owners' keys, as *What
+each machine does with it* says.
+
+Two commands are planned to say all of it: one lists who may do what on
+a machine and by which line -- a signed act with its signer and day, a
+line of the project's file or a default rule -- and one answers whether a
+person may do a thing there, and why or why not.
+
+This is least privilege (NIST SP 800-53, AC-6) with a catalogue the product
+decides. Systems that let each customer define roles -- Active Directory's
+delegated groups, custom roles in a cloud -- show in their incident reports
+that privilege creeps in the custom roles, which nobody tested against every
+place they apply. A fixed catalogue is small enough to test every right at
+every place that enforces it, and atomos does.
+
+The catalogue refuses what makes no sense: the same right twice, a right
+beside `full` (which already holds every other right that is built),
+`full` narrowed to some machines, a scope that names nothing or a machine
+or site the project does not have.
+
+An administrator who holds `full` is an *owner*. Only an owner admits
+another administrator, appoints one anew, removes another and publishes a
+version.
 
 ## The list, and nothing else
 
@@ -50,35 +139,6 @@ whose compromise grants, so whoever breaks into Identity makes no
 administrator, and the signed list stays the trust anchor every machine
 reads. An entry nobody has signed is said by `atomos validate`, as
 `administrator-not-admitted`.
-
-## Five rights, fixed by atomos
-
-atomos defines the rights. A project cannot define its own, and it cannot
-combine them into roles:
-
-| Right | What it allows | Where it can be held |
-| --- | --- | --- |
-| `full` | Everything: author and sign a new version of the project, admit and remove administrators, open the whole vault | The whole project |
-| `rollout` | Start, pause and advance the rollout of a version already signed, and of security updates | The project, some machines, or some sites |
-| `enrol` | Install a device and admit it to the project | The project, some machines, or some sites |
-| `diagnostics` | Read a machine's state, without changing it | The project, some machines, or some sites |
-| `lock` | Lock a device; unlocking it is an owner's act | The project, some machines, or some sites |
-
-This is least privilege (NIST SP 800-53, AC-6) with a catalogue the product
-decides. Systems that let each customer define roles -- Active Directory's
-delegated groups, custom roles in a cloud -- show in their incident reports
-that privilege creeps in the custom roles, which nobody tested against every
-place they apply. A fixed catalogue is small enough to test every right at
-every place that enforces it, and atomos does.
-
-The catalogue refuses what makes no sense: the same right twice, a right
-beside `full` (which already holds them all), `full` narrowed to some
-machines, a scope that names nothing or a machine or site the project does
-not have.
-
-An administrator who holds `full` is an *owner*. Only an owner admits
-another administrator, appoints one anew, removes another and publishes a
-version.
 
 ## How many owners
 
@@ -665,11 +725,16 @@ which the next build takes as they are.
   the device's updater still blocks an owner past a limit and asks the
   consents decision 0418 ended, until the work roadmap M4.56's note of
   2026-12-27 names lands.
-- Root on a machine: only the administrators who hold `full` there act as
-  root, through `run0` and under their own names. No group and no `sudo`
-  grant it, and no other right and nobody else does. `run0` asks atomos's
-  own authority, which is not built yet (roadmap M4.125); until it is, no
-  person's account on a machine reaches root.
+- Root on a machine: the administrators who hold `full`, or `administer`
+  there, act as root, through `run0` and under their own names, as *Who
+  may do what here* says. No group and no `sudo` grant it, and no other
+  right and nobody else does. `run0` asks atomos's own authority, which is
+  not built yet (roadmap M4.125); until it is, no person's account on a
+  machine reaches root.
+- `administer` and `persons`, images as a scope, signing in by roles, a
+  holder's report of a lost device and the two commands that say who may
+  do what: each is decided, as *Who may do what here* says, and none is
+  built yet.
 - `rollout`, `enrol` and `lock` are signed into the list, and the velocity
   brake asks the list whether the actor holds the right used; the places
   that enforce them arrive with the Management Server's rollouts,

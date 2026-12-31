@@ -20,7 +20,7 @@ the project reads the same list.
 - Your administrator key, which `atomos init` or `atomos admin init` made,
   at `~/.ssh/id_atomos`, and its passphrase. Every command below that signs
   asks for it.
-- What the five rights allow, and why the list is the only place they are
+- What each right allows, and why the list is the only place they are
   granted, is explained in [Administrators and their
   rights](../../concepts/administrators-and-rights.md). An administrator
   has no account on a machine for being one. [Add users and SSH
