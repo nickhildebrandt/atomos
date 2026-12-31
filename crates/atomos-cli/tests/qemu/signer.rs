@@ -342,7 +342,9 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
     let field = |name: &str| -> Vec<u8> {
         let line = signer_line(said, &format!("SIGNER attest {name} "));
         let value = line.rsplit(' ').next().unwrap_or_default();
-        atomos_hexadecimal::decode(value).unwrap_or_else(|why| panic!("{name}: {why}\n{line}"))
+        // The PCRs' lines carry what the kernel's files say, in upper case.
+        atomos_hexadecimal::decode_either_case(value)
+            .unwrap_or_else(|why| panic!("{name}: {why}\n{line}"))
     };
     let area = Public::read_sized(&area(said, "attesting"))
         .unwrap_or_else(|why| panic!("the key's public area: {why}"));
