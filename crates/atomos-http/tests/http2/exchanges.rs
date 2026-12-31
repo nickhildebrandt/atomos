@@ -576,8 +576,8 @@ fn a_connect_request_is_its_authority_alone_and_takes_no_scheme_nor_path() {
             matches!(&events[..], [Seen::Malformed { stream: 1, .. }]),
             "{fields:?}: {events:?}"
         );
-        assert_eq!(resets.len(), 1, "{fields:?}");
-        assert_eq!(resets[0].code(), 1, "{fields:?}");
+        // Handed to the caller to answer before any frame is written.
+        assert_eq!(resets, Vec::<Frame>::new(), "{fields:?}");
     }
 }
 
@@ -737,13 +737,19 @@ fn malformed_requests(base: &[(&'static str, &'static str)]) -> Vec<(&'static st
 // Ports h2 0.4.21: tests/h2-tests/tests/server.rs reject_informational_status_header_in_request
 // Ports h2 0.4.21: tests/h2-tests/tests/server.rs reject_pseudo_protocol_on_non_connect_request
 #[test]
-fn a_malformed_request_is_reset_and_the_connection_kept() {
-    // Partition of RFC 9113 section 8.1.1's malformed requests, each with
-    // the stream error it gets; the next request on the connection is
-    // read (the breaker).
+fn a_malformed_request_is_handed_out_before_any_frame_and_answered_by_its_caller() {
+    // Partition of RFC 9113 section 8.1.1's malformed requests: each is
+    // handed to the caller, why it is malformed with it, before any frame
+    // is written, its stream kept for the caller's problem (the
+    // coordinator's ruling h2answers-1 (1)(c), API-500); the request had
+    // ended, so the answer closes the stream and nothing follows it (RFC
+    // 9113 section 5.1). The next request on the connection is read (the
+    // breaker). Oracle: the events, the frames written before and after
+    // the answer, the streams held.
     let mut base = request_fields("GET", "/");
     let cases = malformed_requests(&base);
     base.push(("te", "trailers"));
+    let first = client_streams(1)[0];
     for (case, fields) in cases {
         let bytes = [
             opening(),
@@ -751,16 +757,23 @@ fn a_malformed_request_is_reset_and_the_connection_kept() {
             headers(3, &base, true),
         ]
         .concat();
-        let (events, written, _) = server_fed(Limits::STANDARD, &bytes);
-        let resets = of(&written, RST_STREAM);
-        assert_eq!(resets.len(), 1, "{case}: {written:?}");
-        assert_eq!((resets[0].stream, resets[0].code()), (1, 1), "{case}");
-        // The caller is told why, for its diagnostics, and reads the next
-        // request.
+        let (events, written, mut server) = server_fed(Limits::STANDARD, &bytes);
+        assert_none(&written, RST_STREAM);
+        assert_none(&written, HEADERS);
         assert!(
             matches!(&events[..], [Seen::Malformed { stream: 1, why }, Seen::Request { stream: 3, fields, .. }] if why.contains("(RFC 91") && fields == &[("te".to_owned(), b"trailers".to_vec())]),
             "{case}: {events:?}"
         );
+        assert_eq!(server.held(), 2, "{case}");
+        server
+            .respond(first, &response_of(400), Content::Empty)
+            .expect("the problem's head");
+        let answer: Vec<_> = written_by(&mut server)
+            .iter()
+            .map(|frame| (frame.kind, frame.stream, frame.flags))
+            .collect();
+        assert_eq!(answer, [(HEADERS, 1, END_HEADERS | END_STREAM)], "{case}");
+        assert_eq!(server.held(), 1, "{case}");
     }
     // Each refusal is said with its section.
     assert!(
@@ -1255,39 +1268,55 @@ fn interim_responses_go_between_the_request_s_content() {
 // Ports h2 0.4.21: tests/h2-tests/tests/server.rs too_big_headers_sends_431
 // Ports h2 0.4.21: tests/h2-tests/tests/server.rs too_big_headers_sends_reset_after_431_if_not_eos
 #[test]
-fn a_request_past_the_field_list_is_answered_431_and_reset() {
+fn a_request_past_the_field_list_is_handed_out_to_be_answered_431() {
     // RFC 9113 section 6.5.2 and RFC 6585 section 5: a request past the
-    // announced SETTINGS_MAX_HEADER_LIST_SIZE is answered `431` and never
-    // handed out. Boundary: a GET counts 172 bytes, one more field of 53
-    // passes a list of 200; the GET alone is read (the breaker). Partition:
-    // the request ended by its head, and not. Oracle: the frames written,
-    // and the status a client reads off them.
+    // announced SETTINGS_MAX_HEADER_LIST_SIZE is handed to the caller as
+    // `Malformed::Large`, before any frame is written, to be answered `431`
+    // with its problem (the coordinator's ruling h2answers-1 (1)(c)); its
+    // fields never are. Boundary: a GET counts 172 bytes, one more field of
+    // 53 passes a list of 200; the GET alone is read (the breaker).
+    // Partition: the request ended by its head, and not. Oracle: the frames
+    // written, h2's -- no reset after the 431 where the request had ended,
+    // since nothing but PRIORITY goes on a closed stream (RFC 9113 section
+    // 5.1), one where it had not -- and the status a client reads off them.
     let limits = Limits {
         field_list: 200,
         ..Limits::STANDARD
     };
     let mut fields = request_fields("GET", "/");
     fields.push(("some-header", "some-value"));
+    let first = client_streams(1)[0];
     for end in [true, false] {
-        let (events, written, _) =
+        let (events, written, mut server) =
             server_fed(limits, &[opening(), headers(1, &fields, end)].concat());
         assert!(settings_in(&written[0]).contains(&(6, 200)));
-        assert_eq!(events, Vec::<Seen>::new(), "{end}");
+        assert_eq!(
+            events,
+            [Seen::Malformed {
+                stream: 1,
+                why: Malformed::Large.to_string()
+            }],
+            "{end}"
+        );
+        assert_none(&written, HEADERS);
+        assert_none(&written, RST_STREAM);
+        server
+            .respond(first, &response_of(431), Content::Empty)
+            .expect("the problem's head");
+        let written = written_by(&mut server);
         let answered: Vec<_> = written
             .iter()
             .filter(|frame| frame.kind == HEADERS || frame.kind == RST_STREAM)
             .map(|frame| (frame.kind, frame.stream, frame.flags))
             .collect();
-        // h2 writes no reset after the 431 where the request had ended;
-        // atomos resets the stream either way, the reset of a stream the
-        // client closed being ignored by it (RFC 9113 section 5.1).
-        assert_eq!(
-            answered,
-            [(HEADERS, 1, END_HEADERS | END_STREAM), (RST_STREAM, 1, 0)],
-            "{end}"
-        );
-        assert_eq!(resets_in(&written), [(1, 1)], "{end}");
+        let mut expected = vec![(HEADERS, 1, END_HEADERS | END_STREAM)];
+        if !end {
+            expected.push((RST_STREAM, 1, 0));
+            assert_eq!(resets_in(&written), [(1, 1)]);
+        }
+        assert_eq!(answered, expected, "{end}");
         assert_none(&written, GOAWAY);
+        assert_eq!(server.held(), 0, "{end}");
     }
     let (events, _, _) = server_fed(
         limits,
@@ -1296,9 +1325,14 @@ fn a_request_past_the_field_list_is_answered_431_and_reset() {
     assert_eq!(events, [request_seen(1, "GET", "/", true)]);
     let mut pair = Pair::of(Limits::STANDARD, limits);
     let large = get("/").with("Some-Header", "some-value").expect("a field");
-    pair.client
+    let stream = pair
+        .client
         .request(&large, Content::Empty)
         .expect("a stream");
+    pair.run();
+    pair.server
+        .respond(stream, &response_of(431), Content::Empty)
+        .expect("the problem's head");
     pair.run();
     assert_eq!(pair.heard, [response_seen(1, 431, true)]);
 }
@@ -1525,7 +1559,8 @@ fn an_extended_connect_is_malformed_as_its_setting_is_never_announced() {
         matches!(&events[..], [Seen::Malformed { stream: 1, .. }]),
         "{events:?}"
     );
-    assert_eq!(resets_in(&written), [(1, 1)]);
+    // Handed to the caller to answer before any frame is written.
+    assert_none(&written, RST_STREAM);
     let plain = [(":method", "CONNECT"), (":authority", "a.test:443")];
     let (events, written, _) = server_fed(
         Limits::STANDARD,
