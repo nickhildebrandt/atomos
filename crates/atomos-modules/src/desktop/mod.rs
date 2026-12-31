@@ -193,6 +193,7 @@
 mod drawing;
 mod scans;
 mod search;
+mod watched;
 
 use std::num::NonZeroU8;
 
@@ -203,8 +204,8 @@ use atomos_config::error::Location;
 use atomos_config::layers::Layer;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_UNIT, CONSOLES_WORD,
-    RESCUE_UNITS, SCHEMAS,
+    ALARMS_BUS_NAME, BROWSER, CLOCKS, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS, SCHEMAS,
+    compositor_watchdog_span,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -233,6 +234,7 @@ use search::search_laid;
 
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
 pub use search::{search_bus_file, search_entry, search_feed, search_unit};
+pub use watched::watched_units;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("desktop");
@@ -1895,12 +1897,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         runtime: false,
     });
     // Up once it serves (`READY=1`): the shell's parts, ordered after it,
-    // find its socket there. Alive while its loop says so (`WATCHDOG=1`,
-    // every half of the watchdog's time), as the kiosk's compositor is: one
-    // whose loop stands still -- stopped by a signal, or caught in a turn --
-    // is ended by systemd, and `Restart=` below decides what follows.
+    // find its socket there. Alive while its loop works (`WATCHDOG=1`, every
+    // half of the watchdog's time; at rest it says so once), as the kiosk's
+    // compositor is: one whose working loop stands still -- stopped by a
+    // signal, or caught in a turn -- is ended by systemd; `Restart=` follows.
     program.kind = Kind::Notify;
-    program.watchdog = Some(COMPOSITOR_WATCHDOG.to_owned());
+    program.watchdog = Some(compositor_watchdog_span());
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(person.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2154,6 +2156,7 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
     program.kind = Kind::Notify;
+    // Alive while it works; at rest it says so once (REQ-OBSERVE-392).
     program.watchdog = Some("120s".to_owned());
     program.user = User::Fixed(person.to_owned());
     // It passes descriptors on the person's bus whatever the apps leave in
