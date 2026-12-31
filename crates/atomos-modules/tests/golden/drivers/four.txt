@@ -61,6 +61,14 @@ atomos-time-steer:!:::::::
 atomos-wpa-supplicant:!:::::::
 == /etc/systemd/system/dbus-fi.w1.wpa_supplicant1.service  link to /usr/lib/systemd/system/wpa_supplicant.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/wpa_supplicant.service  link to /usr/lib/systemd/system/wpa_supplicant.service, 0777, 0:0
+== /etc/systemd/system/wpa_supplicant.service.d/20-atomos-no-reload.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of wpa_supplicant.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Nothing reloads wpa_supplicant: NetworkManager tells it every network over
+# the bus and it reads no file. Debian's reload signals it by /bin/kill, which
+# the image does not carry, and is cleared.
+[Service]
+ExecReload=
 == /etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of wpa_supplicant.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
