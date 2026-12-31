@@ -21,6 +21,7 @@ pub(crate) mod launcher;
 pub(crate) mod lock;
 pub(crate) mod logind;
 pub(crate) mod manager;
+pub(crate) mod menu;
 pub(crate) mod motion;
 pub(crate) mod program;
 pub(crate) mod protected;
