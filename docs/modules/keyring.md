@@ -57,18 +57,17 @@ and the engine holds no unit text of them:
 
 Nothing of the vault starts in atomos Setup, which runs no keyring and no
 vault ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md)
-point 4), nor the early unit, a unit of the pool's (Q-370): the keyring's
-unit, the vault's gate, both device vault units, the early unit and the
-serial agent's path unit each carry
+point 4), nor the early unit or the barrier before the pools: the
+keyring's unit, the vault's gate, both device vault units, the early unit, the
+barrier and the serial agent's path unit each carry
 `ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`, which skips
-them there ([setup](setup.md#what-does-not-start-in-setup)), all from one
-place of the module. Each needs it of its own: an encrypted pool's units,
-which Setup's local filesystems pull in, require the early unit and the
-vault's gate, which wants the keyring -- and the early unit is bound to the
-keyring where it hands the unlock key on -- and systemd starts what a unit
-requires, wants or is bound to even where that unit's own condition skips
-it (systemd.unit(5), Conditions). Without its own, the early unit finds no
-seal it opens in Setup and halts Setup's start.
+them there ([setup](setup.md#what-does-not-start-in-setup)). Each needs it
+of its own: an encrypted pool's units, which Setup's local filesystems pull
+in, require the early unit and the vault's gate, which wants the keyring --
+and the early unit is bound to the keyring -- and systemd starts what a
+unit requires, wants or is bound to even where that unit's own condition
+skips it (systemd.unit(5), Conditions). Without its own, the early unit
+finds no seal it opens in Setup and halts Setup's start.
 
 Where the TPM opens the vault
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
