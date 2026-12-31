@@ -413,13 +413,17 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
         "  | retention:",
         "  |   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late \
          (BSI)",
+        // The backups' period beside the classes (evening item 15.3), a
+        // pool of the file server holding its site's backups.
+        "  |   backups: 90d  # how far back a restore reaches",
         "  = or run, once the assistant is built (M3.61):\n      atomos project set \
-         retention.security_evidence=90d",
+         retention.security_evidence=90d retention.backups=90d\n",
         "  | threats:",
         "  |   - feed: feodo  # abuse.ch Feodo Tracker, CC0:",
         "  | backup:",
-        "  |   every: 1d  # the most data a loss may cost",
-        "  |   keep: 90d  # how far back a restore reaches",
+        "  |   every: 1d  # the most data a loss may cost\n",
+        "  = or run, once the assistant is built (M3.61):\n      atomos project set \
+         backup.every=1d\n",
         // The plane on the machine the placement model puts it on: not the
         // router on the perimeter, not the laptop someone works at.
         "atomos.project.yaml: `plane` is not written",
@@ -584,24 +588,148 @@ fn every_line_the_refusal_proposes_pasted_where_it_says_validates() {
     }
 }
 
+/// Verifies: REQ-CONFIG-728, REQ-CONFIG-104. Technique: property. Oracle: round trip.
+///
+/// M3.56's property for the backups' days in their homes: the office with
+/// every proposed line pasted, one of the backup's lines taken out again --
+/// the backups' period, or the `backup` block whole -- is refused for that
+/// one choice alone, and its proposal pasted where it says gives the file
+/// back: byte for byte where the line goes back beneath its block, line
+/// for line where the block goes at the file's end.
 #[test]
-fn a_backup_s_days_are_asked_each_where_the_other_is_written() {
-    let with = |backup: &str| OFFICE.replace("machines:\n", &format!("{backup}machines:\n"));
-    let every = missing_of(&with("backup:\n  keep: 30d\n"), &[GW, FILES, LAPTOP]);
-    let said = every
-        .iter()
-        .find(|missing| missing.field == "backup.every")
-        .expect("every");
+fn a_backup_s_day_taken_out_of_a_valid_project_is_asked_alone_and_its_line_restores_it() {
+    let files = vec![
+        (project::FILE.to_owned(), OFFICE.to_owned()),
+        ("gw.atomos.yaml".to_owned(), GW.to_owned()),
+        ("files.atomos.yaml".to_owned(), FILES.to_owned()),
+        ("laptop.atomos.yaml".to_owned(), LAPTOP.to_owned()),
+    ];
+    let missing = missing_of(OFFICE, &[GW, FILES, LAPTOP]);
+    let written = pasted(files, &missing);
+    let whole = written[0].1.clone();
+    let machines: Vec<&str> = written[1..].iter().map(|(_, text)| text.as_str()).collect();
+    for (taken, field) in [
+        (
+            "  backups: 90d  # how far back a restore reaches\n",
+            "retention.backups",
+        ),
+        (
+            "backup:\n  every: 1d  # the most data a loss may cost\n",
+            "backup",
+        ),
+    ] {
+        assert!(whole.contains(taken), "{taken} not in {whole}");
+        let without = whole.replacen(taken, "", 1);
+        let asked = missing_of(&without, &machines);
+        let fields: Vec<&str> = asked.iter().map(|missing| missing.field.as_str()).collect();
+        assert_eq!(fields, [field], "{without}");
+        let again = pasted(vec![(project::FILE.to_owned(), without)], &asked);
+        let again = &again[0].1;
+        // The backups' line goes back where it stood; the block whole goes
+        // at the file's end, after what was proposed after it before: the
+        // same lines, and taken as the file they came from is.
+        if field == "retention.backups" {
+            assert_eq!(*again, whole);
+        }
+        let lines = |text: &str| {
+            let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+            lines.sort();
+            lines
+        };
+        assert_eq!(lines(again), lines(&whole), "{field}");
+        let read = validated(again, &machines)
+            .unwrap_or_else(|error| panic!("{}\n{again}", atomos_error::said(&error)));
+        let backup = read[1].backup.as_ref().expect("backed up");
+        assert_eq!((backup.schedule.days(), backup.keep), (1, 90), "{field}");
+    }
+}
+
+/// Verifies: REQ-CONFIG-728, REQ-CONFIG-104, S-CLASS-7. Technique: decision-table. Oracle: specification.
+///
+/// The owner's answer of 2026-12-22 to evening item 15.3 (the backups' days
+/// in the project's `retention`), D7: a table over `backup` and the
+/// backups' period, each written or not, and a pool that holds backups or
+/// none -- decision 0100's refusal of a missing choice, one line for each.
+#[test]
+fn a_backup_s_days_are_asked_each_in_its_home_where_the_other_is_written() {
+    let with = |blocks: &str| OFFICE.replace("machines:\n", &format!("{blocks}machines:\n"));
+    let asked = |blocks: &str| -> Vec<Missing> {
+        missing_of(&with(blocks), &[GW, FILES, LAPTOP])
+            .into_iter()
+            .filter(|missing| missing.field.contains("backup"))
+            .collect()
+    };
+    // The retention written without the backups' period: its line beneath
+    // the block's own, and `backup` whole.
+    let evidence = "retention:\n  security_evidence: 90d\n";
+    let said = asked(evidence);
+    let fields: Vec<&str> = said.iter().map(|missing| missing.field.as_str()).collect();
+    assert_eq!(fields, ["retention.backups", "backup"]);
+    let backups = &said[0];
     assert_eq!(
-        (said.after, said.text.as_str()),
-        (18, "  every: 1d  # the most data a loss may cost")
+        (backups.after, backups.text.as_str()),
+        (18, "  backups: 90d  # how far back a restore reaches")
     );
-    let keep = missing_of(&with("backup:\n  every: 1d\n"), &[GW, FILES, LAPTOP]);
-    let said = keep
+    assert_eq!(backups.recommended.as_deref(), Some("90d"));
+    assert_eq!(backups.command, "atomos project set retention.backups=90d");
+    let every = &said[1];
+    assert_eq!(
+        every.text,
+        "backup:\n  every: 1d  # the most data a loss may cost"
+    );
+    assert_eq!(every.command, "atomos project set backup.every=1d");
+    // The backups' period written: `backup` alone is asked.
+    let said = asked(&format!("{evidence}  backups: 30d\n"));
+    let fields: Vec<&str> = said.iter().map(|missing| missing.field.as_str()).collect();
+    assert_eq!(fields, ["backup"]);
+    // `backup` written: the retention, missing whole, is proposed with the
+    // backups' line, and nothing of `backup`.
+    let said = missing_of(&with("backup:\n  every: 1d\n"), &[GW, FILES, LAPTOP]);
+    let retention = said
         .iter()
-        .find(|missing| missing.field == "backup.keep")
-        .expect("keep");
-    assert_eq!(said.command, "atomos project set backup.keep=90d");
+        .find(|missing| missing.field == "retention")
+        .expect("the retention");
+    assert!(
+        retention
+            .text
+            .ends_with("\n  backups: 90d  # how far back a restore reaches"),
+        "{}",
+        retention.text
+    );
+    assert!(said.iter().all(|missing| missing.field != "backup"));
+    // A class left out beneath the backups' period, the backup written:
+    // the class alone is asked, beneath the line written last, as its
+    // value -- the same as the backups' period alone.
+    let said = missing_of(
+        &with("backup:\n  every: 1d\nretention:\n  backups: 30d\n"),
+        &[GW, FILES, LAPTOP],
+    );
+    let class: Vec<&Missing> = said
+        .iter()
+        .filter(|missing| missing.field.starts_with("retention") || missing.field == "backup")
+        .collect();
+    let [evidence] = class[..] else {
+        panic!("one retention line asked: {class:?}");
+    };
+    assert_eq!(
+        (
+            evidence.field.as_str(),
+            evidence.after,
+            evidence.recommended.as_deref(),
+            evidence.command.as_str()
+        ),
+        (
+            "retention.security_evidence",
+            20,
+            Some("90d"),
+            "atomos project set retention.security_evidence=90d"
+        )
+    );
+    assert!(
+        evidence.text.starts_with("  security_evidence: 90d  # "),
+        "{}",
+        evidence.text
+    );
     // Where no pool holds backups, nothing is asked of them.
     let unheld = FILES.replace("    holds: [backups]\n", "");
     let none = missing_of(OFFICE, &[GW, &unheld, LAPTOP]);
@@ -609,6 +737,12 @@ fn a_backup_s_days_are_asked_each_where_the_other_is_written() {
         !fields_missing(&none)
             .iter()
             .any(|field| field.contains("backup")),
+        "{none:?}"
+    );
+    assert!(
+        none.iter()
+            .filter(|missing| missing.field == "retention")
+            .all(|missing| !missing.text.contains("backups")),
         "{none:?}"
     );
 }
@@ -793,6 +927,13 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             "`retention: { security_evidence: 90d }` in atomos.project.yaml",
         ),
         (
+            project_with("backup:\n  every: 1d\n  keep: 90d\n"),
+            "",
+            "backup.keep",
+            10,
+            "`retention: { backups: 90d }` in atomos.project.yaml",
+        ),
+        (
             plain.clone(),
             "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",
             "dyndns.every",
@@ -926,8 +1067,8 @@ fn two_pools_that_hold_backups_are_refused_as_two_hubs() {
     // backups is refused where it says so.
     // A machine that holds its site's backups is a hub, which makes the
     // project managed: the plane is written, on it.
-    let solo = "name: solo\norganisation: Example organisation\ntitle: Example project\nlanguage: en\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nretention:\n  security_evidence: 90d\nbackup: { every: 1d, keep: \
-                90d }\nmachines:\n  - name: solo\n    instances: one\nplane: solo\n";
+    let solo = "name: solo\norganisation: Example organisation\ntitle: Example project\nlanguage: en\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nretention:\n  security_evidence: 90d\n  backups: 90d\nbackup: { every: \
+                1d }\nmachines:\n  - name: solo\n    instances: one\nplane: solo\n";
     let chosen = "keyboard: us\nlocale: C.UTF-8\ntarget: \
                   installation\nfile_cache: 50%\nvault:\n  unlock: tpm\n";
     let pools = "pools:\n  - name: a\n    disks: 2\n    holds: [backups]\n  - name: b\n    disks: \

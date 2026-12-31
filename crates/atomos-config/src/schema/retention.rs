@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `retention` ([decision 0160], Q-562): how long the project keeps each
-//! class of the data its machines hold.
+//! class of the data its machines hold, and how long a hub keeps a backup.
 //!
 //! Every kind of data atomos keeps belongs to exactly one of three classes,
-//! and each class has one period, written once in the project's file:
+//! and each class has one period, written once in the project's file; the
+//! backups' period stands beside them (the owner's answer of 2026-12-22 to
+//! evening item 15.3: "the journal's days and the backups' days stand in
+//! the project's `retention`"):
 //!
 //! ```yaml
 //! retention:
 //!   security_evidence: 90d
+//!   backups: 90d
 //! ```
 //!
 //! - **Personal detail** ([`Class::PersonalDetail`]): what names a person or
@@ -35,10 +39,26 @@
 //! norms, each with its source ([`Class::source`]); the manual's page
 //! "Retention" sets them out with their ranges and the works council's part.
 //!
+//! **The backups' period is no class** ([`Key::Backups`]). A backup is a
+//! copy of whatever a machine holds -- a person's files, a service's data,
+//! its journal -- and its period says how far back a restore reaches, not
+//! how long a kind of data is kept: no kind of [`DataKind`] is a backup, and
+//! decision 0160's classes stay three. It is a choice where a pool of the
+//! project holds its site's backups, and its bounds are the backup's own:
+//! from the days between two backups -- a hub that kept a backup for less
+//! than the time to the next would hold none in between -- to
+//! [`LONGEST_DAYS`]. A kind of data a backup copies keeps its class's period
+//! there too: a copy of the journal is journal (decision 0160, the
+//! coordinator's ruling of 2026-12-23), aged by the security evidence's
+//! wherever it is kept, which the hub's thinning applies once it judges each
+//! dataset by the one thinning function (roadmap M10.12).
+//!
 //! **One period per kind of data.** Every kind ([`DataKind`]) has its class
 //! by a function ([`DataKind::class`]), so a kind without one does not
 //! compile, and every period a program applies is read here
 //! ([`Periods::of`]): the journal's, the stores' and every later keeper's.
+//! The backups' period is no kind's and is read apart, by the hub that
+//! keeps them ([`crate::schema::backup`]).
 //! What reads a kind of data over a window -- a dashboard, a buffer, a
 //! search -- is a [`Consumer`], refused where it needs a kind longer than
 //! its class keeps it ([`outlived`], the catalogue's
@@ -64,9 +84,15 @@ use super::units::Duration;
 use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
-/// The longest a class may keep anything, in days: ten years, past which a
-/// number is a mistake rather than a decision.
+/// The longest a class may keep anything, or a hub a backup, in days: ten
+/// years, the longest retention duty commercial law commonly sets, past
+/// which a number is a mistake rather than a decision.
 pub const LONGEST_DAYS: u64 = 3650;
+
+/// How long atomos recommends a hub keeps a backup, in days: 90, a quarter
+/// -- longer than an intrusion commonly goes unseen before the data it
+/// encrypted is missed.
+pub const BACKUPS_DAYS: u64 = 90;
 
 /// A day, in seconds.
 const DAY: i64 = 86_400;
@@ -338,8 +364,82 @@ impl DataKind {
     }
 }
 
+/// A key of the `retention` block: the period of a class of decision 0160,
+/// or the backups' -- no class, but how far back a restore reaches (the
+/// module's "The backups' period is no class").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Key {
+    /// A class's period.
+    Class(Class),
+    /// How long a hub keeps a backup.
+    Backups,
+}
+
+impl Key {
+    /// Every key, in the order the block writes them: the classes, then the
+    /// backups.
+    pub const ALL: [Self; 4] = [
+        Self::Class(Class::PersonalDetail),
+        Self::Class(Class::SecurityEvidence),
+        Self::Class(Class::AnonymousAggregates),
+        Self::Backups,
+    ];
+
+    /// As the block writes it.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Class(class) => class.key(),
+            Self::Backups => "backups",
+        }
+    }
+
+    /// Its word, as a sentence says it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Class(class) => class.word(),
+            Self::Backups => "backups",
+        }
+    }
+
+    /// The days atomos recommends: a class's [`Class::recommended`], and
+    /// [`BACKUPS_DAYS`] for the backups.
+    #[must_use]
+    pub const fn recommended(self) -> u64 {
+        match self {
+            Self::Class(class) => class.recommended(),
+            Self::Backups => BACKUPS_DAYS,
+        }
+    }
+
+    /// Why its recommendation is what it is: what the refusal of a missing
+    /// one gives.
+    #[must_use]
+    pub const fn source(self) -> &'static str {
+        match self {
+            Self::Class(class) => class.source(),
+            Self::Backups => {
+                "a pool of the project holds its site's backups: a hub keeps each a quarter, \
+                 longer than an intrusion commonly goes unseen before the data it encrypted is \
+                 missed"
+            }
+        }
+    }
+
+    /// The comment `init` writes beside its line.
+    #[must_use]
+    pub const fn comment(self) -> &'static str {
+        match self {
+            Self::Class(class) => class.comment(),
+            Self::Backups => "how far back a restore reaches",
+        }
+    }
+}
+
 /// The project's `retention` block, as its file writes it: each class's
-/// period, written where it applies ([`Class::kept`]).
+/// period, written where it applies ([`Class::kept`]), and the backups',
+/// where a pool of the project holds them.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Retention {
@@ -352,26 +452,33 @@ pub struct Retention {
     /// How long anonymous aggregates are kept: whole days.
     #[serde(default)]
     pub anonymous_aggregates: Option<Spanned<Duration>>,
+    /// How long a hub keeps a backup: whole days.
+    #[serde(default)]
+    pub backups: Option<Spanned<Duration>>,
 }
 
 impl Described for Retention {
     const BLOCK: &'static Block = {
-        let (personal_detail, security_evidence, anonymous_aggregates) = match None::<&Self> {
+        let (personal_detail, security_evidence, anonymous_aggregates, backups) = match None::<&Self>
+        {
             Some(Self {
                 personal_detail,
                 security_evidence,
                 anonymous_aggregates,
+                backups,
             }) => (
                 Some(personal_detail),
                 Some(security_evidence),
                 Some(anonymous_aggregates),
+                Some(backups),
             ),
-            None => (None, None, None),
+            None => (None, None, None, None),
         };
         &Block {
             name: "Retention",
             help: "How long the project keeps each class of the data its machines hold \
-                   (decision 0160): each class's period, written where it applies.",
+                   (decision 0160), and how long a hub keeps a backup: each period written \
+                   where it applies.",
             closed: true,
             fields: &[
                 Field::of(
@@ -410,78 +517,89 @@ impl Described for Retention {
                     "How long anonymous aggregates are kept: whole days.",
                 )
                 .recommending(crate::choices::recommended_anonymous_aggregates),
+                Field::of(
+                    backups,
+                    "backups",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where a pool of the project holds its site's \
+                         backups, and refused where none does; 90d is recommended",
+                    ),
+                    "How long a hub keeps a backup: whole days, from the days between two \
+                     backups (`backup.every`) to 3650d -- how far back a restore reaches.",
+                )
+                .recommending(crate::choices::recommended_backups),
             ],
         }
     };
 }
 
 impl Retention {
-    /// The period the block writes for `class`, where it writes one.
+    /// The period the block writes for `key`, where it writes one.
     #[must_use]
-    pub fn written(&self, class: Class) -> Option<&Spanned<Duration>> {
-        match class {
-            Class::PersonalDetail => self.personal_detail.as_ref(),
-            Class::SecurityEvidence => self.security_evidence.as_ref(),
-            Class::AnonymousAggregates => self.anonymous_aggregates.as_ref(),
+    pub fn written(&self, key: Key) -> Option<&Spanned<Duration>> {
+        match key {
+            Key::Class(Class::PersonalDetail) => self.personal_detail.as_ref(),
+            Key::Class(Class::SecurityEvidence) => self.security_evidence.as_ref(),
+            Key::Class(Class::AnonymousAggregates) => self.anonymous_aggregates.as_ref(),
+            Key::Backups => self.backups.as_ref(),
         }
     }
 
-    /// The field that holds `class`'s period, for a recommendation to fill.
-    pub fn written_mut(&mut self, class: Class) -> &mut Option<Spanned<Duration>> {
-        match class {
-            Class::PersonalDetail => &mut self.personal_detail,
-            Class::SecurityEvidence => &mut self.security_evidence,
-            Class::AnonymousAggregates => &mut self.anonymous_aggregates,
+    /// The field that holds `key`'s period, for a recommendation to fill.
+    pub fn written_mut(&mut self, key: Key) -> &mut Option<Spanned<Duration>> {
+        match key {
+            Key::Class(Class::PersonalDetail) => &mut self.personal_detail,
+            Key::Class(Class::SecurityEvidence) => &mut self.security_evidence,
+            Key::Class(Class::AnonymousAggregates) => &mut self.anonymous_aggregates,
+            Key::Backups => &mut self.backups,
         }
     }
 
     /// What `block` -- the project's `retention`, where it writes one --
-    /// leaves out of the classes `kept`, each a choice where the project
-    /// keeps a kind of it (D7): the lines that write each at its
-    /// recommendation, and the line of the project's file they go after.
+    /// leaves out of the keys `kept`, each a choice where it applies (D7): a
+    /// class's where the project keeps a kind of it, the backups' where a
+    /// pool holds them. The lines that write each at its recommendation,
+    /// and the line of the project's file they go after.
     /// Missing whole, the block is proposed after `ends`, the file's last
-    /// line; written, each class it leaves out is proposed beneath its last
+    /// line; written, each key it leaves out is proposed beneath its last
     /// period, at that period's indentation. `None` where nothing is left out.
     #[must_use]
-    pub fn unwritten(
-        block: Option<&Spanned<Self>>,
-        kept: &[Class],
-        ends: u64,
-    ) -> Option<Unwritten> {
-        let classes: Vec<Class> = kept
+    pub fn unwritten(block: Option<&Spanned<Self>>, kept: &[Key], ends: u64) -> Option<Unwritten> {
+        let keys: Vec<Key> = kept
             .iter()
             .copied()
-            .filter(|class| block.is_none_or(|block| block.value.written(*class).is_none()))
+            .filter(|key| block.is_none_or(|block| block.value.written(*key).is_none()))
             .collect();
-        let first = *classes.first()?;
+        let first = *keys.first()?;
         // The period written last, where the block writes any: the line the
         // proposal goes beneath and the indentation of its keys.
         let last = block.and_then(|block| {
-            Class::ALL
+            Key::ALL
                 .into_iter()
-                .filter_map(|class| block.value.written(class).map(|period| (at(period), class)))
+                .filter_map(|key| block.value.written(key).map(|period| (at(period), key)))
                 .max_by_key(|(at, _)| at.line)
         });
         let (field, after, head, indent) = match last {
             None => ("retention".to_owned(), ends, "retention:\n", 2),
-            Some((at, class)) => (
+            Some((at, key)) => (
                 format!("retention.{}", first.key()),
                 at.line,
                 "",
                 usize::try_from(at.column)
                     .unwrap_or_default()
-                    .saturating_sub(class.key().len() + 3),
+                    .saturating_sub(key.key().len() + 3),
             ),
         };
-        let lines: Vec<String> = classes
+        let lines: Vec<String> = keys
             .iter()
-            .map(|class| {
+            .map(|key| {
                 format!(
                     "{:indent$}{}: {}d  # {}",
                     "",
-                    class.key(),
-                    class.recommended(),
-                    class.comment()
+                    key.key(),
+                    key.recommended(),
+                    key.comment()
                 )
             })
             .collect();
@@ -489,19 +607,23 @@ impl Retention {
             field,
             after,
             text: format!("{head}{}", lines.join("\n")),
-            classes,
+            keys,
         })
     }
 
-    /// The block's periods on their own terms: each a whole number of days
-    /// from one to [`LONGEST_DAYS`].
+    /// The block's periods on their own terms: each class's a whole number
+    /// of days from one to [`LONGEST_DAYS`], and the backups' from `every`
+    /// -- the days between two backups, the project's `backup.every` -- to
+    /// [`LONGEST_DAYS`]: a hub that kept a backup for less than the time to
+    /// the next would hold none in between.
     ///
     /// # Errors
     ///
-    /// [`Error::Invalid`] at the first period that is none.
-    pub fn validate(&self, path: &str) -> Result<(), Error> {
+    /// [`Error::Invalid`] at the first period that is none, in the order of
+    /// [`Key::ALL`]: the classes', then the backups'.
+    pub fn validate(&self, path: &str, every: u64) -> Result<(), Error> {
         for class in Class::ALL {
-            let Some(period) = self.written(class) else {
+            let Some(period) = self.written(Key::Class(class)) else {
                 continue;
             };
             if !period
@@ -521,24 +643,46 @@ impl Retention {
                 .at());
             }
         }
+        if let Some(backups) = &self.backups
+            && !backups
+                .value
+                .whole_days()
+                .is_some_and(|days| (every..=LONGEST_DAYS).contains(&days))
+        {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(backups),
+                field: "retention.backups".to_owned(),
+                problem: "not a time a hub keeps a backup for".to_owned(),
+                expected: format!(
+                    "a duration in whole days, from {every}d -- how often a backup is made -- to \
+                     {LONGEST_DAYS}d: 30d, 365d"
+                ),
+                found: format!("{:?}", backups.value.to_string()),
+                remedy: "a hub that kept a backup for less than the time to the next would hold \
+                         none in between"
+                    .to_owned(),
+            }
+            .at());
+        }
         Ok(())
     }
 }
 
-/// What a project's `retention` leaves out of the classes it keeps
+/// What a project's `retention` leaves out of the keys that apply to it
 /// ([`Retention::unwritten`]): a refusal's proposal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unwritten {
     /// The field the refusal names: `retention` where the block is missing
-    /// whole, else the period of the first class it leaves out.
+    /// whole, else the period of the first key it leaves out.
     pub field: String,
     /// The line of the project's file the text goes after.
     pub after: u64,
-    /// The lines that write the classes left out, each at its
-    /// recommendation with its reason.
+    /// The lines that write the keys left out, each at its recommendation
+    /// with its reason.
     pub text: String,
-    /// The classes left out, in the block's order.
-    pub classes: Vec<Class>,
+    /// The keys left out, in the block's order.
+    pub keys: Vec<Key>,
 }
 
 /// A class's period as the project settled it: whole days, and where the
@@ -587,14 +731,21 @@ pub struct Periods {
     pub security_evidence: Period,
     /// The anonymous aggregates', where the project keeps them.
     pub anonymous_aggregates: Option<Period>,
+    /// The backups' -- how long a hub keeps a backup -- where the block
+    /// writes it, which it does where a pool of the project holds its
+    /// site's backups: no class, and no kind of data's ([`Periods::of`]
+    /// never answers it), but the project's, the same on every machine of
+    /// it, so that what a machine says of its hub's copies is said alike.
+    pub backups: Option<Period>,
 }
 
 impl Periods {
     /// The periods `block` writes for the classes `kept`, every other class
-    /// without one: `None` while the block, or the period of a kept class,
-    /// is missing -- which the refusal of a missing choice says
-    /// ([`Retention::unwritten`]) -- or while the security evidence is not
-    /// among `kept`, which every project keeps.
+    /// without one, and the backups' where it writes one: `None` while the
+    /// block, or the period of a kept class, is missing -- which the
+    /// refusal of a missing choice says ([`Retention::unwritten`]) -- or
+    /// while the security evidence is not among `kept`, which every project
+    /// keeps.
     #[must_use]
     pub fn settled(block: Option<&Retention>, kept: &[Class]) -> Option<Self> {
         let block = block?;
@@ -602,7 +753,9 @@ impl Periods {
         // a class not kept has none.
         let period = |class: Class| {
             if kept.contains(&class) {
-                block.written(class).map(|period| Some(Period::of(period)))
+                block
+                    .written(Key::Class(class))
+                    .map(|period| Some(Period::of(period)))
             } else {
                 Some(None)
             }
@@ -611,6 +764,7 @@ impl Periods {
             personal_detail: period(Class::PersonalDetail)?,
             security_evidence: period(Class::SecurityEvidence)??,
             anonymous_aggregates: period(Class::AnonymousAggregates)?,
+            backups: block.written(Key::Backups).map(Period::of),
         })
     }
 

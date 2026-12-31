@@ -543,7 +543,7 @@ nothing is written -- does not exist: what was one is now the
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out`, the project's `organisation` and `title` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `language`, `sites`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `backup.keep`, `plane` and, with a desktop, `location.lookup` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `language`, `sites`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `retention.backups`, `plane` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `speaks`, an account's `groups`, a kiosk's `allow` |
@@ -665,17 +665,17 @@ nothing is written -- does not exist: what was one is now the
   depend on -- never that one which exists stops holding the build.
   *Written* is for what is somebody's to decide or to know; the analysis
   judges what was written, and never turns a field into a required one.
-- **S-CLASS-7 (D7). A choice is written exactly where it applies.** Where
-  it applies is itself a consequence of the files: `file_cache` on a
-  machine with a pool, `sleep` on one that provides nothing, `holds: [state]`
-  on one with several pools, `updates.reachable_from` on a single machine
-  of a project that admits an administrator, the backup's `every` and
-  `keep` where a pool of the project holds backups. Where a choice applies
-  and is not written, `validate` refuses the file with the error
-  `choice-not-written` -- every missing choice at once, never only the
-  first -- which no acknowledgement answers. Each refusal shows the line to
-  copy, with the recommended value and why, and the command that writes it
-  (the assistant's, M3.61):
+- **S-CLASS-7 (D7). A choice is written exactly where it applies.** Where it
+  applies is itself a consequence of the files: `file_cache` on a machine
+  with a pool, `sleep` on one that provides nothing, `holds: [state]` on one
+  with several pools, `updates.reachable_from` on a single machine of a
+  project that admits an administrator, the backup's `every` and the
+  backups' period in `retention` where a pool of the project holds backups.
+  Where a choice applies and is not written, `validate` refuses the file
+  with the error `choice-not-written` -- every missing choice at once, never
+  only the first -- which no acknowledgement answers. Each refusal shows the
+  line to copy, with the recommended value and why, and the command that
+  writes it (the assistant's, M3.61):
 
   ```text
   error[choice-not-written]: gw01.atomos.yaml: `keyboard` is not written
@@ -1161,8 +1161,9 @@ today, with what ends it.
 | `authority` | The certificate of the authority that certifies the telemetry receiver outside the project's domain, in PEM, the one authority its certificate is checked against. | singular; value | English | `ca`, `ca_certificate`, `trust`, `root` |
 | `availability` | The protection need of a workload's availability, derived from `tolerable_downtime` by the bounds atomos fixes after the example of BSI 200-2's categories, printed and never written. | mass; value | standard: BSI 200-2 | `uptime`, `sla` |
 | `backed_up` | Whether what an entry that keeps data holds is backed up, the standard, written only `false`. | participle; value | English | `no_backup`, `ephemeral`, `skip_backup` |
-| `backup` | How often the project's machines are backed up and how long their hub keeps a backup, written where a pool of the project holds backups. | singular; block | English | `backups`, `schedule`, `retention` |
+| `backup` | How often the project's machines are backed up, written where a pool of the project holds backups; how long their hub keeps a backup is `retention`'s `backups`. | singular; block | English | `backups`, `schedule`, `retention` |
 | `backup_reductions` | The brake's limits, rates such as `2/h` or `10/d`, on backups deleted, retention cut, a backup destination taken away or a deletion lock lifted, by one administrator or under `project` by all together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
+| `backups` | In the project's `retention`, how long a hub keeps a backup -- how far back a restore reaches -- a duration in whole days from the backup's `every` to `3650d`, `90d`, written where a pool of the project holds backups; no class of data, but the backups' period beside them. | plural; value | English | `keep`, `max_age`, `backup_retention` |
 | `because` | Why something is right anyway, a sentence on one line, for an acknowledged warning, a name the threat feeds let through, or a confirmed use of the recovery key. | conjunction; value | English | `reason`, `comment`, `justification` |
 | `between` | The two machines of the project a link joins, by their names. | preposition; references; a relation word | English |  |
 | `blank_after` | How long a kiosk's screen stays lit with nobody touching the machine before the compositor turns its output off. | participle; value | English | `screen_timeout`, `idle_timeout`, `dpms`, `blank` |
@@ -1251,7 +1252,6 @@ today, with what ends it.
 | `isolation` | What a network keeps apart, its clients unless written `none`, where they reach each other as hosts on one wire do. | mass; value | English | `isolate`, `client_isolation`, `ap_isolation` |
 | `journal` | In a test, a unit's journal since the machine started -- a step's after an act, since the act -- the lines the test asks of. | singular; block; a test's kind | tool: systemd | `log`, `logs`, `logging`, `syslog` |
 | `json` | In a test, a JSONPath query into an answer that is a JSON document, selecting the node the test asks of. | singular; value | standard: RFC 9535 | `path`, `jsonpath`, `query`, `select` |
-| `keep` | How long something is kept before it is deleted, a duration in whole days, `90d`, for a backup on its hub. | verb; value | English | `retention`, `max_age` |
 | `kernel` | In a test, a loaded kernel module, by its name. | singular; value | atomos: The general word is the Linux kernel's `module` (lsmod, modprobe), which the owner keeps for atomos's own modules, so the test is named for the kernel the module is loaded into. | `module`, `kmod` |
 | `key` | A cryptographic key a field names, either a secret one a service is asked with, as a `vault:` reference, or the public half of a key pair as OpenSSH or WireGuard writes it. *Departs:* A public key (an administrator's, the recovery key's and the keys it replaced, a WireGuard peer's, a machine's SSH host key) and a secret by vault reference (a threat feed account's, a threat collection's credentials, the location service's, an RFC 2136 update's) are two types under one word; the word keeps the vault sense, the administrators' and recovery keys leave the project's file with the signed ledger (M9.43), foreign peers become runtime data (Q-487), and a new field holding a public key is `public_key`. | singular; value | English | `secret`, `token`, `api_key` |
 | `key_name` | The name of the shared TSIG key an RFC 2136 dynamic update is signed with, as the DNS server knows it. | singular; value | standard: RFC 8945 |  |
@@ -1338,7 +1338,7 @@ today, with what ends it.
 | `resolves` | In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`. | verb; value | standard: RFC 1034 | `dns`, `query` |
 | `restart` | Among a test's steps, a unit stopped and started again, as `systemctl restart` does it. | verb; value | tool: systemd | `reload`, `bounce`, `cycle` |
 | `restore` | Whether two workloads that keep data come back to one instant when one is restored, `together` or `apart`. | verb; value | English | `consistency`, `group` |
-| `retention` | The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), the one block every keeper reads its period from. | mass; block | English | `keep`, `max_age`, `retention_policy` |
+| `retention` | The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), and how long a hub keeps a backup, `backups`, the one block every keeper reads its period from. | mass; block | English | `keep`, `max_age`, `retention_policy` |
 | `revoked_host_keys` | The SSH host keys the project has revoked, as OpenSSH public key lines, which every machine and every administrator's client refuses, certified or not. | plural; values | tool: OpenSSH |  |
 | `rfc2136` | The server a dynamic DNS record is kept at by DNS UPDATE, the zone's primary, as a name or an address with a port after a colon where it is not 53. | singular; value | standard: RFC 2136 | `nsupdate` |
 | `right` | One right of the fixed catalogue an administrator holds, `full`, `rollout`, `enrol`, `diagnostics` or `lock`. | singular; value | English | `role`, `permission`, `scope` |

@@ -130,7 +130,7 @@ choice whose home is the project refused in a machine's file:
 | `sites`, with a `timezone` | project | at least one, always | the computer's zone; `UTC` for a cloud project. **Amended 2026-12-27 by 0413:** `automatic` where it is valid (a desktop session) and the machine provides nothing others depend on; the computer's zone with a desktop session where `automatic` is not valid; the site's zone, with both reasons, for a machine with a desktop session that provides something; `UTC` without a desktop session (see the amendment at the end) |
 | **`time.servers`** | project, moved from the machine | where a machine takes time from the internet | PTB's two, Netnod's two, BEV's two, TimeNL's two and Cloudflare's, over NTS (decision 0207, amended 2026-12-25 and 2026-12-31) |
 | **`threats`** | project | where a machine resolves upstream or forwards | every free feed, each with its licence as its comment; a keyed feed names its vault entry |
-| `backup.every`, `backup.keep` | project | where a pool of the project holds backups | `1d`, `90d` |
+| `backup.every`, `backup.keep` | project | where a pool of the project holds backups | `1d`, `90d`. **Amended 2026-12-31:** `backup.keep` is the project's `retention.backups`, its recommendation unchanged (see the amendment at the end) |
 
 ### Facts newly required, and the defects they end
 
@@ -317,3 +317,15 @@ becomes "What follows from a configuration".
 > practice of Fedora CoreOS and Flatcar ("keep UTC"), since a fixed UTC
 > has no daylight-saving gaps and repeats and logs compare across sites.
 > `locale`'s recommendation is unchanged.
+
+> **Amended 2026-12-31** (roadmap M3.180; [decision 0160's amendment of
+> 2026-12-31](0160-three-retention-classes.md#amendment-of-2026-12-31-the-backups-days-in-this-block-roadmap-m3180);
+> the owner's answer of 2026-12-22 to evening item 15.3: "The journal's
+> days and the backups' days stand in the project's `retention`"): the
+> backup's `keep` is no key of `backup` any more. How long a hub keeps a
+> backup is the project's `retention.backups`, a choice where a pool of the
+> project holds backups, as `backup.keep` was, with the same
+> recommendation, `90d`, and the same bounds, from `backup.every`'s days to
+> `3650d`; where no pool holds backups it is refused. `backup.keep` is
+> refused at its line, naming its new home (decision 0082). `backup.every`
+> stays where it was.

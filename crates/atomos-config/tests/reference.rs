@@ -325,6 +325,12 @@ const UNWRITTEN: &[Unwritten] = &[
                path: /srv\n        zfs:\n          recordsize: 16KiB\n",
     },
     Unwritten {
+        kind: File::Project,
+        field: "backup.keep",
+        refused: "syntax",
+        text: "backup:\n  every: 1d\n  keep: 90d\n",
+    },
+    Unwritten {
         kind: File::Image,
         field: "dyndns.every",
         refused: "syntax",

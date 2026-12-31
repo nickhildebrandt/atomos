@@ -518,7 +518,9 @@ const FACTORS: &[Factor] = &[
         ],
     },
     // The journal's period: the security evidence's, the project's
-    // (decision 0160).
+    // (decision 0160) -- the recommendation, and a longer one; a shorter
+    // one is a weakening held until acknowledged
+    // (`security-evidence-kept-short`), which atomos-config's tests hold.
     Factor {
         name: "retention",
         levels: &[
@@ -528,7 +530,7 @@ const FACTORS: &[Factor] = &[
             }),
             ("kept", |d| {
                 d.project
-                    .push("retention:\n  security_evidence: 30d\n".into());
+                    .push("retention:\n  security_evidence: 180d\n".into());
             }),
         ],
     },
