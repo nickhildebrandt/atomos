@@ -2752,7 +2752,8 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   programs (`atomos-programs`), and the image that lays that program as
   that table derives it -- `every image`, `desktop` the atomos Desktop,
   `by its module` where a module of a machine's configuration lays it,
-  `none` while no image does; its roadmap rows; its carrier, the block
+  `none` while no image a person runs does (a program only a test
+  image's preview lays, decision 0338, is `none`); its roadmap rows; its carrier, the block
   that builds or lays what is missing; its state, `built`, `planned` or
   `out` and why; when it shows; and what pressing it does. The shell
   model's test (`quick_settings::tests`) reads the table: every item has
