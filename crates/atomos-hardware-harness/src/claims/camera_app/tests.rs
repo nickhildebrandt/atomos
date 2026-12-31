@@ -1844,7 +1844,7 @@ fn the_camera() -> app_memory::App {
     let camera = &atomos_programs::CAMERA;
     app_memory::App {
         name: camera.name.to_owned(),
-        unit: atomos_peer::unit::app_unit(camera.identifier.expect("an app's identifier").word()),
+        unit: atomos_app_id::app_unit(camera.identifier.expect("an app's identifier").word()),
         program: camera.path.to_owned(),
     }
 }
