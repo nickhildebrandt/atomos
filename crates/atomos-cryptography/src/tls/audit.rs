@@ -704,6 +704,38 @@ mod tests {
         assert_eq!(unrooted.chain().len(), 1);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: reference.
+    ///
+    /// A certificate of the server's key and root that names the host in its Common Name alone,
+    /// beside [`certificates`]' that names it among its subject alternative names (the test above),
+    /// shown by `openssl s_server`: not verified, as RFC 9525 has a client never seek a match in
+    /// the Common Name (section 2 and Appendix A).
+    #[test]
+    fn a_certificate_naming_the_host_in_its_common_name_alone_does_not_verify() {
+        let temporary = directory("common");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &crate::tls::tests::common_name_only(at));
+        let root = at.join("root.crt");
+        let met = handshake(
+            connected(server.port()),
+            "site.test",
+            &Offer {
+                roots: Some(&root),
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        let leaf = met.chain().first().expect("the server's certificate");
+        assert_eq!(leaf.common_name.as_deref(), Some("site.test"));
+        assert_eq!(leaf.names, Vec::<String>::new());
+        let verdict = met
+            .verified()
+            .and_then(Result::err)
+            .expect("not verified by its Common Name");
+        assert_eq!(atomos_error::said(&verdict), "hostname mismatch");
+    }
+
     #[test]
     fn an_answer_refused_after_the_handshake_is_a_failed_read() {
         // A server that requires a certificate of its clients meets the

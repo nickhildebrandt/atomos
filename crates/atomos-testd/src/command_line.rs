@@ -95,6 +95,7 @@ static ROOT: Command = Command {
         &STEER_AHEAD,
         &ASK_PAGE,
         &ASK_HTTPS,
+        &ASK_CERTIFICATE,
         &ASK_FROM_VLAN,
         &CARD_RETURNED,
         &XDP_CARRY,
@@ -1087,6 +1088,53 @@ pub static ASK_HTTPS: Command = reading_itself(
      was answered as the test asks.",
 );
 
+/// `ask-certificate --valid-for`.
+pub static VALID_FOR: Flag = Flag::long(
+    "valid-for",
+    "hold the certificate to a horizon: valid SECONDS from now at least",
+)
+.takes(Argument::new("SECONDS", Kind::Number).read_as::<NonZeroU64>());
+
+/// `ask-certificate --untrusted`.
+pub static UNTRUSTED: Flag = Flag::long(
+    "untrusted",
+    "hold where the certificate is served and not trusted",
+);
+
+/// `ask-certificate [--valid-for=SECONDS] [--untrusted] HOST PORT SECONDS
+/// ROOTS`.
+pub static ASK_CERTIFICATE: Command = Command {
+    description: "Asks the certificate a project's test has this machine ask of another (a \
+                  test's tls with by) as any client of the machine asks it: served by HOST on \
+                  PORT for the name HOST and trusted by ROOTS for it, by its subject \
+                  alternative names alone -- or, untrusted, served and not trusted -- each \
+                  command given SECONDS; says why not, where not.",
+    flags: &[&VALID_FOR, &UNTRUSTED],
+    operands: &[
+        Operand::new(
+            Argument::new("HOST", Kind::Text),
+            Arity::One,
+            "the server's name, as the machine's resolver answers it",
+        ),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+        Operand::new(
+            Argument::new("SECONDS", Kind::Number).read_as::<NonZeroU64>(),
+            Arity::One,
+            "how long each command is given",
+        ),
+        Operand::new(
+            Argument::new("ROOTS", Kind::Path),
+            Arity::One,
+            "the roots trusted",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named(
+        "ask-certificate",
+        "Ask a certificate by the machine's own client",
+    )
+};
+
 /// `ask-from-vlan WORD...`.
 pub static ASK_FROM_VLAN: Command = reading_itself(
     "ask-from-vlan",
@@ -1588,6 +1636,19 @@ mod tests {
         (
             &["ask-https", "gw", "443", "/", "10", "200", "", "0"],
             &["ask-https"],
+        ),
+        (
+            &[
+                "ask-certificate",
+                "--valid-for",
+                "2592000",
+                "--untrusted",
+                "db.example",
+                "443",
+                "10",
+                "/etc/ssl/certs/ca-certificates.crt",
+            ],
+            &["ask-certificate"],
         ),
         (&["ask-from-vlan", "wire", "7"], &["ask-from-vlan"]),
         (&["card-returned", "bond0"], &["card-returned"]),
