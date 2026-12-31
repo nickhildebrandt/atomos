@@ -137,6 +137,24 @@ fn a_desktop_machine_s_login_screen_is_a_unit_its_compositor_and_the_login_daemo
     a_login_screen_killed_until_its_starts_are_spent(&seated);
 }
 
+/// The login daemon's start line, its failed attempts kept in
+/// `attempts`: the program, then `serve` and its two options in the words
+/// its own tree declares (`atomos_login::command_line`), so that a change
+/// of the daemon's grammar changes the start line with it.
+pub(crate) fn login_served(attempts: &str) -> String {
+    use atomos_login::command_line::{ATTEMPTS, SERVE, SOCKET};
+    format!(
+        "{} {} --{}={} --{}={attempts}",
+        atomos_programs::LOGIN.path,
+        SERVE.name,
+        SOCKET.long.expect("the socket's option, by its long name"),
+        atomos_login::protocol::SOCKET,
+        ATTEMPTS
+            .long
+            .expect("the attempts' option, by its long name")
+    )
+}
+
 /// The login screen and its compositor started by their units, the
 /// person's session stopped and the login daemon started before them:
 /// the compositor's session, the login screen's group and owner, and
@@ -154,10 +172,8 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
     // The login daemon, as root in a transient unit of its own: the
     // wiring's unit is not built yet.
     seated.as_root(&format!(
-        "systemd-run --unit={DAEMON} --service-type=notify -p RuntimeDirectory=atomos-login \
-         {} --socket {} --attempts /run/atomos-login/attempts",
-        atomos_programs::LOGIN.path,
-        atomos_login::protocol::SOCKET
+        "systemd-run --unit={DAEMON} --service-type=notify -p RuntimeDirectory=atomos-login {}",
+        login_served("/run/atomos-login/attempts")
     ));
     let uid = greeter_uid(seated);
     let start = cursor(seated);
