@@ -94,6 +94,9 @@ pub enum SecretField {
     WorkloadsEnvironmentSecret,
     /// A file of the vault's a workload is given.
     WorkloadsSecretFiles,
+    /// A cable between two machines, whose MACsec key the vault keeps
+    /// (roadmap M5.123).
+    CablesName,
 }
 
 impl SecretField {
@@ -118,6 +121,7 @@ impl SecretField {
         Self::WorkloadsEnvironmentSecretFile,
         Self::WorkloadsEnvironmentSecret,
         Self::WorkloadsSecretFiles,
+        Self::CablesName,
     ];
 
     /// The field's path, as the file writes it.
@@ -143,6 +147,7 @@ impl SecretField {
             Self::WorkloadsEnvironmentSecretFile => "workloads.environment.secret_file",
             Self::WorkloadsEnvironmentSecret => "workloads.environment.secret",
             Self::WorkloadsSecretFiles => "workloads.secret_files",
+            Self::CablesName => "cables.name",
         }
     }
 }
@@ -171,7 +176,8 @@ impl SecretField {
             | Self::SitesCluster
             | Self::WorkloadsEnvironmentSecretFile
             | Self::WorkloadsEnvironmentSecret
-            | Self::WorkloadsSecretFiles => None,
+            | Self::WorkloadsSecretFiles
+            | Self::CablesName => None,
         }
     }
 }
@@ -382,10 +388,7 @@ mod tests {
         for (index, field) in SecretField::ALL.iter().enumerate() {
             assert_eq!(*field as usize, index, "{field} listed out of order");
         }
-        assert_eq!(
-            SecretField::ALL.last(),
-            Some(&SecretField::WorkloadsSecretFiles)
-        );
+        assert_eq!(SecretField::ALL.last(), Some(&SecretField::CablesName));
         // The floors there are, as the cryptography standard of 2026-12-13
         // sets them for a secret a configuration refers to (5.2): SAE's
         // passphrase and the TSIG key's (M4.39, REQ-CRYPTO-166).

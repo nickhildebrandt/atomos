@@ -156,6 +156,7 @@ impl Project {
         cluster::check(self, path)?;
         self.names_apart(path)?;
         self.check_links(path)?;
+        self.check_cables(path)?;
         self.check_plane(path)?;
         if let Some(backup) = &self.backup {
             crate::schema::backup::validate_settings(path, &backup.value)?;

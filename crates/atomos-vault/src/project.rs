@@ -2390,6 +2390,7 @@ mod tests {
                 KeyKind::ClusterServiceAccount,
                 KeyKind::ClusterToken,
                 KeyKind::SshHostAuthority,
+                KeyKind::Macsec,
                 KeyKind::BackupKey
             ]
         );

@@ -100,25 +100,27 @@ Some entries are keys atomos derives for the project rather than secrets a
 person chooses. Among them are the root of the project's internal
 certificate authority, `ca_root`; a WireGuard key, `wireguard_<network>`
 for a network reached by WireGuard and `wireguard_<link>_<end>` for each
-end of a link; a router pair's authority; the key a machine's receiver of
-pushed versions answers with; the backup's SSH keys; and the SSH host
-authority, `ssh_host_authority`. The names of these entries contain an underscore, which no name a person gives can,
-so the two never meet. A build makes such an entry where it is missing.
+end of a link; a cable's MACsec key, `macsec_<cable>`, which the two
+machines it joins carry and no other; a router pair's authority; the key a
+machine's receiver of pushed versions answers with; the backup's SSH keys;
+and the SSH host authority, `ssh_host_authority`. The names of these
+entries contain an underscore, which no name a person gives can, so the two
+never meet. A build makes such an entry where it is missing.
 
 `atomos key rotate` makes one of them anew, in place of the one the vault
-holds. You name it by its kind -- `ca-root`, `wireguard`,
-`pair-authority`, `receiver`, `backup` or `ssh-host-authority` -- and, with
-`--of`, by the network, link, pair, machine or entry it is of, where the
+holds. You name it by its kind -- `ca-root`, `wireguard`, `pair-authority`,
+`receiver`, `backup`, `ssh-host-authority` or `macsec` -- and, with `--of`,
+by the network, link, cable, pair, machine or entry it is of, where the
 project derives more than one key of the kind. A link's two ends' keys are
 rotated at once. Rotating the internal certificate authority's root issues
-the certificates under it anew as well. The new secret
-goes into the vault, and its public part into the project's keys directory,
-over the one there. The summary names the machines to build again: each of
-them trusts or carries the old one until it is built again. A device or a
-peer that was given the public part by hand needs the new one too. On the
-machine that issues the internal certificate authority's certificates, the
-keyring says every day, from sixty days before the root expires, that it is
-time to rotate it.
+the certificates under it anew as well. The new secret goes into the vault,
+and its public part into the project's keys directory, over the one there.
+The summary names the machines to build again: each of them trusts or
+carries the old one until it is built again. A device or a peer that was
+given the public part by hand needs the new one too. On the machine that
+issues the internal certificate authority's certificates, the keyring says
+every day, from sixty days before the root expires, that it is time to
+rotate it.
 
 An entry a person put in is no kind of key: `atomos vault set` replaces
 it. What is missing is not rotated but made, by the build. The SSH
@@ -552,6 +554,7 @@ decision that keeps it. The table is written from the register.
 | the server key of a WireGuard access (`wireguard-access`) | a machine | key agreement | X25519 | not decided: D-20261222-2218: made on the device, never in the vault; where the device keeps it at rest no decision says | the project's vault, the machine's vault | until rotated | `atomos key rotate wireguard` `--of` the network's name, and its peers given the new key; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |
 | one end's key of a WireGuard link (`wireguard-link`) | a machine | key agreement | X25519 | none at rest | the project's vault, the machine's vault; moves: D-20261222-2218 and D-20261224-1337: made at every start, kept in memory and the kernel alone (roadmap M4.58, 04-hostkeytpm) | until rotated | `atomos key rotate wireguard` `--of` the link's name, and both ends built again; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |
 | a foreign device's WireGuard key (`wireguard-peer`) | a person's device | key agreement | X25519 | a person | the keys directory; moves: Q-487: shown to the device's person once, never stored (roadmap M18.39, 01-wireguardpeers) | until rotated | `atomos build` after its file is taken out of the keys directory; made by atomos | the peer removed from the configuration | a new one made, and the device given it |
+| a cable's MACsec key, which both of its machines hold (`macsec`) | a machine | shared secret | 256 random bits | the project's vault | the project's vault; a copy the machine's vault (roadmap M4.58) | until rotated | `atomos key rotate macsec` `--of` the cable's name, and both ends built again; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |
 | an account's SSH key the build makes (`account-ssh`) | a person | authentication | Ed25519 | not decided: never in the project's vault (the coordinator, 2026-12-24 13:00); its home stays the question of archreview-r11 and the personal secrets | the keys directory | until rotated | `atomos build` after its file is taken out of the keys directory; made by atomos | `keys: [generate]` taken out of the account | a new one made by the next build |
 | the host key a backup endpoint answers with (`backup-host`) | a machine | authentication | Ed25519 | the machine's TPM | the project's vault, the machine's vault; moves: Q-489: every machine and service identity a TPM-born key (roadmap M4.209) | until rotated | `atomos key rotate backup` `--of` its entry, and both ends built again; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |
 | the key a hub pulls its site's backups with (`backup-pull`) | a machine | authentication | Ed25519 | the machine's TPM | the project's vault, the machine's vault; moves: D-20261230-0225: no TPM key; made on the machine, kept and sealed like the SSH host key, its public half bound by the device's proof (roadmap M18.48, 04-pushproof2) | until rotated | `atomos key rotate backup` `--of` its entry, and both ends built again; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |

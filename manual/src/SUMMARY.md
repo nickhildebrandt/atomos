@@ -40,6 +40,7 @@
   - [Troubleshoot a boot](guides/installing/troubleshoot-a-boot.md)
 - [Networking](guides/networking/index.md)
   - [Define networks and VLANs](guides/networking/define-networks-and-vlans.md)
+  - [Declare a cable and its MACsec key](guides/networking/declare-a-cable.md)
   - [Bond interfaces](guides/networking/bond-interfaces.md)
   - [Connect sites and devices with WireGuard](guides/networking/connect-with-wireguard.md)
   - [Use several uplinks](guides/networking/use-several-uplinks.md)

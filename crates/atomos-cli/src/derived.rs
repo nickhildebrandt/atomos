@@ -13,14 +13,17 @@
 //! the backup's SSH keys (Q-454): each backup endpoint's host key, the
 //! key a hub pulls with, and the key a machine fetches its backups back
 //! with -- the project's backup key pair, which a machine a hub backs up
-//! deposits its pools' keys to (Q-397, roadmap M10.16) -- and the project's
+//! deposits its pools' keys to (Q-397, roadmap M10.16) -- the project's
 //! SSH host authority (decision 0268), which certifies each machine's own
-//! host key.
+//! host key -- and each cable's MACsec key (roadmap M5.123, Q-560), its CAK
+//! and its CKN.
 //!
 //! Each is an entry of the project's vault -- the root a compartment of it
 //! -- and a public file beside the project's keys: a certificate, which a
 //! device is given to trust, or a key's public half, which its peers -- or
-//! the other end of a backup -- are configured with. A build makes
+//! the other end of a backup -- are configured with; for a cable's key,
+//! which both ends hold alike, its name, the CKN, which MKA sends in the
+//! clear. A build makes
 //! what the machine it builds needs and the vault lacks, once, and says so in
 //! its summary; `atomos key rotate` makes one anew in place of the one the
 //! vault holds. Nobody puts one in by hand -- `vault set` refuses their names
@@ -30,7 +33,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::project::LinkEnd;
+use atomos_config::project::{CAK_OCTETS, CKN_OCTETS, CableEnd, LinkEnd};
 use atomos_config::schema::Config;
 use atomos_config::schema::backup;
 use atomos_config::schema::telemetry;
@@ -91,28 +94,66 @@ pub(crate) enum Rotations {
 /// keys its machines derive, as `atomos key rotate` finds them -- never told
 /// from an entry's name.
 pub(crate) fn rotations(project: &Path) -> Rotations {
-    let read =
-        crate::reading::resolution(project).and_then(|read| Ok(rotations_of(read.machines()?)));
-    match read {
-        Ok(read) => read,
-        Err(error) => Rotations::Unread(atomos_error::said(error.as_ref())),
-    }
+    found(project, None)
 }
 
 /// The [`Rotations`] of a project whose machines read as `machines`: what
 /// [`rotations`] finds, for a command that reads them once for more than
 /// this.
 pub(crate) fn rotations_of(machines: &[crate::reading::Machine]) -> Rotations {
-    Rotations::Read(
-        machines
-            .iter()
-            .flat_map(|machine| needed(&machine.config))
-            .map(|key| {
-                let rotation = key.rotation();
-                (key.entry, (key.what, rotation))
-            })
-            .collect(),
-    )
+    Rotations::Read(keys_of(machines, None))
+}
+
+/// The keys the project whose file is `project` derives that its machine
+/// `machine` carries in its own vault -- each by its entry, with what it is
+/// and the command that makes it anew, none for a cluster's authorities:
+/// what the machine's revocation (decision 0379) says is to be made anew,
+/// as whoever holds the machine holds them. The keys of a link's other end
+/// and every key the machine is given only the public part of are not
+/// among them. Found as [`rotations`] finds the project's keys: where its
+/// machines do not read, why.
+pub(crate) fn carried_by(project: &Path, machine: &str) -> Rotations {
+    found(project, Some(machine))
+}
+
+/// The [`Rotations`] of the keys the machines of the project whose file is
+/// `project` derive: every machine's, or `machine`'s alone and of those
+/// what its own vault carries.
+fn found(project: &Path, machine: Option<&str>) -> Rotations {
+    let read =
+        crate::reading::resolution(project).and_then(|read| Ok(keys_of(read.machines()?, machine)));
+    match read {
+        Ok(read) => Rotations::Read(read),
+        Err(error) => Rotations::Unread(atomos_error::said(error.as_ref())),
+    }
+}
+
+/// The keys `machines` derive, by entry, with what each is and how it is
+/// made anew: every machine's, or `machine`'s alone and of those what its
+/// own vault carries.
+fn keys_of(
+    machines: &[crate::reading::Machine],
+    machine: Option<&str>,
+) -> BTreeMap<String, (String, Rotation)> {
+    machines
+        .iter()
+        .filter(|each| machine.is_none_or(|name| each.name == name))
+        .flat_map(|each| {
+            let carried: std::collections::BTreeSet<String> = each
+                .config
+                .references()
+                .iter()
+                .map(|reference| reference.entry.to_string())
+                .collect();
+            needed(&each.config)
+                .into_iter()
+                .filter(move |key| machine.is_none() || carried.contains(&key.entry))
+        })
+        .map(|key| {
+            let rotation = key.rotation();
+            (key.entry, (key.what, rotation))
+        })
+        .collect()
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -124,8 +165,9 @@ pub(crate) struct Key {
     /// The file its public part is kept in, beside the project's keys.
     pub(crate) file: String,
     /// The name it is rotated by besides its entry's: the network an access
-    /// is to, the link an end is of, the pair an authority is of, the root
-    /// for a certificate it issues, or the entry itself for the root.
+    /// is to, the link an end is of, the cable a key is of, the pair an
+    /// authority is of, the root for a certificate it issues, or the entry
+    /// itself for the root.
     pub(crate) by: String,
     /// What it is, as a person reads it.
     pub(crate) what: String,
@@ -179,6 +221,17 @@ impl Key {
             by: link.to_owned(),
             what: format!("{end}'s key of the link {link}"),
             kind: KeyKind::WireGuardLink,
+        }
+    }
+
+    /// The MACsec key of the cable `cable`, which both of its ends hold.
+    fn cable(cable: &str) -> Self {
+        Self {
+            entry: CableEnd::entry_of(cable),
+            file: CableEnd::public_file(cable),
+            by: cable.to_owned(),
+            what: format!("the MACsec key of the cable {cable}"),
+            kind: KeyKind::Macsec,
         }
     }
 
@@ -295,6 +348,7 @@ impl Key {
             KeyKind::Receiver => Some(Rotated::Receiver),
             KeyKind::PairAuthority => Some(Rotated::PairAuthority),
             KeyKind::SshHostAuthority => Some(Rotated::SshHostAuthority),
+            KeyKind::Macsec => Some(Rotated::Macsec),
             // A cluster's authorities, and what no project derives.
             _ => None,
         }
@@ -401,6 +455,7 @@ impl Key {
                 let pair = atomos_vault::deposit::BackupKeys::made()?;
                 Ok((pair.entry()?, format!("{}\n", pair.public()?)))
             }
+            KeyKind::Macsec => cable_key(),
             KeyKind::TelemetryClient => {
                 let root = root_of(vault)?;
                 let machine = self
@@ -423,13 +478,33 @@ impl Key {
     }
 }
 
+/// A cable's MACsec key, new: its name (the CKN), [`CKN_OCTETS`] of the
+/// randomness for what is seen, and the key (the CAK), [`CAK_OCTETS`] made
+/// as the register's [`KeyKind::Macsec`] is, one after the other in the
+/// entry, as [`CableEnd::entry`] says -- and the name in hexadecimal, its
+/// public file's line. Neither is derived from a secret another cable's key
+/// or another machine shares: a machine taken away knows the keys of its
+/// own cables alone.
+fn cable_key() -> Result<(Buffer, String), Error> {
+    const _: () = assert!(CAK_OCTETS == atomos_secret::KEY);
+    let key = atomos_cryptography::random::key(KeyKind::Macsec).context("making the key")?;
+    let mut entry = Buffer::with_capacity(CKN_OCTETS + CAK_OCTETS);
+    entry.resize(CKN_OCTETS);
+    atomos_cryptography::random::public(entry.expose_secret_mut())
+        .context("making the key's name")?;
+    let shown = atomos_hexadecimal::encode(entry.expose_secret());
+    entry.extend_from_slice(key.expose_secret());
+    Ok((entry, format!("{shown}\n")))
+}
+
 /// Every key the machine `config` describes needs: its issuing intermediate
 /// where its clock is certified by the project's CA (Q-263), and the root
 /// where it is issued one, ships its journal under a certificate the root
 /// issues, or trusts the root (Q-264); the server key of each access it
 /// serves;
-/// and both ends' keys of each link it is an end of, the other end's public
-/// half being what its own tunnel is configured with.
+/// both ends' keys of each link it is an end of, the other end's public
+/// half being what its own tunnel is configured with; and the key of each
+/// cable it is an end of.
 pub(crate) fn needed(config: &Config) -> Vec<Key> {
     let mut out = Vec::new();
     let references = config.references();
@@ -463,6 +538,7 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
         out.push(Key::end(&link.name, &config.name.value.to_string()));
         out.push(Key::end(&link.name, &link.peer.name));
     }
+    out.extend(config.cables.iter().map(|cable| Key::cable(&cable.name)));
     // Its pair's authority, which both members' vaults carry (decision
     // 0128).
     if let Some(pair) = &config.pair {
@@ -1332,6 +1408,7 @@ mod tests {
             (Key::receiver("gw"), Some(Rotated::Receiver)),
             (Key::pair_authority("edge"), Some(Rotated::PairAuthority)),
             (Key::ssh_host_authority(), Some(Rotated::SshHostAuthority)),
+            (Key::cable("gw-files"), Some(Rotated::Macsec)),
             (Key::cluster("berlin"), None),
             (Key::backup_key(), None),
         ];
@@ -1347,6 +1424,10 @@ mod tests {
         assert_eq!(
             Key::receiver("gw").rotation(),
             by("atomos key rotate receiver --of gw")
+        );
+        assert_eq!(
+            Key::cable("gw-files").rotation(),
+            by("atomos key rotate macsec --of gw-files")
         );
         assert_eq!(Key::cluster("berlin").rotation(), Rotation::Cluster);
         // The backup key pair: by the act a holder of `full` leaving makes,
@@ -2512,5 +2593,129 @@ mod tests {
             certificate,
             authority.certificate().expect("its certificate")
         );
+    }
+
+    /// Verifies: REQ-CRYPTO-137. Technique: partition (made, made anew).
+    /// Oracle: specification (IEEE 802.1X-2020 9.3.1: a CAK of 256 bits
+    /// and a CKN of 1 to 32 octets; the CKN sent in the clear is the
+    /// public part) and invariant (one entry holds both, its name beside).
+    #[test]
+    fn a_cable_s_key_is_its_name_and_its_key_in_one_entry_with_its_name_beside() {
+        use atomos_config::project::{CAK_OCTETS, CKN_OCTETS};
+
+        let (_at, project, _, key) = a_project();
+        let keys = crate::material::beside(&project);
+        let vault = crate::vault::beside(&project);
+        let wanted = vec![Key::cable("gw-files")];
+        let made = |guard: &mut Guard| {
+            let files = renewed(&as_read(&project), guard, &wanted, &key).expect("made");
+            assert_eq!(files, [keys.join("macsec-gw-files.ckn")]);
+            let shown = std::fs::read_to_string(&files[0]).expect("its name");
+            let entry = opened(&vault, &key)
+                .get("macsec_gw-files")
+                .expect("held")
+                .expose_secret()
+                .to_vec();
+            (shown, entry)
+        };
+        assert_eq!(
+            missing(&vault, &keys, wanted.clone()).expect("read"),
+            wanted
+        );
+        let (shown, entry) = made(&mut Guard::taken(&project).expect("taken"));
+        assert_eq!(entry.len(), CKN_OCTETS + CAK_OCTETS);
+        // The file says the entry's name, in hexadecimal, and nothing of
+        // its key.
+        assert_eq!(
+            shown,
+            format!("{}\n", atomos_hexadecimal::encode(&entry[..CKN_OCTETS]))
+        );
+        assert!(entry[CKN_OCTETS..].iter().any(|byte| *byte != 0));
+        assert_eq!(missing(&vault, &keys, wanted.clone()).expect("read"), []);
+        // Made anew: a name and a key of their own, the name's file with
+        // them.
+        let (again, anew) = made(&mut Guard::taken(&project).expect("taken"));
+        assert_ne!(again, shown);
+        assert_ne!(anew[..CKN_OCTETS], entry[..CKN_OCTETS]);
+        assert_ne!(anew[CKN_OCTETS..], entry[CKN_OCTETS..]);
+        // What the build made is said in its summary, by its entry and
+        // where its name is.
+        let mut summary = Summary::new("Build complete");
+        told(
+            &[Made {
+                key: Key::cable("gw-files"),
+                vault: vault.clone(),
+                file: keys.join("macsec-gw-files.ckn"),
+            }],
+            &mut summary,
+        );
+        let said = format!("{summary:?}");
+        assert!(
+            said.contains("macsec_gw-files")
+                && said.contains("the MACsec key of the cable gw-files, made now")
+                && said.contains("macsec-gw-files.ckn"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-137. Technique: partition over a cable's two
+    /// ends and a third machine; the project's machines unread. Oracle:
+    /// specification (decision 0379: a revoked machine's keys are its
+    /// vault's; the brief's item 4: the cables' keys among them).
+    #[test]
+    fn a_machine_s_carried_keys_are_its_cables_and_never_a_third_machine_s() {
+        let (_at, project, _, _) = a_project();
+        let at = project.parent().expect("its directory");
+        std::fs::write(
+            &project,
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
+             range: 192.168.10.0/24\n    vlan: 10\nmachines:\n  - name: gw\n    instances: one\n  \
+             - name: files\n    instances: one\n  - name: print\n    instances: one\ncables:\n  - \
+             name: gw-files\n    between: [gw, files]\n    networks: [lan]\n",
+        )
+        .expect("a project");
+        std::fs::write(
+            at.join("gw.atomos.yaml"),
+            "networks:\n  - network: wan\n  - network: lan\n    role: provider\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("a router");
+        // The file server carries the cable's key in its vault; the print
+        // server, at no cable's end, holds no secret and has no vault.
+        for (server, vault) in [("files", "vault:\n  unlock: passphrase\n"), ("print", "")] {
+            std::fs::write(
+                at.join(format!("{server}.atomos.yaml")),
+                format!("networks:\n  - network: lan\n{vault}"),
+            )
+            .expect("a server");
+        }
+        let super::Rotations::Unread(why) = super::carried_by(&project, "files") else {
+            panic!("machines that do not read");
+        };
+        assert!(why.contains("is not written"), "{why}");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let carried = |machine: &str| match super::carried_by(&project, machine) {
+            super::Rotations::Read(read) => read
+                .into_iter()
+                .map(|(entry, (_, rotation))| (entry, rotation))
+                .collect::<Vec<_>>(),
+            super::Rotations::Unread(why) => panic!("{why}"),
+        };
+        let cable = (
+            "macsec_gw-files".to_owned(),
+            super::Rotation::By("atomos key rotate macsec --of gw-files".to_owned()),
+        );
+        assert!(carried("gw").contains(&cable), "{:?}", carried("gw"));
+        assert_eq!(carried("files"), std::slice::from_ref(&cable));
+        assert_eq!(carried("print"), []);
+        assert_eq!(carried("scanner"), []);
+        // And the build of either end makes it where the vault lacks it;
+        // the third machine's makes nothing of it.
+        let read = crate::reading::resolution(&project).expect("the project reads");
+        for machine in read.machines().expect("its machines read") {
+            let made = for_the_build(&machine.config).contains(&Key::cable("gw-files"));
+            assert_eq!(made, machine.name != "print", "{}", machine.name);
+        }
     }
 }

@@ -23,6 +23,7 @@ pub mod administration;
 mod allowances;
 mod assemble;
 mod backups;
+mod cables;
 mod check;
 mod cluster;
 mod controls;
@@ -43,6 +44,10 @@ use crate::error::{Error, Location};
 
 pub(crate) use assemble::scale;
 pub use assemble::{FromTheProject, alone, alone_s, alone_with, assemble_every, lone};
+pub(crate) use cables::cable_sockets;
+pub use cables::{
+    BondedCable, CAK_OCTETS, CKN_OCTETS, Cable, CableEnd, CablePeer, SharedSocket, SplitCable,
+};
 pub use check::one_provider_each;
 pub(crate) use cluster::unwritten as cluster_network_unwritten;
 pub use cluster::{

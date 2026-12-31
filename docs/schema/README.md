@@ -2337,6 +2337,50 @@ are no one's to answer: its build derives a card for each wired network the
 file leaves unbound ([above](#a-virtual-machines-disk-is-the-installers)). A **class** binds by the slot: a
 hardware address is one device's card, and refused in a class's file.
 
+### A cable between two machines, and its key
+
+A cable that joins a socket of one of the project's machines to a socket of
+another is declared once, in the project's file, beside its `networks` and
+its `links` (roadmap M5.123, Q-560): the two machines it is `between` and
+the `networks` it carries, each one both machines are on. Its name is one
+among the networks, the links and the cables.
+
+```yaml
+# atomos.project.yaml
+cables:
+  - name: gw-files
+    between: [gw01, files]
+    networks: [private, guests]
+```
+
+A declared cable has a key of its own for MACsec (IEEE 802.1AE): a
+connectivity association key and its name, which the build makes once in
+the project's vault as `macsec_<cable>`, says in its summary, and which
+`atomos key rotate macsec --of <cable>` makes anew. Nobody types it in:
+`atomos vault set` refuses the name. The vaults of the cable's two machines
+carry it, and no other machine's does, so a machine taken away knows the
+keys of its own cables alone; revoking one says each of them among what is
+to be made anew. The name of the key, which MKA sends in the clear, is kept
+beside the project's keys as `macsec-<cable>.ckn`.
+
+MACsec on the wire is not built yet: MKA on the cable, the networks laid on
+the secured device and the claims that it is encrypted are roadmap M5.123's
+second part. Until it is built, a declared cable's networks cross it in the
+clear, as they always did.
+
+MACsec secures a whole socket, and everything on it crosses the cable. So a
+socket a cable's networks are on carries those networks alone, they are all
+on that one, and it is one wire: a network beside them on it, two of them
+on two sockets, or one of them on a bond -- by the machine's file's
+`socket:` or by its settings -- is refused, naming both, as is a network of
+a machine on two cables, a cable whose end is a class or a router pair, the
+same machine twice, and a network one of its ends is not on, a tunnel's or
+a wireless one. The cable names networks, never sockets: which socket
+carries them stays the installer's, or the file's `socket:` (above).
+
+A cable between two atomos machines that no `cables` entry names is not
+known to the project, and nothing is made for it.
+
 ### Dialling a PPPoE connection
 
 A network with a `pppoe` block dials its address: a session that logs in, so

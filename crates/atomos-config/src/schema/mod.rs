@@ -286,6 +286,10 @@ pub struct Config {
     /// (Q-274): never in a file, derived as the project is assembled.
     pub links: Vec<crate::project::LinkEnd>,
 
+    /// This machine's half of each cable it is an end of (roadmap M5.123):
+    /// never in a file, derived as the project is assembled.
+    pub cables: Vec<crate::project::CableEnd>,
+
     /// Where the machine takes a newer version of itself from, and whose
     /// signature it takes one under (decision 0067): never in a machine's
     /// file, taken from the project's `update` and `administrators` as it is
@@ -1895,6 +1899,25 @@ impl Config {
         out
     }
 
+    /// The keys of the links and the cables this machine is an end of:
+    /// each link's key of this end's, which the build puts in the project's
+    /// vault under the link's name and the end's (Q-274, M3.5), and each
+    /// cable's, which it puts there under the cable's name and the vaults of
+    /// its two ends carry (roadmap M5.123, Q-560).
+    fn ends_references(&self) -> impl Iterator<Item = Reference<'_>> {
+        let links = self.links.iter().map(|link| Reference {
+            field: SecretField::LinksName,
+            at: link.entered,
+            entry: link.entry.as_str().into(),
+        });
+        let cables = self.cables.iter().map(|cable| Reference {
+            field: SecretField::CablesName,
+            at: cable.entered,
+            entry: cable.entry.as_str().into(),
+        });
+        links.chain(cables)
+    }
+
     /// Every secret this configuration names, in the order it names them.
     ///
     /// Collected here rather than by each caller walking the schema, because
@@ -1964,15 +1987,7 @@ impl Config {
                 entry: format!("wireguard_{}", access.network.value).into(),
             });
         }
-        // Each link's key of this end's, which the build puts in the
-        // project's vault under the link's name and the end's (Q-274, M3.5).
-        for link in &self.links {
-            out.push(Reference {
-                field: SecretField::LinksName,
-                at: link.entered,
-                entry: link.entry.as_str().into(),
-            });
-        }
+        out.extend(self.ends_references());
         // The machine's issuing intermediate, which the build issues from
         // the project's CA root into the project's vault where it lacks it
         // (Q-485, roadmap M4.59): read for the clock this machine serves

@@ -1603,6 +1603,8 @@ pub enum Rotated {
     Backup,
     /// The project's SSH host authority.
     SshHostAuthority,
+    /// A cable's MACsec key: its CAK and its CKN.
+    Macsec,
     /// An entry a workload's `generated` names: its rotation by
     /// overlapping generations moved one phase.
     WorkloadSecret,

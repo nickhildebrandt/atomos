@@ -130,7 +130,8 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
             KeyKind::DeviceUnlock,
             KeyKind::ClusterAuthority,
             KeyKind::ClusterServiceAccount,
-            KeyKind::ClusterToken
+            KeyKind::ClusterToken,
+            KeyKind::Macsec
         ]
     );
     // Each home holds exactly its places; a copy is kept by a decision in

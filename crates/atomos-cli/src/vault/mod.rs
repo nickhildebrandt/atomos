@@ -2205,10 +2205,10 @@ fn read_secret(reader: &mut impl std::io::Read) -> Result<Buffer, std::io::Error
 /// An entry a person may name: a name as every name of the configuration is
 /// written (docs/schema/rules.md#names), which a `vault:` reference can then
 /// name -- and so none of atomos's own, whose underscores (`ca_root`,
-/// `wireguard_<network>`) no such name has: a root set by hand would be one
-/// nothing checked. Asked before anything is typed: a name refused after the
-/// passphrase, the key derived from it and the secret is a person asked for
-/// all three for nothing.
+/// `wireguard_<network>`, `macsec_<cable>`) no such name has: a root set by
+/// hand would be one nothing checked. Asked before anything is typed: a name
+/// refused after the passphrase, the key derived from it and the secret is a
+/// person asked for all three for nothing.
 fn ours(entry: &str) -> Result<(), Error> {
     use atomos_config::schema::units;
     if atomos_dns::name::is_name(entry, atomos_brake::kept::NAME) {
@@ -2216,8 +2216,8 @@ fn ours(entry: &str) -> Result<(), Error> {
     }
     anyhow::bail!(
         "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
-         keeps itself -- the CA's issuing intermediates and the WireGuard keys, which the \
-         build makes and `atomos key rotate` makes anew",
+         keeps itself -- the CA's issuing intermediates, the WireGuard keys and the cables' \
+         MACsec keys, which the build makes and `atomos key rotate` makes anew",
         units::name_expected(atomos_brake::kept::NAME)
     )
 }

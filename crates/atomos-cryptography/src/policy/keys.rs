@@ -1215,6 +1215,30 @@ register! {
         revocation: "the peer removed from the configuration",
         loss: "a new one made, and the device given it",
     },
+    /// A cable's MACsec key (Q-560, roadmap M5.123): the connectivity
+    /// association key both of the cable's machines hold, which MKA (IEEE
+    /// 802.1X-2020, clause 9) proves and derives its keys from by AES-CMAC,
+    /// kept beside its name, the CKN, which is no secret. Its 256 bits are
+    /// a MAC's key of the standard's row, the longer of the two lengths the
+    /// protocol fixes.
+    Macsec = "macsec" => KeyRow {
+        what: "a cable's MACsec key, which both of its machines hold",
+        class: Class::SharedSecret,
+        holder: Holder::Machine,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[Place::MachineVault],
+        moving: None,
+        purpose: Purpose::Mac,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Command {
+            words: "key rotate macsec",
+            given: "`--of` the cable's name, and both ends built again",
+        },
+        revocation: "rotated",
+        loss: VAULT_ENTRY_LOST,
+    },
     /// An account's SSH key, made by the build where its `keys` say
     /// `generate`.
     AccountSsh = "account-ssh" => KeyRow {

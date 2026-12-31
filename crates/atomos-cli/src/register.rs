@@ -954,6 +954,9 @@ fn rehearsed(
     summary.row(["Machine", machine]);
     summary.row(["Standing", standing]);
     summary.row(["Register", &directory(project).display().to_string()]);
+    if proposed.act().kind == Kind::Revoke {
+        made_anew(project, machine, &mut summary);
+    }
     let signer = crate::admin::admitted_as(project, &public)?;
     summary.row(["Would be signed by", &crate::admin::signer(&signer)]);
     summary.row([
@@ -1345,8 +1348,47 @@ fn written(
     summary.row(["Act id", &id.to_string()]);
     summary.row(["Entry", &logged.index.to_string()]);
     summary.row(["Register", &directory(project).display().to_string()]);
+    if kind == Kind::Revoke {
+        made_anew(project, machine, &mut summary);
+    }
     output.summary(&summary);
     Ok(())
+}
+
+/// What the revocation of `machine`, of the project whose file is
+/// `project`, says is to be made anew: each key the project derives that
+/// the machine's own vault carries, with the command that makes it anew
+/// ([`crate::derived::carried_by`]) -- a section of `summary`, where it
+/// carries any or its project's machines do not read.
+fn made_anew(project: &Path, machine: &str, summary: &mut Summary) {
+    // How each is made anew is said as removing an administrator says it of
+    // the vault's entries: one place says it of every derived key.
+    let rotations = crate::derived::carried_by(project, machine);
+    match &rotations {
+        crate::derived::Rotations::Read(carried) => {
+            if carried.is_empty() {
+                return;
+            }
+            summary.section("To be made anew");
+            summary.line(format!(
+                "{machine} carries these keys, and whoever holds it holds them: each is made \
+                 anew, and the machines that hold it built again"
+            ));
+            for entry in carried.keys() {
+                summary.row([entry.clone(), crate::admin::rotation(entry, &rotations)]);
+            }
+        }
+        crate::derived::Rotations::Unread(why) => {
+            summary.section("To be made anew");
+            summary.row([
+                "Not said".to_owned(),
+                format!(
+                    "the keys {machine} carries are found among what the project's machines \
+                     derive, and they do not read now: {why}"
+                ),
+            ]);
+        }
+    }
 }
 
 /// The velocity brake's alerts and alarms an act was logged with, said:

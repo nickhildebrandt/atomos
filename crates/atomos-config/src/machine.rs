@@ -117,6 +117,46 @@ pub struct TwoNames {
     pub configured: String,
 }
 
+/// What keeps a configuration from being built for the machine its
+/// settings describe.
+///
+/// ```
+/// use atomos_config::machine::{TwoNames, Unbindable};
+/// use atomos_config::project::SplitCable;
+///
+/// let named = Unbindable::from(TwoNames {
+///     settings: "gw2".to_owned(),
+///     configured: "gw".to_owned(),
+/// });
+/// assert!(atomos_error::said(&named).starts_with("the settings call the machine gw2"));
+/// let split = Unbindable::SplitCable(Box::new(SplitCable {
+///     cable: "gw-files".to_owned(),
+///     declared: atomos_config::error::Location { line: 40, column: 15 },
+///     first: "lan".to_owned(),
+///     socket: "eno1".to_owned(),
+///     second: "guests".to_owned(),
+///     other: "eno2".to_owned(),
+/// }));
+/// assert!(atomos_error::said(&split).contains("a cable joins one socket at each end"));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unbindable {
+    /// The settings and the configuration name the machine differently.
+    #[error(transparent)]
+    TwoNames(#[from] TwoNames),
+    /// The settings put a network beside a cable's on the cable's socket
+    /// (roadmap M5.123).
+    #[error(transparent)]
+    SharedSocket(Box<crate::project::SharedSocket>),
+    /// The settings put a cable's networks on two sockets (roadmap
+    /// M5.123).
+    #[error(transparent)]
+    SplitCable(Box<crate::project::SplitCable>),
+    /// The settings put a cable's network on a bond (roadmap M5.123).
+    #[error(transparent)]
+    BondedCable(Box<crate::project::BondedCable>),
+}
+
 impl Machine {
     /// Whether this network is bound to its socket in this image.
     #[must_use]
@@ -232,8 +272,12 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// [`TwoNames`] when the configuration names the machine otherwise.
-    pub fn bind(&mut self, machine: Machine) -> Result<(), TwoNames> {
+    /// [`Unbindable::TwoNames`] when the configuration names the machine
+    /// otherwise, [`Unbindable::SharedSocket`] where the settings put a
+    /// network on the socket of a cable that does not carry it,
+    /// [`Unbindable::SplitCable`] where they put a cable's networks on two
+    /// sockets, and [`Unbindable::BondedCable`] where they put one on a bond.
+    pub fn bind(&mut self, machine: Machine) -> Result<(), Unbindable> {
         if let Some(configured) = self
             .hostname
             .as_ref()
@@ -242,8 +286,10 @@ impl Config {
             return Err(TwoNames {
                 settings: machine.hostname,
                 configured: configured.value.clone(),
-            });
+            }
+            .into());
         }
+        crate::project::cable_sockets(self, &machine)?;
         self.machine = Some(machine);
         Ok(())
     }

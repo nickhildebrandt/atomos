@@ -1,0 +1,34 @@
+# files -- the office's file server, on `servers` at the end of its cable.
+
+description: The office's file server
+
+networks:
+  - network: servers
+
+# Two disks that mirror each other, for the files people keep on it.
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: shared
+        path: /srv/shared
+
+# A version an administrator publishes arrives through the router.
+updates: { reachable_from: [servers] }
+
+# A copy of the shared files goes each night to a disk kept away from the
+# office, which atomos does not make.
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the shared files are copied each night to a disk kept away from the office
+
+# Its secrets, the cable's key among them, are in a vault of its own, opened
+# by a passphrase typed at its console at boot.
+vault:
+  unlock: passphrase
+
+target: installation  # installed on the machine's own disks
+keyboard: gb
+locale: en_GB.UTF-8
+file_cache: 50%  # of the memory left once what the machine runs has its share

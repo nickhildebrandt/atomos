@@ -525,6 +525,17 @@ fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
     assert!(!ok, "{said}");
     assert!(said.contains("not a name"), "{said}");
     assert!(!said.contains("passphrase"), "{said}");
+    // The names of what the project derives -- the root, a tunnel's key, a
+    // cable's MACsec key -- are atomos's own, never set by a person.
+    for derived in ["ca_root", "wireguard_vpn", "macsec_gw-files"] {
+        let (ok, said) = run(&at, &["vault", "set", "gw.atomos.yaml", derived], &[]);
+        assert!(!ok, "{said}");
+        assert!(
+            said.contains("not a name") && said.contains("MACsec"),
+            "{said}"
+        );
+        assert!(!said.contains("passphrase"), "{said}");
+    }
 }
 
 fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {

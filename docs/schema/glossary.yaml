@@ -236,7 +236,7 @@ keys:
     not: [reason, comment, justification]
 
   - word: between
-    sense: The two machines of the project a link joins, by their names.
+    sense: The two machines of the project a link or a cable joins, by their names.
     form: preposition
     shape: references
     variations: [relation_word]
@@ -288,6 +288,13 @@ keys:
     shape: reference
     variations: [relation_word]
     source: english
+
+  - word: cables
+    sense: The project's cables, each joining one socket of each of two single machines and carrying networks both are on, declared once, each with a key of its own for MACsec that the two carry, MACsec on the wire not built yet.
+    form: plural
+    shape: entries
+    source: english
+    not: [wires, macsec]
 
   - word: cache
     sense: How much of the build machine's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written.
@@ -1131,7 +1138,7 @@ keys:
     not: [fstab, filesystems, volume_mounts]
 
   - word: name
-    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume) by the grammar of names, and in a DNS allowance the domain name let through.
+    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a cable, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume) by the grammar of names, and in a DNS allowance the domain name let through.
     form: singular
     shape: value
     source: english
@@ -1146,7 +1153,7 @@ keys:
     not: [net, lan]
 
   - word: networks
-    sense: The networks of the project, each declared once in the project's file under its name, attached in a machine's file, wired to an adapter in the settings file, and listed by name where a DNS allowance holds for their clients.
+    sense: The networks of the project, each declared once in the project's file under its name, attached in a machine's file, wired to an adapter in the settings file, and listed by name where a DNS allowance holds for their clients and where a cable carries them.
     form: plural
     shape: entries
     variations: [both_levels, list_reference]
