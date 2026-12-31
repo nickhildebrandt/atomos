@@ -34,6 +34,12 @@ version = "44.8"
 harness = false
 name = "confined"
 
+# The budgets, every file they write in a tmpfs of the binary's own, which
+# `main` mounts in a user and mount namespace before any thread is made.
+[[test]]
+harness = false
+name = "budgets"
+
 # A bomb extracted into a small file system of the test's own, which
 # `main` mounts in a user and mount namespace before any thread is made.
 [[test]]
