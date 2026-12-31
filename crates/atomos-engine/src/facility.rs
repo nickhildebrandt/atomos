@@ -1001,7 +1001,10 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Result<Rootfs, Unserved> {
     let mut result = Rootfs::new();
     match crate::layer::apply(&mut result, &bytes) {
         Ok(_) => {
-            result.take_changes();
+            // What the layer put there is the recipe's result, no step's
+            // change: the tree taken into a custody of its own, its record
+            // of the layer forgotten.
+            result.recorded();
             Ok(result)
         }
         Err(error) => {

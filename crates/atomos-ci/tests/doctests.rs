@@ -8,6 +8,8 @@
 //! -- each block written as theirs is: the job passes while each type is
 //! not `Send`, and fails, naming the block, once one is.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -48,12 +50,6 @@ fn library(sent: Option<&str>) -> String {
         );
     }
     library
-}
-
-fn write(root: &Path, path: &str, text: &str) {
-    let path = root.join(path);
-    std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
-    std::fs::write(path, text).expect("written");
 }
 
 /// The docbuild stage's doc tests run over the workspace at `root`, the
@@ -130,15 +126,15 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
 fn each_compile_fail_block_fails_the_job_once_its_type_is_send() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    write(root, "Cargo.toml", MANIFEST);
-    write(root, "Cargo.lock", LOCK);
-    write(root, "stand-ins/Cargo.toml", CRATE);
-    write(root, "stand-ins/src/lib.rs", &library(None));
+    common::write(root, "Cargo.toml", MANIFEST);
+    common::write(root, "Cargo.lock", LOCK);
+    common::write(root, "stand-ins/Cargo.toml", CRATE);
+    common::write(root, "stand-ins/src/lib.rs", &library(None));
     let (outcomes, log) = docbuild(root, "kept");
     assert_eq!(outcomes, ["passed"], "{log}");
     assert!(log.contains("test result: ok. 3 passed"), "{log}");
     for name in TYPES {
-        write(root, "stand-ins/src/lib.rs", &library(Some(name)));
+        common::write(root, "stand-ins/src/lib.rs", &library(Some(name)));
         let (outcomes, log) = docbuild(root, &format!("sent-{name}"));
         assert_eq!(outcomes, ["failed"], "{name}: {log}");
         assert!(

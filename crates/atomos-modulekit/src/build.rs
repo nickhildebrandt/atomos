@@ -19,7 +19,8 @@ use crate::sources::Sources;
 pub struct Build<'a> {
     /// The image, as every step before this one left it.
     pub image: &'a mut Rootfs,
-    /// The files the configuration shipped beside itself. Reading them is
+    /// The files the configuration shipped beside itself, as far as the
+    /// step declared it reads them ([`Sources::declared`]). Reading them is
     /// allowed here and nowhere else: a plan has to be derivable without a
     /// filesystem, and doing the work cannot be.
     pub sources: &'a Sources,

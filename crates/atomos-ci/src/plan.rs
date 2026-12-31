@@ -232,6 +232,10 @@ pub enum Work {
     /// change touches what such a build is made by
     /// ([`crate::sanitizers::checked`]).
     SanitizerTargets,
+    /// Clippy over the product's code of each crate the owner table refuses
+    /// a path of its own, with the configuration the table generates for it
+    /// ([`crate::refusals`]).
+    Refusals,
 }
 
 impl Work {
@@ -352,6 +356,16 @@ impl Need {
     #[must_use]
     pub const fn without_own(self) -> Self {
         Self { own: &[], ..self }
+    }
+
+    /// The same need building in `build` alone, a directory of its own,
+    /// without the directories of its own ([`Need::without_own`]).
+    #[must_use]
+    pub const fn building_in(self, build: &'static str) -> Self {
+        Self {
+            build: Some(build),
+            ..self.without_own()
+        }
     }
 
     /// Where it builds, as the plan says it: ", builds in" and every
@@ -566,6 +580,10 @@ impl Job {
                 crate::sanitizers::selection::Sanitizer::Address.target(),
                 crate::sanitizers::selection::Sanitizer::Thread.target()
             ),
+            Work::Refusals => "cargo clippy over the product's code of each crate ci/owners.tsv \
+                               refuses a path of its own, with the configuration it generates \
+                               for it"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -1100,7 +1118,13 @@ fn jobs_of(
         // jobs ended, and the crates are checked again in the next run.
         // Beside them, the sanitizers' targets checked where the change
         // touches what their builds are made by, in the sanitizers' own
-        // directory, a configuration of its own (crate::sanitizers::checked).
+        // directory, a configuration of its own (crate::sanitizers::checked);
+        // and the product's code of each crate the owner table refuses a path
+        // of its own, in a directory of its own (crate::refusals, "A place of
+        // its own"): Clippy takes the configuration it is pointed at as an
+        // input of every crate it compiles, so in the workspace's directory
+        // each pass would find the other's crates changed and build them
+        // again in every run.
         Stage::Clippy => {
             let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
             vec![
@@ -1112,10 +1136,12 @@ fn jobs_of(
                 job(
                     "sanitizer-targets",
                     Work::SanitizerTargets,
-                    Need {
-                        build: Some(crate::sanitizers::BUILD),
-                        ..needed.without_own()
-                    },
+                    needed.building_in(crate::sanitizers::BUILD),
+                ),
+                job(
+                    "refusals",
+                    Work::Refusals,
+                    needed.building_in(crate::refusals::BUILD),
                 ),
                 legacy(arguments),
             ]
@@ -1515,6 +1541,7 @@ mod tests {
             own("clippy/sanitizer-targets", &[]),
             Some(Work::SanitizerTargets)
         );
+        assert_eq!(own("clippy/refusals", &[]), Some(Work::Refusals));
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -2256,7 +2283,8 @@ mod tests {
         // Each of clippy's configurations -- the workspace's pass, the
         // product's, the fuzz workspace's and the protocol code's -- builds
         // in a directory no other of them writes, so that none checks a
-        // crate again after another, and the sanitizers' targets in theirs;
+        // crate again after another, the sanitizers' targets in theirs and
+        // the products' refusals in theirs;
         // no other stage builds in clippy's, nor in the mutants' copies.
         let clippy_own = [CLIPPY_PRODUCT, CLIPPY_FUZZ, CLIPPY_PANICS];
         for tier in Tier::ALL {
@@ -2277,9 +2305,10 @@ mod tests {
                             "target/clippy-fuzz",
                             "target/clippy-panics",
                             "target/clippy-product",
+                            "target/clippy-refusals",
                             "target/sanitizers"
                         ],
-                        "{tier:?}: five directories, each another"
+                        "{tier:?}: six directories, each another"
                     );
                 } else {
                     if stage == Stage::Mutation {
@@ -2329,6 +2358,11 @@ mod tests {
         assert_eq!(
             line("clippy/sanitizer-targets"),
             "1 core, 8\u{a0}GiB, builds in target/sanitizers; named",
+            "{planned}"
+        );
+        assert_eq!(
+            line("clippy/refusals"),
+            "1 core, 8 GiB, builds in target/clippy-refusals; named",
             "{planned}"
         );
     }
