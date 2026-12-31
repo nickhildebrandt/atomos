@@ -141,18 +141,29 @@ impl Clocks {
             .map_or(0, |since| {
                 i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
             });
-        let boottime =
-            atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Boottime)?;
-        let boottime = u64::try_from(boottime.tv_sec)
-            .unwrap_or(0)
-            .saturating_mul(1_000)
-            .saturating_add(u64::try_from(boottime.tv_nsec / 1_000_000).unwrap_or(0));
+        let boottime = boottime()?;
         Ok(Self {
             wall,
             boottime,
             synchronised,
         })
     }
+}
+
+/// `CLOCK_BOOTTIME` alone, in milliseconds since the boot: what a unit
+/// reads that asks the clock nothing else -- `clock_gettime`, which every
+/// unit's system call filter lets through, and no `clock_adjtime`, which
+/// only a unit granted the clock's read is let ([`Clocks::read`] asks it).
+///
+/// # Errors
+///
+/// Where the kernel would not say `CLOCK_BOOTTIME`.
+pub fn boottime() -> Result<u64, atomos_syscall_process::Errno> {
+    let boottime = atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Boottime)?;
+    Ok(u64::try_from(boottime.tv_sec)
+        .unwrap_or(0)
+        .saturating_mul(1_000)
+        .saturating_add(u64::try_from(boottime.tv_nsec / 1_000_000).unwrap_or(0)))
 }
 
 /// Whether the kernel's answer, `asked`, says the clock is set (decision
