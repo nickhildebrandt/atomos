@@ -50,7 +50,7 @@
 
 use std::fmt;
 
-use crate::gpt::Guid;
+use atomos_boot_disk::gpt::Guid;
 
 /// `LOAD_OPTION_ACTIVE`: the boot manager tries the entry.
 pub const ACTIVE: u32 = 0x0000_0001;
@@ -69,13 +69,13 @@ pub const MADE_BY_THE_FIRMWARE: [u8; 16] = [
 ];
 
 /// The program atomos's entry starts beside another system: systemd-boot
-/// under atomos's own directory on the ESP ([`crate::disk::BESIDE_LOADER`]),
+/// under atomos's own directory on the ESP ([`atomos_boot_disk::disk::BESIDE_LOADER`]),
 /// as a file path node names it. The firmware's FAT driver finds it whatever
 /// its case.
 pub const LOADER: &str = r"\EFI\atomos\atomos.efi";
 
 /// The program atomos's entry starts on a disk of atomos's own: systemd-boot
-/// at the ESP's fallback path ([`crate::disk::BOOT_FILE`]), as a file path
+/// at the ESP's fallback path ([`atomos_boot_disk::disk::BOOT_FILE`]), as a file path
 /// node names it.
 pub const FALLBACK: &str = r"\EFI\BOOT\BOOTX64.EFI";
 
@@ -651,10 +651,10 @@ fn hard_drive(data: &[u8]) -> Option<HardDrive> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_boot_disk::gpt::Guid;
     use proptest::prelude::*;
 
     use super::{ACTIVE, DESCRIPTION, Error, HardDrive, LOADER, LoadOption, Node, read};
-    use crate::gpt::Guid;
 
     /// The test laptop's boot entries and boot order, as `capture
     /// variables` scrubbed them into the fuzzer's seeds (efivarfs's data

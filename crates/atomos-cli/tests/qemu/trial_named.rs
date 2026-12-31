@@ -108,7 +108,7 @@ fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
     let versions = system_entries(&disk);
     let tried = versions
         .iter()
-        .filter_map(|name| atomos_init::esp::boot_count::read(name).ok())
+        .filter_map(|name| atomos_boot_disk::esp::boot_count::read(name).ok())
         .find(|named| named.stem() == older)
         .unwrap_or_else(|| panic!("the older version's entry is not on the ESP: {versions:?}"));
     assert!(
@@ -140,10 +140,10 @@ fn laid_twice(at: &Path) -> OneShotDisk {
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
     let day_before = days_before(&version, 1);
-    let older = atomos_image::disk::version_name(&day_before);
+    let older = atomos_boot_disk::disk::version_name(&day_before);
     let counted = format!("{older}+3-0{}", atomos_image::entries::ENDING);
     let path = format!("{}/{counted}", atomos_image::entries::ENTRIES);
-    let uki = atomos_image::disk::boot_image(&version);
+    let uki = atomos_boot_disk::disk::boot_image(&version);
     let text = atomos_image::entries::text(&atomos_image::entries::Entry {
         act: atomos_image::entries::Act::System,
         version: atomos_image::entries::Version::new(&day_before).expect("a version"),

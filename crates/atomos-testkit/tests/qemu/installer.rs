@@ -38,7 +38,7 @@ const DESK: &[u8] = b"atomos-desk-probe\n";
 fn a_disk_with_something_stale(at: &Path) {
     use std::os::unix::fs::FileExt as _;
     let file = std::fs::File::create(at).expect("a writable workspace");
-    file.set_len(atomos_image::disk::BOOT_DISK)
+    file.set_len(atomos_boot_disk::disk::BOOT_DISK)
         .expect("a sparse disk");
     for (offset, length) in STALE {
         file.write_all_at(&vec![BEFORE; length], offset)
@@ -137,7 +137,7 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
 /// them, as atomos's own reader and the shared ESP editor of the init each
 /// find it -- carries both machines' UKIs, entries and settings, and that
 /// each stale range is zeroes now, as `said` tells.
-fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
+fn laid_out_in(medium: &Path, sector: atomos_boot_disk::sector::Size, said: &str) {
     use std::os::unix::fs::FileExt as _;
     assert_eq!(
         atomos_image::read::sector(medium).expect("a table"),
@@ -188,7 +188,7 @@ fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
 fn started_from_the_medium(
     at: &Path,
     medium: &Path,
-    sector: atomos_image::sector::Size,
+    sector: atomos_boot_disk::sector::Size,
     (chosen, expected): (&str, &str),
 ) {
     std::fs::create_dir_all(at).expect("a directory for the start");
@@ -265,8 +265,8 @@ fn started_from_the_medium(
     assert!(
         line.contains(&format!(
             "{}={}",
-            atomos_init::boot::SETUP_PARAMETER.0,
-            atomos_init::boot::SETUP_PARAMETER.1
+            atomos_boot_disk::boot::SETUP_PARAMETER.0,
+            atomos_boot_disk::boot::SETUP_PARAMETER.1
         )),
         "{expected} was started in its system's profile, not atomos Setup's:\n{said}"
     );
@@ -303,7 +303,7 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
                 booted_from(&disk),
                 beside(&small, Bus::Virtio, 0),
                 machine::Disk {
-                    block: atomos_image::sector::Size::Bytes4096.block(),
+                    block: atomos_boot_disk::sector::Size::Bytes4096.block(),
                     ..beside(&large, Bus::Virtio, 1)
                 },
             ],
@@ -348,18 +348,18 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
         said.contains("laptop 20") && said.contains("desk 20"),
         "the summary does not name both machines:\n{said}"
     );
-    laid_out_in(&small, atomos_image::sector::Size::Bytes512, &said);
-    laid_out_in(&large, atomos_image::sector::Size::Bytes4096, &said);
+    laid_out_in(&small, atomos_boot_disk::sector::Size::Bytes512, &said);
+    laid_out_in(&large, atomos_boot_disk::sector::Size::Bytes4096, &said);
     started_from_the_medium(
         &at.join("small"),
         &small,
-        atomos_image::sector::Size::Bytes512,
+        atomos_boot_disk::sector::Size::Bytes512,
         ("laptop.conf", "atomos-init-probe"),
     );
     started_from_the_medium(
         &at.join("large"),
         &large,
-        atomos_image::sector::Size::Bytes4096,
+        atomos_boot_disk::sector::Size::Bytes4096,
         ("desk.conf", "atomos-desk-probe"),
     );
 }

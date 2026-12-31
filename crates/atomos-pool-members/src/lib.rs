@@ -82,7 +82,7 @@ pub struct Places {
     /// [`members::FILE`].
     pub members: PathBuf,
     /// The ESP mounted for the running machine
-    /// ([`atomos_init::esp::RUNNING_AT`]), in whose atomos directory
+    /// ([`atomos_boot_disk::esp::RUNNING_AT`]), in whose atomos directory
     /// [`record::FILE`] is kept.
     pub esp: PathBuf,
 }
@@ -95,7 +95,7 @@ impl Places {
             block: PathBuf::from("/sys/class/block"),
             dev: PathBuf::from("/dev"),
             members: PathBuf::from(members::FILE),
-            esp: PathBuf::from(atomos_init::esp::RUNNING_AT),
+            esp: PathBuf::from(atomos_boot_disk::esp::RUNNING_AT),
         }
     }
 }

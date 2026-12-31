@@ -186,7 +186,7 @@ pub fn of_release(text: &str) -> Option<SystemTime> {
 /// `loader.conf`'s `default` -- folded to small letters against an entry's
 /// name in the case of its file where the file counts its tries
 /// (`boot_entry_parse_tries`): a version on trial with capitals could never
-/// be named to it ([`atomos_init::esp::is_version`], the one reader of the
+/// be named to it ([`atomos_boot_disk::esp::is_version`], the one reader of the
 /// spelling).
 #[must_use]
 pub fn versioned(moment: SystemTime) -> String {
@@ -196,10 +196,10 @@ pub fn versioned(moment: SystemTime) -> String {
 
 /// A version as [`versioned`] writes one, `20261209t0130z`: the moment it
 /// names, to the minute. None for anything else -- another spelling
-/// ([`atomos_init::esp::is_version`]), or a minute the hour does not have.
+/// ([`atomos_boot_disk::esp::is_version`]), or a minute the hour does not have.
 #[must_use]
 pub fn of_version(text: &str) -> Option<SystemTime> {
-    if !atomos_init::esp::is_version(text) {
+    if !atomos_boot_disk::esp::is_version(text) {
         return None;
     }
     of_stamp(&format!("{}T{}00Z", text.get(..8)?, text.get(9..13)?))
@@ -614,7 +614,7 @@ mod tests {
                 versioned(UNIX_EPOCH + Duration::from_secs(earlier)),
                 versioned(UNIX_EPOCH + Duration::from_secs(later)),
             );
-            prop_assert!(atomos_init::esp::is_version(&one), "{}", one);
+            prop_assert!(atomos_boot_disk::esp::is_version(&one), "{}", one);
             prop_assert_eq!(
                 of_version(&one),
                 Some(UNIX_EPOCH + Duration::from_secs(earlier - earlier % 60))

@@ -22,15 +22,16 @@
 //!   their file before its `main` (LLVM's continuous mode), so
 //!   `atomos-init`'s file has to be on the share before the `atomos-init`
 //!   whose counts are kept starts: the line names the record in
-//!   `LLVM_PROFILE_FILE` ([`atomos_init::measurement::VARIABLE`]), and the
-//!   measured `atomos-init` mounts the share at [`atomos_init::measurement::IN_THE_INITRAMFS`] and
-//!   starts itself again there ([`atomos_init::measurement`]). A machine
+//!   `LLVM_PROFILE_FILE` ([`atomos_boot_disk::measurement::VARIABLE`]), and the
+//!   measured `atomos-init` mounts the share at
+//!   [`atomos_boot_disk::measurement::IN_THE_INITRAMFS`] and
+//!   starts itself again there ([`atomos_boot_disk::measurement`]). A machine
 //!   with no share starts unmeasured, said on its console. No shell is in
 //!   it, as in no image's initramfs (D-20261224-1352).
 //! - **The share mounted again for systemd's units, and each atomos unit
 //!   told it**, in a layer of the initramfs's own that a measured
 //!   `atomos-init` lays over the root wherever it boots
-//!   ([`atomos_init::measurement::LAID_OVER`]), never the test's, which is
+//!   ([`atomos_boot_disk::measurement::LAID_OVER`]), never the test's, which is
 //!   laid under a test image's line alone: a mount unit at [`IN_THE_SYSTEM`],
 //!   before the local file systems, and a drop-in for every unit whose name
 //!   begins `atomos-` -- system and user units alike -- naming the record
@@ -70,7 +71,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_init::measurement::DRIVERS;
+use atomos_boot_disk::measurement::DRIVERS;
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;

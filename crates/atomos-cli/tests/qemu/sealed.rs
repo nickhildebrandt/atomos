@@ -453,7 +453,7 @@ fn first_without_a_tpm(at: &Path, firmware: &Firmware) {
         at,
         "mark",
         atomos_init_interface::sealed_key::HOST_KEY.mark,
-        atomos_image::disk::HOST_KEY_TO_MAKE_SAYS,
+        atomos_boot_disk::disk::HOST_KEY_TO_MAKE_SAYS,
     );
     let (said, none) = booted_sealing(
         at,
@@ -480,7 +480,7 @@ fn first_without_a_tpm(at: &Path, firmware: &Firmware) {
         ssh_on_the_esp(at, "first-without-a-tpm"),
         BTreeMap::from([(
             esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.mark),
-            atomos_image::disk::HOST_KEY_TO_MAKE_SAYS.to_vec()
+            atomos_boot_disk::disk::HOST_KEY_TO_MAKE_SAYS.to_vec()
         )]),
         "a start without a TPM changed the ESP"
     );

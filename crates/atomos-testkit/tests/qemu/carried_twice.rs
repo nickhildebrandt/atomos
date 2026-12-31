@@ -79,12 +79,12 @@ fn a_carrier(path: &Path) {
     const DISK: u64 = FIRST + SECTORS + 2048;
     let file = std::fs::File::create(path).expect("the carrier's file");
     file.set_len(DISK * 512).expect("sized");
-    let table = atomos_image::gpt::write(&atomos_image::gpt::Table {
+    let table = atomos_boot_disk::gpt::write(&atomos_boot_disk::gpt::Table {
         guid: guid(0x42),
-        sector: atomos_image::sector::Size::Bytes512,
+        sector: atomos_boot_disk::sector::Size::Bytes512,
         sectors: DISK,
-        partitions: vec![atomos_image::gpt::Partition {
-            kind: atomos_image::gpt::Kind::EfiSystem,
+        partitions: vec![atomos_boot_disk::gpt::Partition {
+            kind: atomos_boot_disk::gpt::Kind::EfiSystem,
             guid: guid(1),
             first: FIRST,
             sectors: SECTORS,
@@ -98,7 +98,7 @@ fn a_carrier(path: &Path) {
     let id = format!("{FORGED_ID}\n");
     let volume = atomos_fat::write::write(
         &[atomos_fat::write::File {
-            path: atomos_init::esp::ID_FILE,
+            path: atomos_boot_disk::esp::ID_FILE,
             contents: id.as_bytes(),
         }],
         atomos_fat::write::Layout {
@@ -254,7 +254,7 @@ fn a_disk_carrying_the_esp_s_guid_is_never_the_machine_s_esp_whichever_port_it_i
     let image = uki_of(&parts, &archive, b"ID=atomos\n", line.as_bytes());
     let own_id = format!("{OWN_ID}\n");
     let kept = [atomos_fat::write::File {
-        path: atomos_init::esp::ID_FILE,
+        path: atomos_boot_disk::esp::ID_FILE,
         contents: own_id.as_bytes(),
     }];
     let carrier = at.join("carrier.img");

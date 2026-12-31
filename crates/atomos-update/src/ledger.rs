@@ -412,7 +412,7 @@ fn made(esp: &Path) -> Result<atomos_secret::Key, Error> {
 /// `bytes` kept whole at `path` on the ESP, through its directory's kept
 /// place's handle, by its one write, the one replacement (CONTRIBUTING.md
 /// §5d rule 52): beside the one there, under
-/// [`atomos_init::esp::STAGING_PREFIX`] -- a FAT volume has no unnamed file
+/// [`atomos_boot_disk::esp::STAGING_PREFIX`] -- a FAT volume has no unnamed file
 /// -- synced and named over it. A name of that prefix a cut left is never
 /// taken away through the kernel's driver, which would give back the
 /// clusters a rename cut short left on both names (decision 0067): PID 1
@@ -426,7 +426,7 @@ fn replaced(path: &Path, bytes: &[u8], mode: u32) -> Result<(), Error> {
             kept.replace(
                 path.file_name().unwrap_or_default(),
                 (Attributes::mode(mode), Existing::Replaced),
-                atomos_init::esp::STAGING_PREFIX,
+                atomos_boot_disk::esp::STAGING_PREFIX,
                 |content| content.write_all(bytes),
             )
         })
@@ -665,7 +665,7 @@ mod tests {
         // (decision 0067) -- and in no writer's way.
         let left = esp
             .join("EFI/ATOMOS")
-            .join(format!("{}left", atomos_init::esp::STAGING_PREFIX));
+            .join(format!("{}left", atomos_boot_disk::esp::STAGING_PREFIX));
         std::fs::write(&left, [7; 32]).expect("left");
         assert_eq!(
             std::fs::read(esp.join(SEED)).expect("a seed").len(),

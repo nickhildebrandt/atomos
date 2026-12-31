@@ -2,7 +2,7 @@
 
 //! The machine's ID, from the ESP it booted from, into the new root (Q-130).
 //!
-//! What is decided is in [`atomos_init::esp`]; this is the doing of it, in
+//! What is decided is in [`atomos_boot_disk::esp`]; this is the doing of it, in
 //! order: ask the firmware's variable which partition the UKI came from, load
 //! the drivers that could show the disk it is on -- the image's own, by the
 //! aliases its kernel's modules declare -- find the partition by reading
@@ -24,12 +24,13 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_boot_disk::esp;
+use atomos_boot_disk::slot;
 use atomos_init::arrival::{self, Waited};
 use atomos_init::boot::ModuleTable;
-use atomos_init::esp;
+use atomos_init::esp::record as machine_record;
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::search::Search;
-use atomos_init::slot;
 use atomos_journal::Priority;
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
@@ -342,11 +343,11 @@ pub(crate) fn keep(lower: &Path, root: &Path, slot: &Slot) {
 
 /// The ESP's machine record, read off the ESPs the kernel shows before the
 /// vault opens -- the one on the disk of the slot verified at this start
-/// first, `carried`'s own, and no more than [`esp::record::ESPS`] in all
-/// ([`esp::record::read`]); every other carrier of its GUID, on another
+/// first, `carried`'s own, and no more than [`machine_record::ESPS`] in all
+/// ([`machine_record::read`]); every other carrier of its GUID, on another
 /// disk, never read -- and
 /// handed on below `root` to the unit that opens the vault
-/// ([`esp::record`], decision 0304 §3); what was found said. Never a reason
+/// ([`machine_record`], decision 0304 §3); what was found said. Never a reason
 /// to stop the start: a machine whose record is not handed opens its vault
 /// from the seal its ESP's tree keeps, where it keeps one.
 #[expect(
@@ -359,7 +360,7 @@ pub(crate) fn record(root: &Path, carried: &esp::Carried<PathBuf>) {
         let Some((entries, size)) = entries_on(&disk) else {
             continue;
         };
-        for (number, guid) in esp::record::esps(&entries, size) {
+        for (number, guid) in machine_record::esps(&entries, size) {
             if let Some(device) = node(&disk, number)
                 && !carried.others.contains(&device)
             {
@@ -370,15 +371,15 @@ pub(crate) fn record(root: &Path, carried: &esp::Carried<PathBuf>) {
     // The started disk's ESP first, so that it is read whatever ESPs other
     // disks bring, past the bound of those read.
     found.sort_by_key(|(own, _)| !own);
-    let read = esp::record::read(found, |(device, guid)| {
+    let read = machine_record::read(found, |(device, guid)| {
         let copies = std::fs::File::open(&device)
             .and_then(|mut file| Ok((file.seek(SeekFrom::End(0))?, file)))
-            .map_or_else(esp::record::unopened, |(length, file)| {
-                esp::record::copies(&file, guid, length, atomos_syscall::net::alg::sha256)
+            .map_or_else(machine_record::unopened, |(length, file)| {
+                machine_record::copies(&file, guid, length, atomos_syscall::net::alg::sha256)
             });
         (device.display().to_string(), copies)
     });
-    for (priority, line) in record_said(&esp::record::hand(root, &read)) {
+    for (priority, line) in record_said(&machine_record::hand(root, &read)) {
         crate::say(priority, &line);
     }
 }
@@ -387,7 +388,7 @@ pub(crate) fn record(root: &Path, carried: &esp::Carried<PathBuf>) {
 /// its priority: every finding and the count of the sets handed on, or why
 /// nothing was -- and nothing of a machine that keeps no record.
 fn record_said(
-    handed: &Result<Option<esp::record::Handed>, std::io::Error>,
+    handed: &Result<Option<machine_record::Handed>, std::io::Error>,
 ) -> Vec<(Priority, String)> {
     use Priority::{Info, Warning};
     match handed {
@@ -1081,7 +1082,7 @@ pub(crate) fn variable(modules: &Modules, variable: &Variable) -> Result<Option<
 /// the slot found, in it ([`Slot::carried`]).
 pub(crate) fn slot_holding(
     modules: &Modules,
-    root: &atomos_init::verity::Root,
+    root: &atomos_boot_disk::verity::Root,
     seen: &mut esp::Seen<PathBuf>,
 ) -> Result<Slot, Error> {
     use atomos_init::verity::Holding;
@@ -1110,7 +1111,7 @@ pub(crate) fn slot_holding(
             let started_from = carrier.is_some();
             // A size no usize holds is none an entry has: no slot.
             let size = usize::try_from(size).unwrap_or_default();
-            for (system, verity) in atomos_init::verity::slots(&entries, size) {
+            for (system, verity) in atomos_boot_disk::verity::slots(&entries, size) {
                 let (Some(system), Some(verity)) = (node(&disk, system), node(&disk, verity))
                 else {
                     continue;
@@ -1256,8 +1257,8 @@ fn load_storage_drivers(modules: &Modules, loaded: &mut BTreeSet<String>) -> Res
     clippy::disallowed_methods,
     reason = "PID 1 links the C library alone: the kernel's SHA-256 (decision 0039, CONTRIBUTING.md §13)"
 )]
-fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> {
-    let mut top = vec![0u8; usize::try_from(atomos_init::verity::BLOCK).unwrap_or(4096)];
+fn tops(root: &atomos_boot_disk::verity::Root, verity: &Path) -> Result<bool, Error> {
+    let mut top = vec![0u8; usize::try_from(atomos_boot_disk::verity::BLOCK).unwrap_or(4096)];
     let read = std::fs::File::open(verity).and_then(|mut device| {
         device.seek(SeekFrom::Start(root.hash_offset()))?;
         device.read_exact(&mut top)
@@ -2036,7 +2037,7 @@ mod tests {
         )
         .expect("modules.alias");
         let modules = Modules::of(directory).expect("read");
-        let (priority, said) = modules.load_implementations(atomos_init::verity::HASH);
+        let (priority, said) = modules.load_implementations(atomos_boot_disk::verity::HASH);
         assert_eq!(priority, Priority::Warning);
         assert!(
             said.ends_with(&format!(
@@ -2645,7 +2646,7 @@ mod tests {
     /// line of words apart by one space.
     #[test]
     fn what_pid_1_says_of_the_machine_record_is_one_line_each() {
-        let handed = esp::record::Handed {
+        let handed = machine_record::Handed {
             sets: 2,
             left: 0,
             findings: vec!["/dev/vda1 A: generation 3".to_owned()],
@@ -2683,7 +2684,7 @@ mod tests {
         }
     }
 
-    /// The messages the tests of `esp::record` hash, each beside the
+    /// The messages the tests of `machine_record` hash, each beside the
     /// SHA-256 `sha256sum` took of it.
     mod known {
         include!("esp/known_digests.rs");
@@ -2757,18 +2758,19 @@ mod tests {
             ("0123456789abcdef0123456789abcdef".to_owned(), false)
         );
         // Then the record: its copy read, the kernel taking no SHA-256.
-        let copies = esp::record::copies(&file, guid, BYTES, |_| Err::<[u8; 32], _>("no AF_ALG"));
+        let copies =
+            machine_record::copies(&file, guid, BYTES, |_| Err::<[u8; 32], _>("no AF_ALG"));
         assert!(
-            matches!(&copies[0].1, Err(esp::record::Missing::Unhashed(why)) if why == "no AF_ALG"),
+            matches!(&copies[0].1, Err(machine_record::Missing::Unhashed(why)) if why == "no AF_ALG"),
             "{:?}",
             copies[0].1
         );
         let run = temporary.path().join("run");
-        let read = esp::record::Read {
+        let read = machine_record::Read {
             booted: vec![("/dev/vda1".to_owned(), copies)],
-            ..esp::record::Read::default()
+            ..machine_record::Read::default()
         };
-        let handed = esp::record::hand(&run, &read)
+        let handed = machine_record::hand(&run, &read)
             .expect("handed")
             .expect("a trace of a record is said");
         assert_eq!(handed.sets, 0);
