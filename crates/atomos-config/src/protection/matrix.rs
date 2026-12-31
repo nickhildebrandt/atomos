@@ -16,9 +16,11 @@
 //!   flow reaches -- whose own matrix shows it;
 //! - **known at run time** only, by the roadmap row that judges it there;
 //! - **not built** yet, by the roadmap row that builds it;
-//! - **a gap**, opened by a weakening the configuration writes, and traced
-//!   to the one finding that says it (decision 0154): never a cell of its
-//!   own kind of message (Q-338, one finding per root cause).
+//! - **a gap**, opened by a weakening the configuration writes or by the
+//!   wiring -- a network served through one socket, whose link's control
+//!   plane a switch atomos does not run holds -- and traced to the one
+//!   finding that says it (decision 0154): never a cell of its own kind of
+//!   message (Q-338, one finding per root cause).
 //!
 //! What a class requires and the configuration neither builds, weakens,
 //! leaves to run time nor to another machine is a contradiction: atomos's
@@ -192,12 +194,14 @@ const C10: &[(Layer, Need)] = &[
     (Layer::Host, Need::Required),
 ];
 
-/// §7.1's row C11.
+/// §7.1's row C11, with the intrusion detection system the router's
+/// watch over its link's servers (roadmap M5.285, amended 2026-12-30).
 const C11: &[(Layer, Need)] = &[
     (Layer::Admission, Need::Required),
     (Layer::Isolation, Need::Required),
     (Layer::Firewall, Need::Required),
     (Layer::Ingress, Need::Required),
+    (Layer::Ids, Need::Required),
     (Layer::RateLimit, Need::Required),
 ];
 
@@ -316,8 +320,9 @@ impl Class {
     }
 }
 
-/// A weakening the configuration writes, by the finding that says it: the
-/// catalogue's entry and the subject it is raised for.
+/// What opens a gap, by the finding that says it -- a weakening the
+/// configuration writes, or the wiring it cannot describe: the catalogue's
+/// entry and the subject it is raised for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Weakening {
     /// The finding's entry.
@@ -346,7 +351,9 @@ pub enum Cell {
     AtRunTime(&'static str),
     /// Not built yet: the roadmap row that builds it.
     NotBuilt(&'static str),
-    /// Opened by a weakening the configuration writes.
+    /// Opened by a weakening the configuration writes, or by the wiring:
+    /// a network served through one socket, whose link's control plane is
+    /// the switch's or access point's beyond it (C11).
     Gap(Weakening),
 }
 
@@ -376,13 +383,10 @@ impl Cell {
             Self::NotBuilt(row) => format!("not built yet: roadmap row {row}"),
             Self::Gap(weakening) => match &weakening.subject {
                 Some(subject) => format!(
-                    "a gap the configuration writes: finding `{}` for {subject:?}",
+                    "a gap, said by finding `{}` for {subject:?}",
                     weakening.entry.id
                 ),
-                None => format!(
-                    "a gap the configuration writes: finding `{}`",
-                    weakening.entry.id
-                ),
+                None => format!("a gap, said by finding `{}`", weakening.entry.id),
             },
         }
     }
@@ -853,6 +857,21 @@ fn not_isolated(network: Option<&Network>) -> Option<Weakening> {
         })
 }
 
+/// The gap the wiring opens in a served network's link's control plane
+/// (C11): the network is served through one socket -- a card, a bond, a
+/// VLAN on one --, and what leads from it to the clients is a switch or an
+/// access point atomos does not run, whose ports alone can drop a rogue
+/// server's answers or a forged ARP reply (Q-446, D-20261229-2137-4). No
+/// configuration derives a bridge yet: where one does (M5.42), its cells
+/// are atomos's own switch's -- DHCP snooping (M5.45), its bridge firewall
+/// (M5.71) and port admission (M5.72) -- and come with that derivation.
+fn at_the_switch() -> Found {
+    Found::Cell(Cell::Gap(Weakening {
+        entry: &warnings::CONTROL_PLANE_AT_THE_SWITCH,
+        subject: None,
+    }))
+}
+
 /// The weakening of the threat lists: a free feed left out where nothing
 /// of the kind the cell needs is left.
 fn lists_left_out() -> Found {
@@ -956,6 +975,7 @@ fn resolved(config: &Config, claims: &Claims<'_>, flow: &Flow, at: &At, layer: L
                 "the other end's WireGuard key",
                 format!("links:keyed/{name}"),
             ),
+            Class::ControlPlane => at_the_switch(),
             _ => Found::Cell(Cell::NotBuilt("M5.72")),
         },
         Layer::Isolation => isolation(config, claims, network, name),
@@ -1004,7 +1024,14 @@ fn resolved(config: &Config, claims: &Claims<'_>, flow: &Flow, at: &At, layer: L
                 )
             }
         }
-        Layer::Ids => Found::Cell(Cell::NotBuilt("M5.58")),
+        // The router's engine says a server of the link that is not
+        // itself, from what its capture reads (M5.285); the claims that
+        // hold the cell come with the engine on an image (M5.269).
+        Layer::Ids => Found::Cell(Cell::NotBuilt(if flow.class == Class::ControlPlane {
+            "M5.285"
+        } else {
+            "M5.58"
+        })),
         Layer::Decoys => Found::Cell(Cell::NotBuilt("M5.128")),
         Layer::RateLimit => rates(claims, flow, at, name),
         Layer::Host => match (flow.class, at) {
@@ -1109,7 +1136,7 @@ fn firewall(claims: &Held<'_, '_>, flow: &Flow, at: &At, network: Option<&Networ
             Some(weakening) => Found::Cell(Cell::Gap(weakening)),
             None => Found::Missing(format!("firewall:hairpin/{name}/...")),
         },
-        (Class::ControlPlane, _) => Found::Cell(Cell::NotBuilt("M5.71")),
+        (Class::ControlPlane, _) => at_the_switch(),
         (Class::Routed | Class::Outbound, At::Peer(to)) => claims.exact(
             "the route, forwarding what it names",
             format!("firewall:routes/{name}->{to}"),
@@ -1434,12 +1461,12 @@ mod tests {
             (
                 gap(Some("lan")),
                 "GAP",
-                "a gap the configuration writes: finding `clients-not-isolated` for \"lan\"",
+                "a gap, said by finding `clients-not-isolated` for \"lan\"",
             ),
             (
                 gap(None),
                 "GAP",
-                "a gap the configuration writes: finding `clients-not-isolated`",
+                "a gap, said by finding `clients-not-isolated`",
             ),
         ];
         for (cell, short, full) in said {

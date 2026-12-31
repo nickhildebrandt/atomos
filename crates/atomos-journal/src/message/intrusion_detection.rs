@@ -136,4 +136,127 @@ messages! {
                  entries of the same moment.",
         finding: None,
     };
+    /// A device that is not this machine sends router advertisements on a
+    /// network this machine serves: `rogue-ipv6-router` of the network,
+    /// raised by its first such router and said for each new one, ended by
+    /// [`ROGUE_IPV6_ROUTER_CLEARED`].
+    ROGUE_IPV6_ROUTER = Message {
+        id: 0x2473_d4a1_dd44_400b_9458_027f_9298_1d0b,
+        name: "rogue-ipv6-router",
+        subject: "A device advertises itself as an IPv6 router on a network this machine serves",
+        explanation: "atomos serves every network IPv4 alone, so the IPv6 \
+                      router of a network it serves is vacant: a device that \
+                      sends router advertisements there becomes the router, \
+                      and with RDNSS or a DHCPv6 server the resolver, of every \
+                      client that keeps IPv6 on -- Windows, macOS, phones, \
+                      printers --, past this machine's firewall and resolver. \
+                      The intrusion detection engine read such an \
+                      advertisement, sent on the link from a link-local \
+                      address as a host takes one, from a device that is not \
+                      this machine by the way the frame came, never by an \
+                      address. ATOMOS_NETWORK names the network, \
+                      ATOMOS_SOCKET the router's socket it was seen on, \
+                      ATOMOS_PEER_ADDRESS and ATOMOS_PEER_HARDWARE_ADDRESS \
+                      the device. It is said for each new device, and the \
+                      finding lasts until the longest lifetime the devices' \
+                      advertisements gave runs out. Past sixteen devices on \
+                      one network it says that the finding is crowded, once \
+                      each time it fills, and counts the rest. It is said \
+                      only on a network this machine serves, never on one it \
+                      joins, as an uplink. An advertisement sent \
+                      to one client alone never reaches this machine's port, \
+                      so its silence proves nothing; nor is one whose every \
+                      lifetime is nought said, though a host still takes its \
+                      hop limit, link MTU and its flags that send it to ask \
+                      DHCPv6.",
+        remedy: "Find the device by its hardware address on the switch or \
+                 access point behind the named socket, and switch on RA \
+                 guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its \
+                 ports, the router's port alone trusted -- as the build's \
+                 finding control-plane-at-the-switch recommends. atomos \
+                 blocks nothing: it cannot hold a foreign switch's ports.",
+        finding: None,
+    };
+    /// No device advertises itself as an IPv6 router on a network this
+    /// machine serves any more: the end of a [`ROGUE_IPV6_ROUTER`].
+    ROGUE_IPV6_ROUTER_CLEARED = Message {
+        id: 0x98c7_050b_883a_48d6_8dbc_b3f6_9bab_7670,
+        name: "rogue-ipv6-router-cleared",
+        subject: "No device advertises itself as an IPv6 router on a network this machine serves",
+        explanation: "The router advertisements said earlier for the network \
+                      ATOMOS_NETWORK names have run out: the longest lifetime \
+                      any of them gave its clients has passed without a new \
+                      one. It says that no advertisement reached this \
+                      machine's port since, not that the switch stops them; \
+                      where more devices than the sixteen said were counted, \
+                      it says so, and those may advertise still.",
+        remedy: "Nothing, where RA guard was switched on at the switch. \
+                 Where nothing was changed, the device stopped of itself, and \
+                 is said again when it advertises once more.",
+        finding: None,
+    };
+    /// A `DHCPv4` server that is not this machine answers on a network this
+    /// machine serves, or a client chose one: `rogue-dhcp-server` of the
+    /// network, raised by its first such server and said for each new one,
+    /// ended by [`ROGUE_DHCP_SERVER_CLEARED`].
+    ROGUE_DHCP_SERVER = Message {
+        id: 0x7ea9_7724_c1fe_4d71_b39a_f92a_2fdb_7802,
+        name: "rogue-dhcp-server",
+        subject: "A DHCP server that is not this machine serves a network this machine serves",
+        explanation: "A client of a network this machine serves takes its \
+                      address, router and resolver from whichever DHCP server \
+                      answers first. The intrusion detection engine read a \
+                      DHCP server's message from a device that is not this \
+                      machine, by the way the frame came, never by an \
+                      address; or a client's broadcast request that chose a \
+                      server whose identifier is none of this machine's -- a \
+                      server that answers by unicast alone, found without \
+                      asking. ATOMOS_NETWORK names the network, ATOMOS_SOCKET \
+                      the router's socket it was seen on, \
+                      ATOMOS_PEER_ADDRESS the server's identifier, and \
+                      ATOMOS_PEER_HARDWARE_ADDRESS the device that sent it or \
+                      ATOMOS_CLIENT_HARDWARE_ADDRESS the client that chose \
+                      it. It is said for each new server, and again when a \
+                      server a client chose is heard from its own card; past \
+                      sixteen servers on one network it says that the \
+                      finding is crowded, once each time it fills, and counts \
+                      the rest, a server heard from its own card taking the \
+                      place of one a client's choice alone found. It is said \
+                      only on a network this machine serves, never on one it \
+                      joins, as an uplink, and never of this machine's \
+                      partner in a router pair, whose card the call names. \
+                      The finding \
+                      lasts until the longest lease the servers gave runs out \
+                      -- for as long as the engine runs where no message of a \
+                      server that reached this machine named a lease.",
+        remedy: "Find the device on the switch or access point behind the \
+                 named socket, and switch on DHCP snooping with ARP \
+                 inspection on its ports, the router's port alone trusted -- \
+                 as the build's finding control-plane-at-the-switch \
+                 recommends; a second DHCP server on purpose belongs on a \
+                 network of its own. atomos blocks nothing: it cannot hold a \
+                 foreign switch's ports.",
+        finding: None,
+    };
+    /// No DHCP server but this machine is seen on a network it serves any
+    /// more: the end of a [`ROGUE_DHCP_SERVER`].
+    ROGUE_DHCP_SERVER_CLEARED = Message {
+        id: 0x7561_8373_0b62_425a_82fa_d511_ca7e_3e3d,
+        name: "rogue-dhcp-server-cleared",
+        subject: "No DHCP server but this machine is seen on a network this machine serves",
+        explanation: "The DHCP servers said earlier for the network \
+                      ATOMOS_NETWORK names have run out: the longest lease \
+                      any of them gave has passed without a new message. It \
+                      says that none reached this machine's port since, not \
+                      that the switch stops them; where more servers than \
+                      the sixteen said were counted, it says so, and those \
+                      may serve still. It also ends where the one server a \
+                      client's choice alone had found is this machine's \
+                      partner's, once the partner's own frames say its \
+                      address, which ATOMOS_PEER_ADDRESS then names.",
+        remedy: "Nothing, where DHCP snooping was switched on at the switch. \
+                 Where nothing was changed, the server stopped of itself, and \
+                 is said again when it answers once more.",
+        finding: None,
+    };
 }

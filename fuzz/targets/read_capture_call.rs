@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-IDS-18. Technique: property. Oracle: invariant.
+//! Verifies: REQ-IDS-18, REQ-IDS-41. Technique: property. Oracle: invariant.
 //!
 //! The call the reconciler makes of the intrusion detection engine
 //! (roadmap M5.256; section 7: every parser boundary): a connection's
@@ -10,13 +10,16 @@
 //!
 //! What reads holds to the interface: one to `MOST_NETWORKS` networks, as
 //! many as the sockets, each named once and not empty, their prefixes
-//! read; a call that does not read is refused naming its parameter, and a
-//! call written by `capture_call` from what was read reads the same again.
-//! Never a panic. `MOST_NETWORKS` is 64; the reconciler is the Network
-//! Manager's.
+//! read, each with the name of its socket, not empty, this machine's own
+//! IPv4 addresses on it, whether it serves it and, where it does, its
+//! partners' cards -- partners only where it is served; a call that does
+//! not read is refused naming its parameter, and a call written by
+//! `capture_call` from what was read reads the same again. Never a panic.
+//! `MOST_NETWORKS` is 64; the reconciler is the Network Manager's.
 //!
-//! Its seeds are a call of two networks, one with a policy of overlap, and
-//! a call with a prefix that does not read.
+//! Its seeds are a call of two networks, each with its socket and own
+//! addresses, one served with a partner and one joined, one with a policy
+//! of overlap, and a call with a prefix that does not read.
 //!
 //! Checksums: none.
 
@@ -47,10 +50,10 @@ fn exercise(data: &[u8]) {
             .filter_map(|index| networks.get(atomos_intrusion_detection::network::NetworkId(index)))
             .cloned()
             .collect();
-        assert!(
-            read.iter()
-                .all(|network| !network.name().is_empty() && !network.home().is_empty())
-        );
+        assert!(read.iter().all(|network| !network.name().is_empty()
+            && !network.home().is_empty()
+            && !network.socket().is_empty()
+            && (network.serves() || network.partners().is_empty())));
         let again = read_capture(&capture_call(&read), handed);
         assert_eq!(again.ok(), Some(networks));
     }

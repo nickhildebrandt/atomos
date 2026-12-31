@@ -72,7 +72,7 @@ Debian's formats	atomos-debian	reads and writes	-	read_control_paragraphs,read_d
 DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_dns_answer,read_svc_params	decision 0271: DNS's wire format read once
 D-Bus messages	atomos-dbus	reads and writes	-	read_dbus_message,read_dbus_values,read_dbus_address,read_dbus_authentication,read_dbus_names,read_dbus_match_rule	decision 0150: atomos's own D-Bus
 varlink messages	atomos-varlink	reads and writes	-	read_varlink_message	decision 0136: varlink, synchronous
-a packet's headers (Ethernet, IEEE 802.1Q, ARP, IPv4, IPv6, ICMP, UDP, TCP)	atomos-packet	reads and writes	-	read_arp_packet,read_tcp_segment,read_capture,read_pppoe_frame,read_captured_frame	decision 0440: a packet's headers read and written once, the writers taking raw fields
+a packet's headers (Ethernet, IEEE 802.1Q, ARP, IPv4, IPv6, ICMP, UDP, TCP) and Neighbor Discovery's router advertisement	atomos-packet	reads and writes	-	read_arp_packet,read_tcp_segment,read_capture,read_pppoe_frame,read_captured_frame,read_router_advertisement	decision 0440: a packet's headers read and written once, the writers taking raw fields
 pcap captures	atomos-packet	reads and writes	-	read_capture	decision 0440: one reader of a capture's records for the classification of traffic
 DHCPv4 messages	atomos-dhcp	reads and writes	-	read_dhcp4_message,read_dhcp4_datagram,read_dhcp4_dnr	decision 0137: DHCPv4, a state machine of atomos's own
 DHCPv4 kept leases	atomos-dhcp	reads and writes	-	read_dhcp4_kept_lease	decision 0292: atomos's own DHCPv4 server in place of Kea
