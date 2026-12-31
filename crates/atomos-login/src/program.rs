@@ -2,13 +2,16 @@
 
 //! The program run as its command line asks ([`crate::command_line`]):
 //!
-//! - `serve --socket=PATH --attempts=PATH`: the daemon, serving
-//!   `de.ts13.atomos.Login` on the Unix socket `PATH`, which it binds,
-//!   readable and writable by every account -- whom it answers is decided
-//!   per connection, by the kernel's word on the process at the other
-//!   end -- and keeping every account's failed attempts in the file
-//!   `--attempts` names. Its unit names both: the socket in its runtime
-//!   directory, the file in its state directory. It reads the persons from
+//! - `serve --socket=PATH --attempts=PATH --offline=PATH`: the daemon,
+//!   serving `de.ts13.atomos.Login` on the Unix socket `PATH`, which it
+//!   binds, readable and writable by every account -- whom it answers is
+//!   decided per connection, by the kernel's word on the process at the
+//!   other end -- keeping every account's failed sign-ins in the file
+//!   `--attempts` names and every account's line of tries at the TPM in
+//!   the file `--offline` names ([`crate::offline`]). Its unit names all
+//!   three: the socket in its runtime directory, the files in the place of
+//!   attempts (`atomos_config::state::ATTEMPTS`). At its start it says a
+//!   start of the TPM that followed no shutdown. It reads the persons from
 //!   `/etc/passwd`, authenticates through `/etc/pam.d/atomos-login`, and
 //!   asks systemd on the system bus to start a person's session. It runs
 //!   until SIGTERM or SIGINT, then ends with 0.
@@ -37,7 +40,8 @@ use atomos_peer::Roots;
 use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
 
-use crate::command_line::{ATTEMPTS, COMMAND_LINE, SERVE, SOCKET, VERIFY};
+use crate::command_line::{ATTEMPTS, COMMAND_LINE, OFFLINE, SERVE, SOCKET, VERIFY};
+use crate::offline::Offline;
 use crate::places::Places;
 use crate::server::{self, Daemon};
 use crate::session::Systemd as Sessions;
@@ -147,16 +151,10 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     Ok(listener)
 }
 
-/// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
-/// attempts kept in `attempts`.
-fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
-    // Blocked before any thread starts, so that every thread inherits the
-    // mask and the signal waits for the main thread.
-    let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
-    process::block_signals(&ending).map_err(Error::Signals)?;
-    let list = Blocklist::common().map_err(Error::List)?;
-    let listener = bound(socket)?;
-    let (throttle, unread) = Throttle::open(attempts, now());
+/// The throttle kept in `path`, as of now: where its file could not be
+/// read, said -- every account waits an hour.
+fn opened(path: &std::path::Path) -> Throttle {
+    let (throttle, unread) = Throttle::open(path, now());
     match unread {
         None => {}
         Some(Unread::Rewritten) => say(
@@ -174,6 +172,24 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
             ),
         ),
     }
+    throttle
+}
+
+/// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
+/// sign-ins kept in `attempts` and the tries at the TPM in `offline`.
+fn daemon(
+    socket: &PathBuf,
+    attempts: &std::path::Path,
+    offline: &std::path::Path,
+) -> Result<(), Error> {
+    // Blocked before any thread starts, so that every thread inherits the
+    // mask and the signal waits for the main thread.
+    let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
+    process::block_signals(&ending).map_err(Error::Signals)?;
+    let list = Blocklist::common().map_err(Error::List)?;
+    let listener = bound(socket)?;
+    let throttle = opened(attempts);
+    let offline = Offline::new(opened(offline));
     let hush = server::Hush::default();
     let daemon = Arc::new(Daemon {
         passwd: PathBuf::from(PASSWD),
@@ -186,6 +202,7 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         clock: now,
         store_keys: store_key::Keys::new(
             PathBuf::from(store_key::DIRECTORY),
+            offline,
             Box::new(store_key::Machine {
                 device: atomos_cryptography::tpm::Device::Kernel,
                 cost: atomos_cryptography::password::Cost::DEFAULT,
@@ -213,6 +230,7 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         running: Arc::new(Places::new()),
         journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
+    server::started(&daemon);
     let served = socket.display().to_string();
     std::thread::Builder::new()
         .name("accept".to_owned())
@@ -264,10 +282,13 @@ pub fn run(invocation: &Invocation) -> u8 {
     let command = invocation.command();
     let socket = invocation.value::<PathBuf>(&SOCKET).ok().flatten();
     let attempts = invocation.value::<PathBuf>(&ATTEMPTS).ok().flatten();
-    match (socket, attempts) {
-        (Some(socket), _) if std::ptr::eq(command, &raw const VERIFY) => verified(&socket),
-        (Some(socket), Some(attempts)) if std::ptr::eq(command, &raw const SERVE) => {
-            match daemon(&socket, &attempts) {
+    let offline = invocation.value::<PathBuf>(&OFFLINE).ok().flatten();
+    match (socket, attempts, offline) {
+        (Some(socket), _, _) if std::ptr::eq(command, &raw const VERIFY) => verified(&socket),
+        (Some(socket), Some(attempts), Some(offline))
+            if std::ptr::eq(command, &raw const SERVE) =>
+        {
+            match daemon(&socket, &attempts, &offline) {
                 Ok(()) => atomos_arguments::SUCCESS.status,
                 Err(error) => {
                     // Its last words, whether it served or not (decision
