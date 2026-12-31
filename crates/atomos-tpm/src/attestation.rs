@@ -29,8 +29,9 @@
 //!
 //! **What its attestations hold.** The storage hierarchy offsets an
 //! attestation's reset and restart counts and its firmware version by a
-//! constant of the key's (TPM 2.0 Part 1, §36.3); the clock never. The firmware
-//! version is to be read in an audit session whose digest the key signs
+//! constant of the key's, as every hierarchy but the endorsement and the
+//! platform hierarchies does (TPM 2.0 Part 3, §18.1); the clock never. The
+//! firmware version is to be read in an audit session whose digest the key signs
 //! (`TPM2_GetSessionAuditDigest`, the device identity, as proposed for M18.4):
 //! the binding's present stack offers no such command, and 10-tssbinding's own
 //! binding brings it.

@@ -7,9 +7,12 @@
 //! The `SignedData` it reads -- and the one the kernel reads after a module --
 //! is written by [`atomos_image::signed_data`] through
 //! `atomos_cryptography::cms`, as every CMS of atomos's is (decision 0368);
-//! that module also believes a UKI as atomos signs it, wherever a UKI is
-//! admitted to be written (roadmap M8.51: `atomos install`, atomos Setup and
-//! the updater); the ranges of the image it covers are
+//! that module also believes a UKI as atomos signs it where a UKI is
+//! admitted to be written (roadmap M8.51): always in atomos Setup and the
+//! updater, and in `atomos install --image` only where the project's keys
+//! directory holds the project's db certificate -- without it, `atomos
+//! install` writes the finished build's UKI and boot loader unchecked and
+//! says so in a note. The ranges of the image it covers are
 //! [`atomos_image::authenticode`]'s. This is the key's half: the db key read,
 //! or made for a project or a test run, and checked against its certificate.
 //!

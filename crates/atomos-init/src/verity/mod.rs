@@ -396,7 +396,7 @@ impl Root {
 /// that begins where it ends -- as every disk atomos writes lays them out --
 /// in the order they lie. A table of another system's has none, and an
 /// entry whose last sector is before its first is no partition (the UEFI
-/// Specification 2.10, 5.3.3), of a slot or any other.
+/// Specification 2.11, 5.3.3), of a slot or any other.
 #[must_use]
 pub fn slots(entries: &[u8], size: usize) -> Vec<(u32, u32)> {
     let (root, verity) = (ROOT_TYPE, ROOT_VERITY_TYPE);
@@ -751,7 +751,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     #[test]
     fn an_entry_that_ends_before_it_begins_is_no_part_of_a_slot() {
-        // Boundary (the UEFI Specification 2.10, 5.3.3: a partition from
+        // Boundary (the UEFI Specification 2.11, 5.3.3: a partition from
         // its first sector to its last): one sector, first = last, is a
         // partition; first = last + 1 is none, whichever of the pair it is.
         let (root, verity) = (

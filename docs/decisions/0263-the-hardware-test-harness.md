@@ -571,8 +571,9 @@ the Secure Boot databases' certificates and hashes -- are never scrubbed:
 an identifier there is refused, since a scrub would corrupt them.
 
 **The forms of 2026-12-22's last paragraph.** The event log (TCG PC Client
-PFP) and the variables (UEFI 2.10) hold the machine's identifiers in forms
-the table already has: GUIDs in a GUID's mixed order, a MAC's bytes, a
+PFP) and the variables (UEFI 2.11; *amended 2026-12-30*, boottexts: the
+edition cited was 2.10) hold the machine's identifiers in forms the table
+already has: GUIDs in a GUID's mixed order, a MAC's bytes, a
 variable's name in UTF-16LE, text; neither holds base64. What they add is
 a **digest over an identifier** (the GPT event's, a boot entry's, systemd's
 `machine-id` record's, and the PCRs they extend), which no search can find.
