@@ -21,15 +21,15 @@ pub const PROFILES: &str = "/etc/apparmor.d";
 pub const PARSER_NAME: &str = "apparmor_parser";
 
 /// `AppArmor`'s parser, which compiles a profile for the running kernel and
-/// loads it (`apparmor_parser(8)`): run by a profile's loader
-/// ([`profile_loader`]), on an image where a profile is enforced, and by
+/// loads it (`apparmor_parser(8)`): run by the profiles' loader
+/// ([`PROFILES_LOADER`]), on an image where a profile is enforced, and by
 /// k3s's containerd, for the profile it gives its containers (roadmap M4.9,
 /// measurement 0400). [`PARSER_NAME`] in Debian's `/usr/sbin`, as a test
 /// holds.
 pub const PARSER: &str = "/usr/sbin/apparmor_parser";
 
 /// The kernel's `AppArmor` policy as the security file system shows it
-/// (`apparmor(7)`): what a profile's loader writes to load one.
+/// (`apparmor(7)`): what the profiles' loader writes to load them.
 pub const POLICY: &str = "/sys/kernel/security/apparmor";
 
 /// The kernel's list of the profiles it holds, a line `<name> (<mode>)`
@@ -40,13 +40,12 @@ pub const POLICY_PROFILES: &str = "/sys/kernel/security/apparmor/profiles";
 /// policy: `.remove` in [`POLICY`], as a test holds.
 pub const POLICY_REMOVE: &str = "/sys/kernel/security/apparmor/.remove";
 
-/// The unit that loads the `AppArmor` profile `profile` into the kernel
-/// before the service it confines starts: `atomos-profile@<profile>`, one
-/// for each enforced profile (roadmap M4.9), without `.service`.
-#[must_use]
-pub fn profile_loader(profile: &str) -> String {
-    format!("atomos-profile@{profile}")
-}
+/// The unit that loads every enforced `AppArmor` profile of a machine into
+/// the kernel, in one run of the parser, before any service it confines
+/// starts: one on a machine where a profile is enforced, whatever their
+/// number, and none elsewhere (roadmap M4.9; measurement 0558), without
+/// `.service`.
+pub const PROFILES_LOADER: &str = "atomos-apparmor-profiles";
 
 /// The systemd every image ships, as the first line of its
 /// `systemctl --version` says it: Debian's, never one built of atomos's own
