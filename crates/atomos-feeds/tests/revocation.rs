@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::Root;
 use atomos_cryptography::key::PrivateKey;
-use atomos_cryptography::tls::revocation::{Certificate, Checked, Moment, Unchecked};
+use atomos_cryptography::tls::revocation::{Authority, Certificate, Checked, Moment, Unchecked};
 use atomos_feeds::data::catalogue::{self, Kind, Program, Row, Taken};
 use atomos_feeds::data::mozilla::{self, Unchained, Uncompiled};
 use atomos_feeds::data::run::{self, Context, Origin};
@@ -686,6 +686,7 @@ impl World {
                 Origin::Publishers => Client::trusting_only(
                     atomos_http_agent::policy::PROGRAM_DATA,
                     &mozilla,
+                    Authority::Project,
                     Checked::Not(Unchecked::TestAuthority),
                 )
                 .expect("a client")
@@ -693,6 +694,7 @@ impl World {
                 Origin::Router(address) => Client::trusting_only(
                     atomos_http_agent::policy::ROUTED_DATA,
                     &router,
+                    Authority::Project,
                     Checked::Not(Unchecked::TestAuthority),
                 )
                 .expect("a client")
@@ -1206,6 +1208,7 @@ fn machine_run(machine: &World, router: &World, from: &str, now: u64) -> (u8, St
         Origin::Router(address) => Client::trusting_only(
             atomos_http_agent::policy::ROUTED_DATA,
             &pem,
+            Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client")

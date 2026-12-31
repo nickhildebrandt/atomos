@@ -993,6 +993,7 @@ mod tests {
         let client = atomos_https::Client::trusting_only(
             atomos_http_agent::policy::PLAIN_MIRROR,
             published.pem(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             unchecked(),
         )
         .expect("a client trusting the publisher alone");

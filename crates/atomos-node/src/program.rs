@@ -935,6 +935,7 @@ pub(crate) fn client(
             &root,
             certified,
             &tls::Exceptions::machine()?,
+            atomos_cryptography::tls::revocation::Authority::Public,
             checked,
         );
     }
@@ -942,6 +943,7 @@ pub(crate) fn client(
         atomos_http_agent::policy::NODE,
         &root,
         certified,
+        atomos_cryptography::tls::revocation::Authority::Project,
         checked,
     )
 }

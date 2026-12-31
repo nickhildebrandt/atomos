@@ -80,6 +80,7 @@ fn prepare() -> Clients {
     let server = Server::self_certified(HOST).expect("a server for the run");
     let client = Client::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         atomos_fuzz::revocation::checked(),
     )
     .and_then(|client| client.offering(&[b"http/1.1"]))
@@ -107,6 +108,7 @@ fn prepare() -> Clients {
         .expect("a receiver's client");
     let nts = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         atomos_fuzz::revocation::checked(),
     )
     .expect("a time client trusting the run's root");
