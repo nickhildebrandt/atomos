@@ -1210,6 +1210,24 @@ opt-level = 3
 [profile.dev.package.atomos-json]
 opt-level = 3
 
+# The ZIP writer's test of an entry past 4 GiB writes, reads back and copies
+# 4 GiB, each byte through the one CRC-32 (atomos-checksum) and the writer's
+# and the test's own loops (atomos-archive, whose generic code is made in its
+# tests): unoptimised the test took 33-36 s of processor time on a build VM,
+# with atomos-archive optimised 13, with atomos-checksum 27, with both 5.2. A
+# library compiled from nothing costs 0.4 processor seconds more optimised
+# (atomos-archive) and 0.03 (atomos-checksum), their tests from nothing 17
+# more together; a changed line, the same both ways (areatesttime,
+# 2026-12-31, on a build VM at a load of 150 to 250): about 30 s saved in
+# each run of the crate's tests against 0.43 s more in each cold build of
+# the two libraries, for 05-devprofilecount to judge again by its count of
+# cold builds. Their overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-archive]
+opt-level = 3
+
+[profile.dev.package.atomos-checksum]
+opt-level = 3
+
 # The intrusion detection's packet path, held by its budget to the ownids
 # study's prototype's six million packets a second on one core (roadmap
 # M5.256, the test budgets of atomos-intrusion-detection), is measured as a

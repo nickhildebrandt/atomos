@@ -26,6 +26,8 @@ use atomos_archive_manager_model::reading::{self, Archive, Reader};
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
+use atomos_syscall::mount::MountPropagationFlags;
+use atomos_syscall_process::thread::UnshareFlags;
 
 /// A directory of the test's own (§5d rule 31).
 pub(crate) fn scratch() -> tempfile::TempDir {
@@ -33,6 +35,38 @@ pub(crate) fn scratch() -> tempfile::TempDir {
         .prefix("archive-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// This process, which has no other thread yet, given a user namespace in
+/// which it keeps its user and group, mapped to themselves, and a mount
+/// namespace of its own, every mount in it private: a file system it mounts
+/// there is seen by it and its children alone, and ends with the last of
+/// them. Its capabilities in the new namespace are its own and go with it;
+/// a program it starts, the reader among them, starts without any, as the
+/// gates and a person's session start it (`user_namespaces(7)`: a process
+/// whose user is not the namespace's root loses them at `execve`). The
+/// kernel requires the process to have one thread (`unshare(2)`), so a
+/// target of `harness = false` calls this from `main`, before its harness
+/// starts any.
+pub(crate) fn namespaces() -> Result<(), String> {
+    let (user, group) = (
+        atomos_syscall::process::geteuid().as_raw(),
+        atomos_syscall::process::getegid().as_raw(),
+    );
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
+        .map_err(|errno| format!("unshare: {}", said(&errno)))?;
+    for (file, written) in [
+        ("/proc/self/setgroups", "deny".to_owned()),
+        ("/proc/self/uid_map", format!("{user} {user} 1")),
+        ("/proc/self/gid_map", format!("{group} {group} 1")),
+    ] {
+        fs::write(file, written).map_err(|error| format!("{file}: {}", said(&error)))?;
+    }
+    atomos_syscall::mount::mount_change(
+        "/",
+        MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
+    )
+    .map_err(|errno| format!("/ made private: {}", said(&errno)))
 }
 
 /// What a test's failure says of an error: all of it.
