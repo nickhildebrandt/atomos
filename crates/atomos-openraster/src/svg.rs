@@ -1519,14 +1519,14 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FORMAT-65. Technique: syntax. Oracle: specification (a path's data read by SVG's grammar through atomos-svg, then held to the subset: an empty path, a number SVG reads as none, a comma the grammar has no place for, two numbers in one token, an implied or a relative command and a letter run into its number each refused; the subset's forms read).
+    /// Verifies: REQ-FORMAT-65. Technique: syntax. Oracle: specification (a path's data read by SVG's grammar through atomos-svg, its numbers SVG 1.1's (section 8.3.9: `1.` one), then held to the subset: an empty path, a number SVG reads as none, a comma the grammar has no place for, two numbers in one token, an implied or a relative command and a letter run into its number each refused; the subset's forms read).
     #[test]
     fn a_path_is_read_by_svg_s_grammar_and_held_to_the_subset() {
         let refused = |data: &str| refusal(&drawing_of(&format!("<path d=\"{data}\"/>")));
         for data in [
             "",
             "  ",
-            "M 1. 1",
+            "M . 1",
             "M ,1 1",
             "M 1 1,",
             "M 1,,1",
@@ -1548,6 +1548,15 @@ mod tests {
             Segment::Cubic(at(1.0, 2.0), at(3.0, 4.0), at(5.0, 6.0)),
             Segment::Close,
         ];
+        let shape = &drawing.figures[0].shape;
+        assert!(
+            matches!(shape, Shape::Path { segments, .. } if segments[..] == read),
+            "{shape:?}"
+        );
+        // A point that ends a number's digits, as SVG 1.1 writes it, each
+        // number a token of its own.
+        let drawing = read_ok(&drawing_of("<path d=\"M 1. 2. L 3. 4.\"/>"));
+        let read = [Segment::Move(at(1.0, 2.0)), Segment::Line(at(3.0, 4.0))];
         let shape = &drawing.figures[0].shape;
         assert!(
             matches!(shape, Shape::Path { segments, .. } if segments[..] == read),
