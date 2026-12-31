@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use atomos_cryptography::tls;
-use atomos_cryptography::tls::revocation::Checked;
+use atomos_cryptography::tls::revocation::{Authority, Checked};
 use atomos_http_agent::policy::Policy;
 use atomos_http_agent::{Bodied, Bodiless, Request};
 
@@ -68,13 +68,20 @@ impl Client {
     /// itself, or a service whose own authority alone certifies it (a
     /// cluster's API servers). Its servers are atomos's own, so a
     /// connection ends only with TLS's closure
-    /// ([`atomos_http_agent::Incomplete`]).
+    /// ([`atomos_http_agent::Incomplete`]). Whose authority `pem` is,
+    /// `authority`, decides what a chain to it is asked of.
     ///
     /// # Errors
     ///
     /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
-    pub fn trusting_only(policy: Policy, pem: &str, checked: Checked) -> Result<Self, tls::Error> {
-        let client = tls::Client::trusting_only(pem.as_bytes(), checked)?.offering(OFFERED)?;
+    pub fn trusting_only(
+        policy: Policy,
+        pem: &str,
+        authority: Authority,
+        checked: Checked,
+    ) -> Result<Self, tls::Error> {
+        let client =
+            tls::Client::trusting_only(pem.as_bytes(), authority, checked)?.offering(OFFERED)?;
         Ok(Self::trusting(policy, client))
     }
 
@@ -90,10 +97,12 @@ impl Client {
         policy: Policy,
         pem: &str,
         certified: &tls::Certified,
+        authority: Authority,
         checked: Checked,
     ) -> Result<Self, tls::Error> {
-        let client = tls::Client::trusting_only_presenting(pem.as_bytes(), certified, checked)?
-            .offering(OFFERED)?;
+        let client =
+            tls::Client::trusting_only_presenting(pem.as_bytes(), certified, authority, checked)?
+                .offering(OFFERED)?;
         Ok(Self::trusting(policy, client))
     }
 
@@ -114,12 +123,14 @@ impl Client {
         pem: &str,
         certified: &tls::Certified,
         exceptions: &tls::Exceptions,
+        authority: Authority,
         checked: Checked,
     ) -> Result<Self, tls::Error> {
         let client = tls::Client::trusting_authority_presenting(
             pem.as_bytes(),
             certified,
             exceptions,
+            authority,
             checked,
         )?
         .offering(OFFERED)?;

@@ -902,6 +902,7 @@ mod tests {
                 client.https = atomos_https::Client::trusting_only(
                     atomos_http_agent::policy::REGISTRY,
                     &self.pem,
+                    atomos_cryptography::tls::revocation::Authority::Project,
                     super::unchecked(),
                 )
                 .expect("a client trusting the registry's key");

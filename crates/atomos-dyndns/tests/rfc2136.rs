@@ -118,6 +118,7 @@ fn accepting() -> (u16, JoinHandle<TcpStream>) {
 fn client(certificate: &str) -> Client {
     Client::trusting_only(
         certificate.as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client")
