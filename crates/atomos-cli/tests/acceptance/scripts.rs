@@ -232,29 +232,52 @@ pub(crate) fn catalogues() -> BTreeMap<String, BTreeSet<char>> {
 const SAMPLES: &str = include_str!("../fixtures/cldr/samples.tsv");
 
 /// A row of [`SAMPLES`]: a language's text.
-struct Said {
+struct CldrSample {
     /// The language, as the page tags it: `bn-IN`.
     language: &'static str,
     /// Its own name.
-    name: &'static str,
+    name: String,
     /// Its weekdays, apart by spaces.
-    days: &'static str,
+    days: String,
     /// The letters the row adds, which neither its name nor its weekdays
     /// hold: empty for most.
-    letters: &'static str,
+    letters: String,
+}
+
+/// A cell of [`SAMPLES`] as it reads: each character beyond ASCII is
+/// written there as its escape, `\u{...}` with its code point in hex, so
+/// that the table's text is ASCII and no invisible character (a joiner of
+/// the scripts of India) is in it unseen (C-LANGUAGE-1).
+fn cldr_cell(cell: &str) -> String {
+    let mut read = String::new();
+    let mut rest = cell;
+    while let Some((before, after)) = rest.split_once("\\u{") {
+        read.push_str(before);
+        let (code, next) = after
+            .split_once('}')
+            .unwrap_or_else(|| panic!("{cell}: an escape without its end"));
+        let character = u32::from_str_radix(code, 16)
+            .ok()
+            .and_then(char::from_u32)
+            .unwrap_or_else(|| panic!("{cell}: {code} is no character"));
+        read.push(character);
+        rest = next;
+    }
+    read.push_str(rest);
+    read
 }
 
 /// The rows of [`SAMPLES`], in its order.
-fn samples() -> Vec<Said> {
+fn cldr_samples() -> Vec<CldrSample> {
     SAMPLES
         .lines()
         .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
         .map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-            [language, _, _, name, days, letters] => Said {
+            [language, _, _, name, days, letters] => CldrSample {
                 language,
-                name,
-                days,
-                letters,
+                name: cldr_cell(name),
+                days: cldr_cell(days),
+                letters: cldr_cell(letters),
             },
             _ => panic!("{line}: not six cells"),
         })
@@ -265,12 +288,12 @@ fn samples() -> Vec<Said> {
 /// holds whole: its name, its letters, then as many of its weekdays as
 /// keep it to sixty characters, apart by spaces.
 fn sentence_of(language: &str) -> String {
-    let samples = samples();
+    let samples = cldr_samples();
     let sample = samples
         .iter()
         .find(|sample| sample.language == language)
         .unwrap_or_else(|| panic!("no sample of {language}"));
-    let mut sentence = [sample.name, sample.letters]
+    let mut sentence = [sample.name.as_str(), sample.letters.as_str()]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -288,17 +311,21 @@ fn sentence_of(language: &str) -> String {
 /// The text every face is held to: the catalogues' characters
 /// ([`catalogues`]) and, under the language [`language_of`] names, every
 /// character of each row of [`SAMPLES`].
-pub(crate) fn texts() -> BTreeMap<String, BTreeSet<char>> {
+pub(crate) fn cldr_texts() -> BTreeMap<String, BTreeSet<char>> {
     let mut characters = catalogues();
-    for sample in samples() {
+    for sample in cldr_samples() {
         characters
             .entry(language_of(sample.language))
             .or_default()
             .extend(
-                [sample.name, sample.days, sample.letters]
-                    .into_iter()
-                    .flat_map(str::chars)
-                    .filter(|character| has_ink(*character)),
+                [
+                    sample.name.as_str(),
+                    sample.days.as_str(),
+                    sample.letters.as_str(),
+                ]
+                .into_iter()
+                .flat_map(str::chars)
+                .filter(|character| has_ink(*character)),
             );
     }
     characters
@@ -390,7 +417,7 @@ fn rejecting(port: u16, root: &Path, name: &str, rejected: &[String]) -> String 
 /// Verifies: R9.7. Technique: exhaustive. Oracle: observation.
 ///
 /// Every character of every catalogue and of every language of the web
-/// ([`texts`]) against every face the image's fontconfig lists, by
+/// ([`cldr_texts`]) against every face the image's fontconfig lists, by
 /// fontconfig's own character sets of the faces it draws with.
 ///
 /// Every character of every catalogue that ships and of every row of
@@ -407,7 +434,7 @@ pub(crate) fn every_text_is_drawn_without_a_missing_glyph(
     port: u16,
     root: &Path,
 ) -> BTreeSet<String> {
-    let texts = texts();
+    let texts = cldr_texts();
     println!(
         "{READ} {} languages' texts, {} characters",
         texts.len(),
@@ -511,7 +538,7 @@ fn first_drawing(order: &[String], faces: &[Listed], character: char) -> Option<
 /// between the regions -- and Latin with the interface's face; under
 /// monospace, Latin with the monospace face and Han with the region's.
 /// For every tag of Urdu, Pashto and Sindhi, every Arabic letter of their
-/// texts ([`texts`]) is drawn with Noto Sans Arabic, so that no word
+/// texts ([`cldr_texts`]) is drawn with Noto Sans Arabic, so that no word
 /// changes face.
 /// A breaker first: without
 /// the order the image writes, a Chinese text is drawn with the Japanese
@@ -578,7 +605,7 @@ pub(crate) fn each_language_takes_its_faces_in_its_order(port: u16, root: &Path)
             );
         }
     }
-    let texts = texts();
+    let texts = cldr_texts();
     for tag in ARABIC.languages {
         let language = tag.split('-').next().unwrap_or(tag);
         let letters: BTreeSet<char> = texts
@@ -800,7 +827,7 @@ const ON_THE_TOP_BAR: (u32, u32) = (SCREEN.0 * 3 / 4, 8);
 /// The person's click at `at`, then the pointer put `away`, the same in
 /// every picture held against another: a window a program opened has the
 /// keyboard from her act alone (R22.88).
-fn clicked(machine: &atomos_testkit::qemu::Machine, at: (u32, u32), away: (u32, u32)) {
+fn clicked_then_away(machine: &atomos_testkit::qemu::Machine, at: (u32, u32), away: (u32, u32)) {
     let mut monitor = machine
         .monitor()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -825,7 +852,7 @@ const INTO_THE_HEADER: usize = 30;
 /// a window opened in the middle lies -- the first row below the top bar
 /// (the first of `before`'s commonest colour there) at which the two
 /// differ, [`INTO_THE_HEADER`] lower.
-fn header_of(before: &Picture, shown: &Picture) -> (u32, u32) {
+fn header_bar_of(before: &Picture, shown: &Picture) -> (u32, u32) {
     let middle = before.width / 2;
     let (desktop, _) = before.commonest();
     let height = before.height.min(shown.height);
@@ -987,7 +1014,7 @@ fn the_page_in_chromium(
     // face loaded.
     let _ = first_screen_that(machine, what, |picture| picture != &empty);
     let _ = settled(machine, &format!("{what}, the window shown"));
-    clicked(machine, (SCREEN.0 / 2, SCREEN.1 / 2), BELOW_THE_PAGE);
+    clicked_then_away(machine, (SCREEN.0 / 2, SCREEN.1 / 2), BELOW_THE_PAGE);
     let _ = first_screen_that(machine, what, |picture| page_in(picture).is_some());
     let picture = settled(machine, what);
     let kept = kept_picture(what, &picture);
@@ -1110,11 +1137,11 @@ fn in_the_text_editor(
     // window is maximised once the screen changes from its picture
     // unmaximised. A window opened by a program is shown without the
     // keyboard, which only the person's act gives it (R22.88): she clicks
-    // its header bar first ([`header_of`]), the pointer then put away from
+    // its header bar first ([`header_bar_of`]), the pointer then put away from
     // the text.
     let _ = first_screen_that(machine, what, |picture| picture != &before);
     let shown = settled(machine, &format!("{what}, the window shown"));
-    clicked(machine, header_of(&before, &shown), ON_THE_TOP_BAR);
+    clicked_then_away(machine, header_bar_of(&before, &shown), ON_THE_TOP_BAR);
     machine
         .press_together(&["meta_l", "up"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1841,10 +1868,10 @@ mod tests {
     use atomos_testkit::screen::Picture;
 
     use super::{
-        Listed, MARK, SCRIPTS, against_the_bound, catalogue_directory, coloured_ink, faces_listed,
-        header_of, ink_between, ink_of, language_of, no_line_of, page_in, paired_differences,
-        ranges, samples, script_lines, sentence_of, signed_milliseconds, text_rows, texts,
-        timed_starts, undrawn, view_ends,
+        Listed, MARK, SCRIPTS, against_the_bound, catalogue_directory, cldr_samples, cldr_texts,
+        coloured_ink, faces_listed, header_bar_of, ink_between, ink_of, language_of, no_line_of,
+        page_in, paired_differences, ranges, script_lines, sentence_of, signed_milliseconds,
+        text_rows, timed_starts, undrawn, view_ends,
     };
 
     /// A white picture `width` by `height` with the pixels `inked` of
@@ -1895,7 +1922,10 @@ mod tests {
     /// to sixty characters.
     #[test]
     fn each_script_s_sentence_is_its_cldr_name_and_the_weekdays_a_line_holds() {
-        let named: Vec<&str> = samples().iter().map(|sample| sample.language).collect();
+        let named: Vec<&str> = cldr_samples()
+            .iter()
+            .map(|sample| sample.language)
+            .collect();
         for &(language, ..) in SCRIPTS {
             assert!(named.contains(&language), "{language}: no row");
             assert!(sentence_of(language).chars().count() <= 60, "{language}");
@@ -1931,7 +1961,7 @@ mod tests {
     /// weekdays, under the language [`language_of`] names.
     #[test]
     fn the_faces_are_held_to_the_catalogues_and_the_web_s_languages() {
-        let texts = texts();
+        let texts = cldr_texts();
         let thai = texts.get("th").expect("Thai's text");
         assert!(thai.contains(&'\u{e44}') && thai.contains(&'\u{e2a}'));
         assert!(texts.contains_key("bn-in") && texts.contains_key("zh-hk"));
@@ -1971,7 +2001,7 @@ mod tests {
         };
         let before = picture([255, 255, 255], None);
         let shown = picture([200, 200, 200], Some(12));
-        assert_eq!(header_of(&before, &shown), (4, 42));
+        assert_eq!(header_bar_of(&before, &shown), (4, 42));
     }
 
     /// Verifies: R9.7. Technique: partition -- the page's black band of
