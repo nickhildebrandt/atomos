@@ -16,7 +16,7 @@
 )]
 mod common;
 
-use common::{Workspace, run};
+use common::{PHRASE, Workspace, run};
 
 /// `atomos validate` of `gw`, with the settings
 /// [`project_with_a_generated_key`] writes beside it.
@@ -144,19 +144,9 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     assert_eq!(std::fs::read(&policy).expect("kept"), kept);
 }
 
-#[test]
-fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key() {
-    // Decision 0063, Q-405: a project has one Secure Boot db key, for all its
-    // machines, which `atomos init` makes in the project's keys directory. A
-    // copy of an example was begun by no `init` and has none: its build is
-    // refused before anything is fetched, naming the files that belong there
-    // (REQ-SIGN-47) and the command that makes them -- which, run exactly as
-    // printed, makes them, their directory named in the copy's `.gitignore`
-    // as `atomos init` names it, and the build goes past the db key to the
-    // machine's PCR policy key, the next it reads. Another machine of the
-    // project then signs with the same pair, and its build too goes past the
-    // db key.
-    let at = Workspace::new("keys-db");
+/// A copy of an example in `at`, `office`, of two machines, gw and desk,
+/// begun by no `atomos init`: no keys and no vault.
+fn an_office_begun_by_no_init(at: &Workspace) -> std::path::PathBuf {
     let office = at.join("office");
     std::fs::create_dir(&office).expect("the copy's directory");
     std::fs::write(
@@ -173,16 +163,29 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
         .expect("a machine");
     }
     atomos_config::recommended::write(&office).expect("its choices written");
-    let programs = common::stand_ins(
-        &at,
-        &[
-            "atomos-init",
-            "atomos-time",
-            "atomos-setup",
-            "atomos-power",
-            "atomos-node-health",
-        ],
-    );
+    office
+}
+
+#[test]
+fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key() {
+    // Decision 0063, Q-405, crypto-policy section 3.6: a project has one
+    // Secure Boot key set, for all its machines, which `atomos init` makes
+    // in the project's keys directory. A copy of an example was begun by no
+    // `init` and has none: its build is refused before anything is fetched,
+    // naming the files that belong there (REQ-SIGN-47) and the command that
+    // makes them -- which, run exactly as printed, is refused while the
+    // project has no vault to keep the set's PK and KEK, and once it has
+    // one makes the set, its directory named in the copy's `.gitignore` as
+    // `atomos init` names it; the build goes past the db key to the
+    // machine's PCR policy key, the next it reads. Another machine of the
+    // project then signs with the same set, and its build too goes past the
+    // db key.
+    let at = Workspace::new("keys-db");
+    let office = an_office_begun_by_no_init(&at);
+    // Every program an image takes: the project's administrator, admitted
+    // for the vault the key set's PK and KEK are kept in, makes it one that
+    // takes updates, whose programs the build asks for before its keys.
+    let programs = common::stand_ins_but(&at, &[]);
     let build = |machine: &str| {
         run(
             &at,
@@ -209,13 +212,35 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
         .split('`')
         .find(|quoted| quoted.starts_with("atomos key create "))
         .unwrap_or_else(|| panic!("no command named: {said}"));
-    assert_eq!(printed, "atomos key create secure-boot-db -p office");
+    assert_eq!(printed, "atomos key create secure-boot -p office");
     let keys = office.join("atomos.project.keys");
     assert!(!keys.exists(), "a build made keys unasked: {said}");
 
     let typed: Vec<&str> = printed.split(' ').skip(1).collect();
     let (ok, said) = run(&at, &typed, &[]);
-    assert!(ok && said.contains("Secure Boot db key made"), "{said}");
+    assert!(
+        !ok && said.contains("there is no vault at office/atomos.project.vault"),
+        "{said}"
+    );
+    assert!(
+        !keys.exists(),
+        "a set made with no vault to keep it: {said}"
+    );
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "init",
+            "office/atomos.project.yaml",
+            "ada",
+            "--mail",
+            "ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &typed, &[PHRASE]);
+    assert!(ok && said.contains("Secure Boot key set made"), "{said}");
     // The private key never where git takes it: the keys directory named in
     // the copy's `.gitignore`, by the line `atomos init` writes.
     assert_eq!(

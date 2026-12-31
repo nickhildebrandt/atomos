@@ -18,7 +18,12 @@ fn exercise(data: &[u8]) {
         store.bytes() == data,
         "a store read is not written back as it was read"
     );
-    if store.enrol(b"a certificate", &[b"another"]).is_ok() {
+    let enrolment = atomos_qemu::variables::Enrolment {
+        pk: b"a certificate",
+        kek: b"another",
+        db: &[b"a third", b"a fourth"],
+    };
+    if store.enrol(&enrolment).is_ok() {
         let written = store.bytes();
         let again = atomos_qemu::variables::read(&written)
             .unwrap_or_else(|why| panic!("an enrolled store does not read again: {why}"));

@@ -1587,10 +1587,9 @@ fn db_key(keys: &Path) {
     if keys.join("secure-boot-db.key").exists() {
         return;
     }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    let (private, certificate) = crate::common::a_db_pair();
     keys_directory(keys);
-    crate::common::db_pair_laid(keys, (private.expose_secret(), &certificate));
+    crate::common::db_pair_laid(keys, (&private, &certificate));
 }
 
 /// The machine `configuration` names -- relative to this crate, or a copy
@@ -1651,10 +1650,17 @@ pub(crate) fn the_project_keyed(keys: &Path, project: &Path) {
     }
 }
 
-/// The files of a keys directory every machine of one project shares: the
-/// db key and its certificate (Q-405). The PCR policy key is each machine's
-/// own (decision 0065), and so is its vault.
-pub(crate) const PROJECT_KEYS: [&str; 2] = ["secure-boot-db.key", "secure-boot-db.crt"];
+/// The files of a keys directory every machine of one project enrolled
+/// with one key set shares: the set's db key and the certificates of its
+/// PK, KEK and db (Q-405, crypto-policy section 3.6). The PCR policy key is
+/// each machine's own (decision 0065), and so are its vault and its
+/// enrolment record.
+pub(crate) const PROJECT_KEYS: [&str; 4] = [
+    "secure-boot-db.key",
+    "secure-boot-db.crt",
+    "secure-boot-pk.crt",
+    "secure-boot-kek.crt",
+];
 
 /// The keys of the project the build in `first` kept, [`PROJECT_KEYS`], for
 /// a build of another machine of that project in `second`: a directory of
@@ -1718,11 +1724,34 @@ pub(crate) fn machine_keys(project: &Path, machine: &str) -> PathBuf {
 }
 
 /// Debian's OVMF built for Secure Boot, starting from variables that enrol
-/// the db certificate in `keys` -- [`signing_keys`]'s -- in PK, KEK and db, as
-/// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its
-/// store written into `workspace`.
+/// the key set in `keys` -- [`signing_keys`]'s -- its PK in PK, its KEK in
+/// KEK and its db certificate in db, as `atomos test` starts a machine
+/// (roadmap M0.47, crypto-policy section 3.6); its store written into
+/// `workspace`.
 pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
-    Firmware::enrolled(&db_certificate(keys), workspace)
+    enrolled_firmware_beside(keys, &[], workspace)
+}
+
+/// [`enrolled_firmware`], each of `beside` -- X.509 certificates in DER --
+/// in db after the set's db certificate: a PC whose db trusts a vendor's
+/// certificate too, as every PC sold trusts Microsoft's UEFI CA.
+pub(crate) fn enrolled_firmware_beside(
+    keys: &Path,
+    beside: &[&[u8]],
+    workspace: &Path,
+) -> Firmware {
+    let [platform, key_exchange, db] = enrolled_certificates(keys);
+    let db: Vec<&[u8]> = std::iter::once(db.as_slice())
+        .chain(beside.iter().copied())
+        .collect();
+    Firmware::enrolled(
+        &atomos_qemu::variables::Enrolment {
+            pk: &platform,
+            kek: &key_exchange,
+            db: &db,
+        },
+        workspace,
+    )
 }
 
 /// [`enrolled_firmware`] of the build's keys in `at`, Secure Boot switched
@@ -1746,8 +1775,28 @@ pub(crate) fn with_secure_boot_off(at: &Path) -> Firmware {
 /// The db certificate in `keys` -- [`signing_keys`]'s -- in DER, as the
 /// firmware's store enrols it.
 pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
+    set_certificate(keys, "secure-boot-db.crt")
+}
+
+/// The certificates of PK, KEK and db the firmware of a machine whose
+/// project's set is in `keys` enrols, in DER: the set's own, or -- for the
+/// one pair an atomos before the key sets made, [`signing_keys`]'s, which
+/// has no PK or KEK -- its db certificate as all three, as the firmware of
+/// its machines holds it.
+pub(crate) fn enrolled_certificates(keys: &Path) -> [Vec<u8>; 3] {
+    let pair = !keys.join("secure-boot-pk.crt").exists();
+    [
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+        "secure-boot-db.crt",
+    ]
+    .map(|file| set_certificate(keys, if pair { "secure-boot-db.crt" } else { file }))
+}
+
+/// The certificate of the key set's `file` in `keys`, in DER.
+fn set_certificate(keys: &Path, file: &str) -> Vec<u8> {
     atomos_cryptography::certificate::Certificate::read_pem(
-        &std::fs::read(keys.join("secure-boot-db.crt")).expect("the db certificate"),
+        &std::fs::read(keys.join(file)).expect("a certificate of the set"),
     )
     .expect("a certificate in PEM")
     .der()

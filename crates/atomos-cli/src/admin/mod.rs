@@ -1380,10 +1380,10 @@ fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
         atomos_vault::compartment::Kept::Machine(machine) => machine,
         atomos_vault::compartment::Kept::Signing(key) => {
             return format!(
-                "the project's {}: made anew by `atomos key rotate {}`, then `atomos build` of \
-                 every machine, whose images carry what it issued",
+                "the project's {}: made anew by {}{}",
                 crate::vault::signing_said(key),
-                crate::key::word(crate::vault::signing_rotated(key))
+                crate::vault::signing_made_anew(key),
+                crate::vault::signing_then(key)
             );
         }
     };

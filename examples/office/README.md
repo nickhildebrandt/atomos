@@ -63,12 +63,13 @@ acknowledge:
 ```
 
 Then the project is given its keys, which a checkout does not hold: its
-one Secure Boot db key, in its keys, which every machine's build signs
-with, and each machine's PCR policy key. Then the project is checked and
-built; the build asks the passphrase of your administrator key.
+one Secure Boot key set, in its keys, which every machine's build signs
+with and whose PK and KEK the vault keeps, and each machine's PCR policy
+key. Then the project is checked and built; making the set and the build
+each ask the passphrase of your administrator key.
 
 ```console
-$ atomos key create secure-boot-db
+$ atomos key create secure-boot
 $ atomos key create pcr-policy --machine gw01
 $ atomos key create pcr-policy --machine files
 $ atomos validate

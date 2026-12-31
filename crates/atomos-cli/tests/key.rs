@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos key` from the outside (CLI-003, CLI-027, CLI-060; roadmap
-//! M3.43): a machine's PCR policy key and the project's Secure Boot db key
-//! made where there is none, rehearsed first, and never over one that is there
-//! (decisions 0063, 0065); and each verb
+//! M3.43, M4.26): a machine's PCR policy key and the project's Secure Boot
+//! key set made where there is none, rehearsed first, and never over one
+//! that is there, a further, weaker set made for a machine whose firmware
+//! does not take the first one's strength and the machine recorded with it
+//! (decisions 0063, 0065; crypto-policy section 3.6); and each verb
 //! refusing, before anything is read or asked, a flag of another kind of
 //! key than the one it names; the rehearsals of `key create recovery` and
 //! `admin set`, and one file named for a recovery key's words and its blank
@@ -125,109 +127,295 @@ fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
     assert!(!at.join("atomos.project.keys/router").exists());
 }
 
-/// The db key's life (class S, a state's transitions, its oracle the files
-/// themselves; REQ-SIGN-62): one place, the project's keys above its
-/// machines' own (Q-405). A second for a project that has one refused, the
-/// pair as it was; for a project that has none, rehearsed, nothing
-/// written; made as `atomos init` makes it, the key the builder's alone
-/// beside its certificate, and no machine's directory given a copy; asked
-/// for again, refused, every file as it was.
+/// The project's first key set's life (class S, a state's transitions, its
+/// oracle the files and the vault themselves; REQ-SIGN-62, crypto-policy
+/// section 3.6): one place, the project's keys above its machines' own
+/// (Q-405). A second for a project that has one refused, the set as it
+/// was; for a project that has none, rehearsed, nothing written or asked;
+/// made as `atomos init` makes it, `rsa-4096`, PK and KEK into the vault,
+/// the db key the builder's alone beside the three certificates, and no
+/// machine's directory given a copy; asked for again, refused, every file
+/// as it was.
 #[test]
-fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
-    let at = project_without_gw_s_policy_key("secure-boot-db");
+fn a_project_s_first_key_set_is_rehearsed_made_once_and_never_made_over() {
+    let at = project_without_gw_s_policy_key("secure-boot");
+    founded(&at);
     let project = at.join("atomos.project.keys");
-    let (key, certificate) = (
-        project.join("secure-boot-db.key"),
-        project.join("secure-boot-db.crt"),
-    );
-    let create = |rehearsed: bool| {
-        let mut arguments = vec!["key", "create", "secure-boot-db"];
+    let create = |rehearsed: bool, typed: &[&str]| {
+        let mut arguments = vec!["key", "create", "secure-boot"];
         if rehearsed {
             arguments.push("-n");
         }
-        run(&at, &arguments, &[])
+        run(&at, &arguments, typed)
     };
-    let made_by_init = (
-        std::fs::read(&key).expect("the key"),
-        std::fs::read(&certificate).expect("its certificate"),
-    );
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let made_by_init = material_of(&project);
     for rehearsed in [false, true] {
-        let (ok, said) = create(rehearsed);
+        let (ok, said) = create(rehearsed, &[]);
         assert!(
             !ok && said.contains(
-                "atomos.project.keys/secure-boot-db.key is there: the project's Secure Boot db \
-                 key, and a project has one"
+                "atomos.project.keys/secure-boot-db.key is there: a Secure Boot key set, and a \
+                 set is never made over one"
             ),
             "{said}"
         );
     }
-    assert_eq!(
-        (
-            std::fs::read(&key).expect("kept"),
-            std::fs::read(&certificate).expect("kept")
-        ),
-        made_by_init
-    );
-    for half in [&key, &certificate] {
-        std::fs::remove_file(half).expect("the project's pair taken away");
+    assert_eq!(material_of(&project), made_by_init);
+    for file in SET_FILES {
+        std::fs::remove_file(project.join(file)).expect("the project's set taken away");
     }
+    let before = vault();
 
-    let (ok, said) = create(true);
+    let (ok, said) = create(true, &[]);
     assert!(
-        ok && said.contains("Secure Boot db key would be made") && said.contains("Project  office"),
+        ok && said.contains("Secure Boot key set would be made")
+            && common::summary::report_line(&said, "Project") == "office"
+            && common::summary::report_line(&said, "Set")
+                == "the project's first Secure Boot key set, rsa-4096",
         "{said}"
     );
     assert!(
-        material_of(&project).is_empty(),
+        material_of(&project).iter().all(Option::is_none),
         "a rehearsal made it: {said}"
     );
-    let (ok, said) = create(false);
-    assert!(ok && said.contains("Secure Boot db key made"), "{said}");
-    let mode = |path: &std::path::Path| {
-        std::fs::metadata(path).expect("made").permissions().mode() & 0o777
+    assert_eq!(vault(), before, "a rehearsal wrote the vault");
+    let (ok, said) = create(false, &[PHRASE]);
+    assert!(ok && said.contains("Secure Boot key set made"), "{said}");
+    assert_ne!(vault(), before, "PK and KEK were not kept in the vault");
+    let mode = |file: &str| {
+        std::fs::metadata(project.join(file))
+            .expect("made")
+            .permissions()
+            .mode()
+            & 0o777
     };
-    assert_eq!((mode(&key), mode(&certificate)), (0o600, 0o644), "{said}");
-    let pair = (
-        std::fs::read(&key).expect("the key"),
-        std::fs::read_to_string(&certificate).expect("the certificate"),
-    );
-    assert!(
-        pair.1.starts_with("-----BEGIN CERTIFICATE-----"),
-        "{}",
-        pair.1
-    );
+    assert_eq!(SET_FILES.map(mode), [0o600, 0o644, 0o644, 0o644], "{said}");
+    let laid = material_of(&project);
+    let after = vault();
 
     for rehearsed in [false, true] {
-        let (ok, said) = create(rehearsed);
-        assert!(
-            !ok && said.contains("A db key is never made over it"),
-            "{said}"
-        );
+        let (ok, said) = create(rehearsed, &[]);
+        assert!(!ok && said.contains("never made over one"), "{said}");
     }
-    assert_eq!(
-        (
-            std::fs::read(&key).expect("kept"),
-            std::fs::read_to_string(&certificate).expect("kept")
-        ),
-        pair
-    );
+    assert_eq!(material_of(&project), laid);
+    assert_eq!(vault(), after);
     for machine in ["gw", "desk"] {
         assert!(
-            material_of(&project.join(machine)).is_empty(),
-            "the key is the project's, and {machine}'s directory holds none"
+            material_of(&project.join(machine))
+                .iter()
+                .all(Option::is_none),
+            "the set is the project's, and {machine}'s directory holds none"
+        );
+        assert!(
+            !project
+                .join(machine)
+                .join("secure-boot-enrolment.yaml")
+                .exists(),
+            "a machine is recorded by its build or by --machine alone"
         );
     }
 }
 
+/// A further set (class S; the coordinator's ruling on bootkeysets,
+/// 2026-12-31, crypto-policy section 3.6): one set per project, and a
+/// further, weaker one only for a machine whose firmware does not take the
+/// first one's strength -- said as such when it is made, rehearsed first,
+/// lying whole in its own directory of the project's keys, and the
+/// machine's record naming it by its name and its db certificate's
+/// fingerprint. Asked for again, recorded anew and nothing made; a machine
+/// on the first set recorded alone, nothing made.
+#[test]
+fn a_weaker_further_set_is_said_made_for_its_machine_alone_and_recorded() {
+    let at = project_without_gw_s_policy_key("secure-boot-further");
+    founded(&at);
+    let project = at.join("atomos.project.keys");
+    let (further, record) = (
+        project.join("secure-boot.rsa-3072"),
+        project.join("desk/secure-boot-enrolment.yaml"),
+    );
+    let create = |more: &[&str], typed: &[&str]| {
+        let mut arguments = vec!["key", "create", "secure-boot"];
+        arguments.extend_from_slice(more);
+        run(&at, &arguments, typed)
+    };
+    let fallback = [
+        "--machine",
+        "desk",
+        "--set",
+        "rsa-3072",
+        "--firmware",
+        "HP V75 Ver. 01.13.02",
+    ];
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let first = material_of(&project);
+    let before = vault();
+    let said_as_further = "a further Secure Boot key set, rsa-3072, for desk's firmware \"HP V75 \
+                           Ver. 01.13.02\", which does not take the first set's strength";
+
+    let (ok, said) = create(&[&fallback[..], &["-n"]].concat(), &[]);
+    assert!(
+        ok && said.contains("Secure Boot key set would be made")
+            && common::summary::report_line(&said, "Machine") == "desk"
+            && common::summary::report_line(&said, "Set") == said_as_further,
+        "{said}"
+    );
+    assert!(!further.exists(), "a rehearsal made the set: {said}");
+    assert!(!record.exists(), "a rehearsal wrote the record: {said}");
+    assert_eq!(vault(), before, "a rehearsal wrote the vault");
+
+    let (ok, said) = create(&fallback, &[PHRASE]);
+    assert!(
+        ok && said.contains("Secure Boot key set made")
+            && common::summary::report_line(&said, "Set") == said_as_further,
+        "{said}"
+    );
+    assert_ne!(vault(), before, "PK and KEK were not kept in the vault");
+    let made = material_of(&further);
+    assert!(made.iter().all(Option::is_some), "the set lies whole");
+    assert_eq!(material_of(&project), first, "the first set as it was");
+    let recorded = std::fs::read_to_string(&record).expect("recorded");
+    assert!(
+        recorded.starts_with("set: rsa-3072\nfingerprint: sha256:")
+            && recorded.ends_with("\nfirmware: \"HP V75 Ver. 01.13.02\"\n"),
+        "{recorded}"
+    );
+    assert!(
+        material_of(&project.join("desk"))
+            .iter()
+            .all(Option::is_none),
+        "nothing private lies with a machine"
+    );
+    let after = vault();
+
+    // Asked for again, the firmware's name corrected: the set is there, so
+    // the machine is recorded anew and nothing made or asked.
+    let (ok, said) = create(
+        &[
+            "--machine",
+            "desk",
+            "--set",
+            "rsa-3072",
+            "--firmware",
+            "HP V75 Ver. 01.13.03",
+        ],
+        &[],
+    );
+    assert!(
+        ok && said.contains("Secure Boot key set recorded"),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_to_string(&record)
+            .expect("recorded")
+            .contains("01.13.03")
+    );
+    assert_eq!(material_of(&further), made);
+    assert_eq!(vault(), after);
+}
+
+/// A key set asked for wrongly (class P, one case per way): a weaker set
+/// for no machine, with its firmware or without, a weaker one for a
+/// machine without the firmware that wants it, and `rsa-4096` with one --
+/// each refused, nothing made; and gw, on the project's first set, recorded
+/// by the command alone, nothing made or kept anew.
+#[test]
+fn a_key_set_asked_wrongly_is_refused_and_a_machine_on_the_first_is_recorded_alone() {
+    let at = project_without_gw_s_policy_key("secure-boot-asked");
+    founded(&at);
+    let project = at.join("atomos.project.keys");
+    let create = |more: &[&str]| {
+        let mut arguments = vec!["key", "create", "secure-boot"];
+        arguments.extend_from_slice(more);
+        run(&at, &arguments, &[])
+    };
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let (first, before) = (material_of(&project), vault());
+    for (more, refusal) in [
+        (
+            &["--set", "rsa-2048"][..],
+            "is weaker than rsa-4096 and recorded only for a firmware that refused it",
+        ),
+        (
+            &["--set", "rsa-2048", "--firmware", "HP"],
+            "name the machine with --machine",
+        ),
+        (
+            &["--machine", "gw", "--set", "rsa-2048"],
+            "name it with --firmware",
+        ),
+        (
+            &["--machine", "gw", "--firmware", "HP"],
+            "leave out --firmware",
+        ),
+    ] {
+        let (ok, said) = create(more);
+        assert!(!ok && said.contains(refusal), "{more:?}: {said}");
+    }
+    assert!(!project.join("secure-boot.rsa-2048").exists());
+
+    let (ok, said) = create(&["--machine", "gw"]);
+    assert!(
+        ok && said.contains("Secure Boot key set recorded"),
+        "{said}"
+    );
+    let recorded =
+        std::fs::read_to_string(project.join("gw/secure-boot-enrolment.yaml")).expect("recorded");
+    assert!(
+        recorded.starts_with("set: rsa-4096\nfingerprint: sha256:")
+            && !recorded.contains("firmware"),
+        "{recorded}"
+    );
+    assert_eq!(material_of(&project), first);
+    assert_eq!(vault(), before);
+}
+
+/// A project made before the key sets (class S; the coordinator's ruling on
+/// bootkeysets, 2026-12-31): its one db key pair, no PK or KEK, is its first
+/// set, read where it lies, and goes on unchanged -- a machine is not
+/// recorded on it, and no set is made over it.
+#[test]
+fn a_project_s_one_pair_made_before_the_sets_is_kept_as_it_lies() {
+    let at = project_without_gw_s_policy_key("secure-boot-pair");
+    founded(&at);
+    let project = at.join("atomos.project.keys");
+    for file in ["secure-boot-pk.crt", "secure-boot-kek.crt"] {
+        std::fs::remove_file(project.join(file)).expect("as the pair was made");
+    }
+    let pair = material_of(&project);
+    let before = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    for more in [&[][..], &["--machine", "gw"], &["--machine", "gw", "-n"]] {
+        let mut arguments = vec!["key", "create", "secure-boot"];
+        arguments.extend_from_slice(more);
+        let (ok, said) = run(&at, &arguments, &[]);
+        assert!(!ok, "{more:?}: {said}");
+        assert!(
+            said.contains("never made over one")
+                || said.contains(
+                    "holds the project's one Secure Boot db key pair, made before the key sets"
+                ),
+            "{more:?}: {said}"
+        );
+    }
+    assert_eq!(material_of(&project), pair);
+    assert!(!project.join("gw/secure-boot-enrolment.yaml").exists());
+    assert_eq!(
+        std::fs::read(at.join("atomos.project.vault")).expect("the vault"),
+        before
+    );
+}
+
 /// A project laid out before the db key's one place (M8.52): its pair in a
 /// machine's directory, none above (class S; the review of projectdbkey,
-/// finding 1). `atomos key create secure-boot-db`, rehearsed or not, makes
-/// no second key -- the machines' firmware trusts the first -- and names
-/// the files and where they go; moved up, the project has its key.
+/// finding 1). `atomos key create secure-boot`, rehearsed or not, makes no
+/// set -- the machines' firmware trusts the pair -- and names the files and
+/// where they go; moved up, the project has its pair.
 #[test]
 fn a_db_key_left_in_a_machine_s_directory_is_named_and_never_made_over() {
     let at = project_without_gw_s_policy_key("secure-boot-db-left");
     let project = at.join("atomos.project.keys");
+    for file in ["secure-boot-pk.crt", "secure-boot-kek.crt"] {
+        std::fs::remove_file(project.join(file)).expect("the layout before held none");
+    }
     for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
         moved(
             Name::path(&project.join(half)),
@@ -237,13 +425,13 @@ fn a_db_key_left_in_a_machine_s_directory_is_named_and_never_made_over() {
         .expect("kept as the layout before kept it");
     }
     for rehearsed in [false, true] {
-        let mut arguments = vec!["key", "create", "secure-boot-db"];
+        let mut arguments = vec!["key", "create", "secure-boot"];
         if rehearsed {
             arguments.push("-n");
         }
         let (ok, said) = run(&at, &arguments, &[]);
         assert!(
-            !ok && said.contains("no db key is made, as ")
+            !ok && said.contains("no Secure Boot key set is made, as ")
                 && said.contains("atomos.project.keys/gw/secure-boot-db.crt, ")
                 && said.contains(
                     "atomos.project.keys/gw/secure-boot-db.key lies in a machine's directory, \
@@ -253,7 +441,7 @@ fn a_db_key_left_in_a_machine_s_directory_is_named_and_never_made_over() {
             "{said}"
         );
         assert!(
-            material_of(&project).is_empty(),
+            material_of(&project).iter().all(Option::is_none),
             "a key made over it: {said}"
         );
     }
@@ -265,19 +453,23 @@ fn a_db_key_left_in_a_machine_s_directory_is_named_and_never_made_over() {
         )
         .expect("moved up");
     }
-    let (ok, said) = run(&at, &["key", "create", "secure-boot-db"], &[]);
-    assert!(
-        !ok && said.contains("A db key is never made over it"),
-        "{said}"
-    );
+    let (ok, said) = run(&at, &["key", "create", "secure-boot"], &[]);
+    assert!(!ok && said.contains("never made over one"), "{said}");
 }
 
-/// The Secure Boot halves in `keys`.
-fn material_of(keys: &std::path::Path) -> Vec<String> {
-    ["secure-boot-db.key", "secure-boot-db.crt"]
+/// The files of a Secure Boot key set, in order.
+const SET_FILES: [&str; 4] = [
+    "secure-boot-db.key",
+    "secure-boot-db.crt",
+    "secure-boot-pk.crt",
+    "secure-boot-kek.crt",
+];
+
+/// The files of a Secure Boot key set in `keys`, each where it is there.
+fn material_of(keys: &std::path::Path) -> Vec<Option<Vec<u8>>> {
+    SET_FILES
         .into_iter()
-        .filter(|half| keys.join(half).exists())
-        .map(str::to_owned)
+        .map(|file| std::fs::read(keys.join(file)).ok())
         .collect()
 }
 
@@ -320,19 +512,9 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
             "pcr-policy",
         ),
         (
-            &["create", "secure-boot-db", "--recovery-key-file", "r"],
+            &["create", "secure-boot", "--recovery-key-file", "r"],
             "--recovery-key-file",
-            "secure-boot-db",
-        ),
-        (
-            &["create", "secure-boot-db", "--machine", "desk"],
-            "--machine",
-            "secure-boot-db",
-        ),
-        (
-            &["create", "secure-boot-db", "--keys", "k"],
-            "--keys",
-            "secure-boot-db",
+            "secure-boot",
         ),
         (&["rotate", "recovery", "--of", "x"], "--of", "recovery"),
         (

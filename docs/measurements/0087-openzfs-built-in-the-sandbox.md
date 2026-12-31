@@ -32,7 +32,7 @@ A module signed by atomos's own signer is byte for byte what the kernel's
   marked as one and compiled only with the feature `zfs-spike`
   (`cargo build --release -p atomos-cli --features zfs-spike`), and
   `Signer::sign_module` in
-  [`secure_boot.rs`](../../crates/atomos-engine/src/secure_boot.rs);
+  [`secure_boot.rs`](../../crates/atomos-engine/src/secure_boot/mod.rs);
   release build.
 - **OpenZFS 2.4.5**, released 2026-12-03, the newest of the current stable
   series (2.4; 2.3.9 and 2.2.12 are the older series' newest). Its `META`
@@ -216,7 +216,7 @@ from the `linux-kbuild` package in the pool instead.
 ## Signing
 
 `Signer::sign_module` (spike, in
-[`secure_boot.rs`](../../crates/atomos-engine/src/secure_boot.rs)) signs
+[`secure_boot.rs`](../../crates/atomos-engine/src/secure_boot/mod.rs)) signs
 with the db key the build already reads for the UKI --
 `atomos.project.keys/<machine>/secure-boot-db.key` (PKCS #8, RSA) and
 `secure-boot-db.crt` beside it ([the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot));

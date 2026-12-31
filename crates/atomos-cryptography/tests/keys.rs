@@ -19,6 +19,10 @@ use atomos_cryptography::{random, seal};
 /// algorithm with.
 const NO_SIGNING_KEY: &str = "a kind of key of no signing algorithm is not made as a private key";
 
+/// What [`PrivateKey::made`] says of a Secure Boot kind, whose size is its
+/// set's.
+const BY_ITS_SET: &str = "a Secure Boot key is of its set's size, and made by its set alone";
+
 /// The words the generator of private keys refuses a kind derived from
 /// another's, or a program's, with.
 const UNMADE: &str = "a kind of key derived from another, or made by a program that holds it, \
@@ -208,6 +212,23 @@ fn a_kind_s_algorithm_is_its_purpose_s_and_no_other() {
         Some(Algorithm::Key(Kind::Rsa(RsaBits::B2048)))
     );
     assert_eq!(KeyKind::WireGuardLink.algorithm(), Some(Algorithm::X25519));
+    // A Secure Boot key is of its set's size (crypto-policy section 3.6);
+    // a test run's own is always the `rsa-4096` set's, and its row says so,
+    // as the algorithm its purpose names lists every set's size.
+    for kind in [
+        KeyKind::SecureBootPlatform,
+        KeyKind::SecureBootKeyExchange,
+        KeyKind::SecureBootDb,
+        KeyKind::SecureBootTestRun,
+    ] {
+        assert_eq!(kind.algorithm(), Some(Algorithm::SecureBoot), "{kind:?}");
+    }
+    assert!(
+        KeyKind::SecureBootTestRun
+            .row()
+            .what
+            .ends_with("always of the `rsa-4096` set's size")
+    );
     assert_eq!(
         KeyKind::JournalAnchor.algorithm(),
         Some(Algorithm::Delegated(Purpose::Tpm.row().primary))
@@ -371,7 +392,12 @@ fn each_generator_refuses_a_kind_of_another_algorithm_by_the_policy_s_words() {
             (
                 signing,
                 matches!(algorithm, Some(Algorithm::Key(_))),
-                NO_SIGNING_KEY.to_owned(),
+                if algorithm == Some(Algorithm::SecureBoot) {
+                    BY_ITS_SET
+                } else {
+                    NO_SIGNING_KEY
+                }
+                .to_owned(),
             ),
             (
                 agreeing,
@@ -426,6 +452,10 @@ fn the_register_s_words_say_each_value() {
     assert_eq!(Algorithm::Symmetric(32).to_string(), "256 random bits");
     assert_eq!(Algorithm::Delegated("as made").to_string(), "as made");
     assert_eq!(
+        Algorithm::SecureBoot.to_string(),
+        "RSA of its set's size: 4096, 3072 or 2048"
+    );
+    assert_eq!(
         Rotation::Never("as long as it").to_string(),
         "as long as it"
     );
@@ -468,6 +498,56 @@ fn the_register_s_words_say_each_value() {
         Some("exponent 65537")
     );
     assert_eq!(Profile::Key(Kind::Ed25519).parameters(), None);
+}
+
+#[test]
+fn a_secure_boot_key_is_made_of_its_set_s_size_and_no_other_kind_is_made_so() {
+    // Verifies: REQ-SIGN-59 (crypto-policy section 3.6; D-20261225-0925):
+    // the size of a Secure Boot key is its set's, and an RSA key of a
+    // set's size is made for the Secure Boot purpose alone.
+    // Class: C.
+    // Technique: property over every kind crossed with every set (oracle:
+    // the set's size, `SecureBootSet::bits`).
+    use atomos_cryptography::policy::SecureBootSet;
+    let mut made = Vec::new();
+    for kind in KeyKind::ALL {
+        for set in SecureBootSet::ALL {
+            match PrivateKey::made_for_secure_boot(kind, set) {
+                Ok(key) => {
+                    assert_eq!(key.kind(), Some(Kind::Rsa(set.bits())), "{kind:?} {set}");
+                    made.push((kind, set));
+                }
+                Err(error) => assert_ne!(
+                    kind.algorithm(),
+                    Some(Algorithm::SecureBoot),
+                    "{kind:?} {set}: {}",
+                    atomos_error::said(&error)
+                ),
+            }
+        }
+    }
+    let kinds: BTreeSet<KeyKind> = made.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(
+        kinds,
+        BTreeSet::from([
+            KeyKind::SecureBootPlatform,
+            KeyKind::SecureBootKeyExchange,
+            KeyKind::SecureBootDb,
+            KeyKind::SecureBootTestRun,
+        ])
+    );
+    assert_eq!(made.len(), kinds.len() * SecureBootSet::ALL.len());
+    // Each set's word reads back as the set, and each size is one set's.
+    for set in SecureBootSet::ALL {
+        assert_eq!(SecureBootSet::read(set.word()), Some(set));
+        assert_eq!(SecureBootSet::of(set.bits()), set);
+        assert_eq!(set.to_string(), set.word());
+    }
+    assert_eq!(
+        SecureBootSet::ALL.map(SecureBootSet::word),
+        ["rsa-4096", "rsa-3072", "rsa-2048"]
+    );
+    assert_eq!(SecureBootSet::read("rsa-1024"), None);
 }
 
 /// The manual's table of every kind of key: one row each, in the
@@ -556,6 +636,8 @@ fn a_kind_made_anew_later_names_the_roadmap_row_that_brings_it() {
             KeyKind::ClusterAuthority,
             KeyKind::ClusterServiceAccount,
             KeyKind::ClusterToken,
+            KeyKind::SecureBootPlatform,
+            KeyKind::SecureBootKeyExchange,
             KeyKind::SecureBootDb,
             KeyKind::PcrPolicy,
             KeyKind::SecretService

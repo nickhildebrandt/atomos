@@ -278,17 +278,24 @@ pub fn recorded(
         .expect("the project's certificate in DER");
     // Debian's shim is signed by Microsoft's UEFI CA, which this firmware
     // does not hold: Secure Boot is switched off, as an owner may leave it.
-    let firmware =
-        Firmware::enrolled(&db, workspace).changed(workspace, "switched-off.vars.fd", |store| {
-            store
-                .set(
-                    "SecureBootEnable",
-                    atomos_qemu::variables::SECURE_BOOT_ENABLE_DISABLE,
-                    atomos_qemu::variables::SETTING,
-                    &[0],
-                )
-                .expect("the store has room for the switch");
-        });
+    let firmware = Firmware::enrolled(
+        &atomos_qemu::variables::Enrolment {
+            pk: &db,
+            kek: &db,
+            db: &[&db],
+        },
+        workspace,
+    )
+    .changed(workspace, "switched-off.vars.fd", |store| {
+        store
+            .set(
+                "SecureBootEnable",
+                atomos_qemu::variables::SECURE_BOOT_ENABLE_DISABLE,
+                atomos_qemu::variables::SETTING,
+                &[0],
+            )
+            .expect("the store has room for the switch");
+    });
     let machine = Machine::start(
         &firmware,
         workspace,
