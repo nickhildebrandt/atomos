@@ -114,6 +114,21 @@ VLAN 7, or the provider's equipment ignores them.
   passes the frame on the trunk with the inner tag, into a VLAN the host
   should never reach. The answers do not come back, but one-way attacks
   work. The cure is to carry no hosts' VLAN untagged on a trunk.
+- **A router's uplink untagged on its trunk.** A router on one cable may
+  take its uplink untagged on the same trunk that carries its own networks
+  tagged. The provider's side of the line, its modem and whatever else is
+  plugged in there, is then the trunk's native VLAN. Any device on it --
+  one on another port of the provider's modem where the modem bridges its
+  ports, a neighbour on Ethernet a building shares -- reaches the router's
+  networks one way by double tagging. Behind a switch that is not
+  VLAN-aware, which passes every frame with its tags, one tag is enough,
+  and that device stands in those networks both ways. Turned round, with
+  the uplink tagged beside an untagged network of hosts, a host there
+  sends into the uplink's VLAN one way by two tags, enough to pose to the
+  router as the provider's router. The cure is a cable of its own for the
+  uplink or, behind a VLAN-aware switch, the uplink tagged on the trunk
+  too, the provider's equipment on an untagged port of the uplink's VLAN
+  and no device on the trunk's native VLAN.
 - **Switch spoofing.** Some switches negotiate a trunk with whatever is
   plugged in, by a vendor protocol. A host that pretends to be a switch
   then receives every VLAN. Ports for hosts have to be set to untagged,
@@ -134,6 +149,17 @@ VLAN 7, or the provider's equipment ignores them.
   whether the network arrives there tagged or untagged, as
   [Define networks and VLANs](../../guides/networking/define-networks-and-vlans.md)
   describes.
+- atomos accepts a router's uplink untagged on a socket that carries the
+  router's own networks tagged, and an uplink tagged beside an untagged
+  network of the router's, and warns of neither today. It requires one
+  network untagged on every socket that carries anything but PPPoE
+  sessions, so a trunk with every network tagged is refused. The second
+  cure of the caveat on a router's uplink then leaves another of the
+  router's networks untagged on the trunk, the form turned round wherever
+  hosts are on that network. Give the uplink a socket of its own, as the
+  router of [Define networks and
+  VLANs](../../guides/networking/define-networks-and-vlans.md#bind-the-networks-to-the-sockets)
+  has.
 - A provider's internet line that needs a VLAN tag, as some fibre lines do,
   is a network with that VLAN identifier, tagged on the router's socket.
 - A frame with VLAN tags is judged by atomos's earliest filter as the
