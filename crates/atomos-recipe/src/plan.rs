@@ -2023,6 +2023,7 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
             Kind::File {
                 mode,
                 from: Some(from),
+                ..
             } => Some(Step::Install {
                 from: format!("{directory}/{from}"),
                 to: format!("{DESTINATION}{}", output.path),

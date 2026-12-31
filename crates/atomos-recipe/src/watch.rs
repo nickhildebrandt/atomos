@@ -23,6 +23,14 @@
 //! this one the line may take -- the kernel's, by OpenZFS's `META`
 //! (`Linux-Maximum`). The watch reads that datum at the pinned version of
 //! the recipe named; the kernel's recipe defines no intake rule of its own.
+//!
+//! **`holder`**: where a release whose project keeps no repository is held
+//! to a second holder ([`crate::tag_tree::Holder`]), the holder's listing
+//! of its copies -- Debian's pool directory of the source package -- which
+//! the watch reads beside the project's own: a copy there of a version
+//! nearer the recipe's than the one its holder names says that the nearest
+//! holder is closer now, and the file of differences is measured anew
+//! against it (the coordinator's ruling of 2026-12-31).
 
 use serde::Deserialize;
 
@@ -38,6 +46,9 @@ pub struct Watch {
     pub fixes_in: Cadence,
     /// The recipe whose metadata bounds which series is taken, if any.
     pub limited_by: Option<Name>,
+    /// The second holder's listing of its copies, where the release is held
+    /// to one.
+    pub holder: Option<Https>,
 }
 
 /// Where a project's releases are seen.
@@ -87,6 +98,8 @@ struct RawWatch {
     fixes_in: Cadence,
     #[serde(default)]
     limited_by: Option<Name>,
+    #[serde(default)]
+    holder: Option<Https>,
 }
 
 /// Why a watch as written is not one.
@@ -129,6 +142,7 @@ impl TryFrom<RawWatch> for Watch {
             releases,
             fixes_in: raw.fixes_in,
             limited_by: raw.limited_by,
+            holder: raw.holder,
         })
     }
 }
@@ -139,8 +153,10 @@ mod tests {
 
     /// Requirement: a watch entry names one place releases are seen and the
     /// cadence class M24.9's intake reads (brief; debianexit's addendum,
-    /// item 5). Technique: equivalence partitioning. Oracle: the shapes'
-    /// rules and the three classes.
+    /// item 5), and beside them a second holder's listing where the release
+    /// is held to one (the coordinator's ruling of 2026-12-31). Technique:
+    /// equivalence partitioning. Oracle: the shapes' rules and the three
+    /// classes.
     #[test]
     fn a_watch_is_one_place_and_a_cadence_class() {
         let watch = |text: &str| atomos_yaml::read::<Watch>(text);
@@ -152,6 +168,16 @@ mod tests {
         assert_eq!(
             kernel.limited_by.map(|name| name.to_string()),
             Some("openzfs".to_owned())
+        );
+        assert_eq!(kernel.holder, None);
+        let held = watch(
+            "listing: https://example.org/download/\nfixes_in: series\nholder: \
+             https://deb.debian.org/debian/pool/main/x/x/\n",
+        )
+        .expect("a holder's listing beside the project's");
+        assert_eq!(
+            held.holder.map(|listing| listing.to_string()),
+            Some("https://deb.debian.org/debian/pool/main/x/x/".to_owned())
         );
         for (text, says) in [
             ("fixes_in: point\n", "exactly one"),

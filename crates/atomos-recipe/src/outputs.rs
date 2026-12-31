@@ -163,6 +163,14 @@ pub enum Kind {
         /// file of the release beside it), never above the release's own
         /// directory ([`super::Contradiction::FromOutsideSource`]).
         from: Option<Word>,
+        /// Why it loads no library itself at run time, where it is declared
+        /// to: it takes neither `dlopen` nor `dlmopen` from another object,
+        /// which the lay holds the built file to (`atomos_engine::base`), so
+        /// that a build whose switch went loads nothing the image never
+        /// declared -- giac's library, whose loading of shared objects
+        /// (`insmod`, grobx) is off by its build's switches alone (decision
+        /// 0204).
+        opens_no_libraries: Option<Reason>,
     },
     /// A symbolic link to `target`.
     Link {
@@ -211,6 +219,9 @@ pub enum Misdeclared {
     /// A directory with a file's or a link's fields.
     #[error("the directory {0} is installed whole: no mode, from or target")]
     DirectoryFields(String),
+    /// A link or a directory declared to open no libraries.
+    #[error("{0} is no file: only a file is declared to open no libraries")]
+    Unopenable(String),
     /// None, or more than one, of the three kinds.
     #[error("an output is one of file, link or directory -- exactly one")]
     NotOneKind,
@@ -265,6 +276,8 @@ struct RawOutput {
     group: Option<Name>,
     #[serde(default)]
     licence: Option<Licence>,
+    #[serde(default)]
+    opens_no_libraries: Option<Reason>,
     /// Read only to be refused by its own reason, rather than as a field
     /// no output has.
     #[serde(default)]
@@ -289,8 +302,14 @@ impl TryFrom<RawOutput> for Output {
                     Kind::File {
                         mode,
                         from: raw.from,
+                        opens_no_libraries: raw.opens_no_libraries,
                     },
                 )
+            }
+            (None, Some(path), None) | (None, None, Some(path))
+                if raw.opens_no_libraries.is_some() =>
+            {
+                return Err(Misdeclared::Unopenable(path.to_string()));
             }
             (None, Some(path), None) => {
                 let target = raw
@@ -350,9 +369,22 @@ mod tests {
             file.kind,
             Kind::File {
                 mode: Mode(0o644),
-                from: None
+                from: None,
+                opens_no_libraries: None,
             }
         );
+        let closed = output(
+            "file: /usr/lib/libgiac.so.0.0.0\nmode: \"0644\"\nopens_no_libraries: {decision: \
+             \"0204\"}\n",
+        )
+        .expect("a file that opens no libraries");
+        assert!(matches!(
+            closed.kind,
+            Kind::File {
+                opens_no_libraries: Some(_),
+                ..
+            }
+        ));
         assert_eq!(file.owner, None);
         let owned =
             output("file: /usr/lib/x\nmode: \"0640\"\nowner: root\ngroup: shadow\nlicence: MIT\n")
@@ -384,6 +416,14 @@ mod tests {
             ("file: /a\nlink: /b\nmode: \"0644\"\n", "exactly one"),
             ("mode: \"0644\"\n", "exactly one"),
             ("file: /a\nmode: \"0644\"\nowner: root\n", "with its group"),
+            (
+                "link: /a\ntarget: b\nopens_no_libraries: {row: M24.1}\n",
+                "/a is no file: only a file is declared to open no libraries",
+            ),
+            (
+                "directory: /a\nopens_no_libraries: {row: M24.1}\n",
+                "/a is no file",
+            ),
             (
                 "file: /usr/bin/ping\nmode: \"0755\"\ncapabilities: cap_net_raw+ep\n",
                 "the recipe declares capabilities for /usr/bin/ping, and no file of an image \

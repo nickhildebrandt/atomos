@@ -72,13 +72,14 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed.sort();
         listed
     };
-    let [recipes, keys, tags, components] = atomos_base_line::files();
+    let [recipes, keys, tags, components, holders] = atomos_base_line::files();
     let compiled_recipes = recipes.len();
     for (place, compiled) in [
         ("recipes", recipes),
         ("keys", keys),
         ("tags", tags),
         ("components", components),
+        ("holders", holders),
     ] {
         assert_eq!(compiled, listed(place), "data/{place}");
     }

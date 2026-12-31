@@ -64,12 +64,27 @@
 //!
 //! A source that is itself the tag's archive -- a signed tag, a branch's
 //! commit -- names no tag tree: its file is the tree.
+//!
+//! A project that keeps no repository at all has no tag to hold its
+//! release to, and no one place may hand atomos changed bytes unseen (the
+//! coordinator's ruling of 2026-12-31). Its recipe says so -- the page that
+//! shows it and the day it was read ([`NoRepository`]) -- and names a
+//! second, independent holder of the source: a distribution's signed
+//! description of its own copy of a version as near as it has, and that
+//! copy's archive ([`Holder`]). Every file the release and the holder's copy
+//! differ in -- the holder's removals, its changes, what it has the release
+//! has not -- is named, with both SHA-256s, in a file of the line's that a
+//! measurement writes from the two archives and the build facility holds
+//! to both at every build (`atomos_engine::holder`): what a person reads is
+//! exactly the difference. A release with neither a tag's tree nor such a
+//! holder is refused.
 
 use serde::Deserialize;
 
 use crate::reason::Row;
+use crate::source::Key;
 use crate::system::ReleasePath;
-use crate::value::{GitObject, Https, Sha256};
+use crate::value::{Day, GitObject, Https, HttpsFile, Sha256, Word};
 
 /// What a release's file is held to: its tag's tree, or why it has none.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -83,6 +98,55 @@ pub enum TagTree {
         /// Why there is no tag's tree to hold the release to.
         reason: String,
     },
+    /// The project keeps no repository: the release is held to the
+    /// nearest second holder of its source.
+    Held(Box<Holder>),
+}
+
+/// Where a project shows that it keeps no repository, and when that was
+/// read.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NoRepository {
+    /// The project's page that shows it: its sources offered as archives
+    /// alone, no repository named.
+    pub page: Https,
+    /// The day the page was read.
+    pub read: Day,
+}
+
+/// A release whose project keeps no repository, held to a second,
+/// independent holder of its source: a distribution's copy of a version as
+/// near as it has, signed by the distribution's maintainer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Holder {
+    /// That the project keeps no repository, and where it shows it.
+    pub no_repository: NoRepository,
+    /// The holder's clear-signed description of its copy -- a Debian source
+    /// package's `.dsc` -- which names its archive's SHA-256.
+    pub description: HttpsFile,
+    /// The key that signs the description: the line carries it.
+    pub key: Key,
+    /// The holder's archive of the source -- Debian's `.orig.tar.xz` -- that
+    /// the description names.
+    pub archive: HttpsFile,
+    /// The archive's SHA-256, as the description names it.
+    pub sha256: Sha256,
+    /// The line's file that names every file the release and the archive
+    /// differ in, with both SHA-256s: written by the measurement from the
+    /// two, never by hand.
+    pub differences: Word,
+}
+
+/// How the holder's side of a tag's tree is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawHolder {
+    description: Https,
+    key: Key,
+    archive: Https,
+    sha256: Sha256,
+    differences: Word,
 }
 
 /// A tag's tree, pinned, and every file the release adds to it or changes,
@@ -183,6 +247,10 @@ struct RawTagTree {
     #[serde(default)]
     absent: Option<String>,
     #[serde(default)]
+    no_repository: Option<NoRepository>,
+    #[serde(default)]
+    holder: Option<RawHolder>,
+    #[serde(default)]
     object: Option<GitObject>,
     #[serde(default)]
     commit: Option<GitObject>,
@@ -209,12 +277,24 @@ struct RawTagTree {
 /// Why a tag's tree as written is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unstated {
-    /// Neither a pinned tree nor an absent one, or both.
+    /// Neither a pinned tree nor an absent one nor a holder, or more than
+    /// one.
     #[error(
         "a tag's tree is either pinned -- object, commit, tree, export_tree, url and content -- \
-         or absent with its reason, exactly one of them"
+         or absent with its reason, or, where the project keeps no repository, its \
+         no_repository and its holder: exactly one of them"
     )]
     NotOneWay,
+    /// A project that keeps no repository and names no second holder, or a
+    /// holder named beside a project's repository.
+    #[error(
+        "a release whose project keeps no repository is held to a second holder of its source, \
+         and only it: no_repository and holder come together, or the release is refused"
+    )]
+    NoHolder,
+    /// A holder's description or archive whose address names no file.
+    #[error("a holder's description and archive are files: each address names one")]
+    Fileless,
     /// An absent tree, an exception, a removal or a trust that does not
     /// say why.
     #[error("a tag's tree that is absent, and every exception, removal and trust, says why")]
@@ -277,6 +357,29 @@ impl TryFrom<RawTagTree> for TagTree {
             || !raw.trusted.is_empty()
             || !raw.removed.is_empty()
             || !raw.exceptions.is_empty();
+        match (raw.no_repository, raw.holder) {
+            (None, None) => {}
+            (Some(no_repository), Some(holder)) => {
+                let alone = raw.absent.is_none()
+                    && named == (None, None, None, None)
+                    && fetched == (None, None)
+                    && !accounted;
+                if !alone {
+                    return Err(Unstated::NotOneWay);
+                }
+                let file =
+                    |address: Https| HttpsFile::try_from(address).map_err(|_| Unstated::Fileless);
+                return Ok(Self::Held(Box::new(Holder {
+                    no_repository,
+                    description: file(holder.description)?,
+                    key: holder.key,
+                    archive: file(holder.archive)?,
+                    sha256: holder.sha256,
+                    differences: holder.differences,
+                })));
+            }
+            (Some(_), None) | (None, Some(_)) => return Err(Unstated::NoHolder),
+        }
         match (raw.absent, named, fetched) {
             (Some(reason), (None, None, None, None), (None, None)) if !accounted => {
                 if reason.trim().is_empty() {
@@ -348,7 +451,16 @@ impl TagTree {
     pub fn pinned(&self) -> Option<&Pinned> {
         match self {
             Self::Pinned(pinned) => Some(pinned.as_ref()),
-            Self::Absent { .. } => None,
+            Self::Absent { .. } | Self::Held(_) => None,
+        }
+    }
+
+    /// The second holder, where the project keeps no repository.
+    #[must_use]
+    pub fn holder(&self) -> Option<&Holder> {
+        match self {
+            Self::Held(holder) => Some(holder.as_ref()),
+            Self::Absent { .. } | Self::Pinned(_) => None,
         }
     }
 }
@@ -649,6 +761,73 @@ mod tests {
                 atomos_error::said(&error)
             );
         }
+    }
+
+    /// A project's no repository and its second holder, as a recipe writes
+    /// them.
+    fn held() -> String {
+        format!(
+            "no_repository:\n  page: https://example.org/download.html\n  read: 2026-12-31\n\
+             holder:\n  description: https://example.org/pool/x_1.0-1.dsc\n  key: {{file: \
+             x.asc, sha256: {}}}\n  archive: https://example.org/pool/x_1.0.orig.tar.xz\n  \
+             sha256: {}\n  differences: x.tsv\n",
+            "a".repeat(64),
+            "b".repeat(64)
+        )
+    }
+
+    /// Verifies: M24.86. Technique: partition -- a tag's tree pinned, a
+    /// project without a repository held to a second holder, one without a
+    /// repository and without a holder, a holder beside a project's tree,
+    /// and a holder whose day is no day. Oracle: specification (the
+    /// coordinator's ruling of 2026-12-31: a source with neither a tag nor
+    /// a second holder is refused).
+    /// A release whose project keeps no repository is read as held to its
+    /// second holder, and only with one.
+    #[test]
+    fn a_release_without_a_repository_is_held_to_a_second_holder_or_refused() {
+        let read = |text: &str| atomos_yaml::read::<TagTree>(text);
+        let tree = read(&held()).expect("held");
+        let holder = tree.holder().expect("a holder");
+        assert_eq!(tree.pinned(), None);
+        assert_eq!(
+            holder.no_repository.page.to_string(),
+            "https://example.org/download.html"
+        );
+        assert_eq!(holder.no_repository.read.to_string(), "2026-12-31");
+        assert_eq!(holder.differences.as_str(), "x.tsv");
+        assert_eq!(holder.sha256.to_string(), "b".repeat(64));
+        assert_eq!(
+            read(&pinned(&"a".repeat(40))).expect("pinned").holder(),
+            None
+        );
+        let alone = held()[..held().find("holder:").expect("its holder")].to_owned();
+        let holder_alone = held()[held().find("holder:").expect("its holder")..].to_owned();
+        for (text, refused) in [
+            (alone, Unstated::NoHolder),
+            (holder_alone, Unstated::NoHolder),
+            (
+                format!("{}{}", held(), pinned(&"a".repeat(40))),
+                Unstated::NotOneWay,
+            ),
+            (format!("{}absent: x\n", held()), Unstated::NotOneWay),
+            (
+                format!("{}regenerated: [configure]\n", held()),
+                Unstated::NotOneWay,
+            ),
+        ] {
+            let error = read(&text).expect_err(&text);
+            assert!(
+                atomos_error::said(&error).contains(&refused.to_string()),
+                "{text}: {}",
+                atomos_error::said(&error)
+            );
+        }
+        let undated = held().replace("2026-12-31", "31.12.2026");
+        assert!(
+            atomos_error::said(&read(&undated).expect_err("no day")).contains("is no day"),
+            "{undated}"
+        );
     }
 
     /// Verifies: M24.86. Technique: partition. Oracle: specification

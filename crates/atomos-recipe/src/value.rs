@@ -80,6 +80,9 @@ pub enum Malformed {
          before 1970"
     )]
     Moment(String),
+    /// No [`Day`].
+    #[error("{0:?} is no day: ISO 8601's calendar date, as 2026-12-31, not before 1970")]
+    Day(String),
 }
 
 /// A recipe's name, and so a name another recipe or the watch refers to it
@@ -659,11 +662,40 @@ impl fmt::Display for Moment {
     }
 }
 
+/// A day, as ISO 8601 writes a calendar date (`2026-12-31`) and in no
+/// other form, not before 1970: the day a page was read.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Day(String);
+
+impl TryFrom<String> for Day {
+    type Error = Malformed;
+
+    fn try_from(text: String) -> Result<Self, Malformed> {
+        // The one form: a day is taken only where jiff writes it back the
+        // same.
+        let read = text
+            .parse::<jiff::civil::Date>()
+            .ok()
+            .filter(|day| day.year() >= 1970 && day.to_string() == text);
+        match read {
+            Some(_) => Ok(Self(text)),
+            None => Err(Malformed::Day(text)),
+        }
+    }
+}
+
+impl fmt::Display for Day {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Malformed, Moment, Name, Sha256,
-        Version, Word,
+        Citation, Day, GitObject, Https, HttpsFile, ImagePath, Licence, Malformed, Moment, Name,
+        Sha256, Version, Word,
     };
 
     /// Requirement: a recipe's name and version are held as what the
@@ -718,6 +750,33 @@ mod tests {
             assert_eq!(
                 Moment::try_from(refused.to_owned()),
                 Err(super::Malformed::Moment(refused.to_owned())),
+                "{refused}"
+            );
+        }
+    }
+
+    /// Requirement: the day a page was read is ISO 8601's calendar date,
+    /// in that one form (the coordinator's ruling of 2026-12-31 on a
+    /// release whose project keeps no repository). Technique: equivalence
+    /// partitioning with boundary values at 1970 and the form's variants.
+    /// Oracle: ISO 8601's calendar date, extended form.
+    #[test]
+    fn a_day_is_iso_8601_s_calendar_date_alone() {
+        let day = Day::try_from("2026-12-31".to_owned()).expect("a day");
+        assert_eq!(day.to_string(), "2026-12-31");
+        assert!(Day::try_from("1970-01-01".to_owned()).is_ok());
+        for refused in [
+            "1969-12-31",
+            "2026-12-31T00:00:00Z",
+            "20261231",
+            "2026-1-31",
+            "2026-02-30",
+            "31.12.2026",
+            "",
+        ] {
+            assert_eq!(
+                Day::try_from(refused.to_owned()),
+                Err(super::Malformed::Day(refused.to_owned())),
                 "{refused}"
             );
         }

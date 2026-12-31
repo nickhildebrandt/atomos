@@ -89,6 +89,9 @@ source:
 watch:
   listing: https://www-fourier.univ-grenoble-alpes.fr/~parisse/debian/dists/stable/main/source/
   fixes_in: point
+  # Debian's copies of Giac, its second holder (tag_tree, below): a version
+  # there nearer 2.1.0-7 than 2.1.0.1 is a nearer holder.
+  holder: https://deb.debian.org/debian/pool/main/g/giac/
 inputs:
   # Linked, not run: of configure's nine run-checks, the seven after the
   # libraries' checks (sizes, printf, mmap, SIGFPE) carry them in LIBS,
@@ -240,8 +243,12 @@ profile:
     verified_in: ["configure:4346", "configure:4955"]
 outputs:
   runtime:
+    # It loads no shared object itself (`insmod`, grobx's library, both
+    # behind HAVE_LIBDL): off by `disable: dl` alone, which the lay holds
+    # by what the build made, red if the switch goes (decision 0204).
     - file: /usr/lib/libgiac.so.0.0.0
       mode: "0644"
+      opens_no_libraries: {decision: "0204"}
     - link: /usr/lib/libgiac.so.0
       target: libgiac.so.0.0.0
     # Its messages in the languages it carries (po/, installed whenever
@@ -328,3 +335,64 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libgiac.la
       reason: {decision: D-20261223-0556-4}
+
+# What the release is held to (roadmap M24.86; the coordinator's ruling of
+# 2026-12-31): Giac keeps no repository -- its installation page offers
+# its sources as archives alone (giac_stable.tgz and the builds of each
+# version beside its Debian files), and names none -- so no tag's tree
+# holds it. Its second, independent holder is Debian: the source package
+# giac 2.1.0.1+dfsg2-3, whose .dsc one of its Debian uploaders signed on
+# 2026-12-03 (the key FA26CA784BE188927F22B99F6570EA01146F7354, as Debian's
+# keyring.debian.org serves it, 2026-12-31), and whose orig archive is
+# Parisse's giac_2.1.0-1 less the files Debian's free-software guidelines
+# leave out, none changed (diff -r, 2026-12-31). Every file 2.1.0-7 and
+# that archive differ in -- Debian's removals, Parisse's changes from -1 to
+# -7, what -7 adds -- is named with both SHA-256s in
+# data/holders/giac.tsv, which the engine's measurement of the nearest
+# holders writes from the two archives and the build facility holds to
+# both at every build.
+#
+# What 2.1.0-1 to 2.1.0-7 change, read as code from the two releases
+# (2026-12-31; built and run nothing): a feature and rewrite release -- a
+# new Risch integrator (risch.cc), Groebner-basis work in cocoa.cc (55-bit
+# primes, banded reduction, NUMA pinning, a memory budget), accuracy fixes
+# in solve, usual, series, intg and gen -- and many new files of the
+# KhiCAS calculator application alone (photo OCR, a PDF reader, 2D math
+# input, step-by-step solutions); libgiac's sources are the same list.
+# What reaches the network, starts a program or writes outside its folder:
+# (1) in libgiac, new, solve.cc:9521-9567, grobx_load: dlopen() of a
+# shared object an input names (grobx("/path.so"), gbasis(...,grobx),
+# eliminate), $GROBX_LIB or libgrobxc.so -- compiled only with HAVE_LIBDL,
+# which --disable-dl leaves out (above); (2) in libgiac, new, Linux alone:
+# cocoa.cc:364 writes "5" to /proc/self/clear_refs, its own process's
+# peak-memory counter, in the multimodular Groebner basis, beside reads of
+# /proc/self/status, /proc/meminfo and /sys/devices/system/node/*/cpulist;
+# (3) KhiCAS alone, which --disable-khicas leaves out (above):
+# sdk_open_url's system("xdg-open '<url>' &") and its kind, the
+# clipboard's popen of xclip, wl-copy, pbcopy and powershell, a file
+# chooser by osascript or powershell, and writes of $HOME/.k_csdk_hw and
+# $HOME/.k_csdk_layout; (4) no code that reaches a network (k_ocr_net.h
+# holds a neural network's weights); (5) configure.ac's --enable-khicas,
+# on by default, builds a second copy of Giac where SDL is found, and
+# nothing downloads anything.
+# How each is held (the coordinator's ruling of 2026-12-31): (1) and (3)
+# by the build's switches, which the lay holds by what the build made --
+# libgiac.so.0.0.0 below opens no libraries (no dlopen or dlmopen taken),
+# and a KhiCAS program installed would be refused as undeclared; (2) is
+# unreached with atomos-giac's one thread -- cocoa.cc:23804, :23818 and
+# :23862 are behind more threads than one -- which atomos-giac's tests
+# hold, and under the answers helper's Landlock both places are refused
+# with Giac's answers unchanged (its confined test, on Debian's 1.9.0.93
+# until roadmap M24.25 links the line's libgiac).
+tag_tree:
+  no_repository:
+    page: https://www-fourier.univ-grenoble-alpes.fr/~parisse/install_en.html
+    read: 2026-12-31
+  holder:
+    description: https://deb.debian.org/debian/pool/main/g/giac/giac_2.1.0.1+dfsg2-3.dsc
+    key:
+      file: giac-debian.asc
+      sha256: 33421a7fd83658a080c9f45da0292c205f3cbb6a4d2f7af8132fc118dfc84fca
+    archive: https://deb.debian.org/debian/pool/main/g/giac/giac_2.1.0.1+dfsg2.orig.tar.xz
+    sha256: 3fd4f06a75e386dc13690b3f43dcdbaf0df35b7060d7a7b8952ea0c2efdf6c0a
+    differences: giac.tsv

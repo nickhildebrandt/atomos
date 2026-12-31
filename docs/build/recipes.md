@@ -36,7 +36,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go`, `gn` or `configure` (a configure script of FFmpeg's design: FFmpeg's, libvpx's; [below](#ffmpeg-and-its-codecs)) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
-| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
+| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. A file may be declared to open no libraries (`opens_no_libraries`, with its reason): the lay reads what the build installed there as an object and refuses it where it takes `dlopen` or `dlmopen` from another, or is no object, so that a switch that keeps such loading out of a build is held by what the build made -- giac's library, whose `insmod` and grobx loader are off by `disable: dl` alone (decision 0204). |
 
 Every claim about the release -- a switch, the licence, a constraint, the
 platform, the install's targets, a library's link -- carries `verified_in`:
@@ -773,6 +773,7 @@ recipe's tag's tree says:
 | `trusted` | Generated files the build reads and atomos takes on trust until it makes them itself: each group with `why` they are generated and the roadmap `row` that is to regenerate them, each file with its `path` and the `sha256` of its bytes in the release. A release whose file there holds other bytes is refused. |
 | `removed` | Files the release adds that the build needs not, each group with its `reason`: the plan removes them before the build, so they reach neither the build nor the image. A file the release changes is never removed. |
 | `exceptions` | Files the build neither reads nor installs -- documentation the image does not hold -- taken as the release has them, each group with its `reason`: what made them, from what. |
+| `no_repository`, `holder` | Instead of all of the above, for a release whose project keeps no repository ([below](#a-release-without-a-repository)): the page that says so and the day it was read, and the second holder the release is held to. |
 | `absent` | Instead of all of the above: why there is no tree to hold the release to -- no archive of its tag can be fetched (libtirpc; elfutils, whose sourceware.org answers atomos's machines with 403 and 429), or the project has no git tag (GMP's Mercurial). The record says the reason in its stead: a release held to no tree says so. |
 
 A file the release **adds** (the tree has none at its path) or
@@ -872,6 +873,51 @@ and zstd's key, which OpenPGP's algorithm 3 names), and libglvnd's
 because the forge's archive is no longer the bytes its recipe pins. Their trees, held alone, are their
 releases' as the recipes account for them. The roadmap's row M24.86
 lists these refusals.
+
+### A release without a repository
+
+Giac's project publishes its sources as tarballs and keeps no public
+repository: its installation page names none
+(`no_repository`: the page and the day it was read). Its release is
+held neither by a bare exemption nor by a mirror's tag, but by a second,
+independent holder: Debian, whose uploader signs the source package's
+description (`.dsc`). The `holder` names that description, the key it is
+verified by (its file and the SHA-256 of its key packet, as every key of
+the line is pinned), the holder's archive and its SHA-256, and the
+`differences` file. The facility verifies the description against the key, takes
+the archive's SHA-256 from its `Checksums-Sha256` section and holds the
+archive to both the description and the recipe, then compares the release
+with the archive file by file
+([`atomos_engine::holder`](../../crates/atomos-engine/src/holder.rs)):
+each file the holder removed, changed or added, with both SHA-256s, must
+be the line the differences file holds
+(`crates/atomos-base-line/data/holders/`), or the release is refused.
+That file is written by a command, never by hand: the engine's
+measurement `every_nearest_holder_s_differences_are_the_line_s`, run with
+`ATOMOS_LINE_FILES` and `ATOMOS_BLESS=1`. A source with neither a tag nor
+a second holder is refused. The watch reads both places
+(`watch.holder`): the project's listing for a new release, and the
+holder's directory, where a newer package is nearer to the release.
+
+Giac 2.1.0-7 is held to Debian's 2.1.0.1+dfsg2 (2026-12-31, the
+coordinator's ruling): Debian's archive is 2.1.0-1 less the files it
+removes as not free; the release's differences from it are those of
+2.1.0-1 to 2.1.0-7 besides. Those were read once, as code: they add
+grobx, a Groebner library loaded at run time with `dlopen` (behind
+`HAVE_LIBDL`, off by `disable: dl`, which the lay holds by
+`opens_no_libraries`), KhiCAS's programs, which start programs and write
+below `$HOME` (off by `disable: khicas`; an installed program the recipe
+does not declare is refused), and a memory budget and NUMA placement for
+Groebner bases computed with more threads than one, which read
+`/proc/self/status`, `/proc/meminfo` and `/sys` and write
+`/proc/self/clear_refs` -- unreached with atomos-giac's one thread,
+which its tests hold. Nothing of them reaches the network.
+
+GSL 2.9 and MPFI 1.5.4 have repositories and are held to their trees.
+MPFI's tag 1.5.4 names a tree of 2018 that departs from the release in 57
+files; the release is `make dist` of commit 44b3c2313 of 2022-04-01, and
+its recipe pins that commit's tree, the archive taken from the project's
+GitLab.
 
 ## The compiler
 

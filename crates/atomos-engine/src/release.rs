@@ -414,6 +414,70 @@ pub fn listed(
     listing(list_url, key, list, named, (now, Judged::Pinned)).map(|verified| verified.signers)
 }
 
+/// Whether `description`, a second holder's clear-signed description of
+/// its copy of a source -- a Debian source package's `.dsc`, fetched from
+/// `url` -- is signed by `key`, carried and pinned as `(name, file, pin)`,
+/// as of `now`, and names `sha256` for the archive `name` in its
+/// `Checksums-Sha256` field, as `dpkg-source` writes it: the digest, the
+/// size and the name, each line indented by a space. The key is judged as
+/// [`verify`] judges a pinned release's.
+/// Returns the fingerprints of the keys whose signatures held.
+///
+/// # Errors
+///
+/// [`Unverified`]: a key that is not the one pinned, a signature that does
+/// not hold, or a description that does not name the archive so.
+pub fn described(
+    url: &str,
+    key: (&str, &[u8], &str),
+    description: &[u8],
+    (sha256, name): (&str, &str),
+    now: SystemTime,
+) -> Result<Vec<String>, Unverified> {
+    let (key, carried, pin) = key;
+    let keyring = keyring(key, pin, carried, Judged::Pinned)?;
+    let verified =
+        verify_cleartext(&keyring, bounded(description, url)?, now).map_err(|error| {
+            Unverified::Signature {
+                url: format!("{url}, the holder's signed description"),
+                why: atomos_error::said(&error),
+            }
+        })?;
+    if !checksummed(&verified.text, sha256, name) {
+        return Err(Unverified::Disagrees {
+            url: url.to_owned(),
+            why: format!(
+                "signed by {}, its Checksums-Sha256 do not name {sha256} for {name}",
+                verified.signers.join(", ")
+            ),
+        });
+    }
+    Ok(verified.signers)
+}
+
+/// Whether a source package's description names `sha256` for `name` in
+/// its `Checksums-Sha256` field: a line of the field's own, after it and
+/// before the next field, of the digest, the size in decimal and the name
+/// (Debian Policy 5.6.24).
+fn checksummed(description: &str, sha256: &str, name: &str) -> bool {
+    description
+        .lines()
+        .skip_while(|line| *line != "Checksums-Sha256:")
+        .skip(1)
+        .take_while(|line| line.starts_with(' '))
+        .any(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            matches!(
+                fields[..],
+                [digest, size, file]
+                    if digest == sha256
+                        && file == name
+                        && !size.is_empty()
+                        && size.bytes().all(|byte| byte.is_ascii_digit())
+            )
+        })
+}
+
 /// [`listed`]'s check, giving the list as it verified: its signers and the
 /// moments their signatures were made.
 fn listing(

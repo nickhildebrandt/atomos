@@ -206,6 +206,10 @@ fn trials() -> Vec<Trial> {
             "a_question_that_does_not_read_is_answered_invalid",
             a_question_that_does_not_read_is_answered_invalid,
         ),
+        Trial::test(
+            "giac_answers_the_same_under_landlock_which_refuses_it_proc_and_sys",
+            giac_answers_the_same_under_landlock_which_refuses_it_proc_and_sys,
+        ),
         // A measurement, run by hand: "a measurement: run it with
         // --ignored when the engine, the helper or the layers change"
         // (measurement 0402).
@@ -268,6 +272,7 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
             ),
         ),
         "run" => Some(started_program()),
+        "algebra" => Some(algebra()),
         "memory" => {
             let mut taken: Vec<u8> = Vec::new();
             Some(match taken.try_reserve_exact(1 << 30) {
@@ -340,6 +345,51 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
         }
         other => Some(format!("unknown action {other:?}")),
     }
+}
+
+/// What the Calculator asks Giac in [`algebra`]: its commands, `solve` of a
+/// polynomial and of an equation of radicals among them, which Giac may
+/// answer through its Groebner bases. No Groebner basis is asked by name: an
+/// `atomos_giac::Input` holds no list, so `gbasis` and a system of
+/// equations reach Giac through none.
+const ALGEBRA: [&str; 5] = [
+    "solve(v0^4-5*v0^2+6=0,v0)",
+    "solve(sqrt(v0+1)+sqrt(v0)=3,v0)",
+    "factor(v0^4-v1^4)",
+    "integrate(v0*exp(v0),v0)",
+    "simplify((v0^2-v1^2)/(v0-v1))",
+];
+
+/// What came of opening `/proc/self/clear_refs` for writing and reading
+/// `/sys/devices/system/cpu/online` -- the kinds of place Giac 2.1.0-7's
+/// Groebner bases write and read with more threads than one (its
+/// `cocoa.cc:364` and `:293`) -- and Giac's answers to [`ALGEBRA`], in
+/// one line: `clear_refs ok; sys ok; answers ...`.
+fn algebra() -> String {
+    let refused = |error: std::io::Error| format!("refused {}", error.raw_os_error().unwrap_or(-1));
+    let clear_refs = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/proc/self/clear_refs")
+        .map_or_else(refused, |_| "ok".to_owned());
+    let sys =
+        std::fs::read("/sys/devices/system/cpu/online").map_or_else(refused, |_| "ok".to_owned());
+    let answers = match atomos_giac::Giac::open() {
+        Err(error) => format!("unopened {}", atomos_error::said(&error)),
+        Ok(mut giac) => ALGEBRA
+            .iter()
+            .map(|text| {
+                let answer = atomos_giac::Input::new(text)
+                    .map_err(|error| atomos_error::said(&error))
+                    .and_then(|input| {
+                        giac.evaluate(&input)
+                            .map_err(|error| atomos_error::said(&error))
+                    });
+                format!("{text} -> {answer:?}")
+            })
+            .collect::<Vec<_>>()
+            .join("; "),
+    };
+    format!("clear_refs {clear_refs}; sys {sys}; answers {answers}")
 }
 
 /// A program started from inside the probe, `/bin/true` by the desktop's
@@ -612,6 +662,42 @@ fn the_reference_work_runs_under_the_helper_s_own_list() -> Result<(), Failed> {
         return Err(
             format!("the reference work under the helper's list: {asked:?}, {ended:?}").into(),
         );
+    }
+    Ok(())
+}
+
+/// Verifies: R18.5, R22.52 (opens no path) for Giac, the coordinator's
+/// ruling of 2026-12-31 on giac's -1 to -7: a refused write to
+/// `/proc/self/clear_refs` and an unreadable `/sys` change none of Giac's
+/// answers. Technique: breaker with control -- the Calculator's commands
+/// asked of Giac under the helper's Landlock and no new privileges, where
+/// both places are refused, and without layers, where both open; the
+/// answers alike. Not under the helper's list of system calls, which is
+/// the search's own trace and ends Giac at its first call off it: M12.58's
+/// helper asks the same case under its own list. Oracle: specification
+/// (Landlock: `EACCES`, 13); the answers without layers.
+///
+/// It runs Debian's Giac 1.9.0.93, which atomos-giac links today, and is
+/// no proof of 2.1.0-7's code until M24.25 shows it against the line's
+/// libgiac. What keeps 2.1.0-7's Groebner bases from those places is
+/// atomos-giac's one thread (its `cocoa.cc:23804`, `:23818` and `:23862`
+/// are behind more threads than one), which atomos-giac's
+/// `giac_computes_with_one_thread_and_no_input_sets_another` holds.
+fn giac_answers_the_same_under_landlock_which_refuses_it_proc_and_sys() -> Result<(), Failed> {
+    let (confined, _) = run(&["privileges,access", "algebra"]);
+    let (free, _) = run(&["none", "algebra"]);
+    let confined = confined.ok_or("the confined probe said nothing")?;
+    let free = free.ok_or("the probe without layers said nothing")?;
+    let answers = |said: &str| {
+        said.split_once("answers ")
+            .map(|(_, answers)| answers.to_owned())
+    };
+    if !confined.starts_with("clear_refs refused 13; sys refused 13; answers ")
+        || !free.starts_with("clear_refs ok; sys ok; answers ")
+        || answers(&confined) != answers(&free)
+        || free.contains("unopened")
+    {
+        return Err(format!("under Landlock: {confined}\nwithout layers: {free}").into());
     }
     Ok(())
 }

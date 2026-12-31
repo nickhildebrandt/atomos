@@ -373,5 +373,42 @@ fn every_unsigned_source_of_the_line_names_its_tag_s_tree() {
             }
         }
     }
-    assert_eq!(unsigned.len(), 24, "{unsigned:?}");
+    assert_eq!(unsigned.len(), 26, "{unsigned:?}");
+}
+
+/// Verifies: M24.86. Technique: exhaustive, over every recipe of the line.
+/// Oracle: specification (the coordinator's ruling of 2026-12-31).
+/// A release whose project keeps no repository is held to a second holder
+/// whose key and file of differences the line carries, and its watch reads
+/// the holder's listing beside the project's own, so that a nearer holder
+/// is seen; no other recipe names a holder's listing.
+#[test]
+fn a_release_without_a_repository_is_held_and_watched_at_its_second_holder() {
+    let mut line = atomos_base_line::recipes().expect("the line's recipes");
+    line.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
+    let mut held = Vec::new();
+    for recipe in &line {
+        let holder = recipe.tag_tree.as_ref().and_then(|tree| tree.holder());
+        assert_eq!(
+            holder.is_some(),
+            recipe.watch.holder.is_some(),
+            "{}: a holder and its listing come together",
+            recipe.name
+        );
+        if let Some(holder) = holder {
+            assert!(atomos_base_line::key(holder.key.file.as_str()).is_some());
+            let listed = atomos_base_line::holder(holder.differences.as_str()).expect("carried");
+            assert!(
+                listed.contains(&format!(
+                    "\nholder\t{}\t{}\n",
+                    holder.sha256,
+                    holder.archive.file()
+                )),
+                "{}: the file of differences names the holder's archive",
+                recipe.name
+            );
+            held.push(recipe.name.to_string());
+        }
+    }
+    assert_eq!(held, ["giac"]);
 }
