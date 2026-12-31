@@ -602,6 +602,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     written_of_the_policies(config, &mut take);
     if let plane::Management::Plane {
         perimeter: Some(perimeter),
+        ..
     } = &config.management
     {
         take(perimeter.at, "plane", "plane");
