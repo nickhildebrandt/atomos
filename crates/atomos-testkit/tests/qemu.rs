@@ -322,7 +322,9 @@ impl Parts {
             .expect("the parts, to themselves");
 
         let archive = Debian::asked(&root);
-        let image = kernel_named(&archive.newest(KERNEL).depends)
+        let newest = archive.newest(KERNEL).relationships();
+        let depends = &newest.expect("the kernel's relationships read").depends;
+        let image = kernel_named(depends)
             .unwrap_or_else(|| panic!("{KERNEL} depends on no kernel"))
             .to_owned();
         // Said, as the parts booted are the archive's of today, not a pin.

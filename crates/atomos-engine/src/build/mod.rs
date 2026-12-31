@@ -61,7 +61,7 @@ pub struct Assembled {
     pub upstream: Asked,
     /// What the archive's verified indexes say of each package: its
     /// checksum, for the record (Q-084).
-    pub catalogue: crate::index::Catalogue,
+    pub catalogue: std::sync::Arc<crate::index::Catalogue>,
     /// What a person has to be told about how this build came about (§6a).
     pub warnings: Vec<Warning>,
     /// What the steps were, for the record (§13).
@@ -297,6 +297,13 @@ pub enum Error {
          it fixes: the `apt` module's root step lays one from Debian's packages"
     )]
     Unbased,
+
+    /// What the store kept of an index holds a package whose relationships
+    /// or source do not read, found where the build first read them
+    /// ([`crate::index::Entry::relationships`]): no table this build's code
+    /// makes, said with the index it was kept for.
+    #[error(transparent)]
+    Unread(#[from] crate::index::Unread),
 
     /// The image is to hold packages only the project's consent for
     /// everything proprietary takes, and its project takes nothing
@@ -1776,12 +1783,17 @@ pub fn recipes(
 /// The first step that installs is allowed besides every package of the
 /// root: it is laid before anything else is installed (Q-375), by whichever
 /// step that is -- the apt module's own, in every image this project builds.
+///
+/// # Errors
+///
+/// [`Error::Unread`], for relationships of a package it weighs that do not
+/// read.
 fn allowed(
     plan: &plan::Plan,
     (catalogue, root): (&crate::index::Catalogue, &[String]),
     progress: &dyn Progress,
     first: usize,
-) -> Vec<crate::index::Weight> {
+) -> Result<Vec<crate::index::Weight>, Error> {
     let mut counted = std::collections::BTreeSet::new();
     let mut laid = Some(root);
     let mut weights = Vec::with_capacity(plan.steps.len());
@@ -1792,7 +1804,7 @@ fn allowed(
             .flatten()
             .unwrap_or_default();
         let installs = planned.step.installs.iter().chain(root).map(String::as_str);
-        let weight = catalogue.weight(installs, crate::resolve::ARCHITECTURE, &mut counted);
+        let weight = catalogue.weight(installs, crate::resolve::ARCHITECTURE, &mut counted)?;
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
             event!(
@@ -1809,7 +1821,7 @@ fn allowed(
         }
         weights.push(weight);
     }
-    weights
+    Ok(weights)
 }
 
 /// Each step's room grown by what it installs, as its limit is (Q-308): a
@@ -1866,14 +1878,21 @@ fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
 }
 
 /// The packages every image's root is laid from ([`Variant::Required`]), by
-/// name, as `universe` resolves them: none where it does not resolve them.
+/// name, as `universe` resolves them: none where it does not resolve them,
+/// which the step that lays the root says.
+///
+/// # Errors
+///
+/// [`Error::Unread`], for relationships of a package of the root that do
+/// not read, which no step mends.
 ///
 /// [`Variant::Required`]: atomos_modulekit::packages::Variant::Required
-fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
-    crate::resolve::root(universe, atomos_modulekit::packages::Variant::Required).map_or_else(
-        |_| Vec::new(),
-        |root| root.all().map(|chosen| chosen.name.clone()).collect(),
-    )
+fn root_names(universe: crate::resolve::Universe<'_>) -> Result<Vec<String>, Error> {
+    match crate::resolve::root(&universe, atomos_modulekit::packages::Variant::Required) {
+        Ok(root) => Ok(root.all().map(|chosen| chosen.name.clone()).collect()),
+        Err(crate::resolve::Error::Unread(unread)) => Err(unread.into()),
+        Err(_) => Ok(Vec::new()),
+    }
 }
 
 /// What the steps of `plan` would install, as the resolver chooses it --
@@ -1883,13 +1902,15 @@ fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
 ///
 /// # Errors
 ///
-/// [`Error::Proprietary`] and [`Error::Udisks`], as each refuses.
+/// [`Error::Proprietary`] and [`Error::Udisks`], as each refuses, and
+/// [`Error::Unread`] for relationships of a package chosen that do not
+/// read.
 fn held_ahead(
     config: &Config,
     plan: &plan::Plan,
     (catalogue, universe): (&crate::index::Catalogue, &crate::resolve::Universe<'_>),
 ) -> Result<(), Error> {
-    let planned = crate::supply::planned(plan, (catalogue, universe));
+    let planned = crate::supply::planned(plan, (catalogue, universe))?;
     consent::ahead(config, plan, (catalogue, &planned))?;
     udisks::ahead(config, plan, (catalogue, &planned))?;
     Ok(())
@@ -1940,6 +1961,43 @@ fn said_beside(
     }
 }
 
+/// Where the build machine reaches Debian's archives -- raced, where it
+/// names no `setting` of the release's mirrors, among the candidates of its
+/// own place (decision 0357), by `fetcher` -- and what the plan of a build
+/// `taken` as it is installs from there. Nothing is raced by a build that
+/// installs nothing, nor by one from a record, which takes
+/// snapshot.debian.org's. A machine of a run of several, `beside` the
+/// others, races, hears the archive and reads its indexes as the run's
+/// first machine to ask alike did (measurement 0564): one state of the
+/// archive, one catalogue a run.
+///
+/// # Errors
+///
+/// As [`crate::supply::supplied`].
+fn supplied(
+    (taken, plan): (
+        (
+            Option<&crate::recorded::Recorded>,
+            Option<&crate::lock::Locking>,
+        ),
+        &plan::Plan,
+    ),
+    (registry, cache): (&Registry, &Cache),
+    (fetcher, setting): (
+        &atomos_oci::fetch::Fetcher,
+        Option<crate::mirror::race::Setting>,
+    ),
+    (progress, at, beside): (&dyn Progress, &At, Option<run::Beside<'_>>),
+) -> Result<(reach::Reach, crate::supply::Supply), Error> {
+    let kept = beside.map(|beside| beside.seat.archive());
+    let installs = plan.installs();
+    let reach = reach::Reach::of(setting, (registry, cache), (fetcher, kept), installs);
+    let files = crate::supply::files_from(fetcher);
+    let around = (progress, at, kept);
+    let supply = reach.supplied(taken, (registry, cache), plan, &files, around)?;
+    Ok((reach, supply))
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
@@ -1964,22 +2022,17 @@ fn assembled(
     // kept under the state of the archive too -- asked only when some step
     // does install (Q-079).
     let mut rootfs = Rootfs::new();
-    let files = crate::supply::files_from(&fetcher);
-    // Where the build machine reaches Debian's archives: raced, where it
-    // names no mirror of the release's, among the candidates of its own
-    // place (decision 0357). Nothing is raced by a build that installs
-    // nothing, nor by one from a record, which takes snapshot.debian.org's.
     let setting = prepared.reaching.take().filter(|_| recorded.is_none());
-    let reach = reach::Reach::of(setting, (registry, cache), &fetcher, plan.installs());
-    let taken = (recorded.as_ref(), locking.as_ref());
-    let mut supply = reach.supplied(taken, (registry, cache), &plan, &files, (progress, at))?;
+    let taken = ((recorded.as_ref(), locking.as_ref()), &plan);
+    let around = (progress, at, beside);
+    let (reach, mut supply) = supplied(taken, (registry, cache), (&fetcher, setting), around)?;
     // A record whose packages the recorded state's indexes do not name so
     // was changed after it was written: refused before any step runs.
     crate::recorded::indexed(recorded.as_ref(), &supply.catalogue)?;
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
-    let root = root_names(&universe);
-    let weights = allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
+    let root = root_names(universe)?;
+    let weights = allowed(&plan, (&supply.catalogue, &root), progress, at.steps)?;
     // What the steps would install, held before the first of them runs --
     // what they did install is held again once they have.
     held_ahead(config, &plan, (&supply.catalogue, &universe))?;
@@ -2006,12 +2059,12 @@ fn assembled(
         usage: cache.usage(),
     };
     let first = run::first_to_run(&plan, registry, &cache, Some(&supplies));
-    held_before_the_steps(&plan, first, (sandbox, at.sandbox, progress))?;
+    held_before_the_steps(&plan, first, (sandbox, beside), (at.sandbox, progress))?;
     // What the sandbox left beside it that it could not take away, said
     // with the build's warnings (decision 0042; roadmap M24.6: a leftover
     // never refuses a build, and never goes unsaid).
     let left = sandbox.left_behind();
-    ahead((&plan, sandbox), &supplies, first);
+    ahead((&plan, sandbox), &supplies, first)?;
     // Where the machine is one of several built at once: every action it
     // will take said to the run before the first, the image's after its
     // steps (roadmap M15.79).
@@ -2039,8 +2092,6 @@ fn assembled(
         .passed_over
         .extend(reach.mirrors_among(fetcher.passed_over()));
     let mirror = reach.said(unkeyed, plan.installs(), &supply.passed_over);
-    // What the resolver read of the indexes is done with: the indexes go on.
-    drop(universe);
     let tree = (&rootfs, report.built.as_slice());
     crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue)?;
     let lock = crate::lock::held(
@@ -2081,9 +2132,14 @@ fn assembled(
     })
 }
 
+/// Whether the build sandbox can be made here ([`Sandbox::ready`]).
+type Ready<'r> = dyn Fn() -> Result<(), atomos_modulekit::sandbox::Refusal> + 'r;
+
 /// What is held before the steps from `first` on run: their largest room
 /// against this machine ([`held_by`]), and, where the plan has the stage
-/// `asked`, that the `sandbox` can be made ([`sandbox_asked`]).
+/// `asked`, that the `sandbox` can be made ([`sandbox_asked`]) -- as the
+/// run's first machine to ask found, where the machine is one of several
+/// built at once `beside` each other ([`crate::actions::Seat::ready`]).
 ///
 /// # Errors
 ///
@@ -2091,26 +2147,31 @@ fn assembled(
 fn held_before_the_steps(
     plan: &plan::Plan,
     first: usize,
-    (sandbox, asked, progress): (&dyn Sandbox, Option<usize>, &dyn Progress),
+    (sandbox, beside): (&dyn Sandbox, Option<run::Beside<'_>>),
+    (asked, progress): (Option<usize>, &dyn Progress),
 ) -> Result<(), Error> {
     held_by(crate::sandbox::room::Machine::this(), plan, first)?;
+    let ready = || match beside {
+        Some(beside) => beside.seat.ready(|| sandbox.ready()),
+        None => sandbox.ready(),
+    };
     if let Some(stage) = asked {
-        progress::stage(progress, stage, || sandbox_asked(plan, first, sandbox))?;
+        progress::stage(progress, stage, || sandbox_asked(plan, first, &ready))?;
     }
     Ok(())
 }
 
-/// Whether `sandbox` can be made here, asked once the archive and the pins
-/// say which steps of `plan` the cache holds -- all before `first` -- and
-/// before a package is fetched: a machine where it cannot builds what the
-/// cache holds all the same (decision 0055), and is refused at the first
-/// step it does not hold that installs packages.
+/// Whether the sandbox can be made here, as `ready` says, asked once the
+/// archive and the pins say which steps of `plan` the cache holds -- all
+/// before `first` -- and before a package is fetched: a machine where it
+/// cannot builds what the cache holds all the same (decision 0055), and is
+/// refused at the first step it does not hold that installs packages.
 ///
 /// # Errors
 ///
 /// [`Error::Sandbox`] for that step.
-fn sandbox_asked(plan: &plan::Plan, first: usize, sandbox: &dyn Sandbox) -> Result<(), Error> {
-    let Err(refusal) = sandbox.ready() else {
+fn sandbox_asked(plan: &plan::Plan, first: usize, ready: &Ready<'_>) -> Result<(), Error> {
+    let Err(refusal) = ready() else {
         return Ok(());
     };
     let said = atomos_error::said(&refusal);
@@ -2157,16 +2218,24 @@ fn uncached_installer(
 /// of the first of them ([`crate::supply::ahead`]), into the pool the
 /// sandbox keeps -- none for a sandbox that keeps no pool, or a plan whose
 /// every step is kept: fetched at once while the steps before them run.
-fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<'_>, first: usize) {
+///
+/// # Errors
+///
+/// [`Error::Unread`], as [`crate::supply::ahead`].
+fn ahead(
+    (plan, sandbox): (&plan::Plan, &dyn Sandbox),
+    supplies: &run::Supplies<'_>,
+    first: usize,
+) -> Result<(), Error> {
     let Some(pool) = sandbox.kept_packages() else {
-        return;
+        return Ok(());
     };
     let wanted = crate::supply::ahead(
         plan,
         (supplies.catalogue, supplies.universe),
         first,
         supplies.admitted,
-    );
+    )?;
     let directory = pool.join(crate::pool::DIRECTORY);
     let wanted: Vec<atomos_oci::fetch::Wanted> = wanted
         .into_iter()
@@ -2180,6 +2249,7 @@ fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<
         first + 1
     );
     supplies.fetch.ahead(wanted);
+    Ok(())
 }
 
 /// `plan` with the files its steps download pinned, before a step is keyed

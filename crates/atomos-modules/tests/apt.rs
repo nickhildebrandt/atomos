@@ -458,7 +458,8 @@ fn whose_policy_names_the_supplicant(
             packages.iter().copied(),
             "amd64",
             &mut std::collections::BTreeSet::new(),
-        );
+        )
+        .expect("their relationships read");
     let sandbox = &atomos_engine::run::Supplied {
         sandbox: given.sandbox,
         supplies: given.supplies,
