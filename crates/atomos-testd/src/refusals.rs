@@ -223,7 +223,7 @@ pub(crate) fn about(fields: &[&str]) -> Option<Answer> {
 }
 
 /// The refusals excused so far.
-fn excused() -> BTreeSet<Refusal> {
+pub(crate) fn excused() -> BTreeSet<Refusal> {
     EXCUSED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -1137,6 +1137,30 @@ pub(crate) fn excuse(
     Ok(came)
 }
 
+/// The line of the claim or breaker `id` that says the kernel's records of
+/// `came`, the refusals `provoked` declares, it excused
+/// ([`refusal::Excused`]): said on the daemon's transcript, so that a
+/// serial line judged beside the journal passes over exactly those records
+/// -- their stamps, made while it was asked or broken -- and no other.
+/// None where none of them is a record of the kernel's.
+pub(crate) fn excused_line(id: &str, provoked: &Provoked, came: &[Refusal]) -> Option<String> {
+    let stamps: Vec<refusal::Stamp> = came
+        .iter()
+        .filter_map(|refusal| match refusal.seen {
+            Said::Audit(stamp) => Some(stamp),
+            Said::Journal(_) => None,
+        })
+        .collect();
+    (!stamps.is_empty()).then(|| {
+        refusal::Excused {
+            id: id.to_owned(),
+            provoked: provoked.clone(),
+            stamps,
+        }
+        .to_string()
+    })
+}
+
 /// The kind of a claim whose probe an enforcer refuses on purpose, said
 /// before the claim inside it (docs/boot/testd.md).
 pub(crate) const PROVOKING: &str = "provoking";
@@ -1196,20 +1220,8 @@ pub(crate) fn provoking(
     }
     match excuse(journalctl, after, provoked) {
         Ok(came) => {
-            let stamps: Vec<refusal::Stamp> = came
-                .iter()
-                .filter_map(|refusal| match refusal.seen {
-                    Said::Audit(stamp) => Some(stamp),
-                    Said::Journal(_) => None,
-                })
-                .collect();
-            if !stamps.is_empty() {
-                say(&refusal::Excused {
-                    id: id.to_owned(),
-                    provoked: provoked.clone(),
-                    stamps,
-                }
-                .to_string());
+            if let Some(line) = excused_line(id, provoked, &came) {
+                say(&line);
             }
             answer
         }

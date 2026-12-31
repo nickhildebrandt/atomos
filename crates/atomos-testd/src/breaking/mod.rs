@@ -1119,6 +1119,7 @@ pub(crate) fn run_over(
     let declared = declared(breakers);
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
+        let before = crate::refusals::excused();
         let (came, timed) = timed(|| {
             broken(
                 (claim, declared.get(&claim.id)),
@@ -1137,6 +1138,18 @@ pub(crate) fn run_over(
             Broken::Failed(_) => failed += 1,
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
+        }
+        // The kernel's records of the refusal its breaker declares, which
+        // the break excused while it was broken: said, so that the serial
+        // line's judge passes over exactly these records and no other.
+        if let Some(Declared::Refusing { provoked, .. }) = declared.get(&claim.id) {
+            let excused: Vec<_> = crate::refusals::excused()
+                .difference(&before)
+                .cloned()
+                .collect();
+            if let Some(line) = crate::refusals::excused_line(&claim.id, provoked, &excused) {
+                transcript.say(&line);
+            }
         }
         let (took, at) = (timed.took.as_millis(), crate::answer::now());
         transcript.say(&came.line(claim, (took, at), &timed.hosted));
