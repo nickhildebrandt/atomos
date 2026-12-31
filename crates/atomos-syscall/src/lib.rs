@@ -60,6 +60,7 @@ pub mod fs;
 pub mod io;
 pub mod landlock;
 pub mod malformed;
+pub mod memory;
 pub mod mount;
 pub mod net;
 pub mod path;

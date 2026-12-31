@@ -116,13 +116,10 @@ pub(crate) fn answers(
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
             let (id, origin) = (*fields.first()?, *fields.get(2)?);
-            let kind = match fields.get(3..) {
-                Some(["unbuilt", _, inner, ..] | ["provoking", _, _, _, inner, ..]) => {
-                    Some((*inner).to_owned())
-                }
-                Some([kind, ..]) => Some((*kind).to_owned()),
-                _ => None,
-            };
+            let kind = fields
+                .get(3..)
+                .and_then(super::record::inner_kind)
+                .map(str::to_owned);
             let artefact = kind.as_deref() == Some("artefact");
             let claim = |answer, said: Option<&Line>| Claim {
                 kind: kind.clone(),
