@@ -10,10 +10,35 @@
 //! stripped from the file, which is given a `.gnu_debuglink` naming that
 //! file and its CRC -- what a debugger follows to find it. A static
 //! library, an `ar` archive of objects, is treated member by member by the
-//! same tool, and given no link: no debugger loads an archive. The tool is
-//! the official LLVM's `llvm-objcopy`, which the line's compilers come
-//! with ([`atomos_recipe::toolchain::LLVM`]), started as every program of a
-//! plan is, through the sandbox's door.
+//! same tool, and given no link: no debugger loads an archive.
+//!
+//! - **The debug file's sections are compressed with zstd**
+//!   (`--compress-debug-sections=zstd`; `SHF_COMPRESSED`,
+//!   `ELFCOMPRESS_ZSTD`): it is never shipped, and the readers of a
+//!   separated file -- gdb, elfutils, LLVM's -- read zstd, which wrote the
+//!   files measured 6.0 % smaller than zlib in less than half its time
+//!   (measurement 0571). The workspace's own test programs keep zlib,
+//!   which the Rust standard library's backtrace reads where it runs
+//!   (measurement 0495).
+//! - **One rule for the symbol table, `.symtab`:** a program or a shared
+//!   library is stripped of it (`--strip-all`), as REQ-BUILD-210 asks of
+//!   every program a release ships and as atomos's own Rust programs are
+//!   (the release profile's `strip = "symbols"`); its debug file keeps it,
+//!   for symbolising on the host. Two files keep theirs, the C library's
+//!   loader and the C library ([`SYMBOLS_KEPT`]): valgrind sets its
+//!   mandatory redirections on the loader by its symbols, and gdb's thread
+//!   debugging (`libthread_db`) finds the C library's own by them, as
+//!   distributions keep them (measurement 0571; the coordinator,
+//!   2026-12-31). A relocatable object of either class and byte order
+//!   (GRUB's ELF32 modules among them) and a static library keep theirs
+//!   (`--strip-debug`): a linker, or a loader of modules, links them by
+//!   it. The section `.comment`, which `--strip-all` would take too, stays:
+//!   what made the file, which the toolchain's leak check reads
+//!   (`atomos_engine::contamination`).
+//!
+//! The tool is the official LLVM's `llvm-objcopy`, which the line's
+//! compilers come with ([`atomos_recipe::toolchain::LLVM`]), started as
+//! every program of a plan is, through the sandbox's door.
 //!
 //! A file whose debug information is there already -- separated by an
 //! earlier pass into the same destination, carried with it -- is left as
@@ -70,10 +95,32 @@ pub enum Unseparated {
 /// What a file of the destination is, by its first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Object {
-    /// An ELF file: a program, a shared library, an object.
-    Elf,
+    /// An ELF file that is no relocatable object: a program, a shared
+    /// library.
+    Loaded,
+    /// A relocatable object (`ET_REL`) of either class and byte order
+    /// ([`atomos_elf::is_relocatable`]), which a linker, or a loader of
+    /// modules, links by its symbol table.
+    Relocatable,
     /// An `ar` archive: a static library.
     Archive,
+}
+
+/// The programs and libraries that keep their symbol table, below the
+/// destination: the C library's loader and the C library, as glibc's
+/// recipe installs them, whose symbols valgrind and gdb's thread
+/// debugging read on the machine.
+pub const SYMBOLS_KEPT: [&str; 2] = ["usr/lib/ld-linux-x86-64.so.2", "usr/lib/libc.so.6"];
+
+/// How the file at `relative` of `object`'s kind is stripped: of its
+/// symbol table but `.comment` for a program or a library but those of
+/// [`SYMBOLS_KEPT`], of its debug sections alone for any other.
+fn stripping(object: Object, relative: &str) -> &'static [&'static str] {
+    if object == Object::Loaded && !SYMBOLS_KEPT.contains(&relative) {
+        &["--strip-all", "--keep-section=.comment"]
+    } else {
+        &["--strip-debug"]
+    }
 }
 
 /// The debug information of every ELF file and archive below the
@@ -110,8 +157,13 @@ pub fn separated(
             cause,
         })?;
         let tool = objcopy();
-        let mut stripped = vec![tool.clone(), "--strip-debug".to_owned()];
-        if object == Object::Elf {
+        let mut stripped = vec![tool.clone()];
+        stripped.extend(
+            stripping(object, &relative)
+                .iter()
+                .map(|option| (*option).to_owned()),
+        );
+        if object != Object::Archive {
             stripped.push(format!("--add-gnu-debuglink={kept}"));
         }
         stripped.push(file.clone());
@@ -119,6 +171,7 @@ pub fn separated(
             vec![
                 tool.clone(),
                 "--only-keep-debug".to_owned(),
+                "--compress-debug-sections=zstd".to_owned(),
                 file.clone(),
                 kept,
             ],
@@ -187,10 +240,12 @@ fn objects(top: &Path) -> Result<Vec<(String, Object)>, Unseparated> {
     Ok(found)
 }
 
-/// What the file at `path` is by its first bytes, if an object at all.
+/// What the file at `path` is by its first bytes -- an ELF file's whole
+/// header, which says whether it is a relocatable object -- if an object
+/// at all.
 fn object(path: &Path) -> Result<Option<Object>, std::io::Error> {
     use std::io::Read as _;
-    let mut start = [0u8; 8];
+    let mut start = [0u8; atomos_elf::HEADER];
     let mut file = std::fs::File::open(path)?;
     let mut read = 0;
     while read < start.len() {
@@ -200,8 +255,10 @@ fn object(path: &Path) -> Result<Option<Object>, std::io::Error> {
         }
     }
     let start = &start[..read];
-    Ok(if atomos_elf::is_elf(start) {
-        Some(Object::Elf)
+    Ok(if atomos_elf::is_relocatable(start) {
+        Some(Object::Relocatable)
+    } else if atomos_elf::is_elf(start) {
+        Some(Object::Loaded)
     } else if start.starts_with(atomos_archive_read::ar::MAGIC) {
         Some(Object::Archive)
     } else {
