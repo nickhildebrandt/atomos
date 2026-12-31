@@ -106,9 +106,14 @@ pub(crate) const PASSPHRASE: &str = "a passphrase for an acceptance test";
 /// The acceptance tests' administrator key, one for every test: made by
 /// the first `atomos admin init`, and opened by every one after it
 /// ([`admitted`]).
+///
+/// Its directory is named for the key with its seed beside it: a key made
+/// before an administrator's keys came from one sealed seed still lies in
+/// the targets of trees built then, and a test that met it there found a
+/// seed no key beside it opened.
 pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
     env!("CARGO_TARGET_TMPDIR"),
-    "/acceptance-administrator/id_atomos"
+    "/acceptance-administrator-seeded/id_atomos"
 );
 
 /// The acceptance tests' administrator admitted to the project `project` --
