@@ -121,7 +121,7 @@ fn entry_of(disk: &Path, block: u64, number: u32) -> Result<Option<Entry>, Unrea
     if file.read_exact(&mut header).is_err() {
         return Ok(None);
     }
-    let Some(place) = atomos_init::esp::entries(&header, block) else {
+    let Some(place) = atomos_init_interface::partition::entries(&header, block) else {
         return Ok(None);
     };
     let mut entries = vec![0u8; usize::try_from(place.length()).unwrap_or(0)];

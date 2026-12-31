@@ -34,7 +34,7 @@
 //! use atomos_fat::boot::{Kind, Sector};
 //! use atomos_fat::check::{self, Volume};
 //! use atomos_fat::read::Reader;
-//! use atomos_fat::write::{self, File, Format, Layout};
+//! use atomos_fat::write::{self, File, Format, Layout, Room};
 //!
 //! let files = [File {
 //!     path: "EFI/BOOT/BOOTX64.EFI",
@@ -50,6 +50,7 @@
 //!     cluster: Some(512),
 //!     label: *b"NO NAME    ",
 //!     serial: 1,
+//!     room: Room::Whole,
 //! };
 //! let bytes = write::write(&files, layout, &format)?
 //!     .laid()

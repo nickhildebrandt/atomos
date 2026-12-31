@@ -838,6 +838,12 @@ fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED), &slot);
+    // The ESP's machine record, on `/run` before systemd: every set of the
+    // vault's files its copies hold, for the unit that opens the vault
+    // (decision 0304 §3).
+    if run.is_ok() {
+        machine_id::record(Path::new(MERGED), &slot.carried);
+    }
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
