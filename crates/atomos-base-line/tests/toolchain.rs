@@ -517,8 +517,19 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
     );
     // A recipe's source.
     let mut moved = recipes.clone();
-    let text = include_str!("../data/recipes/linux-headers.yaml")
-        .replace("size: 162733828", "size: 162733829");
+    // Its pinned size, one byte more, whatever release the recipe takes.
+    let headers = include_str!("../data/recipes/linux-headers.yaml");
+    let size = headers
+        .lines()
+        .find_map(|line| line.strip_prefix("  size: "))
+        .expect("the release's size");
+    let larger = size.parse::<u64>().expect("a size") + 1;
+    let text = headers.replacen(
+        &format!("  size: {size}\n"),
+        &format!("  size: {larger}\n"),
+        1,
+    );
+    assert_ne!(text, headers, "the size changed");
     moved[3] = read_recipe("linux-headers", &text);
     assert_ne!(toolchain_key(&line, &moved, [0; 32], [1; 32]), base);
     // What the sandbox shows the build.

@@ -40,11 +40,11 @@ const DEPARTURES: [(&str, &str); 53] = [
     // the line sets, or keeps off for the reason given there.
     (
         "CONFIG_RANDOM_KMALLOC_CACHES",
-        "transitional (mm/Kconfig:311@v7.3.10): KMALLOC_PARTITION_CACHES is set",
+        "transitional (mm/Kconfig:311@v7.3.11): KMALLOC_PARTITION_CACHES is set",
     ),
     (
         "CONFIG_CFI_CLANG",
-        "transitional (arch/Kconfig:970@v7.3.10): CFI, off until OpenZFS has PR #19562",
+        "transitional (arch/Kconfig:970@v7.3.11): CFI, off until OpenZFS has PR #19562",
     ),
     ("CONFIG_CFI_PERMISSIVE", "asked of CFI_CLANG, as above"),
     ("CONFIG_CFI_AUTO_DEFAULT", "asked of CFI_CLANG, as above"),
@@ -58,7 +58,7 @@ const DEPARTURES: [(&str, &str); 53] = [
     (
         "CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY",
         "integrity (M24.13): confidentiality refuses kprobes, perf and tracefs \
-         (include/linux/security.h:151-155@v7.3.10)",
+         (include/linux/security.h:151-155@v7.3.11)",
     ),
     (
         "CONFIG_RANDSTRUCT_FULL",
@@ -223,10 +223,11 @@ struct Check {
 /// line's configuration golden, made on a build VM (2026-12-30; again
 /// 2026-12-31, `SELinux` built, which made `LSM_MMAP_MIN_ADDR` the
 /// configuration's again, roadmap M24.103; again on 2026-12-31 with IPE's
-/// switches) from
-/// `effective/linux-7.3.10.config` by kernel-hardening-checker 0.6.17.1
-/// (its release tarball, SHA-256
-/// 2383e851b44fe74c9a5db32919b897af05f022e676e8d1184cc53594bb9b344c).
+/// switches) from Linux 7.3.10's golden by kernel-hardening-checker
+/// 0.6.17.1 (its release tarball, SHA-256
+/// 2383e851b44fe74c9a5db32919b897af05f022e676e8d1184cc53594bb9b344c); the
+/// same report, byte for byte, of 7.3.11's (2026-12-31, kernel7311), whose
+/// golden differs only in the release its header names.
 /// Oracle: the checker's own verdicts, each one that reads a single option said again of the
 /// golden as the plan's hold step reads it -- so the report is the
 /// golden's.
@@ -235,7 +236,10 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
     let checks: Vec<Check> = atomos_json::from_str(&fixture("kernel/hardening.json"))
         .unwrap_or_else(|error| panic!("the report: {}", atomos_error::said(&error)));
     let golden = Format::Kconfig
-        .read(&fixture("effective/linux-7.3.10.config"))
+        .read(&fixture(&format!(
+            "effective/linux-{}.config",
+            linux().version
+        )))
         .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)));
     let line = |option: &str| {
         golden
@@ -300,7 +304,8 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
 /// kernelline, finding 2, and the coordinator's ruling on it). Technique:
 /// golden, the modules the build of the line's configuration installed
 /// (`kernel/modules.txt`, every module below `/usr/lib/modules/7.3.10`
-/// before the move, 2026-12-30), against the recipe. Oracle: the modules'
+/// before the move, 2026-12-30; the same list of 7.3.11's build,
+/// 2026-12-31), against the recipe. Oracle: the modules'
 /// own names, as `modules_install` lays them, and B7's list (D-20261222-2254:
 /// no gadget's controller).
 #[test]
@@ -605,14 +610,16 @@ fn unanswered<'a>(new: &'a str, stated: &[Statement]) -> Vec<&'a str> {
 ///
 /// The line's kernel departs from Linux's defaults only where one of its
 /// fragments or switches states it, each once, and a fragment states
-/// nothing but departures: every line Kconfig's `make savedefconfig` wrote
-/// of the resolved configuration on a build VM (2026-12-30, Linux 7.3.10,
-/// `kernel/defconfig-7.3.10`; made again 2026-12-31 with `SELinux`'s
-/// switches, roadmap M24.103, and with IPE's) is a statement, every fragment's line is one
-/// of them, and each stands under a group that says why (brief
-/// kernelownconfig, item 2a). A departure nothing states, a symbol stated
-/// twice, a line under no group or without the reason its group leaves to
-/// it, are each refused by name.
+/// nothing but departures: every line Kconfig's `make savedefconfig`
+/// wrote of the resolved configuration on a build VM (2026-12-30, Linux
+/// 7.3.10; made again 2026-12-31 with `SELinux`'s switches, roadmap
+/// M24.103, and with IPE's; on Linux 7.3.11 the same, byte for byte,
+/// 2026-12-31, `kernel/defconfig-7.3.11`, roadmap M24.112) is a
+/// statement, every fragment's line is one of them, and each stands
+/// under a group that says why (brief kernelownconfig, item 2a). A
+/// departure nothing states, a symbol stated twice, a line under no
+/// group or without the reason its group leaves to it, are each refused
+/// by name.
 #[test]
 fn the_kernel_departs_from_linux_s_defaults_only_where_it_states_it() {
     let linux = linux();
@@ -684,19 +691,20 @@ fn the_kernel_departs_from_linux_s_defaults_only_where_it_states_it() {
 /// reference.
 ///
 /// At a change of series nothing changes unstated: every fragment's line
-/// is a line of the resolved configuration (`effective/linux-<version>`);
-/// every symbol the resolution before had on, `y` or `m`
-/// (`kernel/previous.config`, the golden this one replaced), and has off
-/// or no longer has, is stated; and every symbol `make listnewconfig`
-/// names of that resolution on the new release
-/// (`kernel/listnewconfig-<version>.txt`, made on a build VM, 2026-12-30:
-/// none at 7.3.10) is stated -- each as a value set, or under a group that
-/// says upstream's default is taken (brief kernelownconfig, item 2b; the
-/// coordinator's ruling of 2026-12-31 on the review's finding 3). A line
-/// the resolution drops, a symbol turned off unstated and a new one
-/// nothing states are each refused by name; the switches are held by the
-/// plan's hold step (tests/effective.rs). A lane that makes the golden
-/// again lays the one it replaces as `kernel/previous.config`.
+/// is a line of the resolved configuration
+/// (`effective/linux-<version>`); every symbol the resolution before had
+/// on, `y` or `m` (`kernel/previous.config`, the golden this one
+/// replaced), and has off or no longer has, is stated; and every symbol
+/// `make listnewconfig` names of that resolution on the new release
+/// (`kernel/listnewconfig-<version>.txt`, made on a build VM,
+/// 2026-12-30: none at 7.3.10; 2026-12-31: none at 7.3.11) is stated --
+/// each as a value set, or under a group that says upstream's default is
+/// taken (brief kernelownconfig, item 2b; the coordinator's ruling of
+/// 2026-12-31 on the review's finding 3). A line the resolution drops, a
+/// symbol turned off unstated and a new one nothing states are each
+/// refused by name; the switches are held by the plan's hold step
+/// (tests/effective.rs). A lane that makes the golden again lays the one
+/// it replaces as `kernel/previous.config`.
 #[test]
 fn a_series_change_is_refused_until_each_new_and_dropped_symbol_is_stated() {
     let linux = linux();
@@ -776,7 +784,7 @@ fn a_series_change_is_refused_until_each_new_and_dropped_symbol_is_stated() {
 /// Debian's answers judged as atomos's own (brief kernelownconfig, item
 /// 3), read from the resolved configuration: of the partition tables only
 /// a PC's two, MBR and GPT (every parser of
-/// `block/partitions/Kconfig@v7.3.10`); a panicked machine restarts after
+/// `block/partitions/Kconfig@v7.3.11`); a panicked machine restarts after
 /// ten seconds; no IMA, EVM, Xen guest of KVM or SGX; and the rest of the
 /// item's switches as taken.
 #[test]

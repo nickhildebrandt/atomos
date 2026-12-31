@@ -10,13 +10,13 @@ crate's attribution).
 
 ## What the line's kernel took
 
-`tests/fixtures/effective/linux-7.3.10.config` is the `.config` Linux
-7.3.10's Kconfig wrote from the recipe's fragments with its switches after
+`tests/fixtures/effective/linux-7.3.11.config` is the `.config` Linux
+7.3.11's Kconfig wrote from the recipe's fragments with its switches after
 them (`make olddefconfig`), kept as the effective switches' golden;
-`tests/fixtures/kernel/defconfig-7.3.10` is what Kconfig's `make savedefconfig`
+`tests/fixtures/kernel/defconfig-7.3.11` is what Kconfig's `make savedefconfig`
 wrote of it (its `.sha256` beside it names the golden it was made of),
 `tests/fixtures/kernel/previous.config` the `.config` the golden replaced,
-and `tests/fixtures/kernel/listnewconfig-7.3.10.txt` what
+and `tests/fixtures/kernel/listnewconfig-7.3.11.txt` what
 `make listnewconfig` said of that previous resolution: Kconfig's output,
 not its code.
 

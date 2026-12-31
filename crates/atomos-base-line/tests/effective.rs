@@ -23,6 +23,13 @@ const HERE: &str = env!("CARGO_MANIFEST_DIR");
 const KERNEL: &str = "kernel:\n  fragments:\n    - file: a.config\n      sha256: \
                       0000000000000000000000000000000000000000000000000000000000000000\n";
 
+/// The `.config` the line's kernel recipe's release wrote on a build VM,
+/// named by that release: a recipe moved to another release has no golden
+/// until its own is made.
+fn line_kernel_record() -> String {
+    record(&format!("linux-{}.config", line_recipe("linux").version))
+}
+
 /// A record kept from the build VM.
 fn record(file: &str) -> String {
     std::fs::read_to_string(
@@ -1108,9 +1115,12 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
 /// tests' modules of the same tree (M24.16).
 #[test]
 fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
-    let golden = record("linux-7.3.10.config");
+    let golden = line_kernel_record();
+    let release = line_recipe("linux").version;
     assert!(
-        golden.contains("\n# Linux/x86_64 7.3.10 Kernel Configuration\n"),
+        golden.contains(&format!(
+            "\n# Linux/x86_64 {release} Kernel Configuration\n"
+        )),
         "the release's own configuration"
     );
     let effective = line_held(&line_build("linux"), &golden)
@@ -1221,7 +1231,7 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
 /// recipe's switches, which ask both unset.
 #[test]
 fn a_kernel_that_keeps_a_switch_of_selinux_s_at_run_time_is_refused() {
-    let golden = record("linux-7.3.10.config");
+    let golden = line_kernel_record();
     for (symbol, said) in [
         (
             "SECURITY_SELINUX_DEVELOP",
@@ -1255,7 +1265,7 @@ fn a_kernel_that_keeps_a_switch_of_selinux_s_at_run_time_is_refused() {
 /// Oracle: the order the line's kernel took, as the golden keeps it.
 #[test]
 fn a_test_image_starts_selinux_in_the_place_of_apparmor_in_the_line_s_order() {
-    let effective = line_held(&line_build("linux"), &record("linux-7.3.10.config"))
+    let effective = line_held(&line_build("linux"), &line_kernel_record())
         .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
     let order = effective
         .entries
