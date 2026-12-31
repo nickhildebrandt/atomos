@@ -1506,6 +1506,156 @@ mod tests {
         );
     }
 
+    /// A proxy's answers that open a tunnel while naming a framing -- a
+    /// `2xx` with `Content-Length`, `Transfer-Encoding` or both -- which a
+    /// client ignores (RFC 9110 section 9.3.6, RFC 9112 section 6.3 rule
+    /// 2): the proxy sends nothing after any of them but the target's.
+    const FRAMED: [&str; 4] = [
+        "HTTP/1.1 200 Connection established\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 200 Connection established\r\nContent-Length: 5\r\n\r\n",
+        "HTTP/1.1 200 Connection established\r\nTransfer-Encoding: chunked\r\n\r\n",
+        "HTTP/1.1 200 Connection established\r\nContent-Length: 5\r\n\
+         Transfer-Encoding: chunked\r\n\r\n",
+    ];
+
+    /// A proxy's answer that opens a tunnel, followed by five bytes of its
+    /// own before the client has sent any: the tunnel's first, which no
+    /// TLS server's handshake begins with.
+    const UNBIDDEN: &str = "HTTP/1.1 200 Connection established\r\nContent-Length: 5\r\n\r\nhello";
+
+    /// The origin behind every tunnel of the framing tests: OpenSSL's
+    /// `s_server` for `registry.test`, in a directory of the test's own
+    /// that holds its certificate and the root that signs it.
+    struct Registry {
+        /// The server, ended before its directory goes.
+        server: Server,
+        /// Where its certificates are.
+        temporary: tempfile::TempDir,
+    }
+
+    impl Registry {
+        /// The server started, on a root and a certificate made for it.
+        fn start() -> Self {
+            let temporary = directory("framed");
+            certificates(temporary.path(), "registry.test");
+            let server = Server::start(temporary.path());
+            Self { server, temporary }
+        }
+
+        /// The address a client asks of it through a tunnel.
+        fn address(&self) -> String {
+            format!("https://registry.test:{}/page", self.server.port)
+        }
+
+        /// Whether `head` is the `CONNECT` of a tunnel to it, as the proxy
+        /// read it.
+        fn connected(&self, head: &str) -> bool {
+            head.starts_with(&format!(
+                "CONNECT registry.test:{0} HTTP/1.1\r\nHost: registry.test:{0}\r\n",
+                self.server.port
+            ))
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-289. Technique: partition. Oracle: specification.
+    ///
+    /// Each framed answer opens the tunnel and the TLS exchange with the
+    /// origin behind it completes, the page read through it; bytes the
+    /// proxy sends after its head are the tunnel's, handed to TLS, which
+    /// refuses them -- never read as the answer's content, and no refusal
+    /// of the proxy's. The breaker is the refusal of a framed `2xx` put
+    /// back in `Proxy::opened`: the framed answers then fail here. curl
+    /// reads the same answers alike
+    /// (`curl_opens_the_same_tunnels_and_refuses_the_same_bytes`).
+    #[test]
+    fn a_proxy_s_success_opens_its_tunnel_whatever_framing_it_names() {
+        let origin = Registry::start();
+        let root = std::fs::read(origin.temporary.path().join("root.crt")).expect("the root");
+        // This client through a proxy answering `answer`: the page, or
+        // what failed said and whether the proxy refused; and the head the
+        // proxy read, once the page is read and the tunnel ended.
+        let ours = |answer: &'static str| {
+            let (port, proxy) = tunnelling(answer);
+            let proxied = Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy");
+            let roots = tls::Client::trusting_only(
+                &root,
+                atomos_cryptography::tls::revocation::Authority::Project,
+                unchecked(),
+            )
+            .and_then(|client| client.offering(OFFERED))
+            .expect("a client");
+            let page = client(Loopback, Trust::Roots(roots), both(proxied))
+                .get(&origin.address())
+                .call(bound())
+                .map_err(|failure| {
+                    (
+                        atomos_error::said(&failure),
+                        crate::refused_by_proxy(&failure),
+                    )
+                })
+                .map(|got| got.read().expect("the page reads whole"));
+            (page, proxy.join().expect("the proxy"))
+        };
+        for answer in FRAMED {
+            let (page, head) = ours(answer);
+            assert_eq!(page, Ok(b"ok".to_vec()), "{answer:?}");
+            assert!(origin.connected(&head), "{answer:?}: {head}");
+        }
+        let (page, head) = ours(UNBIDDEN);
+        let (why, refused) = page.expect_err("no TLS with the proxy's bytes");
+        assert!(why.contains("TLS with registry.test"), "{why}");
+        assert!(!refused, "{why}");
+        assert!(origin.connected(&head), "{head}");
+    }
+
+    /// Verifies: REQ-CRYPTO-289. Technique: differential. Oracle: reference.
+    ///
+    /// curl, a second reading of RFC 9112 section 6.3, through the same
+    /// stand-in proxy to the same origin: each framed answer opens its
+    /// tunnel and the page is read through it, and the proxy's bytes before
+    /// curl's first end its TLS handshake -- curl's code for that, 35 --
+    /// as they do for this client
+    /// (`a_proxy_s_success_opens_its_tunnel_whatever_framing_it_names`).
+    #[test]
+    #[ignore = "an oracle: needs curl and openssl, and the mechanism stage runs it"]
+    fn curl_opens_the_same_tunnels_and_refuses_the_same_bytes() {
+        let origin = Registry::start();
+        // curl through a proxy answering `answer`: how it ended and what
+        // it said, and the head the proxy read.
+        let curl = |answer: &'static str| {
+            let (port, proxy) = tunnelling(answer);
+            let through = format!("http://127.0.0.1:{port}");
+            let done = atomos_testkit::run::Run::new("curl")
+                .current_dir(origin.temporary.path())
+                .env_remove("no_proxy")
+                .env_remove("NO_PROXY")
+                .args(["-q", "--silent", "--show-error", "--cacert", "root.crt"])
+                .args(["--proxy", through.as_str(), origin.address().as_str()])
+                .output()
+                .expect("curl runs");
+            (done, proxy.join().expect("the proxy"))
+        };
+        for answer in FRAMED {
+            let (done, head) = curl(answer);
+            assert!(
+                done.status.success(),
+                "{answer:?}: {}",
+                String::from_utf8_lossy(&done.stderr)
+            );
+            assert_eq!(String::from_utf8_lossy(&done.stdout), "ok", "{answer:?}");
+            assert!(origin.connected(&head), "{answer:?}: {head}");
+        }
+        let (done, head) = curl(UNBIDDEN);
+        assert_eq!(
+            done.status.code(),
+            Some(35),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&done.stdout), "");
+        assert!(origin.connected(&head), "{head}");
+    }
+
     // Requirement: a proxy's refusals are said with the proxy and its
     // status line -- never its credentials -- and a refusal of its own
     // lasts where a failure to reach the target does not. Technique:
