@@ -1,0 +1,9 @@
+atomos-statement
+namespace atomos-drive/member
+space 00000000000000000000000000000002
+generation 0
+account 1
+device 00000000000000000000000000000001
+after 2 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+member 2
+role write
