@@ -260,6 +260,11 @@ pub struct Provider {
     /// What of the machine's `/run` it reads, alone of `/run`: a directory
     /// another service makes, which may not be there yet.
     pub reads: &'static [&'static str],
+    /// Whether its service reads the kernel's clocks beyond
+    /// `clock_gettime` -- `clock_adjtime`'s read of whether the clock is
+    /// set --, which its unit's system call filter then lets through
+    /// (decision 0207).
+    pub reads_clocks: bool,
 }
 
 /// The velocity brake's families (decision 0097), read from its ledger
@@ -278,6 +283,7 @@ pub const BRAKE: Provider = Provider {
         atomos_brake::clock::DIRECTORY,
         atomos_image::floor::DIRECTORY,
     ],
+    reads_clocks: true,
 };
 
 /// What the firewall's sets hold (decision 0092), read from the record the
@@ -289,6 +295,7 @@ pub const SETS: Provider = Provider {
     command: &[crate::threats::PROGRAM, "metrics"],
     account: Account::Named(crate::threats::SETS),
     reads: &["/run/atomos-feeds-sets"],
+    reads_clocks: false,
 };
 
 /// Every provider atomos declares.
