@@ -1,0 +1,203 @@
+# file 5.48's libmagic, the library that tells a file's type by its
+# content, libmagic.so.1, and its compiled database magic.mgc (roadmap
+# M24.19): what util-linux's `more` asks whether a file is text, as its
+# maker builds it (D-20261227-2310). `more` is its one consumer on the
+# line: util-linux links -lmagic into it alone
+# (text-utils/Makemodule.am:101@v2.42.4). The library alone: the release
+# always builds and installs the program `file` (src/Makefile.am:5), which
+# compiles the database at build time (magic/Makefile.am:388-403) and no
+# image carries, so it is left out.
+#
+# Licence: the release's own, file's COPYING, SPDX's
+# BSD-2-Clause-Darwin; the database is made from the release's
+# magic/Magdir under the same. `more` (BSD-4-Clause-UC and
+# GPL-2.0-or-later) takes it in.
+#
+# The release: the tarball astron.com publishes, signed by Christos
+# Zoulas's key (BE04995BA8F90ED0C0C176C471112AB16CB33B3A), DSA-1024 over
+# SHA-1, which the verifier does not take (the corelibs ruling of
+# 2026-12-24, item 3: no DSA for a source atomos fetches), and which
+# expired on 2026-08-15, after it signed 5.48: so the pin is atomos's own
+# SHA-256 of the file, after gpg found its signature good on 2026-12-30.
+# `released` is the moment that signature names.
+#
+# Switches: what the build host would decide, each a library or a header
+# configure takes where it finds it (configure.ac:37-75, 126-143,
+# 215-296; the release's own default, "auto"). With every default on a
+# Debian build VM (2026-12-30, atomos-build18 and atomos-build14) the
+# library linked libseccomp, libzstd, liblzma, libbz2 and libz, and
+# Landlock's header was found: the second's record is kept
+# (tests/fixtures/effective/libmagic/config-defaults.log), and refused.
+# - The decompressors: off. libmagic looks into a compressed file only
+#   when its caller asks it to (MAGIC_COMPRESS, src/compress.c:296-297),
+#   and `more` asks for the encoding alone (magic_open(MAGIC_MIME_ENCODING
+#   | MAGIC_SYMLINK), text-utils/more.c:2164@v2.42.4): with them on, every
+#   program that loads libmagic would load up to six libraries -- four on
+#   the build VM -- for a path no caller of the line takes. lzlib and lrzip
+#   have no recipe of the line.
+# - libseccomp and Landlock: off. They sandbox the program `file`
+#   (src/file.c:370-380, src/seccomp.c, src/landlock.c), which no image
+#   carries; libseccomp, found, is linked into the library too (LIBS).
+#
+# What a stranger's file meets in libmagic, and its bounds, is roadmap
+# M24.19's list (docs/build/recipes.md, "Readline and libmagic").
+name: libmagic
+project: file
+version: "5.48"
+tag: FILE5_48
+released: 2026-06-07T23:48:41Z
+licence:
+  expression: BSD-2-Clause-Darwin
+  verified_in: ["COPYING:1-29"]
+source:
+  url: https://astron.com/pub/file/file-5.48.tar.gz
+  sha256: ed14656883b23a364b4057c05595d93252da9bc473d30106519519d0da141283
+  size: 2693209
+  unsigned:
+    reason: "file signs its tarball with Christos Zoulas's DSA-1024 key over SHA-1, which the verifier does not take (corelibs ruling 2026-12-24, item 3), a key expired since 2026-08-15: the pin is atomos's own checksum of the file, taken on 2026-12-30 after gpg found its signature file-5.48.tar.gz.asc good"
+    announced: https://astron.com/pub/file/
+watch:
+  listing: https://astron.com/pub/file/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - disable: zlib
+        verified_in: ["configure.ac:37-40", "configure.ac:126-128", "configure.ac:215-217", "configure.ac:248-255", "src/compress.c:296-297"]
+        reason: {row: M24.19}
+        define: ZLIBSUPPORT
+      - disable: bzlib
+        verified_in: ["configure.ac:42-45", "configure.ac:129-131", "configure.ac:218-220", "configure.ac:256-263"]
+        reason: {row: M24.19}
+        define: BZLIBSUPPORT
+      - disable: xzlib
+        verified_in: ["configure.ac:47-50", "configure.ac:132-134", "configure.ac:221-223", "configure.ac:264-271"]
+        reason: {row: M24.19}
+        define: XZLIBSUPPORT
+      - disable: zstdlib
+        verified_in: ["configure.ac:52-55", "configure.ac:135-137", "configure.ac:224-226", "configure.ac:272-279"]
+        reason: {row: M24.19}
+        define: ZSTDLIBSUPPORT
+      - disable: lzlib
+        verified_in: ["configure.ac:57-60", "configure.ac:138-140", "configure.ac:227-229", "configure.ac:280-287"]
+        reason: {row: M24.19}
+        define: LZLIBSUPPORT
+      - disable: lrziplib
+        verified_in: ["configure.ac:62-65", "configure.ac:141-143", "configure.ac:230-232", "configure.ac:289-296"]
+        reason: {row: M24.19}
+        define: LRZIPLIBSUPPORT
+      - disable: libseccomp
+        verified_in: ["configure.ac:67-70", "configure.ac:234-236", "src/Makefile.am:23"]
+        reason: {row: M24.19}
+        define: HAVE_LIBSECCOMP
+      - disable: landlock
+        verified_in: ["configure.ac:72-75", "configure.ac:237-239", "src/Makefile.am:23"]
+        reason: {row: M24.19}
+        define: HAVE_LINUX_LANDLOCK_H
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4980,4986"]
+outputs:
+  runtime:
+    - file: /usr/lib/libmagic.so.1.0.0
+      mode: "0644"
+    - link: /usr/lib/libmagic.so.1
+      target: libmagic.so.1.0.0
+    # The database, where the library looks for it (src/Makefile.am:1,
+    # configure.ac:104): `more` loads the default (magic_load(..., NULL)).
+    - file: /usr/share/misc/magic.mgc
+      mode: "0644"
+  development:
+    - file: /usr/include/magic.h
+      mode: "0644"
+    - link: /usr/lib/libmagic.so
+      target: libmagic.so.1.0.0
+    - file: /usr/lib/pkgconfig/libmagic.pc
+      mode: "0644"
+  # The install lays these, and no switch of the release leaves them out.
+  left_out:
+    # The program: no image carries it.
+    - path: /usr/bin/file
+      reason: {row: M24.19}
+    # libtool's archive: a program linked against an input that holds it is
+    # given that input's directory as its run path by libtool -- `more`
+    # linked against it named the evidence build's directory in its
+    # DT_RUNPATH (2026-12-30, atomos-build18), and none without it.
+    - path: /usr/lib/libmagic.la
+      reason: {row: M24.19}
+    # The manual pages (doc/Makefile.am:2-8): the documentation is on the
+    # web only.
+    - path: /usr/share/man
+      reason: {decision: D-20261223-0309}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag FILE5_48, an annotated tag. The tarball
+# adds 21 files to it and changes none (git and atomos's reader on
+# atomos-build2, 2026-12-31): make dist's build files, each made by
+# autoconf 2.72, automake 1.18 or GNU libtool 2.4.7, which the tag
+# holds none of; it leaves out what the tag has beside the sources
+# (.github, fuzz, python's packaging, tests the release does not
+# carry, the .cvsignore files, and magic/Magdir/etf). Its build makes
+# no build file anew before it builds (no bootstrap): each generated
+# file it reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (the tag has no
+# .gitattributes). The tag's object names the commit and the commit
+# that tree (git cat-file on atomos-build2, 2026-12-31).
+tag_tree:
+  object: 612b66cc563e9667cc8e200eac294c848e01dc75
+  commit: eb754ace19fed5481d8142426543100a2d6bae4e
+  tree: fac768829d3da21345ab927ff294699c1fbc7592
+  export_tree: fac768829d3da21345ab927ff294699c1fbc7592
+  url: https://github.com/file/file/archive/refs/tags/FILE5_48.tar.gz
+  content: 9ce54ae1f98ee76f481ef28ab4a9b8e9b2521e5dfa8da0128109d1339c2edc51
+  trusted:
+    - why: "GNU config scripts libtoolize copies (timestamps 2021-06-03 and 2021-08-14); the tag holds neither"
+      row: M24.87
+      files:
+        - {path: config.guess, sha256: 08d7872073b808882e2342ff705d2a8e50d8915f6f1b881e341cd6f48ca6b9cb}
+        - {path: config.sub, sha256: 529ebd8800cc2e12b9ac30ea1fa628118fb2d65dc527a8ce5d4e07c831d0f50b}
+    - why: "auxiliary scripts automake --add-missing copies (scriptversion headers of automake's compile, depcomp, install-sh and missing)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: eaa5c695c8f6b067fd7e56b3d48b2126c3b70e99e54a7c32cd32cd22425fac4e}
+        - {path: depcomp, sha256: 52b8fc2e469996abe288c0c36b4eaf74ea1b1f314efc54b59c7e7efcde280587}
+        - {path: install-sh, sha256: bbb805976f51ade87ece3027b0fd98d1d1a05d2203c88ee6c06f0ed33afa0c65}
+        - {path: missing, sha256: 8161bd5effe31c7534631340d6f00d35c6536ae37de293ba43dd69fcf01b1cb4}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: 0298d4eb0b8808728d6e3abd1eea6dec7fdb19564d9ca6eb8d48fa32abe8270f}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.4.7 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: 75519a2034275c345ebdfa581eae6ebef21172594794ed581350c7e3995c3bbb}
+        - {path: m4/libtool.m4, sha256: 6847305792cd3ff45efda8f8c703c8a29cbe34718ef0ed0c74ef41db871f4c43}
+        - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+        - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+        - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+        - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+    - why: "made by aclocal 1.18 from configure.ac, acinclude.m4 and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 836c5bef7382eda527cee435bc002ab450b84ea18e6add0acd22bf47a95e836e}
+    - why: "made by autoconf 2.72 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 94bbeb5e2cf90dd7638f46d5b426e33334d7032ba4c2cd199fc204b85c77f648}
+    - why: "made by automake 1.18 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 624f773501aec33c070d905ae8eec25ebf783ed6cc83ad8e41ab0d7294ca467b}
+        - {path: doc/Makefile.in, sha256: d20f9199cd8ee1b75972764ac9dd2480fa2cfb1d354bb82b3d0a70069cf67fbe}
+        - {path: magic/Makefile.in, sha256: 553be3b2a9c531206c14de5001a88bfddb890fcf8e56e3ee2d29e9d4ec43fe4e}
+        - {path: python/Makefile.in, sha256: 7b46e755022ee13d6d5b43a1037a2c08e62e9cf93a6b4ab29425da3897f549cc}
+        - {path: src/Makefile.in, sha256: 532b6559ca6731e670607a4f9688f97606d795ce538a44a35ea43428c6f74168}
+        - {path: tests/Makefile.in, sha256: 505ec99d8fef04f61b08465a9b59db75099c671352812c59962158db0b2182c2}
