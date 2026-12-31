@@ -211,9 +211,12 @@ mod tests {
         atomos_cryptography::tls::Stream<Uninterrupted<TcpStream>>,
         atomos_cryptography::tls::Error,
     > {
-        let client =
-            Client::trusting_only(authority.as_bytes(), Checked::Not(Unchecked::TestAuthority))
-                .expect("a client");
+        let client = Client::trusting_only(
+            authority.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let stream = TcpStream::connect((ADDRESS, provider.port())).expect("a connection");
         client.connect(
             ADDRESS,

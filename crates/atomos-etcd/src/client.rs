@@ -118,8 +118,9 @@ impl std::fmt::Debug for Handed<'_> {
 }
 
 impl Handed<'_> {
-    /// The client of what was handed, its member's chain judged as
-    /// `checked` says ([`Client::at`]).
+    /// The client of what was handed, its member's chain taken by the
+    /// cluster's own authority alone, judged as `checked` says
+    /// ([`Client::at`]).
     ///
     /// # Errors
     ///
@@ -138,6 +139,7 @@ impl Handed<'_> {
             QUORUM,
             &String::from_utf8_lossy(&authority),
             &certified,
+            atomos_cryptography::tls::revocation::Authority::Cluster,
             checked,
         )
         .map_err(|error| Error::Authority {
@@ -156,10 +158,12 @@ impl Handed<'_> {
 
 impl Client {
     /// The etcd at `place`, reached by the files it names, its member's
-    /// chain judged as `checked` says -- the machine's revocation source,
-    /// made once in the program's `main`: a chain under the cluster's own
-    /// authority is named by no list, and its keys are asked of the
-    /// register. [`Client::handed`] and [`Handed::client`] in one.
+    /// chain taken by the cluster's own authority alone
+    /// ([`Authority::Cluster`](atomos_cryptography::tls::revocation::Authority::Cluster)):
+    /// the chain, the name and the term are judged, and no list names it;
+    /// the register is not asked of it yet (03-clientstanding brings that),
+    /// and the connection's verdict says so. [`Client::handed`] and
+    /// [`Handed::client`] in one.
     ///
     /// # Errors
     ///

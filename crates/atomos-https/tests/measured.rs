@@ -241,6 +241,7 @@ fn asking(case: Case) -> Asking {
             let client = Client::trusting_only(
                 plain(),
                 server.certificate(),
+                atomos_cryptography::tls::revocation::Authority::Project,
                 Checked::Not(Unchecked::TestAuthority),
             )
             .expect("a client");
