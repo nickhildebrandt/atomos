@@ -610,9 +610,10 @@ fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
     // The profiles the image enforces are loaded by its one loader first,
     // and then again by the test's in complain mode: what their services
     // do beyond them is traced, not refused.
-    if profiles.iter().any(|profile| {
-        atomos_config::expectations::ENFORCED.contains(&format!("{profile}.service").as_str())
-    }) {
+    if profiles
+        .iter()
+        .any(|profile| atomos_config::expectations::is_enforced(&format!("{profile}.service")))
+    {
         let loader = atomos_config::expectations::profiles_loader_unit();
         laid.push(
             Laid::file(

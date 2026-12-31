@@ -1,3 +1,113 @@
+== /etc/apparmor.d/atomos-media-policy@36398  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-media-policy@36398 service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-media-policy@36398 service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-media-policy@36398" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-media-policy mr,
+  # RuntimeDirectory=atomos-media-policy-36398
+  /run/atomos-media-policy-36398/ rwkl,
+  /run/atomos-media-policy-36398/** rwkl,
+  # ReadOnlyPaths=/usr/share/alsa /etc/alsa /usr/share/alsa-card-profile /sys/devices /run/udev/data
+  /usr/share/alsa r,
+  /usr/share/alsa/ r,
+  /usr/share/alsa/** r,
+  /etc/alsa r,
+  /etc/alsa/ r,
+  /etc/alsa/** r,
+  /usr/share/alsa-card-profile r,
+  /usr/share/alsa-card-profile/ r,
+  /usr/share/alsa-card-profile/** r,
+  /sys/devices r,
+  /sys/devices/ r,
+  /sys/devices/** r,
+  /run/udev/data r,
+  /run/udev/data/ r,
+  /run/udev/data/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=char-alsa rw
+  /dev/snd/ rw,
+  /dev/snd/* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_NETLINK
+  network unix seqpacket,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-media-policy@36398",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/alsa/conf.d/ r,
+  /sys/class/sound/ r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-aux.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-dock-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-fm.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-front-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-headphone-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-headset-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-internal-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-linein.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-mic-line.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-mic.conf.common r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-rear-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-tvtuner.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-video.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input.conf.common r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-headphones-2.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-headphones.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-lineout.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-speaker.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output.conf.common r,
+  /usr/share/alsa-card-profile/mixer/profile-sets/9999-custom.conf r,
+  /usr/share/alsa-card-profile/mixer/profile-sets/default.conf r,
+  /usr/share/alsa/alsa.conf r,
+  /usr/share/alsa/alsa.conf.d/50-pipewire.conf r,
+  /usr/share/alsa/alsa.conf.d/99-pipewire-default.conf r,
+  /usr/share/alsa/cards/HDA-Intel.conf r,
+  /usr/share/alsa/cards/aliases.conf r,
+  /usr/share/alsa/ctl/default.conf r,
+  /usr/share/alsa/pcm/default.conf r,
+  /usr/share/alsa/pcm/dmix.conf r,
+  /usr/share/alsa/pcm/dsnoop.conf r,
+  /usr/share/alsa/pcm/front.conf r,
+  /usr/share/alsa/pcm/hdmi.conf r,
+  /usr/share/alsa/pcm/iec958.conf r,
+  /usr/share/alsa/pcm/modem.conf r,
+  /usr/share/alsa/pcm/surround21.conf r,
+  /usr/share/alsa/pcm/surround40.conf r,
+  /usr/share/alsa/pcm/surround41.conf r,
+  /usr/share/alsa/pcm/surround50.conf r,
+  /usr/share/alsa/pcm/surround51.conf r,
+  /usr/share/alsa/pcm/surround71.conf r,
+}
 == /etc/pipewire/client.conf.d/62-atomos-realtime.conf  file, 0644, 0:0
 # Written by atomos: realtime scheduling asked of RealtimeKit's interface from the start, never tried by itself, which the sound units' realtime limit of 0 refuses (media, decision 0253).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -33,6 +143,16 @@ context.properties = {
     # Where no client asks for another: at most some 47 cycles a second.
     default.clock.quantum       = 1024
 }
+== /etc/pipewire/pipewire.conf.d/62-atomos-metadata.conf  file, 0644, 0:0
+# Written by atomos: the session's defaults, made by the daemon itself, which the session's sound policy reads and writes (media, D-20261229-1411).
+# Changes here are replaced on the next build; change the configuration instead.
+context.objects = [
+    # The session's defaults, made by the daemon itself and living with it: the
+    # session's policy reads the person's choice there and writes the effective one.
+    { factory = metadata
+        args = { metadata.name = default }
+    }
+]
 == /etc/pipewire/pipewire.conf.d/62-atomos-realtime.conf  file, 0644, 0:0
 # Written by atomos: realtime scheduling asked of RealtimeKit's interface from the start, never tried by itself, which the sound units' realtime limit of 0 refuses (media, decision 0253).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -45,6 +165,76 @@ module.rt.args = {
     # no raised one, so none is asked.
     nice.level = 20
 }
+== /etc/systemd/system/atomos-media-policy@36398.service  file, 0644, 0:0
+# Written by atomos: the atomos-media-policy@36398 service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=the person's sound session policy: the sound cards hosted, every stream linked, the person's volumes kept
+BindsTo=user-runtime-dir@36398.service pipewire@36398.service
+Wants=user@36398.service atomos-session-places-ada.service
+After=user-runtime-dir@36398.service user@36398.service pipewire@36398.service atomos-session-places-ada.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=notify
+Slice=user-36398-session.slice
+ExecStart=/usr/lib/atomos/atomos-media-policy
+Restart=always
+User=ada
+Group=ada
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_RUNTIME_DIR=/run/atomos-media-policy-36398/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-media-policy-36398/runtime/bus
+Environment=XDG_STATE_HOME=/run/atomos-media-policy-36398/state
+RuntimeDirectory=atomos-media-policy-36398
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/atomos-media-policy-36398/runtime
+BindPaths=-/home/ada/.local/state/atomos-media-policy:/run/atomos-media-policy-36398/state/atomos-media-policy
+ReadOnlyPaths=/usr/share/alsa -/etc/alsa /usr/share/alsa-card-profile /sys/devices -/run/udev/data
+InaccessiblePaths=-/run/atomos-media-policy-36398/runtime/systemd
+LimitNOFILE=65536
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+DeviceAllow=char-alsa rw
+PrivateIPC=yes
+AppArmorProfile=atomos-media-policy@36398
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.1
+
+[Install]
+WantedBy=pipewire@36398.service
+X-AtomosStartedBecause=a client of the person's sound server starts with it, after a crash too
 == /etc/systemd/system/pipewire-pulse@36398.service  file, 0644, 0:0
 # Written by atomos: the pipewire-pulse@36398 service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -192,106 +382,9 @@ X-AtomosExposure=0.7
 [Install]
 WantedBy=user-runtime-dir@36398.service
 X-AtomosStartedBecause=the person's sound server runs from their first login to their last
+== /etc/systemd/system/pipewire@36398.service.wants/atomos-media-policy@36398.service  link to ../atomos-media-policy@36398.service, 0777, 0:0
 == /etc/systemd/system/pipewire@36398.service.wants/pipewire-pulse@36398.service  link to ../pipewire-pulse@36398.service, 0777, 0:0
-== /etc/systemd/system/pipewire@36398.service.wants/wireplumber@36398.service  link to ../wireplumber@36398.service, 0777, 0:0
 == /etc/systemd/system/user-runtime-dir@36398.service.wants/pipewire@36398.service  link to ../pipewire@36398.service, 0777, 0:0
-== /etc/systemd/system/wireplumber@36398.service  file, 0644, 0:0
-# Written by atomos: the wireplumber@36398 service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=WirePlumber, the person's sound and video session manager
-BindsTo=user-runtime-dir@36398.service pipewire@36398.service
-Wants=user@36398.service atomos-session-places-ada.service
-After=user-runtime-dir@36398.service user@36398.service pipewire@36398.service atomos-session-places-ada.service
-
-[Service]
-Type=exec
-Slice=user-36398-session.slice
-ExecStart=/usr/bin/wireplumber
-Restart=always
-User=ada
-Group=ada
-Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
-Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
-Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
-Environment=XDG_SESSION_TYPE=wayland
-Environment=XDG_RUNTIME_DIR=/run/wireplumber-36398/runtime
-Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/wireplumber-36398/runtime/bus
-Environment=XDG_STATE_HOME=/run/wireplumber-36398/state
-RuntimeDirectory=wireplumber-36398
-RuntimeDirectoryMode=0700
-BindPaths=/run/user/36398:/run/wireplumber-36398/runtime
-BindPaths=-/home/ada/.local/state/wireplumber:/run/wireplumber-36398/state/wireplumber
-InaccessiblePaths=-/run/wireplumber-36398/runtime/systemd
-LimitNOFILE=65536
-
-# Decided by atomos, not by the service (§12).
-IPAddressDeny=any
-RestrictAddressFamilies=AF_NETLINK AF_UNIX
-CapabilityBoundingSet=
-DeviceAllow=char-alsa rw
-DeviceAllow=char-video4linux rw
-DeviceAllow=char-media rw
-PrivateIPC=yes
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-# LimitRTPRIO=0 in place of RestrictRealtime=yes: the same wall, set by the kernel
-# (decision 0253). A process of the unit is refused SCHED_FIFO, SCHED_RR and
-# SCHED_DEADLINE, with SCHED_RESET_ON_FORK and without (EPERM), and none raises
-# the limit again: its hard limit is 0, and it holds no CAP_SYS_RESOURCE.
-# atomos-realtime grants a thread realtime from outside. RestrictRealtime='s
-# filter refused, and had the kernel record, module-rt's SCHED_OTHER with
-# SCHED_RESET_ON_FORK on every start, which is no realtime policy; the limit
-# refuses what nobody asks.
-LimitRTPRIO=0
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service memfd_secret
-SystemCallFilter=~@privileged
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-X-AtomosExposure=1.2
-
-[Install]
-WantedBy=pipewire@36398.service
-X-AtomosStartedBecause=a client of the person's sound server starts with it, after a crash too
-== /etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf  file, 0644, 0:0
-# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and Bluetooth where PipeWire's plugin is (media).
-# Changes here are replaced on the next build; change the configuration instead.
-wireplumber.profiles = {
-  main = {
-    support.portal-permissionstore = disabled
-    script.client.access-portal = disabled
-    hardware.bluetooth = disabled
-  }
-}
-== /etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf  file, 0644, 0:0
-# Written by atomos: a card's node suspended after its seconds of silence, so that nothing of the sound stack wakes for silence (media, measurement 0447).
-# Changes here are replaced on the next build; change the configuration instead.
-monitor.alsa.rules = [
-  {
-    # Every card's node suspended after its seconds of silence, its stream
-    # closed, so that nothing wakes for silence (measurement 0447).
-    matches = [ { node.name = "~alsa_.*" } ]
-    actions = { update-props = { session.suspend-timeout-seconds = 5 } }
-  }
-]
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -323,9 +416,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the media module runs:
+enable atomos-media-policy@.service 36398
 enable pipewire-pulse@.service 36398
 enable pipewire@.service 36398
-enable wireplumber@.service 36398
 
 # The units the setup module runs:
 enable atomos-setup-installed.path

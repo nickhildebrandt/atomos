@@ -297,7 +297,16 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// from its manifest's `Enforcement`, which the unit builder writes, and
 /// which atomos-modules' tests hold to this list on every example. No row
 /// of [`UNPROFILED`] names one: its processes are profiled, and
-/// `hardening:apparmor/every_process_profiled` finds them enforced.
+/// `hardening:apparmor/every_process_profiled` finds them enforced. A row
+/// of a template (`<name>@.service`) holds each of its instances
+/// ([`is_enforced`]): every person's sound session policy,
+/// `atomos-media-policy@<uid>.service` (`atomos_peer::unit::MEDIA_POLICY`),
+/// which the media module lays for each person of a machine with sound
+/// ([`crate::media::sound_persons`]) as a unit of the system's manager in
+/// the person's session slice, a trusted service of the person's session
+/// whose profile is its own (the coordinator's ruling D-20261230-0038-3):
+/// one template's name, so that its enforced profile and its trace are one
+/// for every person.
 pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
@@ -312,18 +321,31 @@ pub const ENFORCED: &[&str] = &[
     CONSOLES_HALTED_UNIT,
     crate::schema::telemetry::SECURITY_UNIT,
     crate::schema::dns::SERVED_UNIT,
+    "atomos-media-policy@.service",
 ];
+
+/// Whether the profile of `unit` is enforced: a row of [`ENFORCED`] names it,
+/// or names its template, for an instance (`<name>@<instance>.service`).
+#[must_use]
+pub fn is_enforced(unit: &str) -> bool {
+    let template = unit
+        .split_once('@')
+        .and_then(|(name, rest)| Some(format!("{name}@.{}", rest.rsplit_once('.')?.1)));
+    ENFORCED
+        .iter()
+        .any(|row| *row == unit || template.as_deref() == Some(*row))
+}
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the holder of the way to sleep,
 /// the shipper of the security events, the observer of overlaps, the watch
 /// of the pods' tasks, what owns the links, the consoles' unit of a halting
-/// desktop, the resolver's front over TLS, the sizing units and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// desktop, the resolver's front over TLS, the sizing units, the restart's
+/// wait and the sound stack's -- and not the whole list, which every
+/// machine's claims and its hardening module's packages ask this of. On a
+/// cluster's member, also the unit of the founding's answers, started by a
+/// connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -336,6 +358,10 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(resolver_front(config));
     units.extend(sizing(config));
     units.extend(restart_wait(config));
+    // And each person's sound session policy, whose profile the one loader
+    // loads at the start as every other's, though the unit runs once the
+    // person is logged in ([`sound`]).
+    units.extend(sound(config));
     let mut enforced = enforced_among(&units);
     if config.cluster.is_some() {
         enforced.push(crate::project::FOUNDING_UNIT.to_owned());
@@ -359,7 +385,7 @@ pub fn parser_on(config: &Config) -> bool {
 fn enforced_among(daemons: &[String]) -> Vec<String> {
     daemons
         .iter()
-        .filter(|unit| ENFORCED.contains(&unit.as_str()))
+        .filter(|unit| is_enforced(unit))
         .cloned()
         .collect()
 }
@@ -790,7 +816,8 @@ pub const RESEARCHED: &[Researched] = &[
         checked: "2026-12-12",
         until: "2027-06-13",
     }, // The sound stack's units, each person's instance of a program
-    // Debian's `pipewire` and `wireplumber` ship (decision 0220).
+    // Debian's `pipewire` ships (decision 0220), or of the session's policy,
+    // atomos's own in WirePlumber's place (D-20261229-1411).
     Researched {
         unit: "pipewire@*.service",
         page: "docs/modules/media.md",
@@ -798,7 +825,7 @@ pub const RESEARCHED: &[Researched] = &[
         until: "2027-06-22",
     },
     Researched {
-        unit: "wireplumber@*.service",
+        unit: "atomos-media-policy@*.service",
         page: "docs/modules/media.md",
         checked: "2026-12-21",
         until: "2027-06-22",

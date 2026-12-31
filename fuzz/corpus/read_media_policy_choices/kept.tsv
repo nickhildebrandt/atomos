@@ -1,0 +1,7 @@
+# The sound choices of this person, kept by atomos-media-policy.
+# columns:	kind	subject	part	value
+profile	alsa_card.pci-0000_00_1f.3	-	output:analog-stereo+input:analog-stereo
+routes	alsa_card.pci-0000_00_1f.3	output:analog-stereo+input:analog-stereo	analog-output-speaker,analog-input-internal-mic
+volume	alsa_card.pci-0000_00_1f.3	analog-output-speaker	unmuted 0.4 0.4
+stream	Output/Audio:media.role:Music	-	unmuted 1 1
+default	audio.sink	-	alsa_output.pci-0000_00_1f.3.analog-stereo

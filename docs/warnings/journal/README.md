@@ -564,6 +564,19 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-store-key-previous-wrong`](#login-store-key-previous-wrong) | `atomos-login` | A password given as the one before opened nothing of a store key |
 | [`login-store-key-replaced`](#login-store-key-replaced) | `atomos-login` | A person's store key was sealed by another TPM, and is set aside |
 | [`login-offline-tries-used-up`](#login-offline-tries-used-up) | `atomos-login` | A password before was not tried: the TPM's count of failures stands at its limit |
+| [`media-policy-not-started`](#media-policy-not-started) | `atomos-media-policy` | The sound policy could not start |
+| [`media-policy-ended`](#media-policy-ended) | `atomos-media-policy` | The sound policy ended |
+| [`media-policy-card-taken`](#media-policy-card-taken) | `atomos-media-policy` | The sound policy took a sound card |
+| [`media-policy-card-left`](#media-policy-card-left) | `atomos-media-policy` | The sound policy let go of a sound card |
+| [`media-policy-capture-closed`](#media-policy-capture-closed) | `atomos-media-policy` | The sound policy closed a microphone while the session is away |
+| [`media-policy-capture-opened`](#media-policy-capture-opened) | `atomos-media-policy` | The sound policy opened a microphone again |
+| [`media-policy-card-not-taken`](#media-policy-card-not-taken) | `atomos-media-policy` | The sound policy could not take a sound card |
+| [`media-policy-camera-taken`](#media-policy-camera-taken) | `atomos-media-policy` | The sound policy took a camera |
+| [`media-policy-camera-left`](#media-policy-camera-left) | `atomos-media-policy` | The sound policy let go of a camera |
+| [`media-policy-camera-not-taken`](#media-policy-camera-not-taken) | `atomos-media-policy` | The sound policy could not take a camera |
+| [`media-policy-refused`](#media-policy-refused) | `atomos-media-policy` | PipeWire's daemon refused what the sound policy asked |
+| [`media-policy-choice-passed`](#media-policy-choice-passed) | `atomos-media-policy` | A sound choice of the person's was passed over |
+| [`media-policy-choices-not-kept`](#media-policy-choices-not-kept) | `atomos-media-policy` | The person's sound choices could not be read or kept |
 | [`network-manager-written`](#network-manager-written) | `atomos-network-manager` | The Network Manager wrote to the kernel |
 | [`network-manager-written-again`](#network-manager-written-again) | `atomos-network-manager` | The Network Manager made a write again and again |
 | [`network-manager-write-refused`](#network-manager-write-refused) | `atomos-network-manager` | The kernel refused a write of the Network Manager |
@@ -7846,6 +7859,162 @@ A person whose password was changed elsewhere signed in, and the password they h
 
 Nothing, where the person tries again later; many of them are guesses at a password on this machine, whoever makes them.
 
+## media-policy-not-started
+
+**The sound policy could not start.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=789766d9c9814aa1833fb42cd4740d4e`
+
+### What it says
+
+atomos-media-policy is started by the system's service manager in the person's session, as the person, with a state directory, and with no word. It ended at once, for the reason the entry says: its unit named no state directory or no runtime directory of the person's, PipeWire's daemon of the person did not answer on its socket, or the system bus, the kernel's announcements of devices or SPA's support plugin could not be reached. No program plays or records sound until it runs.
+
+### What to do
+
+Where a person started it by hand, nothing: it is started with the session. Otherwise read the cause: PipeWire's daemon not running is said by its own unit's entries; anything else is a fault of the version: report it.
+
+## media-policy-ended
+
+**The sound policy ended.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a16c1afeeca744f5861325910b285dfd`
+
+### What it says
+
+The sound policy lost PipeWire's daemon, the system bus or a descriptor it waits on -- the entry says which, with the cause -- and ended with a failure. Its cards' nodes went with it, so sound stopped; the service manager starts it again, and it takes the cards and links every stream again by itself.
+
+### What to do
+
+Nothing, where it was started again: sound comes back by itself. Where it ends again and again, read the cause; a daemon that ended is said by its own unit's entries.
+
+## media-policy-card-taken
+
+**The sound policy took a sound card.** · Said by `atomos-media-policy` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=33d55407ba284b50bda5b1112d452844`
+
+### What it says
+
+A sound card the kernel announced, or one there at the start, was opened through ALSA's plugin of PipeWire's and shown to the daemon, as the person's session is the one at its seat's screen: the entry names the card and says what it is called to a person.
+
+### What to do
+
+Nothing: it is said for whoever follows the machine's sound.
+
+## media-policy-card-left
+
+**The sound policy let go of a sound card.** · Said by `atomos-media-policy` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=708afc3f7bd84112b3f87d3c5322f350`
+
+### What it says
+
+A sound card's nodes were taken away and the card closed: it was unplugged, or logind gave it to another seat's session while the person's was at its screen. The entry says which; streams that played on it move to the default sink that is left.
+
+### What to do
+
+Nothing: it is said for whoever follows the machine's sound.
+
+## media-policy-capture-closed
+
+**The sound policy closed a microphone while the session is away.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7fbd115cda024298b122a82fd70da1f8`
+
+### What it says
+
+The person's session is no longer the one at its seat's screen: the sound policy took away the node of a sound card's that records, which closes the card's capture device, took every stream that records off what it recorded, and opens no capture device and no camera of the person's until the session is back, so that nobody records the room for a session that is not there. What plays plays on. The entry names the node.
+
+### What to do
+
+Nothing: the microphone comes back with the session.
+
+## media-policy-capture-opened
+
+**The sound policy opened a microphone again.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=aace844228a1482d93d226ed7877d89b`
+
+### What it says
+
+The person's session is the one at its seat's screen again: the sound policy made the node of a sound card's that records anew, which it had taken away while the session was away, and links the streams that record to it again. The entry names the node.
+
+### What to do
+
+Nothing: it is said for whoever follows the machine's sound.
+
+## media-policy-card-not-taken
+
+**The sound policy could not take a sound card.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=083ad4b946c045ceab8e064688c4369b`
+
+### What it says
+
+A sound card is there, but ALSA's plugin could not open it, the daemon refused its device or one of its nodes, or every name its node may have is taken -- the entry says which, with the cause. The card plays nothing until it is plugged in again or the policy starts again.
+
+### What to do
+
+Read the cause. A card the plugin cannot open is often held by a program that opened /dev/snd itself, which no program of atomos does; anything else is a fault of the version: report it.
+
+## media-policy-camera-taken
+
+**The sound policy took a camera.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c5ba5940fe9d43f4bc0bb2b572116be9`
+
+### What it says
+
+A video device the kernel announced, or one there at the start, which udev says captures pictures, was made a node of PipeWire's V4L2 source in the daemon, as the person's session is the one at its seat's screen and may open it: the entry names the node and its video device's number. Programs reach the camera through the camera portal from now on.
+
+### What to do
+
+Nothing: it is said for whoever follows the machine's cameras.
+
+## media-policy-camera-left
+
+**The sound policy let go of a camera.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a5f5299c45ad465aa4604e11e1ea1679`
+
+### What it says
+
+A camera's node was taken away from the daemon: the camera was unplugged, the person may no longer open its device file, or the person's session is no longer the one at its seat's screen, so that the session there may take it. The entry says which; a program that showed its pictures sees the camera go.
+
+### What to do
+
+Nothing: it is said for whoever follows the machine's cameras.
+
+## media-policy-camera-not-taken
+
+**The sound policy could not take a camera.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2e009dc09ac64e979e8f8de8157df3bd`
+
+### What it says
+
+A camera is there and the person may open it, but the daemon refused its node -- its V4L2 plugin could not open or identify the device -- or every name its node may have is taken: the entry says which, with the cause. The camera shows nothing until it is plugged in again or the policy starts again.
+
+### What to do
+
+Read the cause. A device the plugin cannot open is often one udev has not finished with, which plugging it in again settles; anything else is a fault of the version: report it.
+
+## media-policy-refused
+
+**PipeWire's daemon refused what the sound policy asked.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5e1379d752c54aadbe77d7ff93b1bf33`
+
+### What it says
+
+The sound policy asked the daemon to link a stream, take a link down, suspend a node, set a card's profile or route, or write a default, and the daemon refused it or did not answer in time: the entry says what, and why. The policy goes on; the stream or default concerned may stay where it was until the graph changes again.
+
+### What to do
+
+Read the cause. A node or port that went meanwhile is no fault; anything else is a fault of the version: report it.
+
+## media-policy-choice-passed
+
+**A sound choice of the person's was passed over.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a15dd8cd17db403aa515c7bc0f24bbf7`
+
+### What it says
+
+The sound policy keeps the person's sound choices -- each card's profile and routes, their volumes, each kind of stream's volumes and the default sink and source -- in choices.tsv of its state directory, which it writes whole. A line of it is none of the rows it writes: the entry says which line, and why. The line is passed over, the rest is kept, and the line is gone once the file is written again.
+
+### What to do
+
+Nothing, where the file was edited by hand: the choice is made again in the Settings. Otherwise it was written by another version, a fault of that version: report it.
+
+## media-policy-choices-not-kept
+
+**The person's sound choices could not be read or kept.** · Said by `atomos-media-policy` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=674d4a04f89d46a4bc6c473711ea7961`
+
+### What it says
+
+The sound policy could not read choices.tsv of its state directory at its start, or could not write it after a choice -- the entry says which, with the cause. Sound plays on; choices made meanwhile are kept in memory and written with the next one, and are lost if the policy ends first.
+
+### What to do
+
+Read the cause: a full disk is made room on; anything else is a fault of the version: report it.
+
 ## network-manager-written
 
 **The Network Manager wrote to the kernel.** · Said by `atomos-network-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=af9a94989c4d4cc38561ca1736697c4f`
@@ -11206,7 +11375,7 @@ Nothing, where it is rare. Where it repeats for one caller, report the entry as 
 
 ### What it says
 
-The settings daemon reaches the person's sound server -- PipeWire's own daemon, at pipewire-0 in their runtime directory -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the devices and volumes the daemon and its session manager, WirePlumber, say.
+The settings daemon reaches the person's sound server -- PipeWire's own daemon, at pipewire-0 in their runtime directory -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the devices and volumes the daemon and its session policy, atomos-media-policy, say.
 
 ### What to do
 
@@ -11222,7 +11391,7 @@ The settings daemon could not connect to the sound server's socket, PipeWire's p
 
 ### What to do
 
-Nothing, where the session is starting. Otherwise see whether the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID, run, and read their entries.
+Nothing, where the session is starting. Otherwise see whether the person's instances of the system's pipewire@.service and atomos-media-policy@.service, named by their user ID, run, and read their entries.
 
 ## settingsd-sound-session-ended
 
@@ -11234,7 +11403,7 @@ The settings daemon's session with the sound server ended, for the reason the en
 
 ### What to do
 
-Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID.
+Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's instances of the system's pipewire@.service and atomos-media-policy@.service, named by their user ID.
 
 ## settingsd-sound-change-refused
 
@@ -11246,7 +11415,7 @@ The settings daemon asked the sound server to change a volume, a mute or the dev
 
 ### What to do
 
-Nothing, where the device had gone. Where it repeats, read the entries of the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID.
+Nothing, where the device had gone. Where it repeats, read the entries of the person's instances of the system's pipewire@.service and atomos-media-policy@.service, named by their user ID.
 
 ## shell-component-not-started
 

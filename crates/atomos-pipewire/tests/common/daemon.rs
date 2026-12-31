@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! PipeWire's own daemon, the one the image ships (Debian's `pipewire`,
-//! which `ci/host-setup.sh` installs), on a runtime directory of the
-//! test's own, with no session manager and no session daemon behind it
-//! (the gate machines mask the user's `pipewire.socket`; a test never
-//! leans on one).
+//! PipeWire's own daemon, the testkit's ([`atomos_testkit::pipewire`]):
+//! its two sockets handed to it, so that a client connects the moment it
+//! is started, and its clients made here, by atomos-pipewire's own
+//! connection. Of its configuration, the factories a session policy makes
+//! its objects through, and, for the tests of a manager's grants
+//! ([`Daemon::with_camera`]), a second driver standing in for a camera
+//! (`Video/Source`), so that there is a node to grant and to take back.
 //!
-//! It listens on two sockets, as the access agent's daemon will: its
-//! clients' `pipewire-0`, whose clients `libpipewire-module-access` leaves
-//! without permissions -- suspended, their messages unread -- until a
-//! manager grants them, and `pipewire-0-manager`, whose clients it leaves
-//! unrestricted. Its graph holds two nodes: the driver that clocks it, and
-//! a second driver standing in for a camera (`Video/Source`), so that
-//! there is a node to grant and to take back.
-//!
-//! The runtime directory is a shallow one ([`atomos_testkit::shallow`]),
-//! never under `CARGO_TARGET_TMPDIR`: the daemon binds its sockets by their
-//! paths, which at the coverage stage's depth are longer than an address
-//! holds. The client reaches them through the directory's descriptor.
+//! The client reaches the daemon's sockets through its runtime directory's
+//! descriptor, however deep the directory lies.
 
 use std::fs::File;
-use std::os::fd::{AsFd, BorrowedFd};
-use std::path::PathBuf;
-use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::ops::Deref;
+use std::os::fd::AsFd as _;
+use std::time::Instant;
 
 use atomos_pipewire::connection::Connection;
 use atomos_pipewire::pod::Text;
@@ -32,137 +23,37 @@ use atomos_pipewire::protocol::Interface;
 use atomos_pipewire::registry::Global;
 use atomos_testkit::timeout::Timeout;
 
-/// The socket whose clients wait for a manager's grant.
-pub(crate) const RESTRICTED: &str = "pipewire-0";
+/// The programs' socket, whose clients wait for a manager's grant.
+pub(crate) const CLIENTS: &str = atomos_testkit::pipewire::CLIENTS;
 
-/// The socket whose clients are unrestricted: the manager's.
-pub(crate) const MANAGER: &str = "pipewire-0-manager";
+/// The manager's socket, whose clients are unrestricted.
+pub(crate) const MANAGER: &str = atomos_testkit::pipewire::MANAGER;
 
 /// The name of the node that stands in for a camera.
 pub(crate) const CAMERA: &str = "atomos-test-camera";
 
-/// The daemon's configuration: the native protocol on both sockets, the
-/// access module judging by socket, and the two driver nodes.
-const CONFIGURATION: &str = r#"context.properties = { core.daemon = true core.name = pipewire-0 }
-context.spa-libs = { support.* = support/libspa-support }
-context.modules = [
-    { name = libpipewire-module-protocol-native
-        args = { sockets = [ { name = "pipewire-0" } { name = "pipewire-0-manager" } ] } }
-    { name = libpipewire-module-spa-node-factory }
-    { name = libpipewire-module-access
-        args = { access.socket = { pipewire-0 = "default" pipewire-0-manager = "unrestricted" } } }
-]
-context.objects = [
-    { factory = spa-node-factory
-        args = { factory.name = support.node.driver node.name = Dummy-Driver priority.driver = 200000 } }
-    { factory = spa-node-factory
+/// The camera's node, an item of the configuration's `context.objects`.
+const CAMERA_NODE: &str = r"    { factory = spa-node-factory
         args = { factory.name = support.node.driver node.name = atomos-test-camera media.class = Video/Source } }
-]
-"#;
+";
 
-/// The daemon's configuration for a session policy's tests: the native
-/// protocol on both sockets, and the factories a policy makes its objects
-/// through -- `spa-device-factory` hosting a device plugin in the daemon,
-/// `adapter` wrapping a node in SPA's audio converter, `link-factory` and
-/// `metadata` -- with the plugins they load, the driver that clocks the
-/// graph, and the `default` metadata, which the daemon holds itself.
-pub(crate) const POLICY: &str = r#"context.properties = { core.daemon = true core.name = pipewire-0 }
-context.spa-libs = {
-    audio.convert.* = audioconvert/libspa-audioconvert
-    audio.adapt = audioconvert/libspa-audioconvert
-    support.* = support/libspa-support
-    api.alsa.* = alsa/libspa-alsa
-}
-context.modules = [
-    { name = libpipewire-module-protocol-native
-        args = { sockets = [ { name = "pipewire-0" } { name = "pipewire-0-manager" } ] } }
-    { name = libpipewire-module-spa-node-factory }
-    { name = libpipewire-module-spa-device-factory }
-    { name = libpipewire-module-adapter }
-    { name = libpipewire-module-link-factory }
-    { name = libpipewire-module-metadata }
-    { name = libpipewire-module-access
-        args = { access.socket = { pipewire-0 = "default" pipewire-0-manager = "unrestricted" } } }
-]
-context.objects = [
-    { factory = spa-node-factory
-        args = { factory.name = support.node.driver node.name = Dummy-Driver priority.driver = 200000 } }
-    { factory = metadata args = { metadata.name = default } }
-]
-"#;
-
-/// The daemon; it ends with this.
-pub(crate) struct Daemon {
-    /// Its runtime directory: its sockets, its configuration, its log.
-    directory: atomos_testkit::shallow::Directory,
-    /// The directory, held open, which its sockets are reached through.
-    opened: File,
-    /// The daemon.
-    child: Child,
-}
+/// The testkit's daemon, with its clients made by atomos-pipewire; it ends
+/// with this.
+pub(crate) struct Daemon(atomos_testkit::pipewire::Daemon);
 
 impl Daemon {
-    /// A daemon started on a runtime directory of its own, both its
-    /// sockets accepting.
+    /// A daemon of the testkit's configuration, both its sockets accepting.
     pub(crate) fn started() -> Self {
-        Self::started_with(CONFIGURATION)
+        Self(atomos_testkit::pipewire::Daemon::started())
     }
 
-    /// [`Daemon::started`], of `configuration`.
-    pub(crate) fn started_with(configuration_text: &str) -> Self {
-        // A shallow directory (CONTRIBUTING.md §5d rule 31): the daemon
-        // binds its sockets by their paths.
-        let directory = atomos_testkit::shallow::directory("pipewire-daemon")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let configuration = directory.path().join("pipewire.conf");
-        std::fs::write(&configuration, configuration_text)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let log = File::create(directory.path().join("daemon.log"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let errors = log
-            .try_clone()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let child = atomos_testkit::run::orphanless("pipewire")
-            .arg("-c")
-            .arg(&configuration)
-            .env("XDG_RUNTIME_DIR", directory.path())
-            .env("PIPEWIRE_RUNTIME_DIR", directory.path())
-            .env("PIPEWIRE_DEBUG", "3")
-            .env_remove("PIPEWIRE_REMOTE")
-            .stdin(Stdio::null())
-            .stdout(log)
-            .stderr(errors)
-            .spawn()
-            .unwrap_or_else(|error| {
-                panic!(
-                    "pipewire, which ci/host-setup.sh installs: {}",
-                    atomos_error::said(&error)
-                )
-            });
-        let opened = File::open(directory.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let daemon = Self {
-            directory,
-            opened,
-            child,
-        };
-        daemon.listening();
-        daemon
-    }
-
-    /// The path of the socket `name`, for a program a test runs.
-    pub(crate) fn socket(&self, name: &str) -> PathBuf {
-        self.directory.path().join(name)
-    }
-
-    /// Its runtime directory, for a program a test runs.
-    pub(crate) fn runtime(&self) -> &std::path::Path {
-        self.directory.path()
-    }
-
-    /// Its runtime directory, held open.
-    pub(crate) fn directory(&self) -> BorrowedFd<'_> {
-        self.opened.as_fd()
+    /// [`Daemon::started`], with the node that stands in for a camera
+    /// ([`CAMERA`]).
+    pub(crate) fn with_camera() -> Self {
+        let configuration = atomos_testkit::pipewire::configuration(CAMERA_NODE);
+        Self(atomos_testkit::pipewire::Daemon::started_with(
+            &configuration,
+        ))
     }
 
     /// A client connected to the socket `name`, its application named
@@ -182,39 +73,13 @@ impl Daemon {
             )
         })
     }
-
-    /// Waits until both of the daemon's sockets accept, an answer's
-    /// timeout at most, saying the daemon's log where they do not: the
-    /// kernel says nothing when a socket starts to listen
-    /// (`atomos_testkit::accepting`), so whether it accepts is asked again.
-    fn listening(&self) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !(atomos_testkit::accepting::accepts(&self.socket(RESTRICTED))
-            && atomos_testkit::accepting::accepts(&self.socket(MANAGER)))
-        {
-            assert!(
-                Instant::now() < deadline,
-                "the daemon's sockets did not accept in time; the daemon said: {}",
-                self.log()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the kernel says nothing when a socket starts to listen, so whether the daemon's sockets accept is asked again"
-            )]
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    /// What the daemon wrote.
-    pub(crate) fn log(&self) -> String {
-        std::fs::read_to_string(self.directory.path().join("daemon.log")).unwrap_or_default()
-    }
 }
 
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+impl Deref for Daemon {
+    type Target = atomos_testkit::pipewire::Daemon;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
     }
 }
 
@@ -252,7 +117,7 @@ impl Session {
     pub(crate) fn client(&self, application: &str) -> Connection {
         Connection::open(
             self.opened.as_fd(),
-            RESTRICTED,
+            CLIENTS,
             &named(application),
             Timeout::Answer.duration(),
         )

@@ -616,6 +616,13 @@ atomos-pgwire = { path = "../crates/atomos-pgwire" }
 # a connection reading a daemon that is the input, greeted on a socket pair
 # through `harness` (`receive_pipewire_stream`).
 atomos-pipewire = { path = "../crates/atomos-pipewire", features = ["harness"] }
+# SPA's plugin interface as the sound policy's binding hears a device
+# (D-20261229-1411): the four callbacks of a device's listener handed what
+# a plugin would build, through its `harness` (`read_spa_events`).
+atomos-spa = { path = "../crates/atomos-spa", features = ["harness"] }
+# The sound policy's file of the person's choices, which anything the
+# person runs may write (`read_media_policy_choices`).
+atomos-media-policy = { path = "../crates/atomos-media-policy" }
 # The polkit agent's helper protocol, its conversation, and a request
 # judged with its subject placed and its identities named
 # (`read_polkit_helper`, `check_polkit_request`).
@@ -4106,6 +4113,14 @@ path = "targets/receive_varlink_stream.rs"
 [[bin]]
 name = "receive_instance_stream"
 path = "targets/receive_instance_stream.rs"
+
+[[bin]]
+name = "read_spa_events"
+path = "targets/read_spa_events.rs"
+
+[[bin]]
+name = "read_media_policy_choices"
+path = "targets/read_media_policy_choices.rs"
 
 [[bin]]
 name = "read_scene"

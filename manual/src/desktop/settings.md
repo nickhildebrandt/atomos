@@ -119,6 +119,17 @@ microphones by, so both show the same names.
 
 {{#diagram settings-sound}}
 
+What the page shows is kept by the sound policy, `atomos-media-policy`,
+which runs beside PipeWire in your session. It opens the sound cards
+while your session is the one on the screen, and lets them go while
+another person's is. A device you choose becomes the default, and when it
+leaves, the best one left takes its place and the apps that played
+through it move there. The policy keeps the device, its configuration,
+connection and volume you chose, and each kind of app's volume, in your
+home folder, and gives them back when the device comes again, after a
+restart as well. A device that has played nothing for five seconds is
+put to sleep to save power, and wakes when an app plays again.
+
 ## Keyboard
 
 Lists the keyboard layouts of the system's configuration, by their names

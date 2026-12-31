@@ -7,8 +7,9 @@
 //! unit of the person, `pipewire@<uid>.service` -- a unit of the system's
 //! manager in the person's session slice (D-20261223-0822) -- is wanted by
 //! the unit logind starts at the person's first login,
-//! `user-runtime-dir@<uid>.service`; WirePlumber's and the PulseAudio
-//! server's are bound to it. How each is confined is the hardening's
+//! `user-runtime-dir@<uid>.service`; the session's policy's,
+//! `atomos-media-policy@<uid>.service`, and the PulseAudio server's are
+//! bound to it. How each is confined is the hardening's
 //! claim of every unit (`hardening:confined/<unit>`), each under the
 //! ceiling its unit says; and each unit hides the person's own
 //! service manager from itself ([`crate::media::hidden_manager`]), said by
@@ -17,8 +18,10 @@
 //! **The graph's clock is the media module's** (roadmap M22.86, measurement
 //! 0447): PipeWire's own reader of its configuration, `pw-config`, merges
 //! the module's drop-in into `context.properties` as the server does, and
-//! says the graph's rate, its one allowed rate and its default quantum; and
-//! WirePlumber's drop-in gives every card's node its seconds of silence.
+//! says the graph's rate, its one allowed rate and its default quantum. A
+//! card's node suspended after its seconds of silence is the session
+//! policy's own rule, written in no file: the QEMU test of the graph's
+//! clock hears it on a booted machine.
 //!
 //! **Realtime is asked, never tried by itself** (decision 0253; the
 //! coordinator's rulings of 2026-12-29 and 2026-12-30 on denialsall's
@@ -49,8 +52,7 @@ use atomos_peer::unit::PIPEWIRE;
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind};
 use crate::media::{
     Brought, CLOCK_DROP_IN, PLUGINS, REALTIME_ASKED_AS_MERGED, REALTIME_ASKED_BY, REALTIME_LIMITED,
-    SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, framework,
-    hidden_manager, sound, sound_persons,
+    SESSION_PLUGINS, SOUND_UNITS, clock_as_merged, framework, hidden_manager, sound, sound_persons,
 };
 use crate::schema::Config;
 
@@ -59,11 +61,10 @@ use crate::schema::Config;
 const SYSTEM_UNITS: &str = "/etc/systemd/system";
 
 /// The graph's clock, each of its settings as PipeWire merges its
-/// configuration, and WirePlumber's seconds of silence, claimed at `origin`.
-fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
-    // The graph's clock, each setting as PipeWire merges its configuration:
-    // the drop-in moved aside, the setting is PipeWire's own default, which
-    // no file says.
+/// configuration, claimed at `origin`: the drop-in moved aside, the setting
+/// is PipeWire's own default, which no file says; and realtime scheduling
+/// asked by each configuration that loads `module-rt` ([`realtime_asked`]).
+fn clock(origin: &Origin) -> Vec<Expectation> {
     let clock_aside = "/run/atomos-broken-61-atomos-clock.conf";
     let mut out: Vec<Expectation> = clock_as_merged()
         .into_iter()
@@ -92,21 +93,6 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
         })
         .collect();
     out.extend(realtime_asked(origin));
-    let silence_aside = "/run/atomos-broken-61-atomos-silence.conf";
-    out.push(Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("mv {SILENCE_DROP_IN} {silence_aside}"),
-            mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
-            outcome: Outcome::Otherwise,
-        },
-        id: "media:sound/suspended_after_silence".to_owned(),
-        level: Level::One,
-        origin: origin.clone(),
-        check: Check::FileContains {
-            path: SILENCE_DROP_IN.to_owned(),
-            needle: format!("session.suspend-timeout-seconds = {SUSPENDED_AFTER}"),
-        },
-    });
     out
 }
 
@@ -238,7 +224,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(sound_persons(config).into_iter().flat_map(|(_, uid)| {
         REALTIME_LIMITED.map(|service| realtime_limited(&service.instance(uid), &origin))
     }));
-    out.extend(clock_and_silence(&origin));
+    out.extend(clock(&origin));
     // The plugins at the desktop session's line, which brings them.
     let plugins: &[(&str, &str)] = if framework(config) {
         SESSION_PLUGINS

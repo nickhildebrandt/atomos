@@ -21,7 +21,7 @@ use atomos_pipewire::protocol::Interface;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::daemon::{Daemon, MANAGER, RESTRICTED, camera, client_named, named};
+use common::daemon::{CLIENTS, Daemon, MANAGER, camera, client_named, named};
 
 /// `connection`'s events read until the global `id` is gone from its
 /// view, or, where `present`, back in it: each read waits for the daemon's
@@ -49,7 +49,7 @@ fn until_seen(daemon: &Daemon, connection: &mut Connection, id: u32, present: bo
 /// Verifies: REQ-PIPEWIRE-5. Technique: scenario. Oracle: observation.
 #[test]
 fn an_opened_connection_sees_the_daemon_its_nodes_and_its_own_client() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let connection = daemon.client(MANAGER, "atomos-pipewire-test");
     let version = connection
         .core()
@@ -104,7 +104,7 @@ fn an_opened_connection_sees_the_daemon_its_nodes_and_its_own_client() {
 /// Verifies: REQ-PIPEWIRE-6. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_client_given_no_read_on_a_node_loses_sight_of_it_and_sees_it_again_once_given() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let mut manager = daemon.client(MANAGER, "manager");
     let mut seer = daemon.client(MANAGER, "seer");
     let camera = camera(&seer).id;
@@ -138,13 +138,13 @@ fn a_client_given_no_read_on_a_node_loses_sight_of_it_and_sees_it_again_once_giv
 /// Verifies: REQ-PIPEWIRE-6. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_client_on_the_restricted_socket_sees_nothing_until_the_manager_grants_it() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let mut manager = daemon.client(MANAGER, "manager");
     let directory = File::open(daemon.runtime()).expect("the runtime directory");
     let restricted = std::thread::spawn(move || {
         Connection::open(
             directory.as_fd(),
-            RESTRICTED,
+            CLIENTS,
             &named("restricted"),
             Timeout::Answer.duration(),
         )
@@ -204,7 +204,7 @@ fn a_client_on_the_restricted_socket_sees_nothing_until_the_manager_grants_it() 
 /// Verifies: REQ-PIPEWIRE-6, REQ-PIPEWIRE-8. Technique: decision-table. Oracle: observation.
 #[test]
 fn a_client_without_write_on_another_is_refused_setting_its_permissions() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let mut manager = daemon.client(MANAGER, "manager");
     let mut other = daemon.client(MANAGER, "other");
     let other_id = other.client().expect("its global");
@@ -212,7 +212,7 @@ fn a_client_without_write_on_another_is_refused_setting_its_permissions() {
     let restricted = std::thread::spawn(move || {
         Connection::open(
             directory.as_fd(),
-            RESTRICTED,
+            CLIENTS,
             &named("restricted"),
             Timeout::Answer.duration(),
         )
@@ -257,7 +257,7 @@ fn a_client_without_write_on_another_is_refused_setting_its_permissions() {
 /// Verifies: REQ-PIPEWIRE-7. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_permission_for_an_id_given_to_another_global_since_it_was_read_is_refused() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let mut manager = daemon.client(MANAGER, "manager");
     let mut watcher = daemon.client(MANAGER, "watcher");
     let _target = daemon.client(MANAGER, "target");
@@ -331,7 +331,7 @@ fn as_text(value: &atomos_json::Value) -> String {
 #[test]
 #[ignore = "an oracle: needs pipewire and pw-dump, and the mechanism stage runs it"]
 fn the_registry_is_what_pw_dump_lists_and_the_version_what_the_daemon_says() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let mut connection = daemon.client(MANAGER, "atomos-pipewire-test");
     let listed = dumped(&daemon);
     connection
@@ -439,7 +439,7 @@ fn the_registry_is_what_pw_dump_lists_and_the_version_what_the_daemon_says() {
 #[test]
 #[ignore = "an oracle: needs pipewire and pw-cli, and the mechanism stage runs it"]
 fn the_permissions_set_are_what_pw_cli_reads_back() {
-    let daemon = Daemon::started();
+    let daemon = Daemon::with_camera();
     let mut manager = daemon.client(MANAGER, "manager");
     let target = daemon.client(MANAGER, "target");
     let id = target.client().expect("its global");

@@ -652,6 +652,116 @@ profile "atomos-keyring" {
   /usr/lib/atomos/vault r,
   /usr/share/zoneinfo/Etc/UTC r,
 }
+== /etc/apparmor.d/atomos-media-policy@40907
+# Written by atomos: the AppArmor profile of the atomos-media-policy@40907 service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-media-policy@40907 service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-media-policy@40907" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-media-policy mr,
+  # RuntimeDirectory=atomos-media-policy-40907
+  /run/atomos-media-policy-40907/ rwkl,
+  /run/atomos-media-policy-40907/** rwkl,
+  # ReadOnlyPaths=/usr/share/alsa /etc/alsa /usr/share/alsa-card-profile /sys/devices /run/udev/data
+  /usr/share/alsa r,
+  /usr/share/alsa/ r,
+  /usr/share/alsa/** r,
+  /etc/alsa r,
+  /etc/alsa/ r,
+  /etc/alsa/** r,
+  /usr/share/alsa-card-profile r,
+  /usr/share/alsa-card-profile/ r,
+  /usr/share/alsa-card-profile/** r,
+  /sys/devices r,
+  /sys/devices/ r,
+  /sys/devices/** r,
+  /run/udev/data r,
+  /run/udev/data/ r,
+  /run/udev/data/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=char-alsa rw
+  /dev/snd/ rw,
+  /dev/snd/* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_NETLINK
+  network unix seqpacket,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-media-policy@40907",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/alsa/conf.d/ r,
+  /sys/class/sound/ r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-aux.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-dock-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-fm.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-front-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-headphone-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-headset-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-internal-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-linein.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-mic-line.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-mic.conf.common r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-rear-mic.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-tvtuner.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input-video.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-input.conf.common r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-headphones-2.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-headphones.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-lineout.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output-speaker.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output.conf r,
+  /usr/share/alsa-card-profile/mixer/paths/analog-output.conf.common r,
+  /usr/share/alsa-card-profile/mixer/profile-sets/9999-custom.conf r,
+  /usr/share/alsa-card-profile/mixer/profile-sets/default.conf r,
+  /usr/share/alsa/alsa.conf r,
+  /usr/share/alsa/alsa.conf.d/50-pipewire.conf r,
+  /usr/share/alsa/alsa.conf.d/99-pipewire-default.conf r,
+  /usr/share/alsa/cards/HDA-Intel.conf r,
+  /usr/share/alsa/cards/aliases.conf r,
+  /usr/share/alsa/ctl/default.conf r,
+  /usr/share/alsa/pcm/default.conf r,
+  /usr/share/alsa/pcm/dmix.conf r,
+  /usr/share/alsa/pcm/dsnoop.conf r,
+  /usr/share/alsa/pcm/front.conf r,
+  /usr/share/alsa/pcm/hdmi.conf r,
+  /usr/share/alsa/pcm/iec958.conf r,
+  /usr/share/alsa/pcm/modem.conf r,
+  /usr/share/alsa/pcm/surround21.conf r,
+  /usr/share/alsa/pcm/surround40.conf r,
+  /usr/share/alsa/pcm/surround41.conf r,
+  /usr/share/alsa/pcm/surround50.conf r,
+  /usr/share/alsa/pcm/surround51.conf r,
+  /usr/share/alsa/pcm/surround71.conf r,
+}
 == /etc/apparmor.d/atomos-node-health
 # Written by atomos: the AppArmor profile of the atomos-node-health service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.

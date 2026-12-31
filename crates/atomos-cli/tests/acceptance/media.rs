@@ -41,6 +41,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_with};
 use super::desktop::its_hardware;
+use super::hosted_sound::Graph;
+use super::media_policy::{the_default, the_default_node, the_default_sink_s_volume_set};
 
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0157";
@@ -49,7 +51,7 @@ pub(crate) const MEASURED: &str = "MEASURED 0157";
 const RATE: u32 = GRAPH_RATE;
 
 /// The tone's frequency, in hertz.
-const TONE: f64 = 1_000.0;
+pub(crate) const TONE: f64 = 1_000.0;
 
 /// How long the tone lasts, in seconds, and how long the card records: the
 /// window over which the kernel's stream is read, long enough for the
@@ -66,7 +68,7 @@ const TONE_FILE: &str = "tone.wav";
 
 /// The card's first playback and capture streams, as the kernel says them.
 pub(crate) const PLAYBACK: &str = "/proc/asound/card0/pcm0p/sub0/status";
-const CAPTURE: &str = "/proc/asound/card0/pcm0c/sub0/status";
+pub(crate) const CAPTURE: &str = "/proc/asound/card0/pcm0c/sub0/status";
 
 /// How often, in seconds, the kernel's status of a stream is read while it
 /// plays or records: some sixty readings over the window, each two
@@ -120,7 +122,7 @@ pub(crate) const READERS: &str = "sample() { read -r up _ < /proc/uptime; read -
 const QUANTUM_LASTS: u64 = QUANTUM as u64 * 1_000_000 / RATE as u64;
 
 /// What `pw-record` is told to write: one channel of 16-bit samples.
-const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
+pub(crate) const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 
 /// A desktop session for `ada` on the test machine's own hardware: a
 /// screen, so that her session runs on the seat, and its sound card, named
@@ -175,36 +177,30 @@ pub(crate) fn the_card_is_hers_by_her_seat(desktop: &Desktop) {
     }
 }
 
-/// The sound server's sink on the card: waited for until WirePlumber has
-/// made the card's sink the default, and its description.
+/// The sound server's sink on the card: waited for, as the graph changes,
+/// until the session's policy has hosted the card and written its sink as
+/// the default (`default.audio.sink`) -- a boot's bound at most, as the
+/// session starts with the boot --, and its properties.
 pub(crate) fn the_card_is_the_default(desktop: &Desktop) -> String {
-    let until = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let sink = desktop.as_ada("wpctl inspect @DEFAULT_AUDIO_SINK@ 2>&1 || true");
-        if sink.contains("device.api = \"alsa\"") {
-            println!("{MEASURED} sink\n{sink}");
-            println!(
-                "{MEASURED} cards\n{}",
-                desktop.as_ada("cat /proc/asound/cards; wpctl status")
-            );
-            return sink;
-        }
-        assert!(
-            Instant::now() < until,
-            "the card's sink never became the default:\n{sink}\n{}\n{}\n{}",
-            desktop.as_ada("wpctl status 2>&1 || true"),
-            desktop.as_root(&format!(
-                "systemctl status --no-pager -l {} 2>&1 || true",
-                ada_s_sound_units(desktop).join(" ")
-            )),
-            the_sound_services_journal(desktop)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the card's sink the default, asked of WirePlumber every second; the event it should wait on instead: PipeWire's own word of the change, `pw-mon` over one ssh session, each event read as it comes"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    let mut graph = Graph::followed(desktop);
+    let sink = graph.until_within(
+        "the card's sink the default",
+        Timeout::Boot.duration(),
+        |graph| {
+            let name = the_default(graph, "default.audio.sink")?;
+            let sink = graph.node_with("Audio/Sink", "node.name", &name)?;
+            let props = graph.get(sink)?.pointer("/info/props")?;
+            (props.get("device.api").and_then(atomos_json::Value::as_str) == Some("alsa"))
+                .then(|| props.to_string())
+        },
+    );
+    drop(graph);
+    println!("{MEASURED} sink\n{sink}");
+    println!(
+        "{MEASURED} cards\n{}",
+        desktop.as_ada("cat /proc/asound/cards; pw-metadata -n default 0")
+    );
+    sink
 }
 
 /// The tone played to the default sink from an idle graph -- the card's
@@ -219,9 +215,19 @@ pub(crate) fn the_card_is_the_default(desktop: &Desktop) -> String {
 /// frequency. Its level there, the recording's RMS, is returned.
 pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) -> f64 {
     desktop.write_as_ada(TONE_FILE, &tone(SECONDS));
+    // The card's output at its full volume, as the Settings set it, not
+    // kept as the person's choice: the tone's level at the monitor its own.
+    let route = the_default_sink_s_volume_set(desktop, 1.0, false);
+    let (_, sink, _) = the_default_node(desktop, "default.audio.sink")
+        .unwrap_or_else(|| panic!("no default sink, its route set to {route}"));
+    let sink = sink
+        .get("node.name")
+        .and_then(atomos_json::Value::as_str)
+        .unwrap_or_else(|| panic!("the default sink has no name: {sink}"))
+        .to_owned();
     the_idle_graph_suspends(desktop);
     let tenths = Timeout::Answer.duration().as_millis() / 100;
-    let said = desktop.as_ada(&playback_window(tenths));
+    let said = desktop.as_ada(&playback_window(tenths, &sink));
     println!("{MEASURED} played\n{said}");
     a_stream_ran("the card's playback stream", "alsa_output.", &said, || {
         the_sound_stack_s_account(desktop, "monitor.log")
@@ -239,14 +245,13 @@ pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) -> f64 {
 /// The script of the playback window [`a_tone_plays_through_the_card`]
 /// runs, waiting up to `tenths` tenths of a second for the stream to run:
 /// the pressure read and `pw-top` started before the player opens the
-/// stream, the stream sampled while the tone plays, the sink's monitor
-/// recorded once it runs, and `pw-top` ended one of its intervals after the
-/// last reading.
-fn playback_window(tenths: u128) -> String {
+/// stream, the stream sampled while the tone plays, the monitor of the sink
+/// named `sink` recorded once it runs, and `pw-top` ended one of its
+/// intervals after the last reading.
+fn playback_window(tenths: u128, sink: &str) -> String {
     format!(
         "{READERS}\
-         wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0\n\
-         sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n 's/.*node.name = \"\\(.*\\)\"/\\1/p')\n\
+         sink={sink}\n\
          reading before\n\
          {}\n\
          timeout {} pw-play {TONE_FILE} & playing=$!\n\
@@ -292,29 +297,26 @@ fn capture_window(tenths: u128) -> String {
 }
 
 /// The idle graph suspended: some seconds after the last stream ended,
-/// WirePlumber suspends the card's sink -- PipeWire says so of the node --
-/// and the card's playback stream is closed, so nothing wakes for silence.
+/// the session's policy suspends the card's sink -- PipeWire says so of the
+/// node, waited for as the graph changes -- and the card's playback stream
+/// is closed, so nothing wakes for silence.
 pub(crate) fn the_idle_graph_suspends(desktop: &Desktop) {
-    let until = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let said = desktop.as_ada(&format!(
-            "id=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n '1s/^id \\([0-9]*\\),.*/\\1/p')\n\
-             pw-cli info \"$id\" | grep -i 'state'; cat {PLAYBACK}"
-        ));
-        if said.contains("\"suspended\"") && said.contains("closed") {
-            println!("{MEASURED} idle\n{said}");
-            return;
-        }
-        assert!(
-            Instant::now() < until,
-            "the idle graph was not suspended:\n{said}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the idle graph suspended and the playback stream closed, asked every second; the event it should wait on instead: PipeWire's own word of the change, `pw-mon` over one ssh session, each event read as it comes"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    let mut graph = Graph::followed(desktop);
+    let sink = graph.until("the card's sink suspended", |graph| {
+        let name = the_default(graph, "default.audio.sink")?;
+        let sink = graph.node_with("Audio/Sink", "node.name", &name)?;
+        (graph.state(sink).as_deref() == Some("suspended")).then_some(name)
+    });
+    drop(graph);
+    let said = desktop.as_ada(&format!("cat {PLAYBACK}"));
+    println!(
+        "{MEASURED} idle: {sink} suspended, the card's stream {}",
+        said.trim()
+    );
+    assert!(
+        said.trim() == "closed",
+        "the card's stream is not closed once its sink is suspended: {said}"
+    );
 }
 
 /// A recording from the default source, the card's capture, while the
@@ -327,10 +329,12 @@ pub(crate) fn the_idle_graph_suspends(desktop: &Desktop) {
 /// does not run, the recorder's own account, the graph and the services'
 /// journal say why.
 pub(crate) fn the_card_records(desktop: &Desktop) {
-    let source = desktop.as_ada("wpctl inspect @DEFAULT_AUDIO_SOURCE@");
+    let source = the_default_node(desktop, "default.audio.source");
     assert!(
-        source.contains("device.api = \"alsa\""),
-        "the default source is not the card's:\n{source}"
+        source.as_ref().is_some_and(|(_, props, _)| {
+            props.get("device.api").and_then(atomos_json::Value::as_str) == Some("alsa")
+        }),
+        "the default source is not the card's: {source:?}"
     );
     let tenths = Timeout::Answer.duration().as_millis() / 100;
     let said = desktop.as_ada(&capture_window(tenths));
@@ -880,10 +884,11 @@ impl std::fmt::Display for Milliseconds {
 }
 
 /// The person `ada`'s units of the sound stack, as the media module writes
-/// them for her user ID: `pipewire@<uid>.service` and its two clients. Her
+/// them for her user ID: `pipewire@<uid>.service` and its two clients, the
+/// session's policy and the PulseAudio server. Her
 /// user ID asked of her own login: a login of root's, root's only session,
 /// ends with root's manager stopped and its records removed by logind some
-/// ten seconds after it -- within a window that counts WirePlumber's wakes,
+/// ten seconds after it -- within a window that counts the policy's wakes,
 /// which logind's every change of them wakes.
 pub(crate) fn ada_s_sound_units(desktop: &Desktop) -> Vec<String> {
     let uid: u32 = desktop
@@ -1093,12 +1098,14 @@ fn span_in_ms(from: i64, to: i64) -> String {
 /// its own, the machine's user namespace (none of its own, which would hide
 /// every client from PipeWire: docs/modules/media.md), the person's user, a
 /// read-only root with the person's runtime directory bound in writable,
-/// and, but for WirePlumber, a network of its own, a realtime limit of 0,
-/// soft and hard, in place of `RestrictRealtime=` (the coordinator's ruling
-/// of 2026-12-30), and no thread at a realtime policy but what the grant
-/// gives (none takes one;
+/// and, but for the session's policy, which hears the kernel's
+/// announcements of its cards, a network of its own; for PipeWire's two a
+/// realtime limit of 0, soft and hard, in place of `RestrictRealtime=` (the
+/// coordinator's ruling of 2026-12-30), the policy, which loads no
+/// `module-rt`, keeping the baseline's filter; and no thread at a realtime
+/// policy but what the grant gives (none takes one;
 /// `atomos-realtime` grants PipeWire's and its PulseAudio server's data
-/// loops `SCHED_RR`, decision 0253, held here as given, and WirePlumber
+/// loops `SCHED_RR`, decision 0253, held here as given, and the policy
 /// nothing). Its group is
 /// root's, in the person's session slice, and a process of the person's
 /// that writes itself into it is refused (`EACCES`): no process of hers can
@@ -1107,7 +1114,8 @@ fn span_in_ms(from: i64, to: i64) -> String {
 /// manager runs none of the sound stack -- and its locks are PipeWire's
 /// own. Nothing in their journal, read by root, says the confinement
 /// refused them anything. Each one's `AppArmor` label is read and said, not
-/// held: no unit of a person's session is laid a profile on this tree.
+/// held here: the policy's enforced profile is the hardening's claims' to
+/// hold (D-20261230-0038-3), PipeWire's two have none yet.
 pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
     let units = ada_s_sound_units(desktop);
     let listed = units.join(" ");
@@ -1128,7 +1136,8 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
         (session_slice.as_str(), 3),
         ("ProtectSystem=strict", 3),
         ("ProtectHome=yes", 3),
-        ("RestrictRealtime=no", 3),
+        ("RestrictRealtime=no", 2),
+        ("RestrictRealtime=yes", 1),
         ("LimitRTPRIO=0", 3),
         ("LimitRTPRIOSoft=0", 3),
         ("PrivateNetwork=yes", 2),
@@ -1213,8 +1222,8 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             .lines()
             .find(|line| line.split(' ').next() == Some(unit.as_str()))
             .unwrap_or_else(|| panic!("{unit} not read:\n{held}"));
-        let wireplumber = unit.starts_with("wireplumber@");
-        let network = if wireplumber { "net=host" } else { "net=own" };
+        let policy = unit.starts_with("atomos-media-policy@");
+        let network = if policy { "net=host" } else { "net=own" };
         let uid = format!("uid={person}");
         for said in [
             "nnp=1",
@@ -1243,13 +1252,9 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
         // Ordinary threads beside the grant's `SCHED_RR` (2) for PipeWire
         // and its PulseAudio server, whose data loops ada at her seat's
         // screen is granted however long after their asks her session's
-        // record said so; ordinary threads alone for WirePlumber: never
-        // `SCHED_FIFO` or a policy taken by the service itself.
-        let policies = if wireplumber {
-            "policies=0"
-        } else {
-            "policies=0,2"
-        };
+        // record said so; ordinary threads alone for the session's policy:
+        // never `SCHED_FIFO` or a policy taken by the service itself.
+        let policies = if policy { "policies=0" } else { "policies=0,2" };
         assert!(
             line.split(' ').any(|word| word == policies),
             "{unit}'s scheduling policies, {policies}: {line}"
@@ -1342,7 +1347,7 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
     );
 }
 
-/// PipeWire and WirePlumber, each killed by `SIGKILL` while a player of
+/// PipeWire and the session's policy, each killed by `SIGKILL` while a player of
 /// the person's plays the tone through the card: the player goes on --
 /// it plays the tone to its end, unasked -- or ends and says why; it
 /// neither hangs to its bound nor ends silent. The killed service is
@@ -1779,29 +1784,33 @@ pub(crate) fn until_running(status: &str, tenths: u128) -> String {
 }
 
 /// The sound stack's own account of a stream: what the recorder said of
-/// its stream, in `log`; the graph, as WirePlumber and PipeWire hold it;
+/// its stream, in `log`; the graph, as PipeWire holds it, and the defaults
+/// the session's policy wrote;
 /// and the sound services' journal.
 pub(crate) fn the_sound_stack_s_account(desktop: &Desktop, log: &str) -> String {
     format!(
         "the recorder said:\n{}\nthe graph:\n{}\nthe journal:\n{}",
         desktop.as_ada(&format!("cat {log}")),
         desktop.as_ada(
-            "wpctl status 2>&1; pw-cli ls Node 2>&1 | grep -E 'id |node.name|media.class' || true"
+            "pw-metadata -n default 0 2>&1; \
+             pw-cli ls Node 2>&1 | grep -E 'id |node.name|media.class' || true"
         ),
         the_sound_services_journal(desktop)
     )
 }
 
 /// What the sound services and the system's manager about them wrote to
-/// the journal since the boot, read by root.
+/// the journal since the boot, and the session's sound policy by its own
+/// name too, which its last line before an end keeps (§12d), read by root.
 pub(crate) fn the_sound_services_journal(desktop: &Desktop) -> String {
     desktop.as_root(&format!(
-        "journalctl -b -q --no-pager {}",
+        "journalctl -b -q --no-pager {} + SYSLOG_IDENTIFIER={}",
         ada_s_sound_units(desktop)
             .iter()
             .flat_map(|unit| [format!("_SYSTEMD_UNIT={unit}"), format!("UNIT={unit}")])
             .collect::<Vec<_>>()
-            .join(" + ")
+            .join(" + "),
+        atomos_programs::MEDIA_POLICY.name,
     ))
 }
 
@@ -1851,7 +1860,7 @@ pub(crate) fn wave_at(data: &[u8], rate: u32) -> Vec<u8> {
 /// The samples of a WAVE file of one channel of 16-bit samples, each as a
 /// share of the full scale: the `data` chunk's, to its end where the
 /// recorder left its length unsaid.
-fn samples(wave: &[u8]) -> Vec<f64> {
+pub(crate) fn samples(wave: &[u8]) -> Vec<f64> {
     assert!(
         wave.len() > 12 && &wave[..4] == b"RIFF" && &wave[8..12] == b"WAVE",
         "no WAVE file: {} bytes",
@@ -1898,7 +1907,7 @@ fn samples(wave: &[u8]) -> Vec<f64> {
 /// underrun leaves, silence or a cut, bends one interval and not the
 /// frequency -- and its level, the root mean square between the first
 /// crossing and the last.
-fn heard(samples: &[f64]) -> (f64, f64) {
+pub(crate) fn heard(samples: &[f64]) -> (f64, f64) {
     let loud: Vec<usize> = (1..samples.len())
         .filter(|&at| samples[at - 1] < 0.0 && samples[at] >= 0.0)
         .filter(|&at| {
@@ -2387,7 +2396,7 @@ mod tests {
             assert!(at.is_sorted(), "{lines:?} out of order in\n{script}");
         };
         in_order(
-            &super::playback_window(30),
+            &super::playback_window(30, "alsa_output.pci-0000_00_1b.0.analog-stereo"),
             &[
                 "reading before",
                 &super::pw_top_reading("playback.top"),

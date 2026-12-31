@@ -1042,8 +1042,19 @@ parser for it, and without its profile loaded its start fails, closed
 (the coordinator's ruling of 2027-01-01). Its claims start the loader
 themselves, never the unit ([below](#tests)).
 
+A trusted service of a person's session is enforced so too where its
+manifest says it (the coordinator's ruling D-20261230-0038-3: a new unit
+brings its own profile, never a row of `UNPROFILED`), its profile the same
+compiler's: the person's places it is shown lie bound beneath its own
+runtime directory, which the profile grants it as its own. The first is
+each person's sound session policy, `atomos-media-policy@<uid>.service`,
+held by its template's row of `ENFORCED` (`is_enforced`) and loaded by the
+one loader at boot with every other enforced profile; as it starts with a
+person's login rather than at boot, its profile's claims are the QEMU
+claims' that log in, not the boot's.
+
 The build refuses an enforced manifest whose program has no profile of its
-own (not a system service) or whose unit the claims do not hold enforced
+own (an app, the container host) or whose unit the claims do not hold enforced
 (`atomos_config::expectations::ENFORCED`, the one list the claims and the
 package's install read), any unit but the loader that names the parser in
 a command -- by its path, or by its name to a shell --, a second loader (any

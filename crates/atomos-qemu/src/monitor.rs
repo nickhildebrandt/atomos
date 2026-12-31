@@ -3,8 +3,9 @@
 //! A machine's hypervisor, asked over its machine protocol, QMP, on a socket
 //! of the machine's own: the environment a test does things to (round 14,
 //! W3) -- its power button and its reset button, the cables of its cards, a
-//! disk whose writes fail (Q-499) -- and, on the virtual clock, how far its
-//! clock is behind the host's (decision 0132).
+//! disk whose writes fail (Q-499), a suspended machine woken as a key press
+//! wakes one -- and, on the virtual clock, how far its clock is behind the
+//! host's (decision 0132).
 //!
 //! Not a QMP library: the few commands this needs, each written out, and an
 //! answer read as a line that says `return` or `error`. Nothing here asserts.
@@ -528,6 +529,74 @@ impl Qmp {
             .set_read_timeout(Some(Duration::from_secs(30)));
         heard
     }
+
+    /// Wakes the suspended machine, as a key pressed on a sleeping PC wakes
+    /// it (`system_wakeup`), and waits for its `WAKEUP` for at most
+    /// `within`: the line that says it. QEMU runs the command in its main
+    /// loop and answers it after, so the machine may wake -- and QEMU say
+    /// `WAKEUP` -- before the answer comes; both are read here, in either
+    /// order, the other events passed over.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where QEMU refuses, as for a machine that is not
+    /// asleep; [`Error::Closed`] where it closes the connection first;
+    /// [`Error::Unheard`] where the answer or the event does not come in
+    /// time.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+    )]
+    pub fn wake(&mut self, within: Duration) -> Result<String, Error> {
+        const COMMAND: &str = r#"{"execute":"system_wakeup"}"#;
+        self.writer
+            .write_all(format!("{COMMAND}\n").as_bytes())
+            .map_err(|why| Error::Unusable { why })?;
+        let deadline = Instant::now() + within;
+        let unheard = |why| Error::Unheard {
+            event: "WAKEUP".to_owned(),
+            why,
+        };
+        let (mut answered, mut woken) = (false, None);
+        let heard = loop {
+            if answered && let Some(line) = woken.take() {
+                break Ok(line);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break Err(unheard(std::io::ErrorKind::TimedOut.into()));
+            }
+            let mut line = String::new();
+            let read = self
+                .reader
+                .get_ref()
+                .set_read_timeout(Some(left))
+                .and_then(|()| self.reader.read_line(&mut line));
+            match read {
+                Ok(0) => {
+                    break Err(Error::Closed {
+                        command: COMMAND.to_owned(),
+                    });
+                }
+                Ok(_) if named(&line) == Some("WAKEUP") => woken = Some(line.trim().to_owned()),
+                Ok(_) if line.contains("\"return\"") => answered = true,
+                Ok(_) if line.contains("\"error\"") => {
+                    break Err(Error::Refused {
+                        command: COMMAND.to_owned(),
+                        answer: line.trim().to_owned(),
+                    });
+                }
+                Ok(_) => {}
+                Err(why) => break Err(unheard(why)),
+            }
+        };
+        // Commands are answered within the half minute again.
+        let _ = self
+            .reader
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_secs(30)));
+        heard
+    }
 }
 
 /// The name of the event a line of QMP says -- `{"timestamp": {...},
@@ -789,11 +858,14 @@ mod tests {
         Before,
         /// Once it has said these lines unasked -- events -- at once.
         Saying(&'static str),
-        /// Not at all: it says these lines unasked and waits until the test's
-        /// side has gone.
+        /// Not at all: it says these lines unasked and reads what the test's
+        /// side says until it has gone.
         Waiting(&'static str),
         /// Once it has read the next line and answered it.
         Answered,
+        /// Once it has read the next line and said these lines -- its answer
+        /// and events, in the order given.
+        Replying(&'static str),
         /// Once it has read the next line and refused it.
         Refused,
         /// Once it has read the next line, which it leaves unanswered.
@@ -838,11 +910,11 @@ mod tests {
             heard.clear();
             let answer = match ending {
                 Ending::Before => None,
-                Ending::Saying(said) => Some(said.as_bytes()),
+                Ending::Saying(said) | Ending::Replying(said) => Some(said.as_bytes()),
                 Ending::Waiting(said) => {
                     writer.write_all(said.as_bytes()).expect("said");
-                    // Until the test's side has gone.
-                    let _ = reader.read_line(&mut heard);
+                    // Until the test's side has gone, whatever it says.
+                    while reader.read_line(&mut heard).is_ok_and(|read| read > 0) {}
                     return heard;
                 }
                 Ending::Unread => {
@@ -991,6 +1063,65 @@ mod tests {
         assert!(said.starts_with("QMP, waiting for WAKEUP: "), "{said}");
         // No time at all: said so before anything is read.
         let none = qmp.awaited("WAKEUP", Duration::ZERO).expect_err("no time");
+        assert_eq!(none.to_string(), "QMP, waiting for WAKEUP: timed out");
+        drop(qmp);
+        qemu.join().expect("QEMU's side");
+    }
+
+    /// Verifies: a suspended machine is woken by `system_wakeup` and its
+    /// `WAKEUP` read whether QEMU says it before the command's answer or
+    /// after it, and a refusal, an end and an event that does not come in
+    /// time each said (roadmap M22.400). Technique: scenario,
+    /// fault-injection. Oracle: specification.
+    #[test]
+    fn a_suspended_machine_is_woken_and_its_wakeup_heard_before_or_after_the_answer() {
+        let wakeup = r#"{"timestamp": {"seconds": 1, "microseconds": 2}, "event": "WAKEUP"}"#;
+        let within = Duration::from_secs(30);
+        // As QEMU 10 said it on atomos-build13, 2026-12-24: the machine
+        // awake, and WAKEUP said, before the command's answer; and after it.
+        for said in [
+            "{\"event\": \"RESUME\"}\n\
+             {\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"WAKEUP\"}\n\
+             {\"return\": {}}\n",
+            "{\"return\": {}}\n\
+             {\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"WAKEUP\"}\n",
+        ] {
+            let (_directory, socket, qemu) = qemu_ending(Ending::Replying(said));
+            let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+            assert_eq!(qmp.wake(within).expect("woken"), wakeup, "{said}");
+            assert_eq!(
+                qemu.join().expect("QEMU's side"),
+                "{\"execute\":\"system_wakeup\"}\n"
+            );
+        }
+        // Refused -- a machine that is not asleep -- it is said so.
+        let (_directory, socket, qemu) = qemu_ending(Ending::Refused);
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let refused = qmp.wake(within).expect_err("awake");
+        assert_eq!(
+            atomos_error::said(&refused),
+            r#"QMP refused {"execute":"system_wakeup"}: {"error": {"class": "GenericError"}}"#
+        );
+        qemu.join().expect("QEMU's side");
+        // QEMU gone once it heard the command, before either: closed.
+        let (_directory, socket, qemu) = qemu_ending(Ending::Unanswered);
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let closed = qmp.wake(within).expect_err("gone");
+        assert_eq!(
+            atomos_error::said(&closed),
+            r#"QMP closed before answering {"execute":"system_wakeup"}"#
+        );
+        qemu.join().expect("QEMU's side");
+        // Answered, and no WAKEUP in time: unheard; and no time at all,
+        // said so before anything is read.
+        let (_directory, socket, qemu) = qemu_ending(Ending::Waiting("{\"return\": {}}\n"));
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let unheard = qmp.wake(Duration::from_millis(200)).expect_err("no wakeup");
+        assert!(
+            atomos_error::said(&unheard).starts_with("QMP, waiting for WAKEUP: "),
+            "{unheard:?}"
+        );
+        let none = qmp.wake(Duration::ZERO).expect_err("no time");
         assert_eq!(none.to_string(), "QMP, waiting for WAKEUP: timed out");
         drop(qmp);
         qemu.join().expect("QEMU's side");

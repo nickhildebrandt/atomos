@@ -6,10 +6,11 @@
 //! server of the person at the screen, PipeWire and its server of
 //! PulseAudio's protocol, their data threads granted `SCHED_RR` within the
 //! bounds as they start, or, started before the person's session reached
-//! the screen, once it does; and nobody else -- WirePlumber, a process of the
-//! person's own outside the sound server, root's, and the person's own
-//! sound server once the person is logged in over SSH alone -- each refused
-//! and said in the grant's journal. The grant's own canary and its watchdog
+//! the screen, once it does; the session's sound policy, which moves no
+//! sound, asking nothing; and nobody else -- a process of the person's own
+//! outside the sound server, root's, and the person's own sound server
+//! once the person is logged in over SSH alone -- each refused and said in
+//! the grant's journal. The grant's own canary and its watchdog
 //! run as they must, and never find the canary starved on a machine at
 //! rest.
 //!
@@ -21,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
-use atomos_config::media::{SOUND_UNITS, own_runtime, sound_units};
+use atomos_config::media::{REALTIME_LIMITED, own_runtime, sound_units};
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_REFUSED,
@@ -440,8 +441,9 @@ const PROBE_FILE: &str = "atomos-realtime-probe.pl";
 /// units the system's manager reads first, gone at the next start.
 const PROBE_DROP_INS: &str = "/run/systemd/system";
 
-/// Each of the sound stack's units refuses its own processes every
-/// realtime policy by its realtime limit of 0, in place of
+/// Each of PipeWire's units of the sound stack ([`REALTIME_LIMITED`])
+/// refuses its own processes every realtime policy by its realtime limit of
+/// 0, in place of
 /// `RestrictRealtime=` (the coordinator's ruling of 2026-12-30 on
 /// denialsall's review): a probe each of ada's units runs as its own
 /// program -- the unit's `ExecStart=` replaced by a drop-in of the test's
@@ -454,9 +456,9 @@ const PROBE_DROP_INS: &str = "/run/systemd/system";
 /// the machine's judge holds as it stops. Its program replaced rather than
 /// a command added beside it: the probe is the unit's main process, under
 /// exactly what the unit lays on its program. The drop-ins are taken away
-/// after and the units started again as they ship, and then WirePlumber
-/// asks the grant for a raised nice level once, and PipeWire's servers none
-/// (their `nice.level` left at 20).
+/// after and the units started again as they ship, and then none asks the
+/// grant for a raised nice level (their `nice.level` left at 20; the
+/// session's policy loads no `module-rt`).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -465,12 +467,15 @@ pub(crate) fn a_sound_unit_s_own_process_is_refused_every_realtime_policy(seated
     let uid = seated.as_ada("id -u").trim().to_owned();
     let person: u32 = uid.parse().expect("ada's user ID");
     let before = seated.raised_nice_refused(&uid);
-    let units = sound_units(person);
+    let units: Vec<String> = REALTIME_LIMITED
+        .iter()
+        .map(|service| service.instance(person))
+        .collect();
     let listed = units.join(" ");
     seated.as_ada(&format!(
         "cat > \"$XDG_RUNTIME_DIR/{PROBE_FILE}\" <<'PROBE'\n{PROBE}PROBE"
     ));
-    let laid: Vec<String> = SOUND_UNITS
+    let laid: Vec<String> = REALTIME_LIMITED
         .iter()
         .zip(&units)
         .map(|(service, unit)| {
@@ -509,15 +514,6 @@ pub(crate) fn a_sound_unit_s_own_process_is_refused_every_realtime_policy(seated
     seated.as_root(&format!(
         "{taken}systemctl daemon-reload && systemctl restart {listed}"
     ));
-    let wireplumber = seated
-        .as_root(&format!("systemctl show -p MainPID --value {}", units[1]))
-        .trim()
-        .to_owned();
-    // WirePlumber asks its nice level as module-rt loads, before it asks
-    // for a thread: its refusal said, the nice level's was said before.
-    seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
-        entry.text("ATOMOS_REALTIME_PROCESS") == Some(wireplumber.as_str())
-    });
     let asked = seated.raised_nice_refused(&uid) - before;
     println!("{READ}: raised nice levels asked of the grant by one start of each: {asked}");
     for unit in &units {
@@ -553,8 +549,8 @@ pub(crate) fn a_sound_unit_s_own_process_is_refused_every_realtime_policy(seated
     assert!(!probed.contains(" taken"), "{probed}");
     assert_eq!(
         asked,
-        1,
-        "WirePlumber alone asks it, once a start:\n{}",
+        0,
+        "none of the sound stack asks it:\n{}",
         seated.journal()
     );
 }
@@ -567,7 +563,8 @@ pub(crate) fn a_sound_unit_s_own_process_is_refused_every_realtime_policy(seated
 /// screen. Each such thread runs `SCHED_RR` within the bounds, the grant
 /// said so of that very thread, each process bounded its own realtime time
 /// first, and every other thread of theirs runs as any thread does.
-/// WirePlumber, started with PipeWire, asks as well and is refused.
+/// The session's sound policy, `atomos-media-policy`, runs no data thread
+/// and asks nothing: the grant says nothing of its process.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -636,17 +633,27 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
         println!("{READ}: {unit}'s data thread as chrt says it\n{shown}");
         assert!(shown.contains("SCHED_RR|SCHED_RESET_ON_FORK"), "{shown}");
     }
-    let wireplumber: u32 = seated
+    // The session's sound policy hosts the cards and moves no sound: it
+    // runs no data thread and asks for none, so the grant says nothing of
+    // its process, granted or refused.
+    let policy: u32 = seated
         .as_root(&format!("systemctl show -p MainPID --value {}", units[1]))
         .trim()
         .parse()
         .expect("a process");
-    let wireplumber = wireplumber.to_string();
-    let refused = seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
-        entry.text("ATOMOS_REALTIME_PROCESS") == Some(wireplumber.as_str())
-            && entry.text("ATOMOS_REALTIME_USER") == Some(uid.as_str())
-    });
-    println!("{READ}: the grant's word to WirePlumber\n{refused:?}");
+    let policy = policy.to_string();
+    let of_the_policy: Vec<_> = [&REALTIME_GRANTED, &REALTIME_CALLER_NOT_ENTITLED]
+        .into_iter()
+        .flat_map(|message| seated.entries(message))
+        .filter(|entry| entry.text("ATOMOS_REALTIME_PROCESS") == Some(policy.as_str()))
+        .collect();
+    println!(
+        "{READ}: the grant's word to the session's sound policy ({policy})\n{of_the_policy:?}"
+    );
+    assert!(
+        policy != "0" && of_the_policy.is_empty(),
+        "the session's sound policy ({policy}) asked for realtime: {of_the_policy:?}"
+    );
     println!(
         "{READ}: what the sound stack's module-rt said since the boot\n{}",
         module_rt_said(seated, &uid)

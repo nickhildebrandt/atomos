@@ -434,6 +434,7 @@ why: a new binding names its row's value.
 | `atomos-giac` | Giac, its C entry point `caseval` | Debian 13's package | GI | the Calculator's helper; `atomos-calculator-model`'s tests | in the Calculator's helper process alone | by hand, until 03-giacbinding | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-openssl` | OpenSSL: libssl, libcrypto | 3.5, Debian 13's package | OS | `atomos-cryptography` | in every program that speaks TLS (decision 0422 section 6) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-zfs` | OpenZFS: libzfs, `libzfs_core`, libnvpair | 2.4.5, the project's sysroot | ZF | `atomos-pools` | in `atomos-pools` | generated, from the sysroot | not yet: the sysroot's build, uninstrumented until 04-bindingsysroot |
+| `atomos-spa` | SPA, PipeWire's plugin interface: the support plugin's system and loop, ALSA's card device (`api.alsa.acp.device`) | 1.4.2, Debian 13's package | SP | `atomos-media-policy` | in the sound policy, each plugin loaded by `dlopen(3)` from the fixed path, nothing linked | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 
 A tool that does not ship is no binding crate and no row of the table:
 `atomos-manual-build`'s graph, mdBook's, whose `psm` and `stacker`
@@ -598,6 +599,26 @@ What each row holds beyond the table:
   `unsafe` walks a C structure. What is insecure is not in the binding at
   all: no forced import or receive, no rollback, no channel program, no
   key read from a file, no batch of snapshots destroyed as one.
+- **`atomos-spa`** (`src/raw/`, SP-1 to SP-n, defined in `raw/mod.rs`):
+  the one place atomos talks to SPA's plugin interface, PipeWire's, for
+  the sound cards -- the support plugin's system and loop, and ALSA's
+  card profiles' device, `api.alsa.acp.device` -- which the sound policy,
+  `atomos-media-policy`, drives in place of WirePlumber (the owner,
+  2026-12-29 14:11, D-20261229-1411: PipeWire stays, under atomos's own
+  policy in Rust; WirePlumber, GLib and Lua go). It links nothing: each
+  plugin is loaded by `dlopen(3)` from the absolute path the image fixes,
+  `/usr/lib/<the target's triplet>/spa-0.2`, a constant the build derives
+  from its target, never from the environment, and called only through
+  the method tables SPA's headers declare, and only through their
+  version-0 members. What a plugin hands over -- dictionaries, strings,
+  PODs -- is untrusted: it is copied within bounds before it is read, a
+  POD read by `atomos-pipewire`'s one reader, and a fuzz target,
+  `read_spa_events`, drives the callbacks with it; a panic of a callback
+  is kept and resumed after SPA returns, never unwound into C. A fault of
+  a plugin takes the policy down alone. Bluetooth's plugin,
+  `api.bluez5.enum.dbus`, is not bound: it would need SPA's DBus support
+  interface, a connection to the system bus the plugin drives through
+  libdbus, which no part of atomos offers.
 - **`atomos-media-codec`** (to come, MC; [decision
   0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
   the one place atomos talks to FFmpeg -- libavcodec, libavformat,
@@ -973,6 +994,7 @@ transition: each stays only until its recipe replaces it (block
 | OpenSSL's libcrypto and libssl | Debian's, a transition until its recipe (01-corelibs) | `atomos-openssl`, under `atomos-cryptography` alone |
 | libzstd, liblzma, zlib, jemalloc | Debian's, a transition until its recipe (01-corelibs) | their foreign `*-sys` crates, rows of the debt list until the bindings of atomos's own replace them (09-compressionbinding and its kin; §3, "Binding a C library") |
 | OpenZFS's libzfs, `libzfs_core`, libnvpair | atomos, from the pinned release 2.4.5 (`atomos_zfs_model::pin`) by the build facility's recipe, into the project's sysroot and the image's `atomos-openzfs` | `atomos-zfs` |
+| SPA's plugins: the support plugin, ALSA's (`libspa-0.2-modules`), loaded by their paths, never linked (D-20261229-1411) | Debian's 1.4.2, a transition until PipeWire's recipe (02-audiostack) | `atomos-spa` |
 
 OpenZFS's programs ship beside its libraries, as the `zfs` module's package
 holds them -- `zpool`, `zfs`, `zed`, `zdb`, `mount.zfs` among them (the
@@ -2943,6 +2965,7 @@ can test.
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 | `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, a client on one thread that waits for each answer or posts its calls without a wait, and the person's sound as the settings daemon reads and changes it (decisions 0332, 0241) |
+| `atomos-spa` | SPA's plugin interface, PipeWire's, the sound policy's alone (D-20261229-1411): the support plugin's loop and ALSA's card profiles' device loaded from the path the image fixes, their factories enumerated, a card's device made, its parameters -- profiles and routes, volumes among them -- enumerated and set, and its events read within bounds through the one POD reader, over declarations bindgen generated from SPA's headers -- the one crate that loads a plugin of SPA's |
 | `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks; the TPM's own structures -- a public area and its Name, an attestation and its signature -- read by one reader, the endorsement key's templates, and a credential made without a TPM |
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
@@ -2973,6 +2996,7 @@ can test.
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's |
+| `atomos-media-policy` | The sound session policy in WirePlumber's place (decision 0332, D-20261229-1411): each person's sound cards hosted through SPA's ALSA plugin and their nodes made in PipeWire's daemon, the cameras' nodes asked of it, profiles, routes, volumes and defaults kept as the person chose them, every stream linked and moved, idle nodes suspended -- for the session at a seat's screen alone |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
 | `atomos-collection` | A person's end-to-end collection, generic over its content and without input or output: device-signed batches as the leaves of a log of atomos-ledger, records sealed under keys used once, the collection's key per generation wrapped to the roster's devices and the recovery key with its commitment, the reseal and its pruning statement, and local collections in the same form |

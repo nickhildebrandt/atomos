@@ -155,7 +155,8 @@ an installed package's -- in place.
 Operands:
   CRATE                       a crate whose binding is written; every binding
                               where none is named; CRATE is 'atomos-openssl',
-                              'atomos-pam', 'atomos-zfs', or 'atomos-syscall'
+                              'atomos-pam', 'atomos-zfs', 'atomos-syscall', or
+                              'atomos-spa'
 
 Exit status:
  0  if what was asked was done and holds

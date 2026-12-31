@@ -9,10 +9,15 @@
 //! its trace sees the kernel map it: resolving the link here would read the
 //! image beyond what the installing step declares.
 //!
-//! A system service's alone ([`Class::System`]): a trusted service of a
-//! person's session is written with what its session holds (M4.9's second
-//! part), a browser is the sandbox's (M22.3), and the container host's every
-//! wall is lifted by the owner's grant (§15.17).
+//! A system service's ([`Class::System`]), and a trusted service of a
+//! person's session's whose manifest enforces its profile ([`Class::Session`],
+//! M4.9's second part, begun by the units that enforce theirs: the
+//! coordinator's ruling D-20261230-0038-3, a new unit brings its own
+//! profile): the places of the person's such a service is shown lie bound
+//! beneath its own runtime directory, which its profile grants it as its own.
+//! Another session's service waits for M4.9's second part, a browser is the
+//! sandbox's (M22.3), and the container host's every wall is lifted by the
+//! owner's grant (§15.17).
 
 use atomos_config::layers::Layer;
 use atomos_modulekit::effects::Place;
@@ -43,8 +48,8 @@ const LOADER_LIMIT: &str = "30s";
 /// the QEMU tier holds and writes (roadmap M4.9).
 const TRACE: &str = include_str!("../../data/apparmor-trace.tsv");
 
-/// The `AppArmor` profile of `service`, as the file it is laid as, if it is a
-/// system service's: compiled before anything of the service is written,
+/// The `AppArmor` profile of `service`, as the file it is laid as, if it has
+/// one ([`profiled`]): compiled before anything of the service is written,
 /// so that a service whose profile cannot be said leaves nothing behind.
 ///
 /// # Errors
@@ -53,7 +58,7 @@ const TRACE: &str = include_str!("../../data/apparmor-trace.tsv");
 /// cannot say ([`atomos_program_manifest::Unsayable`]), naming it; and for
 /// a row of the trace that does not read ([`Unread`]), said whole.
 pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
-    if service.program.class() != Class::System {
+    if !profiled(&service.program) {
         return Ok(None);
     }
     let observed = traced(TRACE, &service.program.name).map_err(|unread| Error::Unsupported {
@@ -137,9 +142,18 @@ pub(crate) fn loader(profiles: &[String]) -> Option<Service> {
     Some(loader)
 }
 
+/// Whether `program` has a profile of its own: a system service always, a
+/// trusted service of a person's session where its manifest enforces it
+/// ([`Class::profiled`]).
+fn profiled(program: &ProgramManifest) -> bool {
+    let class = program.class();
+    class == Class::System
+        || (class.profiled() && program.apparmor == atomos_program_manifest::Enforcement::Enforced)
+}
+
 /// Why `service` cannot be written as its profile asks, if it cannot: a
-/// profile enforced on a program that is no system service, which has none
-/// to enforce ([`Class`]), or on a unit the claims do not name
+/// profile enforced on a program of a class that has none to enforce
+/// ([`Class::profiled`]), or on a unit the claims do not name
 /// ([`atomos_config::expectations::ENFORCED`]); the right to load the
 /// kernel's policy held by any program but the loader, or the loader
 /// holding any other; a loader by any other name than the one
@@ -149,7 +163,7 @@ pub(crate) fn loader(profiles: &[String]) -> Option<Service> {
 pub(super) fn unsayable(service: &Service) -> Option<String> {
     let program = &service.program;
     if program.apparmor == atomos_program_manifest::Enforcement::Enforced {
-        if program.class() != Class::System {
+        if !program.class().profiled() {
             return Some(format!(
                 "its AppArmor profile is enforced, and a program of the class {:?} has no \
                  profile of its own to enforce",
@@ -157,7 +171,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             ));
         }
         let unit = format!("{}.service", program.name);
-        if !atomos_config::expectations::ENFORCED.contains(&unit.as_str()) {
+        if !atomos_config::expectations::is_enforced(&unit) {
             return Some(format!(
                 "its AppArmor profile is enforced, and {unit} is not among the units the claims \
                  hold enforced (atomos_config::expectations::ENFORCED)"
@@ -375,10 +389,10 @@ fn path_of(name: &str) -> String {
     format!("{PROFILES}/{name}")
 }
 
-/// The place `service`'s profile is laid at, if it is a system service's:
+/// The place `service`'s profile is laid at, if it has one ([`profiled`]):
 /// what the step that installs it declares it writes, beside its unit.
 pub(super) fn place(service: &Service) -> Option<Place> {
-    (service.program.class() == Class::System).then(|| Place::path(path_of(&service.program.name)))
+    profiled(&service.program).then(|| Place::path(path_of(&service.program.name)))
 }
 
 /// The place the profile of the system service whose unit is the file
@@ -401,7 +415,9 @@ mod tests {
     use super::super::serving::Serving;
     use super::super::sockets::{Framing, Listening};
     use super::super::{Service, render, written_by};
-    use super::{GRANTED, TRACE, TRACE_FORM, UNGRANTED, handed, loader, traced, unsayable};
+    use super::{
+        GRANTED, TRACE, TRACE_FORM, UNGRANTED, compiled, handed, loader, place, traced, unsayable,
+    };
 
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
     /// specification.
@@ -888,6 +904,52 @@ mod tests {
         assert!(!unit.contains("atomos-profile@"), "{unit}");
     }
 
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition over the class and
+    /// the enforcement. Oracle: specification (the coordinator's ruling
+    /// D-20261230-0038-3: a new unit brings its own profile, never a row of
+    /// the unprofiled).
+    ///
+    /// A trusted service of a person's session whose manifest enforces its
+    /// profile has one compiled from its manifest and laid beside its unit,
+    /// its own runtime directory -- where the person's places are bound --
+    /// granted it as its own; one whose profile is laid alone has none yet
+    /// (M4.9's second part), and neither has an app.
+    #[test]
+    fn a_session_s_service_has_its_own_profile_where_its_manifest_enforces_it() {
+        let mut program = enforced().program.0.clone();
+        program.slice = Slice::Session(1000);
+        program.directories.runtime = vec!["atomos-zfs-arc".to_owned()];
+        let session = Service::declared(program.clone());
+        let laid = compiled(&session)
+            .expect("its profile can be said")
+            .expect("a profile of its own");
+        assert_eq!(laid.path, "/etc/apparmor.d/atomos-zfs-arc");
+        assert!(
+            laid.contents
+                .lines()
+                .any(|line| line.trim().starts_with("/run/atomos-zfs-arc/** ")),
+            "{}",
+            laid.contents
+        );
+        assert_eq!(
+            place(&session),
+            Some(Place::path("/etc/apparmor.d/atomos-zfs-arc"))
+        );
+        let unenforced = Service::declared(ProgramManifest {
+            apparmor: Enforcement::Laid,
+            ..program.clone()
+        });
+        let app = Service::declared(program.excepted(Exception::Browser));
+        for service in [unenforced, app] {
+            assert_eq!(
+                compiled(&service).expect("nothing to say"),
+                None,
+                "{service:?}"
+            );
+            assert_eq!(place(&service), None, "{service:?}");
+        }
+    }
+
     /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition.
     /// Oracle: specification (`systemd.exec(5)`: `AppArmorProfile=`
     /// without `-` fails the start where the profile is not loaded;
@@ -980,29 +1042,57 @@ mod tests {
         }
     }
 
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition over the units the
+    /// claims hold enforced and not. Oracle: specification (the
+    /// coordinator's ruling D-20261230-0038-3; `ENFORCED`'s template row).
+    ///
+    /// A trusted service of a person's session that enforces its profile is
+    /// written where the claims hold its unit enforced -- an instance of a
+    /// template's row, the sound policy's -- and refused as the unit is
+    /// written where they hold it not, as a system service's is.
+    #[test]
+    fn a_session_s_service_is_refused_a_profile_the_claims_do_not_hold() {
+        let session = |name: &str| {
+            Service::declared(ProgramManifest {
+                apparmor: Enforcement::Enforced,
+                slice: Slice::Session(1000),
+                ..ProgramManifest::new(name, "A thing")
+            })
+        };
+        assert_eq!(unsayable(&session("atomos-media-policy@1000")), None);
+        assert!(
+            unsayable(&session("atomos-unclaimed")).is_some_and(|why| why.contains("ENFORCED")),
+            "{:?}",
+            unsayable(&session("atomos-unclaimed"))
+        );
+    }
+
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
     /// specification (the coordinator's conditions of 2026-12-29: no other
     /// unit may start the parser; and of 2026-12-30 on simpler-r31 E2: one
     /// loader).
     ///
-    /// Refused as the unit is written: a profile enforced on a program that
-    /// is no system service, or on a unit the claims do not hold enforced;
-    /// the parser named by a unit that is no loader, by any of its
+    /// Refused as the unit is written: a profile enforced on a program of a
+    /// class without a profile of its own (an app's), or on a unit the
+    /// claims do not hold enforced (a session's service's: the test
+    /// above); the parser named by a unit that is no loader, by any of its
     /// commands, by its path or to a shell; a loader that runs anything but
     /// the parser, once; a second loader, by any other name than the one;
     /// and `CAP_MAC_ADMIN` held by anything but the loader, or the loader
     /// holding anything else.
     #[test]
     fn the_parser_is_run_by_the_one_loader_alone_and_it_runs_nothing_else() {
-        let session = Service::declared(ProgramManifest {
-            apparmor: Enforcement::Enforced,
-            slice: Slice::Account(1000),
-            ..ProgramManifest::new("atomos-zfs-arc", "A thing")
-        });
+        let app = Service::declared(
+            ProgramManifest {
+                apparmor: Enforcement::Enforced,
+                ..ProgramManifest::new("atomos-zfs-arc", "A thing")
+            }
+            .excepted(Exception::Browser),
+        );
         assert!(
-            unsayable(&session).is_some_and(|why| why.contains("Session")),
+            unsayable(&app).is_some_and(|why| why.contains("App")),
             "{:?}",
-            unsayable(&session)
+            unsayable(&app)
         );
         let parser = "/usr/sbin/apparmor_parser";
         let running = Service::declared(

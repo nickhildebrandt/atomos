@@ -10,12 +10,12 @@
 //! (decision 0215's shape: one reader of an owner's state in the session,
 //! the shell over the session bus).
 //!
-//! The sound server -- PipeWire, and WirePlumber, its session manager,
-//! which keeps the defaults and the person's volumes -- is the owner of
-//! every value (decision 0217): what is published is what it said last,
-//! read whole ([`atomos_pipewire::sound`], the one model of it, which the
-//! Settings read too from 03-pipewirestream on); a change asked is written to it and shown at once, the next
-//! reading taking its word over ([`session`]).
+//! The sound server -- PipeWire, and atomos-media-policy, its session policy,
+//! which keeps the defaults and the person's volumes -- is the owner of every
+//! value (decision 0217): what is published is what it said last, read whole
+//! ([`atomos_pipewire::sound`], the one model of it, which the Settings read
+//! too from 03-pipewirestream on); a change asked is written to it and shown at
+//! once, the next reading taking its word over ([`session`]).
 //!
 //! - [`Snapshot`]: what the server said, whole.
 //! - [`Published`]: what the object shows of it.
@@ -207,7 +207,8 @@ pub enum Refusal {
 ///   volume under one unit as nought, muted;
 /// - unmuting a silent device raises it to [`RAISED`] first -- its
 ///   `icon-clicked`;
-/// - a device chosen is the server's default, which WirePlumber keeps.
+/// - a device chosen is the server's default, which the session's policy
+///   keeps.
 ///
 /// Nothing is asked where the device already is as asked.
 ///

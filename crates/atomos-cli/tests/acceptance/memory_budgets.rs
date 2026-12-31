@@ -1005,10 +1005,16 @@ mod tests {
         let switcher = &format!(
             "/user.slice/user-1000.slice/user-1000-session.slice/{shell}-switcher.service"
         );
+        // The sound session policy, a unit of her session slice that is
+        // none of the shell's: one of her other processes.
+        let policy = &format!(
+            "/user.slice/user-1000.slice/user-1000-session.slice/{}",
+            atomos_peer::unit::MEDIA_POLICY.instance(1000)
+        );
         let readout = String::from("compositor 20\n")
             + &said(20, "atomos-composit", 1000, scope, Some(190_000))
             + &said(21, "(sd-pam)", 1000, scope, Some(1_800))
-            + &said(22, "wireplumber", 1000, manager, Some(8_700))
+            + &said(22, "atomos-media-po", 1000, policy, Some(4_800))
             + &said(23, "systemd", 1000, manager, Some(4_400))
             + &said(
                 24,
@@ -1027,7 +1033,7 @@ mod tests {
                 compositor: 191_800,
                 panel: Some(panel.to_owned()),
                 shell: 25_900,
-                others: 13_100,
+                others: 9_200,
             }
         );
     }

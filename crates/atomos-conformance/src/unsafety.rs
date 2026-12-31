@@ -1066,6 +1066,7 @@ mod tests {
             "crates/atomos-multiprecision/src/raw.rs",
             "crates/atomos-giac/src/raw.rs",
             "crates/atomos-pam/src/raw/ffi.rs",
+            "crates/atomos-spa/src/raw/ffi.rs",
         ] {
             assert!(is_allowlisted(path), "{path}");
         }
@@ -1083,6 +1084,7 @@ mod tests {
             "crates/atomos-syscall-process/src/raw/mod.rs",
             "crates/atomos-giac/src/raw.rs",
             "crates/atomos-pam/src/raw/mod.rs",
+            "crates/atomos-spa/src/raw/mod.rs",
         ] {
             assert!(is_allow_site(path), "{path}");
         }

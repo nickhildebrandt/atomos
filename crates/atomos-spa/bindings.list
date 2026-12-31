@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The C symbols of SPA that src/raw/ffi.rs declares: the structures,
+# tables of functions and constants the raw module reaches, and the types
+# their declarations name -- one per line, sorted (C locale), nothing
+# else. bindgen is given exactly this list (the command is in
+# src/raw/ffi.rs's header), and the generator, `cargo xtask binding`,
+# refuses a list out of that order and holds the list and the file to
+# each other both ways. A symbol is added here, never written into ffi.rs
+# by hand.
+SPA_DEVICE_CHANGE_MASK_FLAGS
+SPA_DEVICE_CHANGE_MASK_PARAMS
+SPA_DEVICE_CHANGE_MASK_PROPS
+SPA_DEVICE_OBJECT_CHANGE_MASK_FLAGS
+SPA_DEVICE_OBJECT_CHANGE_MASK_PROPS
+SPA_HANDLE_FACTORY_ENUM_FUNC_NAME
+SPA_KEY_API_ALSA_PATH
+SPA_NAME_API_ALSA_ACP_DEVICE
+SPA_NAME_SUPPORT_LOOP
+SPA_NAME_SUPPORT_SYSTEM
+SPA_PARAM_INFO_READ
+SPA_PARAM_INFO_SERIAL
+SPA_PARAM_INFO_WRITE
+SPA_RESULT_TYPE_DEVICE_PARAMS
+SPA_TYPE_INTERFACE_Device
+SPA_TYPE_INTERFACE_Loop
+SPA_TYPE_INTERFACE_LoopControl
+SPA_TYPE_INTERFACE_Node
+SPA_TYPE_INTERFACE_System
+SPA_VERSION_DEVICE
+SPA_VERSION_DEVICE_EVENTS
+SPA_VERSION_DEVICE_INFO
+SPA_VERSION_DEVICE_METHODS
+SPA_VERSION_DEVICE_OBJECT_INFO
+SPA_VERSION_HANDLE
+SPA_VERSION_HANDLE_FACTORY
+SPA_VERSION_LOOP
+SPA_VERSION_LOOP_CONTROL
+SPA_VERSION_LOOP_CONTROL_METHODS
+SPA_VERSION_SYSTEM
+spa_callbacks
+spa_device
+spa_device_events
+spa_device_info
+spa_device_methods
+spa_device_object_info
+spa_dict
+spa_dict_item
+spa_event
+spa_event_body
+spa_handle
+spa_handle_factory
+spa_handle_factory_enum_func_t
+spa_hook
+spa_interface
+spa_interface_info
+spa_list
+spa_loop
+spa_loop_control
+spa_loop_control_hooks
+spa_loop_control_methods
+spa_param_info
+spa_pod
+spa_pod_object_body
+spa_result_device_params
+spa_support
+spa_system

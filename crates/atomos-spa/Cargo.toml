@@ -1,0 +1,50 @@
+[package]
+name = "atomos-spa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "SPA's plugin interface, PipeWire's, the sound policy's alone (D-20261229-1411): the support plugin's loop and ALSA's card profiles' device loaded from the path the image fixes, their factories enumerated, a card's device made, its parameters -- profiles and routes, volumes among them -- enumerated and set, and its events read within bounds through the one POD reader, over declarations bindgen generated from SPA's headers -- the one crate that loads a plugin of SPA's"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
+fuzzing-only = ["harness"]
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# SPA's PODs, written and read by the one reader and writer of them, and
+# the dictionary and parameter identifiers the daemon's protocol names
+# them by (decision 0332): a parameter crosses into a plugin and back as
+# the value the policy hands the daemon, and is never parsed in `unsafe`
+# code.
+atomos-pipewire = { workspace = true }
+# The C library's loader, `dlopen(3)`, `dlsym(3)`, `dlclose(3)` and
+# `dlerror(3)`, by which a plugin is loaded from its path (SP-2), and
+# `strnlen(3)`, by which a plugin's string is read within its bound (SP-8).
+libc = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (5d rule 51).
+atomos-testkit = { workspace = true }
+# A listener's reading of what a plugin hands it as properties: any
+# dictionary, string and POD, read whole or refused (SP-8).
+proptest = { workspace = true }
+
+[features]
+# The fuzz workspace's way in (`read_spa_events`): what a plugin hands a
+# device's listener, made from any bytes, heard as a device hears it.
+harness = []
+
+[lints]
+workspace = true

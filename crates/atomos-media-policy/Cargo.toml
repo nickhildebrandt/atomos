@@ -1,0 +1,77 @@
+[package]
+name = "atomos-media-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The sound session policy in WirePlumber's place (decision 0332, D-20261229-1411): each person's sound cards hosted through SPA's ALSA plugin and their nodes made in PipeWire's daemon, the cameras' nodes asked of it, profiles, routes, volumes and defaults kept as the person chose them, every stream linked and moved, idle nodes suspended -- for the session at a seat's screen alone"
+
+[package.metadata.atomos]
+# Run by the media module for every person of a machine with sound, a
+# desktop's or not: shipped beside the command line, not with the Desktop.
+domain = "desktop/session/media-policy"
+# A service: the system manager starts it in the person's session slice.
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
+# logind on the system bus, by atomos's own client of D-Bus (decision 0150):
+# whether the person's session is at its seat's screen.
+atomos-dbus = { workspace = true }
+# A failure said with its causes, as every program says it.
+atomos-error = { workspace = true }
+# The one loop the policy waits in (decision 0149): its descriptors, and
+# the devices' files through the loop's one watch of them.
+atomos-event-loop = { workspace = true }
+# udev's escapes in a camera's model undone by the hardware's one reader of
+# them (D-20261226-2249).
+atomos-hardware = { workspace = true }
+# Its messages, of the one catalogue (decision 0256), and its readiness.
+atomos-journal = { workspace = true }
+# The `default` metadata's values, `{"name": ...}`, by the one JSON
+# (decision 0007).
+atomos-json = { workspace = true }
+# logind's interfaces, named as the standard's (decision 0319).
+atomos-namespace = { workspace = true }
+# Its help and its version on standard output, a refused command line in
+# the journal (atomos_output::invoked_with_refusals, §6b).
+atomos-output = { workspace = true }
+# The daemon through atomos's one client of its protocol (decision 0332):
+# its objects, their parameters and a port's channel.
+atomos-pipewire = { workspace = true }
+# Each sound card hosted in this process through SPA's ALSA plugin, by the
+# binding granted for it alone (D-20261229-1411).
+atomos-spa = { workspace = true }
+# The kernel's announcements of its cards, by atomos's one reader of
+# them (`net::netlink::uevent`).
+atomos-syscall = { workspace = true }
+# The choices written whole, replaced at once (§5d rule 52); the kernel's
+# answers.
+atomos-syscall-process = { workspace = true }
+# The person's choices, a table of the one reader of tab-separated values.
+atomos-tsv = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The daemon a test scripts (`atomos_pipewire::scripted`), the one every
+# crate's tests share: what the real daemon cannot do on a build machine --
+# a camera's node made -- answered as it answers it.
+atomos-pipewire = { features = ["scripted"], workspace = true }
+# The one configuration every property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The decisions held to models over any sequence of what the daemon says.
+proptest = { workspace = true }
+# The places a test lays out as the kernel, udev and logind show them.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

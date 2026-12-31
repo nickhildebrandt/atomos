@@ -38,6 +38,7 @@ atomos-keyring	atomos-keyring	usr/lib/atomos	release	beside
 atomos-lease-names	atomos-lease-names	usr/lib/atomos	release	beside
 atomos-location	atomos-location	usr/lib/atomos	release	none
 atomos-login	atomos-login	usr/lib/atomos	release	desktop
+atomos-media-policy	atomos-media-policy	usr/lib/atomos	release	beside
 atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	preview
 atomos-node	atomos-node	usr/lib/atomos	release	beside
 atomos-node-health	atomos-node-health	usr/lib/atomos	release	beside

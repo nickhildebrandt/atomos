@@ -614,14 +614,18 @@ pub const COMPOSITOR_HOME_PLACES: [HomePlace; 1] = [HomePlace {
 /// person's and `0700`, before the session starts.
 pub const SESSION_HOME_PLACES: [&[HomePlace]; 2] = [&SHELL_HOME_PLACES, &COMPOSITOR_HOME_PLACES];
 
-/// The places of the person's home the sound stack's session manager,
-/// WirePlumber, sees: its state -- the devices and volumes the person
-/// chose -- written, and no other (decision 0220). Its unit's binds and the
-/// rule that makes the place, the person's and `0700`, before the person's
-/// first login are each written from this list, as [`SHELL_HOME_PLACES`]'.
+/// The places of the person's home the sound stack's session policy,
+/// [`MEDIA_POLICY`], sees: the directory it keeps the person's sound
+/// choices in -- each card's profile and routes, their volumes, the
+/// defaults (D-20261229-1411) -- written, and no other (decision 0220),
+/// below the state's base: kept with the person's home, never in the
+/// machine's `/var/lib`, which an atomos machine without a pool loses at
+/// every start. Its unit's binds and the rule that makes the place, the
+/// person's and `0700`, before the person's first login are each written
+/// from this list, as [`SHELL_HOME_PLACES`]'.
 pub const SOUND_HOME_PLACES: [HomePlace; 1] = [HomePlace {
     base: HomeBase::State,
-    name: "wireplumber",
+    name: "atomos-media-policy",
     writes: true,
 }];
 
@@ -958,7 +962,7 @@ mod tests {
                 place.writes
             )),
             [(
-                "/home/ada/.local/state/wireplumber".to_owned(),
+                "/home/ada/.local/state/atomos-media-policy".to_owned(),
                 "XDG_STATE_HOME",
                 "state",
                 true

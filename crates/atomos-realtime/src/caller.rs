@@ -28,8 +28,9 @@
 //!   would run without its priority once they return (decision 0253, as the
 //!   coordinator ruled on 2026-12-28). Its data threads move the sound
 //!   (M22.150), at up to
-//!   [`crate::grant::MOST_PRIORITY`]. WirePlumber, which asks as well,
-//!   decides where sound goes and moves none: it is refused.
+//!   [`crate::grant::MOST_PRIORITY`]. The session's sound policy,
+//!   `atomos-media-policy@<uid>.service`, decides where sound goes and
+//!   moves none: it is refused should it ask.
 //!
 //! A login over SSH is at no seat, and neither its processes nor its
 //! person's sound server, if that person is at no screen, are granted. The
