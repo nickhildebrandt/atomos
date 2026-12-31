@@ -512,6 +512,28 @@ pub const FILES_THUMBNAILER: Program = Program {
     session: None,
 };
 
+/// `atomos-firewall`, built by `crates/atomos-firewall`.
+pub const FIREWALL: Program = Program {
+    name: "atomos-firewall",
+    package: "atomos-firewall",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-firewall",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::BuiltOnly,
+    preview: None,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+    session: None,
+};
+
 /// `atomos-forecasts`, built by `crates/atomos-forecasts`.
 pub const FORECASTS: Program = Program {
     name: "atomos-forecasts",
@@ -1483,6 +1505,7 @@ pub const PROGRAMS: &[Program] = &[
     FEEDS,
     FILES,
     FILES_THUMBNAILER,
+    FIREWALL,
     FORECASTS,
     GREETER,
     HOTPLUG,
