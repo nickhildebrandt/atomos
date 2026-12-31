@@ -93,7 +93,7 @@ opens, and **the browser** it opens in, offline.
   compositor's own, `COMPOSITOR_PACKAGES`, which a [kiosk](kiosk.md)
   installs alone). No X server, Xwayland, Mutter, gnome-shell, GDM or
   Weston. GStreamer's plugins and
-  PipeWire with WirePlumber and its PulseAudio server are the
+  PipeWire with atomos's session policy and its PulseAudio server are the
   [`media`](media.md) module's, which a desktop session brings.
 - **The session**, `atomos-desktop.service`: a unit of atomos's that opens a
   login session for the person on the first console through PAM

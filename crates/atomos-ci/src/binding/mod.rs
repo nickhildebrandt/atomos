@@ -141,6 +141,26 @@ pub enum Source {
         /// is the C library's.
         headers: &'static str,
     },
+    /// A plugin interface's headers, of a Debian package of the build
+    /// host's whose version dpkg is asked, as for [`Source::Package`]:
+    /// declarations alone -- the interface's structures, its tables of
+    /// functions and its constants -- and nothing linked, for the plugins
+    /// that implement it are loaded at run time from the path the image
+    /// fixes. The binding carries no block of foreign declarations and no
+    /// link attribute (SPA's, D-20261229-1411).
+    Interface {
+        /// The package: `libspa-0.2-dev`.
+        package: &'static str,
+        /// The release whose headers it installs: `PipeWire 1.4`.
+        release: &'static str,
+        /// The directory of the interface's own headers; a header outside
+        /// it is the C library's.
+        headers: &'static str,
+        /// The directories clang is handed to include them from, in the
+        /// order it searches them, as the package's `pkg-config --cflags`
+        /// names them: `/usr/include/spa-0.2`.
+        include: &'static [&'static str],
+    },
 }
 
 /// How bindgen names the constants of a C enumeration, each declared a
@@ -176,7 +196,9 @@ impl Binding {
     #[must_use]
     pub fn over(&self, headers: &Headers) -> String {
         match self.source {
-            Source::Package { package, .. } => format!("{package} {}", headers.version),
+            Source::Package { package, .. } | Source::Interface { package, .. } => {
+                format!("{package} {}", headers.version)
+            }
             Source::Sysroot { component, .. } => format!(
                 "the sysroot's {component} {}, its pin {}",
                 headers.version,
@@ -189,7 +211,9 @@ impl Binding {
     #[must_use]
     pub fn absent(&self) -> String {
         match self.source {
-            Source::Package { package, .. } => format!("dpkg says no {package} is installed"),
+            Source::Package { package, .. } | Source::Interface { package, .. } => {
+                format!("dpkg says no {package} is installed")
+            }
             Source::Sysroot { component, .. } => {
                 format!(
                     "atomos-sysroot-check answers no {component} of its pin, once the sysroot is \
@@ -203,7 +227,7 @@ impl Binding {
     #[must_use]
     pub fn laying(&self) -> &'static str {
         match self.source {
-            Source::Package { .. } => "cargo xtask setup --for deps",
+            Source::Package { .. } | Source::Interface { .. } => "cargo xtask setup --for deps",
             Source::Sysroot { .. } => "cargo xtask build sysroot",
         }
     }
@@ -307,6 +331,26 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
         precondition: "SC-22",
+    },
+    // SPA's plugin interface, which atomos-media-policy alone depends on
+    // (D-20261229-1411): its headers alone, nothing linked -- the sound
+    // cards' plugins are loaded by their path at run time.
+    Binding {
+        path: bindings::SPA.path,
+        library: "SPA",
+        licence: "under the MIT licence",
+        source: Source::Interface {
+            package: "libspa-0.2-dev",
+            release: "PipeWire 1.4",
+            headers: "/usr/include/spa-0.2",
+            include: &["/usr/include/spa-0.2"],
+        },
+        defines: &[],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Unprefixed,
+        macros: Macros::Unsigned,
+        precondition: "SP-1",
     },
 ];
 
@@ -439,11 +483,12 @@ fn on_the_machine<T>(
         generator::generate(crate_root, binding, headers, &tools, out)
     };
     let installed = |binding: &Binding| match binding.source {
-        Source::Package { package, .. } => installed(package).map(|version| Headers {
-            version,
-            pin: None,
-            root: PathBuf::from("/"),
-        }),
+        Source::Package { package, .. } | Source::Interface { package, .. } => installed(package)
+            .map(|version| Headers {
+                version,
+                pin: None,
+                root: PathBuf::from("/"),
+            }),
         Source::Sysroot { component, .. } => sysroot(component),
     };
     then(&installed, &generate)
@@ -645,9 +690,12 @@ fn component_of(answer: &str, component: &str) -> Result<Headers, Uninstalled> {
 /// <version>, <headers>`. None for a binding of the sysroot's, whose
 /// header the job holds to its pin by the pin's file.
 fn named_in(binding: &Binding, text: &[u8]) -> Option<String> {
-    let Source::Package {
+    let (Source::Package {
         package, headers, ..
-    } = binding.source
+    }
+    | Source::Interface {
+        package, headers, ..
+    }) = binding.source
     else {
         return None;
     };
@@ -787,7 +835,8 @@ fn checked(
             );
         }
     };
-    if let (false, Source::Package { package, .. }) = (changed, binding.source)
+    if let (false, Source::Package { package, .. } | Source::Interface { package, .. }) =
+        (changed, binding.source)
         && named_in(binding, &committed).as_deref() == Some(installed.version.as_str())
     {
         return (
@@ -832,7 +881,7 @@ fn answered_by(binding: &Binding) -> Vec<String> {
                 .chain(ANSWERERS.map(str::to_owned))
                 .collect()
         }
-        Source::Package { .. } => Vec::new(),
+        Source::Package { .. } | Source::Interface { .. } => Vec::new(),
     }
 }
 
@@ -1118,8 +1167,8 @@ mod tests {
     use super::{
         ANSWERERS, BINDING, BINDINGS, Binding, Enumerators, GENERATOR, Headers, INPUTS,
         LAID_BY_THE_RUN, LAID_BY_THE_TASK, Macros, Source, Uninstalled, Unwritten, answered,
-        asked_laid, chosen, component_of, every, generator, handles, installed_by, job, named_in,
-        on_the_machine, parted, reads_a_sysroot_of, said, version, written,
+        answered_by, asked_laid, chosen, component_of, every, generator, handles, installed_by,
+        job, named_in, on_the_machine, parted, reads_a_sysroot_of, said, version, written,
     };
     use crate::process::Program;
     use crate::run::Outcome;
@@ -1251,7 +1300,7 @@ mod tests {
             let list =
                 std::fs::read_to_string(crate_root.join("bindings.list")).unwrap_or_default();
             let header = match binding.source {
-                Source::Package { .. } => header(&headers.version),
+                Source::Package { .. } | Source::Interface { .. } => header(&headers.version),
                 Source::Sysroot { .. } => header_laid(headers),
             };
             if let Ok(handles) = std::fs::read_to_string(crate_root.join(handles::LIST)) {
@@ -1857,6 +1906,19 @@ mod tests {
         assert_eq!(X.laying(), "cargo xtask setup --for deps");
         assert_eq!(Z.laying(), "cargo xtask build sysroot");
         assert_eq!(named_in(&Z, header_laid(&laid("0abc")).as_bytes()), None);
+        // A plugin interface's headers are a package's, read as a package's
+        // are, and nothing beside its inputs answers for them.
+        let spa = BINDINGS[4];
+        assert_eq!(spa.name(), "atomos-spa");
+        assert_eq!(spa.over(&package("1.4.2-1")), "libspa-0.2-dev 1.4.2-1");
+        assert_eq!(spa.absent(), "dpkg says no libspa-0.2-dev is installed");
+        assert_eq!(spa.laying(), "cargo xtask setup --for deps");
+        assert_eq!(
+            named_in(&spa, b"// libspa-0.2-dev 1.4.2-1, /usr/include/spa-0.2\n").as_deref(),
+            Some("1.4.2-1")
+        );
+        assert_eq!(answered_by(&spa), Vec::<String>::new());
+        assert_eq!(answered_by(&X), Vec::<String>::new());
     }
 
     /// Verifies: REQ-CI-791. Technique: a review of both tables, row by

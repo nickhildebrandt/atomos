@@ -70,6 +70,7 @@ crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments,
 crates/atomos-quic/src/frame/mod.rs	1	repetition: each frame type of RFC 9000 section 19 written once, its constant and its name made from the one list
 crates/atomos-quic/src/transport_error.rs	1	repetition: each transport error code of RFC 9000 section 20 written once, its constant, constructor, name and description made from the one list
 crates/atomos-renderer/src/program.rs	1	repetition: the GLSL every fragment shader shares -- a shape's distance, its coverage and the rounded clip's cut -- as one literal, which concat! joins into each program's source and takes from a macro alone
+crates/atomos-spa/src/lib.rs	1	repetition: the target's multiarch triplet as one literal, which concat! joins into the directory of SPA's plugins and takes from a macro alone
 crates/atomos-status/src/table.rs	1	repetition: each row of the table of items a static of its own and every one of them in ALL, written once so that no row can be missing from either
 crates/atomos-syscall/src/drm/tests.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
 crates/atomos-terminal-emulator/src/cell.rs	2	repetition: the fields of a cell's packed attributes, each a shift, a width and a mask, and an accessor pair for each one-bit attribute, written once as VTE's cell.hh writes its bit fields

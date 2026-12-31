@@ -30,11 +30,10 @@ fn a_desktop_session_s_sound_server_is_granted_realtime_and_nobody_else() {
     // After that, each sound unit's own process, a probe the unit runs as
     // it starts, is refused SCHED_FIFO, SCHED_RR and SCHED_DEADLINE, with
     // the reset flag and without, by its realtime limit of 0, and cannot
-    // raise the limit; WirePlumber alone asks a raised nice level, once a
-    // start (the coordinator's ruling of 2026-12-30) -- after, so that the
-    // servers read before are the ones the machine's start left.
-    // Then the breakers: WirePlumber, and busctl run by ada's shell over
-    // SSH and by root's, ask and are refused, said in the grant's journal;
+    // raise the limit -- after, so that the servers read before are the
+    // ones the machine's start left. The session's sound policy asks
+    // nothing. Then the breakers: busctl run by ada's shell over SSH and by
+    // root's ask and are refused, said in the grant's journal;
     // and with ada's desktop session ended, ada logged in over SSH alone
     // in a session held open, ada's sound server started again is refused
     // as at no seat's screen and its threads run as any thread does. The

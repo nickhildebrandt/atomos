@@ -313,14 +313,20 @@ pub fn options(binding: &Binding, patterns: &Patterns) -> Vec<Vec<String>> {
 /// them after `--`, `c-index-test` and `clang -E` after the header.
 #[must_use]
 pub fn arguments(binding: &Binding, sysroot: &str) -> Vec<String> {
-    let include: &[&str] = match binding.source {
-        Source::Sysroot { include, .. } => include,
-        Source::Package { .. } => &[],
-    };
     let sysroot = sysroot.trim_end_matches('/');
+    let include: Vec<String> = match binding.source {
+        Source::Sysroot { include, .. } => include
+            .iter()
+            .map(|directory| format!("-I{sysroot}/{directory}"))
+            .collect(),
+        Source::Interface { include, .. } => include
+            .iter()
+            .map(|directory| format!("-I{directory}"))
+            .collect(),
+        Source::Package { .. } => Vec::new(),
+    };
     include
-        .iter()
-        .map(|directory| format!("-I{sysroot}/{directory}"))
+        .into_iter()
         .chain(binding.defines.iter().map(|name| format!("-D{name}")))
         .collect()
 }
@@ -329,7 +335,7 @@ pub fn arguments(binding: &Binding, sysroot: &str) -> Vec<String> {
 /// a `SAFETY:` comment for every binding; link attributes for a package's
 /// library, which they link; none for a sysroot's, which the crate's
 /// build script links through `atomos_sysroot::link`, the one way it is
-/// linked.
+/// linked; none for a plugin interface's, of which nothing is linked.
 ///
 /// # Errors
 ///
@@ -350,6 +356,10 @@ pub fn safety(binding: &Binding, text: &str) -> Result<(), Error> {
         (Source::Sysroot { .. }, true) => Err(Error::Safety {
             why: "holds a link attribute, where the crate's build script links the sysroot's \
                   libraries through `atomos_sysroot::link`, the one way they are linked",
+        }),
+        (Source::Interface { .. }, true) => Err(Error::Safety {
+            why: "holds a link attribute, where a plugin interface links nothing: its plugins \
+                  are loaded at run time from the path the image fixes",
         }),
         _ => Ok(()),
     }
@@ -681,6 +691,9 @@ mod tests {
 
     /// Linux-PAM's binding.
     const PAM: Binding = BINDINGS[1];
+
+    /// SPA's binding: a plugin interface's headers, nothing linked.
+    const SPA: Binding = BINDINGS[4];
 
     /// A binding of a component's headers of the sysroot: two directories,
     /// a macro, its enumerations' constants by their own names.
@@ -1175,6 +1188,24 @@ mod tests {
         assert!(!written.contains("#[link("), "no link attribute");
     }
 
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning, the
+    /// plugin interface's source beside a package's. Oracle: the
+    /// interface's `pkg-config --cflags`: its headers are read from the
+    /// directories its source names, as they are, whatever the sysroot,
+    /// where a package's are read from the system's alone.
+    #[test]
+    fn a_plugin_interface_s_headers_are_read_from_its_own_directories() {
+        assert_eq!(
+            arguments(&SPA, "/work/target/sysroot"),
+            ["-I/usr/include/spa-0.2"]
+        );
+        assert_eq!(arguments(&SPA, "/elsewhere/"), arguments(&SPA, "/"));
+        assert_eq!(
+            arguments(&PAM, "/work/target/sysroot"),
+            Vec::<String>::new()
+        );
+    }
+
     /// Verifies: REQ-CI-640. Technique: decision table, the source of a
     /// binding against a link attribute and a `SAFETY:` comment. Oracle:
     /// CONTRIBUTING section 3 (every block of foreign declarations says
@@ -1201,7 +1232,14 @@ mod tests {
             )),
             "a second way of linking the sysroot's library"
         );
-        for binding in [&PAM, &LAID] {
+        // A plugin interface links nothing: a comment alone.
+        assert_eq!(said(&SPA, commented), Ok(()));
+        assert!(
+            said(&SPA, linked)
+                .is_err_and(|why| why.contains("where a plugin interface links nothing")),
+            "a link attribute where nothing is linked"
+        );
+        for binding in [&PAM, &LAID, &SPA] {
             assert!(
                 said(binding, "#[link(name = \"z\")]\n// Declarations.\n")
                     .is_err_and(|why| why.contains("holds no `// SAFETY:` comment")),

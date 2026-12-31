@@ -41,8 +41,9 @@ fn launched(panel: &str) -> String {
     format!("systemd-run --user --quiet --wait --collect --pipe atomos-system-settings {panel}")
 }
 
-/// What WirePlumber names the machine's sound card, a PC's chipset audio:
-/// the word its every node of it begins with.
+/// What the session's policy names the machine's sound card, a PC's
+/// chipset audio, as WirePlumber named it: the words every node of it
+/// begins its description with.
 const CARD: &str = "Built-in Audio";
 
 /// The reference picture of the Sound page, from the crate.
@@ -68,10 +69,10 @@ const UNSTARTED: [&str; 3] = [
     "the speaker test's sound was not said to have played",
 ];
 
-/// The person's sound server lists the machine's card -- WirePlumber's
-/// word, `wpctl status`, read back whole -- and the Settings, opened by
-/// their name on the session bus and given the focus by the person
-/// ([`focused_by_the_person`]), then asked for
+/// The person's sound server lists the machine's card -- its nodes as the
+/// session's policy made them, `pw-cli ls Node`, read back whole -- and the
+/// Settings, opened by their name on the session bus and given the focus by
+/// the person ([`focused_by_the_person`]), then asked for
 /// their Sound page as a second launch asks them, show it: the screen,
 /// once still, is held to the page's reference picture, the card's name
 /// among what it shows. The Power page is asked for first, and is no
@@ -88,7 +89,7 @@ pub(crate) fn the_settings_show_the_sound_card(
     let before = every_app_stopped(machine, port, key);
     let deadline = Instant::now() + Timeout::Start.duration();
     let listed = loop {
-        let (_, said) = logged_in(port, key, "wpctl status");
+        let (_, said) = logged_in(port, key, "pw-cli ls Node");
         if said.contains(CARD) {
             break said;
         }

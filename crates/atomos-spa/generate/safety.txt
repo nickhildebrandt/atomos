@@ -1,0 +1,7 @@
+// SAFETY: SP-1: the declarations are SPA's own, bindgen's translation of the
+// headers of the PipeWire release whose plugins the image carries, and the
+// layout assertions below hold every structure to them at build time. No
+// function is declared here: a plugin is reached through the one symbol
+// `dlsym` finds in it, typed as `spa_handle_factory_enum_func_t`, and every
+// call through a table of functions is an `unsafe` block of its own, with
+// its own comment.

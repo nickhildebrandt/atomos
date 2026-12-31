@@ -144,6 +144,9 @@
 //! And a binding's header [`probe`]: the C side its generator wrote,
 //! compiled by clang over the library's headers and run, its lines held to
 //! the Rust side's (decision 0422 section 7.2).
+//! And PipeWire's own daemon on a runtime directory of a test's own, its
+//! two sockets bound by the test and handed to it, so that a client
+//! connects the moment it is started: [`pipewire`].
 //! And whether two files hold the same bytes, a raw disk of twenty
 //! gigabytes compared a mebibyte at a time for what it holds: [`sparse`].
 //! And a second name a test gives a file -- a program run under another
@@ -224,6 +227,7 @@ pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
+pub mod pipewire;
 pub mod polled;
 pub mod postgres;
 pub mod prefaced;

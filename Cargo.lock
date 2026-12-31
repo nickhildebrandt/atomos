@@ -3576,6 +3576,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-media-policy"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-pipewire",
+ "atomos-spa",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-tsv",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-metadata"
 version = "0.1.0"
 dependencies = [
@@ -4499,6 +4522,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-json",
+ "atomos-pipewire",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -5929,6 +5953,17 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-spa"
+version = "0.1.0"
+dependencies = [
+ "atomos-pipewire",
+ "atomos-testkit",
+ "libc",
  "proptest",
  "thiserror",
 ]

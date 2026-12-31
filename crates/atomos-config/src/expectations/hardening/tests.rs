@@ -1005,3 +1005,59 @@ fn a_new_unit_under_a_former_prefix_is_a_new_row() {
         "{said}"
     );
 }
+
+/// Verifies: STD-SEC-38, M4.9, REQ-MEDIAPOLICY-20. Requirement: each
+/// person's sound session policy brings its own profile, enforced, never a
+/// row of the unprofiled (the coordinator's ruling D-20261230-0038-3): its
+/// template's row of `ENFORCED` holds every person's instance, which the
+/// one loader loads on every machine with sound (D-20261230-1133) -- so the
+/// parser is there -- and whose profile's claims are left to the QEMU
+/// claims that log in, as the unit runs once its person is logged in; no
+/// other template's instance is held by it. Technique: equivalence
+/// partitioning over the units and the machines. Oracle: the claims' ids.
+#[test]
+fn a_person_s_sound_policy_is_enforced_by_its_template_s_row_wherever_there_is_sound() {
+    const PEOPLE: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  \
+                          - name: eve\n    service: false\n    shell: /bin/bash\n";
+    for (unit, held) in [
+        (atomos_peer::unit::MEDIA_POLICY.instance(1000), true),
+        (atomos_peer::unit::MEDIA_POLICY.instance(1001), true),
+        ("atomos-media-policy@.service".to_owned(), true),
+        (crate::schema::storage::ARC_UNIT.to_owned(), true),
+        ("atomos-media-policy-1000.service".to_owned(), false),
+        ("atomos-kea@lan.service".to_owned(), false),
+        ("atomos-media-policy@1000.socket".to_owned(), false),
+        ("pipewire@1000.service".to_owned(), false),
+    ] {
+        assert_eq!(super::is_enforced(&unit), held, "{unit}");
+    }
+    let unprofiled = super::UNPROFILED.iter().find(|row| {
+        super::pattern_matches(row.unit, &atomos_peer::unit::MEDIA_POLICY.instance(1000))
+    });
+    assert!(unprofiled.is_none(), "{unprofiled:?}");
+    for source in [
+        format!("{PEOPLE}desktop:\n  users: [ada]\nsleep: allowed\n"),
+        format!("{PEOPLE}hardware: [audio]\n"),
+    ] {
+        let config = crate::recommended::on("", &source)
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        let policies: Vec<String> = crate::media::sound_persons(&config)
+            .into_iter()
+            .map(|(_, uid)| atomos_peer::unit::MEDIA_POLICY.instance(uid))
+            .collect();
+        assert_eq!(policies.len(), 2, "{source}");
+        let enforced = super::enforced_on(&config);
+        for policy in &policies {
+            assert!(enforced.contains(policy), "{policy}: {enforced:?}");
+        }
+        assert!(super::parser_on(&config), "{source}");
+        let claims: Vec<String> = super::enforced::enforced_profiles(&config)
+            .into_iter()
+            .map(|claim| claim.id)
+            .collect();
+        assert!(
+            claims.iter().all(|id| !id.contains("atomos-media-policy@")),
+            "{claims:?}"
+        );
+    }
+}

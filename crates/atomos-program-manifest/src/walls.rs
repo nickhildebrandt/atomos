@@ -365,9 +365,10 @@ pub enum BluetoothAccess {
     /// None: no family of Bluetooth's.
     Closed,
     /// Its sockets (`AF_BLUETOOTH`), added to what its network opens: a
-    /// controller's audio channel (SCO), which the sound stack's session
-    /// manager listens on for a headset's calls where the image lays
-    /// PipeWire's Bluetooth plugin. A positive act, as a capability is.
+    /// controller's audio channel (SCO), which the host of PipeWire's
+    /// Bluetooth plugin listens on for a headset's calls -- no program of an
+    /// image until the sound session's policy loads BlueZ's plugin (roadmap
+    /// M22.20). A positive act, as a capability is.
     Sockets,
 }
 

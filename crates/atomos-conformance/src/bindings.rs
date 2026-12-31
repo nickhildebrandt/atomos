@@ -235,6 +235,19 @@ pub const ZFS: BindingCrate = BindingCrate {
     },
 };
 
+/// SPA, PipeWire's plugin interface, for the sound cards: its plugins
+/// loaded by their path, nothing linked (D-20261229-1411).
+pub const SPA: BindingCrate = BindingCrate {
+    path: "crates/atomos-spa",
+    library: "SPA, PipeWire's plugin interface",
+    prefix: "SP",
+    raw: Raw::Directory,
+    declarations: Declarations::Generated,
+    c_side: CSide::Uninstrumented {
+        why: UNTIL_THE_SYSROOT,
+    },
+};
+
 /// Every binding crate of the workspace: the table CONTRIBUTING §3 shows.
 pub const CRATES: &[BindingCrate] = &[
     SYSCALL,
@@ -246,6 +259,7 @@ pub const CRATES: &[BindingCrate] = &[
     GIAC,
     OPENSSL,
     ZFS,
+    SPA,
 ];
 
 #[cfg(test)]

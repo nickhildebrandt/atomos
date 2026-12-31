@@ -1218,7 +1218,7 @@ fn said_by(fed: &mut Fed, metadata: u32, name: &str) -> Option<String> {
     fed.graph.sound().defaults.output
 }
 
-/// Verifies: REQ-PIPEWIRE-19. Technique: decision-table (who made the
+/// Verifies: REQ-PIPEWIRE-22. Technique: decision-table (who made the
 /// object, as the daemon says it: the daemon, the policy's client, another
 /// client, an unknown one, a client named in no number). Oracle:
 /// specification -- an app given the `metadata` factory on `pipewire-0`

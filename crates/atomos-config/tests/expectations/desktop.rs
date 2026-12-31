@@ -792,7 +792,7 @@ fn a_message_is_expected_from_the_language_the_c_library_finds_it_in_first() {
 /// is held under the ceiling its unit says by a claim of its own on a
 /// machine whose desktop that person uses, and on one whose sound stack
 /// runs for that person -- a desktop brings it for every person of the
-/// machine, the desktop's or not, whose WirePlumber sees its state in the
+/// machine, the desktop's or not, whose sound session policy keeps its state in the
 /// home --, and only by the ceiling it would have to say on a machine with
 /// neither. Technique: equivalence partitioning of the machine's people.
 /// Oracle: the claims the machine is held by

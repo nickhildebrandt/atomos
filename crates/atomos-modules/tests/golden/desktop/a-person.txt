@@ -1921,9 +1921,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the media module runs:
+enable atomos-media-policy@.service 36398
 enable pipewire-pulse@.service 36398
 enable pipewire@.service 36398
-enable wireplumber@.service 36398
 
 # The units the setup module runs:
 enable atomos-setup-installed.path

@@ -8,16 +8,19 @@
 //!
 //! - **Sound** wherever a person's programs make it: a desktop session, or a
 //!   machine whose hardware names a sound card. There is one sound stack,
-//!   PipeWire (R18.7, Q-593), with its session manager, its PulseAudio and
-//!   ALSA faces -- and no image carries another sound server
-//!   ([`OTHER_SERVERS`]), on a machine with sound or without.
+//!   PipeWire (R18.7, Q-593), with its PulseAudio and ALSA faces, and
+//!   atomos's own session policy, `atomos-media-policy`, for each of its
+//!   persons ([`sound_persons`]), desktop or not (decision 0332's amendment
+//!   of 2026-12-29; the coordinator's ruling 2 of 2026-12-29) -- and no
+//!   image carries another sound server ([`OTHER_SERVERS`]), on a machine
+//!   with sound or without.
 //! - **Video and the media framework**, GStreamer, with a desktop session
 //!   alone: its apps are what play and record (R22.18) -- the codecs under
 //!   patent pools among them, GStreamer's "bad", "ugly" and libav sets, as
 //!   every image carries what its hardware support needs
 //!   ([`crate::proprietary`]).
 
-use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
+use atomos_peer::unit::{MEDIA_POLICY, PIPEWIRE, PIPEWIRE_PULSE, SessionService};
 use atomos_yaml::Spanned;
 
 use crate::error::Location;
@@ -224,15 +227,17 @@ pub fn other_server(name: &str) -> Option<&'static OtherServer> {
 pub const ONE_SOUND_STACK: &str = "no sound server but PipeWire, the one sound stack an image \
                                    carries (Q-593, rulebook R18.7)";
 
-/// The sound stack's session services, as upstream names them: the
-/// server, its session manager, and its PulseAudio server. Each runs for a
+/// The sound stack's session services: the server, atomos's own session
+/// policy in WirePlumber's place (`atomos-media-policy`, decision 0332's
+/// amendment of 2026-12-29, D-20261229-1411), and the PulseAudio server,
+/// the server's two as upstream names them. Each runs for a
 /// person as the person's instance of it, `<name>@<uid>.service`, a unit of
 /// the system's service manager in the person's session slice
 /// (D-20261223-0822; the media module's `sound_units`): a name each a
 /// person's instance can be named of for every user, which the build
 /// checks as it makes each constant ([`SessionService::named`]), the
 /// realtime grant's caller judging by the same constants.
-pub const SOUND_UNITS: [SessionService; 3] = [PIPEWIRE, WIREPLUMBER, PIPEWIRE_PULSE];
+pub const SOUND_UNITS: [SessionService; 3] = [PIPEWIRE, MEDIA_POLICY, PIPEWIRE_PULSE];
 
 /// The units of the sound stack for user `uid`: the person's instance of
 /// each of [`SOUND_UNITS`], `<name>@<uid>.service`, by the one writer of
@@ -295,6 +300,21 @@ pub fn sound_persons(config: &Config) -> Vec<(String, u32)> {
 /// `pw-config` alike.
 pub const CLOCK_DROP_IN: &str = "/etc/pipewire/pipewire.conf.d/61-atomos-clock.conf";
 
+/// PipeWire's drop-in of the media stack that has the daemon make the
+/// `default` metadata itself, appended to `pipewire.conf`'s
+/// `context.objects`: the object the session's policy reads the person's
+/// chosen defaults from and writes the effective ones into
+/// (`atomos-media-policy`, decision 0332's amendment of 2026-12-29).
+/// PipeWire's own configuration leaves it out -- the session manager made
+/// it, WirePlumber until the policy took its place --, and an object the
+/// daemon makes lives with the daemon, outlasting a restart of the policy.
+pub const METADATA_DROP_IN: &str = "/etc/pipewire/pipewire.conf.d/62-atomos-metadata.conf";
+
+/// The name of the metadata object of the session's defaults,
+/// `metadata.name`: `default`, as PipeWire's PulseAudio server, `pw-metadata`
+/// and every client read it.
+pub const DEFAULT_METADATA: &str = "default";
+
 /// The rate of the sound graph, in hertz: every card is opened at it, and a
 /// stream at another rate is resampled by PipeWire (measurement 0447).
 pub const GRAPH_RATE: u32 = 48_000;
@@ -318,15 +338,13 @@ pub const ALLOWED_RATES: [u32; 1] = [GRAPH_RATE];
 /// (measurement 0447).
 pub const DEFAULT_QUANTUM: u32 = 1024;
 
-/// WirePlumber's drop-in of the media stack: a card's node suspended after
-/// [`SUSPENDED_AFTER`] of silence.
-pub const SILENCE_DROP_IN: &str = "/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf";
-
 /// The seconds a card's node may stay idle -- no stream playing or recording
-/// through it -- before WirePlumber suspends it, `session.suspend-timeout-seconds`:
-/// the card's stream is closed, and nothing of the sound stack wakes for
-/// silence from then on (measurement 0447). 0 would keep every card open,
-/// and PipeWire waking each quantum, for as long as the machine runs.
+/// through it -- before the session's policy suspends it
+/// (`atomos_media_policy::idle::TIMEOUT`, a rule compiled into the policy
+/// and written in no file): the card's stream is closed, and nothing of the
+/// sound stack wakes for silence from then on (measurement 0447). 0 would
+/// keep every card open, and PipeWire waking each quantum, for as long as
+/// the machine runs. The claims of a running machine wait by it.
 pub const SUSPENDED_AFTER: u32 = 5;
 
 /// Each configuration of PipeWire's that loads its `module-rt`, with the
@@ -335,12 +353,8 @@ pub const SUSPENDED_AFTER: u32 = 5;
 /// of PipeWire's own -- an app that opens a stream through PipeWire, its
 /// ALSA device or GStreamer. Each reads its drop-ins from the directory
 /// beside its own file, `<name>.d`, and `module-rt` reads the section from
-/// there. WirePlumber is not among them: it loads `module-rt` through its
-/// own reader of its configuration, and a desktop boot with the section in
-/// `wireplumber.conf.d` still showed its own attempt at `SCHED_FIFO`
-/// (denialsall's second fix round, 2026-12-30) -- which its unit's
-/// realtime limit of 0 has the kernel refuse, recording nothing
-/// ([`REALTIME_LIMITED`]); no drop-in of WirePlumber's says otherwise.
+/// there. The session's policy, `atomos-media-policy`, is no client that
+/// plays: it loads no `module-rt` and asks for no realtime scheduling.
 pub const REALTIME_ASKED_BY: [(&str, &str); 3] = [
     (
         "pipewire.conf",
@@ -391,17 +405,18 @@ pub const REALTIME_ASKED_AS_MERGED: [(&str, &str); 2] = [
 ];
 
 /// The units whose threads are granted realtime scheduling from outside
-/// alone, by `atomos-realtime` (decision 0253): the sound stack's, each a
-/// person's instance of it ([`SOUND_UNITS`]), whose PipeWire and
-/// PulseAudio servers ask it by [`REALTIME_ASKED_BY`]'s drop-ins and whose
-/// WirePlumber loads `module-rt` too. Each has its realtime limit at 0,
+/// alone, by `atomos-realtime` (decision 0253): the person's instance of
+/// PipeWire's server and of its PulseAudio server, each of
+/// [`SOUND_UNITS`], which ask it by [`REALTIME_ASKED_BY`]'s drop-ins -- not
+/// the session's policy, which asks none and keeps the baseline's
+/// `RestrictRealtime=yes`. Each has its realtime limit at 0,
 /// `LimitRTPRIO=0`, in place of the `RestrictRealtime=yes` every other
 /// confined unit has: the media module's manifest of each says so
 /// (`atomos_program_manifest::Realtime::Limited`), and the compiler of a program's walls writes the
 /// limit in the filter's place, with its reason
 /// (`atomos_program_manifest::REALTIME_LIMITED_BECAUSE`) -- decided here
 /// and nowhere else.
-pub const REALTIME_LIMITED: [SessionService; 3] = SOUND_UNITS;
+pub const REALTIME_LIMITED: [SessionService; 2] = [PIPEWIRE, PIPEWIRE_PULSE];
 
 /// What `pw-config --name pipewire.conf merge context.properties` says of
 /// each of the graph's clock settings that [`CLOCK_DROP_IN`] sets, as the
@@ -421,4 +436,54 @@ pub fn clock_as_merged() -> [(&'static str, String); 3] {
             format!("\"default.clock.quantum\": {DEFAULT_QUANTUM}"),
         ),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    mod persons {
+        /// The names of the persons the sound stack runs for on `config`'s
+        /// machine ([`super::super::sound_persons`]).
+        fn persons(config: &crate::schema::Config) -> Vec<String> {
+            super::super::sound_persons(config)
+                .into_iter()
+                .map(|(person, _)| person)
+                .collect()
+        }
+
+        /// The machine of `source`, alone in its project.
+        fn machine(source: &str) -> crate::schema::Config {
+            crate::recommended::on("", source)
+                .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)))
+        }
+
+        /// Two people and a service account, declared in that order.
+        const ACCOUNTS: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  \
+                                - name: indexer\n    service: true\n  - name: eve\n    \
+                                service: false\n    shell: /bin/bash\n";
+
+        /// Verifies: REQ-MEDIAPOLICY-20, the coordinator's ruling 2 of 2026-12-29 (the media
+        /// module lays the policy for every declared person of a machine
+        /// with sound, desktop or not). Technique: equivalence partitioning
+        /// of what brings sound -- a sound card alone, a desktop, nothing --
+        /// and of the accounts -- people, a service account. Oracle: the
+        /// ruling.
+        #[test]
+        fn every_person_of_a_machine_with_sound_and_no_service_account_has_the_policy() {
+            assert_eq!(
+                persons(&machine(&format!("{ACCOUNTS}hardware: [audio]\n"))),
+                ["ada", "eve"]
+            );
+            assert_eq!(
+                persons(&machine(&format!(
+                    "{ACCOUNTS}desktop:\n  users: [ada]\nsleep: allowed\n"
+                ))),
+                ["ada", "eve"]
+            );
+            assert_eq!(
+                persons(&machine(ACCOUNTS)),
+                Vec::<String>::new(),
+                "a machine that makes no sound holds nobody's"
+            );
+        }
+    }
 }

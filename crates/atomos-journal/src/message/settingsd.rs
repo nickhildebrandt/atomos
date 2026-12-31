@@ -651,7 +651,8 @@ messages! {
                       runtime directory -- to show and set the volume of \
                       the output and the input in the quick settings. It \
                       connected, and reads the devices and volumes the \
-                      daemon and its session manager, WirePlumber, say.",
+                      daemon and its session policy, atomos-media-policy, \
+                      say.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -672,8 +673,8 @@ messages! {
                       volume, and a change the person asks is refused.",
         remedy: "Nothing, where the session is starting. Otherwise see \
                  whether the person's instances of the system's \
-                 pipewire@.service and wireplumber@.service, named by \
-                 their user ID, run, and read their entries.",
+                 pipewire@.service and atomos-media-policy@.service, \
+                 named by their user ID, run, and read their entries.",
         finding: None,
     };
 
@@ -695,7 +696,7 @@ messages! {
         remedy: "Nothing, where the sound server was restarted. Where the \
                  entries go on, read the entries of the person's instances \
                  of the system's pipewire@.service and \
-                 wireplumber@.service, named by their user ID.",
+                 atomos-media-policy@.service, named by their user ID.",
         finding: None,
     };
 
@@ -713,8 +714,8 @@ messages! {
                       show it.",
         remedy: "Nothing, where the device had gone. Where it repeats, read \
                  the entries of the person's instances of the system's \
-                 pipewire@.service and wireplumber@.service, named by \
-                 their user ID.",
+                 pipewire@.service and atomos-media-policy@.service, \
+                 named by their user ID.",
         finding: None,
     };
 }

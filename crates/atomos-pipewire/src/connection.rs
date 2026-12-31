@@ -58,8 +58,9 @@
 //! registry, a client or a factory not of its shape: the daemon writes
 //! those itself, and one that does not keep the protocol is not one to
 //! trust with the next. A node's, a link's, a port's, a device's or a
-//! metadata object's events carry what other clients chose -- a link's
-//! format, a parameter, any POD SPA's own reader takes, a key's value --
+//! metadata object's events, and the calls of a device this client
+//! exports, carry what other clients chose -- a link's format, a
+//! parameter, any POD SPA's own reader takes, a key's value --
 //! so one of those this does not read is handed on as
 //! [`Event::Unreadable`], and the connection goes on: another client
 //! cannot end it. What clients chose as text -- a property's bytes, which
@@ -79,6 +80,7 @@ use atomos_syscall::net::{
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
+use crate::client_device::{self, SpaDeviceEvent, SpaDeviceInfo, SpaDeviceMethod};
 use crate::message::{self, Footer, Header, Message};
 use crate::permissions::{Held, Permission};
 use crate::pod::{Text, Value};
@@ -274,6 +276,27 @@ impl Proxy {
     }
 }
 
+/// A device this connection exports ([`Connection::export_device`]): what
+/// its events are written through ([`Connection::emit`]).
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct Exported {
+    /// The proxy's id.
+    id: u32,
+    /// The global the daemon shows the device as.
+    global: u32,
+    /// Which of the proxies the connection bound it is.
+    serial: u64,
+}
+
+impl Exported {
+    /// The global the daemon shows the device as, which its calls
+    /// ([`Event::DeviceCall`]) name.
+    #[must_use]
+    pub const fn global(&self) -> u32 {
+        self.global
+    }
+}
+
 /// The interfaces whose globals [`Connection::bind_object`] binds.
 const OBJECTS: [Interface; 6] = [
     Interface::Node,
@@ -361,7 +384,7 @@ impl Connection {
     /// # Errors
     ///
     /// [`Error`] for what failed first.
-    #[cfg(feature = "harness")]
+    #[cfg(any(test, feature = "harness"))]
     pub fn greeted_on(
         socket: OwnedFd,
         properties: &Properties,
@@ -596,31 +619,7 @@ impl Connection {
             });
         }
         let deadline = Deadline::after(within);
-        let (id, serial) = self.allocated(interface, UNBOUND);
-        let sequence = self.next_sequence();
-        let method = CoreMethod::CreateObject {
-            factory: factory.clone(),
-            interface,
-            properties: properties.clone(),
-            new_id: id,
-        };
-        if let Err(error) = self.send(method.message(sequence), deadline) {
-            // As a bind not written whole: no proxy of the id is there.
-            self.proxies.remove(&id);
-            return Err(error);
-        }
-        if let Err(error) = self.synchronised(deadline, Some((id, sequence))) {
-            // Not answered in time, the object is made all the same: let
-            // go of, so that it does not outlive the call.
-            if self.forget(id, serial) && matches!(error, Error::TimedOut(_)) {
-                // Let go of at the daemon too. Where even that cannot be
-                // written, the connection is past use, which its next call
-                // says, and the id stays given out, as the daemon holds the
-                // object under it: the caller hears why this call failed.
-                let _ = self.send_core(&CoreMethod::Destroy { id }, deadline);
-            }
-            return Err(error);
-        }
+        let (id, serial) = self.made(factory, interface, properties, deadline)?;
         match self.proxies.get(&id) {
             Some(&(_, global, bound)) if bound == serial && global != UNBOUND => Ok(Proxy {
                 id,
@@ -814,6 +813,148 @@ impl Connection {
             &MetadataMethod::Clear,
             within,
         )
+    }
+
+    /// A device the client implements -- a card SPA hosts in the caller's
+    /// process -- exported to the daemon through its `client-device`
+    /// factory ([`client_device::FACTORY`]), as libpipewire's
+    /// `pw_core_export` exports one, within `within`: made with
+    /// `properties`, and registered by its first information `info`,
+    /// written after them, so that every client sees it as a device's
+    /// global ([`Interface::Device`]) of both, beside the `factory.id` and
+    /// `client.id` the daemon adds. From then on the daemon calls it for
+    /// every client that enumerates or sets its parameters
+    /// ([`Event::DeviceCall`]), and it answers through
+    /// [`Connection::emit`]. A call the daemon made before it said the
+    /// device's global -- one its `device.param.*` properties ask for -- is
+    /// handed on after what came beside it, naming that global. The device
+    /// goes with its proxy ([`Connection::release`]), with the connection,
+    /// or with its global where a client that may destroys it. The daemon
+    /// reads nothing more of a client that enumerates or sets the device's
+    /// parameters until the device answers the `Sync` after the call
+    /// (`impl-device.c` holds that client busy), so the connection that
+    /// exports a device never binds and calls it itself: it would wait for
+    /// its own answer unread.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the daemon refused it -- it has no
+    /// `client-device` factory, or did not take the information, as it
+    /// refuses one of more than 1024 properties or 128 parameters
+    /// (`MAX_DICT`, `MAX_PARAM_INFO`, `protocol-native.c`) --,
+    /// [`Error::Unbound`] where it said no global of it,
+    /// [`Error::Withdrawn`] where it went before the call was done, and
+    /// what failed otherwise -- the device let go of where the daemon
+    /// refused its information or the call timed out.
+    pub fn export_device(
+        &mut self,
+        properties: &Properties,
+        info: &SpaDeviceInfo,
+        within: Duration,
+    ) -> Result<Exported, Error> {
+        let factory = Text::new(client_device::FACTORY).unwrap_or_default();
+        let deadline = Deadline::after(within);
+        let (id, serial) = self.made(&factory, Interface::SpaDevice, properties, deadline)?;
+        let told = self.next_sequence();
+        let information = SpaDeviceEvent::Info(info.clone()).message(id, told);
+        // The device's calls before its global was said, which name none
+        // yet (`resource-device.c` registers it at its first information
+        // and says its global after): each read, or the opcode of one not.
+        let mut early: Vec<Result<SpaDeviceMethod, u8>> = Vec::new();
+        let done = self.send(information, deadline).and_then(|()| {
+            self.synchronised_taking(deadline, Some((id, told)), |from, event| match event {
+                Event::DeviceCall { method, .. } if from == id => {
+                    early.push(Ok(method));
+                    None
+                }
+                Event::Unreadable { opcode, .. } if from == id => {
+                    early.push(Err(opcode));
+                    None
+                }
+                event => Some(event),
+            })
+        });
+        if let Err(error) = done {
+            // Made and perhaps never registered: let go of, at the daemon
+            // too where it still holds it, as [`Connection::create_object`]
+            // lets go of an object whose call timed out.
+            if self.forget(id, serial)
+                && matches!(error, Error::TimedOut(_) | Error::Refused { .. })
+            {
+                let _ = self.send_core(&CoreMethod::Destroy { id }, deadline);
+            }
+            return Err(error);
+        }
+        match self.proxies.get(&id) {
+            Some(&(_, global, bound)) if bound == serial && global != UNBOUND => {
+                for call in early {
+                    self.keep(match call {
+                        Ok(method) => Event::DeviceCall {
+                            device: global,
+                            method,
+                        },
+                        Err(opcode) => Event::Unreadable {
+                            object: global,
+                            interface: Interface::SpaDevice,
+                            opcode,
+                        },
+                    });
+                }
+                Ok(Exported { id, global, serial })
+            }
+            Some(&(_, _, bound)) if bound == serial => {
+                self.release(Released { id, serial }, deadline.left())?;
+                Err(Error::Unbound { factory })
+            }
+            _ => Err(Error::Withdrawn { factory }),
+        }
+    }
+
+    /// `events` of the exported device `device` written to the daemon in
+    /// their order -- its information where it changed, its answers to the
+    /// daemon's calls ([`Event::DeviceCall`]) -- and a sync after them,
+    /// within `within`. An answer the daemon waits for no more -- of a call
+    /// whose client went -- is passed over by it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Gone`] where the device's proxy is gone, before anything is
+    /// sent; [`Error::Refused`] with the daemon's first refusal of them --
+    /// information of more than 1024 properties or 128 parameters among
+    /// them --; and what failed otherwise.
+    pub fn emit(
+        &mut self,
+        device: &Exported,
+        events: &[SpaDeviceEvent],
+        within: Duration,
+    ) -> Result<(), Error> {
+        let deadline = Deadline::after(within);
+        match self.proxies.get(&device.id) {
+            Some(&(Interface::SpaDevice, global, serial))
+                if global == device.global && serial == device.serial => {}
+            _ => {
+                return Err(Error::Gone {
+                    global: device.global,
+                });
+            }
+        }
+        let mut sent = Vec::with_capacity(events.len());
+        for event in events {
+            let sequence = self.next_sequence();
+            self.send(event.message(device.id, sequence), deadline)?;
+            sent.push(sequence);
+        }
+        let mut refused = None;
+        self.synchronised_taking(deadline, None, |_, event| match event {
+            Event::Error(refusal)
+                if sent.iter().any(|&sent| refuses(&refusal, device.id, sent)) =>
+            {
+                refused.get_or_insert(refusal);
+                None
+            }
+            event => Some(event),
+        })?;
+        refused.map_or(Ok(()), |refusal| Err(Error::Refused { refusal }))
     }
 
     /// `method` sent through `proxy`, which must be one of `interfaces`
@@ -1249,6 +1390,46 @@ impl Connection {
             })
     }
 
+    /// An object of `interface` made by the factory `factory`, told
+    /// `properties`, before `deadline` -- the one `CreateObject` of the
+    /// connection, which [`Connection::create_object`] and
+    /// [`Connection::export_device`] send -- its proxy's id and serial,
+    /// the global it is learnt as it comes ([`Event::Bound`]).
+    fn made(
+        &mut self,
+        factory: &Text,
+        interface: Interface,
+        properties: &Properties,
+        deadline: Deadline,
+    ) -> Result<(u32, u64), Error> {
+        let (id, serial) = self.allocated(interface, UNBOUND);
+        let sequence = self.next_sequence();
+        let method = CoreMethod::CreateObject {
+            factory: factory.clone(),
+            interface,
+            properties: properties.clone(),
+            new_id: id,
+        };
+        if let Err(error) = self.send(method.message(sequence), deadline) {
+            // As a bind not written whole: no proxy of the id is there.
+            self.proxies.remove(&id);
+            return Err(error);
+        }
+        if let Err(error) = self.synchronised(deadline, Some((id, sequence))) {
+            // Not answered in time, the object is made all the same: let
+            // go of, so that it does not outlive the call.
+            if self.forget(id, serial) && matches!(error, Error::TimedOut(_)) {
+                // Let go of at the daemon too. Where even that cannot be
+                // written, the connection is past use, which its next call
+                // says, and the id stays given out, as the daemon holds the
+                // object under it: the caller hears why this call failed.
+                let _ = self.send_core(&CoreMethod::Destroy { id }, deadline);
+            }
+            return Err(error);
+        }
+        Ok((id, serial))
+    }
+
     /// A proxy's id, the lowest neither bound nor waiting for the daemon to
     /// give it back, given out for `interface` and `global`, and its
     /// serial.
@@ -1646,6 +1827,15 @@ impl From<Proxy> for Released {
     }
 }
 
+impl From<Exported> for Released {
+    fn from(device: Exported) -> Self {
+        Self {
+            id: device.id,
+            serial: device.serial,
+        }
+    }
+}
+
 /// A method of an object's, written to its proxy.
 trait Method {
     /// The method as the message to the proxy `id` with `sequence`.
@@ -1688,7 +1878,9 @@ enum Frame {
 /// link's format is what the two sides' formats negotiated, every property
 /// either side added copied through, `spa/pod/filter.h`; a device another
 /// client exports says what that client wrote), and a metadata object's
-/// keys, which any client with `W` on it sets.
+/// keys, which any client with `W` on it sets; and the calls of a device
+/// this client exports, whose filter and value are the asking client's
+/// (`impl-device.c` hands them on as they came).
 const fn carries_chosen(interface: Interface) -> bool {
     matches!(
         interface,
@@ -1697,6 +1889,7 @@ const fn carries_chosen(interface: Interface) -> bool {
             | Interface::Port
             | Interface::Device
             | Interface::Metadata
+            | Interface::SpaDevice
     )
 }
 
@@ -1849,7 +2042,6 @@ mod tests {
     }
 
     /// Verifies: REQ-PIPEWIRE-8. Technique: fault-injection. Oracle: observation.
-    #[cfg(feature = "harness")]
     #[test]
     fn the_harness_s_greeting_on_no_socket_fails_as_the_socket_s_error() {
         let file = std::fs::File::open("/dev/null").expect("a file every Linux has");

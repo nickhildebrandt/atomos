@@ -10,10 +10,12 @@
 //! and given back with every udev rule that initialises it masked, so that
 //! nothing but the kernel's driver and the sound server set its controls;
 //! and the same again with the rules back. Between them the person's
-//! volume is set through WirePlumber, which keeps it, so that each later
-//! sight says whose the restored level is. At each: every control of the
-//! card as `amixer` reads it, WirePlumber's volume of the card's sink, and
-//! a tone played through the sink with its level at the sink's monitor.
+//! volume is set as the Settings set it -- the card's output route, saved
+//! as the person's choice -- which the session's policy keeps, so that
+//! each later sight says whose the restored level is. At each: every
+//! control of the card as `amixer` reads it, the volume of the card's
+//! output route, and a tone played through the sink with its level at the
+//! sink's monitor.
 //! Every reading is printed on a line of its own that starts with
 //! [`MEASURED`].
 //!
@@ -33,6 +35,7 @@ use atomos_modules::drivers::{ALSA_INIT, ALSA_INIT_TEXT};
 
 use super::alarms::Desktop;
 use super::media::{a_tone_plays_through_the_card, the_card_is_the_default};
+use super::media_policy::{the_default_sink_s_route, the_default_sink_s_volume_set};
 
 /// What starts every line of the measurement.
 const MEASURED: &str = "MEASURED 0405";
@@ -53,10 +56,10 @@ const PACKAGE_RULE: &str = "/usr/lib/udev/rules.d/90-alsa-restore.rules";
 const INIT_THE_FIRST_CARD: &str =
     "/usr/sbin/alsactl -E HOME=/run/alsa -E XDG_RUNTIME_DIR=/run/alsa/runtime init 0";
 
-/// The volume the person sets, through WirePlumber, before the card is
+/// The volume the person sets, as the Settings set it, before the card is
 /// taken from its driver: a value no default has, so that a sight that
-/// shows it shows WirePlumber's restored state.
-const SET_VOLUME: &str = "0.37";
+/// shows it shows the policy's restored choice.
+const SET_VOLUME: f64 = 0.37;
 
 /// The card's PCI device, by the first card's link to it, and its driver's
 /// directory: what the card is taken from and given back to.
@@ -64,13 +67,14 @@ const THE_CARD: &str = "device=$(basename \"$(readlink -f /sys/class/sound/card0
                         driver=/sys/bus/pci/drivers/snd_hda_intel\n";
 
 /// One sight of the card: every control's values, by its identity as
-/// `amixer` names it, and WirePlumber's volume of the sink.
+/// `amixer` names it, and the volume of the card's output route.
 struct Sight {
     /// What the sight is.
     name: &'static str,
     /// `numid=...,iface=...,name='...'` to `values=...`.
     controls: BTreeMap<String, String>,
-    /// `wpctl get-volume` of the default sink.
+    /// Each channel's volume of the default sink's card's output route, to
+    /// two places.
     volume: String,
 }
 
@@ -131,11 +135,11 @@ fn queued(tested: &str) -> Vec<&str> {
 ///
 /// The classes are a card given back with the rules and without them; the
 /// observation is the card's controls as the kernel's driver says them to
-/// `amixer`, and WirePlumber's volume.
+/// `amixer`, and the volume of its output route.
 ///
 /// The measurement: the three sights, each read once as the sound server
 /// has the card and once after a tone played through it, and what differs
-/// between them said control by control. Held: WirePlumber's volume after
+/// between them said control by control. Held: the route's volume after
 /// each return of the card is the one the person set before it.
 pub(crate) fn the_card_s_first_sight_measured(desktop: &Desktop) {
     the_card_is_the_default(desktop);
@@ -187,7 +191,8 @@ pub(crate) fn the_card_s_first_sight_measured(desktop: &Desktop) {
     println!(
         "{MEASURED} the session's sound server's first words\n{}",
         desktop.as_root(
-            "journalctl -b -q --no-pager -o short-monotonic _COMM=wireplumber | head -n 3; \
+            "journalctl -b -q --no-pager -o short-monotonic SYSLOG_IDENTIFIER=atomos-media-policy \
+             | head -n 3; \
              journalctl -b -q --no-pager -o short-monotonic _COMM=pipewire | head -n 3"
         )
     );
@@ -200,22 +205,30 @@ pub(crate) fn the_card_s_first_sight_measured(desktop: &Desktop) {
     ] {
         println!("{MEASURED} {}", compared(one, other));
     }
+    let set = format!("{SET_VOLUME:.2}");
     for returned in [&bare, &initialised] {
         assert!(
-            returned.volume.contains(SET_VOLUME),
-            "WirePlumber did not restore the person's volume {SET_VOLUME} when the card came \
-             back ({}): {}",
+            !returned.volume.is_empty() && returned.volume.split(' ').all(|channel| channel == set),
+            "the session's policy did not give back the person's volume {SET_VOLUME} when the \
+             card came back ({}): {}",
             returned.name,
             returned.volume
         );
     }
 }
 
-/// The card's controls and WirePlumber's volume of it, read and said.
+/// The card's controls and its output route's volume, read and said.
 fn sight(desktop: &Desktop, name: &'static str) -> Sight {
     let contents = desktop.as_root("amixer -c 0 contents");
-    let volume = desktop.as_ada("wpctl get-volume @DEFAULT_AUDIO_SINK@");
-    println!("{MEASURED} sight: {name}\nvolume: {volume}{contents}");
+    let volume =
+        the_default_sink_s_route(desktop).map_or_else(String::new, |(_, _, _, volumes)| {
+            volumes
+                .iter()
+                .map(|volume| format!("{volume:.2}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+    println!("{MEASURED} sight: {name}\nvolume: {volume}\n{contents}");
     Sight {
         name,
         controls: controls(&contents),
@@ -232,14 +245,11 @@ fn played(desktop: &Desktop, name: &'static str) -> Sight {
     sight(desktop, name)
 }
 
-/// The person's volume of the card's sink set to [`SET_VOLUME`] through
-/// WirePlumber, and read back.
+/// The person's volume of the card's output route set to [`SET_VOLUME`]
+/// as the Settings set it, kept as the person's choice, and said.
 fn set_volume(desktop: &Desktop) {
-    let said = desktop.as_ada(&format!(
-        "wpctl set-volume @DEFAULT_AUDIO_SINK@ {SET_VOLUME}; \
-         wpctl get-volume @DEFAULT_AUDIO_SINK@"
-    ));
-    assert!(said.contains(SET_VOLUME), "the volume was not set: {said}");
+    let route = the_default_sink_s_volume_set(desktop, SET_VOLUME, true);
+    println!("{MEASURED} the person's volume set: {route}");
 }
 
 /// Every udev rule of [`RULES`] masked, or put back as it was.
@@ -272,8 +282,8 @@ fn masked(desktop: &Desktop, mask: bool) {
 /// The card taken from its driver and given back, as at its first
 /// appearance: the driver probes it anew, its controls at the driver's
 /// defaults, and udev applies its rules to it as it does at a boot. Waited
-/// for until udev has applied them and WirePlumber has made its sink the
-/// default again.
+/// for until udev has applied them and the session's policy has made its
+/// sink the default again.
 fn given_back(desktop: &Desktop) {
     let said = desktop.as_root(&format!(
         "set -e\n\

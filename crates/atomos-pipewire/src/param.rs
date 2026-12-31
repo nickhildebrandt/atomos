@@ -239,6 +239,16 @@ impl Profile {
             ],
         )
     }
+
+    /// Whether the profile `value` says is kept as the person's choice:
+    /// its `save` (key 8, `SPA_PARAM_PROFILE_save`), which ACP writes on
+    /// the current profile -- true where a client chose it with `save`,
+    /// false where the device chose it itself (`alsa-acp-device.c`). No `save`, one that is no `Bool`, or no profile at all, is
+    /// not kept; nothing is refused.
+    #[must_use]
+    pub fn saved(value: &Value) -> bool {
+        flagged(value, OBJECT_PROFILE, 8)
+    }
 }
 
 /// A device's route: a port of it, a headphone jack or a speaker
@@ -298,6 +308,16 @@ impl Route {
                 None => None,
             },
         })
+    }
+
+    /// Whether the route `value` says is kept as the person's choice: its
+    /// `save` (key 13, `SPA_PARAM_ROUTE_save`), which ACP writes on an
+    /// active route -- true where a client chose it with `save`, false
+    /// where the device chose it itself (`alsa-acp-device.c`). No `save`, one that is no `Bool`, or no route at all, is
+    /// not kept; nothing is refused.
+    #[must_use]
+    pub fn saved(value: &Value) -> bool {
+        flagged(value, OBJECT_ROUTE, 13)
     }
 
     /// The parameter `Route` that makes the route of `index` active on the
@@ -360,8 +380,8 @@ pub struct DspFormat {
     pub positions: Vec<Channel>,
 }
 
-/// A channel's position (`enum spa_audio_channel`), of those a policy
-/// names.
+/// A channel's position (`enum spa_audio_channel`): those a policy names,
+/// and any other by its number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     /// `SPA_AUDIO_CHANNEL_MONO`.
@@ -370,7 +390,63 @@ pub enum Channel {
     FrontLeft,
     /// `SPA_AUDIO_CHANNEL_FR`.
     FrontRight,
+    /// Any other position, by its number: [`Channel::of_name`] reads none
+    /// of the three above as one, and a policy names those by them.
+    Other(u32),
 }
+
+/// `SPA_AUDIO_CHANNEL_AUX0`, the first auxiliary channel's number.
+const AUXILIARY_FIRST: u32 = 0x1000;
+
+/// `SPA_AUDIO_CHANNEL_LAST_Aux`, the last auxiliary channel's number.
+const AUXILIARY_LAST: u32 = 0x1fff;
+
+/// Each position's short name and its number (`enum spa_audio_channel`,
+/// SPA 1.4.2's `spa/param/audio/raw.h`), as ACP writes it in a node's
+/// `audio.position` (`alsa/acp/acp.c`, `channel_names`) -- and `LLFR`, the
+/// name SPA 1.4.2's own type table gives left LFE (`raw-types.h`), which
+/// later versions spell as ACP does.
+const SHORT_NAMES: [(&str, u32); 39] = [
+    ("UNK", 0),
+    ("NA", 1),
+    ("MONO", 2),
+    ("FL", 3),
+    ("FR", 4),
+    ("FC", 5),
+    ("LFE", 6),
+    ("SL", 7),
+    ("SR", 8),
+    ("FLC", 9),
+    ("FRC", 10),
+    ("RC", 11),
+    ("RL", 12),
+    ("RR", 13),
+    ("TC", 14),
+    ("TFL", 15),
+    ("TFC", 16),
+    ("TFR", 17),
+    ("TRL", 18),
+    ("TRC", 19),
+    ("TRR", 20),
+    ("RLC", 21),
+    ("RRC", 22),
+    ("FLW", 23),
+    ("FRW", 24),
+    ("LFE2", 25),
+    ("FLH", 26),
+    ("FCH", 27),
+    ("FRH", 28),
+    ("TFLC", 29),
+    ("TFRC", 30),
+    ("TSL", 31),
+    ("TSR", 32),
+    ("LLFE", 33),
+    ("LLFR", 33),
+    ("RLFE", 34),
+    ("BC", 35),
+    ("BLC", 36),
+    ("BRC", 37),
+];
 
 impl Channel {
     /// Its number on the wire.
@@ -380,7 +456,39 @@ impl Channel {
             Self::Mono => 2,
             Self::FrontLeft => 3,
             Self::FrontRight => 4,
+            Self::Other(number) => number,
         }
+    }
+
+    /// The position of the short name `name` (`FL`, `LFE`, `AUX7`), as ACP
+    /// writes it in a node's `audio.position`: one of SPA's names for its
+    /// positions from `UNK` (0) to `BRC` (37), or `AUX` and the auxiliary
+    /// channel's index in decimal, as ACP writes
+    /// every one up to `SPA_AUDIO_CHANNEL_LAST_Aux` (`acp_channel_str`).
+    /// Any other name, a case or a leading zero ACP does not write among
+    /// them, is none.
+    #[must_use]
+    pub fn of_name(name: &str) -> Option<Self> {
+        let number = match name.strip_prefix("AUX") {
+            Some(index)
+                if !index.is_empty()
+                    && index.bytes().all(|digit| digit.is_ascii_digit())
+                    && (index == "0" || !index.starts_with('0')) =>
+            {
+                index
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(|index| AUXILIARY_FIRST.checked_add(index))
+                    .filter(|number| *number <= AUXILIARY_LAST)?
+            }
+            _ => SHORT_NAMES.iter().find(|(short, _)| *short == name)?.1,
+        };
+        Some(match number {
+            2 => Self::Mono,
+            3 => Self::FrontLeft,
+            4 => Self::FrontRight,
+            other => Self::Other(other),
+        })
     }
 }
 
@@ -543,6 +651,14 @@ fn ints(value: &Value) -> Option<Vec<i32>> {
         Value::Array(Elements::None) => Some(Vec::new()),
         _ => None,
     }
+}
+
+/// Whether `value` is an object of `kind` whose `key` is the `Bool` true.
+fn flagged(value: &Value, kind: u32, key: u32) -> bool {
+    Keys::of(value, kind)
+        .ok()
+        .and_then(|keys| keys.get(key))
+        .is_some_and(|save| matches!(save, Value::Bool(true)))
 }
 
 /// An object's properties, read by their keys.
@@ -785,6 +901,116 @@ mod tests {
                 vec![property(1, Value::Int(3)), property(8, Value::Bool(true))]
             )
         );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-13. Technique: exhaustive. Oracle: specification.
+    #[test]
+    fn every_short_name_acp_writes_is_spa_s_number_for_its_position() {
+        // `enum spa_audio_channel` of SPA 1.4.2's `raw.h`, transcribed.
+        let named = [
+            ("UNK", 0),
+            ("NA", 1),
+            ("FC", 5),
+            ("LFE", 6),
+            ("SL", 7),
+            ("SR", 8),
+            ("FLC", 9),
+            ("FRC", 10),
+            ("RC", 11),
+            ("RL", 12),
+            ("RR", 13),
+            ("TC", 14),
+            ("TFL", 15),
+            ("TFC", 16),
+            ("TFR", 17),
+            ("TRL", 18),
+            ("TRC", 19),
+            ("TRR", 20),
+            ("RLC", 21),
+            ("RRC", 22),
+            ("FLW", 23),
+            ("FRW", 24),
+            ("LFE2", 25),
+            ("FLH", 26),
+            ("FCH", 27),
+            ("FRH", 28),
+            ("TFLC", 29),
+            ("TFRC", 30),
+            ("TSL", 31),
+            ("TSR", 32),
+            ("LLFE", 33),
+            ("LLFR", 33),
+            ("RLFE", 34),
+            ("BC", 35),
+            ("BLC", 36),
+            ("BRC", 37),
+            ("AUX0", 0x1000),
+            ("AUX1", 0x1001),
+            ("AUX10", 0x100a),
+            ("AUX63", 0x103f),
+            ("AUX4095", 0x1fff),
+        ];
+        for (name, number) in named {
+            let channel = Channel::of_name(name);
+            assert_eq!(channel, Some(Channel::Other(number)), "{name}");
+            assert_eq!(channel.map(Channel::number), Some(number), "{name}");
+        }
+        assert_eq!(Channel::of_name("MONO"), Some(Channel::Mono));
+        assert_eq!(Channel::of_name("FL"), Some(Channel::FrontLeft));
+        assert_eq!(Channel::of_name("FR"), Some(Channel::FrontRight));
+        for unwritten in [
+            "",
+            "fl",
+            "FL ",
+            "AUX",
+            "AUX01",
+            "AUX-1",
+            "AUX+1",
+            "AUX4096",
+            "AUX99999999999",
+            "CUSTOM",
+        ] {
+            assert_eq!(Channel::of_name(unwritten), None, "{unwritten:?}");
+        }
+    }
+
+    /// Verifies: REQ-PIPEWIRE-13. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_profile_is_saved_where_its_save_key_is_true_and_never_refused() {
+        assert!(Profile::saved(&Profile::chosen(3, true)));
+        assert!(!Profile::saved(&Profile::chosen(3, false)));
+        // ACP's enumeration carries no `save`.
+        assert!(!Profile::saved(&enumerated_profile(2)));
+        let counted = object(
+            0x4_0007,
+            9,
+            vec![property(1, Value::Int(3)), property(8, Value::Int(1))],
+        );
+        assert!(!Profile::saved(&counted), "a save that is no Bool");
+        assert!(!Profile::saved(&active_route()), "a route, saved");
+        assert!(!Profile::saved(&Value::Bool(true)));
+    }
+
+    /// Verifies: REQ-PIPEWIRE-13. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_route_is_saved_where_its_save_key_is_true_and_never_refused() {
+        assert!(Route::saved(&active_route()));
+        assert!(!Route::saved(&Route::chosen(
+            2,
+            4,
+            &Props::default(),
+            false
+        )));
+        let counted = object(
+            0x4_0009,
+            10,
+            vec![property(1, Value::Int(2)), property(13, Value::Int(1))],
+        );
+        assert!(!Route::saved(&counted), "a save that is no Bool");
+        let unsaid = object(0x4_0009, 10, vec![property(1, Value::Int(2))]);
+        assert!(!Route::saved(&unsaid), "no save");
+        assert!(!Route::saved(&Profile::chosen(3, true)), "a profile, saved");
+        assert!(!Route::saved(&Value::None));
     }
 
     /// Verifies: REQ-PIPEWIRE-13. Technique: partition. Oracle: specification.
