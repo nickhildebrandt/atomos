@@ -11,7 +11,10 @@
 //! entry it read is one the writer keeps (`Ledger::append`), the round trip
 //! both ways. The log's leaves are the input's lines, an empty one padding;
 //! a record's entries are read past its last line's SHA-256 alone, which a
-//! seed of a record carries.
+//! seed of a record carries. Entries of every kind are read: an act with
+//! its objects and outcome, an epoch's cause, a carried act and a
+//! confirmation of acts past a limit, which a seed of a record of acts
+//! exceeded and confirmed holds.
 //!
 //! Checksums: the SHA-256 of a record's lines, which its last line names,
 //! a seed of a record carrying it; the log's leaves none -- their tree is

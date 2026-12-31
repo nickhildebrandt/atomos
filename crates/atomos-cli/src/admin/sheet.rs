@@ -132,8 +132,9 @@ fn sheet(said: &Said, boxes: &Presentation) -> Vec<Block> {
              administrator of the project is gone, and opens the project's vault and its \
              backups: an administrator types the words into `atomos admin add --recovery <name>` \
              on their own computer. Each use is recorded in the project's file and said by \
-             `atomos validate`, `build` and `test` until another administrator confirms it. It \
-             does nothing else, and nobody and no window ever asks for it."
+             `atomos validate`, `build` and `test` until an administrator who holds `full` -- \
+             the one it entered too -- confirms it. It does nothing else, and nobody and no \
+             window ever asks for it."
                 .to_owned(),
         ),
         Block::Gap,

@@ -1205,19 +1205,30 @@ pub enum Administrators {
         #[command(flatten)]
         recovering: Recovering,
     },
-    /// Confirm a use of the project's recovery key.
+    /// Confirm a recovery key's use or a machine's acts past a brake limit
     ///
     /// The oldest use that admitted the administrator named and waits for
-    /// it: your signature over the use and `--because`, which ends what
-    /// `validate`, `build` and `test` say of it. Not your own.
+    /// it, or with `--statement` the acts of that statement, which every
+    /// run says first: your signature over them and `--because`, which ends
+    /// what `validate`, `build` and `test` say of them. Any owner, the one
+    /// the use admitted or who did the acts too; `atomos brake show` shows
+    /// who confirmed acts and why.
     Confirm {
         /// The administrator the recovery key admitted.
-        #[arg(value_name = "NAME")]
-        name: String,
+        #[arg(
+            value_name = "NAME",
+            required_unless_present = "statement",
+            conflicts_with = "statement"
+        )]
+        name: Option<String>,
         /// The project.
         #[command(flatten)]
         project: Project,
-        /// Why the use was right, on one line.
+        /// The acts past a limit to confirm instead: their statement, as
+        /// `atomos brake show` names it.
+        #[arg(long, value_name = "STATEMENT")]
+        statement: Option<String>,
+        /// Why the use or the acts were right, on one line.
         #[arg(long, required = true)]
         because: String,
         /// Check everything and say what would be done.
@@ -1526,8 +1537,8 @@ pub struct Standing {
 pub struct Recovering {
     /// Act with the project's recovery key rather than an administrator's
     /// key: its words typed in as the paper shows them, or read from
-    /// `--recovery-key-file`. Its use is recorded, and said until another
-    /// administrator confirms it.
+    /// `--recovery-key-file`. Its use is recorded, and said until an owner
+    /// confirms it, the one it admitted too.
     #[arg(long)]
     pub recovery: bool,
 
@@ -1787,15 +1798,17 @@ pub struct PublishArguments {
 #[derive(Debug, Subcommand)]
 pub enum Brakes {
     /// Every machine's count, as the project's record of what was
-    /// published from here forecasts it: what is blocked and what alerts
-    /// first, then each class's counts against its limits.
+    /// published from here forecasts it: what is past a limit, who
+    /// confirmed it and why, and what alerts first, then each class's
+    /// counts against its limits.
     ///
     /// The record is kept beside the project's file, in
-    /// `atomos.project.brake/`, a ledger a machine, by `atomos publish` and
-    /// `atomos approve`. It is advice: each machine counts on its own, by
-    /// its own clocks, and its journal and metrics say what it decided.
-    /// What each machine's versions kept hold back, and the approvals
-    /// beside them, are shown too.
+    /// `atomos.project.brake/`, a ledger a machine, by `atomos publish`,
+    /// `atomos approve` and `atomos admin confirm --statement`. It is
+    /// advice: each machine counts on its own, by its own clocks, and its
+    /// journal and metrics say what it decided. What each machine's
+    /// versions kept hold back, and the approvals beside them, are shown
+    /// too.
     Show {
         /// The project, its directory, or one of its machines; the project
         /// in the working directory where none is named.

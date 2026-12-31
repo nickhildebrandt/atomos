@@ -30,8 +30,9 @@ atomos admin add
     --recovery-key-file <RECOVERY_KEY_FILE>
 
 atomos admin confirm
-    <NAME>
+    [NAME]
     -p, --project <PATH>
+    --statement <STATEMENT>
     --because <BECAUSE>  required
     -n, --dry-run
 

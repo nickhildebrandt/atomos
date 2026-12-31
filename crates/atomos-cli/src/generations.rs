@@ -139,7 +139,9 @@ pub(crate) fn running(project: &Path, holders: &[String]) -> Result<Running, Err
                 {
                     acted.objects.first()
                 }
-                Record::Act(_) | Record::Carried(_) | Record::Broken(_) => None,
+                Record::Act(_) | Record::Carried(_) | Record::Broken(_) | Record::Confirmed(_) => {
+                    None
+                }
             })
             .next_back();
         let store = crate::brake::store_of(project, holder, None);
