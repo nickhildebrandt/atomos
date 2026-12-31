@@ -149,7 +149,7 @@ pub fn judged(
         413 => Outcome::TooLarge,
         429 | 502 | 503 | 504 => Outcome::Later {
             after: retry_after
-                .and_then(|after| atomos_http_agent::retry_after(after, now))
+                .and_then(|after| atomos_http::retry_after(after, now))
                 .map(|seconds| Duration::from_secs(seconds).min(LONGEST_WAIT)),
             why: format!("the receiver answered {status}"),
         },

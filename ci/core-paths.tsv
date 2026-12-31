@@ -248,6 +248,11 @@ crates/atomos-acme/src/problem.rs	A problem document -- read from outside (M0.17
 crates/atomos-acme/src/renewal.rs	Renewal information and a certificate's identifier -- read from outside (M0.17)
 crates/atomos-acme/src/resource.rs	The objects of RFC 8555 -- read from outside (M0.17)
 crates/atomos-acme/src/server/mod.rs	The server's verification of a request and the transitions it makes -- read from outside (M0.17)
+# A reader of what comes from outside (M0.17): a field's value as
+# atomos-http's one reader of parameters reads it for every client and
+# server -- the media type an ACME request is sent as, a registry's
+# challenges.
+crates/atomos-http/src/parameter.rs	A field's parameters, the media type a `Content-Type` names and an authentication field's challenges -- read from outside (M0.17)
 # A reader of what comes from outside (M0.17): a project's lock, which
 # decides what atomos fetches for the project's command and what it holds
 # each file to (decision 0326 point 21).

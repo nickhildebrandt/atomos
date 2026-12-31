@@ -72,7 +72,7 @@ fn exercise(data: &[u8]) {
         }
         (3, Some(text)) => {
             // Seconds are what they say; a date is never past the year 9999.
-            if let Some(seconds) = atomos_http_agent::retry_after(text, 1_797_292_800) {
+            if let Some(seconds) = atomos_http::retry_after(text, 1_797_292_800) {
                 match text.trim().parse::<u64>() {
                     Ok(said) => assert_eq!(seconds, said),
                     Err(_) => assert!(seconds < 253_402_300_800, "{text:?}"),

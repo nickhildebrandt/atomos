@@ -12,8 +12,11 @@
 //! It does no input or output, keeps no clock and draws no randomness: the
 //! transport, the time and the store are its caller's -- atomos-https and
 //! the device's signer on a device (`atomos-certificate`, roadmap M18.10),
-//! the CA's listener, its embedded store and the TPM's verifier on the CA
-//! (roadmap M18.7). Every signature, digest, MAC and base64url is
+//! the CA's HTTP server, its embedded store and the TPM's verifier on the CA
+//! (roadmap M18.7). Its messages are atomos-http's, the one model of an HTTP
+//! message in atomos: a request's head as the HTTP server read it and a
+//! response's head as the server writes it, each beside its body
+//! ([`media`]). Every signature, digest, MAC and base64url is
 //! atomos-cryptography's (decision 0074), and the attestation object is
 //! read by atomos-cbor (decision 0322).
 //!
@@ -60,10 +63,10 @@ pub mod binding;
 pub mod client;
 #[cfg(any(test, feature = "harness"))]
 pub mod harness;
-pub mod http;
 pub mod json;
 pub mod jws;
 pub mod key;
+pub mod media;
 pub mod nonce;
 pub mod problem;
 pub mod renewal;

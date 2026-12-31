@@ -536,7 +536,7 @@ fn paused_for(response: &atomos_http_agent::Answer) -> Option<Duration> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let seconds = atomos_http_agent::retry_after(text, now)?;
+    let seconds = atomos_http::retry_after(text, now)?;
     Some(Duration::from_secs(seconds).min(RETRY_AFTER_MOST))
 }
 

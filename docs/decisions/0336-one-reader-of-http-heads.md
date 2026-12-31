@@ -33,8 +33,9 @@ directly.
 fields, a request's body framing (section 6.3), without any input or
 output -- but for `receive`, which takes a head off any `Read` a byte at a
 time, so that what follows it, a body, a tunnel or the next request, is
-left where it was. It depends on `thiserror` alone. Every place above
-reads by it.
+left where it was. It depends on `thiserror` alone (and, since
+2026-12-28, on `jiff`, whose calendar its reader of an HTTP date counts
+in: roadmap M3.326). Every place above reads by it.
 
 - **A leaf, not a module of `atomos-https`** (§5d rule 28: the lowest
   crate every user may reach). `atomos-https`'s tests depend on the
@@ -143,7 +144,8 @@ The crate holds HTTP/1.1's messages now: a content's framing, the chunked
 coding and its trailers, and a client's, a server's and an
 intermediary's state machines adopted from ureq-proto 0.7.2 (decision
 0395, roadmap M4.225). It is still pure -- no input or output but
-`receive`, nothing asynchronous, `thiserror` its one dependency -- and
+`receive`, nothing asynchronous, `thiserror` its one dependency, and
+`jiff` beside it since 2026-12-28 for HTTP's dates (roadmap M3.326) -- and
 this record's reader is still the one reader of a head, under the machines
 and of a trailer section. The version 1.0 left it: a head of any version
 but HTTP/1.1 is refused as `Error::Version`, which a server answers `505`,

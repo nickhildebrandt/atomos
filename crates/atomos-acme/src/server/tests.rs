@@ -5,16 +5,15 @@
 
 use atomos_cryptography::base64::encode_url;
 use atomos_cryptography::mac;
+use atomos_http::{Response, StatusLine};
 use atomos_testkit::withheld::{part_said, secret, secret_number};
 use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::{prop_assert, prop_assert_eq};
 
 use super::{Server, Settings, Unsettled, Work};
 use crate::attestation;
-use crate::client::{Client, Failure, Issued, Payload, Plan, Step};
-use crate::harness::Software;
-use crate::harness::{Memory, Open};
-use crate::http::{Method, Pause, Request, Response};
+use crate::client::{Client, Exchange, Failure, Issued, Payload, Plan, Step};
+use crate::harness::{Memory, Open, Software, inbound};
 use crate::json;
 use crate::jws::{Signer as _, sign};
 use crate::nonce::Nonce;
@@ -36,19 +35,110 @@ fn now() -> Timestamp {
     "2026-12-25T12:00:00Z".parse().expect("an instant")
 }
 
+/// A request by `method` to `url`, with `body` where it is a POST's, as
+/// the client writes one.
+fn request(method: &str, url: Url, body: Option<Vec<u8>>) -> Exchange {
+    Exchange::to(method, url, body).expect("an https URL")
+}
+
+/// A response as a test reads and changes it: its status, its head and its
+/// body.
+#[derive(Debug, Clone)]
+struct Got {
+    status: u16,
+    head: Response,
+    body: Vec<u8>,
+}
+
+impl Got {
+    /// A response of `status`, the fields `fields` and `body`.
+    fn new(status: u16, fields: &[(&str, &str)], body: &[u8]) -> Self {
+        let head = fields.iter().fold(
+            Response::new(StatusLine::new(status).expect("a status")),
+            |head, (name, value)| head.with(name, value).expect("a field"),
+        );
+        Self {
+            status,
+            head,
+            body: body.to_vec(),
+        }
+    }
+
+    /// The value of its first field `name`.
+    fn header(&self, name: &str) -> Option<&str> {
+        self.head.fields().text(name)
+    }
+
+    /// The same, without its fields `name`.
+    fn without(self, name: &str) -> Self {
+        let head = self
+            .head
+            .fields()
+            .iter()
+            .filter(|field| !field.named(name))
+            .fold(Response::new(self.head.line().clone()), |head, field| {
+                head.with(field.name(), field.value()).expect("a field")
+            });
+        Self { head, ..self }
+    }
+
+    /// The step `client` takes after it, come now.
+    fn to(&self, client: &mut Client<Software>) -> Result<Step, Failure> {
+        client.receive(&self.head, &self.body, now())
+    }
+}
+
+/// `request` answered by `server` at `at`, as the CA's HTTP server hands it
+/// on and sends the answer back: its head read as a connection carries it.
+fn answered(
+    server: &Server,
+    store: &mut Memory,
+    authority: &dyn super::Authority,
+    request: &Exchange,
+    at: Timestamp,
+) -> (Got, Option<Work>) {
+    let read = inbound(&request.head).expect("a head that reads");
+    let handled = server
+        .handle(store, authority, &read, &request.body, at)
+        .expect("an answer HTTP carries");
+    let got = Got {
+        status: handled.response.status(),
+        head: handled.response,
+        body: handled.body,
+    };
+    (got, handled.work)
+}
+
+/// `request` answered by `server` now, its work aside.
+fn served(
+    server: &Server,
+    store: &mut Memory,
+    authority: &dyn super::Authority,
+    request: &Exchange,
+) -> Got {
+    answered(server, store, authority, request, now()).0
+}
+
+/// The settings of a test's server below `base`, of `meta`.
+fn settings(base: &str, meta: Meta) -> Settings {
+    Settings {
+        base: Url::new(base),
+        meta,
+        order_lifetime: SignedDuration::from_hours(24),
+        authorization_lifetime: SignedDuration::from_hours(48),
+        nonce_lifetime: NONCE_LIFETIME,
+        retry_after: 3,
+    }
+}
+
+/// A test server's nonce key.
+fn nonce_key() -> mac::Key {
+    mac::Key::new(&atomos_secret::SecretBox::new(Box::new([9; 32]))).expect("a key")
+}
+
 /// A server of `meta`.
 fn server(meta: Meta) -> Server {
-    Server::new(
-        Settings {
-            base: Url::new(BASE),
-            meta,
-            order_lifetime: SignedDuration::from_hours(24),
-            authorization_lifetime: SignedDuration::from_hours(48),
-            nonce_lifetime: NONCE_LIFETIME,
-            retry_after: 3,
-        },
-        mac::Key::new(&atomos_secret::SecretBox::new(Box::new([9; 32]))).expect("a key"),
-    )
+    Server::new(settings(BASE, meta), nonce_key()).expect("a base")
 }
 
 /// How long a test server's nonce is good.
@@ -81,7 +171,7 @@ fn dns(name: &str) -> Identifier {
 #[derive(Debug, Default)]
 struct Seen {
     work: Vec<Work>,
-    waits: Vec<Pause>,
+    waits: Vec<u64>,
     answered: Vec<ChallengeKind>,
 }
 
@@ -97,12 +187,12 @@ fn drive(
     payload: &dyn Fn() -> Payload,
 ) -> (Result<Issued, Failure>, Seen) {
     let mut seen = Seen::default();
-    let mut step = Ok(client.start());
+    let mut step = client.start();
     for _ in 0..200 {
         step = match step {
             Ok(Step::Send(request)) => {
-                let handled = server.handle(store, authority, &request, now());
-                if let Some(work) = handled.work.clone() {
+                let (got, work) = answered(server, store, authority, &request, now());
+                if let Some(work) = work {
                     match &work {
                         Work::Validate(validation) => server
                             .settle_challenge(
@@ -118,7 +208,7 @@ fn drive(
                     }
                     seen.work.push(work);
                 }
-                client.receive(&handled.response)
+                got.to(client)
             }
             Ok(Step::Wait(pause)) => {
                 seen.waits.push(pause);
@@ -202,10 +292,7 @@ fn a_client_gets_a_certificate_for_two_names_from_the_server_by_http_01() {
         issuance.identifiers,
         [dns("example.org"), dns("*.example.org")]
     );
-    assert_eq!(
-        seen.waits,
-        [Pause::Seconds(1), Pause::Seconds(1), Pause::Seconds(3)]
-    );
+    assert_eq!(seen.waits, [1, 1, 3]);
     // Only the nonces spent are kept: one each POST of the drive.
     assert!(store.spent() > 0);
 }
@@ -299,15 +386,13 @@ fn a_challenge_never_settled_ends_the_client_at_its_patience() {
         Software::new().expect("a key"),
         plan(vec![dns("example.org")], ChallengeKind::TlsAlpn01),
     );
-    let mut step = client.start();
+    let mut step = client.start().expect("the directory");
     let mut waits = 0;
     let failure = loop {
         let next = match step {
-            Step::Send(request) => client.receive(
-                &server
-                    .handle(&mut store, &authority, &request, now())
-                    .response,
-            ),
+            Step::Send(request) => {
+                served(&server, &mut store, &authority, &request).to(&mut client)
+            }
             Step::Wait(_) => {
                 waits += 1;
                 client.resume()
@@ -344,34 +429,25 @@ impl Requester<'_> {
 
     /// A fresh nonce, as `newNonce` hands it out at `at`.
     fn nonce_at(&mut self, at: Timestamp) -> Nonce {
-        let response = self
-            .server
-            .handle(
-                self.store,
-                self.authority,
-                &Request::bodiless(Method::Head, Url::new(format!("{BASE}/new-nonce"))),
-                at,
-            )
-            .response;
+        let asked = request("HEAD", Url::new(format!("{BASE}/new-nonce")), None);
+        let (response, _) = answered(self.server, self.store, self.authority, &asked, at);
         Nonce::read(response.header("Replay-Nonce").expect("a nonce")).expect("base64url")
     }
 
-    fn send(&mut self, request: &Request) -> Response {
-        self.server
-            .handle(self.store, self.authority, request, now())
-            .response
+    fn send(&mut self, request: &Exchange) -> Got {
+        served(self.server, self.store, self.authority, request)
     }
 
     /// `payload` signed with a fresh nonce for `url` and sent there.
-    fn post(&mut self, url: &str, payload: Option<&[u8]>) -> Response {
+    fn post(&mut self, url: &str, payload: Option<&[u8]>) -> Got {
         let nonce = self.nonce();
         let url = Url::new(url);
         let jws = sign(&self.key, self.account.as_ref(), &nonce, &url, payload).expect("signed");
-        self.send(&Request::post(url, json::write(&jws)))
+        self.send(&request("POST", url, Some(json::write(&jws))))
     }
 
     /// The account made, its URL kept.
-    fn register(&mut self) -> Response {
+    fn register(&mut self) -> Got {
         let response = self.post(
             &format!("{BASE}/new-account"),
             Some(br#"{"termsOfServiceAgreed": true}"#),
@@ -395,7 +471,7 @@ impl Requester<'_> {
     }
 }
 
-fn problem_of(response: &Response) -> Problem {
+fn problem_of(response: &Got) -> Problem {
     assert_eq!(
         response.header("Content-Type"),
         Some("application/problem+json")
@@ -421,10 +497,10 @@ fn a_nonce_is_taken_once_and_a_request_sent_again_is_refused_with_bad_nonce() {
     let nonce = requester.nonce();
     let url = Url::new(format!("{BASE}/new-account"));
     let jws = sign(&requester.key, None, &nonce, &url, Some(b"{}")).expect("signed");
-    let request = Request::post(url, json::write(&jws));
-    let first = requester.send(&request);
+    let sent = request("POST", url, Some(json::write(&jws)));
+    let first = requester.send(&sent);
     assert_eq!(first.status, 201);
-    let again = requester.send(&request);
+    let again = requester.send(&sent);
     let problem = problem_of(&again);
     assert_eq!((again.status, problem.kind), (400, Kind::BadNonce));
     // The refusal carries a fresh nonce to sign again with (RFC 8555
@@ -438,9 +514,10 @@ fn a_nonce_is_taken_once_and_a_request_sent_again_is_refused_with_bad_nonce() {
         Some(b"{}"),
     )
     .expect("signed");
-    let refused = requester.send(&Request::post(
+    let refused = requester.send(&request(
+        "POST",
         Url::new(format!("{BASE}/new-account")),
-        json::write(&forged),
+        Some(json::write(&forged)),
     ));
     assert_eq!(problem_of(&refused).kind, Kind::BadNonce);
 }
@@ -455,42 +532,35 @@ fn a_client_refused_with_bad_nonce_signs_again_with_the_refusal_s_nonce() {
         Software::new().expect("a key"),
         plan(vec![dns("example.org")], ChallengeKind::Http01),
     );
-    let Step::Send(directory) = client.start() else {
+    let Ok(Step::Send(directory)) = client.start() else {
         panic!("the directory first")
     };
-    let response = server
-        .handle(&mut store, &authority, &directory, now())
-        .response;
+    let response = served(&server, &mut store, &authority, &directory);
     // The directory's response carries no nonce: one is asked for.
     assert_eq!(response.header("Replay-Nonce"), None);
-    let Ok(Step::Send(asked)) = client.receive(&response) else {
+    let Ok(Step::Send(asked)) = response.to(&mut client) else {
         panic!("a nonce next")
     };
     assert_eq!(
-        (asked.method, asked.url.as_str()),
-        (Method::Head, format!("{BASE}/new-nonce").as_str())
+        (asked.head.method(), asked.url.as_str()),
+        ("HEAD", format!("{BASE}/new-nonce").as_str())
     );
-    let response = server
-        .handle(&mut store, &authority, &asked, now())
-        .response;
-    let Ok(Step::Send(account)) = client.receive(&response) else {
+    let response = served(&server, &mut store, &authority, &asked);
+    let Ok(Step::Send(account)) = response.to(&mut client) else {
         panic!("the account next")
     };
     // The request arrives after its nonce ran out.
     let late = now() + NONCE_LIFETIME;
-    let refused = server
-        .handle(&mut store, &authority, &account, late)
-        .response;
+    let refused = answered(&server, &mut store, &authority, &account, late).0;
     assert_eq!(problem_of(&refused).kind, Kind::BadNonce);
-    let Ok(Step::Send(again)) = client.receive(&refused) else {
+    let Ok(Step::Send(again)) = refused.to(&mut client) else {
         panic!("signed again")
     };
     assert_eq!(again.url, account.url);
     assert_ne!(again.body, account.body);
     assert_eq!(
-        server
-            .handle(&mut store, &authority, &again, late)
-            .response
+        answered(&server, &mut store, &authority, &again, late)
+            .0
             .status,
         201
     );
@@ -598,9 +668,10 @@ fn a_request_signed_for_another_url_or_by_the_wrong_signatory_is_refused() {
         Some(b"{}"),
     )
     .expect("signed");
-    let refused = a.send(&Request::post(
+    let refused = a.send(&request(
+        "POST",
         Url::new(format!("{BASE}/new-account")),
-        json::write(&jws),
+        Some(json::write(&jws)),
     ));
     assert_eq!(
         (refused.status, problem_of(&refused).kind),
@@ -619,9 +690,10 @@ fn a_request_signed_for_another_url_or_by_the_wrong_signatory_is_refused() {
         problem_of(&refused).detail,
         "a new account is signed by its key itself, `jwk`"
     );
-    let refused = a.send(&Request::post(
+    let refused = a.send(&request(
+        "POST",
         Url::new(format!("{BASE}/new-order")),
-        b"not JSON".to_vec(),
+        Some(b"not JSON".to_vec()),
     ));
     assert_eq!(problem_of(&refused).kind, Kind::Malformed);
 }
@@ -800,9 +872,10 @@ fn a_deactivated_authorization_makes_its_order_invalid_and_answers_no_more() {
     let up = format!("<{authorization_url}>;rel=\"up\"");
     assert!(
         fetched
-            .headers
-            .iter()
-            .any(|(name, value)| name == "Link" && *value == up)
+            .head
+            .fields()
+            .all("Link")
+            .any(|value| value == up.as_bytes())
     );
     let refused = a.post(authorization_url.as_str(), Some(br#"{"status": "valid"}"#));
     assert_eq!(
@@ -958,14 +1031,14 @@ fn settlements_follow_the_diagrams_and_an_order_runs_out() {
     // A nonce of that moment: one handed out a day before has run out.
     let nonce = a.nonce_at(later);
     let jws = sign(&a.key, a.account.as_ref(), &nonce, &order_url, None).expect("signed");
-    let response = server
-        .handle(
-            a.store,
-            &authority,
-            &Request::post(order_url, json::write(&jws)),
-            later,
-        )
-        .response;
+    let response = answered(
+        &server,
+        a.store,
+        &authority,
+        &request("POST", order_url, Some(json::write(&jws))),
+        later,
+    )
+    .0;
     let order: Order = json::read_bytes("an order", &response.body).expect("an order");
     assert_eq!(order.status, OrderStatus::Invalid);
     assert_eq!(
@@ -1034,11 +1107,8 @@ fn an_order_names_only_what_the_directory_and_the_authority_admit() {
     );
     let directory: Directory = json::read_bytes(
         "a directory",
-        &a.send(&Request::bodiless(
-            Method::Get,
-            Url::new(format!("{BASE}/directory")),
-        ))
-        .body,
+        &a.send(&request("GET", Url::new(format!("{BASE}/directory")), None))
+            .body,
     )
     .expect("a directory");
     assert_eq!(directory, server.directory());
@@ -1069,19 +1139,17 @@ fn renewal_information_nonces_and_methods_are_answered_as_the_rfcs_say() {
         renewals: [(identifier.clone(), information.clone())].into(),
         ..Open::default()
     };
-    let get = |store: &mut Memory, method: Method, url: String| {
-        server
-            .handle(
-                store,
-                &authority,
-                &Request::bodiless(method, Url::new(url)),
-                now(),
-            )
-            .response
+    let get = |store: &mut Memory, method: &str, url: String| {
+        served(
+            &server,
+            store,
+            &authority,
+            &request(method, Url::new(url), None),
+        )
     };
     let answered = get(
         &mut store,
-        Method::Get,
+        "GET",
         identifier
             .url(&Url::new(format!("{BASE}/renewal-info")))
             .to_string(),
@@ -1091,25 +1159,21 @@ fn renewal_information_nonces_and_methods_are_answered_as_the_rfcs_say() {
         (200, Some("3"))
     );
     assert_eq!(RenewalInformation::read(&answered.body), Ok(information));
-    let unknown = get(
-        &mut store,
-        Method::Get,
-        format!("{BASE}/renewal-info/AQ.AQ"),
-    );
+    let unknown = get(&mut store, "GET", format!("{BASE}/renewal-info/AQ.AQ"));
     assert_eq!(unknown.status, 404);
-    let malformed = get(&mut store, Method::Get, format!("{BASE}/renewal-info/x"));
+    let malformed = get(&mut store, "GET", format!("{BASE}/renewal-info/x"));
     assert_eq!(
         (malformed.status, problem_of(&malformed).kind),
         (400, Kind::Malformed)
     );
-    let head = get(&mut store, Method::Head, format!("{BASE}/new-nonce"));
+    let head = get(&mut store, "HEAD", format!("{BASE}/new-nonce"));
     assert_eq!(
         (head.status, head.header("Cache-Control")),
         (200, Some("no-store"))
     );
     assert!(head.header("Replay-Nonce").and_then(Nonce::read).is_some());
     assert_eq!(
-        get(&mut store, Method::Get, format!("{BASE}/new-nonce")).status,
+        get(&mut store, "GET", format!("{BASE}/new-nonce")).status,
         204
     );
     assert_eq!(
@@ -1117,16 +1181,23 @@ fn renewal_information_nonces_and_methods_are_answered_as_the_rfcs_say() {
         Some(format!("<{BASE}/directory>;rel=\"index\"").as_str())
     );
     for (method, path, status) in [
-        (Method::Get, "new-order", 405),
-        (Method::Post, "directory", 405),
-        (Method::Head, "directory", 405),
-        (Method::Get, "nowhere", 404),
-        (Method::Get, "order/", 404),
-        (Method::Get, "order/a/b", 404),
-        (Method::Get, "order//finalize", 404),
+        ("GET", "new-order", 405),
+        ("POST", "directory", 405),
+        ("HEAD", "directory", 405),
+        ("GET", "nowhere", 404),
+        ("GET", "order/", 404),
+        ("GET", "order/a/b", 404),
+        ("GET", "order//finalize", 404),
     ] {
         let response = get(&mut store, method, format!("{BASE}/{path}"));
         assert_eq!(response.status, status, "{path}");
+        // Every refusal is a problem document, a HEAD's too: the body is
+        // the answer's, which the HTTP server leaves unsent after a HEAD.
+        assert_eq!(
+            problem_of(&response).http_status(),
+            status,
+            "{method} {path}"
+        );
         // A 405 says what is allowed (RFC 9110 section 15.5.6).
         let allowed = match path {
             "new-order" => Some("POST"),
@@ -1136,22 +1207,19 @@ fn renewal_information_nonces_and_methods_are_answered_as_the_rfcs_say() {
         assert_eq!(response.header("Allow"), allowed, "{path}");
         // A GET draws no nonce, a request to newNonce aside (RFC 8555
         // section 6.5).
-        assert_eq!(
-            response.header("Replay-Nonce").is_some(),
-            method == Method::Post
-        );
+        assert_eq!(response.header("Replay-Nonce").is_some(), method == "POST");
     }
     assert_eq!(
         get(
             &mut store,
-            Method::Get,
+            "GET",
             "https://elsewhere.example/directory".to_owned()
         )
         .status,
         404
     );
     assert_eq!(
-        get(&mut store, Method::Get, format!("{BASE}directory")).status,
+        get(&mut store, "GET", format!("{BASE}directory")).status,
         404
     );
 }
@@ -1164,11 +1232,7 @@ fn a_client_stops_at_an_answer_it_cannot_read_or_a_call_out_of_turn() {
         plan(vec![dns("example.org")], ChallengeKind::Http01),
     );
     assert!(matches!(
-        client.receive(&Response {
-            status: 200,
-            headers: Vec::new(),
-            body: Vec::new()
-        }),
+        Got::new(200, &[], b"").to(&mut client),
         Err(Failure::OutOfTurn("a response"))
     ));
     assert!(matches!(
@@ -1180,12 +1244,8 @@ fn a_client_stops_at_an_answer_it_cannot_read_or_a_call_out_of_turn() {
         Err(Failure::OutOfTurn("a resumption"))
     ));
     let _ = client.start();
-    let gateway = client
-        .receive(&Response {
-            status: 502,
-            headers: Vec::new(),
-            body: b"<html>".to_vec(),
-        })
+    let gateway = Got::new(502, &[], b"<html>")
+        .to(&mut client)
         .expect_err("refused");
     match gateway {
         Failure::Refused { during, problem } => {
@@ -1197,13 +1257,22 @@ fn a_client_stops_at_an_answer_it_cannot_read_or_a_call_out_of_turn() {
         }
         other => panic!("{other:?}"),
     }
+    // A response that says a problem by its media type alone is one.
     let _ = client.start();
-    let unread = client
-        .receive(&Response {
-            status: 200,
-            headers: Vec::new(),
-            body: b"{}".to_vec(),
-        })
+    let said = Got::new(
+        200,
+        &[("Content-Type", "application/problem+json")],
+        br#"{"type": "urn:ietf:params:acme:error:rateLimited", "detail": "later"}"#,
+    )
+    .to(&mut client)
+    .expect_err("a problem");
+    match said {
+        Failure::Refused { problem, .. } => assert_eq!(problem.kind, Kind::RateLimited),
+        other => panic!("{other:?}"),
+    }
+    let _ = client.start();
+    let unread = Got::new(200, &[], b"{}")
+        .to(&mut client)
         .expect_err("no directory");
     assert_eq!(
         atomos_error::said(&unread).split(", at").next(),
@@ -1213,26 +1282,19 @@ fn a_client_stops_at_an_answer_it_cannot_read_or_a_call_out_of_turn() {
     let server = server(Meta::default());
     let mut store = Memory::default();
     let authority = Open::default();
-    let Step::Send(request) = client.start() else {
+    let Ok(Step::Send(request)) = client.start() else {
         panic!("the directory")
     };
-    let mut response = server
-        .handle(&mut store, &authority, &request, now())
-        .response;
-    response.headers.retain(|(name, _)| name != "Replay-Nonce");
-    let Ok(Step::Send(nonce)) = client.receive(&response) else {
+    let response = served(&server, &mut store, &authority, &request).without("Replay-Nonce");
+    let Ok(Step::Send(nonce)) = response.to(&mut client) else {
         panic!("a nonce")
     };
     assert_eq!(
-        (nonce.method, nonce.url),
-        (Method::Head, Url::new(format!("{BASE}/new-nonce")))
+        (nonce.head.method(), nonce.url),
+        ("HEAD", Url::new(format!("{BASE}/new-nonce")))
     );
-    let missing = client
-        .receive(&Response {
-            status: 200,
-            headers: Vec::new(),
-            body: Vec::new(),
-        })
+    let missing = Got::new(200, &[], b"")
+        .to(&mut client)
         .expect_err("no nonce");
     assert_eq!(
         missing.to_string(),
@@ -1270,28 +1332,19 @@ fn a_client_stops_where_the_ca_names_no_place_or_fails_the_issuance() {
         Software::new().expect("a key"),
         plan(vec![dns("example.org")], ChallengeKind::Http01),
     );
-    let Step::Send(directory) = client.start() else {
+    let Ok(Step::Send(directory)) = client.start() else {
         panic!("the directory")
     };
-    let Ok(Step::Send(nonce)) = client.receive(
-        &server
-            .handle(&mut store, &authority, &directory, now())
-            .response,
-    ) else {
+    let Ok(Step::Send(nonce)) = served(&server, &mut store, &authority, &directory).to(&mut client)
+    else {
         panic!("a nonce")
     };
-    let Ok(Step::Send(account)) = client.receive(
-        &server
-            .handle(&mut store, &authority, &nonce, now())
-            .response,
-    ) else {
+    let Ok(Step::Send(account)) = served(&server, &mut store, &authority, &nonce).to(&mut client)
+    else {
         panic!("an account")
     };
-    let mut response = server
-        .handle(&mut store, &authority, &account, now())
-        .response;
-    response.headers.retain(|(name, _)| name != "Location");
-    let missing = client.receive(&response).expect_err("no Location");
+    let response = served(&server, &mut store, &authority, &account).without("Location");
+    let missing = response.to(&mut client).expect_err("no Location");
     assert_eq!(
         missing.to_string(),
         "the CA's answer to the account carries no `Location`"
@@ -1301,12 +1354,12 @@ fn a_client_stops_where_the_ca_names_no_place_or_fails_the_issuance() {
         Software::new().expect("a key"),
         plan(vec![dns("example.org")], ChallengeKind::Http01),
     );
-    let mut step = Ok(client.start());
+    let mut step = client.start();
     let failure = loop {
         step = match step {
             Ok(Step::Send(request)) => {
-                let handled = server.handle(&mut store, &authority, &request, now());
-                match &handled.work {
+                let (got, work) = answered(&server, &mut store, &authority, &request, now());
+                match &work {
                     Some(Work::Validate(validation)) => server
                         .settle_challenge(&mut store, &validation.challenge, Ok(()), now())
                         .expect("settled"),
@@ -1322,7 +1375,7 @@ fn a_client_stops_where_the_ca_names_no_place_or_fails_the_issuance() {
                         .expect("settled"),
                     None => {}
                 }
-                client.receive(&handled.response)
+                got.to(&mut client)
             }
             Ok(Step::Wait(_)) => client.resume(),
             Ok(Step::Answer(_)) => client.answer(Payload::Ready),
@@ -1452,21 +1505,16 @@ fn a_client_asks_for_a_nonce_where_none_came_and_stops_at_a_challenge_without_a_
         Software::new().expect("a key"),
         plan(vec![dns("example.org")], ChallengeKind::Http01),
     );
-    let Step::Send(directory) = client.start() else {
+    let Ok(Step::Send(directory)) = client.start() else {
         panic!("the directory")
     };
-    let mut response = server
-        .handle(&mut store, &authority, &directory, now())
-        .response;
-    response.headers.retain(|(name, _)| name != "Replay-Nonce");
-    let mut step = client.receive(&response).expect("a nonce asked for");
+    let response = served(&server, &mut store, &authority, &directory).without("Replay-Nonce");
+    let mut step = response.to(&mut client).expect("a nonce asked for");
     let failure = loop {
         let Step::Send(request) = step else {
             panic!("only requests before the authorization")
         };
-        let mut response = server
-            .handle(&mut store, &authority, &request, now())
-            .response;
+        let mut response = served(&server, &mut store, &authority, &request);
         if request.url.as_str().contains("/authorization/") {
             let mut authorization: Authorization =
                 json::read_bytes("an authorization", &response.body).expect("read");
@@ -1475,7 +1523,7 @@ fn a_client_asks_for_a_nonce_where_none_came_and_stops_at_a_challenge_without_a_
             }
             response.body = json::write(&authorization);
         }
-        match client.receive(&response) {
+        match response.to(&mut client) {
             Ok(next) => step = next,
             Err(failure) => break failure,
         }
@@ -1527,10 +1575,21 @@ fn a_request_not_sent_as_jose_or_a_fetch_with_a_payload_is_refused() {
         Some(br#"{"identifiers": [{"type": "dns", "value": "example.org"}]}"#),
     )
     .expect("signed");
-    for media in [None, Some("application/json".to_owned())] {
-        let refused = a.send(&Request {
-            content_type: media,
-            ..Request::post(url.clone(), json::write(&jws))
+    for media in [None, Some("application/json")] {
+        // A POST's head without a `Content-Type`, or with another.
+        let bare = request("POST", url.clone(), None);
+        let head = match media {
+            Some(media) => bare
+                .head
+                .clone()
+                .with("Content-Type", media)
+                .expect("a field"),
+            None => bare.head.clone(),
+        };
+        let refused = a.send(&Exchange {
+            head,
+            body: json::write(&jws),
+            ..bare
         });
         assert_eq!(
             (refused.status, problem_of(&refused).kind),
@@ -1545,7 +1604,11 @@ fn a_request_not_sent_as_jose_or_a_fetch_with_a_payload_is_refused() {
         );
     }
     // The nonce was not taken by a request refused before it was read.
-    assert_eq!(a.send(&Request::post(url, json::write(&jws))).status, 201);
+    assert_eq!(
+        a.send(&request("POST", url, Some(json::write(&jws))))
+            .status,
+        201
+    );
     // An order and a certificate are only read (RFC 8555 section 6.3).
     let (order_url, _) = a.order();
     for url in [
@@ -1682,19 +1745,20 @@ fn a_flood_of_nonces_asked_for_drops_no_client_s_nonce_and_keeps_nothing() {
     // A device holds a nonce while anybody asks for ten thousand more.
     let held = a.nonce();
     for _ in 0..10_000 {
-        a.send(&Request::bodiless(
-            Method::Head,
+        a.send(&request(
+            "HEAD",
             Url::new(format!("{BASE}/new-nonce")),
+            None,
         ));
     }
     assert_eq!(a.store.spent(), 0);
     let url = Url::new(format!("{BASE}/new-account"));
     let jws = sign(&a.key, None, &held, &url, Some(b"{}")).expect("signed");
-    let request = Request::post(url, json::write(&jws));
-    assert_eq!(a.send(&request).status, 201);
+    let sent = request("POST", url, Some(json::write(&jws)));
+    assert_eq!(a.send(&sent).status, 201);
     assert_eq!(a.store.spent(), 1);
     // Spent once, it is refused, and a nonce it did not hand out too.
-    assert_eq!(problem_of(&a.send(&request)).kind, Kind::BadNonce);
+    assert_eq!(problem_of(&a.send(&sent)).kind, Kind::BadNonce);
     let forged = sign(
         &a.key,
         None,
@@ -1703,9 +1767,10 @@ fn a_flood_of_nonces_asked_for_drops_no_client_s_nonce_and_keeps_nothing() {
         Some(b"{}"),
     )
     .expect("signed");
-    let refused = a.send(&Request::post(
+    let refused = a.send(&request(
+        "POST",
         Url::new(format!("{BASE}/new-account")),
-        json::write(&forged),
+        Some(json::write(&forged)),
     ));
     assert_eq!(
         problem_of(&refused).detail,
@@ -1739,12 +1804,13 @@ fn a_client_whose_challenge_failed_stops_though_the_authorization_stays_pending(
         Software::new().expect("a key"),
         plan(vec![dns("example.org")], ChallengeKind::Dns01),
     );
-    let mut step = Ok(client.start());
+    let mut step = client.start();
     let failure = loop {
         step = match step {
             Ok(Step::Send(request)) => {
-                let handled = server.handle(&mut store, &authority, &request, now());
-                if let Some(Work::Validate(validation)) = &handled.work {
+                let (mut response, work) =
+                    answered(&server, &mut store, &authority, &request, now());
+                if let Some(Work::Validate(validation)) = &work {
                     server
                         .settle_challenge(
                             &mut store,
@@ -1756,14 +1822,13 @@ fn a_client_whose_challenge_failed_stops_though_the_authorization_stays_pending(
                 }
                 // A server that leaves the authorization pending for another
                 // try (RFC 8555 section 7.1.6 allows it).
-                let mut response = handled.response;
                 if let Ok(mut authorization) =
                     json::read_bytes::<Authorization>("an authorization", &response.body)
                 {
                     authorization.status = AuthorizationStatus::Pending;
                     response.body = json::write(&authorization);
                 }
-                client.receive(&response)
+                response.to(&mut client)
             }
             Ok(Step::Wait(_)) => client.resume(),
             Ok(Step::Answer(_)) => client.answer(Payload::Ready),
@@ -2001,7 +2066,7 @@ fn refused_orders(secret: &str, number: &str) -> Vec<String> {
 }
 
 /// The problem document of a refusal `response`, its text whole.
-fn refusal_text(response: &Response) -> String {
+fn refusal_text(response: &Got) -> String {
     assert!(response.status >= 400, "{}", response.status);
     problem_of(response);
     String::from_utf8(response.body.clone()).expect("UTF-8")
@@ -2039,7 +2104,7 @@ proptest::proptest! {
             let nonce = requester.nonce();
             let header = header.replace(r#""nonce":"AA""#, &format!(r#""nonce":"{}""#, nonce.as_str()));
             let body = unsigned(&header, br#"{"termsOfServiceAgreed":true}"#);
-            answers.push((header, requester.send(&Request::post(Url::new(&new_account), body))));
+            answers.push((header, requester.send(&request("POST", Url::new(&new_account), Some(body)))));
         }
         for payload in refused_accounts(&new_account, &secret, &digits) {
             answers.push((payload.clone(), requester.post(&new_account, Some(payload.as_bytes()))));
@@ -2067,4 +2132,348 @@ proptest::proptest! {
         );
         prop_assert!(part_said(&secret, &theirs.to_string()).is_some());
     }
+}
+
+/// Verifies: REQ-ACME-22. Technique: partition. Oracle: specification (RFC
+/// 8555 section 6.1: a server is served over HTTPS; RFC 9112 section 3.2:
+/// a request line's target).
+#[test]
+fn a_server_is_made_only_below_an_https_base_a_request_line_holds() {
+    for refused in [
+        "http://ca.example/acme",
+        "https://ca.example/acme/",
+        "https://ca.example/acme?tenant=1",
+        "https://ca.example/a b",
+        "https://ca.example/acme#directory",
+        "https://user@ca.example/acme",
+        "ca.example/acme",
+        "",
+    ] {
+        let unserved =
+            Server::new(settings(refused, Meta::default()), nonce_key()).expect_err("no base");
+        assert_eq!(unserved.base, Url::new(refused), "{refused:?}");
+    }
+    assert_eq!(
+        super::Unserved {
+            base: Url::new("http://ca.example")
+        }
+        .to_string(),
+        "the base `http://ca.example` is no https URL without a query, a fragment or a trailing slash, which a request line holds (RFC 8555 section 6.1)"
+    );
+    // A base without a path: every resource is below the root, asked of
+    // the authority however it is spelt.
+    let root =
+        Server::new(settings("https://ca.example", Meta::default()), nonce_key()).expect("a base");
+    let mut store = Memory::default();
+    let authority = Open::default();
+    let directory = served(
+        &root,
+        &mut store,
+        &authority,
+        &request("GET", Url::new("https://CA.example.:443/directory"), None),
+    );
+    assert_eq!(directory.status, 200);
+    let directory: Directory = json::read_bytes("a directory", &directory.body).expect("read");
+    assert_eq!(
+        directory.new_nonce,
+        Url::new("https://ca.example/new-nonce")
+    );
+}
+
+/// A request of `method` for `target`, its `Host` `host`, answered by
+/// `server` now.
+fn asked(server: &Server, method: &str, target: &str, host: &str) -> Got {
+    let head = atomos_http::Request::new(
+        atomos_http::RequestLine::new(method, target).expect("a request line"),
+    )
+    .with("Host", host)
+    .expect("a field");
+    let exchange = Exchange {
+        url: Url::new(target),
+        head,
+        body: Vec::new(),
+    };
+    served(server, &mut Memory::default(), &Open::default(), &exchange)
+}
+
+/// Verifies: REQ-ACME-22. Technique: partition. Oracle:
+/// specification (RFC 9112 section 3.2: a server takes the origin form and
+/// the absolute form, whose authority wins over `Host`; RFC 9110 section
+/// 15.5.6: a 405 says what is allowed).
+#[test]
+fn a_request_reaches_a_resource_by_its_one_authority_in_either_form() {
+    let server = server(Meta::default());
+    for (method, target, host, status) in [
+        ("GET", "/acme/directory", "ca.example", 200),
+        ("GET", "/acme/directory", "CA.EXAMPLE:443", 200),
+        (
+            "GET",
+            "https://ca.example/acme/directory",
+            "elsewhere.example",
+            200,
+        ),
+        ("GET", "/acme/directory", "elsewhere.example", 404),
+        ("GET", "http://ca.example/acme/directory", "ca.example", 404),
+        (
+            "GET",
+            "http://ca.example:443/acme/directory",
+            "ca.example",
+            404,
+        ),
+        (
+            "GET",
+            "https://elsewhere.example/acme/directory",
+            "ca.example",
+            404,
+        ),
+        ("GET", "/acme/directory", "ca.example:8443", 404),
+        ("GET", "https://ca.example/acme", "ca.example", 404),
+        ("OPTIONS", "*", "ca.example", 404),
+        ("CONNECT", "ca.example:443", "ca.example", 404),
+    ] {
+        assert_eq!(
+            asked(&server, method, target, host).status,
+            status,
+            "{method} {target} at {host}"
+        );
+    }
+    // A method the protocol names nowhere is not allowed at a resource.
+    let put = asked(&server, "PUT", "/acme/directory", "ca.example");
+    assert_eq!((put.status, put.header("Allow")), (405, Some("GET")));
+    assert_eq!(problem_of(&put).detail, "PUT is not allowed here");
+}
+
+/// An authority that refuses every order with a problem whose status is
+/// `status`.
+struct Refusing {
+    status: u16,
+}
+
+impl super::Authority for Refusing {
+    fn challenges(&self, identifier: &Identifier) -> Result<Vec<ChallengeKind>, Problem> {
+        Open::default().challenges(identifier)
+    }
+
+    fn admit(&self, _: &str, _: &crate::resource::NewOrder) -> Result<(), Problem> {
+        Err(Problem {
+            status: Some(self.status),
+            ..Problem::new(Kind::RejectedIdentifier, "not here")
+        })
+    }
+
+    fn signing_request(&self, _: &super::OrderRecord, _: &[u8]) -> Result<(), Problem> {
+        Ok(())
+    }
+
+    fn binding_key(&self, _: &str) -> Option<&mac::Key> {
+        None
+    }
+
+    fn renewal_information(&self, _: &CertificateIdentifier) -> Option<RenewalInformation> {
+        None
+    }
+}
+
+/// Verifies: REQ-ACME-9. Technique: boundary. Oracle: specification (RFC
+/// 9110 section 15: a status is from 100 to 599).
+#[test]
+fn a_problem_of_the_authority_s_whose_status_http_has_not_is_no_answer() {
+    let server = server(Meta::default());
+    for (status, answer) in [
+        (403, Ok(403)),
+        (599, Ok(599)),
+        (600, Err(atomos_http::Invalid::Status)),
+        (99, Err(atomos_http::Invalid::Status)),
+    ] {
+        let mut store = Memory::default();
+        let authority = Refusing { status };
+        let mut a = Requester {
+            server: &server,
+            store: &mut store,
+            authority: &authority,
+            key: Software::new().expect("a key"),
+            account: None,
+        };
+        assert_eq!(a.register().status, 201);
+        let nonce = a.nonce();
+        let url = Url::new(format!("{BASE}/new-order"));
+        let payload = br#"{"identifiers": [{"type": "dns", "value": "example.org"}]}"#;
+        let jws = sign(&a.key, a.account.as_ref(), &nonce, &url, Some(payload)).expect("signed");
+        let order = request("POST", url, Some(json::write(&jws)));
+        let read = inbound(&order.head).expect("a head that reads");
+        let handled = server.handle(&mut store, &authority, &read, &order.body, now());
+        assert_eq!(
+            handled.map(|handled| handled.response.status()),
+            answer,
+            "{status}"
+        );
+    }
+}
+
+/// Verifies: REQ-ACME-15. Technique: partition. Oracle: specification
+/// (RFC 8555 section 6.1: a client asks over HTTPS; RFC 9112 section 3.2).
+#[test]
+fn a_client_stops_where_the_ca_names_a_url_no_request_is_sent_to() {
+    let mut insecure = plan(vec![dns("example.org")], ChallengeKind::Http01);
+    insecure.directory = Url::new("http://ca.example/acme/directory");
+    let mut client = Client::new(Software::new().expect("a key"), insecure);
+    let unaddressed = client.start().expect_err("no https");
+    assert_eq!(
+        unaddressed.to_string(),
+        "the CA named `http://ca.example/acme/directory`, which is no https URL a request can be sent to"
+    );
+    for new_nonce in [
+        "ftp://ca.example/acme/new-nonce",
+        "https://ca.example/new nonce",
+    ] {
+        let mut client = Client::new(
+            Software::new().expect("a key"),
+            plan(vec![dns("example.org")], ChallengeKind::Http01),
+        );
+        let Ok(Step::Send(asked)) = client.start() else {
+            panic!("the directory")
+        };
+        assert_eq!(
+            (
+                asked.head.method(),
+                asked.head.target(),
+                asked.head.fields().text("Host")
+            ),
+            ("GET", "/acme/directory", Some("ca.example"))
+        );
+        let directory = Directory {
+            new_nonce: Url::new(new_nonce),
+            new_account: Url::new(format!("{BASE}/new-account")),
+            new_order: Url::new(format!("{BASE}/new-order")),
+            new_authz: None,
+            revoke_cert: None,
+            key_change: None,
+            renewal_info: None,
+            meta: None,
+        };
+        let answer = Got::new(
+            200,
+            &[("Content-Type", "application/json")],
+            &json::write(&directory),
+        );
+        match answer.to(&mut client) {
+            Err(Failure::Unaddressed { url }) => assert_eq!(url, Url::new(new_nonce)),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// Verifies: REQ-ACME-2, REQ-ACME-15. Technique: partition. Oracle:
+/// specification (RFC 9112 section 3.2.1: a request to an origin names its
+/// path and query, `/` where there is no path; RFC 8555 section 6.2: a POST
+/// is sent as `application/jose+json`).
+#[test]
+fn a_request_names_its_url_s_path_in_origin_form_and_a_post_its_type() {
+    for (url, target) in [
+        ("https://ca.example", "/"),
+        ("https://ca.example?tenant=1", "/?tenant=1"),
+        ("https://CA.example:443/acme/order/1?x", "/acme/order/1?x"),
+    ] {
+        let get = request("GET", Url::new(url), None);
+        assert_eq!(
+            (get.head.target(), get.head.fields().text("Host")),
+            (target, Some("ca.example")),
+            "{url}"
+        );
+        assert_eq!((get.head.fields().len(), get.body.len()), (1, 0));
+    }
+    let post = request(
+        "POST",
+        Url::new(format!("{BASE}/new-order")),
+        Some(b"{}".to_vec()),
+    );
+    assert_eq!(
+        (
+            post.head.method(),
+            post.head.fields().text("Content-Type"),
+            post.body.as_slice()
+        ),
+        ("POST", Some("application/jose+json"), &b"{}"[..])
+    );
+}
+
+/// Verifies: REQ-ACME-15. Technique: partition. Oracle: specification (RFC
+/// 9110 section 10.2.3: a `Retry-After` is seconds or an HTTP date, counted
+/// from the moment the response came; one that is neither is no
+/// `Retry-After`, and the plan's pause holds).
+#[test]
+fn a_client_waits_until_the_date_a_retry_after_names() {
+    let at = now().as_second().unsigned_abs();
+    let date = atomos_http::imf_fixdate_written(at + 7).expect("a date");
+    // The plan's pause where the server named none; where it named one,
+    // the date's seven seconds, or the plan's pause for what is no pause.
+    for (said, waited) in [(date.as_str(), [1, 7]), ("soon", [1, 1])] {
+        assert_eq!(waits_where_retry_after_says(said), waited, "{said}");
+    }
+}
+
+/// The waits of a client driven to its certificate, each `Retry-After` the
+/// server gave replaced by `said`.
+fn waits_where_retry_after_says(said: &str) -> Vec<u64> {
+    let server = server(Meta::default());
+    let mut store = Memory::default();
+    let authority = Open::default();
+    let mut client = Client::new(
+        Software::new().expect("a key"),
+        plan(vec![dns("example.org")], ChallengeKind::Http01),
+    );
+    let mut waits = Vec::new();
+    let mut step = client.start();
+    let issued = loop {
+        step = match step {
+            Ok(Step::Send(request)) => {
+                let (got, work) = answered(&server, &mut store, &authority, &request, now());
+                match work {
+                    Some(Work::Validate(validation)) => server
+                        .settle_challenge(&mut store, &validation.challenge, Ok(()), now())
+                        .expect("settled"),
+                    Some(Work::Issue(issuance)) => server
+                        .settle_order(&mut store, &issuance.order, Ok(CHAIN.to_vec()))
+                        .expect("issued"),
+                    None => {}
+                }
+                // The server's seconds said otherwise.
+                let got = match got.header("Retry-After") {
+                    Some(_) => {
+                        let got = got.without("Retry-After");
+                        Got {
+                            head: got.head.clone().with("Retry-After", said).expect("a field"),
+                            ..got
+                        }
+                    }
+                    None => got,
+                };
+                got.to(&mut client)
+            }
+            Ok(Step::Wait(seconds)) => {
+                waits.push(seconds);
+                client.resume()
+            }
+            Ok(Step::Answer(_)) => client.answer(Payload::Ready),
+            Ok(Step::Done(issued)) => break issued,
+            Err(failure) => panic!("{failure:?}"),
+        };
+    };
+    assert_eq!(issued.chain, CHAIN);
+    waits
+}
+
+/// Verifies: REQ-ACME-22. Technique: partition. Oracle: specification (RFC
+/// 9112 section 3.2: every request of HTTP/1.1 carries one `Host`, which
+/// the harness reads as atomos-http's server does).
+#[test]
+fn the_harness_reads_a_head_as_the_http_server_does() {
+    let line = atomos_http::RequestLine::new("GET", "/acme/directory").expect("a line");
+    let hostless = atomos_http::Request::new(line.clone());
+    assert!(inbound(&hostless).is_none());
+    let read = inbound(&hostless.with("Host", "CA.example").expect("a field")).expect("read");
+    assert_eq!(
+        (read.head().line(), read.authority().to_string()),
+        (&line, "ca.example".to_owned())
+    );
 }

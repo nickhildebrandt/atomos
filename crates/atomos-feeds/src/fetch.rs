@@ -182,7 +182,7 @@ pub fn fetched(
 /// nothing it can be read by, a day at the most.
 fn until(retry_after: Option<String>, now: u64) -> u64 {
     now + retry_after
-        .and_then(|after| atomos_http_agent::retry_after(&after, now))
+        .and_then(|after| atomos_http::retry_after(&after, now))
         .unwrap_or(PATIENCE)
         .min(LONGEST_WAIT)
 }

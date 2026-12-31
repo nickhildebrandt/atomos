@@ -21,21 +21,31 @@
 //! directory, and every response to a POST or to `newNonce` a fresh nonce
 //! (RFC 8555 sections 6.5 and 7.1); a POST is read only where it is sent
 //! as `application/jose+json` (section 6.2).
+//!
+//! A request is handed in as atomos-http's server read it -- its head, the
+//! one canonical authority it asks and its target's form
+//! ([`atomos_http::server::Inbound`]) -- with its body, and answered as
+//! atomos-http's response head with a body: the CA's HTTP server hands it on
+//! and sends the answer back with no conversion between two models of a
+//! message. A request reaches a resource where it asks the base's authority
+//! and a path below the base's, in origin form or absolute.
 
 mod nonces;
 
 use atomos_cryptography::base64::decode_url;
 use atomos_cryptography::mac;
 use atomos_error::said;
+use atomos_http::server::Inbound;
+use atomos_http::{Invalid, RequestLine, Response, Scheme, StatusLine, Target};
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use crate::attestation::{self, AttestationObject};
 use crate::binding;
-use crate::http::{CHAIN, JOSE, JSON, Method, PROBLEM, Request, Response};
 use crate::json;
 use crate::jws::{Signatory, Unverified};
 use crate::key::{Jwk, KeyAuthorization, Thumbprint};
+use crate::media::{self, CHAIN, JOSE, JSON, PROBLEM};
 use crate::nonce::{self, Nonce};
 use crate::problem::{Kind, Problem};
 use crate::renewal::{CertificateIdentifier, RenewalInformation};
@@ -216,7 +226,8 @@ pub trait Authority {
 /// What the server is told once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// The URL every resource lives below, without a trailing slash.
+    /// The URL every resource lives below: an `https` URL (RFC 8555
+    /// section 6.1) without a query, a fragment or a trailing slash.
     pub base: Url,
     /// What the directory says of the server: an External Account Binding
     /// required, the terms of service, the profiles.
@@ -278,10 +289,27 @@ pub struct Issuance {
 /// A request handled: the response, and what the caller is to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handled {
-    /// The response.
+    /// The response's head: its status and its fields, those that frame
+    /// its body left to the HTTP server that sends it.
     pub response: Response,
+    /// The response's body, as its answer has it -- a refused `HEAD`'s
+    /// problem document too. Its length frames the response, and the HTTP
+    /// server sends none of it after a response to a `HEAD` (RFC 9110
+    /// section 9.3.2), as atomos-http's server machine says.
+    pub body: Vec<u8>,
     /// The work it started.
     pub work: Option<Work>,
+}
+
+/// Why no server was made: its base names no place every resource can be
+/// named below.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the base `{base}` is no https URL without a query, a fragment or a trailing slash, which a request line holds (RFC 8555 section 6.1)"
+)]
+pub struct Unserved {
+    /// The base.
+    pub base: Url,
 }
 
 /// Why a settlement was refused.
@@ -323,7 +351,7 @@ struct Answer {
     status: u16,
     media: Option<&'static str>,
     body: Vec<u8>,
-    headers: Vec<(String, String)>,
+    headers: Vec<(&'static str, String)>,
     work: Option<Work>,
 }
 
@@ -340,8 +368,8 @@ impl Answer {
     }
 
     /// With the header field `name` set to `value`.
-    fn with(mut self, name: &str, value: impl Into<String>) -> Self {
-        self.headers.push((name.to_owned(), value.into()));
+    fn with(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.headers.push((name, value.into()));
         self
     }
 }
@@ -351,18 +379,48 @@ impl Answer {
 pub struct Server {
     settings: Settings,
     nonce_key: mac::Key,
+    /// The base's authority, canonical: the one a request asks.
+    authority: atomos_http::Authority,
+    /// The base's path, which every resource's is below.
+    path: String,
 }
 
 impl Server {
     /// The server `settings` describe, its nonces authenticated by `nonce_key`,
     /// which only it holds: a key drawn as it starts serves, since a nonce
     /// is good for minutes and a client refused one asks for another.
-    #[must_use]
-    pub const fn new(settings: Settings, nonce_key: mac::Key) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// [`Unserved`], where the base is no `https` URL a request line holds,
+    /// or holds a query, a fragment or a trailing slash.
+    pub fn new(settings: Settings, nonce_key: mac::Key) -> Result<Self, Unserved> {
+        let base = settings.base.as_str();
+        let unserved = || Unserved {
+            base: settings.base.clone(),
+        };
+        // A base a request line holds names no character a field's value
+        // refuses either: every URL the server writes in a field -- `Link`,
+        // `Location` -- is the base and a name drawn in base64url.
+        RequestLine::new("GET", base).map_err(|_| unserved())?;
+        let Ok(Target::Absolute {
+            scheme: Scheme::Https,
+            authority,
+            path,
+        }) = Target::read("GET", base)
+        else {
+            return Err(unserved());
+        };
+        let path = &base[path..];
+        if path.contains('?') || path.ends_with('/') {
+            return Err(unserved());
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            authority,
             settings,
             nonce_key,
-        }
+        })
     }
 
     /// The URL of the directory, where a client starts.
@@ -386,21 +444,32 @@ impl Server {
         }
     }
 
-    /// `request` answered at `now`, with what the caller is to do.
+    /// `request`, with `body`, answered at `now`, with what the caller is
+    /// to do.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid::Status`], where the authority refused with a problem
+    /// whose status is none HTTP has (not from 100 to 599): the CA's to
+    /// answer `500`. Of the request, only its nonce was spent: the
+    /// authority is asked before the store is written.
     pub fn handle(
         &self,
         store: &mut dyn Store,
         authority: &dyn Authority,
-        request: &Request,
+        request: &Inbound,
+        body: &[u8],
         now: Timestamp,
-    ) -> Handled {
-        let route = self.route(&request.url);
+    ) -> Result<Handled, Invalid> {
+        let below = self.below(request);
+        let route = below.and_then(route);
+        let method = request.head().method();
         // A nonce is handed out where a client asks for one and with every
         // answer to a POST, a refusal too (RFC 8555 section 6.5). It is made
         // before the request is acted on, so that a nonce that cannot be
         // made leaves the store as it was and the request is answered as
         // the server's failure, with no nonce.
-        let nonced = request.method == Method::Post || route == Some(Route::NewNonce);
+        let nonced = method == "POST" || route == Some(Route::NewNonce);
         let minted = nonced
             .then(|| nonces::mint(&self.nonce_key, store.draw(), now))
             .transpose();
@@ -411,10 +480,20 @@ impl Server {
             Some(Route::NewAccount | Route::Owned(_)) => Some("POST"),
             None => None,
         };
+        let asked = Asked {
+            method,
+            url: below.map(|path| self.url(path)),
+            jose: request
+                .head()
+                .fields()
+                .media_type()
+                .is_some_and(|named| media::is(&named, JOSE)),
+            body,
+        };
         let answer = minted
             .as_ref()
             .map_err(Problem::clone)
-            .and_then(|_| self.answer(store, authority, request, route, now))
+            .and_then(|_| self.answer(store, authority, &asked, route, now))
             .unwrap_or_else(|problem| Self::problem_answer(&problem, allowed));
         self.handled(minted.ok().flatten(), answer)
     }
@@ -425,39 +504,32 @@ impl Server {
         &self,
         store: &mut dyn Store,
         authority: &dyn Authority,
-        request: &Request,
+        request: &Asked<'_>,
         route: Option<Route>,
         now: Timestamp,
     ) -> Result<Answer, Problem> {
         match (request.method, route) {
-            (Method::Post, Some(Route::NewAccount | Route::Owned(_))) if !request.is_jose() => {
-                Err(Problem {
-                    status: Some(415),
-                    ..Problem::new(Kind::Malformed, format!("a request is sent as {JOSE}"))
-                })
-            }
+            ("POST", Some(Route::NewAccount | Route::Owned(_))) if !request.jose => Err(Problem {
+                status: Some(415),
+                ..Problem::new(Kind::Malformed, format!("a request is sent as {JOSE}"))
+            }),
             (_, None) => Err(Problem {
                 status: Some(404),
                 ..Problem::new(Kind::Malformed, "no resource is at this URL")
             }),
-            (Method::Get, Some(Route::Directory)) => Ok(Answer::json(200, &self.directory())),
-            (Method::Head, Some(Route::NewNonce)) => Ok(Self::nonce_answer(200)),
-            (Method::Get, Some(Route::NewNonce)) => Ok(Self::nonce_answer(204)),
-            (Method::Get, Some(Route::RenewalInfo(identifier))) => {
+            ("GET", Some(Route::Directory)) => Ok(Answer::json(200, &self.directory())),
+            ("HEAD", Some(Route::NewNonce)) => Ok(Self::nonce_answer(200)),
+            ("GET", Some(Route::NewNonce)) => Ok(Self::nonce_answer(204)),
+            ("GET", Some(Route::RenewalInfo(identifier))) => {
                 self.renewal_information(authority, &identifier)
             }
-            (Method::Post, Some(Route::NewAccount)) => {
-                self.post(store, authority, request, None, now)
-            }
-            (Method::Post, Some(Route::Owned(owned))) => {
+            ("POST", Some(Route::NewAccount)) => self.post(store, authority, request, None, now),
+            ("POST", Some(Route::Owned(owned))) => {
                 self.post(store, authority, request, Some(owned), now)
             }
-            (_, Some(_)) => Err(Problem {
+            (method, Some(_)) => Err(Problem {
                 status: Some(405),
-                ..Problem::new(
-                    Kind::Malformed,
-                    format!("{} is not allowed here", request.method.word()),
-                )
+                ..Problem::new(Kind::Malformed, format!("{method} is not allowed here"))
             }),
         }
     }
@@ -467,7 +539,7 @@ impl Server {
     fn problem_answer(problem: &Problem, allowed: Option<&str>) -> Answer {
         let mut headers = Vec::new();
         if let (Some(405), Some(allowed)) = (problem.status, allowed) {
-            headers.push(("Allow".to_owned(), allowed.to_owned()));
+            headers.push(("Allow", allowed.to_owned()));
         }
         Answer {
             status: problem.http_status(),
@@ -480,27 +552,31 @@ impl Server {
 
     /// `answer` as the response, with `nonce` where one was made and the
     /// link to the directory.
-    fn handled(&self, nonce: Option<Nonce>, answer: Answer) -> Handled {
-        let mut headers = Vec::new();
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid::Status`], where its status is none HTTP has: a problem's
+    /// of the authority's. Every field is one that reads: its name the
+    /// server's own, its value a nonce or a number, or the base -- which
+    /// [`Server::new`] took only where a request line holds it -- and a name
+    /// drawn in base64url.
+    fn handled(&self, nonce: Option<Nonce>, answer: Answer) -> Result<Handled, Invalid> {
+        let mut response = Response::new(StatusLine::new(answer.status)?);
         if let Some(nonce) = nonce {
-            headers.push((nonce::HEADER.to_owned(), nonce.as_str().to_owned()));
+            response = response.with(nonce::HEADER, nonce.as_str())?;
         }
-        headers.push((
-            "Link".to_owned(),
-            format!("<{}>;rel=\"index\"", self.directory_url()),
-        ));
+        response = response.with("Link", format!("<{}>;rel=\"index\"", self.directory_url()))?;
         if let Some(media) = answer.media {
-            headers.push(("Content-Type".to_owned(), media.to_owned()));
+            response = response.with("Content-Type", media)?;
         }
-        headers.extend(answer.headers);
-        Handled {
-            response: Response {
-                status: answer.status,
-                headers,
-                body: answer.body,
-            },
+        for (name, value) in answer.headers {
+            response = response.with(name, value)?;
+        }
+        Ok(Handled {
+            response,
+            body: answer.body,
             work: answer.work,
-        }
+        })
     }
 
     /// Settles the challenge `name` as validated, or failed with the
@@ -577,48 +653,28 @@ impl Server {
         Url::new(format!("{}/{path}", self.settings.base))
     }
 
-    /// The resource `url` names, if it is one below the base.
-    fn route(&self, url: &Url) -> Option<Route> {
-        let path = url
-            .as_str()
-            .strip_prefix(self.settings.base.as_str())?
-            .strip_prefix('/')?;
-        let named = |prefix: &str| {
-            path.strip_prefix(prefix)
-                .filter(|name| !name.is_empty() && !name.contains('/'))
-                .map(str::to_owned)
+    /// The path below the base that `request` asks for, without the `/`
+    /// that begins it: none where it asks another authority, or a path not
+    /// below the base's.
+    fn below<'request>(&self, request: &'request Inbound) -> Option<&'request str> {
+        if *request.authority() != self.authority {
+            return None;
+        }
+        let target = request.head().target();
+        let path = match request.target() {
+            Target::Origin => target,
+            // An absolute form names its scheme, which only the base's
+            // reaches a resource by: `http` and `https` drop their own ports
+            // alike, so the authority alone would not tell them apart.
+            Target::Absolute {
+                scheme: Scheme::Https,
+                path,
+                ..
+            } => &target[*path..],
+            Target::Absolute { .. } | Target::Authority(_) | Target::Asterisk => return None,
         };
-        let route = match path {
-            "directory" => Route::Directory,
-            "new-nonce" => Route::NewNonce,
-            "new-account" => Route::NewAccount,
-            "new-order" => Route::Owned(Owned::NewOrder),
-            _ => {
-                if let Some(order) = path
-                    .strip_suffix("/finalize")
-                    .and_then(|order| order.strip_prefix("order/"))
-                    .filter(|name| !name.is_empty() && !name.contains('/'))
-                {
-                    Route::Owned(Owned::Finalize(order.to_owned()))
-                } else if let Some(identifier) = named("renewal-info/") {
-                    Route::RenewalInfo(identifier)
-                } else {
-                    [
-                        ("account/", Owned::Account as fn(String) -> Owned),
-                        ("order/", Owned::Order),
-                        ("authorization/", Owned::Authorization),
-                        ("challenge/", Owned::Challenge),
-                        ("certificate/", Owned::Certificate),
-                    ]
-                    .into_iter()
-                    .find_map(|(prefix, owned)| named(prefix).map(owned))
-                    .map(Route::Owned)?
-                }
-            }
-        };
-        Some(route)
+        path.strip_prefix(self.path.as_str())?.strip_prefix('/')
     }
-
     /// An answer to a request for a nonce (RFC 8555 section 7.2), which
     /// [`Server::handle`] gives its nonce; it tells caches to keep nothing.
     fn nonce_answer(status: u16) -> Answer {
@@ -626,7 +682,7 @@ impl Server {
             status,
             media: None,
             body: Vec::new(),
-            headers: vec![("Cache-Control".to_owned(), "no-store".to_owned())],
+            headers: vec![("Cache-Control", "no-store".to_owned())],
             work: None,
         }
     }
@@ -658,12 +714,12 @@ impl Server {
         &self,
         store: &mut dyn Store,
         authority: &dyn Authority,
-        request: &Request,
+        request: &Asked<'_>,
         owned: Option<Owned>,
         now: Timestamp,
     ) -> Result<Answer, Problem> {
-        let signed = Unverified::read(&request.body).map_err(|refused| refused.problem())?;
-        if *signed.url() != request.url {
+        let signed = Unverified::read(request.body).map_err(|refused| refused.problem())?;
+        if request.url.as_ref() != Some(signed.url()) {
             return Err(Problem::new(
                 Kind::Unauthorized,
                 "the request is signed for another URL than it was sent to",
@@ -1261,6 +1317,55 @@ impl Server {
             token: Some(record.token.clone()),
         }
     }
+}
+
+/// A request as the server acts on it: its method, the URL it was sent to,
+/// whether its body is sent as [`JOSE`], and its body.
+struct Asked<'request> {
+    method: &'request str,
+    /// The base and the path below it the request asks for: none where it
+    /// asks for nothing below the base.
+    url: Option<Url>,
+    jose: bool,
+    body: &'request [u8],
+}
+
+/// The resource `path`, below the base, names.
+fn route(path: &str) -> Option<Route> {
+    let named = |prefix: &str| {
+        path.strip_prefix(prefix)
+            .filter(|name| !name.is_empty() && !name.contains('/'))
+            .map(str::to_owned)
+    };
+    let route = match path {
+        "directory" => Route::Directory,
+        "new-nonce" => Route::NewNonce,
+        "new-account" => Route::NewAccount,
+        "new-order" => Route::Owned(Owned::NewOrder),
+        _ => {
+            if let Some(order) = path
+                .strip_suffix("/finalize")
+                .and_then(|order| order.strip_prefix("order/"))
+                .filter(|name| !name.is_empty() && !name.contains('/'))
+            {
+                Route::Owned(Owned::Finalize(order.to_owned()))
+            } else if let Some(identifier) = named("renewal-info/") {
+                Route::RenewalInfo(identifier)
+            } else {
+                [
+                    ("account/", Owned::Account as fn(String) -> Owned),
+                    ("order/", Owned::Order),
+                    ("authorization/", Owned::Authorization),
+                    ("challenge/", Owned::Challenge),
+                    ("certificate/", Owned::Certificate),
+                ]
+                .into_iter()
+                .find_map(|(prefix, owned)| named(prefix).map(owned))
+                .map(Route::Owned)?
+            }
+        }
+    };
+    Some(route)
 }
 
 /// A fresh name, of what the store draws.

@@ -99,16 +99,14 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// The wait a `Retry-After` header's value asks for: its delay in seconds,
-/// the one form the API server writes (RFC 9110 10.2.3); none for a date,
-/// a value that is no number, or one beyond [`MOST_WAIT`].
+/// The wait a `Retry-After` header's value asks for, read `now` seconds
+/// after 1970 by atomos-http's one reader of it (RFC 9110 10.2.3): its
+/// delay in seconds, the form the API server writes, or the time until the
+/// HTTP date it names; none for a value that is neither, or a wait beyond
+/// [`MOST_WAIT`], this client's own bound on it.
 #[must_use]
-pub fn retry_after(header: &str) -> Option<Duration> {
-    let header = header.trim();
-    if header.is_empty() || !header.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    waited(header.parse().ok()?)
+pub fn retry_after(header: &str, now: u64) -> Option<Duration> {
+    waited(atomos_http::retry_after(header, now)?)
 }
 
 /// `seconds` as a wait, where it is one read ([`MOST_WAIT`]).
@@ -287,17 +285,23 @@ mod tests {
 
     /// Verifies: REQ-KUBERNETES-9. Technique: boundary -- no digit, one,
     /// the most wait read and one past it, the largest of 64 bits and one
-    /// past it, a sign, a date. Oracle: specification (RFC 9110 10.2.3:
-    /// `Retry-After` is a delay in seconds of digits alone, or an HTTP
-    /// date; the API's `retryAfterSeconds` an `int32`).
+    /// past it, a sign, a date ahead and one gone by. Oracle: specification
+    /// (RFC 9110 10.2.3: `Retry-After` is a delay in seconds of digits
+    /// alone, or an HTTP date; the API's `retryAfterSeconds` an `int32`).
     #[test]
-    fn a_retry_after_header_is_a_delay_of_digits_alone() {
-        assert_eq!(retry_after(" 0 "), Some(Duration::ZERO));
-        assert_eq!(retry_after("7"), Some(Duration::from_secs(7)));
+    fn a_retry_after_header_is_a_delay_or_a_date() {
+        // 2026-10-21 07:28:00 UTC, the moment of the date below.
+        const AT: u64 = 1_792_567_680;
+        assert_eq!(retry_after(" 0 ", AT), Some(Duration::ZERO));
+        assert_eq!(retry_after("7", AT), Some(Duration::from_secs(7)));
         assert_eq!(
-            retry_after("2147483647"),
+            retry_after("2147483647", AT),
             Some(Duration::from_secs(MOST_WAIT))
         );
+        let date = "Wed, 21 Oct 2026 07:28:00 GMT";
+        let ahead = retry_after(date, AT - 60).map(|wait| wait.as_secs());
+        assert_eq!(ahead, Some(60));
+        assert_eq!(retry_after(date, AT + 60), Some(Duration::ZERO));
         for refused in [
             "",
             "2147483648",
@@ -306,9 +310,9 @@ mod tests {
             "+7",
             "-7",
             "7.5",
-            "Wed, 21 Oct 2026 07:28:00 GMT",
+            "Wed, 21 Oct 2026 07:28:00",
         ] {
-            assert_eq!(retry_after(refused), None, "{refused:?}");
+            assert_eq!(retry_after(refused, AT), None, "{refused:?}");
         }
     }
 

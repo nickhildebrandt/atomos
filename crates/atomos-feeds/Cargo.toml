@@ -36,6 +36,9 @@ atomos-error = { workspace = true }
 # A Remote Settings record's SHA-256, written in lowercase hexadecimal, read
 # and compared with what an attachment's bytes hash to.
 atomos-hexadecimal = { workspace = true }
+# A publisher's `Retry-After`, read by the one reader of it and of HTTP
+# dates.
+atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

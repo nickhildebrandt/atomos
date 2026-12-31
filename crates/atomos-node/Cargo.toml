@@ -51,7 +51,8 @@ atomos-error = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The coding each request is sent in, named by the one table of HTTP's
-# content codings, as the settings say it (roadmap M7.72).
+# content codings, as the settings say it (roadmap M7.72); and a
+# receiver's `Retry-After`, read by the one reader of it and of HTTP dates.
 atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).

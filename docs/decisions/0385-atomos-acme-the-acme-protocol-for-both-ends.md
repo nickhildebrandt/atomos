@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-25 · **Status:** proposed 2026-12-25 by the acme block
 (roadmap M18.5; the brief 47-acme, carrierbriefs2, archreview-r16 R16-7),
-for the coordinator's review · **Paragraphs:** §4, §5, §5d rule 11, §7,
+for the coordinator's review; amended 2026-12-28 (below: its messages are
+atomos-http's, roadmap M3.326) · **Paragraphs:** §4, §5, §5d rule 11, §7,
 §7a rules 6, 13 and 18
 
 ## Context
@@ -161,3 +162,39 @@ the store and the randomness are the caller's.
 | Denial of service: nonces drawn without end | the store | a nonce carries its own validity, so the store keeps none handed out -- only the spent ones, each until it runs out, so as many as the signed requests of one lifetime |
 | Denial of service: a body that costs | the readers | bounded readers: serde_json's recursion limit, atomos-cbor's depth and length bounds (`attestation::LENGTH`); the rate limits are the listener's (§12) |
 | Elevation of privilege: a challenge validated without proof | the transitions | a challenge is valid only when the caller settles it; an order is finalized only when every authorization is valid |
+
+## Amendment of 2026-12-28: the messages are atomos-http's
+
+The crate first carried an HTTP message model of its own -- a method, a
+request of a URL, a media type and a body, a response of a status, pairs of
+names and values and a body -- and read a `Retry-After` by jiff's RFC 2822
+parser, which reads neither obsolete form RFC 9110 section 5.6.7 has a
+recipient read. The owner's one message model (D-20261226-1648) and his
+rule that each core technology exists once (D-20261226-2153) take both
+away (the brief 05-acmehttp, roadmap M3.326):
+
+- **The server** is handed the request as atomos-http's server read it,
+  `atomos_http::server::Inbound` -- its head, the one canonical authority it
+  asks and its target's form -- with its body, and answers
+  `atomos_http::Response`, a head whose framing fields the HTTP server
+  writes, with a body. A request reaches a resource where it asks the
+  base's authority and a path below the base's, in origin form or absolute
+  (RFC 9112 section 3.2); `Server::new` takes only an `https` base a
+  request line holds, so that every field the server writes reads. A
+  problem of the authority's whose status HTTP has not is no answer:
+  `handle` says so, and the CA answers `500`.
+- **The client** says what to send as `client::Exchange`: the URL, an
+  `atomos_http::Request` in origin form with `Host` and a POST's
+  `Content-Type`, and the body; a URL the CA names that is no `https` URL
+  stops it (`Failure::Unaddressed`). It is handed `atomos_http::Response`,
+  the body and the moment the response came, and reads `Retry-After` by
+  `atomos_http::retry_after`, atomos's one reader of it and of HTTP dates,
+  which moved from atomos-https into atomos-http; a wait is a number of
+  seconds from that moment.
+- **The media types** the protocol's bodies are sent as stay the
+  crate's constants (`media`); the one a message's `Content-Type` names is
+  read by atomos-http's one reader of media types
+  (`atomos_http::Fields::media_type`: the field once, read by
+  `atomos_http::MediaType`, its type and subtype as tokens and its
+  parameters by the one reader of parameters), never by a reader of the
+  crate's own; `media::is` holds it to a constant by `MediaType::is`.

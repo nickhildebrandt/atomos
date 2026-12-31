@@ -2387,7 +2387,7 @@ can test.
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it; HTTP/2's (RFC 9113) frames, field compression and streams adopted from h2, one owner a connection, every flood bounded by the caller's limits (decision 0436); and a body's content codings -- gzip, Zstandard and identity -- read, weighed and coded by one table (RFC 9110 section 8.4) |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it; HTTP/2's (RFC 9113) frames, field compression and streams adopted from h2, one owner a connection, every flood bounded by the caller's limits (decision 0436); and a body's content codings -- gzip, Zstandard and identity -- read, weighed and coded by one table (RFC 9110 section 8.4); and HTTP's dates and `Retry-After` read and written |
 | `atomos-intrusion-protocols` | The own intrusion detection engine's application layer (roadmap M5.258): a flow's protocol found by its first bytes on any port, HTTP/1 read as an observer through atomos-http with its bodies decoded, DNS through atomos-dns over UDP and TCP, TLS's records and handshake with JA3's and JA4's fingerprints and its certificates read by atomos-cryptography, every ambiguity a typed event, every flow's memory and work within its budget, and the buffers the carried rules inspect |
 | `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, every fault said by what was expected and the byte it stands at, written back canonically -- with their resolution against a base (section 5.2), their normal form (section 6.2.2) and their showing without secrets; the one reader of an authority (section 3.2), a host read once for every user, and of a query; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly; and the form encoding (application/x-www-form-urlencoded) read on that one decoder, a `+` a space there alone, strictly and bounded |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer above Ethernet's, `atomos-packet`'s, and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
@@ -2907,7 +2907,9 @@ inherited from the workspace, each by the crate it is:
   JSON, on `jiff`, the one calendar (decision 0107), whose instants a
   Lease's times are written in, on `atomos-secret`, the one box a Secret's
   values and every answer that holds them are kept and wiped in (decision
-  0156), and on `thiserror`. It is the one client
+  0156), on `atomos-http`, whose one reader of a `Retry-After` reads a
+  refusal's, the wait bounded by the client's own most, and on
+  `thiserror`. It is the one client
   of Kubernetes' API in the workspace (decision 0389): synchronous, every
   request bounded, no redirect followed, an object written back whole
   as it was read, and a Secret written by server-side apply, never forced.
@@ -3070,7 +3072,8 @@ inherited from the workspace, each by the crate it is:
   asks with (decision 0405), on `atomos-forecasts-interface`, the interface
   it serves by the one definition the Weather reads (§5d rule 4), on
   `atomos-http`, whose table of content codings names the gzip it takes
-  the answer in, on
+  the answer in and whose one reader of HTTP dates reads MET's
+  `Expires`, `Date` and `Last-Modified`, on
   `atomos-varlink`, over which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216) and
   reads the persons' lines of `/etc/passwd` by its one reader of the
@@ -3223,7 +3226,8 @@ inherited from the workspace, each by the crate it is:
   build both link in place of the program's library (§5d rule 4).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
-  fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
+  fetches with (decision 0405), on `atomos-http`, whose one reader of a
+  `Retry-After` reads a publisher's, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, `atomos-error` and `atomos-version`, as every program
   of atomos does, on `atomos-terminal-text`, whose one quoted form the
   resolver's answer is said in, on `atomos-dns`, which reads a
@@ -3280,7 +3284,8 @@ inherited from the workspace, each by the crate it is:
   and failures it ships with (decision 0405), each request's body coded by its one table of
   content codings -- Zstandard to the project's own stores, gzip to a
   receiver outside the project's domain, as its settings say (roadmap
-  M7.72) -- on `atomos-http`, that table, on `atomos-archive-encoder`,
+  M7.72) -- on `atomos-http`, that table and the one reader of a
+  `Retry-After`, which reads a receiver's, on `atomos-archive-encoder`,
   whose types of the two methods, at the levels it sends, it names, so
   that it links their encoders and no other, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
@@ -3744,7 +3749,10 @@ inherited from the workspace, each by the crate it is:
   every signature, digest, MAC and base64url of the protocol (decision
   0074); `atomos-cbor`, which reads device-attest-01's attestation object;
   `atomos-yaml`, whose `Location` a refusal of a JSON body names; and
-  `atomos-error`, which says a refusal whole in a problem's detail. It does
+  `atomos-error`, which says a refusal whole in a problem's detail; and
+  `atomos-http`, whose request and response heads are its messages -- the
+  head the CA's HTTP server read handed on unchanged -- and whose one
+  reader of a `Retry-After` the client waits by. It does
   no input or output and holds no clock, no randomness and no key: the
   transport, the time, the store and the signer are its caller's -- the
   CA's (roadmap M18.7) and the device's renewing client's (M18.10) --
@@ -4135,9 +4143,8 @@ inherited from the workspace, each by the crate it is:
   coded by, on `atomos-secret`, whose box holds a
   forward proxy's request with its credentials, on `atomos-uri`, the one
   reader of URI references, which resolves a redirect's `Location`
-  against the address it came from (RFC 3986), on `jiff`, the one
-  calendar (decision 0107), whose days an HTTP date is counted in, and on
-  `thiserror`, and on nothing else: the one client's driver, its policies,
+  against the address it came from (RFC 3986), and on `thiserror`, and on
+  nothing else: the one client's driver, its policies,
   pool, redirects and bounded read, with no TLS and no network of its own,
   so that a program that relays HTTP over a device's links links no
   OpenSSL (decision 0405).
@@ -4186,7 +4193,9 @@ inherited from the workspace, each by the crate it is:
   each method, `atomos-archive-methods`', which both select by -- which is
   the coding it says, so that a program links the library of each coding
   it codes or decodes and no other -- so that every client and server of
-  atomos codes a body alike; of the libraries, on `thiserror` and
+  atomos codes a body alike; of the libraries, on `jiff`, the one
+  calendar (decision 0107), whose days an HTTP date is counted in and
+  whose printer writes the date a sender writes, on `thiserror` and
   `memchr`, by whose search a multipart body's delimiter is found in its
   content in linear time (roadmap M5.223). It reads and writes HTTP/1.1's
   messages and does no input or output -- but for `receive`, which takes
@@ -4198,7 +4207,9 @@ inherited from the workspace, each by the crate it is:
   client's machine is the one atomos-http-agent drives; and it reads the
   `multipart/form-data` body a web guard and every server read, over a
   stream and strictly, so that an inspection and the application behind it
-  read one body alike. Its tests hold it to `httparse`, the reader hyper
+  read one body alike. It holds the one reader of an HTTP date and of a
+  `Retry-After`, which every client and server of atomos reads them by.
+  Its tests hold it to `httparse`, the reader hyper
   reads by, which no crate links.
 - `atomos-uri` depends on nothing of this project; of the libraries, on
   `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
@@ -4399,7 +4410,8 @@ inherited from the workspace, each by the crate it is:
   as long as the scan's root reaches them, on `atomos-https`, the one client it
   fetches them over, and `atomos-http-agent`, the policy, bounded read and
   failures it fetches with (decision 0405), on `atomos-http`, whose table of content codings
-  names the gzip a feed is taken and kept in, on `atomos-config`, whose catalogue names the warnings
+  names the gzip a feed is taken and kept in and whose one reader of HTTP
+  dates reads a feed's `Last-Modified` (decision 0147), on `atomos-config`, whose catalogue names the warnings
   it says, on `atomos-debian`, whose order of Debian's versions -- dpkg's
   own, held to `dpkg --compare-versions` -- it takes rather than a second
   copy (decision 0273), on `atomos-engine`, whose moment as a record writes
