@@ -37,6 +37,14 @@
 //! rule of the program's (D-20261224-1434-7). A session file that cannot
 //! be read is set aside, not written over.
 //!
+//! Nor is a session file written over before it is read: the session holds
+//! nothing of it until then ([`Held`]), and no draft is written; no window
+//! is made before ([`crate::application::Windows`]). A quit meanwhile does
+//! not wait for a slow read: what is being opened -- a command's files --
+//! goes into a pending session beside the file, under a name of this
+//! process's own, which the next start takes into the session it reads,
+//! and which is deleted once the session file holds it.
+//!
 //! A process that ignores the session, or runs on its own, neither restores
 //! nor writes it.
 
@@ -50,13 +58,14 @@ use std::time::{Duration, SystemTime};
 
 use atomos_drafts::{Confirmation, Ending};
 use atomos_journal::message::text_editor::{
-    TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN,
+    TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN, TEXT_EDITOR_PENDING_NOT_TAKEN,
     TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD, TEXT_EDITOR_SESSION_NOT_READ,
     TEXT_EDITOR_SESSION_NOT_SET_ASIDE, TEXT_EDITOR_SESSION_NOT_WRITTEN,
 };
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::session::{
-    self as model, Draft, DraftId, Encoding, Item, Language, Selection, Stamp, State, Title, Uri,
+    self as model, Draft, DraftId, Encoding, Held, Item, Language, Selection, Stamp, State, Title,
+    Uri, Write,
 };
 use glib::subclass::prelude::*;
 use sourceview5::prelude::*;
@@ -234,6 +243,7 @@ impl Session {
             .push((window.clone(), handler, folder));
         self.imp().ended.set(false);
         self.imp().closed_written.set(false);
+        self.imp().closed_last.replace(None);
     }
 
     /// A window went: the session no longer keeps `window`'s state, and the
@@ -294,12 +304,6 @@ impl Session {
         }
     }
 
-    /// Whether the session was read, and its windows restored.
-    #[must_use]
-    pub fn is_started(&self) -> bool {
-        self.imp().started.get()
-    }
-
     /// Reads the session file and keeps the drafts in order -- what no
     /// draft is swept away, and a draft no page and no list names offered,
     /// as every one is where the file was refused -- and returns the
@@ -309,35 +313,43 @@ impl Session {
     /// [`Opening`] is dropped. The view restores them, each with
     /// [`Self::restored_documents`], dropping its opening once the window
     /// holds it, and then calls [`Self::begin`].
+    ///
+    /// The pending sessions beside the file are taken into it
+    /// ([`State::merge`]). Until all is read, the session is held unread,
+    /// and not written over (see [`Held`]). A session this process does
+    /// not keep starts empty, and is never written.
     pub async fn restoration(&self) -> Vec<(model::Window, Opening)> {
-        let imp = self.imp();
         if !self.kept() {
+            self.imp().held.replace(Held::Read(State::default()));
             return Vec::new();
         }
         let read = self.read_state().await;
         let refused = read.is_none();
-        imp.state.replace(read.unwrap_or_default());
-        let restoring: Vec<(model::Window, Opening)> = {
-            let state = imp.state.borrow();
-            state
-                .restoration(self.restore_pages())
-                .windows
-                .into_iter()
-                .map(|kept| (kept.clone(), self.held(Opened::Restoring(kept.clone()))))
-                .collect()
-        };
+        let mut state = read.unwrap_or_default();
+        self.take_pending(&mut state).await;
+        let restoring: Vec<(model::Window, Opening)> = state
+            .restoration(self.restore_pages())
+            .windows
+            .into_iter()
+            .map(|kept| (kept.clone(), self.held(Opened::Restoring(kept.clone()))))
+            .collect();
+        self.imp().held.replace(Held::Read(state));
+        // Listed once the pending sessions are taken in, while no document
+        // of this process is made yet: a draft the listing finds is one a
+        // session names or no session's.
         let held = crate::drafts::swept(self.drafts()).await;
-        let unnamed: Vec<(String, SystemTime)> = if refused {
-            held
-        } else {
-            let state = imp.state.borrow();
-            let unnamed = state.unnamed_drafts(held.iter().map(|(name, _)| name.as_str()));
-            held.iter()
-                .filter(|(name, _)| unnamed.contains(&name.as_str()))
-                .cloned()
-                .collect()
-        };
-        self.adopt_drafts(&unnamed);
+        if let Some(state) = self.imp().held.borrow_mut().state_mut() {
+            let unnamed: Vec<(String, SystemTime)> = if refused {
+                held
+            } else {
+                let unnamed = state.unnamed_drafts(held.iter().map(|(name, _)| name.as_str()));
+                held.iter()
+                    .filter(|(name, _)| unnamed.contains(&name.as_str()))
+                    .cloned()
+                    .collect()
+            };
+            adopt_drafts(state, &unnamed);
+        }
         restoring
     }
 
@@ -365,7 +377,9 @@ impl Session {
     /// The windows are restored: from now on the session is written as it
     /// changes, and the open popover lists what is not open.
     pub fn begin(&self) {
-        self.imp().started.set(true);
+        if !self.imp().started.replace(true) {
+            self.notify_started();
+        }
         self.refresh_recents();
         self.queue_write();
     }
@@ -442,41 +456,65 @@ impl Session {
             .map(|_| ())
     }
 
-    /// Lists the drafts of `held` in the session, untitled, each at when it
-    /// was last changed, as its row in the list says: drafts the session
-    /// file does not name -- it was refused, or a draft's ending was cut
-    /// short -- each offered in the open popover rather than deleted. Past
-    /// the most drafts a session lists, the rest are not listed: they stay
-    /// in the store for this run, and the journal says how many.
-    fn adopt_drafts(&self, held: &[(String, SystemTime)]) {
-        let mut state = self.imp().state.borrow_mut();
-        let mut unlisted = 0_usize;
-        for (id, changed) in held
-            .iter()
-            .filter_map(|(name, changed)| Some((DraftId::from_str(name).ok()?, changed)))
-        {
-            let listed = state.drafts.stash(Draft {
-                id,
-                title: None,
-                uri: None,
-                stamp: None,
-                stashed: seconds_since_the_epoch(*changed),
-                remnant: false,
-                codes: false,
-            });
-            if listed.is_err() {
-                unlisted += 1;
-            }
-        }
-        if unlisted > 0 {
-            atomos_journal::say(
-                atomos_journal::Priority::Warning,
-                &TEXT_EDITOR_DRAFT_NOT_LISTED,
-                format_args!(
-                    "{unlisted} drafts no session names are not offered: {}",
-                    atomos_error::said(&model::Full)
-                ),
+    /// Takes into `state` each pending session beside the session file
+    /// (see [`State::merge`]), noted to be deleted once the session file
+    /// holds it. One that cannot be read is set aside under its name and
+    /// `.refused`, and the journal says why, as it says the windows the
+    /// session's bounds leave out.
+    async fn take_pending(&self, state: &mut State) {
+        let directory = gio::File::for_path(self.directory());
+        let mut names: Vec<String> = children(&directory)
+            .await
+            .into_iter()
+            .filter(|name| model::is_pending(name))
+            .collect();
+        names.sort();
+        for name in names {
+            let path = self.directory().join(&name);
+            let reading = path.clone();
+            let read = crate::worker::joined(
+                gio::spawn_blocking(move || {
+                    crate::worker::regular_file(
+                        &reading,
+                        model::LARGEST_FILE,
+                        crate::worker::Link::Refused,
+                    )
+                })
+                .await,
             );
+            // Gone, or no regular file: no pending session of a program's.
+            let Some(bytes) = read.transpose() else {
+                continue;
+            };
+            let read = bytes
+                .map_err(|error| atomos_error::said(&error))
+                .and_then(|bytes| {
+                    model::read_pending(&bytes).map_err(|error| atomos_error::said(&error))
+                });
+            let refusal = match read {
+                Ok(pending) => {
+                    let left_out = state.merge(pending);
+                    if left_out > 0 {
+                        say_pending(
+                            &name,
+                            &format!("windows past the session's room, left out: {left_out}"),
+                        );
+                    }
+                    self.imp().pending_files.borrow_mut().push(path);
+                    continue;
+                }
+                Err(refusal) => refusal,
+            };
+            let aside = format!("{name}.refused");
+            let set_aside = directory
+                .child(&name)
+                .set_display_name_future(&aside, glib::Priority::DEFAULT)
+                .await
+                .map_or_else(
+                    |error| format!("it stays, not set aside: {}", atomos_error::said(&error)),
+                    |_| format!("it is set aside as {aside}"),
+                );
+            say_pending(&name, &format!("{refusal}; {set_aside}"));
         }
     }
 
@@ -556,9 +594,12 @@ impl Session {
     /// without a stamp, has none: its file, where it is there, is told
     /// changed.
     fn restored_document(&self, id: &str, file: Option<&gio::File>) -> Document {
-        let listed = DraftId::from_str(id)
-            .ok()
-            .and_then(|id| self.imp().state.borrow().drafts.get(&id).cloned());
+        let listed = DraftId::from_str(id).ok().and_then(|id| {
+            let held = self.imp().held.borrow();
+            held.state()
+                .and_then(|state| state.drafts.get(&id))
+                .cloned()
+        });
         let stamp = listed
             .as_ref()
             .and_then(|draft| draft.stamp.clone())
@@ -605,12 +646,13 @@ impl Session {
     pub fn open_file(&self, file: &gio::File, encoding: Option<&str>) -> Document {
         let uri = Uri::from_str(&file.uri()).ok();
         let (draft, language, cursor) = {
-            let state = self.imp().state.borrow();
+            let held = self.imp().held.borrow();
+            let state = held.state();
             let draft = uri
                 .as_ref()
-                .and_then(|uri| state.drafts.for_uri(uri))
+                .and_then(|uri| state?.drafts.for_uri(uri))
                 .map(|draft| draft.id.clone());
-            let recent = uri.as_ref().and_then(|uri| state.history.get(uri));
+            let recent = uri.as_ref().and_then(|uri| state?.history.get(uri));
             (
                 draft,
                 recent.and_then(|recent| recent.language.clone()),
@@ -624,8 +666,8 @@ impl Session {
             self.follow(&document);
             document
         };
-        if let Some(uri) = &uri {
-            self.imp().state.borrow_mut().history.visit(uri, now());
+        if let (Some(uri), Some(state)) = (&uri, self.imp().held.borrow_mut().state_mut()) {
+            state.history.visit(uri, now());
         }
         let session = self.clone();
         let file = file.clone();
@@ -726,10 +768,16 @@ impl Session {
     /// after the document's read failed, which would write the text it
     /// held, not the file's, over a draft that may hold the person's, nor
     /// while it is being read -- read again through a slow address, say --,
-    /// whose end replaces the text.
+    /// whose end replaces the text; nor before the session file is read,
+    /// whose listing the draft needs to be found again (see
+    /// [`Self::list_first_draft`]).
     fn queue_draft(&self, document: &Document) {
         let imp = self.imp();
-        if !self.kept() || document.loading() || document.read_failed() {
+        if !self.kept()
+            || imp.held.borrow().state().is_none()
+            || document.loading()
+            || document.read_failed()
+        {
             return;
         }
         let id = document.draft_id();
@@ -790,8 +838,7 @@ impl Session {
     /// deleted as no one's at the next start, were the program to end in
     /// between. Not after the shutdown write, which is the last.
     async fn list_first_draft(&self, document: &Document) {
-        let listed = DraftId::from_str(&document.draft_id())
-            .is_ok_and(|id| self.imp().state.borrow().drafts.get(&id).is_some());
+        let listed = self.lists_draft(document);
         if listed || !self.kept() || self.imp().ended.get() || !document.draft_due() {
             return;
         }
@@ -831,14 +878,15 @@ impl Session {
             remnant: document.remnant(),
             codes: document.shows_codes(),
         };
-        let listed = self.imp().state.borrow_mut().drafts.stash(draft);
+        let listed = self
+            .imp()
+            .held
+            .borrow_mut()
+            .state_mut()
+            .map(|state| state.drafts.stash(draft));
         let mut unlisted = self.imp().unlisted.borrow_mut();
         match listed {
-            // Listed once the list has room: the quit keeps it again.
-            Ok(()) => {
-                unlisted.remove(&document.draft_id());
-            }
-            Err(full) => {
+            Some(Err(full)) => {
                 atomos_journal::say(
                     atomos_journal::Priority::Warning,
                     &TEXT_EDITOR_DRAFT_NOT_LISTED,
@@ -850,7 +898,24 @@ impl Session {
                 );
                 unlisted.insert(document.draft_id());
             }
+            // Listed once the list has room: the quit keeps it again. An
+            // unread session lists nothing, and writes no draft (see
+            // [`Self::queue_draft`]).
+            _ => {
+                unlisted.remove(&document.draft_id());
+            }
         }
+    }
+
+    /// Whether the session lists `document`'s draft.
+    fn lists_draft(&self, document: &Document) -> bool {
+        DraftId::from_str(&document.draft_id()).is_ok_and(|id| {
+            self.imp()
+                .held
+                .borrow()
+                .state()
+                .is_some_and(|state| state.drafts.get(&id).is_some())
+        })
     }
 
     /// `document` became a remnant, or is one no more, or its file was
@@ -859,8 +924,7 @@ impl Session {
     /// document was, and is compared with its file as the person last read
     /// or saved it; one not listed yet is listed with it as it is written.
     fn listing_changed(&self, document: &Document) {
-        let listed = DraftId::from_str(&document.draft_id())
-            .is_ok_and(|id| self.imp().state.borrow().drafts.get(&id).is_some());
+        let listed = self.lists_draft(document);
         if listed {
             self.list_draft(document);
             self.queue_write();
@@ -879,8 +943,11 @@ impl Session {
             .unlisted
             .borrow_mut()
             .remove(&document.draft_id());
-        if let Ok(id) = DraftId::from_str(&document.draft_id()) {
-            self.imp().state.borrow_mut().drafts.remove(&id);
+        if let (Ok(id), Some(state)) = (
+            DraftId::from_str(&document.draft_id()),
+            self.imp().held.borrow_mut().state_mut(),
+        ) {
+            state.drafts.remove(&id);
         }
         self.cancel_queued_draft(document);
         self.refresh_recents();
@@ -938,13 +1005,15 @@ impl Session {
             return;
         };
         let cursor = document.kept_selection().insert;
-        let mut state = self.imp().state.borrow_mut();
-        if !state.history.remember_cursor(&uri, cursor) {
-            state.history.visit(&uri, now());
-            state.history.remember_cursor(&uri, cursor);
-        }
-        if let Some(language) = document.language_choice() {
-            state.history.remember_language(&uri, Some(language));
+        // A document is of a session read: none is made before.
+        if let Some(state) = self.imp().held.borrow_mut().state_mut() {
+            if !state.history.remember_cursor(&uri, cursor) {
+                state.history.visit(&uri, now());
+                state.history.remember_cursor(&uri, cursor);
+            }
+            if let Some(language) = document.language_choice() {
+                state.history.remember_language(&uri, Some(language));
+            }
         }
     }
 
@@ -963,6 +1032,7 @@ impl Session {
             // which the next start restores: they are taken now, before the
             // window leaves (upstream, `editor-session.c:1035-1053`).
             let windows = self.kept_windows();
+            self.imp().closed_last.replace(Some(windows.clone()));
             self.remove_window(window);
             self.write_now(true, Some(windows));
         } else {
@@ -1019,7 +1089,7 @@ impl Session {
             }
             session.closing(&window);
             let windows = session.kept_windows();
-            if let Err(error) = session.write(true, Some(windows)).await {
+            if let Err(error) = session.write(true, Some(windows.clone())).await {
                 atomos_journal::say(
                     atomos_journal::Priority::Error,
                     &TEXT_EDITOR_SESSION_NOT_WRITTEN,
@@ -1033,6 +1103,8 @@ impl Session {
             drop(hold);
             if unkept.is_empty() {
                 session.imp().closed_written.set(true);
+                // A later write of no window -- a quit's -- keeps it.
+                session.imp().closed_last.replace(Some(windows));
                 return Ok(());
             }
             session.imp().ended.set(false);
@@ -1046,6 +1118,7 @@ impl Session {
     /// runs on, written as it changes.
     pub fn closing_undone(&self) {
         self.imp().closed_written.set(false);
+        self.imp().closed_last.replace(None);
         self.imp().ended.set(false);
         self.queue_write();
     }
@@ -1139,8 +1212,10 @@ impl Session {
         if self.draft_of(key).is_some() {
             return;
         }
-        if let Ok(uri) = Uri::from_str(key) {
-            self.imp().state.borrow_mut().forget(Some(&uri), None);
+        if let (Ok(uri), Some(state)) =
+            (Uri::from_str(key), self.imp().held.borrow_mut().state_mut())
+        {
+            state.forget(Some(&uri), None);
         }
         self.refresh_recents();
         self.queue_write();
@@ -1151,7 +1226,8 @@ impl Session {
     /// its own, else its file's name, else "New Document".
     #[must_use]
     pub fn draft_of(&self, key: &str) -> Option<(DraftId, String)> {
-        let state = self.imp().state.borrow();
+        let held = self.imp().held.borrow();
+        let state = held.state()?;
         let draft = match DraftId::from_str(key) {
             Ok(id) => state.drafts.get(&id),
             Err(_) => Uri::from_str(key)
@@ -1184,10 +1260,9 @@ impl Session {
             return;
         }
         let uri = Uri::from_str(key).ok();
-        self.imp()
-            .state
-            .borrow_mut()
-            .forget(uri.as_ref(), Some(&id));
+        if let Some(state) = self.imp().held.borrow_mut().state_mut() {
+            state.forget(uri.as_ref(), Some(&id));
+        }
         glib::spawn_future_local(crate::drafts::ended(
             self.drafts(),
             id.as_str().to_owned(),
@@ -1210,10 +1285,11 @@ impl Session {
                     .map(|language| language.id().to_string())
             })
             .collect();
-        let state = self.imp().state.borrow();
-        let remembered = state
-            .history
-            .iter()
+        let held = self.imp().held.borrow();
+        let remembered = held
+            .state()
+            .into_iter()
+            .flat_map(|state| state.history.iter())
             .filter_map(|recent| match &recent.language {
                 Some(Language::Id(id)) => Some(id.as_str()),
                 _ => None,
@@ -1231,7 +1307,9 @@ impl Session {
 
     /// Clears the history of recent documents; drafts stay.
     pub fn clear_history(&self) {
-        self.imp().state.borrow_mut().history.clear();
+        if let Some(state) = self.imp().held.borrow_mut().state_mut() {
+            state.history.clear();
+        }
         self.refresh_recents();
         self.queue_write();
     }
@@ -1252,14 +1330,17 @@ impl Session {
             .collect();
         let uris: Vec<&Uri> = open_uris.iter().collect();
         let drafts: Vec<&DraftId> = open_drafts.iter().collect();
-        let state = imp.state.borrow();
-        let items: Vec<Recent> = state
-            .items(&uris, &drafts)
+        let held = imp.held.borrow();
+        let items: Vec<Recent> = held
+            .state()
+            .map_or_else(Vec::new, |state| state.items(&uris, &drafts))
             .into_iter()
             .map(|item| recent_of(&item))
             .collect();
-        let can_clear = state.can_clear_history(&uris, &drafts);
-        drop(state);
+        let can_clear = held
+            .state()
+            .is_some_and(|state| state.can_clear_history(&uris, &drafts));
+        drop(held);
         imp.recents.splice(0, imp.recents.n_items(), &items);
         if imp.can_clear_history.replace(can_clear) != can_clear {
             self.notify_can_clear_history();
@@ -1347,11 +1428,14 @@ impl Session {
     }
 
     /// One write of the session file: `windows`, else the windows as they
-    /// are, and whether the program ends as it should. A refused file that could not be set
-    /// aside is tried again first, and while it stays in its place it is
-    /// not written over, and the session is not saved: the file is kept
-    /// for the person, and its drafts with it, which the next start offers
-    /// again.
+    /// are, and whether the program ends as it should. A refused file that
+    /// could not be set aside is tried again first, and while it stays in
+    /// its place it is not written over, and the session is not saved: the
+    /// file is kept for the person, and its drafts with it, which the next
+    /// start offers again. A session file not read yet is not written
+    /// either: the windows go into this process's pending session beside it
+    /// ([`Held::written`]). Once the session file is written, the pending
+    /// sessions it now holds are deleted.
     async fn write_once(
         &self,
         shutdown: bool,
@@ -1363,28 +1447,61 @@ impl Session {
             imp.refused_in_place.set(false);
         }
         let windows = windows.unwrap_or_else(|| self.kept_windows());
-        let state = {
-            let mut state = imp.state.borrow().clone();
-            state.windows = windows;
-            state.shutdown = shutdown;
-            if !self.remembers_recent_files() {
-                state = state.without_history();
-            }
-            state
+        let written = imp
+            .held
+            .borrow_mut()
+            .written(windows, shutdown, self.remembers_recent_files())
+            .map_err(Error::Model)?;
+        let (name, json, session) = match written {
+            Write::Nothing => return Ok(()),
+            Write::Session(json) => (model::FILE_NAME.to_owned(), json, true),
+            Write::Pending(json) => (self.pending_name().map_err(Error::Write)?, json, false),
         };
-        let json = state.json().map_err(Error::Model)?;
-        imp.state.borrow_mut().shutdown = shutdown;
         crate::document::private_directory(&self.directory())
             .await
             .map_err(Error::Directory)?;
-        crate::worker::replaced_privately(self.directory().join(model::FILE_NAME), json)
+        let path = self.directory().join(&name);
+        crate::worker::replaced_privately(path.clone(), json)
             .await
-            .map_err(Error::Write)
+            .map_err(Error::Write)?;
+        if session {
+            for held in imp.pending_files.take() {
+                let file = gio::File::for_path(&held);
+                if let Err(error) = file.delete_future(glib::Priority::LOW).await {
+                    say_pending(
+                        &file
+                            .basename()
+                            .map_or_else(String::new, |name| name.display().to_string()),
+                        &format!(
+                            "taken in, it could not be deleted; tried again at the next write: {}",
+                            atomos_error::said(&error)
+                        ),
+                    );
+                    imp.pending_files.borrow_mut().push(held);
+                }
+            }
+        } else if !imp.pending_files.borrow().contains(&path) {
+            imp.pending_files.borrow_mut().push(path);
+        }
+        Ok(())
+    }
+
+    /// The name of this process's pending session, drawn once from the
+    /// kernel's randomness (decision 0074; see [`model::pending_name`]).
+    fn pending_name(&self) -> Result<String, std::io::Error> {
+        let imp = self.imp();
+        if let Some(name) = imp.pending.get() {
+            return Ok(name.clone());
+        }
+        let mut random = [0; 8];
+        atomos_syscall_process::random::fill(&mut random).map_err(std::io::Error::from)?;
+        let name = model::pending_name(u64::from_le_bytes(random));
+        Ok(imp.pending.get_or_init(|| name).clone())
     }
 
     /// What the session file keeps of the open windows, as they are now
     /// (see [`kept_window`]), and after them of each window being opened,
-    /// as a window of its own (see [`kept_after`]): which open window it
+    /// as a window of its own (see [`model::kept_after`]): which open window it
     /// would join is not decided yet.
     fn kept_windows(&self) -> Vec<model::Window> {
         let imp = self.imp();
@@ -1394,12 +1511,20 @@ impl Session {
             .iter()
             .filter_map(|(window, _, _)| kept_window(window))
             .collect();
+        // No window open since the last one closed: what it kept, which a
+        // write of no window -- a quit's, the program held a moment by its
+        // writes -- would lose.
+        if imp.windows.borrow().is_empty()
+            && let Some(closed) = imp.closed_last.borrow().as_ref()
+        {
+            windows.clone_from(closed);
+        }
         for (_, opened) in imp.openings.borrow().iter() {
             let window = match opened {
                 Opened::Restoring(kept) => kept.clone(),
                 Opened::Files(files) => self.opening_window(files),
             };
-            if let Some(window) = kept_after(&windows, window) {
+            if let Some(window) = model::kept_after(&windows, window) {
                 windows.push(window);
             }
         }
@@ -1411,28 +1536,13 @@ impl Session {
     /// from the draft the session lists for it, else a new one, with the
     /// cursor and language its history remembers --, the last shown.
     fn opening_window(&self, files: &[gio::File]) -> model::Window {
-        let state = self.imp().state.borrow();
+        let held = self.imp().held.borrow();
         let mut pages: Vec<model::Page> = files
             .iter()
             .filter_map(|file| {
                 let uri = Uri::from_str(&file.uri()).ok()?;
-                let draft = match state.drafts.for_uri(&uri) {
-                    Some(listed) => listed.id.clone(),
-                    None => DraftId::from_str(&glib::uuid_string_random()).ok()?,
-                };
-                let recent = state.history.get(&uri);
-                let cursor = recent.and_then(|recent| recent.cursor).unwrap_or_default();
-                Some(model::Page {
-                    language: recent.and_then(|recent| recent.language.clone()),
-                    uri: Some(uri),
-                    draft,
-                    encoding: None,
-                    selection: Selection {
-                        insert: cursor,
-                        bound: cursor,
-                    },
-                    active: false,
-                })
+                let draft = DraftId::from_str(&glib::uuid_string_random()).ok()?;
+                Some(held.opened_page(uri, draft))
             })
             .collect();
         if let Some(last) = pages.last_mut() {
@@ -1526,33 +1636,6 @@ fn kept_window(window: &WindowState) -> Option<model::Window> {
     })
 }
 
-/// `window`, a window being opened, as the session file keeps it after the
-/// windows `before`: without each page whose draft, or file, a page before
-/// it has -- in `before` or in it --, as the file keeps a draft for one
-/// page alone and the view shows a file once; in front only where no
-/// window before is; none where it is left with neither page nor folder.
-fn kept_after(before: &[model::Window], window: model::Window) -> Option<model::Window> {
-    let mut pages: Vec<model::Page> = Vec::new();
-    for page in window.pages {
-        let known = before
-            .iter()
-            .flat_map(|kept| &kept.pages)
-            .chain(&pages)
-            .any(|kept| kept.draft == page.draft || (page.uri.is_some() && kept.uri == page.uri));
-        if !known {
-            pages.push(page);
-        }
-    }
-    if pages.is_empty() && window.folder.is_none() {
-        return None;
-    }
-    Some(model::Window {
-        active: window.active && !before.iter().any(|kept| kept.active),
-        folder: window.folder,
-        pages,
-    })
-}
-
 /// How a page of the session file is restored.
 #[derive(Debug)]
 enum Restorable {
@@ -1589,6 +1672,82 @@ fn recent_of(item: &Item<'_>) -> Recent {
             recent
         }
     }
+}
+
+/// The names of `directory`'s children, asked without blocking; none where
+/// it cannot be listed.
+async fn children(directory: &gio::File) -> Vec<String> {
+    let Ok(children) = directory
+        .enumerate_children_future(
+            "standard::name",
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            glib::Priority::LOW,
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    loop {
+        match children.next_files_future(64, glib::Priority::LOW).await {
+            Ok(infos) if !infos.is_empty() => {
+                names.extend(
+                    infos
+                        .iter()
+                        .map(|info| info.name().to_string_lossy().into_owned()),
+                );
+            }
+            _ => break,
+        }
+    }
+    names
+}
+
+/// Lists the drafts of `held` in `state`, untitled, each at when it was
+/// last changed, as its row in the list says: drafts the session file does
+/// not name -- it was refused, or a draft's ending was cut short -- each
+/// offered in the open popover rather than deleted. Past the most drafts a
+/// session lists, the rest are not listed: they stay in the store for this
+/// run, and the journal says how many.
+fn adopt_drafts(state: &mut State, held: &[(String, SystemTime)]) {
+    let mut unlisted = 0_usize;
+    for (id, changed) in held
+        .iter()
+        .filter_map(|(name, changed)| Some((DraftId::from_str(name).ok()?, changed)))
+    {
+        let listed = state.drafts.stash(Draft {
+            id,
+            title: None,
+            uri: None,
+            stamp: None,
+            stashed: seconds_since_the_epoch(*changed),
+            remnant: false,
+            codes: false,
+        });
+        if listed.is_err() {
+            unlisted += 1;
+        }
+    }
+    if unlisted > 0 {
+        atomos_journal::say(
+            atomos_journal::Priority::Warning,
+            &TEXT_EDITOR_DRAFT_NOT_LISTED,
+            format_args!(
+                "{unlisted} drafts no session names are not offered: {}",
+                atomos_error::said(&model::Full)
+            ),
+        );
+    }
+}
+
+/// Says to the journal that the pending session `name`, or part of it, was
+/// not taken into the session read, and `why`.
+fn say_pending(name: &str, why: &str) {
+    atomos_journal::say(
+        atomos_journal::Priority::Warning,
+        &TEXT_EDITOR_PENDING_NOT_TAKEN,
+        format_args!("the pending session {name} was not taken in whole: {why}"),
+    );
 }
 
 /// What `file` is, a link to one followed, asked without blocking: none
@@ -1680,7 +1839,7 @@ mod tests {
     use glib::subclass::prelude::*;
 
     use super::{
-        REFUSED_FILE_NAME, Session, Unkept, WRITE_TURN, WindowState, model, privacy_settings,
+        Held, REFUSED_FILE_NAME, Session, Unkept, WRITE_TURN, WindowState, model, privacy_settings,
     };
     use crate::recent::Recent;
 
@@ -1863,6 +2022,21 @@ mod tests {
         }
     }
 
+    /// Records in `session`'s history, which is read, a visit of `file` at
+    /// `at`.
+    fn visit(session: &Session, file: &Uri, at: i64) {
+        let mut held = session.imp().held.borrow_mut();
+        let Some(state) = held.state_mut() else {
+            panic!("the session is not read");
+        };
+        state.history.visit(file, at);
+    }
+
+    /// `session` as read from a file that is not there: an empty session.
+    fn read_empty(session: &Session) {
+        session.imp().held.replace(Held::Read(State::default()));
+    }
+
     /// The open popover's entries of `session`.
     fn listed(session: &Session) -> Vec<Recent> {
         let recents = session.recents();
@@ -1885,6 +2059,7 @@ mod tests {
                 context.block_on(async {
                     let session = Session::new(&settings(), scratch.path(), &store(scratch.path()));
                     session.set_kept(true);
+                    read_empty(&session);
                     // Another write runs.
                     session.imp().writing.set(true);
                     let waiting = glib::spawn_future_local({
@@ -1981,7 +2156,7 @@ mod tests {
                 drafts.join("stray").exists(),
                 "a file of no draft was deleted"
             );
-            assert!(!session.is_started());
+            assert!(!session.started());
             assert_eq!(
                 listed(&session),
                 Vec::<Recent>::new(),
@@ -1993,7 +2168,7 @@ mod tests {
                 move |_| notified.set(notified.get() + 1)
             });
             session.begin();
-            assert!(session.is_started());
+            assert!(session.started());
             let entries = listed(&session);
             assert_eq!(entries.len(), 3, "{entries:?}");
             assert!(entries.iter().any(|entry| {
@@ -2060,7 +2235,8 @@ mod tests {
     }
 
     /// A session this process does not keep reads no file, restores no
-    /// window, lists nothing and queues no write.
+    /// window, lists nothing of the file and queues no write; it keeps
+    /// the history of its own run, which the open popover lists.
     #[test]
     fn a_session_not_kept_reads_restores_and_writes_nothing() {
         let scratch = scratch();
@@ -2081,7 +2257,12 @@ mod tests {
             );
             session.begin();
             assert_eq!(listed(&session), Vec::<Recent>::new());
+            visit(&session, &uri("file:///this-run.txt"), 300);
+            session.refresh_recents();
+            assert_eq!(listed(&session).len(), 1, "the run's history is not kept");
+            assert!(session.can_clear_history());
             session.clear_history();
+            assert_eq!(listed(&session), Vec::<Recent>::new());
             assert!(
                 session.imp().write_timeout.borrow().is_none(),
                 "a write was queued"
@@ -2259,6 +2440,7 @@ mod tests {
         let scratch = scratch();
         on_default_context(|| {
             let session = kept_session(scratch.path(), true);
+            read_empty(&session);
             let nothing = session.opening(&[]);
             assert_eq!(
                 written_now(&session).windows,
@@ -2271,65 +2453,6 @@ mod tests {
             assert!(gone.upgrade().is_none(), "the session outlived its holders");
             drop(nothing);
         });
-    }
-
-    /// A window being opened keeps no page whose draft or file a page
-    /// before it has, in the windows before or in itself; it is in front
-    /// only where no window before is, and none where it is left with
-    /// neither page nor folder.
-    #[test]
-    fn a_window_being_opened_keeps_no_draft_or_file_twice_nor_a_second_front() {
-        let page = |address: Option<&str>, id: &str| model::Page {
-            uri: address.map(uri),
-            draft: draft(id),
-            encoding: None,
-            language: None,
-            selection: Selection::default(),
-            active: false,
-        };
-        let window = |active: bool, folder: Option<&str>, pages: Vec<model::Page>| model::Window {
-            active,
-            folder: folder.map(uri),
-            pages,
-        };
-        let before = [window(
-            true,
-            None,
-            vec![
-                page(Some("file:///shown.txt"), PAGE_DRAFT),
-                page(None, OTHER_DRAFT),
-            ],
-        )];
-        let opening = window(
-            true,
-            None,
-            vec![
-                page(None, PAGE_DRAFT),
-                page(Some("file:///shown.txt"), LISTED_DRAFT),
-                page(None, UNUSED_DRAFT),
-                page(Some("file:///new.txt"), UNUSED_DRAFT),
-                page(Some("file:///other.txt"), LISTED_DRAFT),
-            ],
-        );
-        assert_eq!(
-            super::kept_after(&before, opening),
-            Some(window(
-                false,
-                None,
-                vec![
-                    page(None, UNUSED_DRAFT),
-                    page(Some("file:///other.txt"), LISTED_DRAFT)
-                ]
-            ))
-        );
-        let emptied = window(false, None, vec![page(None, OTHER_DRAFT)]);
-        assert_eq!(super::kept_after(&before, emptied), None);
-        let folder = window(true, Some("file:///folder"), vec![page(None, OTHER_DRAFT)]);
-        assert_eq!(
-            super::kept_after(&before, folder.clone()),
-            Some(window(false, Some("file:///folder"), Vec::new()))
-        );
-        assert_eq!(super::kept_after(&[], folder.clone()), Some(folder));
     }
 
     /// A page without a draft whose file is a folder -- a command's, kept
@@ -2391,7 +2514,7 @@ mod tests {
             let window = WindowState::new(&documents);
             session.add_window(&window);
             let seen = uri("file:///seen.txt");
-            session.imp().state.borrow_mut().history.visit(&seen, 300);
+            visit(&session, &seen, 300);
             documents.append(&glib::Object::new::<glib::Object>());
             assert_eq!(listed(&session).len(), 1, "the popover was not refilled");
             assert!(
@@ -2408,12 +2531,7 @@ mod tests {
             });
             session.remove_window(&window);
             session.remove_window(&window);
-            session
-                .imp()
-                .state
-                .borrow_mut()
-                .history
-                .visit(&uri("file:///later.txt"), 400);
+            visit(&session, &uri("file:///later.txt"), 400);
             documents.append(&glib::Object::new::<glib::Object>());
             assert_eq!(listed(&session).len(), 1, "a window gone is followed");
             finished(&session);
@@ -2502,5 +2620,158 @@ mod tests {
         let unkept = Unkept(vec!["the draft".to_owned(), "the session".to_owned()]);
         assert_eq!(unkept.told(), "the draft\n\nthe session");
         assert_eq!(Unkept(Vec::new()).told(), "");
+    }
+
+    /// Verifies: a pending session taken in is deleted only once the
+    /// session file holds it. Technique: error guessing -- the session's
+    /// write refused (a folder in its file's place), then a pending session
+    /// that cannot be deleted (a folder with a file in it). Oracle:
+    /// specification -- after a failed write the pending session stays,
+    /// and one that cannot be deleted is kept to try again.
+    #[test]
+    fn a_pending_session_taken_in_goes_only_once_the_session_holds_it() {
+        let scratch = scratch();
+        let kept = scratch.path().join("kept");
+        let pending = kept.join(model::pending_name(1));
+        written(&kept, &model::pending_name(1), b"pending");
+        // A folder with a file in it, in the session file's place: no
+        // session is written over it.
+        let in_the_way = kept.join(model::FILE_NAME);
+        written(&in_the_way, "inside", b"x");
+        on_default_context(|| {
+            let session = kept_session(&kept, true);
+            read_empty(&session);
+            session
+                .imp()
+                .pending_files
+                .borrow_mut()
+                .push(pending.clone());
+            let writing = session.clone();
+            let refused =
+                wait::completed("the write", async move { writing.write(false, None).await });
+            assert!(refused.is_err(), "the write was not refused");
+            assert!(pending.exists(), "a pending session went before the write");
+            assert_eq!(
+                *session.imp().pending_files.borrow(),
+                std::slice::from_ref(&pending)
+            );
+            std::fs::remove_dir_all(&in_the_way)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let _ = written_now(&session);
+            assert!(!pending.exists(), "the pending session stays once held");
+            assert_eq!(session.imp().pending_files.borrow().len(), 0);
+            let stuck = kept.join(model::pending_name(2));
+            written(&stuck, "inside", b"x");
+            session.imp().pending_files.borrow_mut().push(stuck.clone());
+            let _ = written_now(&session);
+            assert_eq!(
+                *session.imp().pending_files.borrow(),
+                std::slice::from_ref(&stuck),
+                "a pending session not deleted is not tried again"
+            );
+            finished(&session);
+        });
+    }
+
+    /// Verifies: the session says when it has started. Technique: state
+    /// transition. Oracle: specification -- not before the start, once at
+    /// it.
+    #[test]
+    fn a_session_says_once_that_it_has_started() {
+        let scratch = scratch();
+        on_default_context(|| {
+            let session = kept_session(scratch.path(), true);
+            let told = std::rc::Rc::new(Cell::new(0));
+            let counted = told.clone();
+            session.connect_started_notify(move |_| counted.set(counted.get() + 1));
+            assert!(!session.started());
+            assert_eq!(restored(&session), Vec::<model::Window>::new());
+            assert!(!session.started());
+            session.begin();
+            session.begin();
+            assert!(session.started());
+            assert_eq!(told.get(), 1);
+            finished(&session);
+        });
+    }
+
+    /// A session not read yet, written twice -- one window kept, then two
+    /// -- writes one pending session of this process's, the second write
+    /// over the first, noted once to be deleted; the session file is not
+    /// touched. Oracle: specification -- what has not been read is never
+    /// written over (the coordinator, 2026-12-30).
+    #[test]
+    fn an_unread_session_written_twice_keeps_one_pending_session() {
+        let scratch = scratch();
+        let kept = scratch.path().join("kept");
+        on_default_context(|| {
+            let session = kept_session(&kept, true);
+            for windows in [
+                vec![kept_window(true, &[PAGE_DRAFT])],
+                vec![
+                    kept_window(true, &[PAGE_DRAFT]),
+                    kept_window(false, &[OTHER_DRAFT]),
+                ],
+            ] {
+                let writing = session.clone();
+                let written = wait::completed("the write", async move {
+                    writing.write(true, Some(windows)).await
+                });
+                assert!(written.is_ok(), "{written:?}");
+            }
+            let names: Vec<String> = std::fs::read_dir(&kept)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .collect();
+            let [name] = names.as_slice() else {
+                panic!("not one pending session alone: {names:?}");
+            };
+            assert!(model::is_pending(name), "{name}");
+            assert_eq!(
+                *session.imp().pending_files.borrow(),
+                [kept.join(name)],
+                "the pending session is not noted once"
+            );
+            let pending = std::fs::read(kept.join(name))
+                .map_err(|error| atomos_error::said(&error))
+                .and_then(|bytes| {
+                    model::read_pending(&bytes).map_err(|error| atomos_error::said(&error))
+                })
+                .unwrap_or_else(|why| panic!("{why}"));
+            assert_eq!(pending.windows.len(), 2, "the second write is not kept");
+            assert!(session.imp().held.borrow().state().is_none());
+            finished(&session);
+        });
+    }
+
+    /// The history cleared before the session is read clears nothing: the
+    /// read brings the file's history, which nothing has written over.
+    /// Oracle: specification -- what has not been read is never written
+    /// over, nor forgotten before it is.
+    #[test]
+    fn a_history_cleared_before_the_read_is_the_file_s_still() {
+        let scratch = scratch();
+        let mut state = State::default();
+        state.history.visit(&uri("file:///seen.txt"), 200);
+        write_state(scratch.path(), &state);
+        on_default_context(|| {
+            let session = kept_session(scratch.path(), true);
+            session.clear_history();
+            assert!(
+                session.imp().write_timeout.borrow().is_none(),
+                "a write was queued"
+            );
+            assert_eq!(restored(&session), Vec::<model::Window>::new());
+            assert!(
+                session
+                    .imp()
+                    .held
+                    .borrow()
+                    .state()
+                    .is_some_and(|read| read.history.get(&uri("file:///seen.txt")).is_some()),
+                "the history was cleared before it was read"
+            );
+            finished(&session);
+        });
     }
 }

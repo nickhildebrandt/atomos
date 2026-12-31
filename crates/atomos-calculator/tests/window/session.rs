@@ -21,8 +21,10 @@ use atomos_journal::message::calculator::CALCULATOR_SESSION_NOT_READ;
 
 use super::{drained, fresh_settings, keyed, on, registered, said, scratch, toasted, until};
 
-/// A window of the application kept in `session`, presented.
+/// A window of the application kept in `session`, presented, the
+/// session's file read first, as every launch reads it.
 fn kept_window(session: &Session) -> Window {
+    assert!(!matches!(session.restore(), Restored::Refused));
     let window = Window::new(&registered(), &fresh_settings(), session);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
@@ -275,4 +277,133 @@ pub(crate) fn launched() {
     assert_eq!(restored.sheets().len(), 2, "the kept tab and a new one");
     restored.destroy();
     drained();
+}
+
+/// A quit before the session's file is read -- the program started for an
+/// action alone, no window open -- writes nothing over it: the next start
+/// opens the windows it held.
+pub(crate) fn quit_unread() {
+    let directory = scratch("session-");
+    let file = directory.path().join("windows");
+    let first = Session::kept_in(file.clone());
+    let window = kept_window(&first);
+    keyed(&window, "8+8=");
+    until("the window is written", || {
+        on_file(&file)
+            .first()
+            .is_some_and(|kept| kept.sheets[0].calculations.len() == 1)
+    });
+    written(&first);
+    window.destroy();
+    drained();
+    let before = std::fs::read(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let unread = Session::kept_in(file.clone());
+    assert!(!unread.is_read());
+    unread.quitting();
+    drained();
+    written(&unread);
+    assert_eq!(
+        std::fs::read(&file).ok(),
+        Some(before),
+        "the quit wrote over the session not read"
+    );
+    let (reopened, was_kept) = application::reopened(&registered(), &fresh_settings(), &unread);
+    assert!(was_kept && unread.is_read());
+    assert_eq!(reopened.sheets()[0].history().len(), 1);
+    reopened.destroy();
+    drained();
+}
+
+/// A new window asked before the session's file is read opens the windows
+/// the session kept first, and then its own; where the session kept none,
+/// the window opened for it is the one asked. Both are kept.
+pub(crate) fn new_window_unread() {
+    let directory = scratch("session-");
+    let file = directory.path().join("windows");
+    let first = Session::kept_in(file.clone());
+    let window = kept_window(&first);
+    written(&first);
+    window.destroy();
+    drained();
+    until("the window is written", || on_file(&file).len() == 1);
+    let application = registered();
+    let before = application.windows().len();
+    let unread = Session::kept_in(file.clone());
+    application::new_window(&application, &fresh_settings(), &unread);
+    drained();
+    assert_eq!(
+        application.windows().len(),
+        before + 2,
+        "not the kept window and the new one"
+    );
+    unread.quitting();
+    assert_eq!(on_file(&file).len(), 2, "the two windows are not kept");
+    for window in application.windows().into_iter().skip(before) {
+        window.destroy();
+    }
+    drained();
+    let empty = scratch("session-");
+    let nothing = Session::kept_in(empty.path().join("windows"));
+    application::new_window(&application, &fresh_settings(), &nothing);
+    drained();
+    assert_eq!(application.windows().len(), before + 1, "a window too many");
+    for window in application.windows().into_iter().skip(before) {
+        window.destroy();
+    }
+    drained();
+}
+
+/// A quit after the last window's closing -- the program running on as a
+/// service a moment -- writes what that closing kept: the window stays in
+/// the file, not written over by a session of no window, and where the
+/// closing's write failed, the quit tries it again.
+pub(crate) fn quit_after_last_closed() {
+    let directory = scratch("session-");
+    let file = directory.path().join("windows");
+    let session = Session::kept_in(file.clone());
+    let window = kept_window(&session);
+    keyed(&window, "9+9=");
+    window.close();
+    drained();
+    written(&session);
+    assert_eq!(on_file(&file).len(), 1, "the last window is not kept");
+    session.quitting();
+    written(&session);
+    let kept = on_file(&file);
+    assert_eq!(kept.len(), 1, "the quit wrote the last window out");
+    assert_eq!(kept[0].sheets[0].calculations.len(), 1);
+    let directory = scratch("session-");
+    let file = directory.path().join("windows");
+    let session = Session::kept_in(file.clone());
+    let window = kept_window(&session);
+    keyed(&window, "9+9=");
+    until("the window is written", || {
+        on_file(&file)
+            .first()
+            .is_some_and(|kept| kept.sheets[0].calculations.len() == 1)
+    });
+    written(&session);
+    journal::passed_over();
+    permitted(directory.path(), 0o500);
+    keyed(&window, "1+2=");
+    window.close();
+    drained();
+    written(&session);
+    let unkept = journal::awaited(Sought::Failure("the windows could not be kept"));
+    assert_eq!(unkept.priority, Priority::Warning);
+    permitted(directory.path(), 0o700);
+    assert_eq!(
+        on_file(&file)[0].sheets[0].calculations.len(),
+        1,
+        "the closing's write did not fail"
+    );
+    session.quitting();
+    written(&session);
+    let kept = on_file(&file);
+    assert_eq!(kept.len(), 1, "the quit wrote the last window out");
+    assert_eq!(
+        kept[0].sheets[0].calculations.len(),
+        2,
+        "the quit did not try the closing's failed write again"
+    );
 }
