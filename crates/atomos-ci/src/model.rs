@@ -314,10 +314,17 @@ impl Stage {
             Self::Commit => Some(Unit {
                 one: "commit",
                 many: "commits",
+                per_unit: false,
+                accepted: None,
             }),
             Self::Secrets => Some(Unit {
                 one: "file or version",
                 many: "files and versions",
+                per_unit: true,
+                // A time a file the scan is to take from now on, where it
+                // is wanted -- a rule the scan is given -- goes here, with
+                // why: `Some(Accepted { micros: .., why: ".." })`.
+                accepted: None,
             }),
             _ => None,
         }
@@ -338,6 +345,30 @@ pub struct Unit {
     pub one: &'static str,
     /// Many of it, or none: `commits`.
     pub many: &'static str,
+    /// Whether its time is held per unit above the most its runs did --
+    /// on the steeper of the line of its levels and its runs' own time a
+    /// unit -- its level never moved past twice by its runs alone
+    /// ([`crate::judge::counted`]; decision 0358, amended 2026-12-31): the
+    /// secrets scan, whose cost is a start and a time a file and version,
+    /// so that a cut is held to what its files take. Else on the line of
+    /// its levels alone: the commit stage.
+    pub per_unit: bool,
+    /// The time a unit it is to take from now on where the time its runs
+    /// held is to rise -- a rule the secrets scan is given -- with why: the
+    /// one way its level rises past twice what it was, a line of the
+    /// repository reviewed as any change is, since three runs more than
+    /// twice their level never move it ([`crate::judge::counted`]; decision
+    /// 0358, amended 2026-12-31). None where its runs alone hold it.
+    pub accepted: Option<Accepted>,
+}
+
+/// A time a unit a stage is to take from now on ([`Unit::accepted`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Accepted {
+    /// The time a unit, in microseconds of the processor.
+    pub micros: u32,
+    /// Why the time a unit rises: what the stage does now that it did not.
+    pub why: &'static str,
 }
 
 impl Unit {
