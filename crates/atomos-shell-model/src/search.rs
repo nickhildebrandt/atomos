@@ -15,11 +15,13 @@
 //! ([`Search::answered`]) -- a provider's own work cannot be cancelled over
 //! the bus, so an answer to a text typed over is passed over as it comes --
 //! and its section goes to its provider's place among those shown
-//! ([`Search::place`]).
+//! ([`Search::place`]). Return opens the default result: the first app
+//! found, else the first result of the first section shown
+//! ([`Search::default_result`]).
 //!
 //! ```
 //! use atomos_shell_model::provided::{Kind, Provider};
-//! use atomos_shell_model::search::{Question, Search};
+//! use atomos_shell_model::search::{DefaultResult, Question, Search};
 //!
 //! let files = Provider::of(Kind::Search, "de.ts13.atomos.Files", "/de/ts13/atomos/Files");
 //! let mut search = Search::default();
@@ -28,6 +30,7 @@
 //! let shown = search.answered(&query, &files, vec!["file:///home/ada/report.odt".to_owned()]);
 //! assert_eq!(shown.map(|shown| shown.len()), Some(1));
 //! assert_eq!(search.place(&query, &files, std::slice::from_ref(&files)), Some(0));
+//! assert_eq!(search.default_result(false), Some(DefaultResult::First(files.clone())));
 //! let narrower = search.begin("repo");
 //! assert_eq!(
 //!     search.question(&files, &narrower),
@@ -194,11 +197,34 @@ impl Search {
     pub fn shown(&self, index: usize) -> Option<&Provider> {
         self.shown.get(index)
     }
+
+    /// The default result, the one Return opens and the overview marks,
+    /// `apps_found` whether the search found an app: the apps' first,
+    /// else the first result of the first section shown -- of whatever
+    /// provider --, none where nothing is shown (gnome-shell's
+    /// `SearchResultsView._maybeSetInitialSelection` and `activateDefault`,
+    /// `js/ui/search.js`, 51.2).
+    #[must_use]
+    pub fn default_result(&self, apps_found: bool) -> Option<DefaultResult> {
+        if apps_found {
+            return Some(DefaultResult::App);
+        }
+        self.shown.first().cloned().map(DefaultResult::First)
+    }
+}
+
+/// The result Return opens in the overview's search ([`Search::default_result`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DefaultResult {
+    /// The first app found.
+    App,
+    /// The first result of this provider's section, the first shown.
+    First(Provider),
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Question, Search};
+    use super::{DefaultResult, Question, Search};
     use crate::provided::{Kind, Provider, RESULT_ID_BYTES, RESULTS, SHOWN};
 
     fn files() -> Provider {
@@ -357,5 +383,119 @@ mod tests {
         // A new text shows nothing until its providers answer.
         search.begin("b");
         assert_eq!(search.shown(0), None);
+    }
+
+    /// Verifies: R21.7, M22.786. Technique: equivalence partitioning (an app found
+    /// or none, by the sections shown: none, one, several, and a new text
+    /// begun). Oracle: specification (docs/desktop/rules.md, "Return opens
+    /// what is marked first, of whatever kind"; gnome-shell's
+    /// `_maybeSetInitialSelection`).
+    #[test]
+    fn return_opens_the_first_app_else_the_first_result_of_the_first_section_shown() {
+        let order = [commands(), files(), weather()];
+        let mut search = Search::default();
+        let query = search.begin("no");
+        // Nothing shown: an app found is the default, else nothing is.
+        assert_eq!(search.default_result(true), Some(DefaultResult::App));
+        assert_eq!(search.default_result(false), None);
+        // A provider's section alone.
+        assert_eq!(search.place(&query, &weather(), &order), Some(0));
+        assert_eq!(
+            search.default_result(false),
+            Some(DefaultResult::First(weather()))
+        );
+        assert_eq!(search.default_result(true), Some(DefaultResult::App));
+        // A section answering later that goes first takes the default.
+        assert_eq!(search.place(&query, &files(), &order), Some(0));
+        assert_eq!(
+            search.default_result(false),
+            Some(DefaultResult::First(files()))
+        );
+        // A new text shows nothing until its providers answer.
+        search.begin("nor");
+        assert_eq!(search.default_result(false), None);
+    }
+
+    /// The providers the property draws from: the first three in the order
+    /// it ranks them by, the fourth not in it.
+    fn drawn(index: usize) -> Provider {
+        Provider::of(
+            Kind::Search,
+            &format!("org.example.App{index}"),
+            &format!("/org/example/App{index}"),
+        )
+    }
+
+    /// A step of the search the property takes.
+    #[derive(Debug, Clone)]
+    enum Step {
+        /// A new text typed.
+        Begin,
+        /// The provider [`drawn`] by its number answers the text shown, or,
+        /// `stale`, one typed over.
+        Placed { provider: usize, stale: bool },
+    }
+
+    fn step() -> impl proptest::strategy::Strategy<Value = Step> {
+        use proptest::prelude::{Just, Strategy, any, prop_oneof};
+        prop_oneof![
+            Just(Step::Begin),
+            (0usize..4, any::<bool>())
+                .prop_map(|(provider, stale)| Step::Placed { provider, stale }),
+        ]
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: R21.7, M22.786. Technique: property (random sequences
+        /// of texts and answers). Oracle: a reference model of the
+        /// sections shown.
+        ///
+        /// Whatever order texts are typed and providers answer in, the
+        /// default result where no app was found is the first result of
+        /// the first section shown -- the section of the provider ranked
+        /// first among those that answered the text shown, one the order
+        /// does not hold before every one, the last to answer first among
+        /// equals --, none where none answered it; where an app was found,
+        /// the app.
+        #[test]
+        fn the_default_is_the_first_result_of_the_first_section_shown(
+            steps in proptest::collection::vec(step(), 0..24),
+        ) {
+            let order = [drawn(0), drawn(1), drawn(2)];
+            let rank = |index: usize| order.iter().position(|ranked| *ranked == drawn(index));
+            let mut search = Search::default();
+            let mut stale = search.begin("");
+            let mut query = search.begin("a");
+            // The providers that answered the text shown, the last last.
+            let mut answered: Vec<usize> = Vec::new();
+            for step in steps {
+                match step {
+                    Step::Begin => {
+                        stale = query;
+                        query = search.begin("a");
+                        answered.clear();
+                    }
+                    Step::Placed { provider, stale: true } => {
+                        proptest::prop_assert_eq!(
+                            search.place(&stale, &drawn(provider), &order),
+                            None
+                        );
+                    }
+                    Step::Placed { provider, stale: false } => {
+                        search.place(&query, &drawn(provider), &order);
+                        answered.push(provider);
+                    }
+                }
+                let first = answered
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(at, provider)| (rank(**provider), std::cmp::Reverse(*at)))
+                    .map(|(_, provider)| DefaultResult::First(drawn(*provider)));
+                proptest::prop_assert_eq!(search.default_result(false), first);
+                proptest::prop_assert_eq!(search.default_result(true), Some(DefaultResult::App));
+            }
+        }
     }
 }

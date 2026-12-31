@@ -20,6 +20,8 @@ mod common;
 mod dock;
 #[path = "shell/ready.rs"]
 mod ready;
+#[path = "shell/searched.rs"]
+mod searched;
 
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
