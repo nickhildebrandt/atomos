@@ -1320,7 +1320,7 @@ pub fn measurement_laid_over(image: &Rootfs) -> Vec<(String, u32, Content)> {
          What=/dev/pmem0\n\
          Where={in_the_system}\n\
          Type=ext4\n\
-         Options=dax=always,sync\n"
+         Options=nosuid,nodev,noexec,dax=always,sync\n"
     );
     // `%` written twice: a unit's value expands specifiers, and the record's
     // name is the runtime's to expand.
@@ -2255,7 +2255,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CI-620, REQ-STORAGE-350. Technique: partition. Oracle: specification.
+    /// The share, which every account writes, honours no set-ID file, no
+    /// device node and nothing to run, as the machine's table of mounts
+    /// holds `/run`'s mounts (decision 0325, amended 2026-12-30).
     #[test]
     fn every_atomos_unit_is_told_its_record_on_the_share_mounted_before_the_local_file_systems() {
         // What every unit is told, system and user alike, is its record and
@@ -2274,6 +2277,10 @@ mod tests {
             "{mount}"
         );
         assert!(mount.contains("Before=local-fs.target\n"), "{mount}");
+        assert!(
+            mount.contains("Options=nosuid,nodev,noexec,dax=always,sync\n"),
+            "{mount}"
+        );
         assert!(laid.iter().any(|(path, mode, content)| {
             path == "/usr/lib/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
                 && *mode == 0o777

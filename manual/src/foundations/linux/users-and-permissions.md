@@ -165,6 +165,11 @@ direction: start with nothing, and grant each thing by name.
   service account of its own, with an empty capability bounding set but for
   the grants it names, no new privileges, a umask of `0077`, and setuid and
   setgid programs refused.
+- No file of an atomos image carries a setuid or setgid bit or a file
+  capability, and no file a person makes in their home does anything with
+  one: `/home` is mounted `nosuid`, a mount of its own. The root itself is
+  not, by a ruling that keeps room for an SELinux policy; the kernel atomos
+  ships today has no SELinux, and nothing on the image is setuid.
 - A kiosk never runs as root, and a service a project declares never does.
 - Every account an image names is checked at build time against the
   accounts Debian and its packages create.

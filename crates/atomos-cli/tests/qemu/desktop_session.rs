@@ -2171,7 +2171,10 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     // session bus for her folder and run in its app's unit by the bus,
     // lists her file's version from the snapshot directory and
     // restores it beside the file by the keys a person presses; she reads
-    // her snapshots herself, the first look's time said; and the breakers
+    // her snapshots herself, the first look's time said; a set-ID program
+    // laid in her home raises nothing from its snapshot,
+    // which OpenZFS mounts `nosuid` by the switch the image loads it with
+    // (decision 0325, amended 2026-12-30); and the breakers
     // of the boundaries -- a snapshot is read-only, a file she could not
     // read then she cannot read in it now, another account reads nothing of
     // it, and a snapshot open while it is thinned stays until it is closed.

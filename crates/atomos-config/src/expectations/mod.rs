@@ -109,6 +109,7 @@ pub use kernel_settings::{
 };
 pub use links::BEYOND as LINK_BEYOND;
 pub use memory::{HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, MEMORY_COMMAND_LINE};
+pub use mounts::{Held, MACHINE_MOUNTS};
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
     DISPATCHER_NOT_UNPACKED, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED,
@@ -321,6 +322,23 @@ pub enum Check {
         kind: String,
         /// The option: `favordynmods`.
         option: String,
+    },
+    /// Every mount of the kernel's mount table has the options of the first
+    /// of `rows` that holds for it, by its place and its type -- the
+    /// machine's table of mounts ([`MACHINE_MOUNTS`]), read by the
+    /// daemon mount by mount (`atomos_mounts`): a mount no row holds for,
+    /// or one without an option its row says, fails it, named.
+    MountsHeld {
+        /// The rows, in the order they are tried.
+        rows: &'static [Held],
+    },
+    /// At `place`, a set-user-ID and set-group-ID program of another
+    /// account's runs as the daemon that starts it, and a device node made
+    /// there does not open: the mount `place` is on honours neither, as the
+    /// kernel answers -- never as its options say.
+    NothingRaised {
+        /// A directory a person or a service writes.
+        place: String,
     },
     /// The file exists and contains this substring.
     FileContains {

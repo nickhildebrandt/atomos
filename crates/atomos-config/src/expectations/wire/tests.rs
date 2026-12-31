@@ -1680,6 +1680,46 @@ fn a_mount_option_claim_names_the_place_the_file_system_and_the_option() {
     );
 }
 
+/// Verifies: REQ-STORAGE-350. Technique: partition, syntax. Oracle: specification.
+/// The machine's table of mounts is written row by row, four fields each,
+/// a type or options it leaves open written `-`, as the daemon reads them
+/// (docs/boot/testd.md).
+#[test]
+fn the_machine_s_table_of_mounts_is_written_four_fields_a_row() {
+    use atomos_mounts::Reach;
+
+    use super::super::Held;
+
+    const ROWS: &[Held] = &[
+        Held {
+            place: "/",
+            reach: Reach::Beneath,
+            kind: Some("autofs"),
+            options: &[],
+            tried: None,
+            why: "a trigger",
+        },
+        Held {
+            place: "/home",
+            reach: Reach::At,
+            kind: None,
+            options: &["nosuid", "nodev"],
+            tried: Some("/home"),
+            why: "the homes",
+        },
+    ];
+    assert!(
+        write(&[claim(Check::MountsHeld { rows: ROWS })])
+            .ends_with("\tmounts-held\t/\tbeneath\tautofs\t-\t/home\tat\t-\tnosuid,nodev\n")
+    );
+    assert!(
+        write(&[claim(Check::NothingRaised {
+            place: "/var/tmp".to_owned()
+        })])
+        .ends_with("\tnothing-raised\t/var/tmp\n")
+    );
+}
+
 #[test]
 fn a_disc_claim_names_the_directory_it_is_written_under() {
     assert!(

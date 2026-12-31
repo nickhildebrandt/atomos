@@ -225,6 +225,78 @@ pub fn file_system_options<'a>(
         .map(|mount| mount.file_system_options.as_slice())
 }
 
+/// How far a place reaches over the mounts of a table: the mount at the
+/// place itself, or that one and every mount below it -- `/home` reaching
+/// `/home/ada`, never `/homestead`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// The mount at the place alone.
+    At,
+    /// The mount at the place and every mount below it.
+    Beneath,
+}
+
+impl Reach {
+    /// Every reach, in the order a table names them.
+    pub const ALL: [Self; 2] = [Self::At, Self::Beneath];
+
+    /// The word a line of text says it by: `at`, `beneath`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::At => "at",
+            Self::Beneath => "beneath",
+        }
+    }
+
+    /// The reach `word` says, where it says one.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|reach| reach.word() == word)
+    }
+}
+
+impl Mount {
+    /// Whether this mount is within `reach` of `place`: mounted there, or
+    /// -- [`Reach::Beneath`] -- below it, compared by whole names.
+    #[must_use]
+    pub fn within(&self, place: &Path, reach: Reach) -> bool {
+        match reach {
+            Reach::At => self.point == place,
+            Reach::Beneath => self.point.starts_with(place),
+        }
+    }
+
+    /// Whether a row of a table of mounts holds for this mount: within
+    /// `reach` of `place`, and of `kind` where the row names one -- the one
+    /// rule by which a mount is held to its row.
+    #[must_use]
+    pub fn held_by(&self, place: &Path, reach: Reach, kind: Option<&str>) -> bool {
+        self.within(place, reach) && kind.is_none_or(|kind| kind == self.kind)
+    }
+
+    /// Whether this mount has `option` among its own options, the mount's
+    /// rather than its file system's, the word whole: `nosuid`.
+    #[must_use]
+    pub fn has(&self, option: &str) -> bool {
+        self.options.iter().any(|own| own == option)
+    }
+}
+
+/// The mount `path` is on, as the table says: the last mount whose place
+/// is `path` or a directory above it, the one mounted over every other --
+/// what a file made at `path` is written to, where no link on the way
+/// leads elsewhere.
+#[must_use]
+pub fn holding<'a>(table: &'a [Mount], path: &Path) -> Option<&'a Mount> {
+    // Of the deepest place, the last: `max_by_key` keeps the last of
+    // equals, and the table names a mount after the one it covers.
+    table
+        .iter()
+        .filter(|mount| path.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())
+}
+
 /// A field as the kernel writes it: a space, a tab, a newline and a
 /// backslash as three octal digits after a backslash. A backslash before
 /// anything else is itself.
@@ -260,7 +332,7 @@ mod tests {
 
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
-    use super::{Error, Mount, file_system_options, read, table, table_at};
+    use super::{Error, Mount, Reach, file_system_options, read, table, table_at};
 
     #[test]
     fn a_table_is_read_mount_by_mount_with_its_optional_fields_passed_over() {
@@ -425,6 +497,62 @@ mod tests {
         ] {
             assert!(read(line).expect_err("not text").to_string().contains(why));
         }
+    }
+
+    /// Verifies: REQ-STORAGE-350. Technique: partition. Oracle: specification.
+    /// A place reaches the mount at it and, beneath, every mount below it by
+    /// whole names (at, below, a name that only begins the same, above);
+    /// a row holds for a mount of its type, or of any where it names none.
+    #[test]
+    fn a_place_reaches_its_own_mount_and_beneath_the_mounts_below_it() {
+        let table = read(
+            b"22 1 0:5 / / rw - overlay overlay rw\n\
+              23 22 0:6 / /home rw,nosuid - zfs tank/home rw\n\
+              24 23 0:7 / /home/ada rw,nosuid,nodev - zfs tank/home/ada rw\n\
+              25 22 0:8 / /homestead rw - tmpfs tmpfs rw\n",
+        )
+        .expect("a table");
+        let home = Path::new("/home");
+        let reached = |reach| {
+            table
+                .iter()
+                .filter(|mount| mount.within(home, reach))
+                .map(|mount| mount.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(reached(Reach::At), [23]);
+        assert_eq!(reached(Reach::Beneath), [23, 24]);
+        for reach in Reach::ALL {
+            assert_eq!(Reach::read(reach.word()), Some(reach));
+        }
+        assert_eq!(Reach::read("below"), None);
+        assert!(table[1].held_by(home, Reach::At, Some("zfs")));
+        assert!(table[1].held_by(home, Reach::At, None));
+        assert!(!table[1].held_by(home, Reach::At, Some("tmpfs")));
+        assert!(!table[3].held_by(home, Reach::Beneath, None));
+        assert!(table[2].has("nodev") && !table[1].has("nodev"));
+        // An option of the file system's is none of the mount's.
+        assert!(!table[0].has("overlay"));
+    }
+
+    /// Verifies: REQ-STORAGE-350. Technique: partition. Oracle: reference.
+    /// A path is on the deepest mount above it, the last of two at one
+    /// place, as `findmnt --target` answers.
+    #[test]
+    fn a_path_is_on_the_deepest_mount_above_it_and_the_last_mounted_there() {
+        let table = read(
+            b"22 1 0:5 / / rw - overlay overlay rw\n\
+              23 22 0:6 / /home rw - zfs tank/home rw\n\
+              24 23 0:7 / /home rw,nosuid - tmpfs tmpfs rw\n\
+              25 22 0:8 / /homestead rw - tmpfs tmpfs rw\n",
+        )
+        .expect("a table");
+        let on = |path: &str| super::holding(&table, Path::new(path)).map(|mount| mount.id);
+        assert_eq!(on("/home/ada/.profile"), Some(24));
+        assert_eq!(on("/home"), Some(24));
+        assert_eq!(on("/homes"), Some(22));
+        assert_eq!(on("/homestead/x"), Some(25));
+        assert_eq!(super::holding(&table[1..], Path::new("/srv")), None);
     }
 
     #[test]

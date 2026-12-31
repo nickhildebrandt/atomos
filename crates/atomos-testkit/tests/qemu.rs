@@ -1086,6 +1086,8 @@ B=/bin/busybox
 echo "PROBE handover $$"
 echo "PROBE hostname $($B cat /etc/hostname)"
 $B mount | $B grep -q 'on / type overlay' && echo "PROBE root overlay"
+$B grep -q '^overlay / overlay rw,relatime,' /proc/mounts && echo "PROBE root_flags open"
+$B grep -q '^overlay /home overlay rw,nosuid,nodev,relatime,' /proc/mounts && echo "PROBE home_flags confined"
 echo written > /etc/from-the-overlay && echo "PROBE writable"
 $B test -e /proc/self && echo "PROBE proc carried"
 $B test -c /dev/null && echo "PROBE dev carried"
@@ -1391,6 +1393,19 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
             "{what}: systemd keeps what it finds mounted:\n{said}"
         );
     }
+    // /home is a mount of its own: nothing a person makes there may raise
+    // a privilege or open a device (decision 0325, amended 2026-12-30).
+    // The root keeps both, as the coordinator ruled on 2026-12-30.
+    assert_eq!(
+        probe.get("home_flags").copied(),
+        Some("confined"),
+        "/home not a mount of its own with nosuid and nodev:\n{said}"
+    );
+    assert_eq!(
+        probe.get("root_flags").copied(),
+        Some("open"),
+        "the root overlay not as the kernel lays it:\n{said}"
+    );
     // atomos.upper_size=50% on the command line: the writable layer may grow
     // to half the memory. An overlay reports its upper layer's size, so `df /`
     // is the tmpfs, in kilobytes, beside the memory the kernel counts.

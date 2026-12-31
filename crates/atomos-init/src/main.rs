@@ -438,7 +438,10 @@ fn mount_the_share(share: &Path) -> Result<(), Unshared> {
     }
     made.waited(atomos_init::measurement::PATIENCE)?;
     std::fs::create_dir_all(share).map_err(place(share))?;
-    sys::mount(DEVICE, share, "ext4", "dax=always,sync").map_err(Unshared::Mount)?;
+    // Every account writes it: no set-ID file, no device node and nothing
+    // to run honoured on it, as on every mount of `/run` (decision 0325,
+    // amended 2026-12-30).
+    sys::mount_inert(DEVICE, share, "ext4", "dax=always,sync").map_err(Unshared::Mount)?;
     std::fs::set_permissions(share, std::fs::Permissions::from_mode(0o1777)).map_err(place(share))
 }
 
@@ -904,6 +907,7 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Fai
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
+    homes_confined()?;
     Ok(slot)
 }
 
@@ -934,6 +938,32 @@ fn told_the_layer(witness: Result<std::fs::Metadata, std::io::Error>) {
             ),
         ),
     }
+}
+
+/// `/home` a mount of its own over the overlay, a bind of itself, where no
+/// set-ID file and no device node is honoured, in place before any of the
+/// machine's programs runs (decision 0325, amended 2026-12-30): a set-ID
+/// file a person makes in their home would run as them for whoever starts
+/// it, a device node would open what `/dev` keeps from them. Not `noexec`:
+/// people build and run programs in their homes. A home on a dataset of
+/// its own is mounted beneath it later, with the same flags its own writer
+/// gives it.
+///
+/// The root overlay keeps both, as the coordinator ruled on 2026-12-30:
+/// room kept for an `SELinux` policy, under which an exec on a `nosuid`
+/// mount changes no domain -- no module of today's kernel needs it, which
+/// builds no `SELinux` -- and no file of the image is set-ID anyway
+/// (decision 0325).
+fn homes_confined() -> Result<(), Failure> {
+    let homes = Path::new(MERGED).join("home");
+    std::fs::create_dir_all(&homes)
+        .map_err(|error| Failure::new(format!("making {}", homes.display()), error))?;
+    sys::bind_confined(&homes).map_err(|error| {
+        Failure::new(
+            "making /home a mount of its own that honours no set-ID file and no device",
+            error,
+        )
+    })
 }
 
 /// What the running machine is told of the slot it booted from, `slot` the

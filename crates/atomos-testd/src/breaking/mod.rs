@@ -233,6 +233,8 @@ enum Undo {
     Ended(ended::Ended),
     /// What a `WireGuard` device was taken, put back as the kernel held it.
     Wireguard(crate::wireguard::Taken),
+    /// A mount given set-ID files and device nodes, given back its flags.
+    Remount(crate::mount_table::Remounted),
 }
 
 impl Undo {
@@ -303,6 +305,7 @@ impl Undo {
             }),
             Self::Run(script) => run(&script),
             Self::Wireguard(taken) => taken.put_back(),
+            Self::Remount(remounted) => remounted.put_back(),
             Self::Release { held, mends } => {
                 let mended = mends.as_deref().map_or(Ok(()), run);
                 let released = held.released(units);
@@ -404,6 +407,9 @@ enum ByItsKind {
     /// Others' execute flipped: a mode no claim asks for and nobody is harmed
     /// by for a moment.
     Flipped(PathBuf),
+    /// The mount the place is on given set-ID files and device nodes again
+    /// ([`crate::mount_table::unconfined`]).
+    Unconfined(PathBuf),
     /// Made nobody's, or root's where it was nobody's.
     Reowned(PathBuf),
     /// Its access control list taken away.
@@ -449,6 +455,10 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
         ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
+        (crate::mount_table::HELD, _) => {
+            ByItsKind::Unconfined(PathBuf::from(crate::mount_table::HOMES))
+        }
+        (crate::mount_table::RAISED, [place]) => ByItsKind::Unconfined(PathBuf::from(place)),
         ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
         ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
         ("no-private-keys", [root, ..]) => ByItsKind::Planted(
@@ -549,6 +559,7 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
             }
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
+        ByItsKind::Unconfined(place) => crate::mount_table::unconfined(&place).map(Undo::Remount),
         ByItsKind::Flipped(path) => {
             let mode = std::fs::metadata(&path)
                 .map_err(|error| failed("reading", &path, error))?
