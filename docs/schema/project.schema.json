@@ -99,6 +99,34 @@
           "x-atomos-kind": "record",
           "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
         },
+        "signing": {
+          "description": "The composite signing key their seed makes (decision 0452): its `SubjectPublicKeyInfo` in base64.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand"
+        },
+        "recipient": {
+          "description": "The HPKE recipient key their seed makes, in base64.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand"
+        },
+        "login": {
+          "description": "The SSH login key their seed makes, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand"
+        },
+        "proof": {
+          "description": "The entry's key vouching for the three (decision 0452): its signature over the entry and them, armoured as `ssh-keygen -Y sign -n atomos-administrator-seeded` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, where the entry names no keys of a seed: written with them by `atomos admin init`, never by hand"
+        },
         "rights": {
           "description": "The rights of the fixed catalogue they hold, each where it is held (decision 0096): granted by their admission, and none before it.",
           "type": "array",

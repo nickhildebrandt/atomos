@@ -53,8 +53,8 @@ fn administrators_part(project: &str) -> &str {
         .map_or("", |start| &project[start + 1..])
 }
 
-/// `part`, its keys, signatures, fingerprints, digests and days put out of
-/// sight: what is the same however often `atomos admin` writes it -- who
+/// `part`, its keys -- the seed's public keys among them -- signatures,
+/// fingerprints, digests and days put out of sight: what is the same however often `atomos admin` writes it -- who
 /// is admitted, with which rights, by whom, the recovery key's uses, their
 /// confirmation and its rotation.
 fn shape(part: &str) -> String {
@@ -70,6 +70,17 @@ fn shape(part: &str) -> String {
         }
         if signature {
             signature = !trimmed.starts_with("-----END SSH SIGNATURE-----");
+            continue;
+        }
+        // The public keys of a person's seed (decision 0452): made anew
+        // with the seed each time, as an SSH key is.
+        if let Some(name) = ["signing: ", "recipient: "]
+            .into_iter()
+            .find(|name| trimmed.starts_with(name))
+        {
+            shape.push_str(&line[..line.len() - trimmed.len()]);
+            shape.push_str(name);
+            shape.push_str("<key>\n");
             continue;
         }
         let words: Vec<&str> = line

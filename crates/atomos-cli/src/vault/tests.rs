@@ -31,6 +31,23 @@ fn judged(passphrase: &str) -> Option<String> {
 #[test]
 fn an_administrator_s_passphrase_is_held_to_the_policy_s_standard() {
     assert_eq!(judged("tulips under a violet harbour"), None);
+    // The standard's minimum, fifteen characters, at its boundary: one
+    // fewer refused, and the same passphrase one longer taken.
+    let fourteen = "tulips harbour";
+    assert_eq!(fourteen.chars().count(), 14);
+    assert!(
+        judged(fourteen).is_some_and(|said| said.contains("needs at least 15")),
+        "fourteen characters are taken"
+    );
+    assert_eq!(judged("tulips harbours"), None);
+    // What atomos proposes is taken, every time: eleven words of 2,048
+    // (decision 0452).
+    for _ in 0..32 {
+        let proposal =
+            atomos_recovery::proposal(atomos_recovery::Language::English).expect("a proposal");
+        assert_eq!(proposal.expose_secret().split(' ').count(), 11);
+        strong(&proposal).expect("a proposal is taken");
+    }
     let said = judged("abc123abc123").expect("refused");
     assert!(
         said.starts_with("that passphrase is too weak for an administrator's key")

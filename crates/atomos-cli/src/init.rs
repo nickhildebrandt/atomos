@@ -181,7 +181,6 @@ fn founding(
     crate::admin::init(
         &project,
         (administrator, Some(mail)),
-        false,
         Some(&mut *guard),
         asking,
         output,

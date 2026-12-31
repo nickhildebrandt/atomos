@@ -1595,6 +1595,10 @@ name = "open_hpke_message"
 path = "targets/open_hpke_message.rs"
 
 [[bin]]
+name = "read_administrator_seed"
+path = "targets/read_administrator_seed.rs"
+
+[[bin]]
 name = "read_vault"
 path = "targets/read_vault.rs"
 
@@ -1665,10 +1669,6 @@ path = "targets/read_recovery_code.rs"
 [[bin]]
 name = "read_ssh_signature"
 path = "targets/read_ssh_signature.rs"
-
-[[bin]]
-name = "read_commit"
-path = "targets/read_commit.rs"
 
 [[bin]]
 name = "read_cluster_authorities"

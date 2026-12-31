@@ -16,6 +16,7 @@
 //! What a change does not do is check that the file it makes reads as a
 //! project: the caller reads it as one before it is written.
 
+use atomos_cryptography::identity::Public as Seeded;
 use atomos_vault::administrator::rights::Scope;
 use atomos_vault::administrator::{Administrator, Appointment, Recovery, RecoveryUse};
 use atomos_yaml_edit::{
@@ -24,8 +25,20 @@ use atomos_yaml_edit::{
 
 /// The keys of an administrator's entry, in the order the reference writes
 /// them.
-const ENTRY: [&str; 9] = [
-    "name", "mail", "key", "created", "expires", "external", "rights", "admitted", "renewed",
+const ENTRY: [&str; 13] = [
+    "name",
+    "mail",
+    "key",
+    "created",
+    "expires",
+    "signing",
+    "recipient",
+    "login",
+    "proof",
+    "external",
+    "rights",
+    "admitted",
+    "renewed",
 ];
 
 /// The keys of the recovery key's block, in the order the reference writes
@@ -68,6 +81,11 @@ pub enum Change<'a> {
         entry: &'a Administrator,
         /// Their mail address.
         mail: &'a str,
+        /// The public halves of the keys their seed makes (decision 0452),
+        /// with their key's proof that they are its holder's -- its
+        /// signature, armoured as `ssh-keygen` writes one -- where they are
+        /// known: an entry listed by its key alone has none.
+        seeded: Option<(&'a Seeded, &'a str)>,
         /// Their admission, where they are admitted as they are listed.
         admission: Option<Admission<'a>>,
     },
@@ -98,6 +116,10 @@ pub enum Change<'a> {
         next: &'a Administrator,
         /// The key before's signature over the entry of the key after.
         signature: &'a str,
+        /// The key after's proof that the keys of its holder's seed are
+        /// theirs (decision 0452), in place of the key before's -- where
+        /// the entry names them.
+        proof: Option<&'a str>,
     },
     /// The administrator `name`'s `renewed` taken away: what an admission
     /// of their entry as it is now makes of the chain before it.
@@ -262,8 +284,9 @@ fn made(document: &mut Document, change: &Change<'_>) -> Result<(), Error> {
         Change::Listed {
             entry,
             mail,
+            seeded,
             admission,
-        } => listed(document, (entry, mail), admission),
+        } => listed(document, (entry, mail, seeded), admission),
         Change::Admitted { name, admission } => admitted(document, name, admission),
         Change::Removed { name } => {
             let entry = entry_in(document, name)?;
@@ -274,7 +297,19 @@ fn made(document: &mut Document, change: &Change<'_>) -> Result<(), Error> {
             previous,
             next,
             signature,
-        } => renewed(document, name, (previous, next), signature),
+            proof,
+        } => {
+            renewed(document, name, (previous, next), signature)?;
+            match proof {
+                Some(proof) => put(
+                    document,
+                    &entry_in(document, name)?,
+                    ("proof", armoured(proof)),
+                    &ENTRY,
+                ),
+                None => Ok(()),
+            }
+        }
         Change::Unchained { name } => {
             let renewed = entry_in(document, name)?.key("renewed");
             removed_where_there(document, renewed)
@@ -405,11 +440,12 @@ fn confirmed(
     put(document, &used, ("confirmed", confirmation), &USE)
 }
 
-/// `entry` and its `mail` at the end of `document`'s administrators' list,
-/// admitted where `admission` is given.
+/// `entry`, its `mail` and the keys its seed makes, where `seeded` names
+/// them, at the end of `document`'s administrators' list, admitted where
+/// `admission` is given.
 fn listed(
     document: &mut Document,
-    (entry, mail): (&Administrator, &str),
+    (entry, mail, seeded): (&Administrator, &str, Option<(&Seeded, &str)>),
     admission: Option<Admission<'_>>,
 ) -> Result<(), Error> {
     let mut fields = vec![
@@ -419,6 +455,15 @@ fn listed(
         ("created", Value::plain(&entry.created.to_string())),
         ("expires", Value::plain(&entry.expires.to_string())),
     ];
+    if let Some((seeded, proof)) = seeded {
+        let [signing, recipient, login] = seeded.written();
+        fields.extend([
+            ("signing", Value::text(&signing)),
+            ("recipient", Value::text(&recipient)),
+            ("login", Value::text(&login)),
+            ("proof", armoured(proof)),
+        ]);
+    }
     if let Some(admission) = admission {
         if let Some(appointment) = admission.appointment {
             fields.extend(appointed(appointment));
@@ -686,7 +731,11 @@ fn set(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::OnceLock;
+
+    use atomos_cryptography::identity::Public as Seeded;
     use atomos_vault::administrator::rights::Grants;
+    use atomos_vault::administrator::seed::Seed;
     use atomos_vault::administrator::{
         Administrator, Appointment, PrivateKey, Recovery, RecoveryUse,
     };
@@ -717,6 +766,40 @@ mod tests {
         }
     }
 
+    /// The public halves of one seed's keys, made once: a composite key is
+    /// dear to make. A seed whose recipient key's base64 begins with a
+    /// letter, so that the editor writes each key plain, as
+    /// [`seeded_lines`] does: one beginning with a digit or `+` would read
+    /// as a number and is quoted.
+    fn seeded() -> &'static Seeded {
+        static SEEDED: OnceLock<Seeded> = OnceLock::new();
+        SEEDED.get_or_init(|| {
+            std::iter::repeat_with(|| {
+                Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys")
+            })
+            .find(|keys| keys.written()[1].starts_with(|first: char| first.is_ascii_alphabetic()))
+            .expect("a seed of them")
+        })
+    }
+
+    /// The lines of [`seeded`]'s keys in an entry indented by `indent`,
+    /// with their proof, [`PROOF`].
+    fn seeded_lines(indent: &str) -> String {
+        let [signing, recipient, login] = seeded().written();
+        format!(
+            "{indent}signing: {signing}\n{indent}recipient: {recipient}\n{indent}login: \
+             {login}\n{indent}proof: |\n{indent}  {PROOF}\n"
+        )
+    }
+
+    /// What stands for a proof of [`seeded`]'s keys: the editor writes a
+    /// signature as it is given.
+    const PROOF: &str = "PROOF";
+
     /// An owner's appointment.
     fn owner() -> Appointment {
         Appointment::owner("nick@example.org")
@@ -734,6 +817,7 @@ mod tests {
             &[Change::Listed {
                 entry,
                 mail,
+                seeded: Some((seeded(), PROOF)),
                 admission,
             }],
         )
@@ -774,6 +858,7 @@ mod tests {
                 previous,
                 next,
                 signature,
+                proof: None,
             }],
         )
     }
@@ -792,6 +877,23 @@ mod tests {
             first.starts_with(PROJECT) && first.contains("\n\nadministrators:\n  - name: nick\n"),
             "{first}"
         );
+        // Listed by its key alone: no keys of a seed, and no proof.
+        let bare = changed(
+            PROJECT,
+            &[Change::Listed {
+                entry: &nick,
+                mail: "nick@example.org",
+                seeded: None,
+                admission: None,
+            }],
+        )
+        .expect("listed");
+        assert!(
+            bare.ends_with(&format!("    expires: {}\n", nick.expires))
+                && !bare.contains("signing:")
+                && !bare.contains("proof:"),
+            "{bare}"
+        );
         let other = "administrators:\n- name: anna\n  key: k\n\n# after\nmachines: []\n";
         let appointment = owner();
         let second = listed(
@@ -805,15 +907,17 @@ mod tests {
         )
         .expect("listed");
         // Its rights listed in the file's own style: the dashes at the
-        // key's indent, as its administrators' list writes them.
+        // key's indent, as its administrators' list writes them; the keys
+        // its seed makes after its days.
         assert_eq!(
             second,
             format!(
                 "administrators:\n- name: anna\n  key: k\n- name: nick\n  mail: \
-                 nick@example.org\n  key: {}\n  created: 2026-12-12\n  expires: 2027-12-12\n  \
+                 nick@example.org\n  key: {}\n  created: 2026-12-12\n  expires: 2027-12-12\n{}  \
                  rights:\n  - right: full\n  admitted:\n    by: nick\n    signature: \
                  |\n      SIGNED\n\n# after\nmachines: []\n",
-                nick.key
+                nick.key,
+                seeded_lines("  ")
             )
         );
         // An empty list written `[]` becomes a block: an entry does not fit
@@ -859,10 +963,11 @@ mod tests {
         .expect("listed");
         let admitted_once = admitted(&source, "anna", ("nick", "THREE\n"), None).expect("admitted");
         assert!(
-            admitted_once.ends_with(
-                "    expires: 2027-12-12\n    admitted:\n      by: nick\n      signature: \
-                 |\n        THREE\n"
-            ),
+            admitted_once.ends_with(&format!(
+                "    expires: 2027-12-12\n{}    admitted:\n      by: nick\n      signature: \
+                 |\n        THREE\n",
+                seeded_lines("    ")
+            )),
             "{admitted_once}"
         );
         // Appointed anew: the rights and staff said again, the admission
@@ -874,10 +979,11 @@ mod tests {
         let appointed = admitted(&admitted_once, "anna", ("nick", "SEVEN\n"), Some(&external))
             .expect("appointed");
         assert!(
-            appointed.ends_with(
-                "    expires: 2027-12-12\n    external: true\n    rights:\n      - right: full\n    \
-                 admitted:\n      by: nick\n      signature: |\n        SEVEN\n"
-            ),
+            appointed.ends_with(&format!(
+                "    expires: 2027-12-12\n{}    external: true\n    rights:\n      - right: \
+                 full\n    admitted:\n      by: nick\n      signature: |\n        SEVEN\n",
+                seeded_lines("    ")
+            )),
             "{appointed}"
         );
         let staff =
@@ -974,11 +1080,13 @@ mod tests {
         assert!(
             once.contains(&format!(
                 "  - name: nick\n    mail: nick@example.org\n    key: {}\n    created: \
-                 2027-12-01\n    expires: 2028-12-01\n    rights:\n      - right: full\n    \
+                 2027-12-01\n    expires: 2028-12-01\n{}    rights:\n      - right: full\n    \
                  admitted:\n      by: nick\n      signature: |\n        ONE\n    renewed:\n      \
                  - key: {}\n        created: 2026-12-12\n        expires: 2027-12-12\n        \
                  signature: |\n          THREE\n  - name: anna\n",
-                next.key, nick.key
+                next.key,
+                seeded_lines("    "),
+                nick.key
             )),
             "{once}"
         );
@@ -996,6 +1104,26 @@ mod tests {
                 next.key
             )),
             "{again}"
+        );
+        // Renewed with the next key's proof of the seed's keys: in place of
+        // the key before's, where it stood.
+        let proven = changed(
+            &once,
+            &[Change::Renewed {
+                name: "nick",
+                previous: &next,
+                next: &third,
+                signature: "FOUR\n",
+                proof: Some("FIVE"),
+            }],
+        )
+        .expect("renewed");
+        assert!(
+            proven.contains(&format!(
+                "    login: {}\n    proof: |\n      FIVE\n    rights:\n",
+                seeded().written()[2]
+            )) && !proven[..proven.find("  - name: anna").expect("anna")].contains(PROOF),
+            "{proven}"
         );
         // A blank line after an entry renewed the first time stays after it.
         let gap = source.replace("  - name: anna", "\n  - name: anna");
@@ -1044,10 +1172,11 @@ mod tests {
         )
         .expect("listed");
         assert!(
-            listed_once.ends_with(
-                "    expires: 2027-12-12\n    admitted:\n      by: nick\n      signature: \
-                 |\n        ONE\n"
-            ) && !listed_once.contains("rights:"),
+            listed_once.ends_with(&format!(
+                "    expires: 2027-12-12\n{}    admitted:\n      by: nick\n      signature: \
+                 |\n        ONE\n",
+                seeded_lines("    ")
+            )) && !listed_once.contains("rights:"),
             "{listed_once}"
         );
     }
@@ -1473,6 +1602,7 @@ mod tests {
                 Change::Listed {
                     entry: &nick,
                     mail: "nick@example.org",
+                    seeded: Some((seeded(), PROOF)),
                     admission: None,
                 },
                 Change::Removed { name: "nick" },
@@ -1487,6 +1617,7 @@ mod tests {
                     Change::Listed {
                         entry: &nick,
                         mail: "nick@example.org",
+                        seeded: Some((seeded(), PROOF)),
                         admission: None,
                     },
                     Change::Removed { name: "anna" },

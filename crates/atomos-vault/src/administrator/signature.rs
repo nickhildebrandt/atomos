@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A signature as `ssh-keygen -Y sign` makes it and Git's SSH signing keeps
-//! it in a commit: OpenSSH's `SSHSIG` (its `PROTOCOL.sshsig`), armoured.
+//! A signature as `ssh-keygen -Y sign` makes it: OpenSSH's `SSHSIG` (its
+//! `PROTOCOL.sshsig`), armoured.
 //!
 //! What is signed is never the message itself but a structure around its
-//! digest, which names a *namespace* -- `git` for a commit, the purpose of
-//! the signature -- so that a signature made for one purpose is no
-//! signature for another.
+//! digest, which names a *namespace* -- `atomos-administrator-renewal` for
+//! a renewal, the purpose of the signature -- so that a signature made for
+//! one purpose is no signature for another.
 
 use atomos_cryptography::digest::{Sha2, SignatureFormat};
 use atomos_cryptography::ssh::wire::{self, Bounded, Reader, TooLong, Writer};
@@ -70,8 +70,8 @@ impl Signature {
     }
 
     /// A signature, armoured as `ssh-keygen` writes it: the armour's lines
-    /// and base64 between them, white space around a line ignored -- Git
-    /// indents each line of one in a commit by a space.
+    /// and base64 between them, white space around a line ignored, as an
+    /// indented block holds it.
     ///
     /// # Errors
     ///

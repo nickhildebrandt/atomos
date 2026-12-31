@@ -126,6 +126,20 @@ impl Asking {
         atomos_tui::secret(what).with_context(|| format!("asking for {what}"))
     }
 
+    /// A new passphrase, atomos's proposal of eleven words offered where a
+    /// person is there to take it (`atomos_tui::secret_or_proposal`).
+    pub(crate) fn new_passphrase(what: &str) -> Result<SecretBox<str>, Error> {
+        let proposal = atomos_recovery::proposal(atomos_recovery::Language::English)
+            .context("making a passphrase to propose")?;
+        atomos_tui::secret_or_proposal(
+            what,
+            "A passphrase atomos proposes, eleven words of 2,048 -- write it down where only you \
+             find it:",
+            &proposal,
+        )
+        .with_context(|| format!("asking for {what}"))
+    }
+
     /// The administrator's key, made by the command and open: what opens
     /// the vault from now on in it, nobody asked again.
     pub(crate) fn holding_key(&self, key: PrivateKey) {
@@ -193,6 +207,57 @@ fn key_file_from(
 
 /// The question the key's passphrase is asked with.
 const KEY_PASSPHRASE: &str = "the passphrase of your administrator key";
+
+/// Where the administrator's seed file is (decision 0452): beside their
+/// key, `<key file>.seed` -- `~/.ssh/id_atomos.seed` unless
+/// `ATOMOS_ADMIN_KEY` names the key elsewhere -- sealed under the same
+/// passphrase.
+///
+/// # Errors
+///
+/// As [`key_file`].
+pub(crate) fn seed_file() -> Result<PathBuf, Error> {
+    let mut name = key_file()?.into_os_string();
+    name.push(".seed");
+    Ok(PathBuf::from(name))
+}
+
+/// The administrator's seed, opened with the passphrase of their key --
+/// asked once for the command.
+///
+/// # Errors
+///
+/// No seed file, one that is not a seed file or is longer than one, or a
+/// passphrase that does not open it.
+pub(crate) fn administrator_seed(
+    asking: &Asking,
+) -> Result<atomos_vault::administrator::seed::Seed, Error> {
+    use std::io::Read as _;
+
+    use atomos_vault::administrator::seed::{LONGEST, Sealed};
+
+    let file = seed_file()?;
+    let mut text = String::new();
+    match std::fs::File::open(&file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => anyhow::bail!(
+            "there is no seed file at {}: `atomos admin init <your name>` makes it beside your \
+             administrator key",
+            file.display()
+        ),
+        opened => opened
+            .and_then(|opened| {
+                opened
+                    .take(u64::try_from(LONGEST + 1).unwrap_or(u64::MAX))
+                    .read_to_string(&mut text)
+            })
+            .with_context(|| format!("reading {}", file.display()))?,
+    };
+    let sealed = Sealed::read(&text).with_context(|| format!("reading {}", file.display()))?;
+    let passphrase = Asking::kept(&asking.key, KEY_PASSPHRASE)?;
+    sealed
+        .open(&passphrase)
+        .with_context(|| format!("opening {}", file.display()))
+}
 
 /// What opening the project's vault beside `project` asks: the passphrase of
 /// the administrator's key.
@@ -1902,8 +1967,10 @@ fn secret_of(
 }
 
 /// Whether `passphrase` is one to encrypt an administrator's key under:
-/// held to the password policy's standard (decision 0270) -- fifteen
-/// characters at least, not on the list of compromised passwords, no word
+/// held to the password policy's standard (decision 0270) -- the
+/// cryptography standard's minimum, fifteen characters
+/// (`atomos_cryptography::policy::PASSPHRASES`), not on the list of
+/// compromised passwords, no word
 /// of atomos's made into one -- whatever a project writes for its persons:
 /// the key is the person's for every project they administer, and whoever
 /// comes by its file -- a backup, a laptop left behind -- can try
@@ -1920,19 +1987,22 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
     );
     let list = atomos_password_policy::blocklist::Blocklist::extensive_standard()
         .context("reading the list of compromised passwords this release ships")?;
-    let normal = atomos_password_policy::policy::Policy::default()
-        .judge(
-            typed,
-            &atomos_password_policy::policy::Context::default(),
-            &list,
-        )
-        .map_err(|refusal| {
-            anyhow::anyhow!(
-                "that passphrase is too weak for an administrator's key, which whoever comes by \
+    let normal = atomos_password_policy::policy::Policy::of(
+        atomos_cryptography::policy::PASSPHRASES.minimum,
+    )
+    .context("the standard's minimum of a passphrase")?
+    .judge(
+        typed,
+        &atomos_password_policy::policy::Context::default(),
+        &list,
+    )
+    .map_err(|refusal| {
+        anyhow::anyhow!(
+            "that passphrase is too weak for an administrator's key, which whoever comes by \
                  its file can try passphrases against: {}; no key was made",
-                atomos_error::said(&refusal)
-            )
-        })?;
+            atomos_error::said(&refusal)
+        )
+    })?;
     anyhow::ensure!(
         atomos_cryptography::secret::equal(normal.expose_secret().as_bytes(), typed.as_bytes()),
         "that passphrase holds characters of another form than their normal one -- full-width \

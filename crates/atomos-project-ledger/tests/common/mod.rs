@@ -241,6 +241,11 @@ impl Office {
             Acted::Grant {
                 person,
                 key,
+                seeded: atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys"),
                 expires: self::day(expires),
                 rights,
             },

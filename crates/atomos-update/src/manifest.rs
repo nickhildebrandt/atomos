@@ -441,6 +441,10 @@ impl From<Malformed> for Error {
                 line,
                 expected: "a signature, `signature <scheme>` and its armour, as text".to_owned(),
             },
+            Malformed::Composite { line } => Self::Line {
+                line,
+                expected: "a composite signature, its base64 on one line".to_owned(),
+            },
             Malformed::Signature(source) => Self::Signature(source),
             Malformed::Scheme { line } => Self::Scheme { line },
             Malformed::Long { bytes, largest } => Self::Long { bytes, largest },
@@ -899,6 +903,14 @@ mod tests {
         let lines = written.lines().count();
         assert!(
             matches!(lines_of(second.as_bytes()), Err(Error::Scheme { line }) if line == lines + 1)
+        );
+        // A composite signature whose one line is none: refused at that
+        // line, as a composite's (decision 0452 item 7).
+        let composite = format!("{}signature composite\nAAAA\n", manifest().statement());
+        let said = lines_of(composite.as_bytes()).expect_err("no composite");
+        assert!(
+            matches!(&said, Error::Line { line: 29, expected } if expected.contains("composite")),
+            "{said:?}"
         );
         // A signature whose armour does not end.
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);

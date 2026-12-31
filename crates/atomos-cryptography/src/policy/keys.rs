@@ -559,7 +559,8 @@ impl Profile {
             | Self::Checksum
             | Self::SshKeyAgreement(_)
             | Self::SshCiphersAndMacs(_)
-            | Self::ForeignSignatures(_) => None,
+            | Self::ForeignSignatures(_)
+            | Self::Passphrases(_) => None,
         }
     }
 }
@@ -659,6 +660,24 @@ register! {
         rotation: Rotation::Itself("made for each connection"),
         revocation: "its certificate's minutes run out",
         loss: "nothing: it ends with its connection",
+    },
+    /// The key `atomos` hands a person's SSH agent once, to ask whether it
+    /// takes the constraints an administrator's login key is added with,
+    /// and takes away again at once.
+    AgentQuestion = "agent-question" => KeyRow {
+        what: "the key an SSH agent is asked with whether it takes a key's constraints",
+        class: Class::Signature,
+        holder: Holder::Person,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Signature,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("made for each question an agent is asked"),
+        revocation: "taken away from the agent as soon as it answered",
+        loss: "nothing: it ends with its question",
     },
     /// The project vault's key, which seals every entry and is wrapped to
     /// each administrator and the recovery key.

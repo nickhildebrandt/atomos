@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The signatures a signed statement of atomos's carries after its lines:
-//! each a line naming its scheme, `signature ed25519`, and its armour, as
-//! `ssh-keygen -Y sign` writes one (decision 0067). An update's manifest
+//! each a line naming its scheme, then the signature as its scheme writes
+//! it -- `signature ed25519` and its armour, as `ssh-keygen -Y sign` writes
+//! one (decision 0067), or `signature composite` and RFC 10073's composite
+//! signature's raw bytes in base64 on one line, its context the namespace
+//! of the statement's kind (decision 0353 items 1 and 4). An update's manifest
 //! and an approval of the velocity brake (decision 0097) are written so,
 //! and read by this one reader: which schemes a reader requires, and of
 //! whom, is its own to say, and a scheme added -- a second signature beside
@@ -18,6 +21,8 @@
 //! order verify, then parse, in which an update's manifest is read
 //! (REQ-SIGN-215). A statement altered to hold such a line earlier is split
 //! there, and the signature then holds over nothing that was signed.
+
+use atomos_cryptography::signature::{self as composite, Namespace};
 
 use super::{Error, Signature};
 
@@ -43,6 +48,11 @@ pub struct Separated<'a> {
 pub enum Schemed {
     /// Ed25519, as OpenSSH signs (`SSHSIG`): `signature ed25519`.
     Ed25519(Signature),
+    /// RFC 10073's composite, ML-DSA-87 with ECDSA P-384 (roadmap M4.16,
+    /// decision 0353): `signature composite`, then its raw bytes in base64
+    /// on one line (decision 0353 item 4). It names no signer: a reader
+    /// verifies it against the key it requires ([`Self::verifies`]).
+    Composite(composite::Signature),
 }
 
 impl Schemed {
@@ -51,6 +61,24 @@ impl Schemed {
     pub fn scheme(&self) -> &'static str {
         match self {
             Self::Ed25519(_) => "ed25519",
+            Self::Composite(_) => "composite",
+        }
+    }
+
+    /// Whether this is a composite signature by `key` over `statement`
+    /// under `namespace`, the context of the statement's kind: the one
+    /// verification of the composite scheme, both its halves required. An
+    /// Ed25519 signature is no composite signature and verifies here never.
+    #[must_use]
+    pub fn verifies(
+        &self,
+        key: &composite::PublicKey,
+        namespace: Namespace,
+        statement: &[u8],
+    ) -> bool {
+        match self {
+            Self::Composite(signature) => key.verify(namespace, statement, signature.as_bytes()),
+            Self::Ed25519(_) => false,
         }
     }
 
@@ -69,18 +97,27 @@ impl Schemed {
             let refused = || Malformed::Line { line: number };
             let (heading, rest) = text.split_once('\n').ok_or_else(refused)?;
             let scheme = heading.strip_prefix(MARK).ok_or_else(refused)?;
-            let ends = rest
-                .find(ARMOUR_ENDS)
-                .map(|at| at + ARMOUR_ENDS.len())
-                .ok_or_else(refused)?;
-            let armour = &rest[..ends];
+            let ends = match scheme {
+                "ed25519" => rest
+                    .find(ARMOUR_ENDS)
+                    .map(|at| at + ARMOUR_ENDS.len())
+                    .ok_or_else(refused)?,
+                "composite" => rest
+                    .find('\n')
+                    .map(|at| at + 1)
+                    .ok_or(Malformed::Line { line: number + 1 })?,
+                _ => return Err(Malformed::Scheme { line: number }),
+            };
+            let written = &rest[..ends];
             signatures.push(match scheme {
-                "ed25519" => Signature::read(armour)
+                "ed25519" => Signature::read(written)
                     .map(Self::Ed25519)
                     .map_err(Malformed::Signature)?,
-                _ => return Err(Malformed::Scheme { line: number }),
+                _ => composite::Signature::read_text(&written[..written.len() - 1])
+                    .map(Self::Composite)
+                    .map_err(|_| Malformed::Composite { line: number + 1 })?,
             });
-            number += 1 + armour.lines().count();
+            number += 1 + written.lines().count();
             text = &rest[ends..];
         }
         Ok(signatures)
@@ -131,6 +168,9 @@ impl std::fmt::Display for Schemed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Ed25519(signature) => writeln!(formatter, "{MARK}ed25519\n{signature}"),
+            Self::Composite(signature) => {
+                writeln!(formatter, "{MARK}composite\n{}", signature.to_text())
+            }
         }
     }
 }
@@ -148,6 +188,17 @@ pub enum Malformed {
     /// A signature whose armour does not read.
     #[error("a signature does not read")]
     Signature(#[source] Error),
+    /// A composite signature's line that is not its bytes in base64, of a
+    /// composite signature's length.
+    #[error(
+        "line {line} is not a composite signature: its bytes, {} to {}, in base64 on one line",
+        composite::SIGNATURE_MIN,
+        composite::SIGNATURE_MAX
+    )]
+    Composite {
+        /// Its number, from one.
+        line: usize,
+    },
     /// A signature of a scheme no atomos signs with.
     #[error("line {line} names a scheme of signing atomos does not know")]
     Scheme {
@@ -172,6 +223,8 @@ pub enum Malformed {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::signature::Namespace;
+
     use super::{Malformed, Schemed};
     use crate::administrator::{PrivateKey, Signature};
 
@@ -248,6 +301,85 @@ mod tests {
         assert_eq!(
             said,
             "the signatures are 9 bytes, and are read only up to 8"
+        );
+    }
+
+    /// The composite signature of the seed of `byte`'s key over `text`,
+    /// under the ledger's namespace, as its lines write it.
+    fn composite(byte: u8, text: &str) -> (Schemed, atomos_cryptography::signature::PublicKey) {
+        let key = atomos_cryptography::signature::SigningKey::from_seed(
+            &atomos_secret::SecretBox::new(Box::new([byte; 32])),
+        )
+        .expect("a key");
+        let signature = key
+            .sign(Namespace::Ledger, text.as_bytes())
+            .expect("signed");
+        (Schemed::Composite(signature), key.public())
+    }
+
+    /// Verifies: REQ-SIGN-93. Technique: state (round trip), partition.
+    /// Oracle: decision 0353 item 4 -- a composite signature is the line
+    /// `signature composite` and its bytes in base64 on one line, read
+    /// back by the one reader beside an Ed25519 one, and verified by the
+    /// key it is required of, under its statement's namespace alone.
+    #[test]
+    fn a_composite_signature_is_its_line_and_its_base64_and_verifies_by_its_key_alone() {
+        let (one, key) = composite(2, "one");
+        let written = one.to_string();
+        let lines: Vec<&str> = written.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], "signature composite");
+        let Schemed::Composite(signature) = &one else {
+            panic!("a composite signature");
+        };
+        assert_eq!(lines[1], signature.to_text());
+        let text = format!("{written}{}", signed("two"));
+        let read = Schemed::read(&text, 3).expect("it reads");
+        let schemes: Vec<&str> = read.iter().map(Schemed::scheme).collect();
+        assert_eq!(schemes, ["composite", "ed25519"]);
+        let again: String = read.iter().map(ToString::to_string).collect();
+        assert_eq!(again, text);
+        assert!(read[0].verifies(&key, Namespace::Ledger, b"one"));
+        assert!(!read[0].verifies(&key, Namespace::Ledger, b"two"));
+        assert!(!read[0].verifies(&key, Namespace::ReleaseIndex, b"one"));
+        let (_, other) = composite(3, "one");
+        assert!(!read[0].verifies(&other, Namespace::Ledger, b"one"));
+        // An Ed25519 signature is no composite one, by any key.
+        assert!(!read[1].verifies(&key, Namespace::Ledger, b"two"));
+        // Held apart from its statement as every signature is.
+        let statement = format!("lines\n{written}");
+        let apart = Schemed::separated(statement.as_bytes(), written.len()).expect("held apart");
+        assert_eq!(apart.statement, b"lines\n");
+        assert!(apart.signatures[0].verifies(&key, Namespace::Ledger, b"one"));
+    }
+
+    /// Verifies: REQ-SIGN-93. Technique: partition. Oracle: decision 0353
+    /// item 4 -- a composite line that is not a signature's bytes in
+    /// base64, padded, on one line ended, is refused at its line.
+    #[test]
+    fn a_composite_line_that_is_no_signature_is_refused_at_its_line() {
+        let (one, _) = composite(2, "one");
+        let written = one.to_string();
+        let encoded = written.lines().nth(1).expect("its bytes").to_owned();
+        for (text, line) in [
+            ("signature composite\n".to_owned(), 7),
+            ("signature composite".to_owned(), 6),
+            (format!("signature composite\n{encoded}"), 7),
+            (format!("signature composite\n{}\n", &encoded[1..]), 7),
+            (format!("signature composite\n {encoded}\n"), 7),
+            ("signature composite\nAAAA\n".to_owned(), 7),
+        ] {
+            match Schemed::read(&text, 6) {
+                Err(Malformed::Composite { line: at } | Malformed::Line { line: at }) => {
+                    assert_eq!(at, line, "{text:?}");
+                }
+                other => panic!("{text:?} read as {other:?}"),
+            }
+        }
+        let said = atomos_error::said(&Malformed::Composite { line: 7 });
+        assert!(
+            said.starts_with("line 7 is not a composite signature"),
+            "{said}"
         );
     }
 

@@ -8,7 +8,7 @@
 //! OpenSSH's own format for a private key derives the key that encrypts it
 //! with `bcrypt_pbkdf`, which OpenSSL does not have and §4 does not let
 //! this project write. PKCS#8 with PBES2 is the standard OpenSSL writes and
-//! reads, and `ssh-keygen`, `ssh` and Git's signing read it as they read
+//! reads, and `ssh-keygen` and `ssh` read it as they read
 //! their own: scrypt derives the key from the passphrase, AES-256-CBC
 //! encrypts with it -- one operation of `atomos-cryptography`'s
 //! ([`atomos_cryptography::key::PrivateKey::encrypted_pem`]), as are the

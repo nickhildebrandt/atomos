@@ -37,7 +37,7 @@
 //!   or abandoned without effect.
 //! - **One event shape** ([`Event`]) for each kind's own [`Ledger`].
 //! - **One word list for every word atomos shows**: a passphrase proposal
-//!   is ten words of it ([`proposal`]).
+//!   is eleven words of it, 121 bits ([`proposal`]).
 //!
 //! A first code is begun with its record's proof that it holds none
 //! ([`Unrooted`]); a replacement takes the kind's own authority and no

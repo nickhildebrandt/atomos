@@ -8,11 +8,11 @@
 //! keeps the old one under `renewed`, with that signature, so that the chain
 //! from the person's admission to the key they hold now is checked link by
 //! link. Every admission the person made of another is signed again with the
-//! new key, over that entry as it is now. The vault is encrypted anew, to a
+//! new key, over that entry as it is now, and so are the keys of the
+//! person's seed where the entry names them (decision 0452). The vault is encrypted anew, to a
 //! new key of its own, for the same administrators with the new key in place
 //! of the old: a copy of it kept with the old key opens nothing written
-//! after. Where the repository signs commits with the key's file, it goes on
-//! signing with it, and is told so where it named another.
+//! after.
 //!
 //! One key serves every project a person administers (Q-349). The first
 //! project renewed makes the new key and keeps the old one beside it, as
@@ -226,7 +226,8 @@ pub(crate) fn renew(
                 "Renewal finished, which a run cut short began",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Current => {
             // A key left by a run cut short before the project named it was
@@ -254,7 +255,8 @@ pub(crate) fn renew(
             cleared?;
             wrote(&mut guard, &changes);
             crate::register::renewed(&mut guard, (&held.current, &new), output)?;
-            said(project, (&record, &next), "Key renewed", &held.file, output)
+            said(project, (&record, &next), "Key renewed", &held.file, output);
+            Ok(())
         }
         Listed::Renewing(new) => {
             let mut changes = Vec::new();
@@ -276,7 +278,8 @@ pub(crate) fn renew(
                 "Renewal finished, which a run cut short began",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Previous(previous) => {
             let renewed = renewed(&guard, &read, &record, (&previous, &held.current))?;
@@ -291,7 +294,8 @@ pub(crate) fn renew(
                 "Key renewed here, as it was in another project",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
     }
 }
@@ -444,6 +448,16 @@ fn renewed<'guard>(
     };
     let original = crate::reading::hand_written(project)?;
     let signature = next.renewed_with(old)?.to_string();
+    // The keys of the person's seed, where the entry names them, vouched
+    // for again by the new key: the proof is over the entry, which names
+    // the new key from today (decision 0452).
+    let seeded = match listed.iter().find(|entry| entry.name.value == record.name) {
+        Some(entry) => atomos_config::schema::administrators::seeded(&display, entry)?,
+        None => None,
+    };
+    let proof = seeded
+        .map(|seeded| next.seeded_by(new, &seeded).map(|proof| proof.to_string()))
+        .transpose()?;
     // Those the person admitted, admitted again by the new key, over their
     // entries as they are now: the old key signs nothing from today.
     let mut readmitted: Vec<(String, String)> = Vec::new();
@@ -463,6 +477,7 @@ fn renewed<'guard>(
         previous: record,
         next: &next,
         signature: &signature,
+        proof: proof.as_deref(),
     }];
     for (name, admission) in &readmitted {
         changes.push(Change::Admitted {
@@ -664,19 +679,14 @@ fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Repla
 }
 
 /// What a renewal of `before` to `next` in the project whose file is
-/// `project` did, said under `title`, with the repository told to sign with
-/// the key's file where it signed with another.
-///
-/// # Errors
-///
-/// A repository's configuration that cannot be written.
+/// `project` did, said under `title`.
 fn said(
     project: &Path,
     (before, next): (&Administrator, &Administrator),
     title: &str,
     file: &Path,
     output: &Output,
-) -> Result<(), Error> {
+) {
     let mut summary = Summary::new(title);
     summary.row(["Name", &next.name]);
     summary.row(["Key", &file.display().to_string()]);
@@ -707,13 +717,6 @@ fn said(
             },
         ]);
     }
-    if let Some(config) = crate::git_signing::config_of_project(project)
-        .ok()
-        .filter(|config| crate::git_signing::configured_key(config).is_some())
-    {
-        crate::git_signing::configure(&config, file)?;
-        summary.row(["Git signs with it", &config.display().to_string()]);
-    }
     summary.section("Next");
     summary.row([
         "Commit".to_owned(),
@@ -728,7 +731,6 @@ fn said(
     summary.line("Once each is rotated, retire the key before:");
     summary.block(&Verbatim::new("atomos key retire administrator"));
     output.summary(&summary);
-    Ok(())
 }
 
 #[cfg(test)]

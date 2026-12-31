@@ -23,7 +23,7 @@ use atomos_register::identity::{Id, Subject};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use proptest::prelude::*;
 
-use common::{PROJECT, key, public, signed};
+use common::{PROJECT, key, public, seeded, signed};
 
 /// An admission of every field there is.
 fn admission() -> Admission {
@@ -107,6 +107,7 @@ fn every_kind() -> Vec<Act> {
             Body::Grant {
                 person: Person([8; 16]),
                 key: public(&key()),
+                seeded: seeded(),
                 expires: "2027-12-25".parse().expect("a day"),
                 rights: rights.clone(),
             },
@@ -149,6 +150,7 @@ fn every_kind() -> Vec<Act> {
             replaces: Id([9; 32]),
             person: Person([8; 16]),
             key: public(&key()),
+            seeded: seeded(),
             expires: "2028-02-29".parse().expect("a day"),
             rights,
         },
@@ -719,12 +721,24 @@ fn a_grant_s_expiry_a_renewal_s_and_a_recovery_act_s_lines_are_refused_at_their_
     let recovery = signed(acts[acts.len() - 1].clone(), &[&signer]).text();
     let cases: Vec<(String, &str)> = vec![
         (
-            with_line(&grant, 8, "expires 2027-02-30"),
-            "line 8 of the act is not the day the key expires on, `expires <YYYY-MM-DD>`",
+            with_line(&grant, 8, "signing AAAA"),
+            "line 8 of the act is not the composite signing key, `signing <base64 SubjectPublicKeyInfo>`",
         ),
         (
-            with_line(&grant, 8, "expires 27-12-25"),
-            "line 8 of the act is not the day the key expires on, `expires <YYYY-MM-DD>`",
+            with_line(&grant, 9, "recipient AAAA"),
+            "line 9 of the act is not the HPKE recipient key, `recipient <base64>`",
+        ),
+        (
+            with_line(&grant, 10, "login ssh-rsa AAAA"),
+            "line 10 of the act is not the SSH login key, `login ssh-ed25519 <base64>`",
+        ),
+        (
+            with_line(&grant, 11, "expires 2027-02-30"),
+            "line 11 of the act is not the day the key expires on, `expires <YYYY-MM-DD>`",
+        ),
+        (
+            with_line(&grant, 11, "expires 27-12-25"),
+            "line 11 of the act is not the day the key expires on, `expires <YYYY-MM-DD>`",
         ),
         (
             with_line(&renewal, 6, "replaces 09"),
@@ -766,32 +780,32 @@ fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_n
             "line 7 of the act is not the administrator's key, `key ssh-ed25519 <base64>`",
         ),
         (
-            with_line(&grant, 9, "right enrol machines nas gw"),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&grant, 12, "right enrol machines nas gw"),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&grant, 9, "right enrol machines"),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&grant, 12, "right enrol machines"),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&grant, 9, "right enrol rooms nas"),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&grant, 12, "right enrol rooms nas"),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&grant, 9, "right full machines gw"),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&grant, 12, "right full machines gw"),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&grant, 9, "right owner"),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&grant, 12, "right owner"),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&with_line(&grant, 9, "right lock"), 10, "right enrol"),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&with_line(&grant, 12, "right lock"), 13, "right enrol"),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&with_line(&with_line(&grant, 9, ""), 9, ""), 9, ""),
-            "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
+            with_line(&with_line(&with_line(&grant, 12, ""), 12, ""), 12, ""),
+            "line 12 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
             with_line(&unknown, 6, "Until the next audit"),
@@ -820,7 +834,7 @@ fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_n
     let cases: Vec<(String, &str)> = cases
         .into_iter()
         .chain([
-            (six, "line 14 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order"),
+            (six, "line 17 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order"),
             (open, "the act's signatures do not read: line 6 is not a signature, `signature <scheme>` and its armour"),
         ])
         .collect();
@@ -1153,7 +1167,9 @@ fn the_fuzzer_s_seeds_read_back_as_written_and_say_what_they_were_made_for() {
         assert_eq!(read.act.kind, kind, "{name}");
         // Each was signed by an OpenSSH signer of its own, in its namespace.
         for schemed in &read.signatures {
-            let atomos_vault::administrator::Schemed::Ed25519(signature) = schemed;
+            let atomos_vault::administrator::Schemed::Ed25519(signature) = schemed else {
+                panic!("{name}: an Ed25519 signature");
+            };
             signature
                 .verify(&namespace(&kind), read.act.statement().as_bytes())
                 .expect("a signature that holds");

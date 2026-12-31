@@ -7,8 +7,7 @@
 //! An administrator is a person listed with their public key in the
 //! project's configuration; [`Administrator`] is that entry as the rest of
 //! this crate reads it. Each holds one key, [`PrivateKey`], Ed25519 under a
-//! passphrase of their own, which serves everything: Git signs commits with
-//! it -- [`Commit`] says which administrator signed one -- an administrator
+//! passphrase of their own, which serves everything: an administrator
 //! admits another with it -- [`Signature`] over the new entry's
 //! [`Administrator::statement`] -- and renews it with it: the key before signs
 //! the entry of the key after ([`Administrator::renewed_with`]). The
@@ -29,17 +28,18 @@
 
 pub mod admission;
 mod authorisation;
-mod commit;
 mod day;
 pub(crate) mod key;
 pub(crate) mod recipient;
 mod recovery;
 pub mod rights;
 mod schemed;
+pub mod seed;
 mod signature;
 
+use atomos_cryptography::identity::Public as Seeded;
+
 pub use authorisation::{Admitted, Refusal, signing_administrator};
-pub use commit::Commit;
 pub use day::Day;
 pub use key::{PrivateKey, PublicKey};
 pub use recovery::{
@@ -50,13 +50,20 @@ pub use schemed::{MARK, Malformed, Schemed, Separated};
 pub use signature::Signature;
 
 /// The namespace an administrator's admission is signed for: no signature
-/// made for Git or anything else is one.
+/// made for anything else is one.
 pub const ADMISSION: &str = "atomos-administrator";
 
 /// The namespace a key's renewal is signed for: the key before over the
-/// entry of the key after. Neither an admission nor a commit's signature is
-/// one, nor one of these either of them.
+/// entry of the key after. No admission is one, nor one of these an
+/// admission.
 pub const RENEWAL: &str = "atomos-administrator-renewal";
+
+/// The namespace an entry's key vouches in for the keys its holder's seed
+/// makes (decision 0452): the key's signature over the entry with the
+/// three, made where they are written, so that nobody who writes the file
+/// puts other keys in their place. Neither an admission nor a renewal is
+/// one.
+pub const SEEDED: &str = "atomos-administrator-seeded";
 
 /// How long a key is good for unless the configuration says otherwise: a
 /// year (Q-389), the register's lifetime of an administrator's key.
@@ -70,7 +77,7 @@ pub const YEARS: i64 = atomos_cryptography::policy::keys::ADMINISTRATOR_YEARS;
 /// administrator admits a new key, or the recovery key does (Q-384).
 pub const GRACE: i64 = 30;
 
-/// What is wrong with a key, a signature or a commit.
+/// What is wrong with a key or a signature.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Not an administrator's key.
@@ -90,13 +97,6 @@ pub enum Error {
     /// Not a signature, or not the one it claims to be.
     #[error("this is not a good signature: {why}")]
     Signature {
-        /// What about it.
-        why: String,
-    },
-
-    /// Not a commit, or one that carries no signature.
-    #[error("this is not a signed commit: {why}")]
-    Commit {
         /// What about it.
         why: String,
     },
@@ -305,6 +305,56 @@ impl Administrator {
         let mut statement = self.statement();
         statement.extend(appointment.said().into_bytes());
         statement
+    }
+
+    /// What the key's vouching for `seeded`, the keys its holder's seed
+    /// makes, is a signature over: [`Self::statement`], then the three as
+    /// the entry writes them -- so that a vouching for one entry, one key
+    /// or other keys is none for these.
+    #[must_use]
+    pub fn seeding(&self, seeded: &Seeded) -> Vec<u8> {
+        let [signing, recipient, login] = seeded.written();
+        let mut statement = self.statement();
+        statement.extend(
+            format!("signing: {signing}\nrecipient: {recipient}\nlogin: {login}\n").into_bytes(),
+        );
+        statement
+    }
+
+    /// The holder of `key`, this entry's, vouching for `seeded`: its
+    /// signature over [`Self::seeding`], for [`SEEDED`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Key`] where `key` is not this entry's, [`Error::Unusable`]
+    /// where it cannot sign.
+    pub fn seeded_by(&self, key: &PrivateKey, seeded: &Seeded) -> Result<Signature, Error> {
+        if key.public()? != self.key {
+            return Err(Error::Key {
+                why: format!(
+                    "{} vouches for the keys of {}'s seed, and no other key does",
+                    self.key, self.name
+                ),
+            });
+        }
+        Signature::made(key, SEEDED, &self.seeding(seeded))
+    }
+
+    /// Whether `signature` is this entry's key vouching for `seeded`: made
+    /// by that key, for [`SEEDED`], over [`Self::seeding`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Signer`] where another key made it, [`Error::Signature`]
+    /// where it is over another entry or other keys, or for another
+    /// purpose.
+    pub fn is_seeding(&self, signature: &Signature, seeded: &Seeded) -> Result<(), Error> {
+        if signature.signer() != &self.key {
+            return Err(Error::Signer {
+                fingerprint: signature.signer().fingerprint(),
+            });
+        }
+        signature.verify(SEEDED, &self.seeding(seeded))
     }
 
     /// Whether the entry's days are a key's: expiring after the day it was
@@ -811,6 +861,63 @@ mod tests {
             .expect_err("the same key")
             .to_string();
         assert!(said.contains("renews itself"), "{said}");
+    }
+
+    /// Verifies: decision 0452. Technique: equivalence partitioning. Oracle:
+    /// specification.
+    #[test]
+    fn the_keys_of_a_seed_are_vouched_for_by_the_entry_s_key_and_no_other_or_others() {
+        let identity = |byte: u8| {
+            super::seed::Seed::of(atomos_secret::SecretBox::new(Box::new([byte; 32])))
+                .identity()
+                .and_then(|identity| identity.public())
+                .expect("the keys of a seed")
+        };
+        let (seeded, swapped) = (identity(1), identity(2));
+        let key = PrivateKey::generate().expect("a key");
+        let other = PrivateKey::generate().expect("a key");
+        let nick = entry("nick", &key, "2026-12-12", "2027-12-12");
+        let vouching = nick.seeded_by(&key, &seeded).expect("signed");
+        nick.is_seeding(&vouching, &seeded).expect("vouched for");
+        let statement = String::from_utf8(nick.seeding(&seeded)).expect("text");
+        let [signing, recipient, login] = seeded.written();
+        assert!(
+            statement.ends_with(&format!(
+                "expires: 2027-12-12\nsigning: {signing}\nrecipient: {recipient}\nlogin: {login}\n"
+            )),
+            "{statement}"
+        );
+
+        // Other keys of a seed in their place, the same keys in another
+        // entry, or a vouching by another key or for another purpose.
+        assert!(matches!(
+            nick.is_seeding(&vouching, &swapped),
+            Err(Error::Signature { .. })
+        ));
+        let anna = entry("anna", &key, "2026-12-12", "2027-12-12");
+        assert!(matches!(
+            anna.is_seeding(&vouching, &seeded),
+            Err(Error::Signature { .. })
+        ));
+        let forged =
+            super::Signature::made(&other, super::SEEDED, &nick.seeding(&swapped)).expect("signed");
+        assert!(matches!(
+            nick.is_seeding(&forged, &swapped),
+            Err(Error::Signer { .. })
+        ));
+        assert!(matches!(
+            nick.seeded_by(&other, &seeded),
+            Err(Error::Key { .. })
+        ));
+        let admission = nick
+            .admitted_by(&key, &owner("nick@example.org"))
+            .expect("signed");
+        assert!(matches!(
+            nick.is_seeding(&admission, &seeded),
+            Err(Error::Signature { .. })
+        ));
+        assert_ne!(super::SEEDED, ADMISSION);
+        assert_ne!(super::SEEDED, super::RENEWAL);
     }
 
     #[test]
