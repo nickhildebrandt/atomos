@@ -1,0 +1,35 @@
+# Berlin's router: its desks' network and its administrators', and the
+# internet by an address its provider hands it -- the end of the link that
+# dials the other.
+
+target: vm
+
+networks:
+  - network: lan-ber
+    role: provider
+    socket: "52:54:00:00:41:01"
+    tagged: false
+  - network: mgmt-ber
+    role: provider
+    socket: "52:54:00:00:41:03"
+    tagged: false
+  - network: uplink-ber
+    role: consumer
+    address: dhcp
+    socket: "52:54:00:00:41:02"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+vault:
+  unlock: hypervisor
+
+# What its services keep is in memory, with no pool (decision 0094).
+acknowledge:
+  - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
+    because: a test machine, started for its claims and thrown away with all it handed out
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+updates: { reachable_from: [mgmt-ber] }  # the networks a pushed version may arrive on; [] for versions by stick alone
