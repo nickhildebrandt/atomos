@@ -1251,3 +1251,4 @@ crates/atomos-http-agent/src/body.rs	Duration::from_millis(200)	the silence a bo
 crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
 crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
 crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
+crates/atomos-bus/src/program.rs	Duration::from_nanos(1)	a nanosecond before a window of refusals ends: its last instant, at which its refusals are still counted and not yet said
