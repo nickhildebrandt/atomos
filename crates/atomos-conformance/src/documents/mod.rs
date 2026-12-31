@@ -12,9 +12,10 @@
 //! links, references no line defines and reference definitions, each with
 //! its line; GitHub's anchor of a heading; a module's source read for its
 //! identifier and its hardening; and the civil day the age of a page is
-//! counted in, which a rule never reads from the clock -- the driver hands
-//! it [`due_again`], and the scheduled job
-//! [`lapsed`](crate::technology_register::lapsed).
+//! counted in, which a rule never reads from the clock: each page's day is
+//! given by [`checked`], and each look of the register of technology
+//! choices by [`looks`](crate::technology_register::looks), to the CI's
+//! upstream watch, which dates their items.
 
 mod catalogue;
 mod comments;
@@ -32,7 +33,7 @@ use crate::markdown::read;
 use crate::syntax;
 use crate::{Finding, Rule};
 
-pub use cut::due_again;
+pub use cut::{Checked, PLACES as CUT_PLACES, RECHECK_DAYS, checked};
 
 /// §8: every internal link, anchor, reference and reference definition of
 /// every page resolves.

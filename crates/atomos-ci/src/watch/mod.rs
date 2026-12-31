@@ -23,22 +23,39 @@
 //! [`items::URGENT_DAYS`] where urgent, after the later of its due day and
 //! the day first found.
 //!
+//! Beside the versions, the dates (decision 0412 point 3): each dated fact
+//! the checkout holds -- a row of the register of technology choices, a
+//! module's page cut to atomos -- opens its item at its lead before it
+//! lapses ([`dates`]); and each part read for versions says how far it is
+//! behind, an upstream gone quiet with an open advisory an item of its
+//! own ([`lag`]).
+//!
 //! The items and the day each source was last read are kept in the job's
 //! state, `~/.local/state/atomos-watch/` ([`items`]); each change of an item
-//! is said once, a line each, for the coordination's attention log. A
-//! source that could not be read is said each run, with the day it was
-//! last read, and stale past its lifetime (decision 0147): the job then
-//! fails, never a silent pass, and the items of that source are kept as
-//! they were.
+//! is said once, a line each, in the job's journal. The open items, every
+//! part's lag, the lag per kind and each source's last reading are
+//! published beside the state, each table stamped with when it was written
+//! and when it goes stale ([`published`]), for the coordination's tools to
+//! pull. A source that could not be read is said each run, with the day it
+//! was last read, and stale past its lifetime (decision 0147): the job then
+//! fails, never a silent pass, the items of that source are kept as they
+//! were, and the published table of sources names it stale.
 //!
 //! A release's `.crate` and a revision's files are read from their
 //! archives in memory, within bounds, by atomos's own tar reader
 //! ([`archive`]): no member of a foreign archive is ever laid on disk.
+//! The records of an adopted upstream are held to its files once, and
+//! again only when the records or the files changed ([`comparison`]).
 
 pub mod archive;
+pub mod comparison;
+pub mod dates;
 pub mod dependencies;
 pub mod feeds;
 pub mod items;
+pub mod lag;
+pub mod published;
+pub mod security;
 pub mod survey;
 pub mod upstreams;
 
@@ -50,8 +67,10 @@ use atomos_cargo_workspace::origin::{self, Kind, Source};
 use atomos_conformance::origin::{KEPT, Mapped, sums, units};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp};
 
-use items::{Found, Key, Reading, Said};
+use items::{Found, Item, Key, Reading, Said};
+use lag::Lag;
 use survey::Watched;
 use upstreams::Upstreams;
 
@@ -65,7 +84,9 @@ pub const ITEMS: &str = "items.tsv";
 /// The file of the days the sources were read, in the state.
 pub const READ: &str = "read.tsv";
 
-/// The repositories' bare clones, in the state.
+/// The repositories' bare clones, in the state; the `.crate` files and
+/// the index's answers beside them ([`upstreams::ARCHIVES`],
+/// [`upstreams::ANSWERS`]).
 pub const REPOSITORIES: &str = "repositories";
 
 /// Why the watch could not run.
@@ -133,6 +154,15 @@ pub enum Error {
     /// A person said an item read that the watch does not keep.
     #[error(transparent)]
     NoItem(#[from] items::NoItem),
+    /// A published table could not be written in its form.
+    #[error("{table} could not be written in its form")]
+    Unwritable {
+        /// The table.
+        table: &'static str,
+        /// The record it could not hold, and why.
+        #[source]
+        error: published::Unpublished,
+    },
 }
 
 /// What a run said: the changes of the items, a line each, and what it
@@ -145,6 +175,11 @@ pub struct Report {
     pub readings: Vec<Reading>,
     /// The items open after the run.
     pub open: usize,
+    /// The items published: every open one but those of an advisory still
+    /// embargoed.
+    pub published: usize,
+    /// How far each part read for versions is behind.
+    pub lag: Vec<Lag>,
 }
 
 impl Report {
@@ -277,17 +312,24 @@ pub fn watched(root: &Path) -> Result<Vec<Watched>, Error> {
 
 /// What the locks' crate `name`, pinned at `versions`, asks on `today`:
 /// its newer releases past the intake's week, or, where the index lists it
-/// no more, an urgent item; or why its source could not be read.
+/// no more, an urgent item; and how far each version pinned is behind; or
+/// why its source could not be read.
 fn dependency(
     upstreams: &dyn Upstreams,
     name: &str,
     versions: &BTreeMap<String, BTreeSet<&'static str>>,
     today: Date,
-) -> Result<Vec<Found>, upstreams::Unread> {
+) -> Result<(Vec<Found>, Vec<Lag>), upstreams::Unread> {
     match upstreams.index(name)? {
-        Some(entries) => dependencies::behind(name, versions, &entries, today)
-            .map_err(upstreams::unread_by(name)),
-        None => Ok(vec![dependencies::unlisted(name, versions, today)]),
+        Some(entries) => {
+            let found = dependencies::behind(name, versions, &entries, today)
+                .map_err(upstreams::unread_by(name))?;
+            Ok((found, dependencies::lags(name, versions, &entries, today)))
+        }
+        None => Ok((
+            vec![dependencies::unlisted(name, versions, today)],
+            Vec::new(),
+        )),
     }
 }
 
@@ -321,9 +363,126 @@ fn records(root: &Path, name: &str) -> Result<(BTreeMap<String, String>, Vec<Str
     ))
 }
 
+/// What a run read of the world: the items found, each part's lag, the
+/// crates and places whose source it could not read, and each source read
+/// or not, with why.
+#[derive(Default)]
+struct World {
+    current: Vec<Found>,
+    lags: Vec<Lag>,
+    unread_crates: BTreeSet<(String, String)>,
+    unread_places: Vec<&'static str>,
+    read_sources: BTreeSet<String>,
+    unread_sources: BTreeMap<String, String>,
+}
+
+/// What the run over the checkout at `root` reads through `upstreams` on
+/// `today`: every upstream `watched` follows, every crate the locks pin as
+/// `pinned`, the dated facts the checkout holds, and each part's open
+/// advisories.
+fn reading(
+    root: &Path,
+    upstreams: &dyn Upstreams,
+    watched: &[Watched],
+    pinned: &dependencies::Pinned,
+    today: Date,
+) -> World {
+    let mut read = World::default();
+    for one in watched {
+        let surveyed = survey::survey(one, upstreams, today);
+        read.current.extend(surveyed.found);
+        read.lags.extend(surveyed.lag);
+        if let Some(unread) = surveyed.unread {
+            read.unread_crates
+                .insert((one.directory.clone(), one.name.clone()));
+            read.unread_sources
+                .insert(one.source_name(), atomos_error::said(&unread));
+        } else {
+            read.read_sources.insert(one.source_name());
+        }
+    }
+    for (name, versions) in pinned {
+        let source = format!("crates.io {name}");
+        match dependency(upstreams, name, versions, today) {
+            Ok((found, lag)) => {
+                read.current.extend(found);
+                read.lags.extend(lag);
+                read.read_sources.insert(source);
+            }
+            Err(unread) => {
+                for directory in versions.values().flatten() {
+                    read.unread_crates
+                        .insert(((*directory).to_owned(), name.clone()));
+                }
+                read.unread_sources.insert(source, said_whole(unread));
+            }
+        }
+    }
+    // The dated facts the checkout holds, each source read whole or not
+    // at all: the items of one not read are kept as they were.
+    for (source, place, facts) in [
+        (
+            dates::LOOKS,
+            atomos_conformance::technology_register::REGISTER,
+            dates::looks(root),
+        ),
+        (
+            dates::CHECKS,
+            atomos_conformance::documents::CUT_PLACES[1],
+            dates::checks(root),
+        ),
+    ] {
+        match facts {
+            Ok(facts) => {
+                read.current
+                    .extend(facts.iter().filter_map(|fact| fact.found(today)));
+                read.read_sources.insert(source.to_owned());
+            }
+            Err(unread) => {
+                read.unread_places.push(place);
+                read.unread_sources
+                    .insert(source.to_owned(), atomos_error::said(&unread));
+            }
+        }
+    }
+    // Each part's open advisories counted, and an upstream gone quiet with
+    // one an item of its own.
+    let (lags, quiet) = lag::advised(std::mem::take(&mut read.lags), &read.current, today);
+    read.lags = lags;
+    read.current.extend(quiet);
+    // A source read for one crate and not for another is unread.
+    let unread_sources = &read.unread_sources;
+    read.read_sources
+        .retain(|source| !unread_sources.contains_key(source));
+    read
+}
+
+/// The crates of the items of `previous` whose source `read` could not
+/// read -- a crate, a lock that pins it, or a place of dated facts: their
+/// items are kept as they were.
+fn unread_previous(previous: &BTreeMap<Key, Item>, read: &World) -> BTreeSet<(String, String)> {
+    previous
+        .keys()
+        .filter(|key| {
+            read.unread_places
+                .iter()
+                .any(|place| key.directory.starts_with(place))
+                || read
+                    .unread_crates
+                    .contains(&(key.directory.clone(), key.upstream.clone()))
+                || key.directory.split(" and ").any(|lock| {
+                    read.unread_crates
+                        .contains(&(lock.to_owned(), key.upstream.clone()))
+                })
+        })
+        .map(Key::crate_of)
+        .collect()
+}
+
 /// The watch run over the checkout at `root`, reading through
-/// `upstreams` on `today`, its items and the days its sources were read
-/// kept in `state`: what it said.
+/// `upstreams` at `now`, its items and the days its sources were read kept
+/// in `state`, and its tables published there, each standing for two of
+/// the job's `period`s: what it said.
 ///
 /// # Errors
 ///
@@ -333,8 +492,10 @@ pub fn watch(
     root: &Path,
     state: &Path,
     upstreams: &dyn Upstreams,
-    today: Date,
+    now: Timestamp,
+    period: SignedDuration,
 ) -> Result<Report, Error> {
+    let today = jiff::tz::Offset::UTC.to_datetime(now).date();
     let watched = watched(root)?;
     let mut locks = Vec::new();
     for lock in dependencies::LOCKS {
@@ -342,41 +503,7 @@ pub fn watch(
     }
     let pinned =
         dependencies::pinned(&locks).map_err(|(lock, error)| Error::Lock { lock, error })?;
-    let mut current = Vec::new();
-    let mut unread_crates = BTreeSet::new();
-    let mut read_sources = BTreeSet::new();
-    let mut unread_sources: BTreeMap<String, String> = BTreeMap::new();
-    for one in &watched {
-        let surveyed = survey::survey(one, upstreams, today);
-        current.extend(surveyed.found);
-        if let Some(unread) = surveyed.unread {
-            unread_crates.insert((one.directory.clone(), one.name.clone()));
-            unread_sources.insert(one.source_name(), atomos_error::said(&unread));
-        } else {
-            read_sources.insert(one.source_name());
-        }
-    }
-    for (name, versions) in &pinned {
-        let source = format!("crates.io {name}");
-        let directories: BTreeSet<&str> = versions.values().flatten().copied().collect();
-        match dependency(upstreams, name, versions, today) {
-            Ok(found) => {
-                current.extend(found);
-                read_sources.insert(source);
-            }
-            Err(unread) => {
-                for directory in directories {
-                    unread_crates.insert((directory.to_owned(), name.clone()));
-                }
-                unread_sources.insert(source, said_whole(unread));
-            }
-        }
-    }
-    // A source read for one crate and not for another is unread.
-    let read_sources: BTreeSet<String> = read_sources
-        .into_iter()
-        .filter(|source| !unread_sources.contains_key(source))
-        .collect();
+    let mut read_world = reading(root, upstreams, &watched, &pinned, today);
     let items_path = state.join(ITEMS);
     let previous = match read_if_there(state, ITEMS)? {
         Some(text) => items::read(&text).map_err(|error| Error::Kept {
@@ -388,7 +515,8 @@ pub fn watch(
     // Reached where each lock or crate the item names has: a lock by its
     // pins, a crate by what it follows now, by its kind's rule -- however
     // the crates that follow the upstream are grouped now; a crate that
-    // follows it no longer has.
+    // follows it no longer has, and so has a dated fact no longer found,
+    // whose day was written anew or whose row went.
     let reached = |key: &Key| {
         key.directory.split(" and ").all(|part| {
             if dependencies::LOCKS.contains(&part) {
@@ -406,17 +534,9 @@ pub fn watch(
                 .is_none_or(|one| survey::reached(one, &key.release))
         })
     };
-    let unread_previous: BTreeSet<(String, String)> = previous
-        .keys()
-        .map(Key::crate_of)
-        .filter(|(directory, name)| {
-            unread_crates.contains(&(directory.clone(), name.clone()))
-                || directory
-                    .split(" and ")
-                    .any(|lock| unread_crates.contains(&(lock.to_owned(), name.clone())))
-        })
-        .collect();
-    let (kept, said) = items::merge(&previous, current, &unread_previous, reached, today);
+    let unread = unread_previous(&previous, &read_world);
+    let current = std::mem::take(&mut read_world.current);
+    let (kept, said) = items::merge(&previous, current, &unread, reached, today);
     let read_path = state.join(READ);
     let last = match read_if_there(state, READ)? {
         Some(text) => items::read_readings(&text).map_err(|error| Error::Kept {
@@ -425,22 +545,69 @@ pub fn watch(
         })?,
         None => BTreeMap::new(),
     };
-    let (days, readings) = items::readings(&last, &read_sources, &unread_sources, today);
-    write(&items_path, &items::written(&kept))?;
-    write(&read_path, &items::written_readings(&days))?;
+    let (days, readings) = items::readings(
+        &last,
+        &read_world.read_sources,
+        &read_world.unread_sources,
+        today,
+    );
+    // The state the watch keeps for itself holds embargoed advisories'
+    // items: its owner's alone. What it publishes is anyone's to read.
+    write(&items_path, &items::written(&kept), PRIVATE)?;
+    write(&read_path, &items::written_readings(&days), PRIVATE)?;
+    let public = published::Items::of(&kept);
+    let asked = (&read_world.read_sources, readings.as_slice(), today);
+    let stamp = published::Stamp::new(now, period);
+    publish(state, &public, &read_world.lags, asked, stamp)?;
     Ok(Report {
         said,
         readings,
         open: kept.len(),
+        published: public.len(),
+        lag: read_world.lags,
     })
 }
 
-/// `text` written to `path` whole, synced before it is named: a reader sees
-/// the file before or after, never between.
-fn write(path: &Path, text: &str) -> Result<(), Error> {
+/// The tables of `items`, the public open items, of `lags`, and of the
+/// sources `asked` -- those read, what was said of the others, on which
+/// day -- published in `state`, each stamped `stamp`.
+fn publish(
+    state: &Path,
+    items: &published::Items<'_>,
+    lags: &[Lag],
+    (read, said, today): (&BTreeSet<String>, &[Reading], Date),
+    stamp: published::Stamp,
+) -> Result<(), Error> {
+    let place = state.join(published::PUBLISHED);
+    std::fs::create_dir_all(&place).map_err(|source| Error::Written {
+        path: place.clone(),
+        source,
+    })?;
+    let unwritable = |table| move |error| Error::Unwritable { table, error };
+    let items = published::items(items, &stamp).map_err(unwritable(published::ITEMS))?;
+    let lag = published::lag(lags, &stamp).map_err(unwritable(published::LAG))?;
+    let sources = published::sources(read, said, today, &stamp);
+    let sources = sources.map_err(unwritable(published::READ))?;
+    write(&place.join(published::ITEMS), &items, PUBLIC)?;
+    write(&place.join(published::LAG), &lag, PUBLIC)?;
+    let kinds = published::kinds(&lag::summed(lags), &stamp);
+    let kinds = kinds.map_err(unwritable(published::KINDS))?;
+    write(&place.join(published::READ), &sources, PUBLIC)?;
+    write(&place.join(published::KINDS), &kinds, PUBLIC)
+}
+
+/// The mode of a file the watch keeps for itself.
+const PRIVATE: u32 = 0o600;
+
+/// The mode of a table it publishes.
+const PUBLIC: u32 = 0o644;
+
+/// `text` written to `path` whole, of `mode`, synced before it is named: a
+/// reader sees the file before or after, never between.
+fn write(path: &Path, text: &str, mode: u32) -> Result<(), Error> {
     replace(
         path,
-        Attributes::mode(0o644),
+        Attributes::mode(mode),
         Existing::Replaced,
         |mut file| file.write_all(text.as_bytes()),
     )
@@ -469,24 +636,32 @@ pub fn read_item(state: &Path, key: &Key, today: Date) -> Result<items::Item, Er
     let item = items::marked_read(&mut kept, key, today)?;
     let mut ordered: Vec<items::Item> = kept.into_values().collect();
     ordered.sort_by(|one, other| (one.deadline, &one.key).cmp(&(other.deadline, &other.key)));
-    write(&items_path, &items::written(&ordered))?;
+    write(&items_path, &items::written(&ordered), PRIVATE)?;
     Ok(item)
 }
 
-/// The watch run as the scheduled job runs it: over the checkout at
-/// `root`, its state beneath `home`, reading the network.
+/// The watch run as the scheduled job runs it, every `period`: over the
+/// checkout at `root`, its state beneath `home`, reading the network at
+/// `now`.
 ///
 /// # Errors
 ///
 /// [`Error`]: as [`watch`], or the state's place could not be made.
-pub fn run(root: &Path, home: &Path, today: Date) -> Result<Report, Error> {
+pub fn run(
+    root: &Path,
+    home: &Path,
+    now: Timestamp,
+    period: SignedDuration,
+) -> Result<Report, Error> {
     let state = home.join(STATE);
-    let network = upstreams::Network::new(
-        upstreams::CRATES_INDEX,
-        upstreams::CRATES_DOWNLOADS,
-        &state.join(REPOSITORIES),
-    )?;
-    watch(root, &state, &network, today)
+    let network =
+        upstreams::Network::new(upstreams::CRATES_INDEX, upstreams::CRATES_DOWNLOADS, &state)?;
+    let report = watch(root, &state, &network, now, period)?;
+    // What a run that read every source did not ask is needed no more; a
+    // run that could not read one keeps what that source asked before.
+    let ended = network.ended(report.whole());
+    ended.map_err(|(path, source)| Error::Written { path, source })?;
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -499,7 +674,9 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
+    use atomos_conformance::technology_register::REGISTER;
     use jiff::civil::{Date, date};
+    use jiff::{SignedDuration, Timestamp};
 
     use super::feeds::{Commit, Entry, Tag};
     use super::items::Urgency;
@@ -507,6 +684,16 @@ mod tests {
     use super::{Error, ITEMS, READ, run, watch, watched};
 
     const TODAY: Date = date(2099, 2, 1);
+
+    /// The job's period.
+    const PERIOD: SignedDuration = SignedDuration::from_hours(24);
+
+    /// Noon of `day`, UTC: the moment a run reads on that day.
+    fn now(day: Date) -> Timestamp {
+        jiff::tz::Offset::UTC
+            .to_timestamp(day.at(12, 0, 0, 0))
+            .expect("a moment")
+    }
 
     /// A network that lists crate `lib` at 1.0.0 and 1.1.0 -- the second
     /// changing nothing followed -- a crate `dep` the locks pin at 0.1.0
@@ -591,6 +778,25 @@ mod tests {
         text
     }
 
+    /// The register of technology choices, of one row looked at two days
+    /// before [`TODAY`]: no look of it due.
+    const LOOKED: &str = "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives \
+                          compared | Open gap, carried by | Looked at |\n| --- | --- | --- | --- | \
+                          --- | --- |\n| Build | rust-lld | Q-1 | GNU ld | none | 2099-01-30 |\n";
+
+    /// A module and its page cut to atomos, checked two days before
+    /// [`TODAY`]: no check of it due.
+    const MODULE: [(&str, &str); 2] = [
+        (
+            "crates/atomos-modules/src/kiosk.rs",
+            "pub const ID: ModuleId = ModuleId::new(\"kiosk\");\n",
+        ),
+        (
+            "docs/modules/kiosk.md",
+            "## Cut to atomos\n\nRead [the guide](https://example.org/guide).\n\n**Checked:** 2099-01-30\n",
+        ),
+    ];
+
     /// A checkout: `crates/atomos-a` and `crates/atomos-b` adopt `lib` at
     /// 1.0.0, the second cutting its file from the first's, `crates/atomos-p`
     /// is generated from a Git upstream by two commands, and the locks pin
@@ -643,8 +849,45 @@ mod tests {
                 ),
                 ("Cargo.lock", &lock(&[("dep", "0.1.0")])),
                 ("fuzz/Cargo.lock", &lock(&[])),
+                (REGISTER, LOOKED),
             ],
         );
+        written(root, &MODULE);
+    }
+
+    /// A checkout at `root` that follows nothing, its locks empty, and
+    /// holds one row of the register of technology choices and one module's
+    /// page cut to atomos, neither near its lead.
+    fn a_checkout_of_dated_facts_alone(root: &Path) {
+        std::fs::create_dir_all(root.join("crates")).expect("made");
+        std::fs::create_dir_all(root.join("fuzz")).expect("made");
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(root.join("ci/generated.tsv"), "").expect("written");
+        for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
+            std::fs::write(root.join(lock), "version = 4\n").expect("written");
+        }
+        let register = root.join(atomos_conformance::technology_register::REGISTER);
+        std::fs::create_dir_all(register.parent().expect("a directory")).expect("made");
+        std::fs::write(
+            register,
+            "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | Open gap, carried by | Looked at |\n\
+             | --- | --- | --- | --- | --- | --- |\n| Build | rust-lld | Q-1 | GNU ld | none | 2999-01-01 |\n",
+        )
+        .expect("written");
+        for (path, text) in [
+            (
+                "crates/atomos-modules/src/kiosk.rs",
+                "pub const ID: ModuleId = ModuleId::new(\"kiosk\");\n",
+            ),
+            (
+                "docs/modules/kiosk.md",
+                "## Cut to atomos\n\n**Checked:** 2999-01-01\n",
+            ),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, text).expect("written");
+        }
     }
 
     /// Verifies: REQ-DEP-269.
@@ -723,7 +966,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        let first = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let first = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         let opened: Vec<String> = first
             .said
             .iter()
@@ -757,12 +1000,12 @@ mod tests {
             kept.contains(&format!("{TODAY}\t\"crates.io dep\"\n")),
             "{kept}"
         );
-        let second = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let second = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         assert_eq!(second.said, []);
         // One of the two crates follows 1.1.0: the other's lag is carried
         // into its own item, the day first found and the deadline kept.
         follow(&root, "crates/atomos-a");
-        let regrouped = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let regrouped = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         let said: Vec<(&str, &str)> = regrouped
             .said
             .iter()
@@ -778,10 +1021,57 @@ mod tests {
         );
         follow(&root, "crates/atomos-b");
         written(&root, &[("Cargo.lock", &lock(&[("dep", "0.2.0")]))]);
-        let third = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let third = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         let closed: Vec<&str> = third.said.iter().map(|said| said.change.word()).collect();
         assert_eq!(closed, ["CLOSED", "CLOSED"]);
         assert_eq!(third.open, 0);
+    }
+
+    /// Verifies: REQ-DEP-274, REQ-DEP-292.
+    /// Technique: boundary -- a source last read three days before a run
+    /// that cannot read it, past its two days: the run's tables are
+    /// stamped fresh, and the published table of sources names it stale by
+    /// its name, the sources it read read.
+    #[test]
+    fn a_source_not_read_past_its_lifetime_is_published_stale() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        checkout(&root);
+        std::fs::write(
+            state.join(READ),
+            "2099-01-29\t\"git https://git.example/protocols\"\n",
+        )
+        .expect("written");
+        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        assert!(report.lines().iter().any(|line| line.starts_with(
+            "STALE\tgit https://git.example/protocols: last read 2099-01-29, past its lifetime"
+        )));
+        let published = state.join(super::published::PUBLISHED);
+        let text = std::fs::read_to_string(published.join(super::published::READ)).expect("read");
+        let table = super::published::read_sources(&text).expect("read");
+        assert!(!table.stamp.is_stale(now(TODAY)));
+        assert_eq!(
+            super::published::stale(&table),
+            ["git https://git.example/protocols"]
+        );
+        let row = |source: &str| {
+            table
+                .rows
+                .iter()
+                .find(|(_, row)| row[0] == source)
+                .map(|(_, row)| [row[1].as_str(), row[2].as_str()])
+        };
+        assert_eq!(row("crates.io lib"), Some(["2099-02-01", "read"]));
+        assert_eq!(row("crates.io dep"), Some(["2099-02-01", "read"]));
+        // The items' table of the same run is fresh: what tells the gate
+        // the source behind its items is stale is this table alone.
+        let items = std::fs::read_to_string(published.join(super::published::ITEMS)).expect("read");
+        assert_eq!(
+            super::published::read_items(&items).expect("read").stamp,
+            table.stamp
+        );
     }
 
     /// Verifies: REQ-DEP-274.
@@ -795,7 +1085,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        watch(&root, &state, &Stand, TODAY).expect("ran");
+        watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         written(
             &root,
             &[
@@ -806,7 +1096,7 @@ mod tests {
                 ("fuzz/Cargo.lock", &lock(&[("unasked", "1.0.0")])),
             ],
         );
-        let report = watch(&root, &state, &Stand, TODAY).expect("ran");
+        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         let said: Vec<(&str, &str, Urgency, Date)> = report
             .said
             .iter()
@@ -847,7 +1137,7 @@ mod tests {
             &root,
             &[("Cargo.lock", &lock(&[("listed-nowhere", "1.0.0")]))],
         );
-        watch(&root, &state, &Stand, TODAY).expect("ran");
+        watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
         let key = super::Key::new(
             "Cargo.lock",
             "listed-nowhere",
@@ -857,11 +1147,13 @@ mod tests {
         assert_eq!((item.urgency, item.read), (Urgency::Urgent, Some(TODAY)));
         let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
         assert!(
-            items.contains(&format!("\topened\t{TODAY}\tCargo.lock\tlisted-nowhere\t")),
+            items.contains(&format!(
+                "\topened\t{TODAY}\tsource\tversion\tCargo.lock\tlisted-nowhere\t"
+            )),
             "{items}"
         );
         let later = TODAY.checked_add(jiff::Span::new().days(5)).expect("a day");
-        let report = watch(&root, &state, &Stand, later).expect("ran");
+        let report = watch(&root, &state, &Stand, now(later), PERIOD).expect("ran");
         assert!(
             report
                 .said
@@ -893,7 +1185,7 @@ mod tests {
     /// never a verdict: a lock gone, a lock that is none, a manifest whose
     /// origin is none, a `.sha256` or `.units` out of form, the items or
     /// days kept out of form, a state that cannot be written, members that
-    /// cannot be listed.
+    /// cannot be listed, a place of the published tables that is a file.
     #[test]
     fn a_record_that_cannot_be_read_is_an_error_not_a_verdict() {
         let failed = |change: &dyn Fn(&Path, &Path)| {
@@ -905,7 +1197,7 @@ mod tests {
             std::fs::create_dir_all(&state).expect("made");
             checkout(&root);
             change(&root, &state);
-            watch(&root, &state, &Stand, TODAY).expect_err("no verdict")
+            watch(&root, &state, &Stand, now(TODAY), PERIOD).expect_err("no verdict")
         };
         assert!(matches!(
             failed(&|root, _| std::fs::remove_file(root.join("fuzz/Cargo.lock")).expect("removed")),
@@ -958,6 +1250,11 @@ mod tests {
             failed(&|_, state| std::fs::create_dir_all(state.join(READ)).expect("made")),
             Error::Read { .. }
         ));
+        // A place of the published tables that is a file.
+        assert!(matches!(
+            failed(&|_, state| written(state, &[(super::published::PUBLISHED, "a file")])),
+            Error::Written { path, .. } if path.ends_with(super::published::PUBLISHED)
+        ));
         assert!(matches!(
             failed(&|root, _| std::fs::remove_dir_all(root.join("crates")).expect("removed")),
             Error::Manifests(_)
@@ -968,6 +1265,226 @@ mod tests {
             atomos_error::said(&said).contains("Cargo.lock could not be read"),
             "{}",
             atomos_error::said(&said)
+        );
+    }
+
+    /// Verifies: REQ-DEP-291.
+    /// Technique: boundary through the clock the watch is given -- a row of
+    /// the register looked at on 2098-12-15 lapses on 2099-02-14: no item
+    /// the day before its lead, opened on its first day, overdue the day it
+    /// lapses; kept as it was while the register cannot be read; closed
+    /// once the row says a new look.
+    #[test]
+    fn a_look_of_the_register_is_a_date_item_of_the_watch() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        checkout(&root);
+        let register = |looked: &str| LOOKED.replace("2099-01-30", looked);
+        written(&root, &[(REGISTER, &register("2098-12-15"))]);
+        let said = |state: &Path, day: Date| {
+            std::fs::create_dir_all(state).expect("made");
+            watch(&root, state, &Stand, now(day), PERIOD)
+                .expect("ran")
+                .said
+                .into_iter()
+                .filter(|said| said.item.key.directory == REGISTER)
+                .map(|said| {
+                    (
+                        said.change.word(),
+                        said.item.key.release.clone(),
+                        said.item.due,
+                        said.item.deadline,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let early = directory.path().join("early");
+        assert_eq!(said(&early, date(2099, 1, 30)), []);
+        let state = directory.path().join("state");
+        let opened = (
+            "OPENED",
+            "2099-02-14".to_owned(),
+            date(2099, 1, 31),
+            date(2099, 2, 13),
+        );
+        assert_eq!(
+            said(&state, date(2099, 1, 31)),
+            std::slice::from_ref(&opened)
+        );
+        assert_eq!(said(&early, date(2099, 1, 31)), [opened]);
+        assert_eq!(said(&state, date(2099, 2, 13)), []);
+        assert_eq!(
+            said(&state, date(2099, 2, 14)),
+            [(
+                "OVERDUE",
+                "2099-02-14".to_owned(),
+                date(2099, 1, 31),
+                date(2099, 2, 13)
+            )]
+        );
+        written(&root, &[(REGISTER, "# Performance\n")]);
+        assert_eq!(said(&state, date(2099, 2, 15)), []);
+        let kept = std::fs::read_to_string(state.join(ITEMS)).expect("read");
+        assert!(
+            kept.contains("\tdate\tdocs/planning/performance.md\t"),
+            "{kept}"
+        );
+        written(&root, &[(REGISTER, &register("2099-02-15"))]);
+        assert_eq!(
+            said(&state, date(2099, 2, 15))
+                .into_iter()
+                .map(|(word, ..)| word)
+                .collect::<Vec<_>>(),
+            ["CLOSED"]
+        );
+    }
+
+    /// The checkout at `root` made to follow `lib` 1.0.0 as the stand-in
+    /// crates.io serves it, the generated crate taken out: the server's
+    /// address, and what it is asked.
+    fn served_world(root: &Path) -> (String, super::upstreams::tests::Asked) {
+        use atomos_archive::tar::Header;
+
+        use super::archive::tests::file;
+        use super::upstreams::tests::{packed, served};
+        checkout(root);
+        std::fs::remove_dir_all(root.join("crates/atomos-p")).expect("removed");
+        let (followed, followed_sum) = packed(&[
+            (Header::directory(b"lib-1.0.0/"), b""),
+            file("lib-1.0.0/src/a.rs", b"fn a() {}\n"),
+        ]);
+        let (newer, newer_sum) = packed(&[
+            (Header::directory(b"lib-1.1.0/"), b""),
+            file("lib-1.1.0/src/a.rs", b"fn b() {}\n"),
+        ]);
+        for manifest in ["crates/atomos-a/Cargo.toml", "crates/atomos-b/Cargo.toml"] {
+            let text = std::fs::read_to_string(root.join(manifest))
+                .expect("read")
+                .replace(&"a".repeat(64), &followed_sum);
+            written(root, &[(manifest, &text)]);
+        }
+        written(
+            root,
+            &[(
+                "ci/adopted/lib.sha256",
+                &format!("{}  src/a.rs\n", crate::digest::of_bytes(b"fn a() {}\n")),
+            )],
+        );
+        let line = |name: &str, version: &str, checksum: &str| {
+            format!(
+                "{{\"name\":\"{name}\",\"vers\":\"{version}\",\"cksum\":\"{checksum}\",\"yanked\":false,\"pubtime\":\"2099-01-01T00:00:00Z\"}}\n"
+            )
+        };
+        served(
+            [
+                (
+                    "/3/l/lib".to_owned(),
+                    (
+                        200,
+                        format!(
+                            "{}{}",
+                            line("lib", "1.0.0", &followed_sum),
+                            line("lib", "1.1.0", &newer_sum)
+                        )
+                        .into_bytes(),
+                    ),
+                ),
+                (
+                    "/3/d/dep".to_owned(),
+                    (200, line("dep", "0.1.0", &"0".repeat(64)).into_bytes()),
+                ),
+                ("/crates/lib/lib-1.0.0.crate".to_owned(), (200, followed)),
+                ("/crates/lib/lib-1.1.0.crate".to_owned(), (200, newer)),
+            ]
+            .into(),
+        )
+    }
+
+    /// Verifies: REQ-DEP-294.
+    /// Technique: scenario -- the watch over the network as the job reads
+    /// it, against the test's own crates.io: a first run fetches the
+    /// `.crate` of the release followed and of the newer one and opens the
+    /// newer one's item; a second against the same world fetches no
+    /// archive, asks the index by what it kept, says no change and leaves
+    /// the first run's items open as they were.
+    #[test]
+    fn a_second_run_against_an_unchanged_world_fetches_no_archive() {
+        use super::upstreams::Network;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (root, state) = (
+            directory.path().join("checkout"),
+            directory.path().join("state"),
+        );
+        let (address, asked) = served_world(&root);
+        let downloads = format!("{address}/crates/");
+        let ran = || {
+            let network = Network::new(&address, &downloads, &state).expect("ready");
+            let report = watch(&root, &state, &network, now(TODAY), PERIOD).expect("ran");
+            assert!(report.whole(), "{:?}", report.lines());
+            network.ended(true).expect("ended");
+            let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
+            let mut fetched: Vec<String> = std::mem::take(&mut *asked.lock().expect("asked"))
+                .into_iter()
+                .filter(|(path, _)| {
+                    Path::new(path)
+                        .extension()
+                        .is_some_and(|ending| ending.eq_ignore_ascii_case("crate"))
+                })
+                .map(|(path, _)| path)
+                .collect();
+            fetched.sort();
+            (report, items, fetched)
+        };
+        let (first, items, fetched) = ran();
+        assert_eq!(
+            first
+                .said
+                .iter()
+                .map(|said| format!("{} {}", said.change.word(), said.item.key.release))
+                .collect::<Vec<_>>(),
+            ["OPENED 1.1.0"]
+        );
+        assert_eq!(
+            fetched,
+            ["/crates/lib/lib-1.0.0.crate", "/crates/lib/lib-1.1.0.crate"]
+        );
+        let (second, kept, fetched) = ran();
+        assert_eq!((second.said, second.open), (Vec::new(), first.open));
+        assert_eq!(fetched, Vec::<String>::new());
+        assert_eq!(kept, items);
+        let published = std::fs::read_to_string(
+            state
+                .join(super::published::PUBLISHED)
+                .join(super::published::ITEMS),
+        )
+        .expect("published");
+        let table = super::published::read_items(&published).expect("read");
+        assert_eq!(table.rows.len(), second.published);
+        let mode = |path: &Path| {
+            std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(path).expect("there").permissions(),
+            ) & 0o777
+        };
+        assert_eq!(mode(&state.join(ITEMS)), 0o600);
+        // The one comparison of lib's records passed, kept for the next
+        // run, which took it as passed and kept it again.
+        let compared = state.join(super::comparison::COMPARED);
+        assert_eq!(mode(&compared), 0o600);
+        assert_eq!(
+            std::fs::read_to_string(&compared)
+                .expect("read")
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .count(),
+            1
+        );
+        assert_eq!(
+            mode(
+                &state
+                    .join(super::published::PUBLISHED)
+                    .join(super::published::ITEMS)
+            ),
+            0o644
         );
     }
 
@@ -986,16 +1503,18 @@ mod tests {
                 ("ci/generated.tsv", ""),
                 ("Cargo.lock", "version = 4\n"),
                 ("fuzz/Cargo.lock", "version = 4\n"),
+                (REGISTER, LOOKED),
             ],
         );
+        written(&root, &MODULE);
         let home = directory.path().join("home");
-        let report = run(&root, &home, TODAY).expect("ran");
+        let report = run(&root, &home, now(TODAY), PERIOD).expect("ran");
         assert!(report.whole());
         assert_eq!(report.said, []);
         assert!(home.join(super::STATE).join(super::REPOSITORIES).is_dir());
         written(directory.path(), &[("plain", "")]);
         assert!(matches!(
-            run(&root, &directory.path().join("plain"), TODAY),
+            run(&root, &directory.path().join("plain"), now(TODAY), PERIOD),
             Err(Error::Unprepared(_))
         ));
     }
@@ -1054,13 +1573,7 @@ mod tests {
         let (output, _kept) = atomos_output::Output::kept(false);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path().join("checkout");
-        std::fs::create_dir_all(root.join("crates")).expect("made");
-        std::fs::create_dir_all(root.join("fuzz")).expect("made");
-        std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::write(root.join("ci/generated.tsv"), "").expect("written");
-        for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
-            std::fs::write(root.join(lock), "version = 4\n").expect("written");
-        }
+        a_checkout_of_dated_facts_alone(&root);
         assert!(matches!(
             crate::schedule::watched(&root, None, &output),
             Err(crate::schedule::Failed::Homeless)
@@ -1081,13 +1594,29 @@ mod tests {
                 last: None,
             }],
             open: 0,
+            published: 0,
+            lag: Vec::new(),
         };
         assert!(matches!(
             crate::schedule::told(&unread, &output),
             Err(crate::schedule::Failed::SourcesUnread { count: 1 })
         ));
-        // An item said read by a person: through the state the run keeps,
-        // and refused without a home or an item of the key.
+    }
+
+    /// Verifies: REQ-DEP-271, REQ-DEP-275. Technique: scenario -- an item
+    /// said read by a person as the job's command says it: through the
+    /// state the run keeps, and refused without a home or an item of the
+    /// key. Oracle: the coordinator's ruling of 2026-12-30 20:55 on the
+    /// review of fastlane, finding 2 (a).
+    #[test]
+    fn a_person_says_an_item_read_through_the_job() {
+        let (output, _kept) = atomos_output::Output::kept(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        a_checkout_of_dated_facts_alone(&root);
+        let home = directory.path().join("home");
+        crate::schedule::watched(&root, Some(&home), &output)
+            .expect("nothing to read, nothing unread");
         let key = super::items::Key::new("Cargo.lock", "syn", "2.0.1");
         let day = jiff::civil::date(2099, 1, 10);
         assert!(matches!(
@@ -1100,7 +1629,8 @@ mod tests {
         ));
         std::fs::write(
             home.join(super::STATE).join(super::ITEMS),
-            "2099-01-10\t2099-01-10\t2099-01-12\t2099-01-12\turgent\topened\t-\tCargo.lock\tsyn\t2.0.1\t\"w\"\n",
+            "2099-01-10\t2099-01-10\t2099-01-12\t2099-01-12\turgent\topened\t-\tsource\tversion\t\
+             Cargo.lock\tsyn\t2.0.1\t\"w\"\n",
         )
         .expect("written");
         let (output, kept) = atomos_output::Output::kept(false);

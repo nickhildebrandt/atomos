@@ -9,6 +9,16 @@
 //! ([`super::archive`]); every file's SHA-256 atomos's one, taken in the
 //! driver ([`crate::digest`]) of the bytes the archive held, in the form
 //! `ci/adopted/` keeps them in, nothing of an archive written to disk.
+//!
+//! What a run fetched is kept for the next (the clarity round 54, A54-1
+//! (3)): a `.crate`, whose bytes the index's checksum fixes, by that
+//! checksum in [`ARCHIVES`], fetched again only where the kept file is not
+//! the one its name says; and each crate's index entries in [`ANSWERS`]
+//! with the validator the index answered them with (its `ETag`), asked
+//! again by it (`If-None-Match`, RFC 9110 §13.1.2), so that an index that
+//! did not change answers 304 and sends nothing. A run that read every
+//! source keeps only what it asked ([`Network::pruned`]).
+//!
 //! The driver starts each program through its one module that starts
 //! programs ([`crate::process`]) and links no network client of its own
 //! (decision 0200): until a fetch of the product's own reaches the driver
@@ -20,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::archive::{self, Contents, Packing};
+use super::comparison::{COMPARED, Comparisons};
 use super::feeds::{self, Commit, Entry, Tag};
 use crate::process::Program;
 
@@ -29,6 +40,20 @@ pub const AGENT: &str = "atomos-ci-upstream-watch";
 
 /// crates.io's sparse index.
 pub const CRATES_INDEX: &str = "https://index.crates.io";
+
+/// The `.crate` files kept between runs, in the job's state, each named by
+/// its SHA-256.
+pub const ARCHIVES: &str = "archives";
+
+/// The index's answers kept between runs, in the job's state: each
+/// crate's entries, and the validator they were answered with beside them.
+pub const ANSWERS: &str = "index";
+
+/// What the file of a kept answer's validator ends in.
+const VALIDATOR: &str = ".validator";
+
+/// The longest validator kept.
+const VALIDATOR_BYTES: usize = 256;
 
 /// Where crates.io serves a release's `.crate`.
 pub const CRATES_DOWNLOADS: &str = "https://static.crates.io/crates";
@@ -129,6 +154,13 @@ pub trait Upstreams {
     ///
     /// [`Unread`]: it did not answer.
     fn answers_at(&self, url: &str) -> Result<String, Unread>;
+
+    /// The comparisons of adopted records the watch keeps between runs
+    /// ([`super::comparison`]), where it keeps them: where none, each
+    /// comparison is made.
+    fn comparisons(&self) -> Option<&Comparisons> {
+        None
+    }
 }
 
 /// Whether the file `path` of an upstream is one `units` takes: beneath a
@@ -148,45 +180,127 @@ pub struct Network {
     index: String,
     downloads: String,
     repositories: PathBuf,
+    archives: PathBuf,
+    answers: PathBuf,
     scratch: tempfile::TempDir,
     fetched: RefCell<BTreeSet<String>>,
+    asked: RefCell<BTreeSet<PathBuf>>,
     made: Cell<usize>,
+    compared: PathBuf,
+    comparisons: Comparisons,
+}
+
+/// What a server answered a fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Answered {
+    /// What was asked, with the validator it came with, where it came with
+    /// one to keep.
+    Held(Option<String>),
+    /// Nothing changed since the validator asked by.
+    Unchanged,
+    /// Nothing there (404, 410).
+    Nothing,
+}
+
+/// Whether `text` is a SHA-256 as the index writes one: 64 lower-case
+/// hexadecimal digits, and so a file's name and nothing else.
+fn is_sha256(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Whether `text` is a validator to keep and ask by: an entity tag's
+/// visible characters, at most [`VALIDATOR_BYTES`] of them -- nothing a
+/// header could be ended or another begun by.
+fn is_validator(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= VALIDATOR_BYTES
+        && text.bytes().all(|byte| (0x20..0x7f).contains(&byte))
 }
 
 impl Network {
-    /// The network, crates.io at `index` and `downloads`, the bare clones
-    /// of repositories kept in `repositories` between runs.
+    /// The network, crates.io at `index` and `downloads`, what it keeps
+    /// between runs in `state`: the bare clones of repositories in
+    /// [`super::REPOSITORIES`], the `.crate` files in [`ARCHIVES`] and the
+    /// index's answers in [`ANSWERS`].
     ///
     /// # Errors
     ///
-    /// [`Unread`]: `repositories` could not be made, or no scratch
-    /// directory in it.
-    pub fn new(index: &str, downloads: &str, repositories: &Path) -> Result<Self, Unread> {
-        let made = std::fs::create_dir_all(repositories).and_then(|()| {
-            tempfile::Builder::new()
-                .prefix(".scratch-")
-                .tempdir_in(repositories)
-        });
+    /// [`Unread`]: a place could not be made, or no scratch directory.
+    pub fn new(index: &str, downloads: &str, state: &Path) -> Result<Self, Unread> {
+        let repositories = state.join(super::REPOSITORIES);
+        let (archives, answers) = (state.join(ARCHIVES), state.join(ANSWERS));
+        let made = [&repositories, &archives, &answers]
+            .into_iter()
+            .try_for_each(std::fs::create_dir_all)
+            .and_then(|()| {
+                tempfile::Builder::new()
+                    .prefix(".scratch-")
+                    .tempdir_in(&repositories)
+            });
         let scratch = made.map_err(|error| {
             Unread::new(
-                format!("the place {}", repositories.display()),
+                format!("the place {}", state.display()),
                 atomos_error::said(&error),
             )
         })?;
+        let compared = state.join(COMPARED);
+        let comparisons = match std::fs::read_to_string(&compared) {
+            Ok(text) => Comparisons::read(&text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Comparisons::default(),
+            Err(error) => {
+                return Err(Unread::new(
+                    compared.display().to_string(),
+                    atomos_error::said(&error),
+                ));
+            }
+        };
         Ok(Self {
             index: index.trim_end_matches('/').to_owned(),
             downloads: downloads.trim_end_matches('/').to_owned(),
-            repositories: repositories.to_owned(),
+            repositories,
+            archives,
+            answers,
             scratch,
             fetched: RefCell::new(BTreeSet::new()),
+            asked: RefCell::new(BTreeSet::new()),
             made: Cell::new(0),
+            compared,
+            comparisons,
         })
     }
 
-    /// `url` fetched into `to`: whether the server held something there --
-    /// no where it says it holds nothing (404, 410).
-    fn get(url: &str, to: &Path) -> Result<bool, Unread> {
-        let said = Program::new("curl")
+    /// What the run leaves the next to ask by: the comparisons it found
+    /// passed, and, after a run that read every source (`whole`), nothing
+    /// it did not ask ([`Self::pruned`]).
+    ///
+    /// # Errors
+    ///
+    /// The file and why it could not be written or removed.
+    pub fn ended(&self, whole: bool) -> Result<(), (PathBuf, std::io::Error)> {
+        self.kept_comparisons()?;
+        if whole { self.pruned() } else { Ok(()) }
+    }
+
+    /// The comparisons this run found passed kept for the next, beside the
+    /// state's other files and as private as they are.
+    fn kept_comparisons(&self) -> Result<(), (PathBuf, std::io::Error)> {
+        use std::io::Write as _;
+        atomos_syscall_process::replacement::replace(
+            &self.compared,
+            atomos_syscall_process::replacement::Attributes::mode(0o600),
+            atomos_syscall_process::replacement::Existing::Replaced,
+            |mut file| file.write_all(self.comparisons.written().as_bytes()),
+        )
+        .map_err(|error| (self.compared.clone(), error))
+    }
+
+    /// `url` fetched into `to`, asked by `validator` where one is kept:
+    /// what the server answered.
+    fn get(url: &str, to: &Path, validator: Option<&str>) -> Result<Answered, Unread> {
+        let mut program = Program::new("curl")
             .args([
                 "--silent",
                 "--show-error",
@@ -200,20 +314,53 @@ impl Network {
                 "--user-agent",
                 AGENT,
                 "--write-out",
-                "%{http_code}",
+                "%{http_code}\\t%header{etag}",
                 "--output",
             ])
-            .arg(to)
-            .arg(url)
-            .output(FETCH)
-            .map_err(unread_by(url))?;
-        let code = String::from_utf8_lossy(&said.output);
+            .arg(to);
+        if let Some(validator) = validator {
+            program = program.args(["--header", &format!("If-None-Match: {validator}")]);
+        }
+        let said = program.arg(url).output(FETCH).map_err(unread_by(url))?;
+        let written = String::from_utf8_lossy(&said.output);
+        let (code, tag) = written.split_once('\t').unwrap_or((written.as_ref(), ""));
         match (said.exit.success(), code.trim()) {
-            (true, "200") => Ok(true),
-            (true, "404" | "410") => Ok(false),
+            (true, "200") => Ok(Answered::Held(
+                Some(tag.trim().to_owned()).filter(|tag| is_validator(tag)),
+            )),
+            (true, "304") => Ok(Answered::Unchanged),
+            (true, "404" | "410") => Ok(Answered::Nothing),
             (true, other) => Err(Unread::new(url, format!("the server answered {other}"))),
             (false, _) => Err(Unread::new(url, last(&said.errors))),
         }
+    }
+
+    /// The kept file `path`, asked this run: kept by [`Network::pruned`].
+    fn asked(&self, path: &Path) -> PathBuf {
+        self.asked.borrow_mut().insert(path.to_owned());
+        path.to_owned()
+    }
+
+    /// Every file kept in [`ARCHIVES`] and [`ANSWERS`] that this run did not
+    /// ask, removed, each by its name: what a run that read every source
+    /// no longer needs.
+    ///
+    /// # Errors
+    ///
+    /// The place, and why, where a place could not be listed or a file
+    /// removed.
+    pub fn pruned(&self) -> Result<(), (PathBuf, std::io::Error)> {
+        let asked = self.asked.borrow();
+        for place in [&self.archives, &self.answers] {
+            let entries = std::fs::read_dir(place).map_err(|error| (place.clone(), error))?;
+            for entry in entries {
+                let path = entry.map_err(|error| (place.clone(), error))?.path();
+                if !asked.contains(&path) {
+                    std::fs::remove_file(&path).map_err(|error| (path.clone(), error))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// A new place in the scratch directory, named after `name`: no two
@@ -281,10 +428,55 @@ impl Upstreams for Network {
     fn index(&self, name: &str) -> Result<Option<Vec<Entry>>, Unread> {
         let url = format!("{}/{}", self.index, index_path(name));
         let to = self.scratch(&format!("index-{name}"));
-        if !Self::get(&url, &to)? {
-            return Ok(None);
-        }
-        let bytes = std::fs::read(&to).map_err(unread_by(&url))?;
+        // Kept by the crate's name as the index writes it, which is a
+        // file's name: letters, digits, `-` and `_`.
+        let kept = name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+            .then(|| {
+                let kept = self.answers.join(name.to_ascii_lowercase());
+                let validator = self.asked(&kept.with_extension(&VALIDATOR[1..]));
+                (self.asked(&kept), validator)
+            });
+        let validator = kept
+            .as_ref()
+            .filter(|(entries, _)| entries.is_file())
+            .and_then(|(_, validator)| std::fs::read_to_string(validator).ok())
+            .filter(|validator| is_validator(validator));
+        let bytes = match Self::get(&url, &to, validator.as_deref())? {
+            Answered::Nothing => return Ok(None),
+            Answered::Unchanged => match (&kept, &validator) {
+                (Some((entries, _)), Some(_)) => std::fs::read(entries).map_err(unread_by(&url))?,
+                _ => {
+                    return Err(Unread::new(
+                        &url,
+                        "the server answered 304 to a question without a validator",
+                    ));
+                }
+            },
+            Answered::Held(answered) => {
+                let bytes = std::fs::read(&to).map_err(unread_by(&url))?;
+                if let Some((entries, validator)) = &kept {
+                    // The old validator goes first: a run stopped between
+                    // the two writes leaves an answer asked whole next time,
+                    // never a new answer beside an old validator.
+                    std::fs::remove_file(validator)
+                        .or_else(|error| {
+                            if error.kind() == std::io::ErrorKind::NotFound {
+                                Ok(())
+                            } else {
+                                Err(error)
+                            }
+                        })
+                        .and_then(|()| keep(entries, &bytes))
+                        .and_then(|()| {
+                            answered.map_or(Ok(()), |answered| keep(validator, answered.as_bytes()))
+                        })
+                        .map_err(unread_by(&url))?;
+                }
+                bytes
+            }
+        };
         let entries = feeds::index(name, &bytes).map_err(unread_by(&url))?;
         Ok(Some(entries))
     }
@@ -292,18 +484,33 @@ impl Upstreams for Network {
     fn release(&self, name: &str, version: &str, checksum: &str) -> Result<Files, Unread> {
         let file = format!("{name}-{version}.crate");
         let url = format!("{}/{name}/{file}", self.downloads);
-        let to = self.scratch(&file);
-        if !Self::get(&url, &to)? {
-            return Err(Unread::new(&url, "the server holds no such file"));
+        if !is_sha256(checksum) {
+            return Err(Unread::new(&url, format!("{checksum:?} is no SHA-256")));
         }
-        // No larger than a feed: what `curl` fetches no more of.
-        let packed = held(&to, feeds::MAX_FEED as u64, &url)?;
-        if crate::digest::of_bytes(&packed) != checksum {
-            return Err(Unread::new(
-                &url,
-                format!("it is not the file of SHA-256 {checksum}"),
-            ));
-        }
+        let kept = self.asked(&self.archives.join(format!("{checksum}.crate")));
+        // The kept file where it is the one its name says, no larger than a
+        // feed; fetched again where it is not there, or not that file.
+        let held_before = held(&kept, feeds::MAX_FEED as u64, &url)
+            .ok()
+            .filter(|bytes| crate::digest::of_bytes(bytes) == checksum);
+        let packed = if let Some(packed) = held_before {
+            packed
+        } else {
+            let to = self.scratch(&file);
+            if Self::get(&url, &to, None)? == Answered::Nothing {
+                return Err(Unread::new(&url, "the server holds no such file"));
+            }
+            // No larger than a feed: what `curl` fetches no more of.
+            let packed = held(&to, feeds::MAX_FEED as u64, &url)?;
+            if crate::digest::of_bytes(&packed) != checksum {
+                return Err(Unread::new(
+                    &url,
+                    format!("it is not the file of SHA-256 {checksum}"),
+                ));
+            }
+            keep(&kept, &packed).map_err(unread_by(&url))?;
+            packed
+        };
         let top = format!("{name}-{version}");
         let contents =
             archive::read(&packed, Packing::Crate { top: &top }).map_err(unread_by(&url))?;
@@ -416,6 +623,21 @@ impl Upstreams for Network {
         let output = succeeded(said, url)?;
         Ok(String::from_utf8_lossy(&output).trim().to_owned())
     }
+
+    fn comparisons(&self) -> Option<&Comparisons> {
+        Some(&self.comparisons)
+    }
+}
+
+/// `bytes` kept at `path`, whole or not at all.
+fn keep(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    use std::io::Write as _;
+    atomos_syscall_process::replacement::replace(
+        path,
+        atomos_syscall_process::replacement::Attributes::mode(0o644),
+        atomos_syscall_process::replacement::Existing::Replaced,
+        |mut file| file.write_all(bytes),
+    )
 }
 
 /// Git run with `arguments` -- in the bare clone `place`, where one is
@@ -525,7 +747,7 @@ pub fn index_path(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The network as the watch reads it, against stand-ins of the test's
     //! own: crates.io's index and downloads served over HTTP on the
     //! loopback, and a Git repository by its `file://` URL -- the programs
@@ -538,12 +760,16 @@ mod tests {
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::net::TcpListener;
     use std::path::Path;
+    use std::sync::{Arc, Mutex};
 
     use atomos_archive::tar::Header;
 
     use super::super::archive::Contents;
     use super::super::archive::tests::{file, gzip, tar};
-    use super::{Files, Network, Upstreams, clone_name, digested, held, index_path, wanted};
+    use super::{
+        ANSWERS, ARCHIVES, Files, Network, Upstreams, VALIDATOR_BYTES, clone_name, digested, held,
+        index_path, is_validator, wanted,
+    };
     use crate::process::Program;
 
     /// A program run to its end in `directory`, its output.
@@ -563,43 +789,78 @@ mod tests {
         said.output
     }
 
+    /// What the stand-in server was asked: each path, and the validator it
+    /// was asked by, where it was.
+    pub(crate) type Asked = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
     /// The stand-in server: what it answers, by path -- a status and a
     /// body, or a `Location` it moves the asker to; 404 for the rest.
+    pub(crate) fn server(answers: BTreeMap<String, (u16, Vec<u8>)>) -> String {
+        served(answers).0
+    }
+
+    /// [`server`], and what it was asked. Each body of 200 comes with its
+    /// SHA-256 as its validator (`ETag`), but on a path that names itself
+    /// `untagged`; asked by it again (`If-None-Match`), it answers 304 and
+    /// sends nothing, as crates.io's index does.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    fn server(answers: BTreeMap<String, (u16, Vec<u8>)>) -> String {
+    pub(crate) fn served(answers: BTreeMap<String, (u16, Vec<u8>)>) -> (String, Asked) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
         let address = format!("http://{}", listener.local_addr().expect("its address"));
+        let asked: Asked = Arc::default();
+        let kept = Arc::clone(&asked);
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 let mut reader = BufReader::new(stream.try_clone().expect("a stream"));
                 let _ = reader.read_line(&mut line);
-                while reader.read_line(&mut String::new()).unwrap_or(0) > 2 {}
+                let mut validator = None;
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).unwrap_or(0) <= 2 {
+                        break;
+                    }
+                    if let Some((name, value)) = header.split_once(':')
+                        && name.eq_ignore_ascii_case("if-none-match")
+                    {
+                        validator = Some(value.trim().to_owned());
+                    }
+                }
                 let path = line.split(' ').nth(1).unwrap_or("").to_owned();
+                kept.lock()
+                    .expect("asked")
+                    .push((path.clone(), validator.clone()));
                 let (status, body) = answers.get(&path).cloned().unwrap_or((404, Vec::new()));
-                let moved = if status == 301 {
-                    format!("Location: {}\r\n", String::from_utf8_lossy(&body))
-                } else {
-                    String::new()
+                let tag = format!("\"{}\"", crate::digest::of_bytes(&body));
+                let (status, body, headers) = match status {
+                    301 => (
+                        status,
+                        Vec::new(),
+                        format!("Location: {}\r\n", String::from_utf8_lossy(&body)),
+                    ),
+                    200 if path.contains("untagged") => (status, body, String::new()),
+                    200 if validator.as_ref() == Some(&tag) => (304, Vec::new(), String::new()),
+                    200 => (status, body, format!("ETag: {tag}\r\n")),
+                    _ => (status, body, String::new()),
                 };
                 let _ = write!(
                     stream,
-                    "HTTP/1.1 {status} X\r\n{moved}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = stream.write_all(&body);
             }
         });
-        address
+        (address, asked)
     }
 
     /// A `.crate` of `members` as crates.io serves one -- a gzip of a tar
     /// of them, each a header and its data, by the workspace's writer and
     /// encoder -- and its SHA-256.
-    fn packed(members: &[(Header<'_>, &[u8])]) -> (Vec<u8>, String) {
+    pub(crate) fn packed(members: &[(Header<'_>, &[u8])]) -> (Vec<u8>, String) {
         let bytes = gzip(&tar(members));
         let digest = crate::digest::of_bytes(&bytes);
         (bytes, digest)
@@ -681,7 +942,7 @@ mod tests {
         );
         assert!(
             network
-                .release("lib", "9.0.0", &checksum)
+                .release("lib", "9.0.0", &crate::digest::of_bytes(b"none"))
                 .expect_err("unread")
                 .why
                 .contains("holds no such file")
@@ -709,6 +970,188 @@ mod tests {
             ),
             "{refused:?}"
         );
+    }
+
+    /// The paths the stand-in was asked, in order, each with the validator
+    /// it was asked by.
+    fn asked_of(asked: &Asked) -> Vec<(String, Option<String>)> {
+        asked.lock().expect("asked").clone()
+    }
+
+    /// Verifies: REQ-DEP-294.
+    /// Technique: state transition -- a run, then a second against the
+    /// same world: the `.crate` is read from the one kept by its SHA-256
+    /// and not fetched, the index asked by its validator and answered 304;
+    /// a kept archive made another file is fetched again; an index of no
+    /// validator is asked whole; what a run did not ask is pruned and what
+    /// it asked stays.
+    #[test]
+    fn a_second_run_asks_by_what_the_first_kept() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let (good, checksum) = packed(&[
+            (Header::directory(b"lib-1.0.0/"), b""),
+            file("lib-1.0.0/src/a.rs", b"fn a() {}\n"),
+        ]);
+        let entry = format!(
+            "{{\"name\":\"lib\",\"vers\":\"1.0.0\",\"cksum\":\"{checksum}\",\"yanked\":false}}\n"
+        );
+        let untagged = entry.replace("\"lib\"", "\"untagged\"");
+        let (address, asked) = served(
+            [
+                ("/3/l/lib".to_owned(), (200, entry.clone().into_bytes())),
+                ("/un/ta/untagged".to_owned(), (200, untagged.into_bytes())),
+                ("/crates/lib/lib-1.0.0.crate".to_owned(), (200, good)),
+            ]
+            .into(),
+        );
+        let state = scratch.path().join("state");
+        let downloads = format!("{address}/crates/");
+        let first = Network::new(&address, &downloads, &state).expect("ready");
+        let read = (
+            first.index("lib").expect("read"),
+            first.release("lib", "1.0.0", &checksum).expect("read"),
+        );
+        first.pruned().expect("pruned");
+        assert_eq!(
+            asked_of(&asked)
+                .into_iter()
+                .map(|(path, validator)| (path, validator.is_some()))
+                .collect::<Vec<_>>(),
+            [
+                ("/3/l/lib".to_owned(), false),
+                ("/crates/lib/lib-1.0.0.crate".to_owned(), false)
+            ]
+        );
+        let archive = state.join(ARCHIVES).join(format!("{checksum}.crate"));
+        assert!(archive.is_file());
+        asked.lock().expect("asked").clear();
+        let second = Network::new(&address, &downloads, &state).expect("ready");
+        assert_eq!(
+            (
+                second.index("lib").expect("read"),
+                second.release("lib", "1.0.0", &checksum).expect("read"),
+            ),
+            read
+        );
+        let tag = format!("\"{}\"", crate::digest::of_bytes(entry.as_bytes()));
+        assert_eq!(asked_of(&asked), [("/3/l/lib".to_owned(), Some(tag))]);
+        // A kept archive that is not the file its name says is fetched again.
+        std::fs::write(&archive, b"another file").expect("written");
+        asked.lock().expect("asked").clear();
+        let third = Network::new(&address, &downloads, &state).expect("ready");
+        assert_eq!(
+            third.release("lib", "1.0.0", &checksum).expect("read"),
+            read.1
+        );
+        assert_eq!(
+            asked_of(&asked),
+            [("/crates/lib/lib-1.0.0.crate".to_owned(), None)]
+        );
+        // An answer of no validator is kept, and asked whole again.
+        asked.lock().expect("asked").clear();
+        for _ in 0..2 {
+            let fourth = Network::new(&address, &downloads, &state).expect("ready");
+            assert!(fourth.index("untagged").expect("read").is_some());
+            fourth.pruned().expect("pruned");
+        }
+        assert_eq!(
+            asked_of(&asked),
+            [
+                ("/un/ta/untagged".to_owned(), None),
+                ("/un/ta/untagged".to_owned(), None)
+            ]
+        );
+        // The last run asked only `untagged`: the rest is pruned.
+        let mut kept = [ARCHIVES, ANSWERS]
+            .into_iter()
+            .flat_map(|place| std::fs::read_dir(state.join(place)).expect("listed"))
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect::<Vec<_>>();
+        kept.sort();
+        assert_eq!(kept, ["untagged"]);
+        assert!(!archive.exists());
+    }
+
+    /// Verifies: REQ-DEP-294.
+    /// Technique: fault injection -- what a run keeps that cannot be kept,
+    /// and a name that is no file's: a file of comparisons that cannot be
+    /// read refuses the network; a name no file is named by is asked and
+    /// kept nowhere; an old validator that cannot be removed leaves the
+    /// index's answer unread; a state closed to the run, its comparisons
+    /// unkept.
+    #[test]
+    fn what_cannot_be_kept_is_said_and_a_name_of_no_file_is_kept_nowhere() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let entry = |name: &str| {
+            format!(
+                "{{\"name\":\"{name}\",\"vers\":\"1.0.0\",\"cksum\":\"{}\",\"yanked\":false}}\n",
+                "0".repeat(64)
+            )
+        };
+        let (address, _asked) = served(
+            [
+                ("/3/l/lib".to_owned(), (200, entry("lib").into_bytes())),
+                ("/3/a/a.b".to_owned(), (200, entry("a.b").into_bytes())),
+            ]
+            .into(),
+        );
+        let state = scratch.path().join("state");
+        let downloads = format!("{address}/crates/");
+        std::fs::create_dir_all(state.join(super::COMPARED)).expect("made");
+        assert!(Network::new(&address, &downloads, &state).is_err());
+        std::fs::remove_dir(state.join(super::COMPARED)).expect("removed");
+        let network = Network::new(&address, &downloads, &state).expect("ready");
+        assert!(network.index("a.b").expect("read").is_some());
+        assert_eq!(
+            std::fs::read_dir(state.join(ANSWERS))
+                .expect("listed")
+                .count(),
+            0
+        );
+        std::fs::create_dir_all(state.join(ANSWERS).join("lib.validator/held")).expect("made");
+        let unread = network.index("lib").expect_err("not kept");
+        assert!(unread.what.ends_with("/3/l/lib"), "{unread:?}");
+        let mode = |mode| {
+            std::fs::set_permissions(&state, std::os::unix::fs::PermissionsExt::from_mode(mode))
+                .expect("set");
+        };
+        mode(0o500);
+        let ended = network.ended(false);
+        mode(0o700);
+        assert!(
+            matches!(&ended, Err((path, _)) if path.ends_with(super::COMPARED)),
+            "{ended:?}"
+        );
+        network.ended(false).expect("ended");
+    }
+
+    /// Verifies: REQ-DEP-294.
+    /// Technique: error guessing -- a server that answers 304 to a question
+    /// asked by no validator leaves the crate unread, never read as the
+    /// empty index; a checksum that is no SHA-256 is never a file's name.
+    #[test]
+    fn an_answer_of_unchanged_needs_a_question_by_a_validator() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let address = server([("/3/l/lib".to_owned(), (304, Vec::new()))].into());
+        let network =
+            Network::new(&address, &address, &scratch.path().join("state")).expect("ready");
+        assert!(
+            network
+                .index("lib")
+                .expect_err("unread")
+                .why
+                .contains("without a validator")
+        );
+        assert!(
+            network
+                .release("lib", "1.0.0", "../../escape")
+                .expect_err("unread")
+                .why
+                .contains("is no SHA-256")
+        );
+        assert!(!is_validator(&"a".repeat(VALIDATOR_BYTES + 1)));
+        assert!(!is_validator("a\r\nX-Other: b"));
+        assert!(is_validator("W/\"a\""));
     }
 
     /// Verifies: REQ-DEP-274, REQ-DEP-289. Technique: boundary, fault-injection. Oracle: specification.

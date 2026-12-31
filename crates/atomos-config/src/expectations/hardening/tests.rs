@@ -153,18 +153,11 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
 
 /// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
 /// its research by the page's own **Checked:** date, and is due again half
-/// a year on, a day that has not passed. Technique: every row. Oracle: the
-/// module pages themselves (CONTRIBUTING §12e) and the calendar.
+/// a year on. Technique: every row. Oracle: the module pages themselves
+/// (CONTRIBUTING §12e). The day due passing is no test's verdict: the
+/// upstream watch opens the page's date item before it (C-DOCS-7).
 #[test]
 fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
-    let today = i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("after 1970")
-            .as_secs()
-            / 86_400,
-    )
-    .expect("a day in range");
     for (pattern, _) in super::AS_SHIPPED {
         assert!(
             super::RESEARCHED.iter().any(|row| row.unit == *pattern),
@@ -197,14 +190,6 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
         assert_eq!(said, Some(row.checked), "{}: {}", row.unit, row.page);
         let checked = day(row.checked).unwrap_or_else(|| panic!("no day: {row:?}"));
         assert_eq!(day(row.until), Some(checked + 183), "{row:?}");
-        assert!(
-            checked + 183 >= today,
-            "{}: its research of {} is due again since {}: read {}'s sources again",
-            row.unit,
-            row.checked,
-            row.until,
-            row.page
-        );
     }
 }
 
