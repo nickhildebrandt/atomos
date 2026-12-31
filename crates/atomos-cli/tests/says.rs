@@ -387,6 +387,61 @@ fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_i
     );
 }
 
+/// Verifies: REQ-CLI-296. Technique: decision-table. Oracle: specification.
+///
+/// The largest file a build leaves, `laptop.root.raw`, was refused as "not a
+/// disk an image is on" without naming the file a test takes
+/// (realuse-r17-4). Each file a build writes beside its UKI, as `atomos
+/// build`'s `--output` help names them, is refused naming the UKI before
+/// anything is read; a file of a build whose UKI is not there, and a file
+/// no build writes beside one, keep today's refusal of a text that is no
+/// project's machine. The words are the brief's. (The table over the
+/// build's own naming is the unit test of `testing::beside_its_uki`.)
+fn each_file_a_build_writes_beside_its_image_is_refused_naming_the_image() {
+    let at = Workspace::new("beside");
+    let today = "has no atomos.project.yaml beside it";
+    for (file, what) in [
+        ("laptop.root.raw", Some("its root file system")),
+        (
+            "laptop.root-verity.raw",
+            Some("the hashes its root file system is verified by"),
+        ),
+        (
+            "laptop.loader.efi",
+            Some("the boot loader that starts it from a disk"),
+        ),
+        ("laptop.manifest.json", Some("the record of its build")),
+        ("laptop.cdx.json", Some("its bill of materials")),
+        (
+            "laptop.containers.tar",
+            Some("the container images its build packed"),
+        ),
+        (
+            "laptop.derived.settings.yaml",
+            Some("the settings its build derived for it"),
+        ),
+        ("laptop.notes", None),
+    ] {
+        std::fs::write(at.join(file), b"written beside it").expect("written");
+        let (ended, alone) = unattended(&at, &["test", file]);
+        assert_eq!(ended, Some(false), "{alone}");
+        assert!(alone.contains(today), "{file}, no UKI beside it: {alone}");
+        std::fs::write(at.join("laptop.efi"), b"MZ").expect("the UKI");
+        let (ended, said) = unattended(&at, &["test", file]);
+        assert_eq!(ended, Some(false), "{said}");
+        match what {
+            Some(what) => assert!(
+                said.contains(&format!(
+                    "test laptop.efi, the image this build made; {file} is {what}"
+                )),
+                "{said}"
+            ),
+            None => assert!(said.contains(today), "{file}, no build's: {said}"),
+        }
+        std::fs::remove_file(at.join("laptop.efi")).expect("taken away");
+    }
+}
+
 fn a_test_of_one_machine_of_a_project_of_several_reads_the_others_first() {
     // One machine of a project of several is tested beside the rest of it,
     // so what the project derives is made for all of them before any is
@@ -1016,6 +1071,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "with_verbose_everything_is_logged_between_the_steps",
         body: with_verbose_everything_is_logged_between_the_steps,
+    },
+    Test {
+        name: "each_file_a_build_writes_beside_its_image_is_refused_naming_the_image",
+        body: each_file_a_build_writes_beside_its_image_is_refused_naming_the_image,
     },
     Test {
         name: "a_test_of_one_machine_of_a_project_of_several_reads_the_others_first",
