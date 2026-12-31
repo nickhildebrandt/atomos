@@ -22,6 +22,13 @@ keyring's, and the pool's act that reads its record a case of its own,
 `Root::DeviceVaultRecord`, in the machine's user namespace -- point 4's one
 exception -- shown the keyring's one socket
 ([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-gate))
+· **Amended 2026-12-30** (roadmap M24.107, the block readinessbyact; the
+coordinator's ruling on archreview-r126 R126-12 (b), 2026-12-29): a unit of
+root's whose program says its act done over the notify socket is root that
+may open a local socket, of any case, held to points 1 and 4 (point 4's
+one exception kept); what path N reaches is said whole there, with the
+coordinator's weighing of 2026-12-31 (roadmap M24.110)
+([below](#amended-2026-12-30-roadmap-m24107-root-that-says-its-act-done))
 
 ## Context
 
@@ -234,6 +241,7 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | An administrator, at the console or over SSH | root | P (`systemctl`) | anything | systemd: uid 0 | as it ships; run0 below for everyone else |
 | The machine keyring (`atomos-keyring`, `Root::Vault`) | root, no capability | B | `TryRestartUnit` of a unit whose credential it renewed; NetworkManager's secret agent | systemd: uid 0 -- every method, not only this one | P, V: out of reach (points 1, 4). The machine keyring stays a service of the machine (the coordinator's reading of 22:27); B closes per unit with atomos's broker's policy (M22.37), which tells its unit apart, where dbus-daemon's tells uids |
 | Its early half (`Root::EarlyKey`) | root, no capability | N | its own readiness | systemd: its own unit | P, V out of reach; in a user namespace of its own since the early key is derived and reads no pool (point 4 closed) |
+| A unit of root's whose program says its act done (the unit module's kind `Act`, roadmap M24.107; first the minimum's check, `atomos-update-floor.service`, `Root::Update`), 2026-12-30 | root, no capability | N | its act done, from its main process alone (`NotifyAccess=main`) | systemd: its own unit | P, V, B out of reach; of `/run` the notify socket and what its caller names; in a user and a PID namespace of its own (points 1 and 4; [below](#amended-2026-12-30-roadmap-m24107-root-that-says-its-act-done)) |
 | The device vault's gate (`Root::DeviceVault`, 2026-12-27) | root, no capability | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket it asks at; in a user and a PID namespace of its own: narrower than `Root::Vault` in every respect (below) |
 | The pool's act that reads the device vault's record (`atomos-device-vault-record.service`, `Root::DeviceVaultRecord`, 2026-12-29) | root, `CAP_SYS_ADMIN` (`zfs set` of the record), `/dev/zfs` alone of the devices, the machine's user namespace -- point 4's one exception (`Root::machine_users`) | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket alone, where it says one of two words, `make` or `lost`, which the keyring admits from this unit alone, by its peer; a PID namespace of its own (`ProtectProc=invisible`), so no other process's root opens to it through `/proc` (below) |
 | The serial line's password agent (`Root::PasswordAgent`) | root, no capability | none | -- | -- | P, V out of reach; of `/run` the password agents' directory alone, where the sockets it answers on are. **Stays root, a prompt of the machine** (the coordinator, 2026-12-24, as it read the machine keyring at 22:27; archreview-r22's F-8 "moves off root" not taken, A2's M1 "keep" taken): systemd's askers make their answer sockets root's alone (`umask 0177` at `bind`, `src/shared/ask-password-api.c`), and so does the keyring (mode 0600), so an agent under an account of its own would answer none of them |
@@ -312,6 +320,56 @@ word `lost` from the one program that read the record. Where nothing is
 said -- the pool's unit failed, was not started, ran out of its time or
 could not reach the socket -- the gate refuses the device vault as not
 known, never as lost.
+
+## Amended 2026-12-30 (roadmap M24.107): root that says its act done
+
+systemd may count a command that is the first of a PID namespace of its own
+as done while its program still runs (roadmap M24.79, "the early count"),
+and every unit of root's runs each command so (§12b). A unit whose one
+command is a program of atomos's own may say its act done itself instead
+(the unit module's kind `Act`): `Type=notify`, `NotifyAccess=main`, and
+`READY=1` with `sd_notify_barrier(3)`'s barrier at the act's successful
+end, so that the early count is a failed start (`Result=protocol`), never
+a silent success. Its program then writes to the manager's notify socket,
+path **N** of the table, which says nothing but its own unit's state, from
+its main process alone.
+
+Point 1 already names the notify socket among what a `/run` of its own
+shows "for a service systemd waits for", whatever the case: so such a unit
+is root that may open a local socket, whatever its case says of sockets
+(`Root::local_sockets`), and is held to this decision whole -- `AF_UNIX`
+alone, its network namespace its own; a `/run` of its own that shows the
+notify socket and what its caller names, never the manager's private
+socket or its Varlink services (point 1); and a user namespace of its own
+(point 4, but for its one exception, `Root::machine_users`), in which no
+other process's root opens to it through `/proc/<pid>`. What the unit
+reaches of the manager is the notify socket alone, path N, which the early
+key and the power service reach already; what the rest of its case's
+units reach is unchanged.
+
+**What path N reaches, and the coordinator's weighing of 2026-12-31.** A
+message is taken from the unit's main process alone (`NotifyAccess=main`)
+and is said of its own unit -- but for one: systemd takes a `MAINPID=` that
+names a process outside the unit from a sender of uid 0
+(`service_notify_message`, "does not belong to service, but we'll accept
+it"), and root in a user namespace of its own is uid 0 to systemd. Said
+plainly: **a floor process taken over can have systemd kill one other
+process at the unit's next stop** -- it names that process its unit's main
+process, and the stop (a shutdown, a restart) sends it `KillSignal=`; PID
+1 and the manager itself excepted. In a PID namespace of its own and under
+`ProtectProc=invisible` it sees no process of the machine to name, but a
+number may be guessed. The reach is path N's for every unit of root's on
+it -- the early key's and the power service's since they told their
+manager -- and no directive of systemd's takes it away but
+`NotifyAccess=none`, which ends the form. The coordinator weighed it on
+2026-12-31 a weighing within §12b and this decision: a program of
+atomos's own whose code would have to be taken over first, against a
+silent early success at every start the race strikes. Roadmap M24.110
+drops the reach once systemd offers a way to refuse `MAINPID=` from a
+root sender. The first is the minimum's check, `atomos-update-floor.service`
+(`Root::Update`), which reaches no other socket; the claim
+`hardening:manager_out_of_reach` asks it like every such unit, where it
+still runs when asked.
 
 ## Alternatives
 
