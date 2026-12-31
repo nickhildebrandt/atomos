@@ -3628,6 +3628,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
  "atomos-event-loop",
@@ -3636,6 +3637,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-sysroot",
  "atomos-test-world",
  "atomos-uuid",
  "jiff",

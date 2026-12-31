@@ -1221,7 +1221,8 @@ fn sysroot_task(
         .ok();
     // Every component of the sysroot, by the recipe whose result an image
     // installs: FFmpeg's and OpenZFS's, built; libpq, Debian's packages of
-    // it, installed by the modules that lay an environment from the archive.
+    // it, installed by the modules that lay an environment from the archive;
+    // and the firmware every test machine starts on.
     let laying: Vec<_> = registry
         .derived()
         .filter(|(module, _)| module.upstream().is_some())
@@ -1248,6 +1249,12 @@ fn sysroot_task(
             release: packaged::LIBPQ.release,
             making: sysroot::Making::Facility(&libpq),
             room: packaged::ROOM,
+        },
+        sysroot::Component {
+            name: "ovmf",
+            release: atomos_modules::ovmf::VERSION,
+            making: sysroot::Making::Facility(&atomos_modules::ovmf::firmware),
+            room: atomos_modules::ovmf::ROOM,
         },
     ];
     let mirrors = oracles::mirrors()?;

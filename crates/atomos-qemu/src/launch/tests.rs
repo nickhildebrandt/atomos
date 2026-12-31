@@ -42,6 +42,7 @@ fn machine(directory: &Path, disks: Vec<Disk>) -> Machine {
         start: Start::Held,
         clock: None,
         directory: directory.to_owned(),
+        firmware: directory.join("code.fd"),
         variables: directory.join("vars.fd"),
         tpm: None,
         serial: Serial::Socket {

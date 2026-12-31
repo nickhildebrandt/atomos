@@ -289,8 +289,8 @@ fn said(entry: &Entry) -> String {
 }
 
 /// One component, as [`lay`] takes it: its pin, what the facility made of
-/// each path of the sysroot -- every path [`crate::is_development`] takes
-/// of its result -- and the step key it made it under.
+/// each path of the sysroot -- every path [`crate::holds`] takes of its
+/// result -- and the step key it made it under.
 #[derive(Debug, Clone, Copy)]
 pub struct Made<'a> {
     /// The pin.
@@ -363,8 +363,16 @@ fn unwritten(path: &Path) -> impl FnOnce(std::io::Error) -> Unlaid + '_ {
 
 /// Whether `made` is exactly what `pin` names, every path there as named
 /// and no other: where not, under another step key than the pin's, a pin
-/// of an older recipe, and under its own, the first path that is not.
-fn agrees(
+/// of an older recipe, and under its own, the first path that is not --
+/// what [`lay`] asks of every component first, and what a laying asks to
+/// know which results it must not keep.
+///
+/// # Errors
+///
+/// [`Unlaid::Recipe`] under another step key; under the pin's own, the
+/// first path that is not as pinned: [`Unlaid::Lacking`],
+/// [`Unlaid::Differs`] or [`Unlaid::Unpinned`].
+pub fn agrees(
     &Made {
         pin,
         made,

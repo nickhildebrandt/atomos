@@ -424,6 +424,134 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     refused(&forged, the_release(SHA256, KEY_SHA256), "the signed list");
 }
 
+/// The fixture release's archive at a forge's address of a commit, pinned
+/// by `tree` and `content`, as a module's recipe pins edk2 and the
+/// submodules it takes in (`atomos_modules::ovmf`).
+fn committed_source(tree: &str, content: &str) -> Source {
+    atomos_yaml::read(&format!(
+        "url: https://example.org/archive/1.0.tar.gz\ncommit:\n  branch: master\n  commit: {}\n  \
+         tree: {tree}\n  content: {content}\n  reason: the project signs no commit\n",
+        "1".repeat(40)
+    ))
+    .expect("a source")
+}
+
+/// `source`, released at `released`, carrying no key and no tag object.
+fn unkeyed<'a>(source: &'a Source, released: &'a Moment) -> Release<'a> {
+    Release {
+        source,
+        tag: "1.0",
+        released,
+        signer: None,
+        object: None,
+    }
+}
+
+/// Requirement: a module's recipe takes a forge's archive of a commit on
+/// the content it holds -- git's tree and atomos's canonical SHA-256 --
+/// fetched once and kept in the source store by that content, an archive
+/// made anew on each fetch having no bytes to keep it under, and refused
+/// where either pin differs, where nothing answers or where it is no
+/// archive (ovmfsipi: edk2 at the commit decision 0300's exception names).
+/// Technique: one example asked twice, then of a store that answers
+/// nothing, and a breaker per pin. Oracle: the fixture's content as `git
+/// write-tree` and the canonical form computed apart name it
+/// (`tests/release.rs`, 2026-12-24).
+#[test]
+fn a_commit_s_archive_is_taken_on_its_content_and_kept_by_it() {
+    const TREE: &str = "09f0c5449f85bcb8986bc8dbe0f924cd7f9064dc";
+    const CONTENT: &str = "79b8bb56ae9e8a95f61376858af01383ec516b8e435edb1c169b68735f68f948";
+    const URL: &str = "https://example.org/archive/1.0.tar.gz";
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let archive = include_bytes!("fixtures/release/release-1.0.tar.gz");
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let answering = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        assert_eq!(url, URL, "the archive alone is fetched: no list beside it");
+        asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(archive.to_vec())
+    };
+    let unasked = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        Err(Unfetched::from(atomos_oci::fetch::Error::Refused {
+            url: url.to_owned(),
+            status: 404,
+        }))
+    };
+    let released = listed();
+    let now = after_the_release();
+    let pinned = committed_source(TREE, CONTENT);
+    for _ in 0..2 {
+        assert_eq!(
+            facility::source(
+                &cache,
+                (&answering, &answering),
+                unkeyed(&pinned, &released),
+                now
+            )
+            .expect("the commit's content"),
+            archive
+        );
+    }
+    assert_eq!(
+        asked.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "fetched once, then taken from the store by its content"
+    );
+    assert_eq!(
+        facility::source(
+            &cache,
+            (&unasked, &unasked),
+            unkeyed(&pinned, &released),
+            now
+        )
+        .expect("kept"),
+        archive
+    );
+    let elsewhere = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let empty = Cache::at(elsewhere.path()).expect("a store");
+    let refused = |source: &Source, why: &str| {
+        let refusal = facility::source(
+            &empty,
+            (&answering, &answering),
+            unkeyed(source, &released),
+            now,
+        )
+        .expect_err("refused");
+        assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
+    };
+    let other_tree = "2".repeat(40);
+    refused(
+        &committed_source(&other_tree, CONTENT),
+        &format!("holds the tree {TREE} with the content SHA-256 {CONTENT}"),
+    );
+    let other_content = "3".repeat(64);
+    refused(
+        &committed_source(TREE, &other_content),
+        &format!("pins the tree {TREE} with {other_content}"),
+    );
+    let refusal = facility::source(
+        &empty,
+        (&unasked, &unasked),
+        unkeyed(&pinned, &released),
+        now,
+    )
+    .expect_err("nothing answers");
+    assert!(refusal.0.contains("answered 404"), "{}", refusal.0);
+    let garbled = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(b"no archive".to_vec()) };
+    let refusal = facility::source(
+        &empty,
+        (&garbled, &garbled),
+        unkeyed(&pinned, &released),
+        now,
+    )
+    .expect_err("no archive");
+    assert!(
+        refusal.0.contains("its content does not read"),
+        "{}",
+        refusal.0
+    );
+}
+
 #[test]
 fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
