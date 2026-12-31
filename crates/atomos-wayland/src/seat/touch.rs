@@ -29,6 +29,7 @@ use atomos_wayland_server::{Client, ClientId, DataInit, Dispatch, DisplayHandle,
 
 use super::{Inner, SeatState, of_client};
 use crate::locking::locked;
+use crate::selection::Act;
 use crate::serial::Serial;
 
 /// A point down on the touch screen: its number, and the surface it went
@@ -94,8 +95,11 @@ impl SeatState {
     }
 
     /// The point `id` went down at `time` on `surface`, at `x`, `y` of it:
-    /// told to its client. Returns the serial, where a client was told; a
-    /// point already down, or on a surface gone, is told to none.
+    /// told to its client, where it holds a `wl_touch`, as an act of the
+    /// person's in it, as a button's press is: a secret offered to it may
+    /// be read after it.
+    /// Returns the serial, where a client was told; a point already down,
+    /// or on a surface gone, is told to none.
     #[must_use = "the serial is what a popup's grab or a move is asked for with"]
     pub fn touch_down(
         &self,
@@ -116,8 +120,13 @@ impl SeatState {
             client: client.clone(),
         });
         let serial = self.next_serial();
+        let mut told = false;
         for touch in of_client(&inner.touches, &client) {
             touch.down(serial.into(), time, surface, id, x, y);
+            told = true;
+        }
+        if told {
+            inner.selections.acted(&client, Act::Touch);
         }
         Some(serial)
     }

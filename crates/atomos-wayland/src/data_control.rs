@@ -322,7 +322,10 @@ where
 
 impl<D> Dispatch<ExtDataControlSourceV1, ControlSourceData, D> for DataControlState
 where
-    D: Dispatch<ExtDataControlSourceV1, ControlSourceData> + RetainedHandler + 'static,
+    D: Dispatch<ExtDataControlSourceV1, ControlSourceData>
+        + RetainedHandler
+        + SelectionHandler
+        + 'static,
 {
     fn request(
         state: &mut D,
@@ -354,18 +357,19 @@ where
     }
 
     fn destroyed(
-        _state: &mut D,
+        state: &mut D,
         _client: ClientId,
         source: &ExtDataControlSourceV1,
         data: &ControlSourceData,
     ) {
         let seat = locked(&data.inner).offered.seat.clone();
         if let Some(seat) = seat.as_ref().and_then(Weak::upgrade) {
+            let at_us = state.monotonic_us();
             let mut inner = locked(&seat);
             let gone = Source::Control(source.clone());
-            inner.selections.source_gone::<Clipboard>(&gone);
+            inner.selections.source_gone::<Clipboard>(&gone, at_us);
             let gone = Source::Control(source.clone());
-            inner.selections.source_gone::<Primary>(&gone);
+            inner.selections.source_gone::<Primary>(&gone, at_us);
             inner.selections.forget_stand_in(source);
         }
     }
@@ -404,7 +408,10 @@ where
         }
         // A new serial, as for an input: the history's choice is newer than
         // every serial a client was handed before it.
-        let granted = state.grants_control().then(|| seat.serials().next_serial());
+        let granted = (
+            state.grants_control().then(|| seat.serials().next_serial()),
+            state.monotonic_us(),
+        );
         let mut inner = locked(seat.inner());
         if primary {
             inner.selections.control::<Primary>(source, granted);

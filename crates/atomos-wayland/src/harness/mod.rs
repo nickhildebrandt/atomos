@@ -177,6 +177,9 @@ pub struct Harness {
     /// Whether the field with the focus is sensitive -- a password's --:
     /// what [`Act::Sensitive`] turns.
     pub sensitive_field: bool,
+    /// How many reads of a copied secret were withheld, before any act of
+    /// the person's reached their reader: the harness keeps no journal.
+    pub secrets_withheld: u32,
     /// How many steps of gestures were made: which the next
     /// [`Act::Gesture`] makes.
     pub gesture_steps: u32,
@@ -289,6 +292,7 @@ impl Harness {
             now_us: 0,
             drag_moves: 0,
             sensitive_field: false,
+            secrets_withheld: 0,
             gesture_steps: 0,
             pointer_motions: 0,
             pointer_at: (1.0, 1.0),
@@ -441,13 +445,15 @@ impl Harness {
         }
     }
 
-    /// A frame shown: each motion that ends told it ended, as though its
-    /// end had come, what waited for its time applied, each live surface's
-    /// callbacks answered, then every barrier cleared after the frame
-    /// latched it and what waited for one applied.
+    /// A frame shown: a copied secret whose time is up unset, as a
+    /// compositor's loop unsets it; each motion that ends told it ended, as
+    /// though its end had come, what waited for its time applied, each live
+    /// surface's callbacks answered, then every barrier cleared after the
+    /// frame latched it and what waited for one applied.
     fn present(&mut self) {
         self.now_us = self.now_us.saturating_add(16_667);
         let now_us = self.now_us;
+        let _ended = self.seat.end_secrets(now_us);
         self.motions.retain(|(_, running)| {
             if running.request.motion.ends_us().is_none() {
                 return running.object.is_alive();
@@ -649,6 +655,17 @@ impl SelectionHandler for Harness {
     fn stands_in_for(&self, _client: &Client) -> bool {
         true
     }
+
+    /// The harness's clock, a frame's length on at each frame shown.
+    fn monotonic_us(&self) -> i64 {
+        self.now_us
+    }
+
+    /// Counted: the harness keeps no journal, and its clients' reads of a
+    /// secret before any act are what a fuzz target drives.
+    fn secret_withheld(&mut self, _client: &Client) {
+        self.secrets_withheld = self.secrets_withheld.saturating_add(1);
+    }
 }
 
 /// A drag granted for the latest serial alone, as for a press; it goes on
@@ -764,6 +781,7 @@ impl SessionManagementHandler for Harness {
 #[cfg(test)]
 #[cfg(feature = "harness")]
 mod tests {
+    use atomos_wayland_protocols::selection::SECRET_MARK;
     use atomos_wayland_server::Display;
 
     use super::Harness;
@@ -827,6 +845,35 @@ mod tests {
         input.extend(offered(10));
         input.extend([9, 0, 10, 1]);
         assert_eq!(driver.run(&input), Ending::Served);
+    }
+
+    /// Verifies: R22.37. Technique: state-transition. Oracle: specification
+    /// (D-20261227-2253-3: "a program gets a copied secret only after a
+    /// click or key in it").
+    ///
+    /// A secret the client copied -- its source offers the mark -- read
+    /// twice through its offer before any act of the person's reached the
+    /// client, which has no keyboard or pointer: both reads withheld, and
+    /// told to the harness once, for the one offer.
+    #[test]
+    fn a_read_of_a_secret_before_any_act_is_withheld_and_told_once() {
+        let mut driver = transferring();
+        // A surface (4), given the focus; a data device (5) and a source (6)
+        // offering the text and the mark, made the clipboard for the latest
+        // serial: its offer held (7).
+        let mut input = vec![0, 0, ACT_BASE + 3, 2, 1, 1, 2, 0];
+        input.extend(offered(6));
+        input.extend([6, 0, u8::try_from(SECRET_MARK.len()).expect("a short type")]);
+        input.extend(SECRET_MARK.as_bytes());
+        input.extend([5, 1, 6, 1]);
+        // `receive` of `text/plain` on the offer, into a pipe, twice.
+        for _ in 0..2 {
+            input.extend([7, 1, 10]);
+            input.extend(b"text/plain");
+            input.push(2);
+        }
+        assert_eq!(driver.run(&input), Ending::Served);
+        assert_eq!(driver.harness().secrets_withheld, 1);
     }
 
     /// Verifies: M0.611. Technique: state-transition. Oracle: specification.
