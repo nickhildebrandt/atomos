@@ -2423,7 +2423,7 @@ can test.
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
-| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it |
+| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes and whether another terminal may draw them otherwise, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it |
 | `atomos-terminal-input` | The bytes a terminal sends a program, read once: keys in xterm's and the Linux console's sequences and in kitty's keyboard protocol, SGR mouse reports, bracketed paste, focus and the replies to a program's queries, a sequence cut by a read held until it is whole and a lone Escape decided at one deadline |
 | `atomos-text` | Text: shaping, fonts and outlines, segmentation, bidi, paragraph layout |
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts, the one table each is said and shown by, and the categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
@@ -9448,7 +9448,15 @@ follows, and never narrower than a terminal draws: no hand-written width
 table, and no second Unicode version. The database's files are taken in by
 `cargo xtask unicode <directory>` from where they were fetched by hand,
 checked against their published SHA-256 first; the table is written by
-`cargo xtask fix`, never by hand.
+`cargo xtask fix`, never by hand. The same generated file says each
+character's width class, `width_class`: whether its columns rest on East
+Asian Width's ambiguous value, on private use or on emoji presentation,
+which terminals other than atomos's draw differently, so that a program
+that follows the terminal it draws on -- the Shell's two settings of these
+widths -- applies its choice on top of the one generator's tables, never
+by a width table of its own (REQ-OUT-9). The classes stand in a table
+beside the columns' rather than in it: carried in it, they made the
+columns' search a fifth slower.
 
 **Every property of Unicode the text stack reads is the same database's**
 (decision 0397, amending 0393 point 9): the libraries keep their own

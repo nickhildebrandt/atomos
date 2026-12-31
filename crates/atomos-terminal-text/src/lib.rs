@@ -19,7 +19,9 @@
 //!   comes from one table generated from the Unicode Character Database
 //!   ([`UNICODE_VERSION`]), its files in this crate's
 //!   `data/character-database/`, by the rules glibc's `wcwidth(3)` follows,
-//!   and never narrower than a terminal draws it.
+//!   and never narrower than a terminal draws it; and whether a terminal
+//!   that is not atomos's may draw a character otherwise, its
+//!   [`WidthClass`] ([`width_class`]).
 //! - **Where a text breaks** into the lines a terminal of a given width
 //!   shows is one word wrap, [`wrap`]: at spaces alone, never inside a word
 //!   or at a no-break space, each paragraph keeping its own indentation and
@@ -36,6 +38,6 @@ mod foreign;
 pub mod transcript;
 mod wrap;
 
-pub use columns::{Advances, UNICODE_VERSION, advances, columns, width};
+pub use columns::{Advances, UNICODE_VERSION, WidthClass, advances, columns, width, width_class};
 pub use foreign::{Control, Foreign, Piece, Pieces, unquoted};
 pub use wrap::{Margins, widest_word, wrap};
