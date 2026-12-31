@@ -706,6 +706,10 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                 .value::<Parsed<i64>>(&command_line::AT)?
                 .map(|Parsed(at)| at),
         ),
+        // A certificate a project's test has this machine ask of another
+        // (`tls` with `by`), by the machine's own client and the prober's
+        // judgment.
+        ["ask-certificate"] => certificate_asked(invocation)?,
         // How long a connection to the machine takes, as a client waits for
         // it (Q-256).
         ["time-connections"] => probe::timing::time_connections(endpoint(invocation, 0)?),
@@ -789,6 +793,20 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
         ),
         _ => return Ok(None),
     }))
+}
+
+/// `ask-certificate`'s words read, and the certificate they name asked
+/// from the machine itself ([`probe::tls::asked_here`]).
+fn certificate_asked(invocation: &Invocation) -> Result<ExitCode, Unreadable> {
+    Ok(probe::tls::asked_here(
+        (&one::<String>(invocation, 0)?, one(invocation, 1)?),
+        (
+            &one::<String>(invocation, 3)?,
+            one::<std::num::NonZeroU64>(invocation, 2)?,
+        ),
+        invocation.value::<std::num::NonZeroU64>(&command_line::VALID_FOR)?,
+        invocation.flag(&command_line::UNTRUSTED),
+    ))
 }
 
 /// [`ran`]'s command where the tree does not yet declare its words one by
