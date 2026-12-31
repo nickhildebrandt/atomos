@@ -42,4 +42,19 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
         assert!(said.contains(&format!("  - '{way}'")), "{said}");
     }
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    // A way it knows with a word after it that is not `without-early-key`:
+    // refused the same, by the tree, the one word it takes there said.
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
+        .args(["early", "tpm", "with-it"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    assert!(said.lines().all(|line| line.starts_with(&entry)), "{said}");
+    assert!(
+        said.contains("invalid argument 'with-it' for 'EARLY-KEY'"),
+        "{said}"
+    );
+    assert!(said.contains("  - 'without-early-key'"), "{said}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
 }

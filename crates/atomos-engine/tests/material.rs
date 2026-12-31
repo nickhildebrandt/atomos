@@ -332,8 +332,9 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
     assert!(printed.contains("vault: Some(\"20 bytes\")"), "{printed}");
     // And the PCR policy keys by their names alone.
     assert!(
-        printed
-            .contains("policy: PolicyKeys { moment: PolicyKey { .. }, ready: PolicyKey { .. } }"),
+        printed.contains(
+            "policy: PolicyKeys { moment: PolicyKey { .. }, ready: PolicyKey { .. }, pools: false }"
+        ),
         "{printed}"
     );
 }

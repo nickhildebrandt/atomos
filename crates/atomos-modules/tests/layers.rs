@@ -81,12 +81,15 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // amendment of 2026-12-30 (block oneprofileloader), until the halt's
     // own order moves it (unitwalls2's `AtShutdown`).
     ("atomos-apparmor-profiles.service", true, Layer::Clock),
-    // Storage: the pools, their room and keys, the ARC's share of memory,
-    // what looks after them, and a restore carried out before the datasets
-    // mount.
+    // Storage: the pools, their room and keys, the barrier before them, the
+    // ARC's share of memory, what looks after them, and a restore carried
+    // out before the datasets mount.
     ("atomos-pool-", false, Layer::Storage),
     ("atomos-early-key.service", true, Layer::Storage),
     ("atomos-early-unlock.service", true, Layer::Storage),
+    // The barrier before the pools, which ends the moment the vault's seal
+    // opens in before any pool is read (roadmap M4.60).
+    ("atomos-pcrphase-pools.service", true, Layer::Storage),
     ("atomos-scrub-", false, Layer::Storage),
     ("atomos-trim-", false, Layer::Storage),
     ("atomos-device-errors-", false, Layer::Storage),
