@@ -18,7 +18,7 @@
 
 use atomos_cryptography::identity::Public as Seeded;
 use atomos_vault::administrator::rights::Scope;
-use atomos_vault::administrator::{Administrator, Appointment, Recovery, RecoveryUse};
+use atomos_vault::administrator::{Administrator, Appointment, Recovery, RecoveryUse, Sheet};
 use atomos_yaml_edit::{
     self as edit, Document, Operation, Path, Placement, Scalar, Substitution, Value,
 };
@@ -43,7 +43,9 @@ const ENTRY: [&str; 13] = [
 
 /// The keys of the recovery key's block, in the order the reference writes
 /// them.
-const RECOVERY: [&str; 6] = ["key", "created", "scope", "made", "used", "rotated"];
+const RECOVERY: [&str; 7] = [
+    "key", "created", "scope", "made", "used", "rotated", "printed",
+];
 
 /// The keys of a use of the recovery key, in the order the reference writes
 /// them.
@@ -170,6 +172,26 @@ pub enum Change<'a> {
         uses: usize,
         /// Their signature linking `old` to `new`.
         link: &'a str,
+    },
+    /// `printed`, a print of the recovery key's emergency sheet, by `by`
+    /// with `signature`, at the end of the block's `printed` -- begun where
+    /// there is none.
+    SheetPrinted {
+        /// What the sheet says, and the day.
+        printed: &'a Sheet,
+        /// The administrator who printed it.
+        by: &'a str,
+        /// Their signature over it.
+        signature: &'a str,
+    },
+    /// The `index`th print of the emergency sheet, from nought, signed anew
+    /// with `signature` by the administrator who printed it, their key
+    /// renewed.
+    PrintVouched {
+        /// Which print.
+        index: usize,
+        /// Their signature over it, by their new key.
+        signature: &'a str,
     },
     /// The `index`th replacement of the recovery key, from nought, signed
     /// anew by `by` with `signature`.
@@ -329,6 +351,16 @@ fn made(document: &mut Document, change: &Change<'_>) -> Result<(), Error> {
             )
         }
         Change::RecoveryUsed { used, signature } => recovery_used(document, used, signature),
+        Change::SheetPrinted {
+            printed,
+            by,
+            signature,
+        } => sheet_printed(document, printed, (by, signature)),
+        Change::PrintVouched { index, signature } => {
+            let item = counted(document, "printed", index, "print")?;
+            let whose = (&item, "a print of the emergency sheet");
+            set(document, whose, "signature", armoured_text(signature))
+        }
         Change::RecoveryRotated {
             old,
             new,
@@ -421,6 +453,41 @@ fn recovery_used(
         ("signature", armoured(signature)),
     ]);
     appended(document, &block, ("used", item), &RECOVERY)
+}
+
+/// `printed`, by `by` with `signature`, at the end of `document`'s recovery
+/// key's `printed`: a domain or a root it does not say left out.
+fn sheet_printed(
+    document: &mut Document,
+    printed: &Sheet,
+    (by, signature): (&str, &str),
+) -> Result<(), Error> {
+    let block = recovery_in(document)?;
+    let mut fields = vec![
+        ("on", Value::plain(&printed.on.to_string())),
+        ("by", Value::text(by)),
+        ("key", Value::text(&printed.key)),
+        ("name", Value::text(&printed.name)),
+    ];
+    fields.extend(
+        printed
+            .domain
+            .as_deref()
+            .map(|domain| ("domain", Value::text(domain))),
+    );
+    fields.extend(
+        printed
+            .root
+            .as_deref()
+            .map(|root| ("root", Value::text(root))),
+    );
+    fields.push(("signature", armoured(signature)));
+    appended(
+        document,
+        &block,
+        ("printed", Value::mapping(fields)),
+        &RECOVERY,
+    )
 }
 
 /// The `index`th use of `document`'s recovery key confirmed by `by`,
@@ -737,7 +804,7 @@ mod tests {
     use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::seed::Seed;
     use atomos_vault::administrator::{
-        Administrator, Appointment, PrivateKey, Recovery, RecoveryUse,
+        Administrator, Appointment, PrivateKey, Recovery, RecoveryUse, Sheet,
     };
     use atomos_yaml_edit::Value;
 
@@ -1625,5 +1692,109 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// Verifies: REQ-STATUS-40. Technique: scenario. Oracle: specification.
+    /// Each print of the emergency sheet at the end of the block's
+    /// `printed`, the list begun at its place after `rotated`, a domain and
+    /// a root the sheet does not say left out.
+    #[test]
+    fn each_print_of_the_sheet_is_written_after_the_last_with_what_it_says() {
+        let first = record("2026-12-12", "office");
+        let written = changed(
+            PROJECT,
+            &[Change::RecoveryMade {
+                record: &first,
+                by: "ada",
+                signature: "ONE\n",
+            }],
+        )
+        .expect("written");
+        let bare = Sheet {
+            key: "SHA256:abc".to_owned(),
+            on: "2026-12-12".parse().expect("a day"),
+            name: "office".to_owned(),
+            domain: None,
+            root: None,
+        };
+        let full = Sheet {
+            on: "2027-01-02".parse().expect("a day"),
+            domain: Some("office.example".to_owned()),
+            root: Some("AB:CD".to_owned()),
+            ..bare.clone()
+        };
+        let once = changed(
+            &written,
+            &[Change::SheetPrinted {
+                printed: &bare,
+                by: "ada",
+                signature: "PRINTED\n",
+            }],
+        )
+        .expect("recorded");
+        assert!(
+            once.ends_with(
+                "      ONE\n  printed:\n    - on: 2026-12-12\n      by: ada\n      key: \
+                 SHA256:abc\n      name: office\n      signature: |\n        PRINTED\n"
+            ),
+            "{once}"
+        );
+        let twice = changed(
+            &once,
+            &[Change::SheetPrinted {
+                printed: &full,
+                by: "bert",
+                signature: "AGAIN\n",
+            }],
+        )
+        .expect("recorded");
+        assert!(
+            twice.ends_with(
+                "        PRINTED\n    - on: 2027-01-02\n      by: bert\n      key: \
+                 SHA256:abc\n      name: office\n      domain: office.example\n      root: \
+                 AB:CD\n      signature: |\n        AGAIN\n"
+            ),
+            "{twice}"
+        );
+        // Signed again in place, by the printer's renewed key, what follows
+        // kept; a print that is not there refused.
+        let again = changed(
+            &twice,
+            &[Change::PrintVouched {
+                index: 0,
+                signature: "RENEWED\n",
+            }],
+        )
+        .expect("signed again");
+        assert!(
+            again.contains("      signature: |\n        RENEWED\n    - on: 2027-01-02\n")
+                && !again.contains("PRINTED")
+                && again.ends_with("        AGAIN\n"),
+            "{again}"
+        );
+        assert!(matches!(
+            changed(
+                &twice,
+                &[Change::PrintVouched {
+                    index: 2,
+                    signature: "X\n",
+                }],
+            ),
+            Err(Error::Uncounted {
+                what: "print",
+                index: 2
+            })
+        ));
+        assert!(matches!(
+            changed(
+                PROJECT,
+                &[Change::SheetPrinted {
+                    printed: &bare,
+                    by: "ada",
+                    signature: "X\n",
+                }],
+            ),
+            Err(Error::NoRecoveryKey)
+        ));
     }
 }

@@ -850,11 +850,11 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<(), Error> {
 pub(crate) fn keep_file(
     directory: &Path,
     file: &str,
-    contents: &str,
+    contents: impl AsRef<[u8]>,
     mode: u32,
 ) -> Result<bool, Error> {
     make(directory)?;
-    write(directory, file, contents.as_bytes(), mode)
+    write(directory, file, contents.as_ref(), mode)
 }
 
 /// One file of `contents` at `mode`, in place of the one that is there: the
