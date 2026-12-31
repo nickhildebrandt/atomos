@@ -60,9 +60,15 @@ fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() 
     let declared = atomos_config::error::Location { line: 1, column: 1 };
     let scans = scans_step("ada", declared).summary;
     let summaries = |programs: &[&'static atomos_programs::Program]| -> Vec<String> {
-        persons_steps("ada", declared, programs, Vec::new())
-            .map(|step| step.summary)
-            .collect()
+        persons_steps(
+            "ada",
+            declared,
+            programs,
+            Vec::new(),
+            &crate::systemd::Keyed::default(),
+        )
+        .map(|step| step.summary)
+        .collect()
     };
     let without = summaries(&[&atomos_programs::COMPOSITOR]);
     let with = summaries(&[&atomos_programs::COMPOSITOR, &atomos_programs::SCAND]);

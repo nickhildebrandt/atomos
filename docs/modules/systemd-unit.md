@@ -94,7 +94,17 @@ by nothing, pulled in by nothing, started by nothing but itself.
 
 The unit's own facts are where it stands among the other units and what
 activates it: `after`, `before`, `wants`, `requires`, `bound_to`, `part_of`,
-`reloaded_with`, `mounts` (`RequiresMountsFor=`), `conditions`, `run_if`
+`reloaded_with`, `mounts` (`RequiresMountsFor=`), `keyed` (the mount points
+of the datasets a key opens: each that holds one of `mounts` is asked
+`ConditionPathIsMountPoint=`, so that the unit is skipped, never failed,
+where its key was not loaded at this start, rather than started on the empty
+directory beneath -- the one rule of what keeps a person's or a service's
+data on such a dataset, Q-499 and the coordinator's ruling of 2026-12-30
+22:13; a state place's unit, the image's or a package's, is asked the same
+in a drop-in of its own, `10-atomos-on-its-dataset.conf`
+(`on_its_dataset`); Kea and the threat feeds' fetcher, which Q-499 keeps
+running on memory, are its exceptions, listed by name in `IN_MEMORY`
+alone), `conditions`, `run_if`
 (`ExecCondition=`), `listening`, `accepting` and `serving` (its socket unit:
 a socket of records, the connections it accepts, or sockets on the network
 systemd binds for it, whose networks it says on the service's unit too,
@@ -129,7 +139,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `kind` | `Simple`, `Exec`, `Batch` (as `Exec`, and it ends by itself once its work is done: a run whose start does not wait for its end -- the threat feeds' fetch, which its timer starts), `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended), `Notify`, or `Forking` (up once the program systemd started has handed itself to a child and exited: the readiness of a daemon with no other way to say it -- `ssh-agent`, which binds its socket before it forks) |
 | `user` | `Dynamic`, `Fixed(name)` for an account another module created -- never `root` or `0`, refused -- or `Root(case)`, one of the closed list of cases that cannot run as anybody else (below) |
 | `layer` | The layer it stands in ([decision 0152](../decisions/0152-layer-isolation.md)), `atomos_config::layers::Layer`, said as `Slice=` its layer's slice, and beside it `OOMScoreAdjust=` its layer's weight to the kernel's killer (`Layer::oom_score_adjust`: -999 for the base's, 500 for the workload's; decision 0152 §5 as amended 2026-12-27) where its program says none of its own -- `base.slice` for the clock, `base-storage.slice`, `base-network.slice`, `base-trust.slice`, `base-agent.slice`, or `workload.slice`: `Workload` unless the caller declares it in the base (`Service::in_layer`), as protection is a privilege, declared as a capability is. The one way a unit names its slice |
-| `failing` | What its failing does to the machine: `Said` (the unit failed, what needs it does not start), `Halts` (`FailureAction=halt`, the reason on the console: the early key that does not load, Q-399) or `FallsBack` (`OnFailure=atomos-update-fallback.service`: a version on trial starts the version before, one marked good runs on -- the vault that does not open on a machine whose versions an administrator signs, decision 0152 §7) |
+| `failing` | What its failing does to the machine: `Said` (the unit failed, what needs it does not start), `Halts` (`FailureAction=halt`, the reason on the console; since 2026-12-30 no longer the early key that does not load, which fails as the vault's gate does, decision 0152 §7 as amended) or `FallsBack` (`OnFailure=atomos-update-fallback.service`: a version on trial starts the version before, one marked good runs on -- the vault that does not open on a machine whose versions an administrator signs, decision 0152 §7) |
 | `writable` | Paths it may write beside its own directories (`ReadWritePaths=`), each a visible exception to `ProtectSystem=strict` -- for a user of the moment only with `leaves_nothing` (below) |
 | `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always`, `OnFailure`, `Backing(Backoff)` (started again only on the status that asks for it, after waits that double), or `Recovering(Recovery)`: after every failure, after waits that grow from `first` to `last` in `steps` (`RestartSec=`, `RestartSteps=`, `RestartMaxDelaySec=`), and with no start limit (`StartLimitIntervalSec=0`) -- for a daemon a passing fault must not leave stopped for good, a network's Kea and the ingress program's clients' teller. A span that is not one is refused |
