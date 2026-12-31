@@ -237,6 +237,63 @@ pub(super) struct Selection<Index: Copy> {
     /// the intersection of its servers' intervals may say a time outside
     /// it.
     pub(super) held: Interval,
+    /// The span they agree in.
+    pub(super) span: Interval,
+    /// The stretches a majority of every operator counted covers with its
+    /// interval -- not only those that give the time, so that a liar does
+    /// not pick the electorate.
+    pub(super) covered: Vec<Interval>,
+}
+
+impl<Index: Copy> Selection<Index> {
+    /// Where a time combined at `offset` is set: the nearest point of
+    /// where it is held that a majority of the operators' intervals
+    /// covers; where that holds none, the nearest point of the span one
+    /// covers -- the span's ends are such points, as `m - f` intervals
+    /// overlap there and `2f < m`. None only where no point is covered.
+    /// With one operator lying, the time so lies in an honest operator's
+    /// interval (decision 0207, amended 2026-12-31).
+    pub(super) fn place(&self, offset: f64) -> Option<f64> {
+        let nearest = |within: Interval| {
+            self.covered
+                .iter()
+                .filter_map(|stretch| stretch.meeting(within))
+                .map(|piece| offset.max(piece.low).min(piece.high))
+                .min_by(|one, other| (one - offset).abs().total_cmp(&(other - offset).abs()))
+        };
+        nearest(self.held).or_else(|| nearest(self.span))
+    }
+}
+
+/// The stretches of the operators' intervals `voiced` where `needed` of
+/// them overlap at least, its bounds included: intervals that touch
+/// overlap.
+fn covered(voiced: &[Voiced], needed: usize) -> Vec<Interval> {
+    let mut edges: Vec<(f64, Edge)> = Vec::with_capacity(2 * voiced.len());
+    for one in voiced {
+        edges.push((one.interval.low, Edge::Start));
+        edges.push((one.interval.high, Edge::End));
+    }
+    edges.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(&other.1)));
+    let mut stretches = Vec::new();
+    let mut open = 0usize;
+    let mut from = None;
+    for (time, edge) in edges {
+        if edge == Edge::Start {
+            open += 1;
+            if open == needed {
+                from = Some(time);
+            }
+        } else {
+            if open == needed
+                && let Some(low) = from.take()
+            {
+                stretches.push(Interval { low, high: time });
+            }
+            open = open.saturating_sub(1);
+        }
+    }
+    stretches
 }
 
 /// The sources of the operators that agree on the time, those that give
@@ -323,6 +380,8 @@ pub(super) fn select<Index: Copy>(
             agreeing: of(&agreeing),
             steering: of(&steering),
             held,
+            span: agreed,
+            covered: covered(&voiced, operators.len() / 2 + 1),
         }
     })
 }
@@ -689,10 +748,9 @@ mod tests {
             &AlgorithmConfiguration::default(),
         )
         .expect("one steering at least");
-        let time = combined
-            .estimate
-            .held_within(selected.held.low, selected.held.high)
-            .offset();
+        let time = selected
+            .place(combined.estimate.offset())
+            .expect("a point a majority covers");
         (time, combined.leap_indicator)
     }
 
@@ -856,6 +914,54 @@ mod tests {
         both.leap_indicator = NtpLeapIndicator::Leap61;
         let selected = select(two(), &algorithm, &[both, liar]).expect("agreed");
         assert_eq!(time_of(&selected).1, NtpLeapIndicator::Leap61);
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_time_is_set_only_where_a_majority_of_the_operators_intervals_covers_it() {
+        let algorithm = AlgorithmConfiguration::default();
+        // An honest operator at 0 s, give or take 10 ms; a second whose
+        // path was held back 0.49 s one way, its centre 0.245 s off and its
+        // interval reaching back to 0 s; a liar at 0.4 s of a microsecond.
+        // RFC 5905 allowing one wrong spans 0 s to 0.4 s, all three
+        // centres in it: 0.4 s is covered by the second and the liar, two
+        // of three, and is set -- within the delayed honest interval,
+        // the bound its path allows. The same mirrored.
+        for side in [1.0, -1.0] {
+            let candidates = [
+                heard(0, 1, 0.0, 0.005, 0.0),
+                heard(1, 2, side * 0.245, 0.000_001, 0.98),
+                heard(2, 3, side * 0.4, 0.000_001, 0.0),
+            ];
+            let selected = select(two(), &algorithm, &candidates).expect("agreed");
+            let (time, _) = time_of(&selected);
+            assert!((time - side * 0.4).abs() < 1e-5, "{side}: {time}");
+            assert!((time - side * 0.245).abs() <= 0.245_002, "{side}: {time}");
+        }
+        // Two honest intervals apart and a liar of a microsecond whose
+        // round trip, drawn out, bridges them at 16 ms -- covered by it
+        // alone, inside neither honest interval: the time moves to the
+        // nearest point a majority covers, 20 ms, where the bridge meets
+        // the second.
+        let bridged = [
+            heard(0, 1, 0.0, 0.005, 0.0),
+            heard(1, 2, 0.03, 0.005, 0.0),
+            heard(2, 3, 0.016, 0.000_001, 0.12),
+        ];
+        let selected = select(two(), &algorithm, &bridged).expect("agreed");
+        let (time, _) = time_of(&selected);
+        assert!((time - 0.02).abs() < 1e-9, "{time}");
+        // Honest [-10, 10] ms and [-1, 30] ms and a liar at 20 ms: 20 ms is
+        // covered by the second and the liar, and set -- no liar keeps a
+        // clock unset by sitting where one honest interval does not reach.
+        let liveness = [
+            heard(0, 1, 0.0, 0.005, 0.0),
+            heard(1, 2, 0.014_5, 0.005, 0.022),
+            heard(2, 3, 0.02, 0.000_001, 0.0),
+        ];
+        let selected = select(two(), &algorithm, &liveness).expect("agreed");
+        let (time, _) = time_of(&selected);
+        assert!((time - 0.02).abs() < 1e-5, "{time}");
     }
 
     /// Verifies: REQ-TIME-9. Technique: partition. Oracle: specification.
@@ -1086,6 +1192,64 @@ mod tests {
             }
             if let Some(now) = &now {
                 prop_assert_eq!(time_of(now).1, NtpLeapIndicator::NoWarning);
+            }
+        }
+
+        /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: property. Oracle: specification.
+        ///
+        /// Of three or four operators, one lying with one server or two and
+        /// the paths to the honest ones delayed one way, each filter
+        /// starting or stable: wherever the clock is set, its time lies
+        /// within an honest operator's interval; and the majority's cover
+        /// refuses nothing the selection took -- there is always a point a
+        /// majority covers.
+        #[test]
+        fn of_three_or_four_operators_one_liar_never_sets_a_time_outside_every_honest_interval(
+            honest in proptest::collection::vec(
+                (floats::within(0.001..0.2f64), floats::within(0.000_1..0.05f64), floats::within(-1.0..1.0f64), proptest::bool::ANY),
+                2..4,
+            ),
+            liars in proptest::collection::vec(
+                (floats::within(-0.6..0.6f64), floats::within(0.0..1.2f64), floats::within(0.000_001..0.1f64), proptest::bool::ANY),
+                1..3,
+            ),
+        ) {
+            let algorithm = AlgorithmConfiguration::default();
+            let sigma = |starting: bool, delay: f64, stable: f64| {
+                if starting { delay / 2.0 } else { stable }
+            };
+            let mut candidates = Vec::new();
+            let mut intervals = Vec::new();
+            for (index, (delay, stable, shift, starting)) in honest.iter().enumerate() {
+                let deviation = sigma(*starting, *delay, *stable);
+                let radius = 2.0 * deviation + delay / 4.0;
+                // Held back one way, by up to half its round trip: its
+                // interval may leave out the true time, 0 s, and two honest
+                // intervals may not meet -- where a liar's certainty bridged
+                // them, the hold within the span alone set a time inside
+                // neither.
+                let centre = shift * delay / 2.0;
+                intervals.push((centre - radius, centre + radius));
+                let operator = u32::try_from(index + 1).expect("small");
+                candidates.push(heard(index, operator, centre, deviation, *delay));
+            }
+            for (centre, delay, stable, starting) in &liars {
+                let index = candidates.len();
+                candidates.push(heard(index, 100, *centre, sigma(*starting, *delay, *stable), *delay));
+            }
+            if let Some(selected) = select(two(), &algorithm, &candidates) {
+                let combined = combine(&selected.steering, &selected.agreeing, &algorithm)
+                    .expect("one steering at least");
+                let time = selected.place(combined.estimate.offset());
+                prop_assert!(time.is_some(), "no point covered: {:?}", selected.covered);
+                let time = time.unwrap_or_default();
+                let slack = 1e-9;
+                prop_assert!(
+                    intervals.iter().any(|(low, high)| low - slack <= time && time <= high + slack),
+                    "{} outside {:?}",
+                    time,
+                    intervals
+                );
             }
         }
 
