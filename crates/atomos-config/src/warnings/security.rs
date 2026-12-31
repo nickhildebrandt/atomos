@@ -1049,6 +1049,56 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  now. Where nobody changed the machine, treat it as tampering: take it off the \
                  network and look at what it boots before you recover it.";
 
+    /// A machine a version was pushed to runs a version below its floor
+    /// -- of an earlier day than the minimum its TPM holds or the last
+    /// version it marked good, started from the boot menu or from an ESP
+    /// changed -- as its writer says in its answer to the push
+    /// (`atomos_update::held_back`, Q-383).
+    RUNNING_BELOW_FLOOR = "running-below-floor", Security, Operational, Operation, None,
+        "A machine runs a version below its floor",
+        says: "`atomos publish` pushed a version, and the machine's writer said in its answer -- \
+               whether it wrote the version, refused it or failed -- that the version that runs \
+               is below the machine's floor: of an earlier day than the minimum version its TPM \
+               holds, or than the last version the TPM records marked good, or -- where neither \
+               holds -- older than the thirty days a version's own moment admits it in ([decision \
+               0078](../decisions/0078-the-tpm-anchored-minimum-version.md), [decision \
+               0094](../decisions/0094-one-state-model.md)). The finding quotes what the machine \
+               said. The machine says the same in its journal at every start and at every pass of \
+               its writer.",
+        matters: "A version marked good is never gone back from. One below the floor was started \
+                  from the boot loader's menu, or from an ESP someone changed: one on trial falls \
+                  back, but one marked good before runs on, its unit of the minimum failed, and \
+                  the holes the newer version mended are open again while it runs. Whoever stands \
+                  at the machine at power-on can start an older entry, so the machine says it by \
+                  itself rather than wait to be asked (Q-383, \"the device reports\").",
+        remedy: "A version written lifts it once it starts and is marked good: let the machine \
+                 start it. Where the older version was started on purpose, start the newest \
+                 version marked good again; where nobody here started it, find out who reached \
+                 the machine at power-on.";
+
+    /// The newest moment of the inputs a version is built from -- the
+    /// project's lock list's, or the version's own -- is more than the
+    /// thirty days a release is signed for before today: a machine that
+    /// runs it says it runs an expired release from its first start
+    /// (`atomos_update::held_back`, Q-383; the coordinator, 2026-12-30).
+    INPUTS_PAST_RELEASE_DAYS = "inputs-past-release-days", Security, Operational, Operation, None,
+        "The inputs are older than a release's days",
+        says: "A version is the newest moment of the inputs it is built from ([decision \
+               0078](../decisions/0078-the-tpm-anchored-minimum-version.md), as amended \
+               2026-12-23). `atomos validate` says it where the project's lock list's inputs -- \
+               the date of the Debian release's own index the list pins -- are more than thirty \
+               days before today, the days a release is signed for; `atomos publish` says it of \
+               each version it pushes whose moment is.",
+        matters: "A machine that runs such a version says, from its first start of it, that it \
+                  runs an expired release (`update-held-back-expired`; Q-383: signed releases \
+                  expire, so that withholding updates cannot hold a device on an old image \
+                  unnoticed). Saying it before the build and the push lets it be cured before a \
+                  machine reports it. It refuses nothing: the claim `updates:unheld` fails on no \
+                  expired release, so that the publication that cures it is never refused for it \
+                  (the coordinator's ruling of 2026-12-30).",
+        remedy: "Lock newer inputs (`atomos lock update`), build, and publish the version built \
+                 from them.";
+
     /// An organisation's authority the project names ends within
     /// `Trust::WARNED_DAYS` (D-20261223-0652-4): the day it ends, every
     /// certificate it signed is refused on the project's machines, the

@@ -20,9 +20,9 @@ its system entry starts, `loader/entries/atomos_20261209t0130z.conf`, and
 systemd-boot starts it where its one-shot names `atomos_20261209t0130z.conf`
 (`bootctl set-oneshot`, `systemctl reboot --boot-loader-entry=`), counted or
 not; a default would name it too, and pins the machine to it: no version is
-written while one stands (`updates:unpinned`). systemd-boot 257 folds such a
-name to small letters and keeps a counted file's case in its entry, so a
-version written in capitals could not be named while on trial
+written while one stands, and the machine says so (`updates:unheld`).
+systemd-boot 257 folds such a name to small letters and keeps a counted
+file's case in its entry, so a version written in capitals could not be named while on trial
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
 amended 2026-12-25). Where the project has no Management Plane, an administrator's
 [`atomos publish`](../../manual/src/concepts/updates-and-boot-assessment.md#what-atomos-publish-hands-over) pushes it to the machine over mutual TLS, hop by hop
@@ -551,7 +551,7 @@ unsigned systemd-boot over the build's signed one.
 | --- | --- | --- | --- |
 | `updates:slot` | L2 | `IMAGE_VERSION` in the image's own `/usr/lib/os-release`, which the build stamps and the UKI's signed `.osrel` carries, is the version of the UKI systemd-boot says it started (`LoaderEntrySelected`, read whole and cut in a pipe, as efivarfs refuses a seek, and compared in any case, as systemd-boot gives a counted file renamed in capitals in its own case), and `/run/systemd/volatile-root` points at the numbers of the system partition the verified root reads | The machine says which version it runs, and where. Broken by moving the link aside |
 | `updates:blessed` | L3 | `systemd-bless-boot status` says `good` -- or `clean`, for a version nothing counted -- waiting up to two minutes for the boot to complete (under `timeout`, which the daemon waits out), and the version's system entry lies under its own name, uncounted, in `loader/entries/` on the ESP at `/efi`. Where it does not hold it says what it found: no `IMAGE_VERSION`, a boot still counted with the units that failed, a boot marked bad, the program failing, or what `loader/entries/` holds instead | The version booted stays. Broken by renaming its system entry as one with no tries left |
-| `updates:unpinned` | L2 | No `LoaderEntryOneShot` nor `LoaderEntryDefault` among the firmware's variables but one empty or taking every version's system entry and no Setup entry (`atomos_image::entries::unpinned`: atomos's own `atomos_*[0-9]z.conf`; `*` and `atomos_*` take Setup's too, so they pin), and no `default` in `loader/loader.conf` on the ESP at `/efi` but such a one; what it found said | Nothing tells systemd-boot to start an entry by its name: a pin left from long ago would keep every version written from being started, or kept, and the writer refuses to write while there is one. Broken by a `loader.conf` saying `default @saved` |
+| `updates:unheld` | L2 | `atomos-update held-back`, the one judgement the writer refuses and waits by, exits 0: no `LoaderEntryOneShot` nor `LoaderEntryDefault` among the firmware's variables but one empty or taking every version's system entry and no Setup entry, no `default` in `loader/loader.conf` but such a one (`atomos_image::entries::unpinned`: atomos's own `atomos_*[0-9]z.conf`; `*` and `atomos_*` take Setup's too, so they pin), no version's system entry out of tries, no line in `EFI/ATOMOS/update-refused` (read no further than the sixteen lines the writer keeps), `LoaderEntrySelected` naming the version that runs or no version, the version that runs not below its floor, and not older than a version marked good on the ESP; each state it found said in the journal, exit 4. The version that runs built from inputs older than a release's days is said too, and fails no claim: the publication that cures it is never refused | Nothing holds the machine back from its updates, as the machine judges it itself at every start: a pin left from long ago, a refused line naming a version to come, an older version chosen at the menu would keep versions from being written, or started. Claimed where an administrator signs the machine's versions. Broken by a `loader.conf` saying `default @saved` |
 | `updates:writer` | L2 | `systemctl show` of slot A's writer: a network namespace of its own, local sockets alone (`RestrictAddressFamilies=AF_UNIX`), `DevicePolicy=closed`, its slot's two partitions allowed, nothing else -- where it differs, the lines that do said | The process with the disk reaches no network and no other device. Broken by a drop-in giving it the machine's network back |
 | `updates:writer_unreached` | L2 | An instance of the writer started with its commands replaced by a shell in its sandbox, which passes where its whole file system (`/proc` and `/sys` aside) holds no socket but the time service's -- each path asked whether it is a socket, one shown alone as it is bound over a file and a link as its target, but `/dev/stdin`, `/dev/stdout` and `/dev/stderr`, the asking shell's own streams, which no path connects to -- and `systemctl` reaches no manager. The start waits for the minimum's units and the velocity brake's clock: so the writer's four claims come after `updates:units` and the minimum's claims, and each waits for its start as long as the brake's clock may take and a minute more, four minutes: an instance not started by then stopped, said, and its drop-in taken away all the same | Root in the writer cannot start, stop or change a unit, nor reboot the machine but by the unit's own command: asked of what reaches, not of what is configured. Broken by a drop-in giving the template `/run` back |
 | `updates:writer_alone` | L2 | The same, the shell asking whether it is PID 1 and a signal to every process it may signal (`kill -s 0 -- -1`) reaches none | Root in the writer signals neither PID 1 -- which isolates `rescue.target` and reboots on signals -- nor another root process. Broken by a drop-in taking `PrivatePIDs=` back |
@@ -649,7 +649,24 @@ QEMU forwards a port of the loopback to (`atomos_test_image::fitting::Fitting::U
   machine starts, which runs a version built two days before, a version of
   yesterday pushed -- refused for the minimum, nothing written, nothing
   restarted, and the version below the minimum said by
-  `atomos-update-floor.service`.
+  `atomos-update-floor.service`; the machine said held back below its
+  floor at its start (`updates:unheld` failing), and the publication's
+  refusal ending in that state.
+- **A pin made at the menu or on the ESP is said at every start**: a
+  version marked good, the version before selected at the boot loader's
+  menu and `d` pressed -- systemd-boot writes `LoaderEntryDefault`, the
+  next start with nothing pressed starts the version before again, and the
+  machine says it is pinned by that variable and runs older than the
+  version marked good; a `loader.conf` laid by mtools whose `default`
+  names the version before pins it again, said as `loader.conf`'s. The
+  breaker: the line taken away, the version marked good starts, and nothing
+  holds the machine back.
+- **A version offered while an older one chosen at the menu runs waits**:
+  the version before started at the menu over a version marked good, a
+  third version pushed is not written over the version marked good, the
+  machine says why and does not restart by itself; its next start starts
+  the version marked good, and the third, pushed again, is written and
+  marked good.
 - **A version on trial below the minimum is never marked good**: built two
   days before, with three tries, and the TPM's
   minimum today's -- the
@@ -821,8 +838,40 @@ set-default`, `d` at the menu -- or `loader.conf` on the ESP names a
 `default`, other than an empty one or a pattern every version's UKI
 matches, systemd-boot starts that rather than the newest version: a
 version written would never be started, or never kept. The writer refuses,
-says which pin and how to lift it, and `updates:unpinned` fails; atomos
+says which pin and how to lift it, and `updates:unheld` fails; atomos
 never lifts a person's pin itself.
+
+**A machine held back from its updates says so** (decision 0067 as amended
+2026-12-30, Q-383). `atomos-update-held-back.service` runs `atomos-update
+held-back` at every start -- after `boot-complete.target`, so that no
+trial waits for it or fails by it, its exit 4 a success -- and again once
+the clock is set; every pass of the writer says the same. Each state goes
+into the journal at its priority with its cause and its one next step, one
+message each: `update-held-back-pinned`, `-out-of-tries`, `-refused` (each
+line of the refused list, with the version it names, as nothing signs the
+list and whoever holds the disk may add one), `-below-floor` (as the
+floor's check judges it; an error), `-expired` (the newest of the inputs
+the version that runs is built from -- its version's moment -- more than
+thirty days, as many as a release is signed for, before today by a clock
+its keeper set: Q-383's expired release; it fails no claim, its next step
+to lock newer inputs; `atomos validate` and `atomos publish` warn
+`inputs-past-release-days` of such a lock list or version), `-misnamed`
+(the boot loader started an entry under a name other than the version that
+runs: a name the writer never gives, put there by whoever held the disk)
+and `-chosen-older`; a refused list longer than the sixteen lines the
+writer keeps is read no further and said once. No field acknowledges a
+held state nor declares a held version. The report a publication asks
+carries each state as a `held` line, and `atomos publish` warns of them. The journal is what leaves the machine
+unasked: where the project names a telemetry receiver, `atomos-node` ships
+it there, and the plane's alerts read it. A push's answer says the version
+that runs below its floor whatever it is.
+
+**A version offered while an older one chosen at the menu runs waits.**
+Where the version that runs is older than a version marked good on the
+ESP, the free slot holds that newer version: the writer writes nothing
+over it, says why it waits, and asks no restart -- the machine starts the
+newest version marked good at its next start, whatever its cause, and the
+next pass writes (the coordinator's ruling of 2026-12-30).
 
 **A version written and passed over is left.** Where a newer version is
 written and in place with tries left, or marked good, and the machine runs

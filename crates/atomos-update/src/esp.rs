@@ -58,7 +58,11 @@ pub const REFUSED: &str = "EFI/ATOMOS/update-refused";
 pub(crate) const REFUSED_IN: &str = atomos_boot_disk::esp::DIRECTORY;
 
 /// How many of them are kept: the newest.
-const REFUSED_KEPT: usize = 16;
+pub const REFUSED_KEPT: usize = 16;
+
+/// How many bytes of the refused list its reader reads at most: room for
+/// [`REFUSED_KEPT`] lines of 64 bytes, four times a version's length.
+pub const REFUSED_READ: u64 = 16 * 64;
 
 /// The name of `file`, a note's path on the ESP, in atomos's own directory
 /// ([`REFUSED_IN`]), which its kept place's handle reaches it by.
@@ -173,9 +177,64 @@ pub enum Error {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pin {
     /// Where it is said.
-    pub by: String,
+    pub by: Pinner,
     /// The entry, or the pattern of entries, it names.
     pub entry: String,
+}
+
+/// Where a [`Pin`] is said: the three places systemd-boot 257 reads the
+/// entry it starts from, other than its menu (systemd-boot(7), "EFI
+/// VARIABLES"; loader.conf(5), `default`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pinner {
+    /// The firmware's variable `LoaderEntryOneShot`: the entry the next
+    /// start alone starts, as `bootctl set-oneshot` writes it.
+    OneShot,
+    /// The firmware's variable `LoaderEntryDefault`: the entry every start
+    /// starts where nothing is chosen at the menu, as `bootctl set-default`
+    /// writes it and the menu's key `d` does.
+    Default,
+    /// `default` in systemd-boot's `loader.conf` on the ESP.
+    LoaderConf,
+}
+
+impl Pinner {
+    /// The one step that lifts it, for whoever did not set it on purpose.
+    #[must_use]
+    pub const fn lifted(self) -> &'static str {
+        match self {
+            Self::OneShot => "`bootctl set-oneshot ''` lifts it",
+            Self::Default => "`bootctl set-default ''` lifts it",
+            Self::LoaderConf => {
+                "taking the `default` line out of loader/loader.conf on the ESP lifts it"
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for Pinner {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OneShot => formatter.write_str("the firmware's variable LoaderEntryOneShot"),
+            Self::Default => formatter.write_str("the firmware's variable LoaderEntryDefault"),
+            Self::LoaderConf => write!(
+                formatter,
+                "`default` in {} on the ESP",
+                entries::LOADER_CONF
+            ),
+        }
+    }
+}
+
+/// The most of an entry's name a [`Pin`] keeps: a FAT long name's length,
+/// which no entry on the ESP passes, so that what a firmware variable or a
+/// `loader.conf` says stays bounded wherever the pin is said -- the report
+/// of a machine held back among them ([`crate::held_back`]).
+const PIN_NAME_KEPT: usize = 255;
+
+/// `entry`, its first [`PIN_NAME_KEPT`] characters.
+pub(crate) fn kept_name(entry: &str) -> String {
+    entry.chars().take(PIN_NAME_KEPT).collect()
 }
 
 /// Bytes that are not those a manifest holds them to.
@@ -729,31 +788,77 @@ impl Esp {
         Ok(spent)
     }
 
-    /// Whether `version` is not tried again: its system entry is here with
-    /// no tries left -- it did not start, three times -- or it is one
-    /// [`Self::refuse`] noted, whose bytes were not the manifest's.
+    /// The versions whose system entry is here under a name that counts
+    /// no boots -- marked good, or the one that runs, never renamed by the
+    /// writer -- each once, in order.
     ///
     /// # Errors
     ///
-    /// As [`Self::entries_of_versions`], and [`Error::Io`] for a list of
-    /// refused versions that is there and does not read.
-    pub fn failed(&self, version: &str) -> Result<bool, Error> {
-        let used_up = self.system_entries()?.iter().any(|(of, path)| {
-            of == version && count_of(path).is_some_and(|count| !count.has_a_try())
-        });
-        Ok(used_up || self.refused()?.iter().any(|refused| refused == version))
+    /// As [`Self::entries_of_versions`].
+    pub fn versions_marked_good(&self) -> Result<Vec<String>, Error> {
+        let mut good: Vec<String> = self
+            .system_entries()?
+            .into_iter()
+            .filter(|(_, path)| path.is_file() && count_of(path).is_none())
+            .map(|(version, _)| version)
+            .collect();
+        good.dedup();
+        Ok(good)
     }
 
-    /// The versions [`Self::refuse`] noted.
-    fn refused(&self) -> Result<Vec<String>, Error> {
+    /// The versions [`Self::refuse`] noted, as the list on the ESP holds
+    /// them, a line each: whatever a line says, as anyone who holds the
+    /// disk may write one (`crate::held_back`) -- the first
+    /// [`REFUSED_KEPT`] of them ([`Self::refused_kept`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] for a list that is there and does not read.
+    pub fn refused(&self) -> Result<Vec<String>, Error> {
+        self.refused_kept().map(|(kept, _)| kept)
+    }
+
+    /// The refused list as its reader takes it ([`crate::held_back`]): at
+    /// most its first [`REFUSED_KEPT`] lines, and whether it holds more --
+    /// more lines, or more bytes than so many versions take, which the
+    /// writer never writes. At most [`REFUSED_READ`] bytes are read, so a
+    /// planted list of any length costs no more.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] for a list that is there and does not read.
+    pub fn refused_kept(&self) -> Result<(Vec<String>, bool), Error> {
         let path = self.at.join(REFUSED);
-        let Some(bytes) = self.note(REFUSED)? else {
-            return Ok(Vec::new());
+        let opened = Directory::on_esp(&self.at).and_then(|kept| kept.open(named(REFUSED)));
+        let file = match opened {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Vec::new(), false));
+            }
+            Err(source) => return Err(io("reading", &path)(source)),
         };
-        let text = String::from_utf8(bytes).map_err(|source| {
-            io("reading", &path)(std::io::Error::new(std::io::ErrorKind::InvalidData, source))
-        })?;
-        Ok(text.lines().map(str::to_owned).collect())
+        let mut bytes = Vec::new();
+        file.take(REFUSED_READ + 1)
+            .read_to_end(&mut bytes)
+            .map_err(io("reading", &path))?;
+        let overlong = u64::try_from(bytes.len()).map_or(true, |read| read > REFUSED_READ);
+        // A list that is no text is said; one cut at the bound may end
+        // inside a character, which is its length's, not its text's.
+        let text = match std::str::from_utf8(&bytes) {
+            Ok(text) => text,
+            Err(cut) if overlong && cut.error_len().is_none() => bytes
+                .get(..cut.valid_up_to())
+                .and_then(|valid| std::str::from_utf8(valid).ok())
+                .unwrap_or_default(),
+            Err(source) => {
+                return Err(io("reading", &path)(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    source,
+                )));
+            }
+        };
+        let kept: Vec<String> = text.lines().take(REFUSED_KEPT).map(str::to_owned).collect();
+        Ok((kept, overlong || text.lines().count() > REFUSED_KEPT))
     }
 
     /// What the note `file` on the ESP, in atomos's own directory, holds,
@@ -1145,9 +1250,9 @@ impl Esp {
     /// starts what it names instead (decision 0067).
     #[must_use]
     pub fn pinned(&self, variables: &Variables) -> Option<Pin> {
-        for variable in [
-            Variable::LOADER_ENTRY_ONE_SHOT,
-            Variable::LOADER_ENTRY_DEFAULT,
+        for (variable, by) in [
+            (Variable::LOADER_ENTRY_ONE_SHOT, Pinner::OneShot),
+            (Variable::LOADER_ENTRY_DEFAULT, Pinner::Default),
         ] {
             let entry = variables
                 .read(&variable)
@@ -1157,8 +1262,8 @@ impl Esp {
                 .filter(|entry| !entry.is_empty());
             if let Some(entry) = entry.filter(|entry| !entries::unpinned(entry)) {
                 return Some(Pin {
-                    by: format!("the firmware's variable {}", variable.name()),
-                    entry,
+                    by,
+                    entry: kept_name(&entry),
                 });
             }
         }
@@ -1167,8 +1272,8 @@ impl Esp {
         // the Boot Loader Specification's lines.
         let entry = atomos_image::boot_entries::value(&settings, "default")?;
         (!entries::unpinned(&entry)).then(|| Pin {
-            by: format!("`default` in {} on the ESP", entries::LOADER_CONF),
-            entry,
+            by: Pinner::LoaderConf,
+            entry: kept_name(&entry),
         })
     }
 
@@ -1271,6 +1376,14 @@ mod tests {
     use crate::machine::SlotName;
     use crate::manifest::Held;
     use crate::prefix::{Begun, Prefix};
+
+    /// Whether `version` is not taken again as the writer judges it
+    /// (`crate::held_back`): its UKI with no try left, or a line of the
+    /// refused list.
+    fn failed(esp: &Esp, version: &str) -> Result<bool, Error> {
+        Ok(esp.out_of_tries()?.iter().any(|spent| spent == version)
+            || esp.refused()?.iter().any(|refused| refused == version))
+    }
 
     fn held(bytes: &[u8]) -> Held {
         Held {
@@ -1639,8 +1752,8 @@ mod tests {
         std::fs::write(listed.join("other.conf"), "title other\n").expect("written");
         // And one the ESP will not let go of: a directory under a UKI's name.
         std::fs::create_dir(images.join("atomos_20261001t0800z.efi")).expect("made");
-        assert!(esp.failed("20261110t0800z").expect("asked"));
-        assert!(!esp.failed("20261201t0800z").expect("asked"));
+        assert!(failed(&esp, "20261110t0800z").expect("asked"));
+        assert!(!failed(&esp, "20261201t0800z").expect("asked"));
         let versions: Vec<String> = esp
             .images_of_versions()
             .expect("listed")
@@ -1769,7 +1882,7 @@ mod tests {
         let (_, listed) = laid_out(directory.path());
         std::fs::write(listed.join("atomos_20261213t1200z-setup+0-3.conf"), "x").expect("written");
         assert_eq!(esp.entries_of_versions().expect("listed"), []);
-        assert!(!esp.failed("20261213t1200z").expect("asked"));
+        assert!(!failed(&esp, "20261213t1200z").expect("asked"));
         assert!(esp.tidied(["a", "b"]).is_empty());
     }
 
@@ -1949,9 +2062,9 @@ mod tests {
         ] {
             std::fs::write(listed.join(name), b"title atomos\n").expect("written");
         }
-        assert!(esp.failed("20261111t0800z").expect("asked"));
-        assert!(esp.failed("20261112t0800z").expect("asked"));
-        assert!(!esp.failed("20261113t0800z").expect("asked"));
+        assert!(failed(&esp, "20261111t0800z").expect("asked"));
+        assert!(failed(&esp, "20261112t0800z").expect("asked"));
+        assert!(!failed(&esp, "20261113t0800z").expect("asked"));
         // The versions out of tries, each once -- a second name of one, as
         // a cut rename leaves it, counted once -- and which count none;
         // Setup's entry, which counts nothing, is no system's.
@@ -2250,7 +2363,7 @@ mod tests {
             let case = format!("a crash before {step:?}");
             // Staged under a name, it is never linked first.
             assert_eq!(noted.is_err(), step != Step::Link, "{case}");
-            assert!(esp.failed("20261213t1200z").expect("asked"), "{case}");
+            assert!(failed(&esp, "20261213t1200z").expect("asked"), "{case}");
             let kept = directory.path().join(atomos_boot_disk::esp::DIRECTORY);
             for entry in std::fs::read_dir(&kept).expect("listed") {
                 let entry = entry.expect("an entry");
@@ -2275,28 +2388,28 @@ mod tests {
         let esp = Esp::at(directory.path());
         esp.refuse("20261213t1200z").expect("noted");
         std::fs::write(directory.path().join(super::REFUSED), b"").expect("truncated");
-        assert!(!esp.failed("20261213t1200z").expect("asked"));
+        assert!(!failed(&esp, "20261213t1200z").expect("asked"));
     }
 
     #[test]
     fn a_version_refused_is_not_tried_again_and_the_newest_refusals_are_kept() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        assert!(!esp.failed("20261213t1200z").expect("asked"));
+        assert!(!failed(&esp, "20261213t1200z").expect("asked"));
         esp.refuse("20261213t1200z").expect("noted");
         esp.refuse("20261213t1200z").expect("noted once");
-        assert!(esp.failed("20261213t1200z").expect("asked"));
-        assert!(!esp.failed("20261214t1200z").expect("asked"));
+        assert!(failed(&esp, "20261213t1200z").expect("asked"));
+        assert!(!failed(&esp, "20261214t1200z").expect("asked"));
         for day in 10..30 {
             esp.refuse(&format!("202612{day}t0000z")).expect("noted");
         }
         let kept = std::fs::read_to_string(directory.path().join(super::REFUSED)).expect("there");
         assert_eq!(kept.lines().count(), super::REFUSED_KEPT);
         assert!(
-            !esp.failed("20261213t1200z").expect("asked"),
+            !failed(&esp, "20261213t1200z").expect("asked"),
             "the oldest go"
         );
-        assert!(esp.failed("20261229t0000z").expect("asked"));
+        assert!(failed(&esp, "20261229t0000z").expect("asked"));
         // A list that is no text is said, and nothing written over it.
         let garbled = Esp::at(&directory.path().join("garbled"));
         std::fs::create_dir_all(directory.path().join("garbled").join(super::REFUSED_IN))
@@ -2306,13 +2419,13 @@ mod tests {
             [0xff, b'\n'],
         )
         .expect("written");
-        assert!(garbled.failed("20261213t1200z").is_err());
+        assert!(failed(&garbled, "20261213t1200z").is_err());
         assert!(garbled.refuse("20261213t1200z").is_err());
         // A list that does not read is said, and nothing written over it.
         let blocked = Esp::at(&directory.path().join("blocked"));
         std::fs::create_dir_all(directory.path().join("blocked").join(super::REFUSED))
             .expect("a directory in its place");
-        assert!(blocked.failed("20261213t1200z").is_err());
+        assert!(failed(&blocked, "20261213t1200z").is_err());
         assert!(blocked.refuse("20261213t1200z").is_err());
         // An ESP with no UKIs' directory: nothing to tidy.
         assert!(
@@ -2416,11 +2529,9 @@ mod tests {
             );
         }
         std::fs::write(&conf, "default @saved\n").expect("written");
-        assert!(
-            at.pinned(&variables)
-                .expect("pinned")
-                .by
-                .contains("loader.conf")
+        assert_eq!(
+            at.pinned(&variables).expect("pinned").by,
+            super::Pinner::LoaderConf
         );
         // The firmware's variables come first: the next start's, then the
         // default; one that is empty, or takes every version's system
@@ -2442,9 +2553,9 @@ mod tests {
         std::fs::write(&default, variable("atomos_20261201t0800z.conf")).expect("written");
         let pin = at.pinned(&variables).expect("pinned");
         assert_eq!(
-            (pin.by.as_str(), pin.entry.as_str()),
+            (pin.by.to_string(), pin.entry.as_str()),
             (
-                "the firmware's variable LoaderEntryDefault",
+                "the firmware's variable LoaderEntryDefault".to_owned(),
                 "atomos_20261201t0800z.conf"
             )
         );
@@ -2456,7 +2567,11 @@ mod tests {
             "atomos_20261201t0800z-setup.conf"
         );
         std::fs::write(&one_shot, variable("windows.conf")).expect("written");
-        assert_eq!(at.pinned(&variables).expect("pinned").entry, "windows.conf");
+        let pin = at.pinned(&variables).expect("pinned");
+        assert_eq!(
+            (pin.by, pin.entry.as_str()),
+            (super::Pinner::OneShot, "windows.conf")
+        );
         // A variable that does not read, or holds no text, is none.
         std::fs::write(&one_shot, [7, 0, 0]).expect("written");
         assert_eq!(

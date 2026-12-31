@@ -494,6 +494,11 @@ fn settled_first(
 ) -> Result<Report, Error> {
     let mut report = link::reported(waiting.link)?;
     held_to(&report, (project, machine))?;
+    // What holds the machine back from its updates, as its report says it:
+    // where nothing ships its journal, this is where it is read.
+    for said in held_back_said(machine, &report) {
+        waiting.output.alert(&said);
+    }
     let running = report.version.clone();
     if !report.settled_on(&running) {
         waiting.output.note(&format!(
@@ -650,24 +655,87 @@ fn pushed(
         output,
     };
     output.note(&format!("Push {} to {machine}", hop.version));
-    match link.push(&files)? {
-        Verdict::Written { version } if version == hop.version => Ok(statement),
-        Verdict::Written { version } => anyhow::bail!(
-            "{machine} says it wrote {version}, and {} was pushed",
-            hop.version
-        ),
-        // The writer's words, as every text of another is shown (§6b).
-        Verdict::Refused { said } => anyhow::bail!(
-            "{machine} refused {}: {}",
-            hop.version,
-            Foreign::new(said.as_bytes()).quoted()
-        ),
-        Verdict::Failed { said } => anyhow::bail!(
-            "{machine} could not write {}: {}",
-            hop.version,
-            Foreign::new(said.as_bytes()).quoted()
-        ),
+    if let Some(warning) = version_past_release_days(machine, &hop.version, Day::today()) {
+        output.finding(warning.entry, &warning.text);
     }
+    let (warning, ended) = concluded(machine, &hop.version, link.push(&files)?);
+    if let Some(warning) = warning {
+        output.finding(warning.entry, &warning.text);
+    }
+    ended.map(|()| statement)
+}
+
+/// The warning of `version`, pushed to `machine`, whose inputs' newest
+/// moment -- the version itself -- is past the days a release is signed for
+/// on `today`: the machine says from its first start of it that it runs an
+/// expired release ([`atomos_update::held_back::past_release_days`]).
+fn version_past_release_days(
+    machine: &str,
+    version: &str,
+    today: Day,
+) -> Option<atomos_config::warnings::Warning> {
+    let moment = atomos_update::floor::day_of(version)?;
+    let last = atomos_update::held_back::past_release_days(moment, today)?;
+    Some(atomos_config::warnings::Warning::new(
+        &atomos_config::warnings::INPUTS_PAST_RELEASE_DAYS,
+        format!(
+            "{version}, pushed to {machine}, is built from inputs of {moment}, and taken until \
+             {last}, before today, {today}: the machine says from its first start of it that it \
+             runs an expired release -- lock newer inputs (`atomos lock update`) and publish the \
+             version built from them"
+        ),
+    ))
+}
+
+/// What `machine`'s `report` says holds it back from its updates, a
+/// sentence each (`atomos_update::held_back`).
+fn held_back_said(machine: &str, report: &atomos_update::report::Report) -> Vec<String> {
+    report
+        .held
+        .iter()
+        .map(|held| {
+            format!(
+                "{machine} is held back from its updates: {}",
+                Foreign::new(held.as_bytes()).quoted()
+            )
+        })
+        .collect()
+}
+
+/// What `machine`'s `verdict` on the push of `pushed` comes to: the
+/// warning of the version that runs below its floor where the machine says
+/// it -- whatever the verdict, as the machine says it beside every one --
+/// and how the push ended.
+fn concluded(
+    machine: &str,
+    pushed: &str,
+    verdict: Verdict,
+) -> (Option<atomos_config::warnings::Warning>, Result<(), Error>) {
+    let warning = verdict.held().map(|held| {
+        atomos_config::warnings::Warning::new(
+            &atomos_config::warnings::RUNNING_BELOW_FLOOR,
+            format!(
+                "{machine}, pushed {pushed}, says: {}",
+                Foreign::new(held.as_bytes()).quoted()
+            ),
+        )
+    });
+    let ended = match verdict {
+        Verdict::Written { version, .. } if version == pushed => Ok(()),
+        Verdict::Written { version, .. } => Err(anyhow::anyhow!(
+            "{machine} says it wrote {version}, and {pushed} was pushed"
+        )),
+        // The writer's words, as every text of another is shown (§6b).
+        Verdict::Refused { said, .. } => Err(anyhow::anyhow!(
+            "{machine} refused {pushed}: {}",
+            Foreign::new(said.as_bytes()).quoted()
+        )),
+        Verdict::Failed { said, .. } => Err(anyhow::anyhow!(
+            "{machine} could not write {pushed}: {}",
+            Foreign::new(said.as_bytes()).quoted()
+        )),
+    };
+    (warning, ended)
 }
 
 /// The manifest `hop` is pushed under, following `follows`: the one signed

@@ -67,10 +67,14 @@ use tpm_record::{
 };
 
 pub(crate) use super::said::{
-    after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start, until_said,
-    writes_said,
+    HELD, after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start,
+    until_said, writes_said,
 };
-pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
+pub(crate) use chosen::{
+    a_pin_made_at_the_menu_or_on_the_esp_is_said_at_every_start,
+    a_version_offered_while_an_older_one_chosen_at_the_menu_runs_waits,
+    started_into_once_the_version_before_was_chosen,
+};
 pub(crate) use marked::pushed_started_and_marked_good;
 pub(crate) use unlike::spoiled_past_its_parity;
 
@@ -383,6 +387,17 @@ impl Updated {
             "{}",
             tail(&said)
         );
+        // Held back, said as such at the start (decision 0067 as amended
+        // 2026-12-30, M9.107), and in the machine's answer to the push.
+        let held = plain(&machine.until(
+            &["[update-held-back-below-floor] "],
+            Timeout::Answer.duration(),
+        ));
+        assert!(
+            has_entry(&held, "update-held-back-below-floor", &[&self.before]),
+            "{}",
+            tail(&held)
+        );
         let (published, publication) = self.publishing(started.port).ended(Timeout::Scenario);
         assert!(!published, "{publication}");
         assert!(
@@ -391,6 +406,13 @@ impl Updated {
                 self.slotted.machine(),
                 self.after
             )) && publication.contains("built before"),
+            "{publication}"
+        );
+        // The state beside the refusal, its own warning whatever the
+        // machine answered (the review of 2026-12-30, finding 3).
+        assert!(
+            publication.contains("running-below-floor")
+                && publication.contains(&format!("says: \"{} runs, and this", self.before)),
             "{publication}"
         );
         let refused =
@@ -1805,7 +1827,7 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
                 setup_credential(&first, &vault, &own),
             ]
             .into_iter()
-            .chain(qemu::failing(&UNPROVEN))
+            .chain(qemu::failing(&super::said::told_held(&UNPROVEN)))
             .collect(),
             ..described(at)
         },
@@ -1900,7 +1922,7 @@ fn started_on_trial_held(
                 setup_credential(&at.join("first"), &vault, &own),
             ]
             .into_iter()
-            .chain(qemu::failing(failing))
+            .chain(qemu::failing(&super::said::told_held(failing)))
             .collect(),
             ..described(at)
         },

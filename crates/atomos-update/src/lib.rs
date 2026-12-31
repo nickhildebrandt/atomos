@@ -50,6 +50,7 @@ pub mod clock;
 pub mod deadline;
 pub mod esp;
 pub mod floor;
+pub mod held_back;
 pub mod installed;
 mod journal;
 pub mod judged;

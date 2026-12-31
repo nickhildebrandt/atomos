@@ -30,7 +30,12 @@
 //! into it; `refused <why>`, nothing written and nothing wrong with the
 //! machine; or `failed <why>`, nothing written for a fault of the machine's
 //! or of the connection -- the version and the why each one quoted value
-//! (`Foreign::quoted`), which reads back whole.
+//! (`Foreign::quoted`), which reads back whole -- each followed, where the
+//! version that runs is below its floor, by a tab and that said, quoted
+//! the same way (`crate::held_back`), whatever the verdict: the one control
+//! character a line holds, as a quoted value escapes every one. An `atomos
+//! publish` older than the line with the floor reads no verdict from such
+//! a line, which it says; before 1.0 no older reader is kept.
 
 use std::io::{BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -74,17 +79,25 @@ pub enum Verdict {
     Written {
         /// The version.
         version: String,
+        /// What holds the machine back all the same, as the writer says it
+        /// (`crate::held_back`): the version that runs below its floor,
+        /// until the version written is marked good.
+        held: Option<String>,
     },
     /// Nothing written, and nothing wrong with the machine: a manifest it
     /// does not take, a version on trial, nothing newer.
     Refused {
         /// Why, as the writer says it.
         said: String,
+        /// What holds the machine back besides, as for [`Self::Written`].
+        held: Option<String>,
     },
     /// Nothing written, for a fault of the machine's or of the way to it.
     Failed {
         /// Why, as the writer says it.
         said: String,
+        /// What holds the machine back besides, as for [`Self::Written`].
+        held: Option<String>,
     },
 }
 
@@ -92,33 +105,61 @@ impl Verdict {
     /// Its line: its word, a space, and what it says as one quoted value
     /// (`Foreign::quoted`): every control escaped, so that the line is one
     /// and nothing on it acts on a terminal, and the writer's words read
-    /// back whole.
+    /// back whole; then, where something holds the machine back, a tab and
+    /// that as a quoted value too.
     #[must_use]
     pub fn line(&self) -> String {
-        let (word, said) = match self {
-            Self::Written { version } => ("written", version.as_str()),
-            Self::Refused { said } => ("refused", said.as_str()),
-            Self::Failed { said } => ("failed", said.as_str()),
+        let (word, said, held) = match self {
+            Self::Written { version, held } => ("written", version, held),
+            Self::Refused { said, held } => ("refused", said, held),
+            Self::Failed { said, held } => ("failed", said, held),
         };
-        format!("{word} {}\n", Foreign::new(said.as_bytes()).quoted())
+        let held = held.as_deref().map_or_else(String::new, |held| {
+            format!("\t{}", Foreign::new(held.as_bytes()).quoted())
+        });
+        format!("{word} {}{held}\n", Foreign::new(said.as_bytes()).quoted())
+    }
+
+    /// What holds the machine back besides the verdict, as the writer says
+    /// it, whatever the verdict.
+    #[must_use]
+    pub fn held(&self) -> Option<&str> {
+        match self {
+            Self::Written { held, .. } | Self::Refused { held, .. } | Self::Failed { held, .. } => {
+                held.as_deref()
+            }
+        }
     }
 
     /// The verdict `line` says, where it says one: only as [`Verdict::line`]
-    /// writes it -- one quoted value after the word, which holds no control
-    /// character as it is written -- and what it says as the writer said it.
+    /// writes it -- one quoted value after the word, and where the machine
+    /// is held back a tab and a second, neither holding a control character
+    /// as it is written -- and what it says as the writer said it.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let (word, said) = line.strip_suffix('\n')?.split_once(' ')?;
-        if said.chars().any(char::is_control) {
+        let (word, rest) = line.strip_suffix('\n')?.split_once(' ')?;
+        let (said, held) = rest
+            .split_once('\t')
+            .map_or((rest, None), |(said, held)| (said, Some(held)));
+        if said
+            .chars()
+            .chain(held.unwrap_or_default().chars())
+            .any(char::is_control)
+        {
             return None;
         }
         let said = String::from_utf8(unquoted(said)?).ok()?;
+        let held = match held {
+            Some(held) => Some(String::from_utf8(unquoted(held)?).ok()?),
+            None => None,
+        };
         match word {
-            "written" if atomos_update_interface::is_version(&said) => {
-                Some(Self::Written { version: said })
-            }
-            "refused" => Some(Self::Refused { said }),
-            "failed" => Some(Self::Failed { said }),
+            "written" => atomos_update_interface::is_version(&said).then_some(Self::Written {
+                version: said,
+                held,
+            }),
+            "refused" => Some(Self::Refused { said, held }),
+            "failed" => Some(Self::Failed { said, held }),
             _ => None,
         }
     }
@@ -504,18 +545,40 @@ mod tests {
         for verdict in [
             Verdict::Written {
                 version: "20261213t1200z".to_owned(),
+                held: None,
+            },
+            Verdict::Written {
+                version: "20261213t1200z".to_owned(),
+                held: Some("20261101t0800z runs, below its floor".to_owned()),
             },
             Verdict::Refused {
                 said: "on trial".to_owned(),
+                held: None,
+            },
+            Verdict::Refused {
+                said: "on trial".to_owned(),
+                held: Some("20261101t0800z runs, below its floor".to_owned()),
             },
             Verdict::Failed {
                 said: "the disk".to_owned(),
+                held: None,
+            },
+            Verdict::Failed {
+                said: "the disk".to_owned(),
+                held: Some("20261101t0800z runs, below its floor".to_owned()),
+            },
+            // A tab and a line break in either part: escaped in its quoted
+            // value, so that the one tab of the line still sets them apart.
+            Verdict::Refused {
+                said: "on\ttrial\n".to_owned(),
+                held: Some("below\tits\nfloor".to_owned()),
             },
         ] {
             assert_eq!(Verdict::read(&verdict.line()), Some(verdict));
         }
         let broken = Verdict::Refused {
             said: "one\ntwo\u{7}".to_owned(),
+            held: None,
         };
         assert_eq!(broken.line(), "refused \"one\\ntwo\\x07\"\n");
         // A question, a written verdict without a version, and no line.
@@ -530,7 +593,7 @@ mod tests {
         // fuzz target `read_machine_report` found read and written otherwise.
         for written_otherwise in [
             "refused \u{1b}\n",
-            "refused qj\tyrial\n",
+            "refused qj\tyr\tial\n",
             "failed on\ntrial\n",
             "refused \u{7f}\n",
             "refused \u{9b}31m\n",
@@ -556,8 +619,8 @@ mod tests {
     fn a_refusal_in_other_scripts_with_a_control_character_is_no_verdict() {
         for (what, bytes) in [
             (
-                "a tab among Cyrillic",
-                &b"refused on5ovlcbnqfa\ton ifeeeeeeeeleee\xd4\x87al\n"[..],
+                "a tab among Cyrillic, past the one that sets the held text apart",
+                &b"refused on5ovlcbnqfa\ton\tifeeeeeeeeleee\xd4\x87al\n"[..],
             ),
             (
                 "a group separator before a code point of an unassigned plane",
@@ -681,6 +744,7 @@ mod tests {
         );
         let written = Verdict::Written {
             version: "20261213t1200z".to_owned(),
+            held: None,
         };
         pushed.told(&written).expect("told");
         assert_eq!(
@@ -758,7 +822,8 @@ mod tests {
         assert!(
             pushed
                 .told(&Verdict::Refused {
-                    said: "nothing".to_owned()
+                    said: "nothing".to_owned(),
+                    held: None,
                 })
                 .is_err()
         );
@@ -827,6 +892,7 @@ mod tests {
             pushed
                 .told(&Verdict::Refused {
                     said: "on trial".to_owned(),
+                    held: None,
                 })
                 .expect("told");
             (manifest, system)
@@ -835,6 +901,7 @@ mod tests {
         let verdict = relayed(writer_s_end, &mut administrator).expect("relayed");
         let refused = Verdict::Refused {
             said: "on trial".to_owned(),
+            held: None,
         };
         assert_eq!(verdict, refused);
         drop(administrator);
@@ -877,10 +944,11 @@ mod tests {
                 "neither a file asked for nor a verdict",
             ),
             // A verdict as `Verdict::line` never writes one, with a control
-            // character in it: the administrator is not told it at all
-            // (found by the fuzz target `relay_push`).
+            // character in it -- a tab past the one that sets the held text
+            // apart: the administrator is not told it at all (found by the
+            // fuzz target `relay_push`).
             (
-                b"refused no\trial\n",
+                b"refused no\tr\tial\n",
                 "neither a file asked for nor a verdict",
             ),
             (b"", "the writer said nothing more"),

@@ -15,9 +15,9 @@ use std::collections::BTreeMap;
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, CHECK_FAILED, ETCD_CREDENTIALS, FALLBACK,
-    FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT,
-    RECEIVER, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, RESTARTER, SLOT_RULES,
-    SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, receiver_socket, writer,
+    FALLBACK_TIMER, FLOOR, HARDWARE, HELD_BACK, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published,
+    RAISE, REBOOT, RECEIVER, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, RESTARTER,
+    SLOT_RULES, SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, receiver_socket, writer,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -249,25 +249,33 @@ fn inside(argv: Vec<String>) -> (String, Vec<String>) {
     (String::new(), argv)
 }
 
-/// The units whose program asks the time service whether the clock is
-/// set (D-20261224-1329-4): the minimum's read and raise, each push's
-/// writer and the keeper of the velocity brake's ledger. Each verdict of
-/// theirs cannot be undone, and so believes the service's word that the
-/// clock is set only where the kernel's flag agrees (decision 0078 as
-/// amended 2026-12-31): each reads the kernel's discipline of the clock.
-fn asks_the_time_service(name: &str) -> bool {
+/// The units whose verdict cannot be undone, and so believes the time
+/// service's word that the clock is set only where the kernel's flag
+/// agrees (decision 0078 as amended 2026-12-31): the minimum's read and
+/// raise, each push's writer and the keeper of the velocity brake's
+/// ledger. Each reads the kernel's discipline of the clock.
+fn reads_the_kernel_s_flag(name: &str) -> bool {
     [FLOOR, RAISE, BRAKE_KEEP].contains(&name) || SLOTS.iter().any(|slot| name == writer(slot))
+}
+
+/// The units whose program asks the time service whether the clock is
+/// set (D-20261224-1329-4): those that read the kernel's flag beside its
+/// word ([`reads_the_kernel_s_flag`]), and the unit that says what holds
+/// the machine back, which judges the release's days by the service's word
+/// alone (decision 0067 as amended 2026-12-30).
+fn asks_the_time_service(name: &str) -> bool {
+    reads_the_kernel_s_flag(name) || name == HELD_BACK
 }
 
 /// That the unit `name`, `text`, is written by atomos and carries the
 /// whole baseline, with no capability -- but `ProtectClock=`, which
 /// refuses even reading the clock's discipline, in the place of the calls
 /// that read it where the unit reads the kernel's flag
-/// ([`asks_the_time_service`]); every other unit keeps it, as the time
+/// ([`reads_the_kernel_s_flag`]); every other unit keeps it, as the time
 /// service alone says whether the clock is set.
 fn assert_confined(name: &str, text: &str) {
     assert!(text.starts_with("# Written by atomos: "), "{name}:\n{text}");
-    let reads = asks_the_time_service(name);
+    let reads = reads_the_kernel_s_flag(name);
     for line in BASELINE.iter().chain(&["CapabilityBoundingSet="]) {
         if reads && *line == "ProtectClock=yes" {
             assert!(!has(text, line), "{name}:\n{text}");
@@ -292,8 +300,9 @@ fn assert_confined(name: &str, text: &str) {
 /// inside its sandbox (systemd starts the machine again as one succeeds,
 /// the boot loader's variables are read inside, and the connections are
 /// handed in), the minimum's check alone says its act done, and those whose
-/// program asks the time service -- the minimum's two, each push's writer
-/// and the brake's keeper -- ask it. Technique: exhaustive over every
+/// program asks the time service -- the minimum's two, each push's writer,
+/// the brake's keeper and the unit that says what holds the machine back
+/// -- ask it. Technique: exhaustive over every
 /// service the updates module writes, on each kind of machine (the clock
 /// settable or not, pushed to or not). Oracle: §12b's rule -- every unit of
 /// root's opens no socket of any family (`RestrictAddressFamilies=none`)
@@ -1163,7 +1172,7 @@ fn every_question_of_the_clock_is_the_updater_s_own_inside_its_unit_s_sandbox() 
             let name = path.rsplit('/').next().unwrap_or(path);
             assert_eq!(
                 has(&text, "ProtectClock=yes"),
-                !asks_the_time_service(name),
+                !reads_the_kernel_s_flag(name),
                 "/{path}:\n{text}"
             );
             for directive in ["ExecCondition", "ExecStartPre", "ExecStart"] {
@@ -1181,6 +1190,7 @@ fn every_question_of_the_clock_is_the_updater_s_own_inside_its_unit_s_sandbox() 
                             format!("floor clocked {said}"),
                         ]
                         .contains(&words)
+                            || words == "held-back"
                             || words.starts_with("take ")
                             || words.starts_with("brake keep "));
                     if !asks {

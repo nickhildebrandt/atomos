@@ -370,7 +370,7 @@ fn a_push_ended_unwritten_is_said_after_what_the_pass_kept() {
         [(update::UPDATE_SUPERSEDED.id, Priority::Notice)]
     );
     assert!(
-        matches!(&verdict, Verdict::Refused { said } if said.starts_with("20261216t0100z was signed following")),
+        matches!(&verdict, Verdict::Refused { said, .. } if said.starts_with("20261216t0100z was signed following")),
         "{verdict:?}"
     );
     assert_eq!(status, REFUSED);
@@ -430,7 +430,7 @@ fn the_ledger_at_its_room_is_said_at_an_alert() {
         [(update::UPDATE_NOT_WRITTEN.id, Priority::Alert)]
     );
     assert!(
-        matches!(&verdict, Verdict::Failed { said } if said.contains("no act passes until room is made")),
+        matches!(&verdict, Verdict::Failed { said, .. } if said.contains("no act passes until room is made")),
         "{verdict:?}"
     );
     assert_eq!(status, 1);

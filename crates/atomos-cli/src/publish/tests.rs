@@ -27,7 +27,9 @@ use atomos_vault::administrator::{Administrator, Day, PrivateKey, Refusal};
 
 use super::link::Link;
 use super::store::Store;
-use super::{Asked, Image, Patience, published};
+use super::{
+    Asked, Image, Patience, concluded, held_back_said, published, version_past_release_days,
+};
 use crate::reading;
 
 /// How a test's machine restarts into a version it writes.
@@ -37,6 +39,129 @@ enum Restarting {
     AtOnce,
     /// Later than the patience reaches: a person or an inhibitor holds it.
     Held,
+}
+
+#[test]
+fn a_version_older_than_a_release_s_days_is_warned_of_as_it_is_pushed() {
+    // The coordinator's ruling of 2026-12-30 20:45 (pinheld 1 (b)):
+    // publish warns, and pushes all the same -- the publication that
+    // cures it is never refused for it.
+    let day = |text: &str| text.parse::<Day>().expect("a day");
+    assert!(version_past_release_days("gw", "20261201t0800z", day("2026-12-31")).is_none());
+    let warning =
+        version_past_release_days("gw", "20261201t0800z", day("2027-01-01")).expect("warned");
+    assert_eq!(
+        warning.entry.id,
+        atomos_config::warnings::INPUTS_PAST_RELEASE_DAYS.id
+    );
+    assert!(
+        warning.text.starts_with(
+            "20261201t0800z, pushed to gw, is built from inputs of 2026-12-01, and taken \
+             until 2026-12-31"
+        ),
+        "{}",
+        warning.text
+    );
+}
+
+#[test]
+fn what_holds_a_machine_back_is_said_from_its_report() {
+    // The review of 2026-12-30, finding 2: a state the report carries
+    // is said by `atomos publish`, a sentence each, the machine's words
+    // quoted as every text of another is (§6b); none where it carries
+    // none.
+    let mut report = atomos_update::report::read(
+        Report {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+            version: "20230101t0000z".to_owned(),
+            root_hash: [3; 32],
+            boot: Boot::Good,
+            minimum: None,
+            admission: Admission::None,
+            rejoin: Rejoin::None,
+            published: None,
+            pending: None,
+            held: vec!["a pin".to_owned()],
+        }
+        .text()
+        .as_bytes(),
+    )
+    .expect("read");
+    assert_eq!(
+        held_back_said("gw", &report),
+        ["gw is held back from its updates: \"a pin\""]
+    );
+    report.held.clear();
+    assert_eq!(held_back_said("gw", &report), Vec::<String>::new());
+}
+
+#[test]
+fn a_machine_below_its_floor_is_warned_of_whatever_it_answered() {
+    // The review of 2026-12-30, finding 3: the manual's
+    // `warning[running-below-floor]` "whatever it answered" -- written,
+    // refused and failed alike; and none where the machine says none.
+    // Oracle: docs/warnings/running-below-floor.md.
+    const BELOW: &str = "20261101t0800z runs, and this machine's TPM holds a minimum version";
+    let held = Some(BELOW.to_owned());
+    for (verdict, ends) in [
+        (
+            Verdict::Written {
+                version: "20261213t1200z".to_owned(),
+                held: held.clone(),
+            },
+            None,
+        ),
+        (
+            Verdict::Refused {
+                said: "built before the minimum".to_owned(),
+                held: held.clone(),
+            },
+            Some("gw refused 20261213t1200z: \"built before the minimum\""),
+        ),
+        (
+            Verdict::Failed {
+                said: "the disk".to_owned(),
+                held: held.clone(),
+            },
+            Some("gw could not write 20261213t1200z: \"the disk\""),
+        ),
+    ] {
+        let (warning, ended) = concluded("gw", "20261213t1200z", verdict);
+        let warning = warning.expect("warned");
+        assert_eq!(
+            warning.entry.id,
+            atomos_config::warnings::RUNNING_BELOW_FLOOR.id
+        );
+        assert_eq!(
+            warning.text,
+            format!("gw, pushed 20261213t1200z, says: \"{BELOW}\"")
+        );
+        assert_eq!(ended.err().map(|error| error.to_string()).as_deref(), ends);
+    }
+    let (warning, ended) = concluded(
+        "gw",
+        "20261213t1200z",
+        Verdict::Refused {
+            said: "on trial".to_owned(),
+            held: None,
+        },
+    );
+    assert!(warning.is_none());
+    assert!(ended.is_err());
+    let (warning, ended) = concluded(
+        "gw",
+        "20261213t1200z",
+        Verdict::Written {
+            version: "20261212t1200z".to_owned(),
+            held: None,
+        },
+    );
+    assert!(warning.is_none());
+    assert_eq!(
+        ended.expect_err("another").to_string(),
+        "gw says it wrote 20261212t1200z, and 20261213t1200z was pushed"
+    );
 }
 
 /// What the machine of the test's own is, and does next.
@@ -146,6 +271,7 @@ fn superseded(
     {
         return Some(Verdict::Refused {
             said: atomos_error::said(&superseded),
+            held: None,
         });
     }
     state.published = Some(Published {
@@ -237,6 +363,7 @@ impl Link for Machine {
                 rejoin: Rejoin::None,
                 published: state.published.clone(),
                 pending: None,
+                held: Vec::new(),
             }
             .text()
             .into_bytes());
@@ -274,6 +401,7 @@ impl Link for Machine {
                 deadline,
                 waited: state.unwaited.clone().map_or(Waited::For, Waited::Not),
             }),
+            held: Vec::new(),
         }
         .text();
         // Said on trial once; then it starts with no unit failed, or falls
@@ -321,6 +449,7 @@ impl Link for Machine {
             Err(atomos_update::written::Error::Refused(refused)) => {
                 return Ok(Verdict::Refused {
                     said: atomos_error::said(&refused),
+                    held: None,
                 });
             }
             Err(error) => return Err(error.into()),
@@ -352,6 +481,7 @@ impl Link for Machine {
         if let Err(refused) = judged {
             return Ok(Verdict::Refused {
                 said: atomos_error::said(&refused),
+                held: None,
             });
         }
         if let Some(refused) = superseded(&mut state, (manifest, &signed.signer().name), statement)
@@ -373,6 +503,7 @@ impl Link for Machine {
             if atomos_cryptography::digest::content(&bytes) != held.sha256 {
                 return Ok(Verdict::Failed {
                     said: format!("{part:?} is not its manifest's"),
+                    held: None,
                 });
             }
         }
@@ -382,6 +513,7 @@ impl Link for Machine {
         state.written_into(manifest);
         Ok(Verdict::Written {
             version: manifest.version.clone(),
+            held: None,
         })
     }
 }
@@ -2227,6 +2359,7 @@ fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pus
     let image = project.built("20240201t0000z", "13.1", 2);
     let failing = Answering(Verdict::Failed {
         said: "the slot is gone".to_owned(),
+        held: None,
     });
     let place = project.place();
     let keys = project.keys();
@@ -2254,6 +2387,7 @@ fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pus
     // A writer that says it wrote another version than it was pushed.
     let other = Answering(Verdict::Written {
         version: "20991231t0000z".to_owned(),
+        held: None,
     });
     let failed = published(
         &Asked {
@@ -2553,6 +2687,7 @@ impl Link for Answering {
             rejoin: Rejoin::None,
             published: None,
             pending: None,
+            held: Vec::new(),
         }
         .text()
         .into_bytes())
