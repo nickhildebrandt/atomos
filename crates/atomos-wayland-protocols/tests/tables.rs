@@ -119,6 +119,10 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "relative_pointer",
         &protocols::relative_pointer::interfaces::INTERFACES,
     ),
+    (
+        "atomos_protected_surface",
+        &protocols::atomos_protected_surface::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -237,8 +241,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // interfaces and 12 and 4 messages (`grep -c` of `<request|<event` in
     // their XML). The input method's leaving (D-20261227-2016) takes two
     // protocols away: input-method-v2's 4 interfaces and 23 messages and
-    // virtual-keyboard-v1's 2 and 5 (the same `grep -c`).
-    assert_eq!((sources.len(), interfaces, messages), (27, 84, 394));
+    // virtual-keyboard-v1's 2 and 5 (the same `grep -c`). The protected
+    // surfaces, `atomos_protected_surface_v1` (M22.491), add one protocol of
+    // 2 interfaces and 6 messages, by the same `grep -c`.
+    assert_eq!((sources.len(), interfaces, messages), (28, 86, 400));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -304,8 +310,10 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // type input-method-v2's events carry (the content type's hint and
     // purpose, the change's cause, a grabbed key's state and the keymap's
     // format), a field on each side and a parameter on the server's: 62
-    // fields and 38 parameters in all.
-    assert_eq!((files, typed), (140, 100));
+    // fields and 38 parameters in all. `atomos_protected_surface_v1`
+    // (M22.491) adds 4 side files, two sides of its 2 interfaces, and none
+    // of those fields or parameters: its requests carry objects alone.
+    assert_eq!((files, typed), (144, 100));
 }
 
 /// Verifies: R22.32. Technique: boundary -- every interface the crate

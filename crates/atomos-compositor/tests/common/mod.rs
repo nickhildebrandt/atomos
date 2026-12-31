@@ -23,6 +23,7 @@ pub(crate) mod logind;
 pub(crate) mod manager;
 pub(crate) mod motion;
 pub(crate) mod program;
+pub(crate) mod protected;
 pub(crate) mod readable;
 pub(crate) mod record;
 pub(crate) mod returns;
