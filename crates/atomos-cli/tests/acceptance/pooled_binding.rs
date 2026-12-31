@@ -3,12 +3,19 @@
 //! `atomos-zfs`'s and `atomos-pools-model`'s own tests, handed to the pooled
 //! machine and run there as root, where `/dev/zfs` is: what of their
 //! binding and their look before a write only a machine with ZFS shows.
+//! And a pool's change recorded beneath the machine and replayed to each
+//! of its flushes there (roadmap M0.136).
 
 use std::path::Path;
 
+use atomos_qemu::machine::{Bus, Disk, Written};
+use atomos_testkit::qemu::{beside, serial_number};
 use atomos_testkit::timeout::Timeout;
 
+use super::super::booted::nothing_failed_to_start;
+use super::super::kept::vault_secret;
 use super::super::login::handed_as;
+use super::super::vm::root_logs_in;
 use super::{Handed, handed_tests, scratch_named};
 
 /// What `tests`, handed to the machine reached through `port` as root by
@@ -122,4 +129,124 @@ pub(super) fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
         "the pools' look before a write, or a creation killed and finished, did not hold on a \
          real disk:\n{said}"
     );
+}
+
+/// How large the disk is whose writes are recorded while a pool is changed
+/// on it, and each disk its record is replayed into: 128 MiB, above the
+/// 64 MiB ZFS takes a device of at the least and small enough to be
+/// copied whole at each point within the scenario's bound. Sparse on the
+/// host.
+const RECORDED_BYTES: u64 = 128 << 20;
+
+/// The test of `atomos-zfs`'s `tests/replayed.rs` the recorded start runs.
+const CHANGED: &str = "a_pool_is_made_changed_act_by_act_trimmed_and_exported_on_the_disk_recorded";
+
+/// The test of `atomos-zfs`'s `tests/replayed.rs` the next start runs.
+const REPLAYED: &str = "a_pool_replayed_to_any_flush_imports_scrubs_clean_and_holds_its_acts_whole";
+
+/// A disk of [`RECORDED_BYTES`] of zeros made at `file`, on virtio with the
+/// serial `serial`, by which the machine names it, what the machine writes
+/// to it `written`.
+fn zeroed_disk(file: &Path, serial: &str, written: Written) -> Disk {
+    std::fs::File::create(file)
+        .and_then(|made| made.set_len(RECORDED_BYTES))
+        .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
+    Disk {
+        serial: Some(serial_number(serial)),
+        written,
+        ..beside(file, Bus::Virtio, 0)
+    }
+}
+
+/// Where the machine names the disk of the serial `serial`.
+fn by_serial(serial: &str) -> String {
+    format!("/dev/disk/by-id/virtio-{serial}")
+}
+
+/// Roadmap M0.136, a pool's change (REQ-TEST-90; openzfs/zfs#20273): on
+/// the pooled machine built in `at`, a pool made, changed act by act,
+/// trimmed and exported on a disk whose writes the hypervisor records
+/// beneath the machine, in the dm-log-writes format; then, on the next
+/// start, the record replayed in the machine to each of its flushes, and
+/// each point imported without force, scrubbed and read: the pool holds
+/// its acts of the point before or more, whole, never neither, and its
+/// scrub finds nothing wrong (`atomos-zfs`'s `tests/replayed.rs`, handed to
+/// the machine and run there as root). The record is read and replayed by
+/// atomos-qemu's own reader and replayer, the record's end held to the
+/// disk the machine left.
+///
+/// # Panics
+///
+/// Where either start, either test or anything they hold fails.
+pub(crate) fn changes_its_pool_whole_at_any_flush(at: &Path) {
+    let log = at.join("recorded.log");
+    let recorded = zeroed_disk(
+        &at.join("recorded.img"),
+        "ATOMOS-RECORDED",
+        Written::Recorded { log: log.clone() },
+    );
+    let left = recorded.file.clone();
+    let (machine, port, root, _) = super::started_on_its_pool_beside(at, None, &[recorded]);
+    let tests = handed_tests(at, "atomos-zfs", &["--test", "replayed"], "replayed");
+    let (ran, said) = run_where_zfs_is(
+        (port, &root),
+        &tests,
+        &format!("ATOMOS_ZFS_RECORDED={} ", by_serial("ATOMOS-RECORDED")),
+        &format!("--exact {CHANGED}"),
+    );
+    assert!(
+        ran && said.contains("ZFS DEVICE") && said.contains("test result: ok. 1 passed"),
+        "the pool was not changed on the recorded disk:\n{said}"
+    );
+    // Nothing is written to the disk after the pool's export: the record
+    // is whole however QEMU ends.
+    drop(machine);
+    let again = at.join("replayed");
+    std::fs::create_dir_all(&again).expect("a directory for the start that replays");
+    let kept = |file: &Path, serial: &str| Disk {
+        serial: Some(serial_number(serial)),
+        written: Written::Discarded,
+        ..beside(file, Bus::Virtio, 0)
+    };
+    let disks = [
+        kept(&log, "ATOMOS-WRITE-LOG"),
+        kept(&left, "ATOMOS-RECORDED-LEFT"),
+        zeroed_disk(
+            &again.join("replayed.img"),
+            "ATOMOS-REPLAYED",
+            Written::Kept,
+        ),
+        zeroed_disk(
+            &again.join("imported.img"),
+            "ATOMOS-IMPORTED",
+            Written::Kept,
+        ),
+    ];
+    let own = vault_secret(at, "passphrase_pooled");
+    let (machine, port) = super::started_in(at, &again, &own, super::ORDINARY, (None, &[]), &disks);
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
+    nothing_failed_to_start(&said);
+    root_logs_in(&machine, port, &root);
+    let handed: Vec<String> = [
+        "ATOMOS-WRITE-LOG",
+        "ATOMOS-RECORDED-LEFT",
+        "ATOMOS-REPLAYED",
+        "ATOMOS-IMPORTED",
+    ]
+    .iter()
+    .map(|serial| by_serial(serial))
+    .collect();
+    let (ran, said) = run_where_zfs_is(
+        (port, &root),
+        &tests,
+        &format!("ATOMOS_ZFS_REPLAYED='{}' ", handed.join(" ")),
+        &format!("--exact {REPLAYED} --nocapture"),
+    );
+    assert!(
+        ran && said.contains("ZFS DEVICE") && said.contains("test result: ok. 1 passed"),
+        "the pool replayed to a flush was not whole:\n{said}"
+    );
+    drop(machine);
 }

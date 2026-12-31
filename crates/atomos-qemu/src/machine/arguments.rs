@@ -388,26 +388,50 @@ impl Disk {
     /// beneath an overlay QEMU's backing file, opened read-only; a
     /// directory written back to served read-write, and one whose writes
     /// are thrown away read-only beneath the file they go to, as QEMU
-    /// refuses `rw` beneath one.
+    /// refuses `rw` beneath one. A recorded disk is the same beneath QEMU's
+    /// `blklogwrites`, which the device writes through: its log in sectors
+    /// of the disk's logical block, its superblock written after every
+    /// entry, and its discards handed down rather than dropped above it, as
+    /// QEMU drops a disk's by default.
     fn told(&self, index: usize, place: Place) -> Result<Vec<String>, Error> {
-        let (format, file) = match self.format {
-            Format::Qcow2 => ("qcow2", file(&self.file)?),
-            Format::Raw => ("raw", file(&self.file)?),
-            Format::Directory => (
-                "raw",
-                format!(
-                    "file.driver=vvfat,file.dir={}{}",
-                    quoted(&self.file)?,
-                    match self.written {
-                        Written::Kept => ",file.rw=on",
-                        Written::Discarded => "",
-                    }
+        // Its format's node, the protocol beneath it named under `under`:
+        // `file.` beneath the drive, `file.file.` beneath the recorder.
+        let node = |under: &str| -> Result<(&str, String), Error> {
+            Ok(match self.format {
+                Format::Qcow2 => ("qcow2", file_under(under, &self.file)?),
+                Format::Raw => ("raw", file_under(under, &self.file)?),
+                Format::Directory => (
+                    "raw",
+                    format!(
+                        "{under}driver=vvfat,{under}dir={}{}",
+                        quoted(&self.file)?,
+                        match self.written {
+                            Written::Kept | Written::Recorded { .. } => format!(",{under}rw=on"),
+                            Written::Discarded => String::new(),
+                        }
+                    ),
                 ),
-            ),
+            })
         };
-        let discarded = match self.written {
-            Written::Discarded => ",snapshot=on",
-            Written::Kept => "",
+        let drive = match &self.written {
+            Written::Discarded => {
+                let (format, file) = node("file.")?;
+                format!("format={format},snapshot=on,{file}")
+            }
+            Written::Kept => {
+                let (format, file) = node("file.")?;
+                format!("format={format},{file}")
+            }
+            Written::Recorded { log } => {
+                let (format, file) = node("file.file.")?;
+                format!(
+                    "driver=blklogwrites,discard=unmap,file.driver={format},{file},\
+                     log.driver=file,log.filename={},log-sector-size={},\
+                     log-super-update-interval=1",
+                    quoted(log)?,
+                    self.block
+                )
+            }
         };
         let mut controller = Vec::new();
         let mut device = match place {
@@ -432,6 +456,15 @@ impl Disk {
                 format!("virtio-blk-pci,drive=disk{index},bus=port{index}")
             }
         };
+        // A recorded disk on virtio hands each request on alone: merged,
+        // adjacent requests fill the most I/O vectors a request may have,
+        // and the recorder's log entry adds its own two to them -- past
+        // what the host's `pwritev` takes, failed as an I/O error (measured
+        // on QEMU 10.0.13: an ESP's file written back in requests of 2 and
+        // 254 segments, four merged into 1024).
+        if matches!(self.written, Written::Recorded { .. }) && matches!(place, Place::Virtio(_)) {
+            device.push_str(",request-merging=off");
+        }
         if let Bus::Scsi { wwn: Some(wwn) } = self.bus {
             let _ = write!(device, ",wwn={wwn:#018x}");
         }
@@ -451,7 +484,7 @@ impl Disk {
         }
         let mut told = vec![
             "-drive".to_owned(),
-            format!("if=none,id=disk{index},format={format}{discarded},{file}"),
+            format!("if=none,id=disk{index},{drive}"),
         ];
         told.extend(controller);
         told.extend(["-device".to_owned(), device]);
@@ -596,7 +629,17 @@ impl Credential {
 /// A file a disk or a flash is, as the block layer's structured options
 /// name it: the protocol said, so that nothing of the path is read for one.
 fn file(path: &Path) -> Result<String, Error> {
-    Ok(format!("file.driver=file,file.filename={}", quoted(path)?))
+    file_under("file.", path)
+}
+
+/// [`file`], the protocol's node named under `under`, as a node beneath
+/// another names its child: `file.` beneath a drive, `file.file.` beneath
+/// a format beneath a drive.
+fn file_under(under: &str, path: &Path) -> Result<String, Error> {
+    Ok(format!(
+        "{under}driver=file,{under}filename={}",
+        quoted(path)?
+    ))
 }
 
 /// A path as QEMU takes it in an option's value: a comma in it written

@@ -29,6 +29,10 @@ atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A record of a disk's writes, in the dm-log-writes format the hypervisor
+# keeps beneath the machine, read and replayed to each of its flushes,
+# which tests/replayed.rs imports a pool at (roadmap M0.136).
+atomos-qemu = { workspace = true }
 # `O_EXCL`, with which tests/pooled.rs holds a disk as nothing else may,
 # and the mounts of the tests on pools of files (src/lib.rs's
 # `tests::pools_of_files`).

@@ -32,6 +32,10 @@ use atomos_zfs_model::nvlist::NvList;
 use atomos_zfs_model::state::Device;
 use atomos_zfs_model::vdev::{Top, Tree};
 
+use common::hostid;
+
+mod common;
+
 /// The variable the disks are handed in by, their paths a space between:
 /// five of at least 4 GiB and a sixth below the 64 MiB ZFS takes a device
 /// of at the least, which hold nothing anybody keeps.
@@ -227,12 +231,6 @@ fn held(pool: &str, let_go: Result<(), Error>) -> String {
             .join("\n"),
         last.join("\n")
     )
-}
-
-/// The host ID ZFS's module reads, from `/etc/hostid`.
-fn hostid() -> u32 {
-    let bytes = std::fs::read("/etc/hostid").expect("the host ID");
-    u32::from_ne_bytes(bytes[..4].try_into().expect("four bytes"))
 }
 
 /// Waits until the kernel posts an event of `class` -- `scrub_start` -- of

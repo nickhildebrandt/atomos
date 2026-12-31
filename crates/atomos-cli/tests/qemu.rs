@@ -91,6 +91,12 @@ mod certified;
 // by another Secure Boot state (decision 0258 as amended 2026-12-23).
 #[path = "qemu/vault_sealed.rs"]
 mod vault_sealed;
+// Crash consistency at the block layer: a disk recorded beneath its device
+// and rebuilt at every flush, each point held to its writer's invariant --
+// the vault's installation, an update and a pool's change (roadmap M0.136,
+// decision 0259 §6).
+#[path = "qemu/crash_consistent.rs"]
+mod crash_consistent;
 // An encrypted first pool on a machine its TPM opens: one early key,
 // derived from the unlock key at every start (Q-399, decision 0258).
 #[path = "qemu/early_sealed.rs"]
