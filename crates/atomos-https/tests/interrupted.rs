@@ -23,13 +23,14 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_cryptography::tls::{Client, Server, Uninterrupted};
 use atomos_http::{Limits, Request};
+use atomos_syscall::seccomp::SystemCall;
+use atomos_testkit::blocked::{Call, Task};
 use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
 
@@ -61,59 +62,19 @@ fn fetched(client: &atomos_https::Client, url: &str) -> Result<String, String> {
     String::from_utf8(body).map_err(|error| atomos_error::said(&error))
 }
 
-/// A thread of the test's own process, as the kernel lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Thread {
-    /// `/proc/<pid>/task/<tid>`.
-    task: PathBuf,
-}
-
-/// The system call a thread blocked in a read on a socket waits in:
-/// `recvfrom`, which the standard library's `recv` is, numbered as x86-64
-/// numbers it -- the one architecture atomos builds for (§5).
-const RECVFROM: &str = "45";
-
-impl Thread {
-    /// The thread that asks.
-    ///
-    /// # Panics
-    ///
-    /// Where `/proc` is not the kernel's.
-    #[must_use]
-    fn current() -> Self {
-        let task = std::fs::read_link("/proc/thread-self").expect("the kernel's /proc");
-        Self {
-            task: PathBuf::from("/proc").join(task),
-        }
-    }
-
-    /// Whether it is blocked in a read on a socket now, as its
-    /// `/proc/<pid>/task/<tid>/syscall` says.
-    #[must_use]
-    fn waits_to_read(&self) -> bool {
-        std::fs::read_to_string(self.task.join("syscall"))
-            .is_ok_and(|said| said.split_whitespace().next() == Some(RECVFROM))
-    }
-
-    /// Returns once it waits to read on a socket, or has ended.
-    ///
-    /// # Panics
-    ///
-    /// Where it does neither within [`Timeout::Answer`].
-    fn awaited(&self) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !self.waits_to_read() && self.task.exists() {
-            assert!(Instant::now() < deadline, "{self:?} never came to read");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a fetch's thread blocked in its read, its \
-                          /proc syscall line read again every millisecond; the event it should \
-                          wait on instead: none the kernel sends for a thread that blocks, so the \
-                          look stays until the fetch says it reads"
-            )]
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
+/// Returns once `thread` waits to read on a socket -- asleep in
+/// `recvfrom(2)`, which the standard library's `recv` is -- or has ended,
+/// as the kernel says it.
+///
+/// # Panics
+///
+/// Where it does neither within [`Timeout::Answer`].
+fn awaited(thread: &Task) {
+    let recvfrom: SystemCall = "recvfrom".parse().expect("a call");
+    let seen = thread.until(Timeout::Answer.duration(), |now| {
+        now.is(recvfrom) || now == Call::Ended
+    });
+    assert!(seen.is_ok(), "{thread:?} never came to read: {seen:?}");
 }
 
 /// What the shell of a [`Stopper`] runs: for each line it is sent, the
@@ -215,9 +176,9 @@ impl Stopper {
     ///
     /// Where `thread` neither comes to wait nor ends within
     /// [`Timeout::Answer`], or the shell has ended.
-    fn when_reading(&mut self, thread: &Thread) {
+    fn when_reading(&mut self, thread: &Task) {
         for _ in 0..STOPS_WHILE_READING {
-            thread.awaited();
+            awaited(thread);
             self.stop_and_continue();
         }
     }
@@ -305,7 +266,7 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
     let serving = std::thread::spawn({
         let server = Arc::clone(&server);
         move || {
-            said.send(Thread::current()).expect("said");
+            said.send(Task::current()).expect("said");
             server
                 .accept(bare(accepted))
                 .map(drop)
@@ -325,7 +286,7 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
     let (asking, accepted) = connected(&listener);
     let (said, heard) = mpsc::channel();
     let asked = std::thread::spawn(move || {
-        said.send(Thread::current()).expect("said");
+        said.send(Task::current()).expect("said");
         client
             .connect(HOST, bare(asking))
             .map(drop)
@@ -368,7 +329,7 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let serving = std::thread::spawn({
         let server = Arc::clone(&server);
         move || {
-            said.send(Thread::current()).expect("said");
+            said.send(Task::current()).expect("said");
             let mut tls = server.accept(uninterrupted(accepted)).map_err(|error| {
                 format!("the server's handshake: {}", atomos_error::said(&error))
             })?;
@@ -404,7 +365,7 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let https = https_client(Timeout::Answer.duration(), server.certificate());
     let (said, heard) = mpsc::channel();
     let fetching = std::thread::spawn(move || {
-        said.send(Thread::current()).expect("said");
+        said.send(Task::current()).expect("said");
         fetched(&https, &format!("https://{HOST}:{port}/"))
             .map_err(|why| format!("the fetch: {why}"))
     });
@@ -492,7 +453,7 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
                     ended.clone(),
                 );
                 scope.spawn(move || {
-                    said.send(Thread::current()).expect("the test listens");
+                    said.send(Task::current()).expect("the test listens");
                     let fetched = fetched(&https, &url).map_err(|why| format!("{url}: {why}"));
                     ended.send(()).expect("the storm listens");
                     fetched
@@ -500,11 +461,11 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
             })
             .collect();
         drop(ended);
-        let threads: Vec<Thread> = waiting.iter().take(FETCHES).collect();
+        let threads: Vec<Task> = waiting.iter().take(FETCHES).collect();
         // Every fetch stopped in its read, STOPS times: none can leave it
         // while the publisher is held.
         for thread in &threads {
-            thread.awaited();
+            awaited(thread);
         }
         let mut stopper = Stopper::start();
         for _ in 0..STOPS {
@@ -514,8 +475,8 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
         // Each back in its read, the interruption taken for none: a fetch
         // that took it for a failure has ended.
         for thread in &threads {
-            thread.awaited();
-            assert!(thread.task.exists(), "{thread:?} ended while held");
+            awaited(thread);
+            assert_ne!(thread.call(), Call::Ended, "{thread:?} ended while held");
         }
         // And stopped again for each fetch that ends once it is let go,
         // while the others wait for the publisher, to the last: the storm
