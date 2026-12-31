@@ -51,7 +51,8 @@ enum Shared {
     /// A machine's file.
     MachineFile,
     /// The keys directory beside the project: public halves, machines'
-    /// keys and vaults, a restore order.
+    /// keys and vaults, a restore order, and the copies of the vault last
+    /// written that every write of the vault keeps.
     Keys,
     /// The project's lock list.
     LockList,
@@ -78,15 +79,15 @@ enum Shared {
 const WRITES: &[(&str, &[Shared])] = &[
     ("atomos", &[]),
     ("atomos admin", &[]),
-    ("atomos admin add", &[ProjectFile, Vault, Register]),
+    ("atomos admin add", &[ProjectFile, Vault, Keys, Register]),
     ("atomos admin confirm", &[ProjectFile, Register]),
     (
         "atomos admin init",
-        &[ProjectFile, Vault, AdministratorKey],
+        &[ProjectFile, Vault, Keys, AdministratorKey],
     ),
     ("atomos admin list", &[]),
-    ("atomos admin remove", &[ProjectFile, Vault, Register]),
-    ("atomos admin set", &[ProjectFile, Vault, Register]),
+    ("atomos admin remove", &[ProjectFile, Vault, Keys, Register]),
+    ("atomos admin set", &[ProjectFile, Vault, Keys, Register]),
     ("atomos approve", &[Store, Brake]),
     ("atomos brake", &[]),
     ("atomos brake show", &[]),
@@ -100,12 +101,12 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos coverage", &[]),
     ("atomos coverage show", &[]),
     ("atomos device", &[]),
-    ("atomos device admit", &[Register, Vault]),
-    ("atomos device lift", &[Register, Vault]),
-    ("atomos device lock", &[Register, Vault]),
-    ("atomos device revoke", &[Register, Vault]),
-    ("atomos device unlock", &[Register, Vault]),
-    ("atomos device wipe", &[Register, Vault]),
+    ("atomos device admit", &[Register, Vault, Keys]),
+    ("atomos device lift", &[Register, Vault, Keys]),
+    ("atomos device lock", &[Register, Vault, Keys]),
+    ("atomos device revoke", &[Register, Vault, Keys]),
+    ("atomos device unlock", &[Register, Vault, Keys]),
+    ("atomos device wipe", &[Register, Vault, Keys]),
     ("atomos diff", &[]),
     ("atomos dns", &[]),
     ("atomos dns why", &[]),
@@ -118,6 +119,7 @@ const WRITES: &[(&str, &[Shared])] = &[
             ProjectFile,
             MachineFile,
             Vault,
+            Keys,
             AdministratorKey,
             Repository,
         ],
@@ -153,11 +155,13 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos test", &[Vault, Keys, LockList, Cache, Images]),
     ("atomos validate", &[]),
     ("atomos vault", &[]),
-    ("atomos vault delete", &[Vault]),
-    ("atomos vault init", &[Vault]),
+    ("atomos vault accept", &[Keys]),
+    ("atomos vault delete", &[Vault, Keys]),
+    ("atomos vault init", &[Vault, Keys]),
     ("atomos vault list", &[]),
-    ("atomos vault rename", &[Vault]),
-    ("atomos vault set", &[Vault]),
+    ("atomos vault rename", &[Vault, Keys]),
+    ("atomos vault restore", &[Vault, Keys]),
+    ("atomos vault set", &[Vault, Keys]),
     ("atomos vault show", &[]),
     ("atomos vault verify", &[]),
 ];
@@ -446,6 +450,14 @@ fn vaultless_scene() -> Template {
     let office = at.join(OFFICE);
     office_founded(&office);
     std::fs::remove_file(office.join("atomos.project.vault")).expect("its vault taken away");
+    // Taken away to start anew, which the project keeps (decision 0013):
+    // without it, a vault made here would be refused as one put back.
+    let (ok, said) = run(
+        &office,
+        &["vault", "accept", "-p", "atomos.project.yaml"],
+        &[],
+    );
+    assert!(ok, "{said}");
     Template::of(at, None)
 }
 
