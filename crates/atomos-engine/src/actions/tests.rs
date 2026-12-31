@@ -630,6 +630,7 @@ proptest! {
 fn the_machines_of_a_run_ask_whether_the_sandbox_can_be_made_once() {
     let asked = AtomicU64::new(0);
     let ready = || {
+        // Ordering: Relaxed -- a count, read once all that adds to it is done.
         asked.fetch_add(1, Ordering::Relaxed);
         Err(atomos_modulekit::sandbox::Refusal(
             "no subordinate ids".to_owned(),
@@ -646,11 +647,13 @@ fn the_machines_of_a_run_ask_whether_the_sandbox_can_be_made_once() {
             .collect()
     });
     assert_eq!(said, ["no subordinate ids", "no subordinate ids"]);
+    // Ordering: Relaxed -- a count, read once all that adds to it is done.
     assert_eq!(asked.load(Ordering::Relaxed), 1);
     // The breaker: a run each.
     let (alone, apart) = (Run::new(1, PLENTY), Run::new(1, PLENTY));
     for run in [&alone, &apart] {
         assert!(run.seat(0).ready(ready).is_err());
     }
+    // Ordering: Relaxed -- a count, read once all that adds to it is done.
     assert_eq!(asked.load(Ordering::Relaxed), 3);
 }

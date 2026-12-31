@@ -927,10 +927,12 @@ mod tests {
 
         let (asked, read) = (AtomicU64::new(0), AtomicU64::new(0));
         let ask = || {
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             asked.fetch_add(1, Ordering::Relaxed);
             heard(Vec::new())
         };
         let catalogue = || {
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             read.fetch_add(1, Ordering::Relaxed);
             Catalogue::of(
                 &row("dash", "", "no", 20),
@@ -952,6 +954,7 @@ mod tests {
         .try_into()
         .expect("two machines");
         assert_eq!(
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             (asked.load(Ordering::Relaxed), read.load(Ordering::Relaxed)),
             (1, 1)
         );
@@ -975,6 +978,7 @@ mod tests {
         .try_into()
         .expect("two machines");
         assert_eq!(
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             (asked.load(Ordering::Relaxed), read.load(Ordering::Relaxed)),
             (3, 3)
         );
@@ -997,6 +1001,7 @@ mod tests {
             (&ask, &catalogue),
         );
         // The lock list's machine through the run, the record's alone.
+        // Ordering: Relaxed -- a count, read once all that adds to it is done.
         assert_eq!(asked.load(Ordering::Relaxed), 5);
     }
 
@@ -1015,6 +1020,7 @@ mod tests {
         let ask = || {
             let releases = vec![crate::upstream::ReleaseFile {
                 path: "debian/dists/trixie/InRelease".to_owned(),
+                // Ordering: Relaxed -- a number of its own; nothing is published by it.
                 date: asked.fetch_add(1, Ordering::Relaxed) + 1,
                 indexes: Vec::new(),
                 snapshot: None,
@@ -1125,6 +1131,7 @@ mod tests {
         let run = super::Kept::default();
         let raced = AtomicU64::new(0);
         let race = |setting: &super::Setting| {
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             raced.fetch_add(1, Ordering::Relaxed);
             crate::mirror::race::unraced(setting)
         };
@@ -1132,9 +1139,11 @@ mod tests {
         let first = run.reached((setting.clone(), true), race);
         let again = run.reached((setting.clone(), true), race);
         assert_eq!(first, again);
+        // Ordering: Relaxed -- a count, read once all that adds to it is done.
         assert_eq!(raced.load(Ordering::Relaxed), 1);
         run.reached((setting, false), race);
         assert_eq!(
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             raced.load(Ordering::Relaxed),
             2,
             "a build that installs nothing"

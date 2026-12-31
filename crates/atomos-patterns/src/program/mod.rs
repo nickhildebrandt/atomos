@@ -201,6 +201,7 @@ impl Program {
             stride,
             looks,
             anchored,
+            // Ordering: Relaxed -- a fresh identity; nothing is published by it.
             identity: IDENTITIES.fetch_add(1, Ordering::Relaxed),
             cache_bytes: limits.cache,
         })

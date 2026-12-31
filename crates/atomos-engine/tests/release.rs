@@ -1681,7 +1681,9 @@ fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
                 status: 404,
             })
         })?;
+        // Ordering: Relaxed -- a count, read once all that adds to it is done.
         fetched.fetch_add(1, Ordering::Relaxed);
+        // Ordering: Relaxed -- a count, read once all that adds to it is done.
         bytes.fetch_add(had.len() as u64, Ordering::Relaxed);
         Ok(had)
     };
@@ -1696,7 +1698,9 @@ fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
     let mut table = String::from("recipe\tfetched\tbytes\tcold s\twarm s\trecords\n");
     for recipe in the_line() {
         let (before, before_bytes) = (
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             fetched.load(Ordering::Relaxed),
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             bytes.load(Ordering::Relaxed),
         );
         let started = std::time::Instant::now();
@@ -1725,7 +1729,9 @@ fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
         };
         let cold_time = started.elapsed();
         let (after, after_bytes) = (
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             fetched.load(Ordering::Relaxed),
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             bytes.load(Ordering::Relaxed),
         );
         let started = std::time::Instant::now();
@@ -1739,6 +1745,7 @@ fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
         .unwrap_or_else(|refusal| panic!("{} warm: {}", recipe.name, refusal.0));
         let warm_time = started.elapsed();
         assert_eq!(
+            // Ordering: Relaxed -- a count, read once all that adds to it is done.
             fetched.load(Ordering::Relaxed),
             after,
             "{}: warm, nothing fetched",
