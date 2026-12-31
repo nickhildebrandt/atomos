@@ -241,6 +241,18 @@ fn reading(
             continue;
         }
         let (module, depth) = module_of(&source, &file);
+        if tests_apart(&source, &file)? {
+            // The test module's own file: compiled into its module's tests
+            // alone, it reaches nothing of the build's, as the inline
+            // module does not ([`reach`]).
+            let owner = if file.parent() == Some(source.as_path()) {
+                ROOT.to_owned()
+            } else {
+                module
+            };
+            found.entry(owner).or_default().0.files.insert(file);
+            continue;
+        }
         let text = String::from_utf8_lossy(&read(&file)?).into_owned();
         let mut reached = reach::read(&text, depth, identifier);
         let directory = file.parent().unwrap_or(place);
@@ -257,6 +269,34 @@ fn reading(
         }
     }
     Ok(found)
+}
+
+/// Whether `file`, below `source`, is a test module's file of its own: a
+/// `tests.rs` whose module's file -- `mod.rs` beside it or the file named
+/// as its folder, in `source` itself `lib.rs` or `main.rs` -- declares it
+/// `#[cfg(test)] mod tests;` ([`reach::tests_apart`]).
+///
+/// # Errors
+///
+/// [`Error::Unread`] for a module's file that cannot be read.
+fn tests_apart(source: &Path, file: &Path) -> Result<bool, Error> {
+    let Some(directory) = file
+        .parent()
+        .filter(|_| file.file_name().is_some_and(|name| name == "tests.rs"))
+    else {
+        return Ok(false);
+    };
+    let declaring = if directory == source {
+        vec![source.join("lib.rs"), source.join("main.rs")]
+    } else {
+        vec![directory.join("mod.rs"), directory.with_extension("rs")]
+    };
+    for path in declaring {
+        if path.is_file() && reach::tests_apart(&String::from_utf8_lossy(&read(&path)?)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// What one reading adds to what was found of a module before: a module of

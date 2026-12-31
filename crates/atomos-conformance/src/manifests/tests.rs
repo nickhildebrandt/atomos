@@ -808,21 +808,6 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "a place deeper than a component",
         "goes deeper than a component",
     ),
-    (
-        "C-CRATES-3",
-        "a new name that is no crate's",
-        "renamed = \"Beta\" is no crate's name",
-    ),
-    (
-        "C-CRATES-3",
-        "a new name that is the crate's own",
-        "renamed = \"atomos-beta\" is the crate's own name",
-    ),
-    (
-        "C-CRATES-3",
-        "two members named alike after the move",
-        "atomos-alpha and atomos-beta are named atomos-alpha alike after the move",
-    ),
     ("C-CRATES-3", "no root manifest", "Cargo.toml is not there"),
     (
         "C-WORKSPACE-1",

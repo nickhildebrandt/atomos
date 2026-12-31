@@ -210,6 +210,10 @@ netlink-packet-route = { workspace = true }
 # on every system for a seed -- and the testkit's own machines of every
 # kind of device described, each taken by QEMU.
 proptest = { workspace = true }
+# The test modules a source declares for tests alone, read from its syntax
+# tree by the tests of the repository's own sources (§5d rule 30: one
+# helper for the engine's and the modules' tests).
+syn = { features = ["full", "parsing"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of

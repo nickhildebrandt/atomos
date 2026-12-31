@@ -3501,6 +3501,7 @@ dependencies = [
  "netlink-packet-core",
  "netlink-packet-route",
  "proptest",
+ "syn 3.0.10",
  "tempfile",
  "thiserror",
 ]

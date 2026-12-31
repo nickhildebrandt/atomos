@@ -151,6 +151,17 @@ pub enum Error {
         /// The path left.
         path: String,
     },
+    /// The move's commit lacks a path the move of its parent by the steps
+    /// named makes: it was made by other steps.
+    #[error(
+        "{onto} is no move of its parent by the steps named: it lacks {path}, which they make -- name the steps it was made by"
+    )]
+    Unmade {
+        /// The commit named.
+        onto: String,
+        /// The path the steps make.
+        path: String,
+    },
     /// A tree holds a path Git and the trees written cannot both say.
     #[error("{tree} holds a path that is no UTF-8 or holds a line's end: {path:?}")]
     Name {
@@ -733,6 +744,19 @@ impl<'a> Laying<'a> {
         // where the program alone made it.
         let restructured = moved(base, steps, base_commit)?;
         let base_climbs = restructured.climbs.clone();
+        // The paths T makes -- a module's new folder, a `tests.rs` it
+        // writes -- where they lie after the move: what a move's commit by
+        // these steps cannot lack.
+        let made_by_tests: BTreeSet<String> = if steps.tests {
+            restructured
+                .split
+                .paths()
+                .filter(|path| restructured.before.get(path).is_none())
+                .map(|path| restructured.structure.image(path).into_owned())
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         let base_moved = restructured.after;
         base_moved.write(&directory, &Tree::new())?;
         let base_formatted = formatted(&directory, base_moved.clone(), base_commit)?;
@@ -744,6 +768,19 @@ impl<'a> Laying<'a> {
             moved.get(path).is_some() && maps.iter().any(|map| map.moved(path).is_some())
         }) {
             return Err(Error::Unmoved {
+                onto: moved_commit.to_owned(),
+                path: path.clone(),
+            });
+        }
+        // A path T makes that the commit lacks: it is a move by other
+        // steps -- by S alone where T is named. Any other path the commit
+        // lacks is a change of its own beyond the transform, which a
+        // branch that leaves it alone is carried over (REQ-CI-624).
+        if let Some(path) = own
+            .iter()
+            .find(|path| moved.get(path).is_none() && made_by_tests.contains(*path))
+        {
+            return Err(Error::Unmade {
                 onto: moved_commit.to_owned(),
                 path: path.clone(),
             });
@@ -1370,10 +1407,7 @@ mod tests {
             tree.text("docs/a.md"),
             Some("crates/foundation/atomos-alpha\n")
         );
-        assert_eq!(
-            tree.text("docs/b.md"),
-            Some("crates/tools/atomos-tools-beta\n")
-        );
+        assert_eq!(tree.text("docs/b.md"), Some("crates/tools/atomos-beta\n"));
         assert_eq!(made.staged, None);
     }
 
@@ -1780,6 +1814,66 @@ mod tests {
         assert_eq!(git(&root, &["for-each-ref", "refs/carried/"]), "");
     }
 
+    /// Verifies: REQ-CI-624. Technique: fault-injection (the steps named
+    /// and the steps the move's commit was made by apart). Oracle:
+    /// specification.
+    /// A branch carried by S and T onto a move made by S alone is refused,
+    /// naming a path S and T make that the commit lacks; carried by S alone,
+    /// it is carried.
+    #[test]
+    fn a_carry_by_other_steps_than_the_move_s_is_refused() {
+        let repository = Repository::new();
+        let root = repository.root();
+        let scratch = repository.scratch();
+        let (output, _kept) = Output::kept(false);
+        let structure = Steps {
+            structure: true,
+            tests: false,
+        };
+        let alone = repository.lane("alone", &repository.base);
+        assert!(carried_out(&Command::Apply(structure, None), &alone, &output).expect("moved"));
+        let moved_alone = committed(&alone, "the move, S alone");
+        repository.lane("work", &repository.base);
+        let mut request = repository.request("work");
+        request.onto.clone_from(&moved_alone);
+        assert!(
+            matches!(
+                carried(&root, &request, &scratch, &output),
+                Err(Error::Unmade { ref onto, .. }) if *onto == moved_alone
+            ),
+            "carried by S and T onto S alone"
+        );
+        request.steps = structure;
+        let made = carried(&root, &request, &scratch, &output).expect("carried by S alone");
+        assert_eq!(made.reference, "refs/carried/work");
+    }
+
+    /// Verifies: REQ-CI-624. Technique: partition (a path the move's
+    /// commit lacks beyond the transform, one T makes). Oracle:
+    /// specification -- the move's commit may change a path beyond the
+    /// transform where the branch leaves it alone, a file it deletes among
+    /// them; only a path the named steps make, lacking, is a move by other
+    /// steps.
+    #[test]
+    fn a_move_s_commit_that_deletes_a_file_beyond_the_move_carries() {
+        let repository = Repository::new();
+        let root = repository.root();
+        let scratch = repository.scratch();
+        let (output, _kept) = Output::kept(false);
+        let deleting = repository.lane("deleting", &repository.base);
+        assert!(carried_out(&Command::Apply(BOTH, None), &deleting, &output).expect("moved"));
+        std::fs::remove_file(deleting.join("docs/x.md")).expect("removed");
+        let without = committed(&deleting, "the move, and a file it deletes");
+        repository.lane("untouched", &repository.base);
+        let mut request = repository.request("untouched");
+        request.onto.clone_from(&without);
+        let made = carried(&root, &request, &scratch, &output);
+        assert!(
+            matches!(&made, Ok(made) if made.head == without),
+            "{made:?}"
+        );
+    }
+
     /// Verifies: REQ-CI-624. Technique: fault-injection. Oracle:
     /// specification.
     /// Git's refusal of an object it does not hold, and a list of a tree
@@ -1883,13 +1977,6 @@ mod tests {
                 &["the carried tree of the-tree could not be formatted: rustfmt's words"],
             ),
             (
-                Error::Unmoved {
-                    onto: "the-onto".to_owned(),
-                    path: "the-path".to_owned(),
-                },
-                &["the-onto is no move of its parent: it holds the-path"],
-            ),
-            (
                 Error::Name {
                     tree: "the-tree".to_owned(),
                     path: "the\npath".to_owned(),
@@ -1906,6 +1993,31 @@ mod tests {
                 assert!(message.contains(part), "{message:?} says no {part:?}");
             }
         }
+    }
+
+    /// Verifies: REQ-CI-624. Technique: partition, a refusal a class.
+    /// Oracle: specification -- a move's commit that is no move of its
+    /// parent says the path it holds or lacks.
+    #[test]
+    fn a_refused_move_commit_says_its_path() {
+        let unmoved = Error::Unmoved {
+            onto: "the-onto".to_owned(),
+            path: "the-path".to_owned(),
+        };
+        assert!(
+            unmoved
+                .to_string()
+                .contains("the-onto is no move of its parent: it holds the-path")
+        );
+        let unmade = Error::Unmade {
+            onto: "the-onto".to_owned(),
+            path: "the-path".to_owned(),
+        };
+        assert!(
+            unmade.to_string().contains(
+                "the-onto is no move of its parent by the steps named: it lacks the-path"
+            )
+        );
     }
 
     /// Verifies: REQ-CI-624. Technique: partition. Oracle: specification.

@@ -390,8 +390,9 @@ pub const SHELL_PARTS: [&str; 4] = ["panel", "overview", "switcher", "close-dial
 /// The `case` pattern of the units of [`SHELL`]'s parts ([`SHELL_PARTS`]),
 /// `<program>-*.service`, made from the program's name as the program is
 /// compiled: a list that names the parts' units by it follows the program's
-/// name wherever the name goes (the repository's move renames the program,
-/// roadmap M22.262), as the units themselves do.
+/// name wherever the name goes (the program is to be renamed by a change of
+/// its own after the repository's move, roadmap M22.262 and M3.380), as the
+/// units themselves do.
 pub const SHELL_UNITS: &str = {
     const JOINED: [u8; SHELL.name.len() + UNITS.len()] = joined(SHELL.name, UNITS);
     match core::str::from_utf8(&JOINED) {
@@ -1020,8 +1021,9 @@ mod tests {
     }
 
     /// Requirement: the units of the shell's parts are named by a list that
-    /// follows the program's name (roadmap M22.262: the repository's move
-    /// renames the program, and the units with it). Technique: the pattern
+    /// follows the program's name (roadmap M22.262 and M3.380: the program
+    /// is to be renamed after the repository's move, and the units with it).
+    /// Technique: the pattern
     /// read against each part's unit, `<program>-<part>.service`, and
     /// against units of other programs; and the joining that makes it, run
     /// as the program runs, of the program's name after the move, and of a

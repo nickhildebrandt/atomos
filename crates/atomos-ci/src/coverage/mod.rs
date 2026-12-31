@@ -65,11 +65,15 @@ pub const GENERATED: &str = "crates/atomos-wayland-protocols/src/generated/";
 /// The variable that names the scope: `change` or `whole`.
 pub const SCOPE: &str = "ATOMOS_COVERAGE_SCOPE";
 
-/// The variable that asks the gaps written as measured, `write`; or each
-/// file's lines reached and measured said, `say`, which the move's
-/// rehearsal compares before and after the move (roadmap M3.82, its check
-/// V9; [`reached`]).
+/// The variable that asks the gaps written as measured, `write`: no input
+/// of a run's job, since the stage would write the list it judges by.
 pub const WRITE: &str = "ATOMOS_COVERAGE_GAPS";
+
+/// The variable that asks each file's lines reached and measured said,
+/// `1`, which the move's rehearsal compares before and after the move
+/// (roadmap M3.82, its check V9; [`reached`]): an input of a run's, since
+/// it writes nothing and leaves the verdict as it is.
+pub const REACHED: &str = "ATOMOS_COVERAGE_REACHED";
 
 /// The variable that names the list of the passes of the tests
 /// `ci/obsolete.tsv` leaves out, a line each `<row>\t<lcov export>`.
@@ -882,8 +886,8 @@ pub enum Asked {
 /// `cargo xtask coverage <exports> <ran>`: the exports, a `:` between,
 /// and the left-out tests' passes [`LEFT_OUT`] names, judged at the
 /// repository the directory is in, in the scope asked; the gaps written
-/// first where [`WRITE`] asks it, each file's lines reached said where it
-/// asks `say`. Every word a line on
+/// first where [`WRITE`] asks it, each file's lines reached said where
+/// [`REACHED`] asks it. Every word a line on
 /// standard output; it fails only where it could not judge.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let [exports, ran] = arguments else {
@@ -956,7 +960,7 @@ fn judged_here(
         read.push(lcov::read(&text, &root, path));
     }
     let mut measured = measured(&read, &tree, &root, &mut said);
-    if gaps_asked.as_deref() == Some("say") {
+    if variable(REACHED).as_deref() == Some("1") {
         said.extend(reached(&measured));
     }
     if let Some(list) = variable(LEFT_OUT).filter(|list| !list.is_empty()) {

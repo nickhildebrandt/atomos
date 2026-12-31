@@ -3,7 +3,10 @@
 //! The workspace's crates as a test of the repository itself finds them in
 //! its checkout: one walk, the same before the repository's move and after
 //! it (roadmap M3.82), so that every such test reads a crate's folder the
-//! one way, and a change of where crates lie is made once.
+//! one way, and a change of where crates lie is made once. And the files
+//! a source declares for tests alone, which a test that reads the
+//! repository's sources as a build compiles them leaves out
+//! ([`declared_for_tests`]).
 
 use std::path::{Path, PathBuf};
 
@@ -41,11 +44,52 @@ fn beneath(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), std::io::Er
     Ok(())
 }
 
+/// Whether `attributes` hold `#[cfg(test)]`: an item for tests alone.
+#[must_use]
+pub fn for_tests(attributes: &[syn::Attribute]) -> bool {
+    attributes.iter().any(|attribute| {
+        attribute.path().is_ident("cfg")
+            && attribute
+                .parse_args::<syn::Ident>()
+                .is_ok_and(|ident| ident == "test")
+    })
+}
+
+/// The files of the modules `file`, parsed as `parsed`, declares for tests
+/// alone -- `#[cfg(test)] mod tests;`, a test module in a file of its own,
+/// at either place Rust looks for it -- which no result of the build
+/// compiles, as it does not an inline one.
+#[must_use]
+pub fn declared_for_tests(file: &Path, parsed: &syn::File) -> Vec<PathBuf> {
+    let beside = file
+        .file_name()
+        .is_some_and(|name| name == "mod.rs" || name == "lib.rs" || name == "main.rs");
+    let folder = match file.parent() {
+        Some(parent) if beside => parent.to_path_buf(),
+        _ => file.with_extension(""),
+    };
+    parsed
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Mod(module) if module.content.is_none() && for_tests(&module.attrs) => {
+                let name = module.ident.to_string();
+                Some([
+                    folder.join(format!("{name}.rs")),
+                    folder.join(name).join("mod.rs"),
+                ])
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    use super::crate_directories;
+    use super::{crate_directories, declared_for_tests};
 
     /// `files` written beneath `root`, each with its folders.
     fn written(root: &Path, files: &[&str]) {
@@ -95,6 +139,34 @@ mod tests {
                 "foundation/atomos-error",
             ]
         );
+    }
+
+    /// Verifies: roadmap M3.82 (a test module in a file of its own read
+    /// wherever its declaring file lies). Technique: partition -- a crate's
+    /// root, a `mod.rs`, a leaf module; a module for tests, one for the
+    /// build, an inline one, one under another `cfg`. Oracle: Rust's rule
+    /// of where a module's file lies.
+    #[test]
+    fn the_files_a_source_declares_for_tests_alone_are_found_where_rust_looks() {
+        let parsed = syn::parse_file(
+            "#[cfg(test)]\nmod tests;\nmod built;\n#[cfg(test)]\nmod inline {}\n\
+             #[cfg(unix)]\nmod unix;\n",
+        )
+        .expect("parsed");
+        let paths = |file: &str| declared_for_tests(Path::new(file), &parsed);
+        for (file, folder) in [
+            ("crates/a/src/lib.rs", "crates/a/src"),
+            ("crates/a/src/main.rs", "crates/a/src"),
+            ("crates/a/src/x/mod.rs", "crates/a/src/x"),
+            ("crates/a/src/x.rs", "crates/a/src/x"),
+        ] {
+            let folder = PathBuf::from(folder);
+            assert_eq!(
+                paths(file),
+                [folder.join("tests.rs"), folder.join("tests").join("mod.rs")],
+                "{file}"
+            );
+        }
     }
 
     /// Verifies: roadmap M3.82. Technique: fault injection. Oracle: the error of

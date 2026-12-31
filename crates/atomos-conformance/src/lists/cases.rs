@@ -805,7 +805,7 @@ const WHOLE: (&str, &str) = (
 );
 
 /// A crate's gaps before the repository's move: flat, its manifest
-/// declaring its place and the name the move gives it.
+/// declaring its place.
 const BEFORE_THE_MOVE: [(&str, &str); 3] = [
     (
         "Cargo.toml",
@@ -813,8 +813,7 @@ const BEFORE_THE_MOVE: [(&str, &str); 3] = [
     ),
     (
         "crates/atomos-a/Cargo.toml",
-        "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\ndomain = \"foundation\"\n\
-         renamed = \"atomos-alpha\"\n",
+        "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\ndomain = \"foundation\"\n",
     ),
     (
         "ci/coverage-gaps.tsv",
@@ -822,15 +821,15 @@ const BEFORE_THE_MOVE: [(&str, &str); 3] = [
     ),
 ];
 
-/// The same crate after the move, in its place under its new name.
+/// The same crate after the move, in its place.
 const AFTER_THE_MOVE: [(&str, &str); 2] = [
     (
         "Cargo.toml",
-        "[workspace]\nmembers = [\"crates/foundation/atomos-alpha\"]\n",
+        "[workspace]\nmembers = [\"crates/foundation/atomos-a\"]\n",
     ),
     (
-        "crates/foundation/atomos-alpha/Cargo.toml",
-        "[package]\nname = \"atomos-alpha\"\n",
+        "crates/foundation/atomos-a/Cargo.toml",
+        "[package]\nname = \"atomos-a\"\n",
     ),
 ];
 
@@ -1194,7 +1193,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen across the repository's move",
-        says: "raises the lines of crates/foundation/atomos-alpha from 3 to 4 against the tree before",
+        says: "raises the lines of crates/foundation/atomos-a from 3 to 4 against the tree before",
         base: &BEFORE_THE_MOVE,
         tree: &[
             AFTER_THE_MOVE[0],
@@ -1202,7 +1201,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             (
                 "ci/coverage-gaps.tsv",
                 "# kind: exceptions\n# columns:\tpath\t#lines\n\
-                 crates/foundation/atomos-alpha/src/x.rs\t4\n",
+                 crates/foundation/atomos-a/src/x.rs\t4\n",
             ),
         ],
         today: TODAY,
@@ -1859,14 +1858,14 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a crate's lines kept while its manifest first declares the name the move gives it",
+        name: "a crate's lines kept while its manifest first declares its place",
         says: "",
         base: &[BEFORE_THE_MOVE[2]],
         tree: &BEFORE_THE_MOVE,
         today: TODAY,
     },
     Pair {
-        name: "a crate's lines kept across the repository's move, which renames it",
+        name: "a crate's lines kept across the repository's move",
         says: "",
         base: &BEFORE_THE_MOVE,
         tree: &[
@@ -1875,7 +1874,7 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
             (
                 "ci/coverage-gaps.tsv",
                 "# kind: exceptions\n# columns:\tpath\t#lines\n\
-                 crates/foundation/atomos-alpha/src/x.rs\t3\n",
+                 crates/foundation/atomos-a/src/x.rs\t3\n",
             ),
         ],
         today: TODAY,

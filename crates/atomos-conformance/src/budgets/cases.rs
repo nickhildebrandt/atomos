@@ -244,8 +244,47 @@ const BEFORE: &str = concat!(
     "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tsaid\n",
 );
 
+/// The count gate alone, measured in the flat crate `atomos-a`: the base before
+/// the repository's move.
+const COUNTED_FLAT: &str = concat!(
+    "# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+    "crates/atomos-a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+    "crates/atomos-a/src/lib.rs::fails\tnothing runs\n",
+);
+
+/// The same row, its crate moved to its place: its instrument and breaker
+/// the same file and function in the same crate's folder.
+const COUNTED_PLACED: &str = concat!(
+    "# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+    "crates/tools/atomos-a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+    "crates/tools/atomos-a/src/lib.rs::fails\tnothing runs\n",
+);
+
+/// The same row measured by the same file and function of another crate.
+const COUNTED_ELSEWHERE: &str = concat!(
+    "# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+    "crates/tools/atomos-b/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+    "crates/tools/atomos-b/src/lib.rs::fails\tnothing runs\n",
+);
+
 /// The changes C-BUDGETS-2 must find.
 pub(super) const BASE_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "an instrument of the same file and function in another crate",
+        says: "a count that does not follow from the configuration",
+        base: &[(LIST, COUNTED_FLAT)],
+        tree: &[RECORD, (LIST, COUNTED_ELSEWHERE)],
+        today: "2026-12-24",
+    },
     Pair {
         name: "an invariant count loosened with a reason, no grant",
         says: "a count that does not follow from the configuration",
@@ -404,6 +443,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 
 /// The changes C-BUDGETS-2 must pass.
 pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "an instrument moved with its crate to its place, its bound kept",
+        says: "",
+        base: &[(LIST, COUNTED_FLAT)],
+        tree: &[RECORD, (LIST, COUNTED_PLACED)],
+        today: "2026-12-24",
+    },
     Pair {
         name: "every bound kept",
         says: "",

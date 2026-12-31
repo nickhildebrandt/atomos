@@ -20,12 +20,10 @@
 //! ```toml
 //! [package.metadata.atomos]
 //! domain = "desktop/apps/calculator"
-//! renamed = "atomos-calculator-multiprecision"
 //! ```
 //!
-//! `domain` is a [`Place`] of the table, `<domain>[/<group>[/<component>]]`;
-//! `renamed`, where a decision renames the crate, the name the move gives
-//! it. The move of the repository into its domain folders (roadmap M3.82)
+//! `domain` is a [`Place`] of the table, `<domain>[/<group>[/<component>]]`.
+//! The move of the repository into its domain folders (roadmap M3.82)
 //! reads its map from these declarations ([`declared`], [`Declared::target`])
 //! and deletes them in the same commit, since from then on the path is the
 //! domain: one source, before the move and after it. The rules that hold the
@@ -35,10 +33,10 @@
 //!
 //! The rule of this module, the deps stage's C-CRATES-3, holds that
 //! every member's place is one of the table's, said once -- by its folder,
-//! or until the move by its declaration -- and that the names the members
-//! have after the move are one each.
+//! or until the move by its declaration. The move renames no crate: a
+//! name a decision changes is changed by a change of its own (roadmap
+//! M3.380).
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -614,33 +612,24 @@ pub enum Error {
     Dotted,
     /// A member in its place's folder that declares the place as well.
     #[error(
-        "its folder says its place: remove domain and renamed from [package.metadata.atomos], which say it a second time"
+        "its folder says its place: remove domain from [package.metadata.atomos], which says it a second time"
     )]
     Twice,
     /// A member in a place's folder named other than its package.
     #[error("its folder {0:?} is not named as its package")]
     Folder(String),
-    /// A new name that is no crate's.
-    #[error("renamed = {0:?} is no crate's name: atomos- and lowercase words joined by hyphens")]
-    Renamed(String),
-    /// A new name that is the crate's own.
-    #[error("renamed = {0:?} is the crate's own name: leave renamed out")]
-    RenamedToItself(String),
 }
 
-/// A member's declaration: its place, and the name the move gives it where
-/// a decision renames it.
+/// A member's declaration: its place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declaration {
     /// Where it belongs.
     pub place: Place,
-    /// Its name after the move, where that is not its name now.
-    pub renamed: Option<String>,
 }
 
 impl Declaration {
     /// What `manifest`, a member's manifest read as TOML, declares in
-    /// `[package.metadata.atomos]` of its place: `domain` and `renamed`.
+    /// `[package.metadata.atomos]` of its place: `domain`.
     /// The section's other keys are the facts of the crate's program, which
     /// the one table of programs reads and holds to the keys it has
     /// (`crates/atomos-programs/tests/table.rs`), refusing every other key:
@@ -649,11 +638,11 @@ impl Declaration {
     /// # Errors
     ///
     /// [`Error`] for a manifest that declares no domain, a declaration that
-    /// is no table, a value that is no string, a place that is not the
-    /// table's, and a new name that is no crate's or the crate's own.
+    /// is no table, a value that is no string, and a place that is not the
+    /// table's.
     pub fn read(manifest: &toml::Table) -> Result<Self, Error> {
-        let package = manifest.get("package");
-        let declared = package
+        let declared = manifest
+            .get("package")
             .and_then(|package| package.get("metadata"))
             .and_then(|metadata| metadata.get("atomos"))
             .ok_or(Error::Undeclared)?
@@ -666,19 +655,7 @@ impl Declaration {
                 .transpose()
         };
         let place = text("domain")?.ok_or(Error::Undeclared)?.parse()?;
-        let renamed = text("renamed")?.map(str::to_owned);
-        if let Some(name) = &renamed {
-            if !crate_name(name) {
-                return Err(Error::Renamed(name.clone()));
-            }
-            let own = package
-                .and_then(|package| package.get("name"))
-                .and_then(toml::Value::as_str);
-            if own == Some(name.as_str()) {
-                return Err(Error::RenamedToItself(name.clone()));
-            }
-        }
-        Ok(Self { place, renamed })
+        Ok(Self { place })
     }
 }
 
@@ -694,17 +671,11 @@ pub struct Declared {
 }
 
 impl Declared {
-    /// Its name after the move.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        self.declaration.renamed.as_deref().unwrap_or(&self.package)
-    }
-
     /// Its directory after the move, from the repository's root: its place
     /// under `crates/`, and a folder named as its package.
     #[must_use]
     pub fn target(&self) -> String {
-        format!("crates/{}/{}", self.declaration.place, self.name())
+        format!("crates/{}/{}", self.declaration.place, self.package)
     }
 }
 
@@ -737,7 +708,7 @@ pub(crate) fn place_of(directory: &str, package: &str, manifest: &toml::Table) -
 }
 
 /// Whether `manifest` says a place in `[package.metadata.atomos]`: a
-/// `domain` or a `renamed`, the keys [`Declaration::read`] reads -- the
+/// `domain`, the key [`Declaration::read`] reads -- the
 /// section's other keys, the facts of the crate's program and its fence
 /// of features for the fuzz targets or the tests (`fuzzing-only`,
 /// `testing-only`, C-CRYPTO-3), stay after the move.
@@ -747,7 +718,7 @@ fn declares_a_place(manifest: &toml::Table) -> bool {
         .and_then(|package| package.get("metadata"))
         .and_then(|metadata| metadata.get("atomos"))
         .and_then(toml::Value::as_table)
-        .is_some_and(|section| section.contains_key("domain") || section.contains_key("renamed"))
+        .is_some_and(|section| section.contains_key("domain"))
 }
 
 /// The id of the declaration's rule (decision 0279), of §5d rule 2.
@@ -783,10 +754,7 @@ pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
                 if declares_a_place(&read) {
                     Err(Error::Twice)
                 } else {
-                    Ok(Declaration {
-                        place,
-                        renamed: None,
-                    })
+                    Ok(Declaration { place })
                 }
             }),
             // The one form: the section, never dotted keys of [package].
@@ -810,29 +778,9 @@ pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
     (declared, found)
 }
 
-/// §5d rule 2's declaration: every member declares a place of the table,
-/// and the names the members have after the move are one each.
+/// §5d rule 2's declaration: every member declares a place of the table.
 fn declarations(tree: &Tree) -> Vec<Finding> {
-    let (declared, mut found) = declared(tree);
-    let mut named: BTreeMap<&str, Vec<&Declared>> = BTreeMap::new();
-    for member in &declared {
-        named.entry(member.name()).or_default().push(member);
-    }
-    for (name, alike) in named.into_iter().filter(|(_, alike)| alike.len() > 1) {
-        let packages: Vec<&str> = alike.iter().map(|member| member.package.as_str()).collect();
-        for member in &alike {
-            found.push(finding(
-                &format!("{}/Cargo.toml", member.directory),
-                0,
-                ID,
-                format!(
-                    "{} are named {name} alike after the move: one crate, one name",
-                    packages.join(" and ")
-                ),
-            ));
-        }
-    }
-    found
+    declared(tree).1
 }
 
 /// The cases' workspace: two members.
@@ -857,7 +805,7 @@ const PLACED_WORKSPACE: (&str, &str) = (
 pub(crate) const DECLARED: Rule = Rule {
     id: ID,
     paragraph: "§5d.2 domain",
-    holds: "every member's place is one of the domain table's, said once: by its folder, crates/<place>/<package>, or until the move by its declaration; and the members' names after the move are one each",
+    holds: "every member's place is one of the domain table's, said once: by its folder, crates/<place>/<package>, or until the move by its declaration",
     // A table -- the domains -- matched to the tree (measurement 0182).
     class: Class::Positive,
     set: Set::Deps,
@@ -885,7 +833,7 @@ pub(crate) const DECLARED: Rule = Rule {
                 FLAT,
                 (
                     "crates/atomos-beta/Cargo.toml",
-                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\nrenamed = \"atomos-gamma\"\n",
+                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\nrole = \"service\"\n",
                 ),
             ],
             links: &[],
@@ -1023,42 +971,6 @@ pub(crate) const DECLARED: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a new name that is no crate's",
-            files: &[
-                WORKSPACE,
-                FLAT,
-                (
-                    "crates/atomos-beta/Cargo.toml",
-                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"build\"\nrenamed = \"Beta\"\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a new name that is the crate's own",
-            files: &[
-                WORKSPACE,
-                FLAT,
-                (
-                    "crates/atomos-beta/Cargo.toml",
-                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"build\"\nrenamed = \"atomos-beta\"\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "two members named alike after the move",
-            files: &[
-                WORKSPACE,
-                FLAT,
-                (
-                    "crates/atomos-beta/Cargo.toml",
-                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"build\"\nrenamed = \"atomos-alpha\"\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
             name: "a member in its place's folder that declares it too",
             files: &[
                 PLACED_WORKSPACE,
@@ -1120,13 +1032,13 @@ pub(crate) const DECLARED: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a flat domain, and a component renamed",
+            name: "a flat domain, and a component's part",
             files: &[
                 WORKSPACE,
                 FLAT,
                 (
                     "crates/atomos-beta/Cargo.toml",
-                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/calculator\"\nrenamed = \"atomos-calculator-beta\"\n\n[[bin]]\nname = \"beta\"\n",
+                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/calculator\"\n\n[[bin]]\nname = \"beta\"\n",
                 ),
             ],
             links: &[],
@@ -1429,54 +1341,38 @@ mod tests {
     }
 
     /// Verifies: §5d rule 2's declaration. Technique: partition (a
-    /// declaration whole, without its new name, beside its program's facts,
-    /// and each way one is wrong). Oracle: specification.
+    /// declaration whole, bare, beside its program's facts, and each way one
+    /// is wrong). Oracle: specification.
     /// What a manifest declares is read, and each wrong declaration is
     /// refused with its kind.
     #[test]
-    fn a_declaration_is_its_place_and_its_new_name() {
+    fn a_declaration_is_its_place() {
         let read = |text: &str| Declaration::read(&text.parse::<toml::Table>().expect("TOML"));
         let whole = read(
             "[package]\nname = \"atomos-wayland\"\n\n[package.metadata.atomos]\n\
-             domain = \"desktop/session/compositor\"\nrenamed = \"atomos-compositor-wayland\"\n",
+             domain = \"desktop/session/compositor\"\n",
         )
         .expect("a declaration");
         assert_eq!(whole.place, place("desktop/session/compositor"));
-        assert_eq!(whole.renamed.as_deref(), Some("atomos-compositor-wayland"));
         let bare = read("[package.metadata.atomos]\ndomain = \"cli\"\n").expect("a declaration");
-        assert_eq!((bare.place, bare.renamed), (place("cli"), None));
+        assert_eq!(bare.place, place("cli"));
         let beside = read(
             "[package.metadata.atomos]\ndomain = \"desktop/session/search\"\n\
              needs = [\"atomos-search-feed\"]\nrole = \"service\"\nsession = true\n",
         )
         .expect("a declaration beside its program's facts");
-        assert_eq!(
-            (beside.place, beside.renamed),
-            (place("desktop/session/search"), None)
-        );
+        assert_eq!(beside.place, place("desktop/session/search"));
         for (text, error) in [
             ("[package]\nname = \"atomos-a\"\n", Error::Undeclared),
             ("[lib]\n", Error::Undeclared),
             (
-                "[package.metadata.atomos]\nrenamed = \"atomos-b\"\n",
+                "[package.metadata.atomos]\nrole = \"service\"\n",
                 Error::Undeclared,
             ),
             ("[package.metadata]\natomos = 1\n", Error::NotATable),
             (
                 "[package.metadata.atomos]\ndomain = 4\n",
                 Error::NotAString("domain"),
-            ),
-            (
-                "[package.metadata.atomos]\ndomain = \"cli\"\nrenamed = true\n",
-                Error::NotAString("renamed"),
-            ),
-            (
-                "[package.metadata.atomos]\ndomain = \"cli\"\nrenamed = \"cli\"\n",
-                Error::Renamed("cli".to_owned()),
-            ),
-            (
-                "[package]\nname = \"atomos-a\"\n[package.metadata.atomos]\ndomain = \"cli\"\nrenamed = \"atomos-a\"\n",
-                Error::RenamedToItself("atomos-a".to_owned()),
             ),
             (
                 "[package.metadata.atomos]\ndomain = \"cli/command\"\n",
@@ -1488,14 +1384,14 @@ mod tests {
     }
 
     /// Verifies: decemberplan §3.4 item 1 (the move reads its map from the
-    /// manifests). Technique: partition (flat, group, component, renamed).
+    /// manifests). Technique: partition (flat, group, component).
     /// Oracle: specification (repo-standards §3.2: a crate's folder named
     /// as its package, under its place).
     /// Every member's target is its place under crates/ and its name after
     /// the move; a member that cannot be read is §5's finding, not this
     /// rule's.
     #[test]
-    fn the_map_is_each_member_s_place_and_name_after_the_move() {
+    fn the_map_is_each_member_s_place_after_the_move() {
         let mut tree = Tree::new();
         tree.insert(
             "Cargo.toml",
@@ -1506,7 +1402,7 @@ mod tests {
             ("atomos-kit", "domain = \"desktop/libraries\""),
             (
                 "atomos-multiprecision",
-                "domain = \"desktop/apps/calculator\"\nrenamed = \"atomos-calculator-multiprecision\"",
+                "domain = \"desktop/apps/calculator\"",
             ),
         ] {
             tree.insert(
@@ -1536,14 +1432,9 @@ mod tests {
                 ),
                 (
                     "crates/atomos-multiprecision",
-                    "crates/desktop/apps/calculator/atomos-calculator-multiprecision".to_owned()
+                    "crates/desktop/apps/calculator/atomos-multiprecision".to_owned()
                 ),
             ]
-        );
-        let renamed: &Declared = &declared[2];
-        assert_eq!(
-            (renamed.package.as_str(), renamed.name()),
-            ("atomos-multiprecision", "atomos-calculator-multiprecision")
         );
     }
 

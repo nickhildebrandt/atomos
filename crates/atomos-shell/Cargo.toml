@@ -13,14 +13,13 @@ description = "The desktop shell of the atomos Desktop: gnome-shell's top bar, a
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs. A service of the Desktop's session: each of its parts a
 # system unit in the person's session slice (crates/atomos-modules,
-# desktop.rs). Its name from the repository's move says the desktop shell,
-# so that "the atomos Shell" names the adopted fish alone (D-20261223-0426;
-# roadmap M22.262): its program and its units take that name with it.
+# desktop.rs). Its crate's name is to say the desktop shell, so that "the
+# atomos Shell" names the adopted fish alone (D-20261223-0426; roadmap
+# M22.262), by a change of its own after the repository's move (M3.380).
 data = ["catalogue"]
 desktop = true
 domain = "desktop/session/shell"
 identifier = "de.ts13.atomos.DesktopShell"
-renamed = "atomos-desktop-shell"
 role = "service"
 # The services the quick settings ask, which no image carries yet, each
 # with the roadmap row that lays it.

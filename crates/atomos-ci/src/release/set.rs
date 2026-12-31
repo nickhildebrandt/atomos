@@ -619,8 +619,11 @@ pub fn written(set: &[Program]) -> String {
 }
 
 /// The files of the workspace at `root` the set is read from, as a tree:
-/// each manifest directly under `crates/`, each such crate's
-/// `src/main.rs`, and the table.
+/// each crate's manifest below `crates/` -- flat, `crates/<folder>`, as
+/// every crate is until the move, or under its place, a domain's, a
+/// group's or a component's folder (roadmap M3.82) -- each such crate's
+/// `src/main.rs`, and the table. Nothing below a crate's folder is read:
+/// a manifest there is a fixture's.
 ///
 /// # Errors
 ///
@@ -633,12 +636,6 @@ pub fn files(root: &Path) -> Result<Tree, Unread> {
             atomos_error::said(error)
         ))
     };
-    let crates = root.join("crates");
-    let mut directories = BTreeSet::new();
-    for entry in std::fs::read_dir(&crates).map_err(|error| unread(&crates, &error))? {
-        let entry = entry.map_err(|error| unread(&crates, &error))?;
-        directories.insert(entry.file_name().to_string_lossy().into_owned());
-    }
     let mut tree = Tree::new();
     let mut take = |relative: String| -> Result<(), Unread> {
         let path = root.join(&relative);
@@ -658,9 +655,28 @@ pub fn files(root: &Path) -> Result<Tree, Unread> {
             Err(error) => Err(unread(&path, &error)),
         }
     };
-    for directory in directories {
-        take(format!("crates/{directory}/Cargo.toml"))?;
-        take(format!("crates/{directory}/src/main.rs"))?;
+    let mut left = vec![("crates".to_owned(), 0)];
+    while let Some((directory, depth)) = left.pop() {
+        let manifest = format!("{directory}/Cargo.toml");
+        if depth > 0 && root.join(&manifest).exists() {
+            take(manifest)?;
+            take(format!("{directory}/src/main.rs"))?;
+            continue;
+        }
+        let folder = root.join(&directory);
+        for entry in std::fs::read_dir(&folder).map_err(|error| unread(&folder, &error))? {
+            let entry = entry.map_err(|error| unread(&folder, &error))?;
+            let below = format!("{directory}/{}", entry.file_name().to_string_lossy());
+            // A place's folder, or a crate's own: never one within a crate,
+            // as the domain table reads a path
+            // (`atomos_conformance::domains::in_crate`).
+            let within_a_crate =
+                atomos_conformance::domains::in_crate(&format!("{below}/Cargo.toml"))
+                    .is_some_and(|krate| krate.directory != below);
+            if entry.path().is_dir() && !within_a_crate {
+                left.push((below, depth + 1));
+            }
+        }
     }
     take(TABLE.to_owned())?;
     Ok(tree)
@@ -1131,6 +1147,16 @@ mod tests {
             ("crates/atomos-b/src/lib.rs", ""),
             ("crates/atomos-b/tests/fixture/Cargo.toml", "not read"),
             ("crates/README", "a file, no crate"),
+            (
+                "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
+                "[package]\nname = \"atomos-d\"\n",
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-d/src/main.rs",
+                "fn main() {}\n",
+            ),
+            ("crates/desktop/apps/clocks/po/x.po", "no crate"),
+            ("crates/a/b/c/d/atomos-e/Cargo.toml", "deeper than a place"),
             (TABLE, "# none\n"),
         ] {
             let path = root.join(path);
@@ -1145,7 +1171,9 @@ mod tests {
                 "crates/atomos-a/Cargo.toml",
                 "crates/atomos-a/src/main.rs",
                 "crates/atomos-b/Cargo.toml",
-                TABLE
+                TABLE,
+                "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
+                "crates/desktop/apps/clocks/atomos-d/src/main.rs",
             ]
         );
         let none = tempfile::tempdir().expect("a directory of the test's own");

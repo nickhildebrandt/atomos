@@ -10,10 +10,8 @@ description = "Giac, Debian's computer algebra, behind a safe interface: one ses
 
 [package.metadata.atomos]
 # The Calculator's algebra, linked by its helper process alone (decision
-# 0204): a part of the Calculator, named for it from the repository's move
-# (the coordinator's ruling C1, 2026-12-23).
+# 0204): a part of the Calculator.
 domain = "desktop/apps/calculator"
-renamed = "atomos-calculator-giac"
 
 [package.metadata.atomos.origin]
 kind = "own"

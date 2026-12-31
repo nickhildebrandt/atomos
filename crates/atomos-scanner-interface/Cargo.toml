@@ -10,10 +10,8 @@ description = "The Document Scanner's client of the scan service: de.ts13.atomos
 
 [package.metadata.atomos]
 # The Document Scanner's client of the scan service: a part of the Document
-# Scanner, named for it from the repository's move (the coordinator's ruling
-# C1, 2026-12-23).
+# Scanner.
 domain = "desktop/apps/document-scanner"
-renamed = "atomos-document-scanner-interface"
 
 [package.metadata.atomos.origin]
 kind = "ported"

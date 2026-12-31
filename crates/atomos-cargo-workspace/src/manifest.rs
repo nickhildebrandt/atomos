@@ -86,11 +86,11 @@ pub struct Asset {
     pub destination: Option<String>,
 }
 
-/// The keys of `[package.metadata.atomos]` that say where the crate belongs
-/// -- its place in the domain table and its name after the repository's
-/// move, which `atomos_conformance::domains` reads (C-CRATES-3) -- and no
-/// fact of its program.
-pub const PLACE: [&str; 2] = ["domain", "renamed"];
+/// The key of `[package.metadata.atomos]` that says where the crate belongs
+/// -- its place in the domain table until the repository's move, which
+/// `atomos_conformance::domains` reads (C-CRATES-3) -- and no fact of its
+/// program.
+pub const PLACE: &str = "domain";
 
 /// The key of `[package.metadata.atomos]` that names the crate's features
 /// only the fuzz targets may turn on, each opening a keyed layer for them,
@@ -436,7 +436,7 @@ fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<
     for (key, value) in facts {
         let at = key.span().start;
         let name = key.get_ref().as_ref();
-        if PLACE.contains(&name) || name == FUZZING_ONLY || name == TESTING_ONLY {
+        if [PLACE, FUZZING_ONLY, TESTING_ONLY].contains(&name) {
             continue;
         }
         let fact = match value.get_ref() {
@@ -753,7 +753,7 @@ mod tests {
     /// Requirement: the one table of programs is derived from what each
     /// package's manifest declares (`atomos-programs`). Technique:
     /// equivalence classes of the four forms a fact is written in, with
-    /// the tables around them and the keys of the crate's place beside them
+    /// the tables around them and the key of the crate's place beside them
     /// that say nothing of the program. Oracle: the
     /// manifest as Cargo's reference documents its fields.
     #[test]
@@ -763,7 +763,7 @@ mod tests {
              metadata.cargo-machete.ignored = [\"a\"]\n\n\
              [package.metadata.deb]\nassets = [[\"a\", \"b\", \"644\"]]\n\n\
              [package.metadata.atomos]\ndomain = \"desktop/apps/clocks\"\nrole = \"app\"\n\
-             renamed = \"atomos-clocks-app\"\nsession = false\n\
+             session = false\n\
              needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\
              waits = { atomos-power = \"M12.50\", \"atomos-scand\" = \"M22.130\" }\n\n\
              [[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\n\n\
