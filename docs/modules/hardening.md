@@ -962,8 +962,17 @@ profile, no debt row): it reads logind on the system bus as an account
 of its own, and its manifest says what else it reads -- the reasons the
 updater left, the update's settings and the peak of its own memory -- so
 that its profile grants nothing more; the restart's QEMU test sees it
-confined, enforced, and fails on any refusal of it. For such a unit the
-unit builder writes:
+confined, enforced, and fails on any refusal of it. The resolver's front
+of DNS over TLS, `atomos-resolver-tls`, follows wherever a machine serves
+DNS over TLS (Q-634): its profile was built before D-20270101-0213,
+which keeps it, and it has no debt row; it reads what strangers send on
+port 853. Its profile is its manifest's -- its program, its credentials,
+the sockets its socket unit hands it, `AF_INET` to reach Unbound on the
+loopback and `AF_NETLINK` for the kernel's sockets' diagnostics, no
+capability, no write beyond its own temporary file systems -- with the
+two files it reads said in its manifest (decision 0411): the account
+database, which it finds Unbound's uid in and does not start without,
+and OpenSSL's configuration. For such a unit the unit builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
   `Wants=` and `After=` the one loader of the enforced profiles.

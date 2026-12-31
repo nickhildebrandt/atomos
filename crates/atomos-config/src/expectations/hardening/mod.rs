@@ -272,9 +272,11 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// 05:32), the updater's wait for the moment a machine starts again
 /// (M9.63), which reads logind on the system bus, wherever an
 /// administrator signs versions (the coordinator's ruling of 2027-01-01
-/// that it gets its own profile and no debt row), and the holder of the
-/// way to sleep and back, a new unit too (decision 0400): each runs under
-/// its profile,
+/// that it gets its own profile and no debt row), the holder of the way
+/// to sleep and back, a new unit too (decision 0400), and the resolver's
+/// front of DNS over TLS, which reads what strangers send on port 853,
+/// where the machine serves it (Q-634; its profile built before
+/// D-20270101-0213, which keeps it): each runs under its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -297,15 +299,16 @@ pub const ENFORCED: &[&str] = &[
     crate::project::POD_TASKS_UNIT,
     crate::schema::update::RESTARTER,
     super::SLEEP_RESIDENT_UNIT,
+    crate::schema::dns::SERVED_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the holder of the way to sleep,
 /// the observer of overlaps, the watch of the pods' tasks, what owns the
-/// links, the sizing units and the restart's wait -- and not the whole
-/// list, which every machine's claims and its hardening module's packages
-/// ask this of.
+/// links, the resolver's front over TLS, the sizing units and the
+/// restart's wait -- and not the whole list, which every machine's claims
+/// and its hardening module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -313,6 +316,7 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(overlap_observer(config));
     units.extend(pod_tasks_watch(config));
     units.extend(links_owner(config));
+    units.extend(resolver_front(config));
     units.extend(sizing(config));
     units.extend(restart_wait(config));
     enforced_among(&units)
@@ -1375,7 +1379,6 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("nm-priv-helper.service"),
     unprofiled(SUPPLICANT_UNIT),
     unprofiled(RESOLVER_UNIT),
-    unprofiled(crate::schema::dns::SERVED_UNIT),
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled(crate::schema::SSH_UNIT),
@@ -2140,11 +2143,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     ) {
         daemons.push(RESOLVER_UNIT.to_owned());
     }
-    // And its service of DNS over TLS, where it serves the DNS of networks
-    // it runs (Q-634).
-    if crate::schema::dns::served_names(config).is_some() {
-        daemons.push(crate::schema::dns::SERVED_UNIT.to_owned());
-    }
+    daemons.extend(resolver_front(config));
     // And the DHCP server of each network it serves with a pool, one Kea
     // each (decision 0086).
     let pooled: Vec<&str> = config
@@ -2251,6 +2250,13 @@ fn restart_wait(config: &Config) -> Option<String> {
         .published
         .is_some()
         .then(|| crate::schema::update::RESTARTER.to_owned())
+}
+
+/// The resolver's service of DNS over TLS, where the machine serves the DNS
+/// of networks it runs under certified names (Q-634,
+/// [`crate::schema::dns::served_names`]), with its ceiling.
+fn resolver_front(config: &Config) -> Option<String> {
+    crate::schema::dns::served_names(config).map(|_| crate::schema::dns::SERVED_UNIT.to_owned())
 }
 
 /// The units of the sound stack of each person it runs for

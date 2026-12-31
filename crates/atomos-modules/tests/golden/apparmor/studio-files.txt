@@ -661,6 +661,7 @@ profile "atomos-keyring" {
   /efi/EFI/ATOMOS/vault/master r,
   /efi/EFI/ATOMOS/vault/unlock r,
   /etc/atomos/credentials.d/ r,
+  /etc/atomos/credentials.d/atomos-resolver-tls r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,
   /etc/atomos/credentials.d/updates r,

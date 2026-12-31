@@ -654,7 +654,8 @@ fn the_step_says_which_of_the_two_it_is() {
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
     let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
-    assert_eq!(steps.len(), 1);
+    // The kernel's settings, then the one loader of the enforced profiles.
+    assert_eq!(steps.len(), 2);
     assert_eq!(
         steps[0].step.summary,
         "Harden kernel settings, and enable IP forwarding"
