@@ -738,6 +738,20 @@ pub(crate) fn validate(
     );
     let files = crate::sarif::Files::of(place, config);
     told(config, &warnings, (output, (findings, &files)), once);
+    // The project's lock list's inputs, where they are older than a
+    // release's days: what a machine built from them says it runs from its
+    // first start (`atomos_update::held_back`).
+    if let Place::Machine { project, .. } = place
+        && let Ok(Some(lock)) = crate::lock::read_from(
+            &crate::lock::kept_beside(project.file()),
+            crate::lock::Whose::Project,
+        )
+        && let Some(warning) =
+            locked_past_release_days(&lock, atomos_vault::administrator::Day::today())
+    {
+        output.finding(warning.entry, &warning.text);
+        crate::sarif::told((findings, &files), &warning);
+    }
     Ok(Validated {
         exposure: atomos_config::decisions::derive(config)
             .into_iter()
@@ -770,6 +784,28 @@ fn keyed_at_the_build(plan: &[String], again: &[String]) -> Vec<bool> {
         .zip(again)
         .map(|(key, other)| key != other)
         .collect()
+}
+
+/// The warning of a lock list `lock` whose inputs' moment -- the version a
+/// build from it is given -- is past the days a release is signed for on
+/// `today` ([`atomos_update::held_back::past_release_days`]): none where it
+/// is not, or names no moment.
+fn locked_past_release_days(
+    lock: &atomos_engine::lock::Lock,
+    today: atomos_vault::administrator::Day,
+) -> Option<atomos_config::warnings::Warning> {
+    let seconds = i64::try_from(atomos_engine::upstream::moment_of(lock.releases())?).ok()?;
+    let moment = atomos_vault::administrator::Day::at(seconds);
+    let last = atomos_update::held_back::past_release_days(moment, today)?;
+    Some(atomos_config::warnings::Warning::new(
+        &atomos_config::warnings::INPUTS_PAST_RELEASE_DAYS,
+        format!(
+            "the project's lock list's inputs are of {moment}, and a release built from them is \
+             taken until {last}, before today, {today}: a machine built from them says from its \
+             first start that it runs an expired release -- lock newer inputs (`atomos lock \
+             update`)"
+        ),
+    ))
 }
 
 /// What `config` raised, `warnings`, each finding of the project's lines
@@ -959,7 +995,10 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_output::Summary;
 
-    use super::{MACHINE, Waited, across, commands, keyed_at_the_build, long_limits, long_said};
+    use super::{
+        MACHINE, Waited, across, commands, keyed_at_the_build, locked_past_release_days,
+        long_limits, long_said,
+    };
 
     /// Verifies: REQ-CONFIG-724. Technique: partition over two plans of a
     /// machine read with the one stand-in and with the other -- keys alike
@@ -1074,6 +1113,42 @@ mod tests {
             "recommended by files, recommended by text_editor",
         ]);
         assert_eq!(said, expected);
+    }
+
+    #[test]
+    fn a_lock_list_older_than_a_release_s_days_is_warned_of() {
+        // The coordinator's ruling of 2026-12-30 20:45 (pinheld 1 (b)):
+        // validate warns where the lock's inputs are past the thirty days a
+        // release is signed for -- on its last day not yet. Oracle:
+        // `atomos_update::held_back::past_release_days`.
+        let release = atomos_engine::upstream::ReleaseFile {
+            path: "debian/dists/trixie/InRelease".to_owned(),
+            // 2026-12-01, 08:00.
+            date: 1_796_112_000,
+            indexes: Vec::new(),
+            snapshot: None,
+        };
+        let lock = atomos_engine::lock::Lock::of(vec![release], Vec::new());
+        let day = |text: &str| {
+            text.parse::<atomos_vault::administrator::Day>()
+                .expect("a day")
+        };
+        assert!(locked_past_release_days(&lock, day("2026-12-31")).is_none());
+        let warning = locked_past_release_days(&lock, day("2027-01-01")).expect("warned");
+        assert_eq!(
+            warning.entry.id,
+            atomos_config::warnings::INPUTS_PAST_RELEASE_DAYS.id
+        );
+        assert!(
+            warning
+                .text
+                .starts_with("the project's lock list's inputs are of 2026-12-01, and a release"),
+            "{}",
+            warning.text
+        );
+        // No moment of the release's own suite: nothing to judge.
+        let none = atomos_engine::lock::Lock::of(Vec::new(), Vec::new());
+        assert!(locked_past_release_days(&none, day("2027-01-01")).is_none());
     }
 
     #[test]
