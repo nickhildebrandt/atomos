@@ -46,12 +46,15 @@ pub(crate) static FORMAT: Flag =
         Kind::Choice(&[&["text"], &["json", "javascript"]]),
     ));
 
-/// `--cache-size=SIZE`: a number, a variable and a default.
-pub(crate) static CACHE_SIZE: Flag =
-    Flag::long("cache-size", "how much the cache may hold, in mebibytes")
-        .takes(Argument::new("SIZE", Kind::Number))
-        .variable("ATOMOS_CACHE_SIZE")
-        .default("4096");
+/// `--cache-size=SIZE`: a size as `atomos` reads one, written out with its
+/// unit, a variable and a default.
+pub(crate) static CACHE_SIZE: Flag = Flag::long(
+    "cache-size",
+    "how much the cache may hold, a size such as 80GiB",
+)
+.takes(Argument::new("SIZE", Kind::Text))
+.variable("ATOMOS_CACHE_SIZE")
+.default("80GiB");
 
 /// `--programs=DIRECTORY`: a development option.
 pub(crate) static PROGRAMS: Flag = Flag::long("programs", "where the image programs are")

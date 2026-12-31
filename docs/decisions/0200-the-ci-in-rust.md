@@ -109,10 +109,10 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
 | `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
-| `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-text-location`; `serde`, `thiserror` |
+| `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-quantity-notation`, `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-unit-file` | systemd's unit files read and written once, by whose reader the hardening rules find a unit's sections in a string of the product's code (amendment of 2026-12-28, roadmap M3.340) | `atomos-text-location`; `thiserror` |
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
-| `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-synthetic` reads the machines of the schema's reference it grows by desks for the bench's count (amendment of 2026-12-31) | `atomos-text-location`; `serde`, `thiserror` |
+| `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-synthetic` reads the machines of the schema's reference it grows by desks for the bench's count (amendment of 2026-12-31) | `atomos-quantity-notation`, `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-concordance` | what an image carries and the one concordance of images ([decision 0318](0318-one-build-for-every-image.md)): a run's images entered into its directory, read back, by which the verdict over a stage's parts holds every part's images to one build of what they share (amendment of 2026-12-29) | `atomos-error`, `atomos-gettext`, `atomos-json`; `serde`, `thiserror` |
 | `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads, and its observation's events and Varlink names (amendment of 2026-12-28, block sessionroad) | `atomos-json`, `atomos-namespace`; `serde`, `thiserror` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | `serde_core` |
@@ -127,7 +127,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-uri` | RFC 3986's URI references, their authority, their query and percent-encoding, read once, by which the archive bench takes an address, the workspace's reader the repository's URL a manifest's origin declares, and the repository's rules the address an attribution says a mend was offered at ([decision 0366](0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29) | `thiserror` |
 | `atomos-hexadecimal` | bytes written and read as hexadecimal, the one codec ([decision 0053](0053-hex.md), amended 2026-12-27), by which the driver, the rules and the one SHA-256 write a digest's text (amendment of 2026-12-30, M3.236) | `thiserror` |
 | `atomos-fnmatch` | the one matcher of shell patterns, `fnmatch(3)`'s as the GNU C library reads them, which the driver's skips, members and rules' places are matched by as the product's presets, filters and aliases are (amendment of 2026-12-28) | nothing |
-| `atomos-quantity-notation` | the one writer of a quantity for a person (§5d rule 55), by which the driver writes a size, a share and a count | `atomos-gettext` |
+| `atomos-quantity-notation` | the one writer of a quantity for a person (§5d rule 55), by which the driver writes a size, a share and a count | `atomos-gettext`, `thiserror` |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
 the driver links three leaves beyond the table's first list --
@@ -260,6 +260,16 @@ resolution, pure, with no input or output, and `atomos-cbor`, the one CBOR
 codec it writes both files in, a leaf on `thiserror`. Neither depends on
 anything of the product's programs; the file on the disk, its lock and its
 watch are `atomos-preferences'`, which the driver does not link.
+
+*Amended 2026-12-31 (M22.628, block quantities):* `atomos-concordance`
+links `atomos-gettext`, the one message type, by which it says a count of
+the things built more than once with its noun in its plural; and
+`atomos-quantity-notation` holds, beside the one writer of a quantity, the
+one reader of a size a person writes, whose refusal is a library's error
+made with `thiserror`, which the driver links already; and `atomos-yaml`
+links `atomos-quantity-notation`, by which it says its limit on a text's
+length in the one writer's units. None of them brings a crate of the
+product.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts
