@@ -9,7 +9,7 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
-    Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids, ProgramManifest,
+    Device, Kind, MESA_ENVIRONMENT, Network, PersonSockets, PersonsOwn, Pids, ProgramManifest,
     Recovery, Restart, Root, SESSION_TYPE, Screen, Session, Slice, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
@@ -519,20 +519,21 @@ fn a_compositor_s_unit_that_says_how_mesa_draws_again_is_refused() {
 }
 
 #[test]
-fn a_unit_shown_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory() {
+fn a_unit_shown_the_person_s_sockets_has_them_alone_of_the_runtime_directory() {
     // Partition: a session on the screen (the compositor's), and a unit of
     // the person's session that is none (the session manager's).
-    let bus = Some(PersonBus {
+    let bus = Some(PersonSockets {
         uid: 1000,
-        at: "/run/atomos-desktop/bus".to_owned(),
+        bus: "/run/atomos-desktop/bus".to_owned(),
+        pipewire: None,
     });
     for program in [
         ProgramManifest {
-            person_bus: bus.clone(),
+            person_sockets: bus.clone(),
             ..on_the_screen()
         },
         ProgramManifest {
-            person_bus: bus.clone(),
+            person_sockets: bus.clone(),
             user: User::Fixed("ada".to_owned()),
             ..plain()
         },
@@ -547,6 +548,20 @@ fn a_unit_shown_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory()
         );
         assert_eq!(rendered["ProtectHome"], "yes");
     }
+    // The compositor's streams to PipeWire too: both sockets, in one line.
+    let streaming = ProgramManifest {
+        person_sockets: Some(PersonSockets {
+            uid: 1000,
+            bus: "/run/atomos-desktop/bus".to_owned(),
+            pipewire: Some("/run/atomos-desktop/pipewire-0".to_owned()),
+        }),
+        ..on_the_screen()
+    };
+    assert_eq!(
+        directives(&unit_of(&Service::declared(streaming)))["BindReadOnlyPaths"],
+        "-/run/user/1000/bus:/run/atomos-desktop/bus \
+         -/run/user/1000/pipewire-0:/run/atomos-desktop/pipewire-0"
+    );
     // A session with no bus binds none.
     let without = unit_of(&Service::declared(on_the_screen()));
     assert!(!without.contains("BindReadOnlyPaths="), "{without}");

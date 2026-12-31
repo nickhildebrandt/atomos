@@ -46,6 +46,13 @@ impl Peer {
 
     /// The next message the client sent.
     pub(crate) fn message(&mut self) -> Message {
+        self.next_message()
+            .unwrap_or_else(|| panic!("the client closed the connection"))
+    }
+
+    /// The next message the client sent, or none once it closed the
+    /// connection.
+    pub(crate) fn next_message(&mut self) -> Option<Message> {
         loop {
             if self.incoming.len() >= message::HEADER {
                 let second = u32::from_ne_bytes([
@@ -58,12 +65,16 @@ impl Peer {
                     message::HEADER + usize::try_from(second & 0x00FF_FFFF).expect("24 bits");
                 if self.incoming.len() >= length {
                     let bytes: Vec<u8> = self.incoming.drain(..length).collect();
-                    return message::read(&bytes)
-                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                    return Some(
+                        message::read(&bytes)
+                            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                    );
                 }
             }
             let more = self.read_some();
-            assert!(!more.is_empty(), "the client closed the connection");
+            if more.is_empty() {
+                return None;
+            }
             self.incoming.extend(more);
         }
     }

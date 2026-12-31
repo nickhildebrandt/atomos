@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The parameters a session policy reads and sets, as SPA lays them out:
-//! a device's profiles and routes (`spa/param/profile.h`,
+//! The parameters a session policy and a stream read and set, as SPA lays
+//! them out: a device's profiles and routes (`spa/param/profile.h`,
 //! `spa/param/route.h`), a node's or a route's volumes (`spa/param/props.h`),
-//! a node's port configuration (`spa/param/port-config.h`) and the commands
-//! a node is sent (`spa/node/command.h`) -- each an object of its type,
-//! its properties keyed by SPA's numbers.
+//! a node's port configuration (`spa/param/port-config.h`), the commands a
+//! node is sent (`spa/node/command.h`), and a port's raw video formats, its
+//! buffers and their metadata (`spa/param/video/raw.h`,
+//! `spa/param/buffers.h`) -- each an object of its type, its properties
+//! keyed by SPA's numbers.
 //!
 //! A value is written with the properties SPA's own builder writes for the
 //! same request, and read by its keys: a property this reader does not
@@ -13,13 +15,19 @@
 //! daemon's longer object still reads; a property it knows of another
 //! type, or a key the parameter cannot be without, is refused.
 
-use crate::pod::{Elements, Object, Property, Text, Value};
+use crate::pod::{
+    Choice, ChoiceKind, Elements, Fraction, Object, Property, Rectangle, Text, Value,
+};
 use crate::protocol::Direction;
 
 /// `SPA_TYPE_OBJECT_Props`.
 const OBJECT_PROPS: u32 = 0x4_0002;
 /// `SPA_TYPE_OBJECT_Format`.
 const OBJECT_FORMAT: u32 = 0x4_0003;
+/// `SPA_TYPE_OBJECT_ParamBuffers`.
+const OBJECT_BUFFERS: u32 = 0x4_0004;
+/// `SPA_TYPE_OBJECT_ParamMeta`.
+const OBJECT_META: u32 = 0x4_0005;
 /// `SPA_TYPE_OBJECT_ParamProfile`.
 const OBJECT_PROFILE: u32 = 0x4_0007;
 /// `SPA_TYPE_OBJECT_ParamPortConfig`.
@@ -36,6 +44,42 @@ const PROP_MUTE: u32 = 0x1_0004;
 /// `SPA_PROP_channelVolumes`.
 const PROP_CHANNEL_VOLUMES: u32 = 0x1_0008;
 
+/// `SPA_FORMAT_mediaType`, `SPA_FORMAT_mediaSubtype`.
+const FORMAT_MEDIA_TYPE: u32 = 1;
+const FORMAT_MEDIA_SUBTYPE: u32 = 2;
+/// `SPA_MEDIA_TYPE_audio`, `SPA_MEDIA_TYPE_video`, `SPA_MEDIA_SUBTYPE_raw`.
+const MEDIA_AUDIO: u32 = 1;
+const MEDIA_VIDEO: u32 = 2;
+const MEDIA_RAW: u32 = 1;
+/// `SPA_FORMAT_VIDEO_format`, `_size`, `_framerate`, `_maxFramerate`.
+const FORMAT_VIDEO_FORMAT: u32 = 0x2_0001;
+const FORMAT_VIDEO_SIZE: u32 = 0x2_0003;
+const FORMAT_VIDEO_FRAMERATE: u32 = 0x2_0004;
+const FORMAT_VIDEO_MAX_FRAMERATE: u32 = 0x2_0005;
+
+/// `SPA_PARAM_BUFFERS_buffers`, `_blocks`, `_size`, `_stride`, `_align`,
+/// `_dataType`.
+const BUFFERS_BUFFERS: u32 = 1;
+const BUFFERS_BLOCKS: u32 = 2;
+const BUFFERS_SIZE: u32 = 3;
+const BUFFERS_STRIDE: u32 = 4;
+const BUFFERS_ALIGN: u32 = 5;
+const BUFFERS_DATA_TYPE: u32 = 6;
+/// `SPA_DATA_MemFd`: buffers in shared memory.
+const DATA_MEMORY_FILE: u32 = 2;
+
+/// `SPA_PARAM_META_type`, `SPA_PARAM_META_size`.
+const META_TYPE: u32 = 1;
+const META_SIZE: u32 = 2;
+
+/// `SPA_META_Header`: a buffer's metadata of its time and sequence.
+pub const META_HEADER: u32 = 1;
+/// The bytes of [`META_HEADER`]'s metadata (`struct spa_meta_header`).
+pub const HEADER_SIZE: u32 = 32;
+
+/// The bytes of one pixel of each [`PixelFormat`].
+pub const PIXEL: u32 = 4;
+
 /// Why a value is not the parameter it was read as.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -51,14 +95,26 @@ pub enum Error {
     /// A key of another type than SPA gives it.
     #[error("the key {0} of the parameter is not of its type")]
     Type(u32),
+    /// A key of a value never offered: a format of another medium, or of
+    /// a pixel layout not offered.
+    #[error("the key {0} of the parameter holds a value never offered")]
+    Unoffered(u32),
 }
 
 /// A parameter's identifier (`enum spa_param_type`), of those a policy
-/// reads and sets.
+/// and a stream read and set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParamId {
     /// `SPA_PARAM_Props`: a node's volumes.
     Props,
+    /// `SPA_PARAM_EnumFormat`: the formats a port offers.
+    EnumFormat,
+    /// `SPA_PARAM_Format`: the one chosen of them.
+    Format,
+    /// `SPA_PARAM_Buffers`: the buffers a port asks for.
+    Buffers,
+    /// `SPA_PARAM_Meta`: the metadata its buffers carry.
+    Meta,
     /// `SPA_PARAM_EnumProfile`: a device's profiles.
     EnumProfile,
     /// `SPA_PARAM_Profile`: the profile a device has.
@@ -79,6 +135,10 @@ impl ParamId {
     pub const fn number(self) -> u32 {
         match self {
             Self::Props => 2,
+            Self::EnumFormat => 3,
+            Self::Format => 4,
+            Self::Buffers => 5,
+            Self::Meta => 6,
             Self::EnumProfile => 8,
             Self::Profile => 9,
             Self::EnumPortConfig => 10,
@@ -256,11 +316,7 @@ impl Route {
     /// is not of its type.
     pub fn of(value: &Value) -> Result<Self, Error> {
         let keys = Keys::of(value, OBJECT_ROUTE)?;
-        let direction = match keys.required(2, id)? {
-            0 => Direction::Input,
-            1 => Direction::Output,
-            _ => return Err(Error::Type(2)),
-        };
+        let direction = Direction::of(i64::from(keys.required(2, id)?)).ok_or(Error::Type(2))?;
         Ok(Self {
             index: keys.required(1, int)?,
             direction,
@@ -367,24 +423,18 @@ pub fn port_config(
         PortConfigMode::Convert => 2,
         PortConfigMode::Dsp => 3,
     };
-    let direction = match direction {
-        Direction::Input => 0,
-        Direction::Output => 1,
-    };
     let mut properties = vec![
-        property(1, Value::Id(direction)),
+        property(1, Value::Id(direction.number())),
         property(2, Value::Id(mode)),
         property(3, Value::Bool(monitor)),
     ];
     if let Some(DspFormat { rate, positions }) = format {
-        let format = Value::Object(Object {
-            kind: OBJECT_FORMAT,
-            // `SPA_PARAM_Format`.
-            id: 4,
-            properties: vec![
-                // The media's type and subtype: audio, raw.
-                property(1, Value::Id(1)),
-                property(2, Value::Id(1)),
+        let format = object(
+            OBJECT_FORMAT,
+            ParamId::Format,
+            vec![
+                property(FORMAT_MEDIA_TYPE, Value::Id(MEDIA_AUDIO)),
+                property(FORMAT_MEDIA_SUBTYPE, Value::Id(MEDIA_RAW)),
                 property(0x1_0001, Value::Id(0x206)),
                 property(0x1_0003, Value::Int(*rate)),
                 property(
@@ -398,13 +448,14 @@ pub fn port_config(
                     )),
                 ),
             ],
-        });
+        );
         properties.push(property(5, format));
     }
     object(OBJECT_PORT_CONFIG, ParamId::PortConfig, properties)
 }
 
-/// A command a node is sent (`enum spa_node_command`).
+/// A command a node is sent (`enum spa_node_command`), of those a policy
+/// sends and a stream follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeCommand {
     /// `SPA_NODE_COMMAND_Suspend`: its device closed, its format dropped --
@@ -417,19 +468,298 @@ pub enum NodeCommand {
 }
 
 impl NodeCommand {
-    /// The command as the object `Node::SendCommand` carries.
-    #[must_use]
-    pub fn value(self) -> Value {
-        let id = match self {
+    /// Every command, in SPA's order.
+    const ALL: [Self; 3] = [Self::Suspend, Self::Pause, Self::Start];
+
+    /// Its number (`enum spa_node_command`).
+    const fn number(self) -> u32 {
+        match self {
             Self::Suspend => 0,
             Self::Pause => 1,
             Self::Start => 2,
-        };
+        }
+    }
+
+    /// The command as the object `Node::SendCommand` carries.
+    #[must_use]
+    pub fn value(self) -> Value {
         Value::Object(Object {
             kind: COMMAND_NODE,
-            id,
+            id: self.number(),
             properties: Vec::new(),
         })
+    }
+
+    /// The command `value` is, where it is a node's command of these; none
+    /// where it is another -- a flush, a drain, one of a newer SPA --, which
+    /// a node that follows none of them passes over.
+    #[must_use]
+    pub fn of(value: &Value) -> Option<Self> {
+        match value {
+            Value::Object(Object {
+                kind: COMMAND_NODE,
+                id,
+                ..
+            }) => Self::ALL
+                .into_iter()
+                .find(|command| command.number() == *id),
+            _ => None,
+        }
+    }
+}
+
+/// A pixel's layout in a frame of raw video, [`PIXEL`] bytes each, as SPA
+/// names them (`enum spa_video_format`): the bytes in memory's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PixelFormat {
+    /// `SPA_VIDEO_FORMAT_RGBx`: red, green, blue, a byte unused.
+    Rgbx,
+    /// `SPA_VIDEO_FORMAT_RGBA`: red, green, blue, alpha.
+    Rgba,
+}
+
+impl PixelFormat {
+    /// Every layout offered, the first preferred: a frame of the screen
+    /// has no alpha to carry.
+    pub const OFFERED: [Self; 2] = [Self::Rgbx, Self::Rgba];
+
+    /// Its number (`enum spa_video_format`).
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        match self {
+            Self::Rgbx => 7,
+            Self::Rgba => 11,
+        }
+    }
+
+    /// The layout of `number`, where it is one offered.
+    #[must_use]
+    pub fn of(number: u32) -> Option<Self> {
+        Self::OFFERED
+            .into_iter()
+            .find(|format| format.number() == number)
+    }
+}
+
+/// The raw video a port offers (its `EnumFormat`): one size, each layout of
+/// [`PixelFormat::OFFERED`], the first preferred, and where a producer
+/// offers it, frames at a varying rate up to the most it gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VideoOffer {
+    /// The frame's width, in pixels.
+    pub width: u32,
+    /// The frame's height, in pixels.
+    pub height: u32,
+    /// The most frames a second, where the rate is offered: a producer's;
+    /// a consumer takes the rate the producer gives.
+    pub most_rate: Option<Fraction>,
+}
+
+impl VideoOffer {
+    /// The offer as the parameter `EnumFormat`, as `pw_stream`'s producers
+    /// write it: a choice of the layouts whose default is the preferred,
+    /// and a rate that varies -- a nominal rate of nought -- from one frame
+    /// a second up to the most.
+    #[must_use]
+    pub fn value(&self) -> Value {
+        let layouts = std::iter::once(PixelFormat::OFFERED[0])
+            .chain(PixelFormat::OFFERED)
+            .map(PixelFormat::number)
+            .collect();
+        let mut properties = vec![
+            property(FORMAT_MEDIA_TYPE, Value::Id(MEDIA_VIDEO)),
+            property(FORMAT_MEDIA_SUBTYPE, Value::Id(MEDIA_RAW)),
+            property(
+                FORMAT_VIDEO_FORMAT,
+                choice(ChoiceKind::Enum, Elements::Id(layouts)),
+            ),
+            property(
+                FORMAT_VIDEO_SIZE,
+                Value::Rectangle(Rectangle {
+                    width: self.width,
+                    height: self.height,
+                }),
+            ),
+        ];
+        if let Some(most) = self.most_rate {
+            let least = Fraction {
+                numerator: 1,
+                denominator: 1,
+            };
+            let varying = Fraction {
+                numerator: 0,
+                denominator: 1,
+            };
+            properties.push(property(FORMAT_VIDEO_FRAMERATE, Value::Fraction(varying)));
+            properties.push(property(
+                FORMAT_VIDEO_MAX_FRAMERATE,
+                choice(
+                    ChoiceKind::Range,
+                    Elements::Fraction(vec![most, least, most]),
+                ),
+            ));
+        }
+        object(OBJECT_FORMAT, ParamId::EnumFormat, properties)
+    }
+}
+
+/// A format of raw video chosen (its `Format`): a layout and a size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VideoFormat {
+    /// The pixels' layout.
+    pub pixel: PixelFormat,
+    /// The frame's width, in pixels.
+    pub width: u32,
+    /// The frame's height, in pixels.
+    pub height: u32,
+}
+
+impl VideoFormat {
+    /// The bytes of a row, where a row of the width counts its bytes in
+    /// 32 bits.
+    #[must_use]
+    pub const fn stride(&self) -> Option<u32> {
+        self.width.checked_mul(PIXEL)
+    }
+
+    /// The bytes of a frame, where a frame of the size counts its bytes in
+    /// 32 bits, as SPA's buffers count them (`spa_chunk`).
+    #[must_use]
+    pub const fn size(&self) -> Option<u32> {
+        match self.stride() {
+            Some(stride) => stride.checked_mul(self.height),
+            None => None,
+        }
+    }
+
+    /// The format as the parameter `Format`.
+    #[must_use]
+    pub fn value(&self) -> Value {
+        object(
+            OBJECT_FORMAT,
+            ParamId::Format,
+            vec![
+                property(FORMAT_MEDIA_TYPE, Value::Id(MEDIA_VIDEO)),
+                property(FORMAT_MEDIA_SUBTYPE, Value::Id(MEDIA_RAW)),
+                property(FORMAT_VIDEO_FORMAT, Value::Id(self.pixel.number())),
+                property(
+                    FORMAT_VIDEO_SIZE,
+                    Value::Rectangle(Rectangle {
+                        width: self.width,
+                        height: self.height,
+                    }),
+                ),
+            ],
+        )
+    }
+
+    /// The format `value` chose, fixated: raw video of a layout of
+    /// [`PixelFormat::OFFERED`] and a size, each value one -- or a choice
+    /// of none, whose first value is its value, as SPA fixates a choice
+    /// (`spa_pod_fixate`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where it is no format, holds no medium, layout or size, or
+    /// one not fixated, is not raw video, or of a layout not offered.
+    pub fn of(value: &Value) -> Result<Self, Error> {
+        let keys = Keys::of(value, OBJECT_FORMAT)?;
+        let fixed = |key| keys.required(key, fixed_id);
+        if fixed(FORMAT_MEDIA_TYPE)? != MEDIA_VIDEO {
+            return Err(Error::Unoffered(FORMAT_MEDIA_TYPE));
+        }
+        if fixed(FORMAT_MEDIA_SUBTYPE)? != MEDIA_RAW {
+            return Err(Error::Unoffered(FORMAT_MEDIA_SUBTYPE));
+        }
+        let pixel = PixelFormat::of(fixed(FORMAT_VIDEO_FORMAT)?)
+            .ok_or(Error::Unoffered(FORMAT_VIDEO_FORMAT))?;
+        let size = keys.required(FORMAT_VIDEO_SIZE, fixed_rectangle)?;
+        Ok(Self {
+            pixel,
+            width: size.width,
+            height: size.height,
+        })
+    }
+}
+
+/// The parameter `Buffers` that asks for `counts` buffers -- the default,
+/// the fewest and the most -- of one block each, of a frame of `format`
+/// with its rows aligned to `align` bytes, in shared memory
+/// (`SPA_DATA_MemFd`), as `pw_stream`'s producers ask; none where a frame
+/// of the format counts its bytes past 32 bits.
+#[must_use]
+pub fn buffers(format: &VideoFormat, counts: [i32; 3], align: i32) -> Option<Value> {
+    let size = i32::try_from(format.size()?).ok()?;
+    let stride = i32::try_from(format.stride()?).ok()?;
+    Some(object(
+        OBJECT_BUFFERS,
+        ParamId::Buffers,
+        vec![
+            property(
+                BUFFERS_BUFFERS,
+                choice(ChoiceKind::Range, Elements::Int(counts.to_vec())),
+            ),
+            property(BUFFERS_BLOCKS, Value::Int(1)),
+            property(BUFFERS_SIZE, Value::Int(size)),
+            property(BUFFERS_STRIDE, Value::Int(stride)),
+            property(BUFFERS_ALIGN, Value::Int(align)),
+            property(
+                BUFFERS_DATA_TYPE,
+                choice(
+                    ChoiceKind::Flags,
+                    Elements::Int(vec![1 << DATA_MEMORY_FILE]),
+                ),
+            ),
+        ],
+    ))
+}
+
+/// The parameter `Meta` that asks every buffer to carry its header
+/// ([`META_HEADER`]): its time and sequence.
+#[must_use]
+pub fn header_meta() -> Value {
+    object(
+        OBJECT_META,
+        ParamId::Meta,
+        vec![
+            property(META_TYPE, Value::Id(META_HEADER)),
+            property(META_SIZE, Value::Int(HEADER_SIZE.cast_signed())),
+        ],
+    )
+}
+
+/// A choice of `kind` of `values`, of no flags.
+const fn choice(kind: ChoiceKind, values: Elements) -> Value {
+    Value::Choice(Choice {
+        kind,
+        flags: 0,
+        values,
+    })
+}
+
+/// The one value of `value`, an `Id` or a choice of none.
+fn fixed_id(value: &Value) -> Option<u32> {
+    match value {
+        Value::Id(id) => Some(*id),
+        Value::Choice(Choice {
+            kind: ChoiceKind::None,
+            values: Elements::Id(ids),
+            ..
+        }) => ids.first().copied(),
+        _ => None,
+    }
+}
+
+/// The one value of `value`, a `Rectangle` or a choice of none.
+fn fixed_rectangle(value: &Value) -> Option<Rectangle> {
+    match value {
+        Value::Rectangle(rectangle) => Some(*rectangle),
+        Value::Choice(Choice {
+            kind: ChoiceKind::None,
+            values: Elements::Rectangle(rectangles),
+            ..
+        }) => rectangles.first().copied(),
+        _ => None,
     }
 }
 
@@ -531,10 +861,12 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Availability, Channel, DspFormat, Error, NodeCommand, ParamId, PortConfigMode, Profile,
-        Props, Route, port_config,
+        Availability, Channel, DspFormat, Error, NodeCommand, ParamId, PixelFormat, PortConfigMode,
+        Profile, Props, Route, VideoFormat, VideoOffer, buffers, header_meta, port_config,
     };
-    use crate::pod::{Elements, Object, Property, Text, Value};
+    use crate::pod::{
+        Choice, ChoiceKind, Elements, Fraction, Object, Property, Rectangle, Text, Value,
+    };
     use crate::protocol::Direction;
 
     fn text(text: &str) -> Text {
@@ -614,6 +946,10 @@ mod tests {
     fn every_parameter_is_spa_s_number_for_it() {
         let numbers = [
             ParamId::Props,
+            ParamId::EnumFormat,
+            ParamId::Format,
+            ParamId::Buffers,
+            ParamId::Meta,
             ParamId::EnumProfile,
             ParamId::Profile,
             ParamId::EnumPortConfig,
@@ -622,7 +958,7 @@ mod tests {
             ParamId::Route,
         ]
         .map(ParamId::number);
-        assert_eq!(numbers, [2, 8, 9, 10, 11, 12, 13]);
+        assert_eq!(numbers, [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]);
     }
 
     /// Verifies: REQ-PIPEWIRE-13. Technique: partition. Oracle: specification.
@@ -916,6 +1252,262 @@ mod tests {
             (NodeCommand::Start, 2),
         ] {
             assert_eq!(command.value(), object(0x3_0002, id, Vec::new()));
+            assert_eq!(NodeCommand::of(&command.value()), Some(command));
+        }
+    }
+
+    /// Verifies: REQ-PIPEWIRE-15. Technique: partition. Oracle:
+    /// specification -- `spa/node/command.h`: a node's command of each
+    /// kind read, one it does not follow -- `Flush`, `RequestProcess`, a
+    /// newer SPA's -- none, as is a command of another type or no object.
+    #[test]
+    fn a_node_s_command_is_read_and_one_it_does_not_follow_is_none() {
+        assert_eq!(
+            NodeCommand::of(&object(0x3_0002, 2, Vec::new())),
+            Some(NodeCommand::Start)
+        );
+        for other in [
+            object(0x3_0002, 5, Vec::new()),
+            object(0x3_0002, 10, Vec::new()),
+            object(0x3_0002, 99, Vec::new()),
+            object(0x3_0001, 2, Vec::new()),
+            Value::Int(2),
+        ] {
+            assert_eq!(NodeCommand::of(&other), None, "{other:?}");
+        }
+    }
+
+    /// A choice of `kind`, of no flags.
+    fn choice(kind: ChoiceKind, values: Elements) -> Value {
+        Value::Choice(Choice {
+            kind,
+            flags: 0,
+            values,
+        })
+    }
+
+    /// The format `pixel` of `width` by `height`, its media `media` and
+    /// subtype raw, as the daemon fixates one.
+    fn video(media: Value, pixel: Value, size: Value) -> Value {
+        object(
+            0x4_0003,
+            4,
+            vec![
+                property(1, media),
+                property(2, Value::Id(1)),
+                property(0x2_0001, pixel),
+                property(0x2_0003, size),
+            ],
+        )
+    }
+
+    /// Verifies: REQ-PIPEWIRE-15. Technique: partition. Oracle:
+    /// specification -- `spa/param/video/format-utils.h` as `pw_stream`'s
+    /// producers write it: what a producer offers, of its most rate, and a
+    /// consumer, of none; the format chosen; the buffers and the header
+    /// asked for.
+    #[test]
+    fn a_video_offer_a_format_its_buffers_and_header_are_written_as_spa_s_builder_writes_them() {
+        let most = Fraction {
+            numerator: 60,
+            denominator: 1,
+        };
+        let least = Fraction {
+            numerator: 1,
+            denominator: 1,
+        };
+        let size = Value::Rectangle(Rectangle {
+            width: 4,
+            height: 2,
+        });
+        let offered = [
+            property(1, Value::Id(2)),
+            property(2, Value::Id(1)),
+            property(
+                0x2_0001,
+                choice(ChoiceKind::Enum, Elements::Id(vec![7, 7, 11])),
+            ),
+            property(0x2_0003, size.clone()),
+        ];
+        let consumer = VideoOffer {
+            width: 4,
+            height: 2,
+            most_rate: None,
+        };
+        assert_eq!(consumer.value(), object(0x4_0003, 3, offered.to_vec()));
+        let producer = VideoOffer {
+            most_rate: Some(most),
+            ..consumer
+        };
+        let mut rated = offered.to_vec();
+        rated.push(property(
+            0x2_0004,
+            Value::Fraction(Fraction {
+                numerator: 0,
+                denominator: 1,
+            }),
+        ));
+        rated.push(property(
+            0x2_0005,
+            choice(
+                ChoiceKind::Range,
+                Elements::Fraction(vec![most, least, most]),
+            ),
+        ));
+        assert_eq!(producer.value(), object(0x4_0003, 3, rated));
+        let format = VideoFormat {
+            pixel: PixelFormat::Rgbx,
+            width: 4,
+            height: 2,
+        };
+        assert_eq!(
+            format.value(),
+            video(Value::Id(2), Value::Id(7), size.clone())
+        );
+        assert_eq!((format.stride(), format.size()), (Some(16), Some(32)));
+        assert_eq!(
+            buffers(&format, [4, 2, 16], 16),
+            Some(object(
+                0x4_0004,
+                5,
+                vec![
+                    property(1, choice(ChoiceKind::Range, Elements::Int(vec![4, 2, 16]))),
+                    property(2, Value::Int(1)),
+                    property(3, Value::Int(32)),
+                    property(4, Value::Int(16)),
+                    property(5, Value::Int(16)),
+                    property(6, choice(ChoiceKind::Flags, Elements::Int(vec![1 << 2]))),
+                ]
+            ))
+        );
+        assert_eq!(
+            header_meta(),
+            object(
+                0x4_0005,
+                6,
+                vec![property(1, Value::Id(1)), property(2, Value::Int(32))]
+            )
+        );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-15. Technique: boundary. Oracle:
+    /// specification -- `spa_chunk` counts a frame's bytes in 32 bits: a
+    /// frame of 2^30 bytes is asked buffers of; one whose row, or whose
+    /// frame, counts past 32 bits has no stride or size, and no buffers.
+    #[test]
+    fn a_frame_counts_its_bytes_in_32_bits_and_one_past_them_asks_no_buffers() {
+        let format = |width, height| VideoFormat {
+            pixel: PixelFormat::Rgba,
+            width,
+            height,
+        };
+        let largest = format(16_384, 16_384);
+        assert_eq!(largest.size(), Some(1 << 30));
+        assert!(buffers(&largest, [4, 2, 16], 16).is_some());
+        let row_past = format(1 << 30, 1);
+        assert_eq!((row_past.stride(), row_past.size()), (None, None));
+        let frame_past = format(1 << 16, 1 << 14);
+        assert_eq!(frame_past.stride(), Some(1 << 18));
+        assert_eq!(frame_past.size(), None);
+        assert_eq!(buffers(&frame_past, [4, 2, 16], 16), None);
+        // A frame counted in 32 bits whose bytes no `Int` holds.
+        assert_eq!(buffers(&format(1 << 15, 1 << 14), [4, 2, 16], 16), None);
+    }
+
+    /// Verifies: REQ-PIPEWIRE-15. Technique: partition. Oracle:
+    /// specification -- `spa_format_video_raw_parse` of a fixated format:
+    /// each value one, or a choice of none; a format of another medium,
+    /// of no layout, of a layout not offered or one not fixated, or no
+    /// format, refused with the key it breaks.
+    #[test]
+    fn a_video_format_chosen_is_read_fixated_and_one_never_offered_is_refused() {
+        let size = Value::Rectangle(Rectangle {
+            width: 4,
+            height: 2,
+        });
+        let chosen = VideoFormat {
+            pixel: PixelFormat::Rgba,
+            width: 4,
+            height: 2,
+        };
+        assert_eq!(
+            VideoFormat::of(&video(Value::Id(2), Value::Id(11), size.clone())),
+            Ok(chosen)
+        );
+        let of_none = |values| choice(ChoiceKind::None, values);
+        let fixated = video(
+            of_none(Elements::Id(vec![2])),
+            of_none(Elements::Id(vec![11, 7])),
+            of_none(Elements::Rectangle(vec![Rectangle {
+                width: 4,
+                height: 2,
+            }])),
+        );
+        assert_eq!(VideoFormat::of(&fixated), Ok(chosen));
+        for (refused, error) in [
+            (Value::Int(1), Error::Kind { expected: 0x4_0003 }),
+            (
+                video(Value::Id(1), Value::Id(11), size.clone()),
+                Error::Unoffered(1),
+            ),
+            (
+                video(Value::Id(2), Value::Id(15), size.clone()),
+                Error::Unoffered(0x2_0001),
+            ),
+            (
+                video(
+                    Value::Id(2),
+                    choice(ChoiceKind::Enum, Elements::Id(vec![7, 7, 11])),
+                    size.clone(),
+                ),
+                Error::Type(0x2_0001),
+            ),
+            (
+                video(Value::Id(2), Value::Int(11), size.clone()),
+                Error::Type(0x2_0001),
+            ),
+            (
+                video(Value::Id(2), Value::Id(11), Value::Int(4)),
+                Error::Type(0x2_0003),
+            ),
+            (
+                object(0x4_0003, 4, vec![property(1, Value::Id(2))]),
+                Error::Missing(2),
+            ),
+            (
+                object(
+                    0x4_0003,
+                    4,
+                    vec![property(1, Value::Id(2)), property(2, Value::Id(2))],
+                ),
+                Error::Unoffered(2),
+            ),
+            (
+                object(
+                    0x4_0003,
+                    4,
+                    vec![
+                        property(1, Value::Id(2)),
+                        property(2, Value::Id(1)),
+                        property(0x2_0003, size.clone()),
+                    ],
+                ),
+                Error::Missing(0x2_0001),
+            ),
+            (
+                object(
+                    0x4_0003,
+                    4,
+                    vec![
+                        property(1, Value::Id(2)),
+                        property(2, Value::Id(1)),
+                        property(0x2_0001, Value::Id(7)),
+                    ],
+                ),
+                Error::Missing(0x2_0003),
+            ),
+        ] {
+            assert_eq!(VideoFormat::of(&refused), Err(error), "{refused:?}");
         }
     }
 
@@ -933,6 +1525,21 @@ mod tests {
             let encoded = props.value().encode().expect("written");
             let read = crate::pod::read(&encoded).expect("read");
             prop_assert_eq!(Props::of(&read), Ok(props));
+        }
+
+        /// Verifies: REQ-PIPEWIRE-15. Technique: property. Oracle:
+        /// round-trip -- a format written is read back as itself.
+        #[test]
+        fn a_video_format_written_reads_back_as_itself(
+            rgba in any::<bool>(),
+            width in any::<u32>(),
+            height in any::<u32>(),
+        ) {
+            let pixel = if rgba { PixelFormat::Rgba } else { PixelFormat::Rgbx };
+            let format = VideoFormat { pixel, width, height };
+            let encoded = format.value().encode().expect("written");
+            let read = crate::pod::read(&encoded).expect("read");
+            prop_assert_eq!(VideoFormat::of(&read), Ok(format));
         }
     }
 }

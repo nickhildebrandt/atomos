@@ -12,6 +12,7 @@
 //! daemon's longer event still reads. A field that is missing, or of
 //! another type, is the daemon breaking the protocol.
 
+use crate::client_node::{self, ClientNodeEvent};
 use crate::message::{Footer, Message};
 use crate::permissions::Permission;
 use crate::pod::{Text, Value};
@@ -23,9 +24,10 @@ use crate::registry::Global;
 pub const CORE_VERSION: i32 = 4;
 
 /// The version of the registry and of every object this client binds or
-/// makes: `PW_VERSION_REGISTRY`, `PW_VERSION_CLIENT`, `PW_VERSION_NODE`,
-/// `PW_VERSION_LINK`, `PW_VERSION_PORT`, `PW_VERSION_DEVICE`,
-/// `PW_VERSION_FACTORY` and `PW_VERSION_METADATA`, 3 each.
+/// makes but a client node ([`Interface::version`]): `PW_VERSION_REGISTRY`,
+/// `PW_VERSION_CLIENT`, `PW_VERSION_NODE`, `PW_VERSION_LINK`,
+/// `PW_VERSION_PORT`, `PW_VERSION_DEVICE`, `PW_VERSION_FACTORY` and
+/// `PW_VERSION_METADATA`, 3 each.
 pub const OBJECT_VERSION: i32 = 3;
 
 /// The core's id, on both sides (`PW_ID_CORE`).
@@ -99,11 +101,14 @@ pub enum Interface {
     /// `PipeWire:Interface:Metadata`: keys and values about objects, as
     /// the default sink is said (`module-metadata`).
     Metadata,
+    /// `PipeWire:Interface:ClientNode`: a node whose processing the
+    /// client does ([`crate::client_node`]).
+    ClientNode,
 }
 
 impl Interface {
     /// Every interface this client knows.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Core,
         Self::Registry,
         Self::Client,
@@ -113,6 +118,7 @@ impl Interface {
         Self::Device,
         Self::Factory,
         Self::Metadata,
+        Self::ClientNode,
     ];
 
     /// Its type, as the protocol names it.
@@ -128,6 +134,18 @@ impl Interface {
             Self::Device => "PipeWire:Interface:Device",
             Self::Factory => "PipeWire:Interface:Factory",
             Self::Metadata => "PipeWire:Interface:Metadata",
+            Self::ClientNode => "PipeWire:Interface:ClientNode",
+        }
+    }
+
+    /// The version of the interface this client speaks, which a bind and
+    /// a `CreateObject` name: [`OBJECT_VERSION`], but a client node's
+    /// `PW_VERSION_CLIENT_NODE` ([`crate::client_node::VERSION`]).
+    #[must_use]
+    pub const fn version(self) -> i32 {
+        match self {
+            Self::ClientNode => crate::client_node::VERSION,
+            _ => OBJECT_VERSION,
         }
     }
 
@@ -201,7 +219,7 @@ impl CoreMethod {
                 vec![
                     Value::String(factory.clone()),
                     Value::String(Text::new(interface.word()).unwrap_or_default()),
-                    Value::Int(OBJECT_VERSION),
+                    Value::Int(interface.version()),
                     properties.value(),
                     integer(*new_id),
                 ],
@@ -229,7 +247,7 @@ pub fn bind(
         vec![
             integer(global),
             Value::String(Text::new(interface.word()).unwrap_or_default()),
-            Value::Int(OBJECT_VERSION),
+            Value::Int(interface.version()),
             integer(new_id),
         ],
     )
@@ -389,9 +407,7 @@ impl ClientMethod {
             Self::GetPermissions { index, count } => (3, vec![integer(*index), integer(*count)]),
             Self::UpdatePermissions(permissions) => {
                 let mut fields = Vec::with_capacity(1 + 2 * permissions.len());
-                fields.push(Value::Int(
-                    i32::try_from(permissions.len()).unwrap_or(i32::MAX),
-                ));
+                fields.push(count(permissions.len()));
                 for permission in permissions {
                     fields.push(integer(permission.target.id()));
                     fields.push(integer(permission.permissions.bits()));
@@ -405,12 +421,17 @@ impl ClientMethod {
 
 /// A 32-bit word the protocol carries as an `Int`, as PipeWire's own
 /// client writes ids and counts: the same bits.
-const fn integer(word: u32) -> Value {
+pub(crate) const fn integer(word: u32) -> Value {
     Value::Int(word.cast_signed())
 }
 
+/// A count of a list's entries as the protocol carries it, an `Int`.
+pub(crate) fn count(length: usize) -> Value {
+    Value::Int(i32::try_from(length).unwrap_or(i32::MAX))
+}
+
 /// The message to `id` of `opcode`, its payload a struct of `fields`.
-fn message(id: u32, opcode: u8, sequence: u32, fields: Vec<Value>) -> Message {
+pub(crate) fn message(id: u32, opcode: u8, sequence: u32, fields: Vec<Value>) -> Message {
     Message {
         id,
         opcode,
@@ -479,6 +500,13 @@ pub struct ParamInfo {
     pub id: u32,
     /// What may be done (`SPA_PARAM_INFO_*`).
     pub flags: u32,
+}
+
+impl ParamInfo {
+    /// `SPA_PARAM_INFO_READ`: the parameter may be read.
+    pub const READ: u32 = 1 << 1;
+    /// `SPA_PARAM_INFO_READWRITE`: it may be read and set.
+    pub const READWRITE: u32 = 0b110;
 }
 
 /// A node's state (`enum pw_node_state`).
@@ -564,6 +592,27 @@ pub enum Direction {
     Input,
     /// `PW_DIRECTION_OUTPUT`.
     Output,
+}
+
+impl Direction {
+    /// Its number (`enum spa_direction`).
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        match self {
+            Self::Input => 0,
+            Self::Output => 1,
+        }
+    }
+
+    /// The direction of `number`, where it is one.
+    #[must_use]
+    pub const fn of(number: i64) -> Option<Self> {
+        match number {
+            0 => Some(Self::Input),
+            1 => Some(Self::Output),
+            _ => None,
+        }
+    }
 }
 
 /// `Port::Info`: a port, each part where the event says it changed.
@@ -678,8 +727,13 @@ pub enum Event {
     AddMemory {
         /// The memory's id.
         id: u32,
+        /// Its type (`enum spa_data_type`): `SPA_DATA_MemFd` or
+        /// `SPA_DATA_DmaBuf`.
+        kind: u32,
         /// The index of its descriptor among those of its message.
         descriptor: i64,
+        /// Its flags (`PW_MEMBLOCK_FLAG_*`): readable, writable.
+        flags: u32,
     },
     /// `Core::RemoveMem`.
     RemoveMemory(u32),
@@ -711,6 +765,8 @@ pub enum Event {
     MetadataProperty(MetadataProperty),
     /// `Node::Param`, `Port::Param` or `Device::Param`.
     Param(Param),
+    /// An event of the client's own client node.
+    ClientNode(ClientNodeEvent),
     /// An event of a node, a link, a port, a device or a metadata object
     /// the connection could not read:
     /// their payloads carry PODs other clients chose, which SPA's reader
@@ -773,14 +829,12 @@ impl Event {
                 fields.properties()?;
                 bound
             }
-            (Interface::Core, 6) => {
-                let id = fields.word()?;
-                fields.id()?;
-                let descriptor = fields.descriptor()?;
-                // Its flags, which nothing here maps memory by.
-                fields.int()?;
-                Self::AddMemory { id, descriptor }
-            }
+            (Interface::Core, 6) => Self::AddMemory {
+                id: fields.word()?,
+                kind: fields.id()?,
+                descriptor: fields.descriptor()?,
+                flags: fields.word()?,
+            },
             // 7, the last the core defines.
             (Interface::Core, _) => Self::RemoveMemory(fields.word()?),
             (Interface::Registry, 0) => Self::Global(Global {
@@ -819,6 +873,9 @@ impl Event {
                 kind: fields.text()?,
                 value: fields.text()?,
             }),
+            (Interface::ClientNode, _) => {
+                Self::ClientNode(ClientNodeEvent::of(opcode, &mut fields)?)
+            }
             (Interface::Node | Interface::Port | Interface::Device, _) => Self::Param(Param {
                 object: global,
                 sequence: fields.int()?,
@@ -834,6 +891,9 @@ impl Event {
 
 /// The name of the event `opcode` of `interface`, where it defines one.
 const fn event_name(interface: Interface, opcode: u8) -> Option<&'static str> {
+    if let Interface::ClientNode = interface {
+        return client_node::event_name(opcode);
+    }
     Some(match (interface, opcode) {
         (Interface::Core, 1) => "Done",
         (Interface::Core, 2) => "Ping",
@@ -959,16 +1019,11 @@ fn factory_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
 /// `Port::Info`'s fields.
 fn port_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
     let id = fields.word()?;
-    let direction = match fields.int()? {
-        0 => Direction::Input,
-        1 => Direction::Output,
-        other => {
-            return Err(Error::State {
-                interface: Interface::Port.word(),
-                state: i64::from(other),
-            });
-        }
-    };
+    let direction = fields.int()?;
+    let direction = Direction::of(i64::from(direction)).ok_or(Error::State {
+        interface: Interface::Port.word(),
+        state: i64::from(direction),
+    })?;
     let mask = fields.long()?;
     let properties = fields.properties()?;
     let params = fields.params()?;
@@ -1024,7 +1079,7 @@ fn link_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
 }
 
 /// An event's fields, read in their order.
-struct Fields<'a> {
+pub(crate) struct Fields<'a> {
     /// The interface of the event.
     interface: Interface,
     /// The event's name.
@@ -1051,7 +1106,7 @@ impl<'a> Fields<'a> {
     }
 
     /// The error of a field that is missing or of another type.
-    const fn shape(&self) -> Error {
+    pub(crate) const fn shape(&self) -> Error {
         Error::Shape {
             interface: self.interface.word(),
             event: self.event,
@@ -1059,12 +1114,12 @@ impl<'a> Fields<'a> {
     }
 
     /// The next field.
-    fn value(&mut self) -> Result<Value, Error> {
+    pub(crate) fn value(&mut self) -> Result<Value, Error> {
         self.rest.next().cloned().ok_or_else(|| self.shape())
     }
 
     /// The next field, an `Int`.
-    fn int(&mut self) -> Result<i32, Error> {
+    pub(crate) fn int(&mut self) -> Result<i32, Error> {
         match self.rest.next() {
             Some(Value::Int(value)) => Ok(*value),
             _ => Err(self.shape()),
@@ -1073,12 +1128,12 @@ impl<'a> Fields<'a> {
 
     /// The next field, an `Int` carrying a 32-bit word: an id, a count, a
     /// permission's bits.
-    fn word(&mut self) -> Result<u32, Error> {
+    pub(crate) fn word(&mut self) -> Result<u32, Error> {
         self.int().map(i32::cast_unsigned)
     }
 
     /// The next field, an `Id`.
-    fn id(&mut self) -> Result<u32, Error> {
+    pub(crate) fn id(&mut self) -> Result<u32, Error> {
         match self.rest.next() {
             Some(Value::Id(value)) => Ok(*value),
             _ => Err(self.shape()),
@@ -1094,7 +1149,7 @@ impl<'a> Fields<'a> {
     }
 
     /// The next field, an `Fd`.
-    fn descriptor(&mut self) -> Result<i64, Error> {
+    pub(crate) fn descriptor(&mut self) -> Result<i64, Error> {
         match self.rest.next() {
             Some(Value::Fd(value)) => Ok(*value),
             _ => Err(self.shape()),
@@ -1289,10 +1344,12 @@ mod tests {
             (
                 Interface::Core,
                 6,
-                vec![Value::Int(2), Value::Id(1), Value::Fd(0), Value::Int(0)],
+                vec![Value::Int(2), Value::Id(2), Value::Fd(0), Value::Int(3)],
                 Event::AddMemory {
                     id: 2,
+                    kind: 2,
                     descriptor: 0,
+                    flags: 3,
                 },
             ),
             (
