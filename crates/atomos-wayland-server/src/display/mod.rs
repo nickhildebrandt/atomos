@@ -64,18 +64,23 @@ pub struct Display<D: 'static> {
 pub struct Unmade(#[source] pub io::Error);
 
 impl<D: 'static> Display<D> {
-    /// A display of no client and no global.
+    /// A display of no client and no global, whose clients may each take
+    /// at most `ids` ids of each side -- of those a client names, its
+    /// `wl_display` among them, and of those the server names -- which its
+    /// owner states: a map of a client's objects grows to the highest id
+    /// it named, so past the bound the next id ends the client with
+    /// `wl_display.no_memory` (`atomos_wayland::quota::IDS`).
     ///
     /// # Errors
     ///
     /// Where no epoll instance can be made.
-    pub fn new() -> Result<Self, Unmade> {
+    pub fn new(ids: usize) -> Result<Self, Unmade> {
         let poll = Arc::new(
             atomos_syscall::event::epoll::create()
                 .map_err(|errno| Unmade(io::Error::from(errno)))?,
         );
         Ok(Self {
-            state: Arc::new(Mutex::new(State::new(Arc::clone(&poll)))),
+            state: Arc::new(Mutex::new(State::new(Arc::clone(&poll), ids))),
             poll,
         })
     }

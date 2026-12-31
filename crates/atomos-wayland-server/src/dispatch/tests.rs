@@ -25,7 +25,7 @@ use wayland_backend::protocol::{
 
 use super::{DataInit, Dispatch, Make, New, Parsed, Permit, ResourceData, Served, Taken};
 use crate::core::{IMPLEMENTATION, INVALID_METHOD};
-use crate::display::tests::{Ending, Peer, string};
+use crate::display::tests::{Ending, IDS, Peer, string};
 use crate::global::{GlobalData, GlobalDispatch};
 use crate::map::SERVER_IDS;
 use crate::state::{GlobalHandler, ObjectData, WeakHandle};
@@ -383,7 +383,7 @@ impl Dispatch<Typed<Part>, ()> for Compositor {
 /// (wayland-server 0.31.14's `Resource`, `Weak` and `Client`).
 #[test]
 fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_until_destroyed() {
-    let mut display = Display::<Compositor>::new().expect("a display");
+    let mut display = Display::<Compositor>::new(IDS).expect("a display");
     let mut state = Compositor::default();
     let handle = display.handle();
     let _global = handle.create_global::<Compositor, Typed<Maker>, u32>(1, MADE);
@@ -476,7 +476,7 @@ fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_u
 /// display).
 #[test]
 fn a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_handler_s_error() {
-    let mut display = Display::<Compositor>::new().expect("a display");
+    let mut display = Display::<Compositor>::new(IDS).expect("a display");
     let mut state = Compositor {
         refusing: Some(Refusal::Itself),
         ..Compositor::default()
@@ -532,7 +532,7 @@ fn a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_hand
 /// and data).
 #[test]
 fn a_handler_handed_what_it_cannot_serve_serves_nothing() {
-    let mut display = Display::<Compositor>::new().expect("a display");
+    let mut display = Display::<Compositor>::new(IDS).expect("a display");
     let mut state = Compositor::default();
     let handle = display.handle();
     let backend = handle.backend_handle();
@@ -615,7 +615,7 @@ fn a_handler_handed_what_it_cannot_serve_serves_nothing() {
 /// `invalid_method` (wayland-server 0.31.14 only logged it).
 #[test]
 fn a_request_its_parse_refuses_ends_its_client_told_which_request_it_was() {
-    let mut display = Display::<Compositor>::new().expect("a display");
+    let mut display = Display::<Compositor>::new(IDS).expect("a display");
     let mut state = Compositor::default();
     let handle = display.handle();
     let backend = handle.backend_handle();
