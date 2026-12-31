@@ -79,6 +79,36 @@
 //!   anew, cleared, unset at the lock, marked sensitive -- tells the
 //!   stand-in `cancelled` before the change is told, so that the history
 //!   lets go of what it read first.
+//! - **A copied secret ends in the compositor** (D-20261227-2253-3, the
+//!   owner's three answers cso-1 to cso-3; decision 0303's amendment of
+//!   2026-12-31), once for every program, none of which keeps a timer of
+//!   its own:
+//!   - a selection marked sensitive, on either ground, is unset
+//!     [`SECRET_KEPT_US`] after it became sensitive -- at the copy, or at
+//!     its mark told late --, as the lock unsets it: its source told
+//!     `cancelled`, every offer of it inert, the client with the focus and
+//!     the clipboard history told there is none. A selection replaced or
+//!     unset before then takes its end with it. The compositor's loop has
+//!     the one timer: [`SeatState::secret_deadline`] names when the next
+//!     end is due, [`SeatState::end_secrets`] makes it;
+//!   - a primary selection set from a sensitive field (the second ground)
+//!     is offered to the client that set it alone
+//!     (`Protocol::FIELD_KEPT_TO_ITS_CLIENT`): another program's middle
+//!     click is offered none, and an offer it held from before reads
+//!     nothing. One marked by its source alone is offered as any other;
+//!   - a `receive` on an offer of a sensitive selection is passed on only
+//!     after the person's own act reached the client since the selection
+//!     was offered to it -- a key or a button pressed
+//!     ([`SeatState::key`], [`SeatState::pointer_button`]), each told to
+//!     that client; before, it is withheld: its descriptor is closed unwritten,
+//!     so the client reads the end of the file, and the compositor is told
+//!     ([`SelectionHandler::secret_withheld`]), once an offer. An ordinary
+//!     selection is served as before;
+//!   - the compositor may narrow both for an offer, never widen them
+//!     ([`SelectionHandler::secret_terms`], [`SecretTerms`]): an end
+//!     sooner than [`SECRET_KEPT_US`], and a read only after a key -- a
+//!     dialog's copy meant to be pasted once, say. The timer and the gate
+//!     stay one for every secret.
 //!
 //! What is offered moves with the client, not with its surfaces: a focus
 //! moved between two surfaces of one client offers nothing anew, as Mutter
@@ -113,6 +143,60 @@ use crate::retained::{Charge, Retained, hold};
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
 
+/// How long a selection marked sensitive stays the selection, in
+/// microseconds, counted from when it became sensitive: two minutes, the
+/// owner's "the system clears them after two minutes" (D-20261227-2253-3),
+/// the one end of every copied secret on the seat, whichever program
+/// copied it.
+pub const SECRET_KEPT_US: i64 = 120_000_000;
+
+/// How a selection marked sensitive is kept on the seat: how long it stays
+/// the selection, and which act of the person's lets a program read it.
+/// [`SecretTerms::DEFAULT`] for every copied secret, unless the compositor
+/// narrows them for an offer ([`SelectionHandler::secret_terms`]) -- a
+/// dialog's copy meant to be pasted once, say -- and never wider: one
+/// timer and one gate hold every secret selection (D-20261227-2253-3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SecretTerms {
+    /// How long it stays the selection, in microseconds, from when it
+    /// became sensitive: [`SECRET_KEPT_US`] at most and none below zero,
+    /// whatever is asked.
+    pub kept_us: i64,
+    /// Whether only a key pressed in a program lets it read the secret: a
+    /// button pressed in it does not.
+    pub key_only: bool,
+}
+
+impl SecretTerms {
+    /// Every copied secret's terms: kept [`SECRET_KEPT_US`], and read
+    /// after any act of the person's.
+    pub const DEFAULT: Self = Self {
+        kept_us: SECRET_KEPT_US,
+        key_only: false,
+    };
+
+    /// The terms as the seat holds them: kept no longer than
+    /// [`SECRET_KEPT_US`], and no less than none.
+    fn bounded(self) -> Self {
+        Self {
+            kept_us: self.kept_us.clamp(0, SECRET_KEPT_US),
+            ..self
+        }
+    }
+}
+
+/// An act of the person's told to a client: what a selection marked
+/// sensitive is read after ([`Selection::serves`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Act {
+    /// A key pressed.
+    Key,
+    /// A pointer's button pressed.
+    Button,
+    /// A point of a touch screen put down: the touch screen's press.
+    Touch,
+}
+
 /// What the compositor is asked by a selection.
 pub trait SelectionHandler {
     /// Whether `client`, which has the keyboard's focus, may set a
@@ -141,6 +225,30 @@ pub trait SelectionHandler {
     /// client gives: a program that marks no secret it copies is
     /// answered no, and its copy goes with it.
     fn stands_in_for(&self, client: &Client) -> bool;
+
+    /// The compositor's monotonic clock, in microseconds: what a
+    /// selection's time as a secret is counted on ([`SECRET_KEPT_US`]), the
+    /// same clock its loop's deadlines are named on
+    /// ([`SeatState::secret_deadline`]).
+    fn monotonic_us(&self) -> i64;
+
+    /// `client` asked to read a selection marked sensitive before any act
+    /// of the person's reached it since it was offered the selection: the
+    /// read was withheld, its descriptor closed unwritten. What the
+    /// compositor says of it -- a program reading a secret by itself, or a
+    /// toolkit that reads ahead.
+    fn secret_withheld(&mut self, client: &Client);
+
+    /// How a selection marked sensitive is kept whose source, `client`'s,
+    /// offers `mime_types`: [`SecretTerms::DEFAULT`], unless the compositor
+    /// narrows them for such an offer. Asked when the source is made the
+    /// selection and when it offers [`SECRET_MARK`]. An answer longer than
+    /// [`SECRET_KEPT_US`] is held to it, an end is never moved later, and a
+    /// gate narrowed to a key holds until the selection is replaced or
+    /// unset.
+    fn secret_terms(&self, _client: &ClientId, _mime_types: &[WireString]) -> SecretTerms {
+        SecretTerms::DEFAULT
+    }
 }
 
 /// What offers a selection's data: a source of the selection's own
@@ -188,6 +296,15 @@ pub(crate) trait Protocol: 'static {
     /// ... a NULL `wp_primary_selection_offer`"); `wl_data_device` asks
     /// nothing of the kind.
     const NONE_ON_LEAVING: bool;
+
+    /// Whether a selection set from a sensitive field is offered to the
+    /// client that set it alone: the primary selection's, which a person
+    /// makes by selecting text and another program reads by a middle
+    /// click, never meaning to copy it (the owner's cso-1,
+    /// D-20261227-2253-3: "a shown password's selection is not pasted by
+    /// the middle button elsewhere"); the clipboard's is copied to be
+    /// pasted elsewhere.
+    const FIELD_KEPT_TO_ITS_CLIENT: bool;
 
     /// A new offer of `source` introduced on `device`, its mime types told:
     /// none where the device's client or display is gone.
@@ -272,9 +389,10 @@ pub(crate) struct StandIn {
 }
 
 /// One selection of the seat: its source, the serial it was set with,
-/// whether it was set from a sensitive field, every device it is offered
-/// on, the clipboard history's data-control devices, and the stand-in the
-/// history gave for it.
+/// whether it was set from a sensitive field, when it ends as a secret,
+/// whether the person acted in the client it is offered to since, every
+/// device it is offered on, the clipboard history's data-control devices,
+/// and the stand-in the history gave for it.
 #[derive(Debug)]
 pub(crate) struct Selection<P: Protocol> {
     devices: Vec<P::Device>,
@@ -282,7 +400,35 @@ pub(crate) struct Selection<P: Protocol> {
     source: Option<Source<P::Source>>,
     serial: Option<Serial>,
     from_sensitive_field: bool,
+    /// When the selection, marked sensitive, is unset: [`SECRET_KEPT_US`]
+    /// after it became sensitive, or sooner by its [`SecretTerms`]; none
+    /// while it is not.
+    secret_end_us: Option<i64>,
+    /// The serial of the input a secret that ended was set for: spent, so
+    /// that the program that copied it cannot set it, or another, again
+    /// by that input -- the end holds against it too.
+    ended_serial: Option<Serial>,
+    /// Whether a `receive` of it, marked sensitive, is served only after a
+    /// key ([`SecretTerms::key_only`]).
+    key_only: bool,
+    /// What came to pass since the selection was offered to the client it
+    /// is offered to.
+    since: SinceOffered,
     stand_in: Option<StandIn>,
+}
+
+/// What came to pass since a selection was offered to the client it is
+/// offered to: what a `receive` of it, marked sensitive, is served after,
+/// and whether the compositor said a read of it was withheld.
+#[derive(Debug, Clone, Copy, Default)]
+struct SinceOffered {
+    /// Whether an act of the person's reached the client.
+    acted: bool,
+    /// Whether that act was a key pressed.
+    keyed: bool,
+    /// Whether a read of it was withheld from the client: the compositor
+    /// says so once an offer.
+    withheld: bool,
 }
 
 impl<P: Protocol> Default for Selection<P> {
@@ -293,13 +439,18 @@ impl<P: Protocol> Default for Selection<P> {
             source: None,
             serial: None,
             from_sensitive_field: false,
+            secret_end_us: None,
+            ended_serial: None,
+            key_only: false,
+            since: SinceOffered::default(),
             stand_in: None,
         }
     }
 }
 
 /// What the compositor said of a request to set a selection: whether it
-/// granted it, and whether it was made from a sensitive field.
+/// granted it, whether it was made from a sensitive field, when, on its
+/// clock, and how it is kept where it is a secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Judged {
     /// Granted for the client's own input ([`SelectionHandler::grants_selection`]).
@@ -307,6 +458,58 @@ pub(crate) struct Judged {
     /// Made from a sensitive field
     /// ([`SelectionHandler::copies_from_sensitive_field`]).
     pub(crate) from_sensitive_field: bool,
+    /// The compositor's time of the request
+    /// ([`SelectionHandler::monotonic_us`]).
+    pub(crate) at_us: i64,
+    /// How it is kept, marked sensitive ([`SelectionHandler::secret_terms`]).
+    pub(crate) terms: SecretTerms,
+}
+
+impl Judged {
+    /// What `handler` says of `client`'s request for its input of
+    /// `serial`, now, to set a source that offers `mime_types`.
+    pub(crate) fn of(
+        handler: &impl SelectionHandler,
+        client: &ClientId,
+        serial: Serial,
+        mime_types: &[WireString],
+    ) -> Self {
+        Self {
+            granted: handler.grants_selection(client, serial),
+            from_sensitive_field: handler.copies_from_sensitive_field(client),
+            at_us: handler.monotonic_us(),
+            terms: handler.secret_terms(client, mime_types),
+        }
+    }
+}
+
+/// What a `receive` on an offer of a selection is answered with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Answer {
+    /// Passed on to the source, which writes into the receiver's
+    /// descriptor.
+    Forwarded,
+    /// Nothing: the offer's source is no longer the selection, or its
+    /// client is not the one the selection is offered to (it lost the
+    /// focus, or the selection is kept to the client that set it).
+    Inert,
+    /// Withheld: the selection is marked sensitive, and no act of the
+    /// person's reached the client since it was offered the selection --
+    /// none of its terms' acts ([`SecretTerms::key_only`]).
+    Withheld {
+        /// Whether it is the first read withheld from the client since it
+        /// was offered the selection: the one the compositor says.
+        first: bool,
+    },
+}
+
+/// Which of the seat's two selections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// The clipboard: what is copied.
+    Clipboard,
+    /// The primary selection: what is selected, pasted by a middle click.
+    Primary,
 }
 
 impl<P: Protocol> Selection<P> {
@@ -354,25 +557,54 @@ impl<P: Protocol> Selection<P> {
     /// Whether the selection is marked sensitive (decision 0303, item 7): set
     /// from a sensitive field, or its source offers [`SECRET_MARK`] --
     /// read as it is now, so that a mark offered after the source was made
-    /// the selection holds from then on.
+    /// the selection holds from then on. No selection is no secret, set
+    /// from whatever field it was cleared.
     fn is_sensitive(&self) -> bool {
-        self.from_sensitive_field
+        self.source
+            .as_ref()
+            .is_some_and(|source| self.from_sensitive_field || offers::<P>(source, SECRET_MARK))
+    }
+
+    /// Whether the selection may be offered to `client`: any client, but
+    /// one other than the selection's own where the selection is kept to
+    /// the client that set it ([`Protocol::FIELD_KEPT_TO_ITS_CLIENT`], set
+    /// from a sensitive field).
+    fn reaches(&self, client: &ClientId) -> bool {
+        let kept = P::FIELD_KEPT_TO_ITS_CLIENT && self.from_sensitive_field;
+        !kept
             || self
                 .source
                 .as_ref()
-                .is_some_and(|source| offers::<P>(source, SECRET_MARK))
+                .and_then(Source::client)
+                .is_some_and(|its| its.id() == *client)
     }
 
-    /// Whether an offer of `source` made to `client` is still answered:
-    /// `source` is the selection, and `client` has the focus the
-    /// selections are offered to, `offered`.
+    /// How a `receive` on an offer of `source` made to `client` is
+    /// answered: passed on where `source` is the selection, `client` has
+    /// the focus the selections are offered to, `offered`, the selection
+    /// reaches it ([`Self::reaches`]) and, where it is marked sensitive,
+    /// the person acted in it since it was offered the selection -- by a
+    /// key, where its terms narrow the act to one ([`SecretTerms::key_only`]);
+    /// withheld where only that act is missing; else inert.
     pub(crate) fn serves(
-        &self,
+        &mut self,
         source: &Source<P::Source>,
         client: &ClientId,
         offered: Option<&ClientId>,
-    ) -> bool {
-        self.is(source) && offered == Some(client)
+    ) -> Answer {
+        let reached = if self.key_only {
+            self.since.keyed
+        } else {
+            self.since.acted
+        };
+        if !(self.is(source) && offered == Some(client) && self.reaches(client)) {
+            Answer::Inert
+        } else if self.is_sensitive() && !reached {
+            let first = !std::mem::replace(&mut self.since.withheld, true);
+            Answer::Withheld { first }
+        } else {
+            Answer::Forwarded
+        }
     }
 
     /// Whether a data-control offer of `source` is still answered: `source`
@@ -384,8 +616,9 @@ impl<P: Protocol> Selection<P> {
     /// `client` asks for `source`, or none, to be the selection, for its
     /// input of `serial`, as the compositor `judged` it; `offered` is the
     /// client with the focus, and `latest` the newest serial handed out.
-    /// Set only for the client with the focus, by a serial handed out and
-    /// no older than the selection's own; a source refused is told so
+    /// Set only for the client with the focus, by a serial handed out, no
+    /// older than the selection's own and not spent by a secret that ended
+    /// ([`Self::end_secret`]); a source refused is told so
     /// ([`Protocol::refused`]), unless it is the selection already, which
     /// stays.
     pub(crate) fn request(
@@ -402,14 +635,20 @@ impl<P: Protocol> Selection<P> {
         let in_order = self
             .serial
             .is_none_or(|current| serial.is_no_older_than(current));
-        if !(judged.granted && focused && handed_out && in_order) {
+        let unspent = self.ended_serial != Some(serial);
+        if !(judged.granted && focused && handed_out && in_order && unspent) {
             if let Some(refused) = source.filter(|refused| !self.is(refused)) {
                 self::refused::<P>(&refused);
             }
             return;
         }
         self.serial = Some(serial);
-        self.set(source, judged.from_sensitive_field, offered);
+        self.set(
+            source,
+            judged.from_sensitive_field,
+            (judged.at_us, judged.terms),
+            offered,
+        );
     }
 
     /// The clipboard history asks for its data-control `source`, or none,
@@ -419,11 +658,13 @@ impl<P: Protocol> Selection<P> {
     /// the one granted, as wlroots takes the display's next: a client's
     /// request of a serial handed out before it -- the copy the history's
     /// choice replaced, sent again or late -- is never applied after it. A
-    /// source refused is told `cancelled`.
+    /// source refused is told `cancelled`. `at_us` is the compositor's
+    /// time of the request; the history's source, never a copy of a
+    /// secret, is kept by [`SecretTerms::DEFAULT`] where it offers the mark.
     fn control(
         &mut self,
         source: Option<ExtDataControlSourceV1>,
-        granted: Option<Serial>,
+        (granted, at_us): (Option<Serial>, i64),
         offered: Option<&ClientId>,
     ) {
         let source = source.map(Source::Control);
@@ -434,7 +675,7 @@ impl<P: Protocol> Selection<P> {
             return;
         };
         self.serial = Some(serial);
-        self.set(source, false, offered);
+        self.set(source, false, (at_us, SecretTerms::DEFAULT), offered);
     }
 
     /// `source`, or none, made the selection: the one it replaces told
@@ -443,11 +684,15 @@ impl<P: Protocol> Selection<P> {
     /// history. A source set again keeps the mark it was set with: a copy
     /// from a sensitive field stays sensitive, whatever field it is set
     /// again from -- and a stand-in of a selection set again from a
-    /// sensitive field ends, as the history may keep nothing of it.
+    /// sensitive field ends, as the history may keep nothing of it. A
+    /// selection replaced takes its end as a secret and its gate with it;
+    /// one set again keeps the end it had, and one that becomes sensitive
+    /// now, at `at_us`, ends as its `terms` have it ([`Self::settle_end`]).
     fn set(
         &mut self,
         source: Option<Source<P::Source>>,
         from_sensitive_field: bool,
+        at: (i64, SecretTerms),
         offered: Option<&ClientId>,
     ) {
         let again = self.source.is_some() && self.source == source;
@@ -459,21 +704,66 @@ impl<P: Protocol> Selection<P> {
         {
             self::cancelled::<P>(old);
         }
+        if !again {
+            self.secret_end_us = None;
+            self.key_only = false;
+        }
         self.from_sensitive_field = from_sensitive_field || (again && self.from_sensitive_field);
         self.source = source;
+        self.settle_end(at);
         self.changed(offered);
     }
 
-    /// `source` offered [`SECRET_MARK`] once it was made the selection:
-    /// where it is still the selection, its stand-in ends and the clipboard
-    /// history is told it anew -- none now -- so that it lets go of what it
-    /// was told and of what it read.
-    fn marked(&mut self, source: &Source<P::Source>) {
+    /// The end of the selection as a secret, as it is now, with its `terms`
+    /// at `at_us`: none where it is not marked sensitive; where it is, the
+    /// end it has or the one its terms give from `at_us`, whichever comes
+    /// first -- it is never moved later, so a secret set again or marked
+    /// again ends when it first would, and terms that shorten it, asked
+    /// late, still do. Its gate narrows where its terms narrow it, and
+    /// never widens until it is replaced.
+    fn settle_end(&mut self, (at_us, terms): (i64, SecretTerms)) {
+        if self.is_sensitive() {
+            let terms = terms.bounded();
+            let end_us = at_us.saturating_add(terms.kept_us);
+            self.secret_end_us = Some(self.secret_end_us.map_or(end_us, |held| held.min(end_us)));
+            self.key_only |= terms.key_only;
+        } else {
+            self.secret_end_us = None;
+            self.key_only = false;
+        }
+    }
+
+    /// The selection unset where it is a secret whose end is `now_us` or
+    /// before ([`Self::unset`]), and the serial it was set with spent
+    /// ([`Self::request`]); whether one was.
+    fn end_secret(&mut self, now_us: i64, offered: Option<&ClientId>) -> bool {
+        if self.secret_end_us.is_none_or(|end_us| end_us > now_us) {
+            return false;
+        }
+        let held = self.source.is_some();
+        self.unset(offered);
+        self.ended_serial = self.serial;
+        held
+    }
+
+    /// `source` offered [`SECRET_MARK`], once it was made the selection,
+    /// at a time and with terms `at`: where it is still the selection, its
+    /// stand-in ends and the clipboard history is told it anew -- none now
+    /// -- so that it lets go of what it was told and of what it read; and
+    /// it ends as its terms have it from when it became sensitive, now
+    /// where it was not before ([`Self::settle_end`]). A selection that
+    /// becomes a secret now is offered anew as one ([`Self::offered_anew`]):
+    /// an act of the person's before the mark counts for none of it.
+    fn marked(&mut self, source: &Source<P::Source>, at: (i64, SecretTerms)) {
         if self.is(source) {
             self.end_stand_in();
             for device in &self.controls {
                 self.announce_on(device);
             }
+            if self.secret_end_us.is_none() {
+                self.offered_anew();
+            }
+            self.settle_end(at);
         }
     }
 
@@ -527,20 +817,32 @@ impl<P: Protocol> Selection<P> {
     /// a source that is not the selection), and the client with the focus,
     /// `offered`, and the clipboard history told there is none. Nothing
     /// where there is no selection. The serial it was set with is kept: a
-    /// request older than it is still never applied after it.
+    /// request older than it is still never applied after it. Its end as a
+    /// secret, its gate and the field it was set from go with it.
     fn unset(&mut self, offered: Option<&ClientId>) {
         self.end_stand_in();
+        self.secret_end_us = None;
+        self.key_only = false;
+        self.from_sensitive_field = false;
         if let Some(source) = self.source.take() {
             self::cancelled::<P>(&source);
             self.changed(offered);
         }
     }
 
-    /// `source` went: where it was the selection, its stand-in is made the
-    /// selection, at the selection's serial -- told `kept` first --, or
-    /// where there is none, there is no selection; the client with the
-    /// focus, `offered`, and the clipboard history are told which.
-    pub(crate) fn source_gone(&mut self, source: &Source<P::Source>, offered: Option<&ClientId>) {
+    /// `source` went, at `at_us`: where it was the selection, its stand-in
+    /// is made the selection, at the selection's serial -- told `kept`
+    /// first --, or where there is none, there is no selection; the client
+    /// with the focus, `offered`, and the clipboard history are told which.
+    /// The end as a secret, its gate and the field it was set from go with
+    /// the source; the stand-in, the history's and set from no field, has
+    /// an end of its own, from now, where it offers the mark itself.
+    pub(crate) fn source_gone(
+        &mut self,
+        source: &Source<P::Source>,
+        at_us: i64,
+        offered: Option<&ClientId>,
+    ) {
         if self.is(source) {
             self.source = self
                 .stand_in
@@ -550,17 +852,37 @@ impl<P: Protocol> Selection<P> {
                     stand_in.history.kept(&stand_in.source);
                     Source::Control(stand_in.source)
                 });
+            self.secret_end_us = None;
+            self.key_only = false;
+            self.from_sensitive_field = false;
+            self.settle_end((at_us, SecretTerms::DEFAULT));
             self.changed(offered);
         }
     }
 
     /// The selection changed: told on every device of the client with the
-    /// focus, `offered`, and on every data-control device.
-    fn changed(&self, offered: Option<&ClientId>) {
+    /// focus, `offered`, and on every data-control device. The offer is a
+    /// new one ([`Self::offered_anew`]).
+    fn changed(&mut self, offered: Option<&ClientId>) {
+        self.offered_anew();
         self.offer_to(offered);
         for device in &self.controls {
             self.announce_on(device);
         }
+    }
+
+    /// The selection offered anew -- it changed, or the focus moved to
+    /// another client: no act of the person's has reached the client it is
+    /// offered to since, and no read of it was withheld from it yet.
+    fn offered_anew(&mut self) {
+        self.since = SinceOffered::default();
+    }
+
+    /// `act` of the person's told to the client the selection is offered
+    /// to.
+    fn acted(&mut self, act: Act) {
+        self.since.acted = true;
+        self.since.keyed |= act == Act::Key;
     }
 
     /// The selection as it is offered on every device of `client`.
@@ -586,11 +908,17 @@ impl<P: Protocol> Selection<P> {
     }
 
     /// The selection as it is offered on `device`: an offer of its source,
-    /// or none.
+    /// or none -- where there is none, or it does not reach the device's
+    /// client ([`Self::reaches`]).
     fn offer_on(&self, device: &P::Device) {
         let offer = self
             .source
             .as_ref()
+            .filter(|_| {
+                device
+                    .client()
+                    .is_some_and(|client| self.reaches(&client.id()))
+            })
             .and_then(|source| P::introduce(device, source));
         P::selection(device, offer.as_ref());
     }
@@ -613,6 +941,11 @@ impl<P: Protocol> Selection<P> {
         self.devices.clear();
         self.controls.clear();
         self.source = None;
+        self.from_sensitive_field = false;
+        self.secret_end_us = None;
+        self.ended_serial = None;
+        self.key_only = false;
+        self.offered_anew();
         self.stand_in = None;
     }
 }
@@ -686,13 +1019,14 @@ impl Selections {
     }
 
     /// The clipboard history asks for its data-control `source`, or none,
-    /// to be the selection of the protocol `P`, at the serial `granted`, or
-    /// refused where none is ([`SelectionHandler::grants_control`]). Set as
-    /// [`Selection::control`] sets it.
+    /// to be the selection of the protocol `P`, at the serial `granted`
+    /// gives and that time, or refused where it gives none
+    /// ([`SelectionHandler::grants_control`]). Set as [`Selection::control`]
+    /// sets it.
     pub(crate) fn control<P: Protocol>(
         &mut self,
         source: Option<ExtDataControlSourceV1>,
-        granted: Option<Serial>,
+        granted: (Option<Serial>, i64),
     ) {
         let offered = self.offered.clone();
         P::of(self).control(source, granted, offered.as_ref());
@@ -742,28 +1076,70 @@ impl Selections {
         self.primary.unset(offered.as_ref());
     }
 
-    /// `source` went: where it was the selection of its protocol, there is
-    /// none, and the client with the focus is told so.
-    pub(crate) fn source_gone<P: Protocol>(&mut self, source: &Source<P::Source>) {
+    /// `source` went, at `at_us`: where it was the selection of its
+    /// protocol, it is as [`Selection::source_gone`] leaves it, and the
+    /// client with the focus is told so.
+    pub(crate) fn source_gone<P: Protocol>(&mut self, source: &Source<P::Source>, at_us: i64) {
         let offered = self.offered.clone();
-        P::of(self).source_gone(source, offered.as_ref());
+        P::of(self).source_gone(source, at_us, offered.as_ref());
     }
 
-    /// Whether an offer of `source` made to `client` is still answered, as
-    /// [`Selection::serves`] answers.
+    /// How a `receive` on an offer of `source` made to `client` is
+    /// answered, as [`Selection::serves`] answers.
     pub(crate) fn serves<P: Protocol>(
         &mut self,
         source: &Source<P::Source>,
         client: &ClientId,
-    ) -> bool {
+    ) -> Answer {
         let offered = self.offered.clone();
         P::of(self).serves(source, client, offered.as_ref())
     }
 
-    /// `source`, of the protocol `P`, offered [`SECRET_MARK`]: told as
-    /// [`Selection::marked`] tells it.
-    pub(crate) fn marked<P: Protocol>(&mut self, source: &Source<P::Source>) {
-        P::of(self).marked(source);
+    /// `source`, of the protocol `P`, offered [`SECRET_MARK`] at a time
+    /// and with terms `at`: told as [`Selection::marked`] tells it.
+    pub(crate) fn marked<P: Protocol>(
+        &mut self,
+        source: &Source<P::Source>,
+        at: (i64, SecretTerms),
+    ) {
+        P::of(self).marked(source, at);
+    }
+
+    /// An act of the person's, `act` -- a key, a button or a point of a
+    /// touch screen pressed -- told
+    /// to `client`: where the
+    /// selections are offered to it, each may serve it a sensitive offer
+    /// from now on, where its terms take that act ([`Selection::serves`]),
+    /// until it is offered anew.
+    pub(crate) fn acted(&mut self, client: &ClientId, act: Act) {
+        if self.offered.as_ref() == Some(client) {
+            self.clipboard.acted(act);
+            self.primary.acted(act);
+        }
+    }
+
+    /// When the next selection marked sensitive is to be unset, where one
+    /// is.
+    fn secret_deadline(&self) -> Option<i64> {
+        self.clipboard
+            .secret_end_us
+            .into_iter()
+            .chain(self.primary.secret_end_us)
+            .min()
+    }
+
+    /// Each selection marked sensitive whose end is `now_us` or before
+    /// unset, as [`Selection::unset`] unsets it: which were.
+    fn end_secrets(&mut self, now_us: i64) -> Vec<Kind> {
+        let offered = self.offered.clone();
+        let mut ended = Vec::new();
+        if self.clipboard.end_secret(now_us, offered.as_ref()) {
+            ended.push(Kind::Clipboard);
+        }
+        if self.primary.end_secret(now_us, offered.as_ref()) {
+            ended.push(Kind::Primary);
+        }
+        ended
     }
 
     /// `stand_in` given for the clipboard whose source is `kept`: kept as
@@ -805,6 +1181,8 @@ impl Selections {
         let left = std::mem::replace(&mut self.offered, offered);
         self.clipboard.withdraw_from(left.as_ref());
         self.primary.withdraw_from(left.as_ref());
+        self.clipboard.offered_anew();
+        self.primary.offered_anew();
         let client = self.offered.as_ref();
         self.clipboard.offer_to(client);
         self.primary.offer_to(client);
@@ -838,6 +1216,28 @@ impl SeatState {
     pub fn unset_selections(&self) {
         locked(self.inner()).selections.unset();
     }
+
+    /// When the next selection marked sensitive is to be unset, on the
+    /// compositor's monotonic clock in microseconds
+    /// ([`SelectionHandler::monotonic_us`]): [`SECRET_KEPT_US`] after it
+    /// became sensitive, or sooner by its [`SecretTerms`]; none where
+    /// neither selection is. The compositor's
+    /// loop wakes for it and calls [`SeatState::end_secrets`].
+    #[must_use]
+    pub fn secret_deadline(&self) -> Option<i64> {
+        locked(self.inner()).selections.secret_deadline()
+    }
+
+    /// Each selection marked sensitive whose end is `now_us` or before
+    /// unset, as the lock unsets it ([`SeatState::unset_selections`]): its
+    /// source told `cancelled`, every offer of it inert, the client with
+    /// the focus and the clipboard history told there is none (the
+    /// owner's D-20261227-2253-3: "the system clears them after two
+    /// minutes"). Returns which were, for the compositor to say.
+    #[must_use = "a secret taken off the seat is the compositor's to say"]
+    pub fn end_secrets(&self, now_us: i64) -> Vec<Kind> {
+        locked(self.inner()).selections.end_secrets(now_us)
+    }
 }
 
 /// The client of `surface`, the keyboard's focus, that the selections are
@@ -863,6 +1263,28 @@ pub(crate) fn seat_of(client: &Client, handle: &DisplayHandle, seat: &WlSeat) ->
         );
     }
     shared
+}
+
+/// A `receive` by `client` of `mime_type` into the receiver's `fd`, on an
+/// offer of a selection's `source`, answered as `answer` says: passed on
+/// ([`forward`]), as the client's holder's -- its process, or its
+/// sandboxed app's instance; withheld, the compositor told the first time
+/// an offer ([`SelectionHandler::secret_withheld`]), so that a program
+/// asking again and again says it once; or inert. Either way but the
+/// first, the descriptor closes unwritten as the request's drops, and the
+/// receiver reads the end of the file.
+pub(crate) fn receive<P: Protocol>(
+    state: &mut impl SelectionHandler,
+    client: &Client,
+    answer: Answer,
+    source: &Source<P::Source>,
+    (mime_type, fd): (WireString, BorrowedFd<'_>),
+) {
+    match answer {
+        Answer::Forwarded => forward::<P>(true, &access::holder_of(client), source, mime_type, fd),
+        Answer::Withheld { first: true } => state.secret_withheld(client),
+        Answer::Withheld { first: false } | Answer::Inert => {}
+    }
 }
 
 /// A `receive` of `mime_type` into the receiver's `fd`, a client's of
@@ -914,18 +1336,20 @@ fn sent<P: Protocol>(source: &Source<P::Source>, mime_type: WireString, fd: Borr
     }
 }
 
-/// Whether an offer of `source`, a selection's of the protocol `P` made to
-/// `client` on the seat `seat`, may still ask its source for data: the
-/// source alive, still the selection, and `client` still offered it.
+/// How a `receive` on an offer of `source`, a selection's of the protocol
+/// `P` made to `client` on the seat `seat`, is answered: inert where the
+/// source or the seat is gone, else as the seat's selection answers it
+/// ([`Selection::serves`]).
 pub(crate) fn still_offered<P: Protocol>(
     seat: &Weak<Mutex<Inner>>,
     source: &Source<P::Source>,
     client: &ClientId,
-) -> bool {
-    source.is_alive()
-        && seat
-            .upgrade()
-            .is_some_and(|seat| locked(&seat).selections.serves::<P>(source, client))
+) -> Answer {
+    seat.upgrade()
+        .filter(|_| source.is_alive())
+        .map_or(Answer::Inert, |seat| {
+            locked(&seat).selections.serves::<P>(source, client)
+        })
 }
 
 /// Whether `client` may be made an offer, of a selection or a drag: any
@@ -954,14 +1378,24 @@ pub(crate) struct Offered {
     charge: Option<Charge>,
 }
 
-/// `source`, a client's of the protocol `P` used on `seat`, offered
-/// [`SECRET_MARK`]: the seat's selection of `P` is told it is marked
-/// ([`Selections::marked`]).
-pub(crate) fn mark_offered<P: Protocol>(seat: Option<&Weak<Mutex<Inner>>>, source: &P::Source) {
+/// `source`, `client`'s of the protocol `P` used on `seat`, offered
+/// [`SECRET_MARK`] now: the seat's selection of `P` is told it is marked
+/// ([`Selections::marked`]), at the compositor's time and with the terms
+/// it gives the source's offer ([`SelectionHandler::secret_terms`]).
+pub(crate) fn mark_offered<P: Protocol>(
+    state: &impl SelectionHandler,
+    client: &Client,
+    seat: Option<&Weak<Mutex<Inner>>>,
+    source: &P::Source,
+) {
     if let Some(seat) = seat.and_then(Weak::upgrade) {
+        let at = (
+            state.monotonic_us(),
+            state.secret_terms(&client.id(), &P::mime_types(source)),
+        );
         locked(&seat)
             .selections
-            .marked::<P>(&Source::Own(source.clone()));
+            .marked::<P>(&Source::Own(source.clone()), at);
     }
 }
 
