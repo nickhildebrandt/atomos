@@ -16,8 +16,8 @@ fn exercise(data: &[u8]) {
     let Ok(Some(variable)) = atomos_uefi_variables::Value::read(data) else {
         return;
     };
-    if let Ok(version) = atomos_init::slot::version(&variable) {
-        assert!(atomos_init::esp::is_version(&version));
+    if let Ok(version) = atomos_boot_disk::slot::version(&variable) {
+        assert!(atomos_boot_disk::esp::is_version(&version));
         let entry = variable.text().unwrap_or_default().to_ascii_lowercase();
         // A profile's entry after the first: the file, `@`, the profile's
         // `ID=` (decision 0260).
@@ -27,7 +27,7 @@ fn exercise(data: &[u8]) {
         assert!(file.starts_with("atomos_") && file.ends_with(".efi"));
         assert!(file.contains(&version));
     }
-    if let Some(file) = atomos_init::slot::counted_file(&variable) {
+    if let Some(file) = atomos_boot_disk::slot::counted_file(&variable) {
         assert!(!file.name.is_empty() && !file.name.contains(['\\', '/']));
         assert!(!file.directory.contains('\\'));
     }

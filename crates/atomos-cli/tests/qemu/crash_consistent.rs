@@ -42,9 +42,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_boot_disk::sector::Size;
 use atomos_config::schema::vault::SEALED;
 use atomos_fat::edit::Editor;
-use atomos_image::sector::Size;
 use atomos_qemu::machine;
 use atomos_qemu::write_log::{Log, Point};
 use atomos_testkit::qemu::{Firmware, booted_from, plain, workspace};
@@ -549,7 +549,7 @@ impl Pushed {
         let files = esp_files(disk, self.esp, &STARTED_FROM)?;
         let unified = |path: &str| {
             path.rsplit_once('/').is_some_and(|(directory, _)| {
-                directory.eq_ignore_ascii_case(atomos_image::disk::BOOT_IMAGES)
+                directory.eq_ignore_ascii_case(atomos_boot_disk::esp::BOOT_IMAGES)
             })
         };
         let listed: Vec<(&str, &[u8])> = files

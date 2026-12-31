@@ -141,7 +141,7 @@ pub const HEAD: &str = "checkpoint";
 /// the file system has no unnamed file -- the ESP's FAT -- before it takes
 /// the key's: the one every writer of the ESP stages under, which the
 /// store's opening sweeps beside its own files and, on FAT, PID 1 forgets
-/// before the volume is mounted (`atomos_init::esp::STAGED_IN`, the brake's
+/// before the volume is mounted (`atomos_boot_disk::esp::STAGED_IN`, the brake's
 /// ledger's tree beneath atomos's own directory).
 const STAGING: &str = kept::ESP_STAGING;
 

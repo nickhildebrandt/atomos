@@ -253,7 +253,7 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    does not say; a table read in the disk's own sectors
    that is no GPT, fails a checksum, is laid out as no common tool lays one
    out, or whose backup at the disk's end does not agree with it
-   (`atomos_image::gpt::read`, `Found::backed_by`); no ESP of 1 GiB or more;
+   (`atomos_boot_disk::gpt::read`, `Found::backed_by`); no ESP of 1 GiB or more;
    no free stretch of the slots' 16.5 GiB -- naming what they need and the
    largest stretch there is; an ESP that is mounted, or held open by another
    program (its partition's device opened `O_EXCL`, which the kernel refuses

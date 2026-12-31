@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_init::esp::trial::{Running, Trial};
+use atomos_boot_disk::esp::trial::{Running, Trial};
 use atomos_init::host_identity::Record;
 use atomos_init::sealing::{
     Failure, Kept, Lost, Places, Step, Unsealable, allowed, keep, proven, swept,
@@ -742,8 +742,8 @@ fn a_start_on_trial_never_changes_the_machine_s_identity() {
         setup.path("proc/cmdline"),
         format!(
             "quiet {}={}\n",
-            atomos_init::boot::SETUP_PARAMETER.0,
-            atomos_init::boot::SETUP_PARAMETER.1
+            atomos_boot_disk::boot::SETUP_PARAMETER.0,
+            atomos_boot_disk::boot::SETUP_PARAMETER.1
         ),
     )
     .expect("written");

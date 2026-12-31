@@ -67,7 +67,7 @@ fn pcr_7(read: &[(u32, [u8; 32])]) -> [u8; 32] {
 
 /// The data of the variable `name` of `vendor` the start of `log` measured
 /// in PCR 7.
-fn measured(log: &Log, vendor: atomos_image::gpt::Guid, name: &str) -> Vec<u8> {
+fn measured(log: &Log, vendor: atomos_boot_disk::gpt::Guid, name: &str) -> Vec<u8> {
     log.events()
         .iter()
         .filter(|event| event.pcr == 7 && event.kind == Kind::VariableDriverConfiguration)

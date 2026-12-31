@@ -321,8 +321,8 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     );
 
     let uki = std::fs::read(output(&at, "efi")).expect("the UKI");
-    let cmdline =
-        atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline).expect("its cmdline");
+    let cmdline = atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::Cmdline)
+        .expect("its cmdline");
     assert!(
         !atomos_image_names::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
         "the UKI placed is the one that ships"
