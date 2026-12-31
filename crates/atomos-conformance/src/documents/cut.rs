@@ -10,9 +10,10 @@
 //!
 //! A page is due again when its last check is more than half a year old
 //! ([`RECHECK_DAYS`]); that is the clock's to say, which a rule never reads,
-//! so the rule holds everything else and [`due_again`] is handed the day by
-//! the driver, which reports each page due as a check skipped. A module
-//! without a page is the module pages' rule's to say.
+//! so the rule holds everything else and [`checked`] gives each page's day
+//! to the CI's upstream watch, whose date item opens before it lapses
+//! (decision 0412 point 3). A module without a page is the module pages'
+//! rule's to say.
 
 use std::collections::BTreeSet;
 
@@ -32,12 +33,15 @@ const SOURCES: &str = "crates/atomos-modules/src/";
 /// The modules' pages.
 const PAGES: &str = "docs/modules/";
 
+/// Where the rule reads: the modules' sources and their pages.
+pub const PLACES: [&str; 2] = [SOURCES, PAGES];
+
 /// The modules whose page says how what they run is cut to atomos beside
 /// those that call `systemd::harden`: Debian itself, as atomos cuts it.
 const CUT_TO_ATOMOS: &[&str] = &["firewall", "hardening", "journal", "kiosk"];
 
 /// How many days a check lasts before the page is due again: half a year.
-const RECHECK_DAYS: i64 = 183;
+pub const RECHECK_DAYS: i64 = 183;
 
 /// The heading of the section.
 const SECTION: &str = "Cut to atomos";
@@ -283,32 +287,48 @@ fn check(tree: &Tree) -> Vec<Finding> {
     )
 }
 
-/// The checks of §12e skipped on `today`, each as the run says it: every
-/// page in scope with a section that says a day of the calendar -- whatever
-/// else the rule finds on it -- whose last check is more than
-/// 183 days (half a year) before `today`.
-#[must_use]
-pub fn due_again(tree: &Tree, today: Day) -> Vec<String> {
-    cuts(tree)
-        .unwrap_or_default()
+/// A page in scope whose section says the day of its last check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// The page.
+    pub page: String,
+    /// The day of its last check.
+    pub checked: Day,
+}
+
+impl Checked {
+    /// The first day the check has lapsed: more than [`RECHECK_DAYS`] days
+    /// (half a year) after it.
+    #[must_use]
+    pub fn lapses(&self) -> Day {
+        self.checked.plus(RECHECK_DAYS + 1)
+    }
+}
+
+/// Every page in scope of §12e whose section says a day of the calendar --
+/// whatever else the rule finds on it -- with that day.
+///
+/// # Errors
+///
+/// The rule's findings where the tree holds nothing it can read -- no
+/// module's source or page, or a source that is no Rust: no page's day is
+/// known, which is never read as no page due.
+pub fn checked(tree: &Tree) -> Result<Vec<Checked>, Vec<Finding>> {
+    Ok(cuts(tree)?
         .into_iter()
         .filter_map(|cut| {
-            let (day, written) = cut.checked?;
-            let age = today.days_since(day);
-            (age > RECHECK_DAYS).then(|| {
-                format!(
-                    "{} was last checked against its sources on {written}, {age} days ago, and is due \
-                     again (\u{a7}12e)",
-                    cut.page
-                )
+            let (checked, _) = cut.checked?;
+            Some(Checked {
+                page: cut.page,
+                checked,
             })
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{RULE, due_again, is_measurement, last_checked};
+    use super::{Checked, RECHECK_DAYS, RULE, checked, is_measurement, last_checked};
     use crate::day::Day;
 
     #[test]
@@ -352,43 +372,30 @@ mod tests {
     }
 
     #[test]
-    fn a_page_is_due_again_after_half_a_year() {
-        // Boundary: 183 days is within the half year, 184 past it; the
-        // oracle is the legacy check's wording of the skip.
+    fn a_page_says_the_day_of_its_last_check_which_lapses_after_half_a_year() {
+        // Boundary: 183 days is within the half year, the 184th past it;
+        // the oracle is the legacy check's count.
         let tree = RULE.passers[0].tree();
         let day = |text: &str| Day::written(text).expect("a day");
-        assert_eq!(due_again(&tree, day("2026-12-22")), Vec::<String>::new());
-        assert_eq!(due_again(&tree, day("2027-04-18")), Vec::<String>::new());
-        assert_eq!(
-            due_again(&tree, day("2027-04-19")),
-            [
-                "docs/modules/kiosk.md was last checked against its sources on 2026-10-17, 184 days \
-                 ago, and is due again (\u{a7}12e)"
-            ]
-        );
-        // A page without a source is due all the same, as the legacy check
-        // said it; one without a day of the calendar is not, nor is a tree
-        // with nothing to read.
+        let kiosk = Checked {
+            page: "docs/modules/kiosk.md".to_owned(),
+            checked: day("2026-10-17"),
+        };
+        assert_eq!(checked(&tree), Ok(vec![kiosk.clone()]));
+        assert_eq!(kiosk.lapses(), day("2027-04-19"));
+        assert_eq!(kiosk.lapses().days_since(kiosk.checked), RECHECK_DAYS + 1);
+        // A page without a source says its day all the same, as the legacy
+        // check counted it; one without a day of the calendar does not; a
+        // tree with nothing to read is no tree of no page due.
         let mut sourceless = tree.clone();
         sourceless.insert(
             "docs/modules/kiosk.md",
             "## Cut to atomos\n\n**Checked:** 2026-10-17\n",
         );
-        assert_eq!(
-            due_again(&sourceless, day("2027-04-19")),
-            [
-                "docs/modules/kiosk.md was last checked against its sources on 2026-10-17, 184 days \
-                 ago, and is due again (\u{a7}12e)"
-            ]
-        );
-        assert_eq!(
-            due_again(&RULE.breakers[1].tree(), day("2030-01-01")),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            due_again(&RULE.breakers[2].tree(), day("2030-01-01")),
-            Vec::<String>::new()
-        );
+        assert_eq!(checked(&sourceless), Ok(vec![kiosk]));
+        assert_eq!(checked(&RULE.breakers[1].tree()), Ok(Vec::new()));
+        assert!(checked(&RULE.breakers[2].tree()).is_err());
+        assert!(checked(&RULE.breakers[3].tree()).is_err());
     }
 
     #[test]

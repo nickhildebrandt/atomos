@@ -1,0 +1,10 @@
+# The upstream watch's open items (decision 0412 point 3), published beside its state
+# for the coordination's dashboard to pull: one row an item; an item of an advisory
+# still embargoed is in no row until the advisory is public.
+# kind: data
+# written: 2099-01-25T04:53:20Z
+# stale after: 2099-01-27T04:53:20Z
+# columns:	place	subject	release	kind	trigger	opened	due	deadline	urgency	state	evidence
+crates/atomos-a	lib	1.1.0	source	version	2099-01-02	2099-01-01	2099-01-16	routine	open	"adopt 1.1.0"
+Cargo.lock	lib	RUSTSEC-2099-0001	source	weakness	2099-01-02	2099-01-01	2099-01-16	routine	open	"adopt RUSTSEC-2099-0001"
+the register of technology choices	lib	2099-03-01	source	date	2099-01-02	2099-01-01	2099-01-16	urgent	overdue	"adopt 2099-03-01"

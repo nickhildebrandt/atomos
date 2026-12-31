@@ -79,9 +79,9 @@ C-TECHNOLOGY-2): every layer has a row, every record, question and carrier
 it names is there, and a row a change writes was looked at within 60 days
 of the run, the run's day UTC's (a look written a day ahead, east of UTC,
 passes). A row nobody touches grows old with the calendar, which no change
-is to blame for: the CI's scheduled job `technology-choices` names each
-row past its 60 days, daily ([the CI](../ci.md)), the `lint` stage notes
-how many there are, and the standing review takes two layers a round.
+is to blame for: the upstream watch opens a date item of each row 14 days
+before its 60 days are up ([the CI](../ci.md)), and the standing review
+takes two layers a round.
 
 | Layer | Choice | Chosen by | Alternatives compared | Open gap, carried by | Looked at |
 | --- | --- | --- | --- | --- | --- |
