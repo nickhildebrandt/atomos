@@ -107,6 +107,7 @@ mod steps;
 mod subordinate;
 mod system;
 pub(crate) mod tree;
+mod waiting;
 mod warden;
 mod withheld;
 
@@ -1399,13 +1400,14 @@ impl Sandbox {
     ) -> Result<crate::layer::Record, Error> {
         let path = self.work.join(RESULT);
         let pipe = named_pipe(&path).map_err(at)?;
-        let ended = std::sync::atomic::AtomicBool::new(false);
+        // The inside's end, told to the reader by this pipe's writer let go
+        // once the inside has ended -- however `enter` returns, by its
+        // answer or by unwinding, so the reader is never left waiting.
+        let (ended, inside) = std::io::pipe().map_err(at)?;
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(crate::spent::accounted(|| read_back(&pipe, &ended)));
             let entered = self.enter(shape, beside, commands, environment);
-            // Ordering: Release -- pairs with the reader's Acquire load in `Waiting::read`: once it
-            // sees the inside ended, a pipe nobody has opened will not be opened.
-            ended.store(true, std::sync::atomic::Ordering::Release);
+            drop(inside);
             (
                 entered,
                 reading
@@ -1462,11 +1464,11 @@ fn unreadable_in(work: &Path, error: &dyn std::error::Error) -> Error {
 /// what the programs changed.
 fn read_back(
     pipe: &std::fs::File,
-    ended: &std::sync::atomic::AtomicBool,
+    ended: &std::io::PipeReader,
 ) -> Result<crate::layer::Record, crate::layer::Error> {
     let mut from = std::io::BufReader::with_capacity(
         1 << 20,
-        Waiting {
+        waiting::Waiting {
             pipe,
             ended,
             waits: false,
@@ -1479,52 +1481,6 @@ fn read_back(
         }
     })?;
     crate::layer::read_from(from, u64::from_le_bytes(length))
-}
-
-/// The read end of the pipe the tree comes back through.
-///
-/// Opened before anybody writes to it, so a read at first finds nobody there
-/// -- and returns nothing at once, which is not the end. Until the inside has
-/// opened it, a read waits a moment and asks again, unless the inside has
-/// already ended; once it has, a read waits for what it writes, and nothing
-/// means it is done.
-struct Waiting<'a> {
-    pipe: &'a std::fs::File,
-    ended: &'a std::sync::atomic::AtomicBool,
-    /// Whether reads wait for the writer now, rather than asking again.
-    waits: bool,
-}
-
-impl std::io::Read for Waiting<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        loop {
-            match std::io::Read::read(&mut &*self.pipe, buffer) {
-                // Nobody has opened it for writing yet: the inside does as it
-                // starts, a few milliseconds from now.
-                // Ordering: Acquire -- pairs with the Release store as the inside ends: seen, no
-                // writer of the pipe can still come.
-                Ok(0) if !self.waits && !self.ended.load(std::sync::atomic::Ordering::Acquire) => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/polls.tsv): a poll of the pipe's first writer and of the inside's end; the \
-                                  events would be poll(2) on the pipe, which says nothing until a \
-                                  writer came, beside the inside's pidfd"
-                    )]
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                }
-                // Somebody has, and has nothing yet: from here on a read waits
-                // for it, however long the programs take.
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    atomos_syscall::fs::fcntl_setfl(
-                        self.pipe,
-                        atomos_syscall::fs::OFlags::empty(),
-                    )?;
-                    self.waits = true;
-                }
-                answer => return answer,
-            }
-        }
-    }
 }
 
 impl Drop for Sandbox {
