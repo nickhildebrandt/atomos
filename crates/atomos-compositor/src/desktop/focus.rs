@@ -31,10 +31,16 @@
 //! its parent where that is shown, and to the window used most recently
 //! before it on the workspace shown otherwise; a workspace shown focuses the
 //! window used most recently on it. The shell's own windows are never
-//! focused this way and are in no list of the recent. The keyboard follows:
-//! to the topmost popup holding a grab, or, while the overview shows, to
-//! the overview's component, or the active window, or nowhere while the
-//! compositor holds it or the session is away from the front of its seat.
+//! focused this way and are in no list of the recent. The keyboard follows,
+//! by one order said once ([`keyboard_target`]): nowhere while the session
+//! is away from the front of its seat; to a question of the protected
+//! dialog; nowhere while the compositor holds the keyboard; to the lock
+//! screen; while the overview shows, to a menu of the overview's component
+//! or of the top bar -- no other part's -- or the overview's component,
+//! never an application's popup: every letter typed after Super
+//! is the search's, and an application's menus are dismissed as the
+//! overview opens (`popup`); else to the topmost popup holding a grab, or
+//! the active window.
 
 use atomos_app_id::AppId;
 use atomos_wayland::access;
@@ -47,7 +53,9 @@ use atomos_wayland_server::Resource;
 
 use super::ready::Typed;
 use super::responsiveness::Awaited;
-use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber, activation};
+use super::{
+    Changed, Desktop, Popup, Press, ShellSurface, Suspension, Window, WindowNumber, activation,
+};
 use crate::input::composition::Composed;
 use crate::input::keyboard::Resolution;
 use crate::input::milliseconds;
@@ -119,7 +127,7 @@ impl Gone {
             window: window.toplevel.wl_surface().id(),
             number: window.number,
             told: window.told.take().is_some(),
-            prompt: window.part == Some(super::ShellSurface::Prompt) && window.location.is_some(),
+            prompt: window.part == Some(ShellSurface::Prompt) && window.location.is_some(),
         };
         window.pending = None;
         window.attention = false;
@@ -132,6 +140,85 @@ impl Gone {
                 .retain(|state| *state != xdg_toplevel::State::Suspended);
         });
         gone
+    }
+}
+
+/// The facts of the session the keyboard's target is decided by
+/// ([`keyboard_target`]), each so or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the facts the keyboard's target is decided by, each one so or not; the decision is \
+              the one function that reads them"
+)]
+struct Stack {
+    /// The session is away from the front of its seat.
+    away: bool,
+    /// A question of the protected dialog is shown.
+    prompting: bool,
+    /// The compositor holds the keyboard: the switcher chooses.
+    holding: bool,
+    /// The session is locked.
+    locked: bool,
+    /// The overview shows.
+    overview: bool,
+    /// A popup shown holds a grab, whoever's.
+    grab: bool,
+    /// A popup shown over the overview's component's window or the top
+    /// bar's holds a grab: the two parts that show over the overview and
+    /// open menus there; no other part's menu.
+    shell_grab: bool,
+}
+
+/// Where the keyboard goes ([`keyboard_target`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Keyboard {
+    /// The question of the protected dialog shown last, once a frame
+    /// showing it was presented.
+    Question,
+    /// Nowhere.
+    Nobody,
+    /// The lock screen's surface.
+    LockScreen,
+    /// The topmost popup holding a grab, whoever's.
+    Popup,
+    /// The topmost popup holding a grab over the overview's component's
+    /// window or the top bar's: the overview's own menu, or the top bar's.
+    ShellPopup,
+    /// The overview's component.
+    Component,
+    /// The active window, or the close dialog over it.
+    Window,
+}
+
+/// Where the keyboard goes in `stack`, the whole order said once: a
+/// question of the protected dialog, unless the session is away; nowhere
+/// while the session is away or the compositor holds the keyboard; the lock
+/// screen while the session is locked; while the overview shows, the
+/// topmost popup holding a grab over the overview's component's window or
+/// the top bar's -- its own menu, the top bar's opened over it --, else the
+/// overview's component, and never an application's popup, so that every
+/// letter typed after Super is the search's (the rulebook's paragraph of
+/// the overview's search; an application's menus are dismissed as the
+/// overview opens, `popup`); else the topmost popup holding a grab, and
+/// the active window last.
+const fn keyboard_target(stack: Stack) -> Keyboard {
+    if stack.prompting && !stack.away {
+        Keyboard::Question
+    } else if stack.holding || stack.away {
+        Keyboard::Nobody
+    } else if stack.locked {
+        Keyboard::LockScreen
+    } else if stack.overview {
+        if stack.shell_grab {
+            Keyboard::ShellPopup
+        } else {
+            Keyboard::Component
+        }
+    } else if stack.grab {
+        Keyboard::Popup
+    } else {
+        Keyboard::Window
     }
 }
 
@@ -584,38 +671,54 @@ impl Desktop {
         }
     }
 
-    /// Moves the keyboard's focus to where it belongs now: nowhere while
-    /// the session is away; else, while a question of the protected dialog
-    /// is shown, the question shown last once a frame showing it was
-    /// presented, and nowhere before -- given afresh, so that no key held
-    /// before reaches it ([`prompt`](super::prompt)); else nowhere while the
-    /// compositor holds it, else the lock screen while the session is
-    /// locked, else the topmost popup holding a grab, else the overview's
-    /// component while the overview shows, else the active window, or the
-    /// close dialog over it (`liveness`). What was typed for the overview's
-    /// component while an opening awaited it follows, by the one rule
-    /// asked here ([`ready`](super::ready)): handed on to the component as
-    /// it takes the keyboard, dropped where the keyboard is another's, and
-    /// the keyboard given afresh while the wait lasts.
+    /// Moves the keyboard's focus to where [`keyboard_target`] says it
+    /// belongs now: a question of the protected dialog shown, once a frame
+    /// showing it was presented, and nowhere before -- given afresh, so that
+    /// no key held before reaches it ([`prompt`](super::prompt)); the lock
+    /// screen's surface; the topmost popup holding a grab, while the
+    /// overview shows only one over the overview's or the top bar's window;
+    /// the overview's component; the active window, or the close dialog
+    /// over it
+    /// (`liveness`). What was typed for the overview's component while an
+    /// opening awaited it follows, by the one rule asked here
+    /// ([`ready`](super::ready)): handed on to the component as it takes
+    /// the keyboard, dropped where the keyboard is another's, and the
+    /// keyboard given afresh while the wait lasts.
     pub(super) fn focus_keyboard(&mut self) {
-        let prompting = !self.away && self.is_prompting();
-        let (target, overview) = if prompting {
-            (self.prompt_keyboard(), false)
-        } else if self.holding || self.away {
-            (None, false)
-        } else if self.lock.is_engaged() {
-            (self.lock_keyboard(), false)
-        } else if let Some(popup) = self
-            .popups
-            .iter()
-            .rev()
-            .find(|popup| popup.grab.is_some() && popup.location.is_some())
-        {
-            (Some(popup.popup.wl_surface().clone()), false)
-        } else if self.management.overview.shown {
-            (self.overview_surface(), true)
-        } else {
-            let target = self.active.as_ref().and_then(|active| {
+        let component = self.overview_surface();
+        let grabbing = |popup: &&Popup| popup.grab.is_some() && popup.location.is_some();
+        let topmost = self.popups.iter().rev().find(grabbing);
+        let shell_menu = self.popups.iter().rev().filter(grabbing).find(|popup| {
+            self.window_under(&popup.popup)
+                .and_then(|root| self.index_of(&root.id()))
+                .is_some_and(|index| {
+                    matches!(
+                        self.windows[index].part,
+                        Some(ShellSurface::Overview | ShellSurface::Panel)
+                    )
+                })
+        });
+        let target = keyboard_target(Stack {
+            away: self.away,
+            prompting: self.is_prompting(),
+            holding: self.holding,
+            locked: self.lock.is_engaged(),
+            overview: self.management.overview.shown,
+            grab: topmost.is_some(),
+            shell_grab: shell_menu.is_some(),
+        });
+        let popup_surface =
+            |popup: Option<&Popup>| popup.map(|popup| popup.popup.wl_surface().clone());
+        let prompting = target == Keyboard::Question;
+        let overview = target == Keyboard::Component;
+        let target = match target {
+            Keyboard::Question => self.prompt_keyboard(),
+            Keyboard::Nobody => None,
+            Keyboard::LockScreen => self.lock_keyboard(),
+            Keyboard::Popup => popup_surface(topmost),
+            Keyboard::ShellPopup => popup_surface(shell_menu),
+            Keyboard::Component => component,
+            Keyboard::Window => self.active.as_ref().and_then(|active| {
                 let index = self.index_of(active)?;
                 // The close dialog over the window takes the keys the
                 // window would have had (`liveness`).
@@ -623,8 +726,7 @@ impl Desktop {
                     self.close_dialog_surface()
                         .unwrap_or_else(|| self.windows[index].toplevel.wl_surface().clone()),
                 )
-            });
-            (target, false)
+            }),
         };
         let (afresh, handed) = self.typed_follows_the_keyboard(overview, target.as_ref());
         self.give_keyboard_from_prompt(target.as_ref(), prompting, afresh);
@@ -678,6 +780,147 @@ impl Desktop {
         });
         if toplevel.is_configure_sent() {
             let _serial = toplevel.send_configure();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Keyboard, Stack, keyboard_target};
+
+    /// Every stack there is: each of its seven facts so or not.
+    fn every_stack() -> impl Iterator<Item = Stack> {
+        (0u8..128).map(|bits| {
+            let fact = |bit: u8| bits & (1 << bit) != 0;
+            Stack {
+                away: fact(0),
+                prompting: fact(1),
+                holding: fact(2),
+                locked: fact(3),
+                overview: fact(4),
+                grab: fact(5),
+                shell_grab: fact(6),
+            }
+        })
+    }
+
+    /// Verifies: R21.7, M22.738. Technique: exhaustive. Oracle:
+    /// specification (the rulebook: every letter typed after Super is the
+    /// search's alone).
+    ///
+    /// In every stack in which the overview shows, the keyboard is a
+    /// question's, nobody's, the lock screen's, the overview's component's
+    /// or a menu of its own or the top bar's -- never an application's popup,
+    /// nor a window, whatever popup of an application's holds a grab.
+    #[test]
+    fn while_the_overview_shows_the_keyboard_is_never_an_application_s() {
+        for stack in every_stack().filter(|stack| stack.overview) {
+            let target = keyboard_target(stack);
+            assert!(
+                matches!(
+                    target,
+                    Keyboard::Question
+                        | Keyboard::Nobody
+                        | Keyboard::LockScreen
+                        | Keyboard::Component
+                        | Keyboard::ShellPopup
+                ),
+                "{stack:?} gave the keyboard to {target:?}"
+            );
+            // An application's popup holding a grab changes nothing of it.
+            assert_eq!(
+                keyboard_target(Stack {
+                    grab: !stack.grab,
+                    ..stack
+                }),
+                target,
+                "{stack:?}"
+            );
+        }
+    }
+
+    /// Verifies: R18.6, R21.7, M22.738. Technique: decision-table. Oracle:
+    /// specification (the rulebook's order of the keyboard's targets).
+    ///
+    /// One rule a rank, each with every fact above it unset and every fact
+    /// below it set, so that each rank is shown to outrank all beneath it:
+    /// the question while the session is in front, nobody while away or
+    /// held, the lock screen, the overview's or the top bar's menu, the
+    /// component, a popup holding a grab outside the overview, and the
+    /// active window.
+    #[test]
+    fn each_rank_outranks_every_rank_beneath_it() {
+        let all = Stack {
+            away: false,
+            prompting: true,
+            holding: true,
+            locked: true,
+            overview: true,
+            grab: true,
+            shell_grab: true,
+        };
+        let rules = [
+            (all, Keyboard::Question),
+            (Stack { away: true, ..all }, Keyboard::Nobody),
+            (
+                Stack {
+                    prompting: false,
+                    ..all
+                },
+                Keyboard::Nobody,
+            ),
+            (
+                Stack {
+                    prompting: false,
+                    holding: false,
+                    ..all
+                },
+                Keyboard::LockScreen,
+            ),
+            (
+                Stack {
+                    prompting: false,
+                    holding: false,
+                    locked: false,
+                    ..all
+                },
+                Keyboard::ShellPopup,
+            ),
+            (
+                Stack {
+                    prompting: false,
+                    holding: false,
+                    locked: false,
+                    shell_grab: false,
+                    ..all
+                },
+                Keyboard::Component,
+            ),
+            (
+                Stack {
+                    prompting: false,
+                    holding: false,
+                    locked: false,
+                    overview: false,
+                    ..all
+                },
+                Keyboard::Popup,
+            ),
+            (
+                Stack {
+                    prompting: false,
+                    holding: false,
+                    locked: false,
+                    overview: false,
+                    grab: false,
+                    shell_grab: false,
+                    ..all
+                },
+                Keyboard::Window,
+            ),
+        ];
+        for (stack, expected) in rules {
+            assert_eq!(keyboard_target(stack), expected, "{stack:?}");
         }
     }
 }
