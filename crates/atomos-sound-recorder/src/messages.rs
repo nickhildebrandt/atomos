@@ -52,6 +52,11 @@ pub const NO_MICROPHONE: Message = Message::new("No microphone is connected");
 /// port).
 pub const NO_SOUND_SERVER: Message =
     Message::new("No sound service is running, so no microphone can be found");
+/// Why Record is disabled where a device of the sound server's cannot be
+/// read and no microphone was read before it, said as [`NO_MICROPHONE`]
+/// is (new in the port: the norms round 26, finding 1).
+pub const UNREADABLE_DEVICE: Message =
+    Message::new("A sound device cannot be read, so no microphone can be found");
 
 /// The export dialog's title.
 pub const EXPORT_TITLE: Message = Message::new("Export Recording");
@@ -147,6 +152,7 @@ pub fn all() -> Vec<Message> {
         MICROPHONE_MISSING,
         NO_MICROPHONE,
         NO_SOUND_SERVER,
+        UNREADABLE_DEVICE,
         EXPORT_TITLE,
         EXPORT.message(),
         RECORDING_FAILED,

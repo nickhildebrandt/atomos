@@ -48,6 +48,10 @@ once the sound service runs, close the Sound Recorder and open it again.
 The same holds where the sound service stopped or was restarted while the
 Sound Recorder was open: the banner says so, until you close the Sound
 Recorder and open it again.
+Where a sound device cannot be read, the banner says that no microphone
+can be found because of it; the banner goes by itself once that device is
+removed or the program that made it ends, with no need to reopen the
+Sound Recorder.
 Plug in a microphone and **Record** is enabled again, with no restart.
 
 {{#picture sound-recorder-no-microphone}}
