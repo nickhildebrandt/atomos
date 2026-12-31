@@ -39,6 +39,12 @@ pub struct Page {
     /// Why the document could not be read.
     #[template_child]
     pub(super) failure_label: TemplateChild<gtk::Label>,
+    /// What the restored draft's bar says: when it was last changed.
+    #[template_child]
+    pub(super) restored_draft_said: TemplateChild<gtk::Label>,
+    /// What the bar of a file's restored changes says: when they were made.
+    #[template_child]
+    pub(super) restored_file_said: TemplateChild<gtk::Label>,
     /// Reading the file as the administrator, where reading was denied.
     #[template_child]
     pub(super) administrator_button: TemplateChild<gtk::Button>,

@@ -535,9 +535,16 @@ impl Page {
         } else if document.externally_modified() {
             Some("changed")
         } else if document.was_restored() {
+            let changed = document
+                .draft_changed()
+                .map_or_else(String::new, changed_at);
             Some(if document.is_draft() {
+                imp.restored_draft_said
+                    .set_label(&filled(messages::RESTORED_DRAFT_CHANGED, &[&changed]));
                 "restored-draft"
             } else {
+                imp.restored_file_said
+                    .set_label(&filled(messages::RESTORED_CHANGES_FROM, &[&changed]));
                 "restored-file"
             })
         } else {
@@ -905,4 +912,18 @@ fn collapse(path: &str) -> String {
 async fn idle_save(document: &Document, target: Option<&gio::File>) -> Result<(), glib::Error> {
     document.until_idle().await;
     document.save(target).await
+}
+
+/// The moment `changed` in the person's zone, as the locale writes a date
+/// and a time (`%c`): when a restored draft was last changed.
+#[must_use]
+pub fn changed_at(changed: std::time::SystemTime) -> String {
+    let seconds = changed
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    glib::DateTime::from_unix_local(seconds)
+        .and_then(|at| at.format("%c"))
+        .map_or_else(|_| String::new(), |text| text.to_string())
 }

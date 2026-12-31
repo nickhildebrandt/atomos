@@ -1,131 +1,252 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The draft kept on disk (rulebook R22.13; the model's
-//! [`atomos_document_scanner_model::draft`]): the document's pages written
-//! into the draft's directory a moment after each change, read back when
-//! the window opens again, without a question, and removed once the
-//! document is saved or a new one begun.
+//! The draft kept on disk (rulebook R22.13), in the one store of unsaved
+//! work (`atomos-drafts`): the document as one draft, [`DOCUMENT`], whose
+//! parts are its record ([`draft::RECORD`], the model's
+//! [`atomos_document_scanner_model::draft`]) and its pages
+//! ([`draft::PAGE`]) in the document's order, written a moment after each
+//! change, read back when the window opens again, without a question, and
+//! ended once the document is saved, or discarded after the person was
+//! asked.
 //!
-//! Each page's bytes are written once, into a file of their own, the first
-//! time the page is kept; the index is replaced whole, durable before it
-//! takes its name ([`atomos_syscall_process::replacement::replace`]), so that a draft is
-//! always one that was kept.
-//! The directory is the person's alone (mode 0700). A page file the index
-//! no longer names is removed, and nothing else in the directory is
-//! touched. All of it runs on one worker thread of its own, so that what
-//! is asked of the draft is done in the order it was asked.
+//! Each page's bytes are written once, as a part of their own, the first
+//! time the page is kept; a page kept before is kept as the part it is,
+//! never written again; a version -- the record, the new pages and the
+//! index that names them -- is written whole, the index last, so that a
+//! crash at any point leaves the document's last version whole, or the
+//! one before (the store's guarantee). What a stopped write left is swept when the
+//! draft is opened, and the rest runs on one worker thread of its own, so
+//! that what is asked of the draft is done in the order it was asked.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::io::{self, Read as _, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 
 use atomos_document_scanner_model::draft::{self, Entry};
 use atomos_document_scanner_model::page::{self, Page};
 use atomos_document_scanner_model::pixels::Undecodable;
+use atomos_drafts::{Content, DraftName, Ending, Label, Part, Store, Version};
 use atomos_journal::Priority;
 use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DRAFT_NOT_KEPT;
 use atomos_scanner_interface::service::MAXIMUM_PAGE_BYTES;
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+
+/// The name of the document's draft in the app's store: it keeps one.
+pub const DOCUMENT: &str = "document";
 
 /// What keeping or reading a draft failed with.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The directory or a file could not be read or written.
-    #[error("the draft at {path} could not be read or written")]
-    File {
-        /// The path.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
+    /// The store refused.
+    #[error("the draft could not be kept or read")]
+    Store(#[from] atomos_drafts::Error),
+    /// The document has more pages than a draft's record holds.
+    #[error(
+        "the document has {count} pages, more than the {} a draft keeps",
+        draft::MOST_PAGES
+    )]
+    TooManyPages {
+        /// How many pages it has.
+        count: usize,
     },
-    /// The index is no draft's.
-    #[error("the draft's index could not be read")]
-    Index(#[source] draft::Error),
-    /// A page's file is longer than a page may be.
-    #[error("the draft's page {file} is longer than a page may be")]
-    TooLong {
-        /// The file's name.
-        file: String,
+    /// The record is no draft's.
+    #[error("the draft's record could not be read")]
+    Record(#[source] draft::Error),
+    /// The draft holds pages but no record of them.
+    #[error("the draft holds no record of its pages")]
+    NoRecord,
+    /// The record says another number of pages than the draft holds.
+    #[error("the draft's record names {record} pages, and it holds {pages}")]
+    Pages {
+        /// The pages the record names.
+        record: usize,
+        /// The pages the draft holds.
+        pages: usize,
     },
-    /// A page's file could not be decoded.
-    #[error("the draft's page {file} could not be taken")]
+    /// A page could not be decoded.
+    #[error("the draft's page {part} could not be taken")]
     Page {
-        /// The file's name.
-        file: String,
+        /// Its part.
+        part: Part,
         /// Why.
         #[source]
         source: Undecodable,
     },
 }
 
-/// `source` at `path` as an [`Error::File`].
-fn at(path: &Path) -> impl FnOnce(io::Error) -> Error + '_ {
-    move |source| Error::File {
-        path: path.to_owned(),
-        source,
-    }
+/// A page of the draft: the page, and the part its bytes are kept in.
+pub type Drafted = (Page, Part);
+
+/// The name of the document's draft, the label of its record and of a page.
+fn names() -> Result<(DraftName, Label, Label), atomos_drafts::Unnamed> {
+    Ok((
+        DOCUMENT.parse()?,
+        draft::RECORD.parse()?,
+        draft::PAGE.parse()?,
+    ))
 }
 
-/// A page of the draft: the page, and the name of the file its bytes are
-/// kept in.
-pub type Drafted = (Page, String);
+/// Keeps `pages` as the document's draft in `store`: a page of `written`
+/// -- the version on the disk -- kept as its part, any other written as a
+/// new one; `written` is the new version after.
+///
+/// # Errors
+///
+/// [`Error::TooManyPages`] past the pages a record holds, which no draft
+/// could be read back from; [`Error::Store`] where the store refused. The
+/// draft stays as it was, and `written` is emptied: what the disk holds is
+/// not known for certain, so the next version writes every page anew.
+pub fn keep(store: &Store, pages: &[Page], written: &mut Vec<Drafted>) -> Result<(), Error> {
+    if pages.len() > draft::MOST_PAGES {
+        written.clear();
+        return Err(Error::TooManyPages { count: pages.len() });
+    }
+    let (document, record_label, page_label) = names().map_err(atomos_drafts::Error::from)?;
+    let entries: Vec<Entry> = pages.iter().map(Entry::of).collect();
+    let record = draft::write(&entries);
+    let mut version = Version::new().with(record_label, Content::New(record.as_bytes()));
+    for page in pages {
+        let kept = written
+            .iter()
+            .find(|(before, _)| std::ptr::eq(before.scan(), page.scan()))
+            .map(|(_, part)| *part);
+        version.push(
+            page_label.clone(),
+            kept.map_or_else(|| Content::New(page.scan().bytes()), Content::Kept),
+        );
+    }
+    let done = store
+        .write(&document, &version)
+        .inspect_err(|_| written.clear())?;
+    *written = pages
+        .iter()
+        .cloned()
+        .zip(done.parts.into_iter().skip(1))
+        .collect();
+    Ok(())
+}
+
+/// The pages of the document's draft in `store`, each with its part; none
+/// where there is no draft.
+///
+/// # Errors
+///
+/// [`Error`] as named: a draft is taken whole or not at all.
+pub fn restored(store: &Store) -> Result<Vec<Drafted>, Error> {
+    let (document, record_label, page_label) = names().map_err(atomos_drafts::Error::from)?;
+    let Some(kept) = store.read(&document, MAXIMUM_PAGE_BYTES)? else {
+        return Ok(Vec::new());
+    };
+    let entries =
+        draft::read(kept.first(&record_label).ok_or(Error::NoRecord)?).map_err(Error::Record)?;
+    let pages: Vec<_> = kept
+        .parts
+        .into_iter()
+        .filter(|held| held.label == page_label)
+        .collect();
+    if entries.len() != pages.len() {
+        return Err(Error::Pages {
+            record: entries.len(),
+            pages: pages.len(),
+        });
+    }
+    entries
+        .into_iter()
+        .zip(pages)
+        .map(|(entry, held)| {
+            let scan =
+                page::Scan::new(&entry.media, held.bytes, entry.resolution).map_err(|source| {
+                    Error::Page {
+                        part: held.part,
+                        source,
+                    }
+                })?;
+            Ok((entry.applied(Page::new(scan)), held.part))
+        })
+        .collect()
+}
+
+/// Ends the document's draft in `store` for `ending`.
+///
+/// # Errors
+///
+/// [`Error::Store`] where the store could not take it away.
+pub fn ended(store: &Store, ending: Ending) -> Result<(), Error> {
+    let (document, _, _) = names().map_err(atomos_drafts::Error::from)?;
+    Ok(store.end(&document, ending)?)
+}
 
 /// What the worker is asked.
 enum Job {
     /// Keep these pages as the draft.
-    Keep(Vec<Drafted>),
-    /// Remove the draft.
-    Remove,
-    /// Read the draft back, and answer with it.
-    Restore(mpsc::Sender<Result<Vec<Drafted>, Error>>),
+    Keep(Vec<Page>),
+    /// End the draft.
+    End(Ending),
+    /// Read the draft back, and answer with its pages.
+    Restore(mpsc::Sender<Result<Vec<Page>, Error>>),
     /// End, once everything asked before is done.
     Finish,
 }
 
-/// The draft in a directory, kept by a worker thread of its own.
+/// The document's draft in a store, kept by a worker thread of its own.
 #[derive(Debug, Clone)]
 pub struct Drafts {
     /// Where the worker is asked.
     jobs: mpsc::Sender<Job>,
+    /// Why the store keeps nothing, where it has no place.
+    unkept: Option<String>,
     /// The worker, joined once by [`Drafts::finish`].
     worker: Arc<Mutex<Option<thread::JoinHandle<()>>>>,
 }
 
 impl Drafts {
-    /// The draft in `directory`, its worker started.
+    /// The draft in `store`, what a stopped write left in it swept first,
+    /// and its worker started.
     ///
     /// # Panics
     ///
     /// Where the system starts no thread, as GLib's own threads end the
     /// program then.
     #[must_use]
-    pub fn in_directory(directory: PathBuf) -> Self {
+    pub fn in_store(store: Store) -> Self {
+        let unkept = store.placed().err().map(|error| atomos_error::said(&error));
+        if let Err(error) = store.swept() {
+            atomos_journal::say(
+                Priority::Warning,
+                &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
+                format_args!(
+                    "the drafts could not be swept: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+        }
         let (jobs, asked) = mpsc::channel();
-        let worker = thread::spawn(move || work(&directory, &asked));
+        let worker = thread::spawn(move || work(&store, &asked));
         Self {
             jobs,
+            unkept,
             worker: Arc::new(Mutex::new(Some(worker))),
         }
     }
 
+    /// Why the document is kept in no draft, where its store has no place:
+    /// what the window says.
+    #[must_use]
+    pub fn unkept(&self) -> Option<&str> {
+        self.unkept.as_deref()
+    }
+
     /// Keeps `pages` as the draft.
-    pub fn keep(&self, pages: Vec<Drafted>) {
+    pub fn keep(&self, pages: Vec<Page>) {
         let _ = self.jobs.send(Job::Keep(pages));
     }
 
-    /// Removes the draft.
-    pub fn remove(&self) {
-        let _ = self.jobs.send(Job::Remove);
+    /// Ends the draft for `ending`.
+    pub fn end(&self, ending: Ending) {
+        let _ = self.jobs.send(Job::End(ending));
     }
 
     /// The draft's pages read back, on a worker thread; `None` where the
     /// worker is gone.
-    pub async fn restored(&self) -> Option<Result<Vec<Drafted>, Error>> {
+    pub async fn restored(&self) -> Option<Result<Vec<Page>, Error>> {
         let (answer, answered) = mpsc::channel();
         self.jobs.send(Job::Restore(answer)).ok()?;
         crate::scanning::joined(gio::spawn_blocking(move || answered.recv().ok()).await)
@@ -145,24 +266,25 @@ impl Drafts {
     }
 }
 
-/// The worker: does what is `asked` of the draft in `directory`, in order,
+/// The worker: does what is `asked` of the draft in `store`, in order,
 /// and says in the journal what failed.
-fn work(directory: &Path, asked: &mpsc::Receiver<Job>) {
-    // The page files written, which are never written again.
-    let mut written = BTreeSet::new();
+fn work(store: &Store, asked: &mpsc::Receiver<Job>) {
+    // The version on the disk, page by page.
+    let mut written: Vec<Drafted> = Vec::new();
     for job in asked {
         let done = match job {
-            Job::Keep(pages) => keep(directory, &pages, &mut written),
-            Job::Remove => {
+            Job::Keep(pages) => keep(store, &pages, &mut written),
+            Job::End(ending) => {
                 written.clear();
-                removed(directory)
+                ended(store, ending)
             }
             Job::Restore(answer) => {
-                let read = restored(directory);
-                if let Ok(pages) = &read {
-                    written.extend(pages.iter().map(|(_, file)| file.clone()));
-                }
-                let _ = answer.send(read);
+                let read = restored(store);
+                let pages = read.map(|pages| {
+                    written.clone_from(&pages);
+                    pages.into_iter().map(|(page, _)| page).collect()
+                });
+                let _ = answer.send(pages);
                 Ok(())
             }
             Job::Finish => break,
@@ -172,140 +294,10 @@ fn work(directory: &Path, asked: &mpsc::Receiver<Job>) {
                 Priority::Warning,
                 &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
                 format_args!(
-                    "the draft in {} could not be kept: {}",
-                    directory.display(),
+                    "the draft could not be kept: {}",
                     atomos_error::said(&error)
                 ),
             );
         }
     }
-}
-
-/// Keeps `pages` as the draft in `directory`; the page files in `written`
-/// are there already.
-///
-/// # Errors
-///
-/// [`Error::File`] where the directory or a file cannot be written.
-pub fn keep(
-    directory: &Path,
-    pages: &[Drafted],
-    written: &mut BTreeSet<String>,
-) -> Result<(), Error> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)
-        .map_err(at(directory))?;
-    for (page, file) in pages {
-        if written.contains(file) {
-            continue;
-        }
-        let path = directory.join(file);
-        let mut out = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&path)
-            .map_err(at(&path))?;
-        out.write_all(page.scan().bytes()).map_err(at(&path))?;
-        out.sync_all().map_err(at(&path))?;
-        written.insert(file.clone());
-    }
-    let entries: Vec<Entry> = pages
-        .iter()
-        .map(|(page, file)| Entry::of(page, file))
-        .collect();
-    let index = directory.join(draft::INDEX);
-    replace(
-        &index,
-        Attributes::mode(0o600),
-        Existing::Replaced,
-        |mut file| file.write_all(draft::write(&entries).as_bytes()),
-    )
-    .map_err(at(&index))?;
-    for listed in fs::read_dir(directory).map_err(at(directory))? {
-        let name = listed.map_err(at(directory))?.file_name();
-        let name = name.to_string_lossy();
-        if draft::is_page_file(&name) && !pages.iter().any(|(_, file)| *file == name) {
-            let path = directory.join(name.as_ref());
-            fs::remove_file(&path).map_err(at(&path))?;
-            written.remove(name.as_ref());
-        }
-    }
-    Ok(())
-}
-
-/// The pages of the draft in `directory`, each with its file's name; none
-/// where there is no draft.
-///
-/// # Errors
-///
-/// [`Error`] as named: a draft is taken whole or not at all.
-pub fn restored(directory: &Path) -> Result<Vec<Drafted>, Error> {
-    let index = directory.join(draft::INDEX);
-    let bytes = match bounded(&index, u64::try_from(draft::LONGEST).unwrap_or(u64::MAX)) {
-        Ok(bytes) => bytes,
-        Err(Error::File { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-            return Ok(Vec::new());
-        }
-        Err(error) => return Err(error),
-    };
-    draft::read(&bytes)
-        .map_err(Error::Index)?
-        .into_iter()
-        .map(|entry| {
-            let path = directory.join(&entry.file);
-            let bytes = bounded(&path, MAXIMUM_PAGE_BYTES)?;
-            let scan =
-                page::Scan::new(&entry.media, bytes, entry.resolution).map_err(|source| {
-                    Error::Page {
-                        file: entry.file.clone(),
-                        source,
-                    }
-                })?;
-            Ok((entry.applied(Page::new(scan)), entry.file))
-        })
-        .collect()
-}
-
-/// The bytes of the file at `path`, at most `limit` of them.
-fn bounded(path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
-    let file = fs::File::open(path).map_err(at(path))?;
-    let mut bytes = Vec::new();
-    file.take(limit + 1)
-        .read_to_end(&mut bytes)
-        .map_err(at(path))?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
-        return Err(Error::TooLong {
-            file: path.to_string_lossy().into_owned(),
-        });
-    }
-    Ok(bytes)
-}
-
-/// Removes the draft in `directory`: its index and its pages' files, and
-/// the directory where nothing else is left in it.
-///
-/// # Errors
-///
-/// [`Error::File`] where a file of the draft cannot be removed.
-pub fn removed(directory: &Path) -> Result<(), Error> {
-    let listed = match fs::read_dir(directory) {
-        Ok(listed) => listed,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(at(directory)(error)),
-    };
-    for listed in listed {
-        let name = listed.map_err(at(directory))?.file_name();
-        let name = name.to_string_lossy();
-        if name == draft::INDEX || draft::is_page_file(&name) {
-            let path = directory.join(name.as_ref());
-            fs::remove_file(&path).map_err(at(&path))?;
-        }
-    }
-    // A directory something else was put in is left to it.
-    let _ = fs::remove_dir(directory);
-    Ok(())
 }
