@@ -1,13 +1,18 @@
 # 0083 -- The incident assistant: a signed record in Git, guided phases, a rebuild from the project
 
-**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the owner's voice
-(Q-436 to Q-439; the feature is the owner's idea); not built (roadmap
-M4.42-M4.53) · **Amends:** Q-386 (exercises, not only restores, run in the
-simulation alone) · **Amended by:** the owner's voice of 2026-12-22: journals
-are not sealed until atomos's own sealer (roadmap M4.123) -- see the
-amendment at the end;
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-436 to Q-439; the feature is the owner's idea); not built
+(roadmap M4.42-M4.53) · **Amends:** Q-386 (exercises, not only restores,
+run in the simulation alone) · **Amended by:** the owner's voice of
+2026-12-22: journals are not sealed until atomos's own sealer (roadmap
+M4.123) -- see the amendment at the end; the amendment of 2026-12-25
+(M0.129 fix round 1, after Q-564 and decision 0161: a containment opens an
+incident by itself);
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (an
-incident closed by one administrator who holds `full`) · **Research:** atomos-coordination
+incident closed by one administrator who holds `full`); the amendment of
+2026-12-31 (the standards round norms-r19, finding 5, and
+D-20261229-2358-10: the reporting clocks' starting points, the steps
+within ISO/IEC 27035-1's phases) · **Research:** atomos-coordination
 `research/incident-assistant.md`; the rebuild's order of secrets from
 `research/cluster-secrets.md` §4.6 · **Paragraphs:** §6a, §12, §12d
 
@@ -57,15 +62,22 @@ in the command-line standard -- `open`, `record`, `close` -- beside `show`,
   every report submitted carries the chain head's digest, an anchor outside
   Git.
 - **The phases are ISO/IEC 27035's**: open, assess and decide, contain,
-  preserve, rebuild, recover, close and learn. What atomos can do it does
-  -- isolate a machine (never power it off, after RFC 3227), revoke keys,
-  collect evidence, regenerate secrets in the order of the chain of trust,
-  build, publish, choose and restore the last clean backup, write reports;
-  what only a person can do it records. Operational-technology conduits are
-  never cut by atomos: it names them, and the plant's procedure decides.
+  preserve, rebuild, recover, close and learn. *(Amended 2026-12-31: these
+  are atomos's eight steps, not 27035's phases; ISO/IEC 27035-1 names five,
+  and each step lies within one of them, two of the five carried by no
+  step; see below.)* What atomos can do it does -- isolate a machine (never
+  power it off, after RFC 3227), revoke keys, collect evidence, regenerate
+  secrets in the order of the chain of trust, build, publish, choose and
+  restore the last clean backup, write reports; what only a person can do
+  it records. Operational-technology conduits are never cut by atomos: it
+  names them, and the plant's procedure decides.
 - **Clocks run from the moment of awareness**: NIS2 and Germany's BSIG,
   the CRA and the GDPR, each warned of by every command run in the project
-  and exportable as a calendar.
+  and exportable as a calendar. *(Amended 2026-12-31: the early warnings,
+  the notifications and the GDPR's 72 hours run from awareness; NIS2's and
+  the CRA's final reports run from the notification, or, for an actively
+  exploited vulnerability under the CRA, from a corrective or mitigating
+  measure being available; see below.)*
 - **Evidence** is collected in RFC 3227's order of volatility -- a guest's
   memory from its host, a machine's memory, triage, journals, a ZFS
   snapshot sent raw off the machine -- encrypted while it streams, held on
@@ -77,6 +89,9 @@ in the command-line standard -- `open`, `record`, `close` -- beside `show`,
   IEC 62443-2-4, and STIX 2.1 indicators.
 - **Closing** needs a second administrator's acknowledgement, and is
   refused while an administrator-supplied secret keeps its old value.
+  *(Amended 2026-12-27 by decision 0418: one administrator who holds
+  `full` closes, every other one told, and no second acknowledges; see
+  below.)*
 
 **Exercises run in the simulation alone** (as recommended): `atomos
 incident open --exercise` runs against `atomos test`'s simulation of the
@@ -164,3 +179,45 @@ holds `full`, signed in its record with what was found and why, and is
 still refused while an administrator-supplied secret keeps its old value.
 Closing ends the reminder, never the delivery: every other administrator
 is told of the incident and of its closing, with who closed it and why.
+
+### 2026-12-31: the reporting clocks' starting points and 27035-1's phases
+
+The standards round norms-r19 (finding 5, carried by the block
+incidenttexts) read the decision's sentences on the clocks and the phases
+against the texts they name: both claimed more than the texts give, and
+this amendment says what holds.
+
+**The clocks.** Not every clock runs from the moment of awareness: the
+early warnings and the notifications, the GDPR's among them, do; the final
+reports do not.
+
+| Regime | Early warning | Notification | Final report |
+| --- | --- | --- | --- |
+| NIS2 (Article 23(4)) and § 32 BSIG | 24 h from awareness | 72 h from awareness (24 h for a trust service provider) | one month after the notification; where the incident is still ongoing then, a progress report, and the final report one month after its handling ends |
+| CRA, an actively exploited vulnerability (Article 14(2)) | 24 h from awareness | 72 h from awareness | 14 days after a corrective or mitigating measure is available |
+| CRA, a severe incident (Article 14(4)) | 24 h from awareness | 72 h from awareness | one month after the notification |
+| GDPR (Article 33) | -- | 72 h from awareness of the breach | -- |
+
+Each deadline is the duty of the party its law binds: the CRA's of the
+manufacturer, whoever sells a product with atomos (decision
+[0088](0088-the-norms-atomos-follows.md) as amended 2026-12-20), NIS2's
+and the BSIG's of the entity that runs it, the GDPR's of the controller;
+atomos's project reports none of them (D-20261229-2358-10). The assistant
+warns its operator of each, naming the party, and submits nothing
+(Consequences). Roadmap M4.44 is to build the clocks so; REQ-CLI-125 and
+REQ-FLEET-7 say it.
+
+**The phases.** ISO/IEC 27035-1:2023 names five phases -- *plan and
+prepare*, *detect and report*, *assess and decide*, *respond* and *learn
+lessons* -- and the eight steps of `atomos incident` are atomos's own,
+each within one of them: open and assess and decide within *assess and
+decide* (the declaration of an incident); contain, preserve, rebuild,
+recover and close within *respond* (whose activities in 27035-1 include
+the evidence, the recovery and the closing, and whose containment 27035-3
+describes); learn within *learn lessons*. No step carries the other two:
+*plan and prepare* is the project's `incidents:` block and its readiness
+(roadmap M4.43) and the exercises in the simulation (M4.53); *detect and
+report* is the monitoring, and decision
+[0161](0161-graded-containment.md)'s decoys and scan counters (M5.128,
+M5.129), outside the assistant. "The phases are ISO/IEC 27035's" says that
+much and no more; REQ-FLEET-6 states the mapping.
