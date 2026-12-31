@@ -179,12 +179,42 @@ pub fn unit_command(value: &str) -> Result<Vec<(String, Vec<String>)>, Error> {
         .collect()
 }
 
+/// Why the golden copies or the goldens a program's starts are read from
+/// could not be read ([`shipped`], [`unread_shipped`], [`unread_held`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Unfound {
+    /// No folder above the asking crate's holds a workspace: a
+    /// `Cargo.toml` beside `crates/`.
+    #[error("no workspace holds {}", folder.display())]
+    Workspace {
+        /// The asking crate's folder.
+        folder: PathBuf,
+    },
+    /// The workspace holds no crate atomos-modules.
+    #[error("{} holds no crate atomos-modules", folder.display())]
+    Modules {
+        /// The asking crate's folder.
+        folder: PathBuf,
+    },
+    /// A folder or a file could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// The folder or the file.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
 /// A start line of a program of atomos's in what the modules write, as
 /// their golden copies hold it ([`shipped`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shipped {
     /// Where it is: the golden copy, the file in it and the line.
     pub place: String,
+    /// The file of the image that holds it, by its path there.
+    pub file: String,
     /// The program it starts, by its path (`atomos_programs::PROGRAMS`).
     pub program: String,
     /// The words after the program, as systemd's reader gives them; or
@@ -205,13 +235,16 @@ pub struct Shipped {
 ///
 /// # Errors
 ///
-/// A folder or a golden copy that could not be read, said.
-pub fn shipped(manifest: &Path) -> Result<Vec<Shipped>, String> {
+/// The workspace or atomos-modules not found, or a folder or a golden copy
+/// that could not be read ([`Unfound`]).
+pub fn shipped(manifest: &Path) -> Result<Vec<Shipped>, Unfound> {
     let golden = modules_golden(manifest)?;
     let mut shipped = Vec::new();
     for copy in copies(&golden)? {
-        let text = std::fs::read_to_string(&copy)
-            .map_err(|error| format!("{}: {}", copy.display(), atomos_error::said(&error)))?;
+        let text = std::fs::read_to_string(&copy).map_err(|source| Unfound::Unread {
+            path: copy.clone(),
+            source,
+        })?;
         for (path, file) in copied_files(&text) {
             let Some(unit) = commanding(&path) else {
                 continue;
@@ -226,6 +259,7 @@ pub fn shipped(manifest: &Path) -> Result<Vec<Shipped>, String> {
                             {
                                 shipped.push(Shipped {
                                     place: place.clone(),
+                                    file: path.clone(),
                                     program: first.clone(),
                                     words: Ok(rest.to_vec()),
                                 });
@@ -241,6 +275,7 @@ pub fn shipped(manifest: &Path) -> Result<Vec<Shipped>, String> {
                         if of_atomos(first) {
                             shipped.push(Shipped {
                                 place,
+                                file: path.clone(),
                                 program: first.to_owned(),
                                 words: Err(atomos_error::said(&error)),
                             });
@@ -253,42 +288,79 @@ pub fn shipped(manifest: &Path) -> Result<Vec<Shipped>, String> {
     Ok(shipped)
 }
 
+/// The starts of a program that others write, read by its tree
+/// ([`unread_shipped`], [`unread_held`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadStarts {
+    /// Where they are, sorted, each once: for the modules' start lines each
+    /// file of the image that holds one, an instance's unit by its
+    /// template's name; for another crate's words each golden, as
+    /// `<crate>/<place>`.
+    pub places: Vec<String>,
+    /// What breaks, each in a sentence: a start the tree refuses, or reads
+    /// as a question for the help or the version, said with where it is; a
+    /// line systemd's reader does not read; or what could not be read.
+    pub unread: Vec<String>,
+}
+
 /// Every start line the modules write of the program whose tree `line` is
-/// ([`shipped`]), read by that tree as a command to run: what breaks, each
-/// in a sentence -- a line the tree refuses, or reads as a question for the
-/// help or the version, a line systemd's reader does not read, or no line
-/// at all. A program's own tests hold its start lines so, its library
-/// linked by its own targets alone (C-DEPS-3); `manifest` is its folder.
+/// ([`shipped`]), read by that tree as a command to run, and the files
+/// that hold them. A program's own tests hold its start lines so, its
+/// library linked by its own targets alone (C-DEPS-3); `manifest` is its
+/// folder.
 #[must_use]
-pub fn unread_shipped(line: &Program, manifest: &Path) -> Vec<String> {
+pub fn unread_shipped(line: &Program, manifest: &Path) -> ReadStarts {
     let name = line.root.name;
+    let mut read = ReadStarts {
+        places: Vec::new(),
+        unread: Vec::new(),
+    };
     let Some(program) = atomos_programs::PROGRAMS
         .iter()
         .find(|program| program.name == name)
     else {
-        return vec![format!("{name} is no program of the programs table's")];
+        read.unread
+            .push(format!("{name} is no program of the programs table's"));
+        return read;
     };
     let shipped = match shipped(manifest) {
         Ok(shipped) => shipped,
-        Err(why) => return vec![why],
+        Err(error) => {
+            read.unread.push(atomos_error::said(&error));
+            return read;
+        }
     };
-    let mut unread = Vec::new();
-    let mut read = 0_usize;
     for each in shipped.iter().filter(|each| each.program == program.path) {
-        read += 1;
+        read.places.push(template_of(&each.file));
         match &each.words {
-            Err(why) => unread.push(format!("{}: {why}", each.place)),
+            Err(why) => read.unread.push(format!("{}: {why}", each.place)),
             Ok(words) => {
                 if let Err(why) = started(line, words) {
-                    unread.push(format!("{}: {why}", each.place));
+                    read.unread.push(format!("{}: {why}", each.place));
                 }
             }
         }
     }
-    if read == 0 {
-        unread.push(format!("no module writes a start line of {name}"));
+    read.places.sort();
+    read.places.dedup();
+    read
+}
+
+/// The path of an instance's unit file by its template's name -- `a@b.service`
+/// as `a@.service` --, any other path as it is.
+fn template_of(path: &str) -> String {
+    let (folder, file) = path.rsplit_once('/').unwrap_or(("", path));
+    match (file.split_once('@'), file.rfind('.')) {
+        (Some((unit, _)), Some(kind)) if kind > unit.len() => {
+            let kind = &file[kind..];
+            if folder.is_empty() {
+                format!("{unit}@{kind}")
+            } else {
+                format!("{folder}/{unit}@{kind}")
+            }
+        }
+        _ => path.to_owned(),
     }
-    unread
 }
 
 /// Whether `path` is a program of atomos's, the programs table's.
@@ -312,12 +384,7 @@ fn of_atomos(path: &str) -> bool {
 /// As [`crate::golden::held`]; and where a word holds a tab or a line's
 /// end, which a golden's line cannot hold.
 #[track_caller]
-pub fn held_starts(
-    manifest: &Path,
-    program: &str,
-    place: &str,
-    starts: &[Vec<String>],
-) -> crate::golden::Held {
+pub fn held_starts(manifest: &Path, program: &str, place: &str, starts: &[Vec<String>]) {
     let mut text = String::new();
     for words in starts {
         if let Some(word) = words.iter().find(|word| word.contains(['\t', '\n'])) {
@@ -329,19 +396,7 @@ pub fn held_starts(
     crate::golden::held(
         manifest.join(format!("tests/golden/started/{program}.{place}.txt")),
         text,
-    )
-}
-
-/// The starts other crates' tests hold for the program whose tree `line`
-/// is ([`held_starts`]), read by that tree ([`unread_held`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeldStarts {
-    /// Each golden read, as `<crate>/<place>`, sorted.
-    pub places: Vec<String>,
-    /// What breaks, each in a sentence: a start the tree refuses, or reads
-    /// as a question for the help or the version, said with its golden and
-    /// line; or a folder or golden that could not be read.
-    pub unread: Vec<String>,
+    );
 }
 
 /// Every start of the program whose tree `line` is that the workspace's
@@ -351,16 +406,16 @@ pub struct HeldStarts {
 /// image's unit, a controller's start -- its library linked by its own
 /// targets alone (C-DEPS-3); `manifest` is its folder.
 #[must_use]
-pub fn unread_held(line: &Program, manifest: &Path) -> HeldStarts {
+pub fn unread_held(line: &Program, manifest: &Path) -> ReadStarts {
     let name = line.root.name;
-    let mut held = HeldStarts {
+    let mut held = ReadStarts {
         places: Vec::new(),
         unread: Vec::new(),
     };
     let crates = match workspace_crates(manifest) {
         Ok(crates) => crates,
-        Err(why) => {
-            held.unread.push(why);
+        Err(error) => {
+            held.unread.push(atomos_error::said(&error));
             return held;
         }
     };
@@ -372,8 +427,8 @@ pub fn unread_held(line: &Program, manifest: &Path) -> HeldStarts {
         }
         let goldens = match copies(&held_here) {
             Ok(goldens) => goldens,
-            Err(why) => {
-                held.unread.push(why);
+            Err(error) => {
+                held.unread.push(atomos_error::said(&error));
                 continue;
             }
         };
@@ -386,10 +441,7 @@ pub fn unread_held(line: &Program, manifest: &Path) -> HeldStarts {
             else {
                 continue;
             };
-            let owner = folder
-                .file_name()
-                .map(|owner| owner.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let owner = folder.file_name().unwrap_or_default().to_string_lossy();
             held.places.push(format!("{owner}/{place}"));
             match std::fs::read_to_string(&golden) {
                 Ok(text) => {
@@ -401,11 +453,10 @@ pub fn unread_held(line: &Program, manifest: &Path) -> HeldStarts {
                         }
                     }
                 }
-                Err(error) => held.unread.push(format!(
-                    "{}: {}",
-                    golden.display(),
-                    atomos_error::said(&error)
-                )),
+                Err(source) => held.unread.push(atomos_error::said(&Unfound::Unread {
+                    path: golden.clone(),
+                    source,
+                })),
             }
         }
     }
@@ -417,19 +468,24 @@ pub fn unread_held(line: &Program, manifest: &Path) -> HeldStarts {
 /// crate `manifest`: the workspace's is the first above it holding a
 /// `Cargo.toml` and `crates/`, its crates found there by the one walk of
 /// them ([`crate::workspace::crate_directories`]).
-fn workspace_crates(manifest: &Path) -> Result<Vec<PathBuf>, String> {
+fn workspace_crates(manifest: &Path) -> Result<Vec<PathBuf>, Unfound> {
     let root = manifest
         .ancestors()
         .find(|folder| folder.join("Cargo.toml").is_file() && folder.join("crates").is_dir())
-        .ok_or_else(|| format!("{}: no workspace above it", manifest.display()))?;
-    crate::workspace::crate_directories(&root.join("crates"))
-        .map_err(|error| atomos_error::said(&error))
+        .ok_or_else(|| Unfound::Workspace {
+            folder: manifest.to_owned(),
+        })?;
+    let crates = root.join("crates");
+    crate::workspace::crate_directories(&crates).map_err(|source| Unfound::Unread {
+        path: crates.clone(),
+        source,
+    })
 }
 
 /// The folder of atomos-modules' golden copies, among the workspace's
 /// crates found from the folder of the crate `manifest`
 /// ([`workspace_crates`]).
-fn modules_golden(manifest: &Path) -> Result<PathBuf, String> {
+fn modules_golden(manifest: &Path) -> Result<PathBuf, Unfound> {
     workspace_crates(manifest)?
         .into_iter()
         .find(|folder| {
@@ -438,16 +494,20 @@ fn modules_golden(manifest: &Path) -> Result<PathBuf, String> {
                 .is_some_and(|name| name == "atomos-modules")
         })
         .map(|folder| folder.join("tests/golden"))
-        .ok_or_else(|| format!("{}: no crate atomos-modules", manifest.display()))
+        .ok_or_else(|| Unfound::Modules {
+            folder: manifest.to_owned(),
+        })
 }
 
 /// Every golden copy's file under `folder`, by path, in order.
-fn copies(folder: &Path) -> Result<Vec<PathBuf>, String> {
-    let said =
-        |error: std::io::Error| format!("{}: {}", folder.display(), atomos_error::said(&error));
+fn copies(folder: &Path) -> Result<Vec<PathBuf>, Unfound> {
+    let unread = |source| Unfound::Unread {
+        path: folder.to_owned(),
+        source,
+    };
     let mut entries = Vec::new();
-    for entry in std::fs::read_dir(folder).map_err(said)? {
-        entries.push(entry.map_err(said)?.path());
+    for entry in std::fs::read_dir(folder).map_err(unread)? {
+        entries.push(entry.map_err(unread)?.path());
     }
     entries.sort();
     let mut files = Vec::new();
