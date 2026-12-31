@@ -10,7 +10,7 @@ use atomos_attestation::event_log::prediction::{Change, Components, Error, Loade
 use atomos_attestation::event_log::replay::Verified;
 use atomos_attestation::event_log::variable::Variable;
 use atomos_attestation::event_log::{Algorithm, Digest, Event, Kind, Log, Specification};
-use atomos_cryptography::digest::{Standard, standard};
+use atomos_cryptography::digest::{Sha2, tcg_event};
 use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
@@ -50,15 +50,36 @@ pub(crate) fn specification() -> Specification {
 }
 
 /// An event of `kind` into `pcr` whose digests are of `data`, as the PFP
-/// says most are: SHA-256's the data's, SHA-384's a stand-in no replay of
-/// the SHA-256 bank reads.
+/// says most are, in both banks.
 pub(crate) fn event(pcr: u32, kind: Kind, data: &[u8]) -> Event {
-    measuring(pcr, kind, data, standard(Standard::TcgPcClientEvent, data))
+    measured_as(pcr, kind, data, data)
+}
+
+/// An event of `kind` into `pcr` with `data` whose digests are of
+/// `measured` in both banks: the separator's error form's of the value 1,
+/// an authority's of its entry, or a digest of what its type does not say.
+pub(crate) fn measured_as(pcr: u32, kind: Kind, data: &[u8], measured: &[u8]) -> Event {
+    Event {
+        pcr,
+        kind,
+        digests: vec![
+            Digest {
+                algorithm: SHA256_BANK,
+                value: tcg_event(Sha2::Sha256, measured),
+            },
+            Digest {
+                algorithm: SHA384_BANK,
+                value: tcg_event(Sha2::Sha384, measured),
+            },
+        ],
+        data: data.to_vec(),
+    }
 }
 
 /// An event of `kind` into `pcr` with `data` whose SHA-256 digest is
-/// `digest`: what a firmware records where the data describe what it
-/// measured -- an image -- rather than are it.
+/// `digest`, its SHA-384 digest a stand-in: what a firmware records where
+/// the data describe what it measured -- an image -- rather than are it,
+/// whose digests no reader holds to the data.
 pub(crate) fn measuring(pcr: u32, kind: Kind, data: &[u8], digest: [u8; 32]) -> Event {
     Event {
         pcr,

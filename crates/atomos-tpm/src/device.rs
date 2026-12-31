@@ -38,10 +38,20 @@
 //! Setup installs again, with a new key. A device sealed again -- a new
 //! Secure Boot state, a recovery -- keeps its key: [`vault::seal`] of the
 //! same key, never a new one.
+//!
+//! **The firmware's debug mode** ([`firmware_debug_mode`]): where the
+//! firmware of the TPM that seals measured its debug mode into PCR 7 (TCG
+//! PC Client Platform Firmware Profile 1.06, section 3.3.4.8), the seal
+//! binds a PCR 7 that records a state in which the firmware's debugger
+//! could change what it ran -- the next start's too, which measures the
+//! same, as does a PCR 7 predicted from this start's log. The installation
+//! says so as a warning before it seals, and seals all the same: it
+//! detects and warns, and repairs nothing by itself (D-20261223-0423-2).
 
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::tpm::Tpm;
+use atomos_attestation::event_log::{self, prediction, replay};
+use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::{Escrow, SOURCE, UnlockKey, Vault};
@@ -126,6 +136,71 @@ pub enum Failure {
          whole"
     )]
     KeptNowhere(&'static str, usize),
+}
+
+/// Why the firmware's event log says nothing of the firmware's debug mode
+/// in the PCR 7 a seal binds ([`firmware_debug_mode`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Unjudged {
+    /// The log could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// The log's path.
+        path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        why: std::io::Error,
+    },
+    /// The log is no event log of the PFP's.
+    #[error("the firmware's event log is not read")]
+    Unreadable(#[from] event_log::Error),
+    /// The log is not the record of the PCR 7 the TPM holds.
+    #[error("the firmware's event log is not held to the PCR 7 the TPM holds")]
+    Unheld(#[from] replay::Disagreement),
+    /// The log's events of PCR 7 are not believed for what they say: one
+    /// of a type its digest does not bind, an SPDM event of no variable of
+    /// `devdb`, or the firmware's measurement error
+    /// ([`replay::Verified::believed`]).
+    #[error("the firmware's event log's PCR 7 is not believed for what it says")]
+    Unbelieved(#[from] prediction::Error),
+}
+
+/// The firmware's event log of `device`'s TPM, where a firmware measured
+/// into it: the kernel's, at [`event_log::KERNEL_LOG`]; an emulator's TPM,
+/// a test's own, has none.
+#[must_use]
+pub fn firmware_log(device: Device) -> Option<&'static Path> {
+    match device {
+        Device::Kernel => Some(Path::new(event_log::KERNEL_LOG)),
+        Device::Emulator { .. } => None,
+    }
+}
+
+/// The event of the firmware's event log at `log` -- [`firmware_log`]'s;
+/// none for a TPM no firmware measured into -- that measured the
+/// firmware's debug mode into PCR 7, where one did, the log held first to
+/// `pcr_7`, the value of PCR 7 the TPM holds, and its events of PCR 7
+/// believed by the gate every reader of PCR 7's policy passes
+/// ([`replay::Verified::believed`], [`replay::Verified::debug_mode`]): what
+/// the installation says as a warning before it seals, never a refusal
+/// (the module's documentation).
+///
+/// # Errors
+///
+/// [`Unjudged`]: the log could not be read, is no event log, is not the
+/// record of `pcr_7`, or its PCR 7 is not believed.
+pub fn firmware_debug_mode(log: Option<&Path>, pcr_7: [u8; 32]) -> Result<Option<usize>, Unjudged> {
+    let Some(path) = log else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(path).map_err(|why| Unjudged::Unread {
+        path: path.to_path_buf(),
+        why,
+    })?;
+    let log = event_log::read(&bytes)?;
+    let verified = log.verify(&[(7, pcr_7)])?;
+    verified.believed()?;
+    Ok(verified.debug_mode()?)
 }
 
 /// The files of a device's key on the ESP whose seal is at `seal`: its
@@ -353,5 +428,98 @@ impl Begun {
             escrowed: self.escrowed,
             places,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_attestation::event_log::{
+        Algorithm, DEBUG_MODE, Digest, Event, KERNEL_LOG, Kind, Log, Specification,
+    };
+    use atomos_cryptography::digest::{Standard, standard};
+    use atomos_cryptography::tpm::Device;
+
+    use super::{Unjudged, firmware_debug_mode, firmware_log};
+
+    /// A log of the SHA-256 bank of `actions`, each an action of PCR 7 of
+    /// its text, written to `directory`, and the PCR 7 it yields.
+    fn logged(directory: &Path, actions: &[&[u8]]) -> (std::path::PathBuf, [u8; 32]) {
+        let mut log = Log::new(Specification {
+            platform_class: 0,
+            family_minor: 0,
+            family_major: 2,
+            revision: 106,
+            word_size: 2,
+            algorithms: vec![Algorithm {
+                id: 0x000B,
+                size: 32,
+            }],
+            vendor: Vec::new(),
+        })
+        .expect("one bank");
+        for text in actions {
+            log.push(Event {
+                pcr: 7,
+                kind: Kind::EfiAction,
+                digests: vec![Digest {
+                    algorithm: 0x000B,
+                    value: standard(Standard::TcgPcClientEvent, text).to_vec(),
+                }],
+                data: text.to_vec(),
+            })
+            .expect("an event of the bank");
+        }
+        let path = directory.join("binary_bios_measurements");
+        std::fs::write(&path, log.bytes()).expect("written");
+        let pcr_7 = log.replay().expect("one bank").value(7).expect("PCR 7");
+        (path, pcr_7)
+    }
+
+    /// Verifies: REQ-TPM-34. Technique: partition. Oracle: specification
+    /// (PFP section 3.3.4.8). The firmware's debug mode is read from the
+    /// kernel's log of the machine's TPM, none from an emulator's, and a log
+    /// that says nothing of the PCR 7 held is said as such.
+    #[test]
+    fn the_firmware_s_debug_mode_is_read_from_the_log_held_to_the_tpm_s_pcr_7() {
+        assert_eq!(firmware_log(Device::Kernel), Some(Path::new(KERNEL_LOG)));
+        assert_eq!(firmware_log(Device::Emulator { port: 2321 }), None);
+        assert_eq!(firmware_debug_mode(None, [0; 32]).ok(), Some(None));
+        let directory = tempfile::tempdir().expect("a directory");
+        let (debugged, pcr_7) = logged(directory.path(), &[b"DMA Protection Disabled", DEBUG_MODE]);
+        assert_eq!(
+            firmware_debug_mode(Some(&debugged), pcr_7).ok(),
+            Some(Some(1))
+        );
+        let (relabelled, pcr_7) = logged(directory.path(), &[DEBUG_MODE, b"\x01"]);
+        assert!(matches!(
+            firmware_debug_mode(Some(&relabelled), pcr_7),
+            Err(Unjudged::Unbelieved(_))
+        ));
+        let (path, pcr_7) = logged(directory.path(), &[b"DMA Protection Disabled"]);
+        assert_eq!(firmware_debug_mode(Some(&path), pcr_7).ok(), Some(None));
+        assert!(matches!(
+            firmware_debug_mode(Some(&path), [7; 32]),
+            Err(Unjudged::Unheld(_))
+        ));
+        std::fs::write(&path, b"no log").expect("written");
+        assert!(matches!(
+            firmware_debug_mode(Some(&path), pcr_7),
+            Err(Unjudged::Unreadable(_))
+        ));
+        let missing = directory.path().join("missing");
+        let unread = firmware_debug_mode(Some(&missing), pcr_7);
+        assert!(
+            matches!(&unread, Err(Unjudged::Unread { path, .. }) if *path == missing),
+            "{unread:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&unread.expect_err("unread")),
+            format!(
+                "{} could not be read: No such file or directory (os error 2)",
+                missing.display()
+            )
+        );
     }
 }
