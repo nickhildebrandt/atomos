@@ -721,7 +721,7 @@ impl Reflector {
         let lasting = message.field("CACHE-CONTROL").map_or(REMEMBERED, max_age);
         let mut held: usize = self.announced.iter().map(BTreeMap::len).sum();
         for (index, pair) in self.table.pairs.iter().enumerate() {
-            if pair.announcer != heard_on.name {
+            if pair.announcer != heard_on.name.as_str() {
                 continue;
             }
             let announced = &mut self.announced[index];

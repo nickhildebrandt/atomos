@@ -17,6 +17,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, Why, derive};
 use atomos_config::reflection::TABLE;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
+use atomos_interface_name::InterfaceName;
 use atomos_reflect::table::{self, Port, Table};
 use atomos_test_world::answer::Outcome;
 
@@ -62,7 +63,8 @@ fn table_of(config: &Config) -> Table {
     let networks = atomos_config::reflection::networks(config)
         .into_iter()
         .map(|network| table::Network {
-            name: network.name,
+            name: InterfaceName::read(network.name.as_bytes())
+                .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
             address: Ipv4Addr::from(network.address),
             prefix: network.prefix,
             routers: network.routers.into_iter().map(Ipv4Addr::from).collect(),

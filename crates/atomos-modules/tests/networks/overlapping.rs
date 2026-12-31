@@ -9,6 +9,7 @@
 
 use atomos_config::schema::networks::OVERLAP_UNIT;
 use atomos_config::schema::telemetry::PROGRAM;
+use atomos_interface_name::InterfaceName;
 use atomos_modulekit::module::Legacy as _;
 use atomos_node::overlap::settings::{FILE, Settings};
 
@@ -30,9 +31,9 @@ fn what_the_build_writes_for_a_leased_way_out_beside_a_tunnel_is_what_the_observ
     assert_eq!(
         settings,
         Settings {
-            ways: vec!["uplink-ber".to_owned()],
+            ways: vec![InterfaceName::new("uplink-ber")],
             carried: vec![(
-                "ber-ham".to_owned(),
+                InterfaceName::new("ber-ham"),
                 "192.168.20.0/24".parse().expect("a prefix")
             )],
         }
@@ -101,7 +102,11 @@ fn neither_a_fixed_way_out_nor_a_machine_without_a_tunnel_observes() {
     }
     for config in [hamburg, common::neighbouring_router()] {
         assert!(config.observed_for_overlap().is_none());
-        assert!(atomos_modules::networks::overlapping(&config).is_none());
+        assert!(
+            atomos_modules::networks::overlapping(&config)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .is_none()
+        );
         let steps = atomos_modules::networks::Networks
             .steps(&config, &atomos_modulekit::material::Generated::default())
             .expect("planned");
@@ -112,6 +117,27 @@ fn neither_a_fixed_way_out_nor_a_machine_without_a_tunnel_observes() {
             "{steps:#?}"
         );
     }
+}
+
+/// Verifies: a way out whose name is no interface's -- `all`, which the
+/// kernel reserves for every interface's settings -- is refused by name,
+/// never written for the observer to read. Technique: error guessing on
+/// the way out's name. Oracle: the one reader of a network card's name, as
+/// the observer reads its settings.
+#[test]
+fn a_way_out_whose_name_is_no_interface_s_is_refused_by_name() {
+    let mut config = common::linked_router();
+    for network in &mut config.networks {
+        if network.name.value == "uplink-ber" {
+            network.name.value = "all".to_owned();
+        }
+    }
+    let refused = atomos_modules::networks::overlapping(&config).expect_err("refused");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("\"all\", a way out a lease numbers, is no interface's name: `all`"),
+        "{said}"
+    );
 }
 
 /// Verifies: a step the planner does not write -- settings the program

@@ -27,6 +27,7 @@
 
 use std::net::IpAddr;
 
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::flags::ACKNOWLEDGE;
 use atomos_netlink::route::{KernelRoute, Lookup, RouteNetlinkMessage, lookup_message, route};
@@ -644,11 +645,19 @@ fn refused(fields: &[&str]) -> Result<Answer, String> {
             fields.len()
         ));
     };
+    // A name no link can have fails the claim as an address that is none
+    // does, before anything is sent.
+    let link = InterfaceName::read(link.as_bytes()).map_err(|error| {
+        format!(
+            "a sent-refused claim's link is {link:?}: {}",
+            atomos_error::said(&error)
+        )
+    })?;
     let destination: std::net::Ipv4Addr = address
         .parse()
         .map_err(|_| format!("a sent-refused claim's address is {address:?}"))?;
     let sent = net::socket(AddressFamily::INET, SocketType::DGRAM, None).and_then(|socket| {
-        sockopt::set_socket_bindtodevice(&socket, Some(link))?;
+        sockopt::set_socket_bindtodevice(&socket, Some(&link))?;
         net::sendto(
             &socket,
             &[0],
@@ -1295,8 +1304,9 @@ mod tests {
 
     /// Technique: the kernel as oracle, and error guessing: a datagram by
     /// the loopback to its own address is sent, which fails the claim; a
-    /// link no namespace has is the kernel's refusal, said; fields that are
-    /// no link and address are refused before anything is sent.
+    /// link no namespace has is the kernel's refusal, said; a name no link
+    /// can have, and fields that are no link and address, are refused
+    /// before anything is sent.
     #[test]
     fn a_send_the_firewall_does_not_refuse_fails_the_claim() {
         let Some(Answer::Failed(why)) = about(SENT_REFUSED, &["lo", "127.0.0.1"]) else {
@@ -1308,6 +1318,13 @@ mod tests {
         };
         assert!(
             why.starts_with("a datagram to 127.0.0.1 by nowhere0: "),
+            "{why}"
+        );
+        let Some(Answer::Failed(why)) = about(SENT_REFUSED, &["wan/0", "127.0.0.1"]) else {
+            panic!("no link's name");
+        };
+        assert!(
+            why.starts_with("a sent-refused claim's link is \"wan/0\": `/` at offset 3 "),
             "{why}"
         );
         for fields in [&["lo"][..], &["lo", "localhost"][..]] {
