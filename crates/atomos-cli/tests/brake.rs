@@ -625,15 +625,11 @@ fn an_approval_names_what_it_covers_and_nothing_unnamed_is_approved() {
     );
     assert!(!ok && said.contains("names other acts"), "{said}");
     std::fs::remove_file(&beside).expect("taken away");
-    // What is not a statement, or none published, or nothing named. A
-    // statement is read as atomos writes it, in lower case alone: the one
-    // published, written in upper case, is no statement.
-    let upper = atomos_hexadecimal::encode_upper(statement);
+    // What is not a statement, or none published, or nothing named.
     for (arguments, refusal) in [
-        (vec!["approve", "abc"], "is no statement"),
         (
-            vec!["approve", &upper],
-            "is no statement: the SHA-256 of a manifest, 64 lower-case hexadecimal digits",
+            vec!["approve", "abc"],
+            "is no statement: the SHA-256 of a manifest, 64 hexadecimal digits",
         ),
         (vec!["approve", &"00".repeat(32)], "no publication kept is"),
         (vec!["approve"], "name what to approve"),
@@ -642,13 +638,17 @@ fn an_approval_names_what_it_covers_and_nothing_unnamed_is_approved() {
         let (ok, said) = run(&at, &arguments, &[PHRASE]);
         assert!(!ok && said.contains(refusal), "{arguments:?}: {said}");
     }
-    // No reason given for a first signature: refused.
-    let (ok, said) = run(
-        &at,
-        &["--yes", "approve", &atomos_hexadecimal::encode(statement)],
-        &[PHRASE],
-    );
-    assert!(!ok && said.contains("says why"), "{said}");
+    // No reason given for a first signature: refused. A person carries the
+    // statement here, so it is read in either case: written in upper case
+    // it is the same publication, and refused for the same want of a
+    // reason, not as no statement.
+    for written in [
+        atomos_hexadecimal::encode(statement),
+        atomos_hexadecimal::encode_upper(statement),
+    ] {
+        let (ok, said) = run(&at, &["--yes", "approve", &written], &[PHRASE]);
+        assert!(!ok && said.contains("says why"), "{written}: {said}");
+    }
 }
 
 /// `atomos --yes approve <arguments>` in `at` as the
