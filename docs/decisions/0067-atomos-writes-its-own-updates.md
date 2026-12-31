@@ -41,7 +41,9 @@ the stick; with a plane nothing is pushed and no receiver listens); roadmap
 M4.326 (2026-12-31: the ESP the machine runs with is the one on the disk of
 its verified slot, a second carrier of its GUID never mounted, read or
 written; attack-r42-1);
-D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
+D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN);
+roadmap M9.109 (2026-12-31: the manifest a statement of the one form,
+`atomos-update/manifest`, its bounds the form's)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -533,6 +535,25 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 > entry is sorted by another key before `atomos` is so refused every newer
 > version, and is installed anew: no compatibility before 1.0.
 >
+> **Amended 2026-12-31** (block onestatement, roadmap M9.109; decision
+> 0349 as amended that day): **the manifest is a statement of the one
+> form**, `atomos-statement`, in the namespace `atomos-update/manifest`
+> -- its first two lines the form's name and that namespace, its fields
+> as before, and its signature made in that namespace
+> (`ssh-keygen -Y sign -n atomos-update/manifest`). Its bounds are the
+> form's: at most 65,535 bytes with its signatures and at most 8
+> signatures, held where the signatures are held apart by their mark
+> alone (`atomos_statement::separated`), before any signature is checked;
+> they replace the 64 KiB and the 4 KiB of signatures below. Verified,
+> then read, as below: the lines a signature held over are read by the
+> form's reader (`Statement::read`) and then by the manifest's. No
+> compatibility (decision 0082): a manifest of the former form is
+> refused; a machine takes a version only from a publisher of this form.
+> A machine whose running image was built before this amendment has a
+> writer that reads only the former form (`atomos-update` first): it
+> refuses every manifest published after it, and is installed anew, not
+> updated.
+
 > **Amended 2026-12-27** (verifybeforeparse; the coordinator's ruling R3
 > of coretech-r30, REQ-SIGN-215): **the manifest is verified, then
 > read.** The writer reads it whole, at most 64 KiB, and holds its lines

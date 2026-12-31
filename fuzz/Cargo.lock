@@ -3309,6 +3309,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
  "atomos-ledger",
+ "atomos-statement",
  "atomos-vault",
  "thiserror",
 ]
@@ -3540,10 +3541,12 @@ dependencies = [
 name = "atomos-secret-bundle"
 version = "0.1.0"
 dependencies = [
+ "atomos-brake",
  "atomos-cryptography",
  "atomos-error",
  "atomos-register",
  "atomos-secret",
+ "atomos-statement",
  "atomos-vault",
  "thiserror",
 ]
@@ -4217,6 +4220,7 @@ dependencies = [
  "atomos-revocation",
  "atomos-secret",
  "atomos-setting-lines",
+ "atomos-statement",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",

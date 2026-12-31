@@ -11,8 +11,9 @@
 //! and never a size it would let past a slot's: what `read` read is written
 //! as the lines were, signed by the one who signed them.
 //!
-//! The lines are its version line, the project, the machine, the version,
-//! the version it requires, the root hash, each part's size and SHA-256,
+//! The lines are the form's first line and the manifest's namespace
+//! (decision 0349), the project, the machine, the version, the version it
+//! requires, the root hash, each part's size and SHA-256,
 //! the two lines of what the version needs of the machine's hardware, the
 //! day it expires, and what the version declares -- its administrator
 //! lines, the recovery key's line and the velocity brake's limit lines
@@ -96,7 +97,8 @@ fn exercise(signer: &Signer, data: &[u8]) {
             assert!(manifest.held(part).bytes <= part.largest());
         }
         // Written as the lines were, and signed by the one who signed them.
-        assert_eq!(manifest.statement().as_bytes(), lines.as_slice());
+        let statement = manifest.statement().expect("what was read is a statement");
+        assert_eq!(statement.bytes(), lines);
         assert_eq!(read.signer().name, "fuzz");
     }
 }

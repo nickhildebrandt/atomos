@@ -125,9 +125,9 @@ pub struct State {
 /// renewal, scope, removal, suspension or release, or the recovery key's
 /// naming.
 fn listing(signed: &Signed) -> bool {
-    signed.act.subject == Subject::Administrator
+    signed.act().subject == Subject::Administrator
         && matches!(
-            signed.act.kind,
+            signed.act().kind,
             Kind::Grant
                 | Kind::Renewal
                 | Kind::Scope
@@ -142,9 +142,9 @@ fn listing(signed: &Signed) -> bool {
 /// a suspension of anything but an administrator's key, which the list
 /// carries.
 fn restriction(signed: &Signed) -> bool {
-    signed.act.subject != Subject::Administrator
+    signed.act().subject != Subject::Administrator
         && matches!(
-            signed.act.kind,
+            signed.act().kind,
             Kind::Lock | Kind::Wipe | Kind::Revoke | Kind::Suspend
         )
 }
@@ -206,18 +206,18 @@ impl State {
         ];
         for (acts, belongs, named, list) in lists {
             for (index, signed) in acts.iter().enumerate() {
-                if signed.act.project != project {
+                if signed.act().project != project {
                     return Err(Unread::Project {
                         what: format!("act {index} of {named}"),
-                        found: signed.act.project.clone(),
+                        found: signed.act().project.clone(),
                         expected: project.to_owned(),
                     });
                 }
                 if !belongs(signed) {
                     return Err(Unread::Kind {
                         index,
-                        kind: signed.act.kind.to_string(),
-                        subject: signed.act.subject,
+                        kind: signed.act().kind.to_string(),
+                        subject: signed.act().subject,
                         list,
                     });
                 }
@@ -266,8 +266,8 @@ impl State {
             // admitted again, whatever restricted it before -- a revoke of a
             // locked machine lifted is neither locked nor revoked -- as the
             // register's own rule stands it.
-            let acts = restricting.entry(signed.act.about).or_default();
-            if matches!(signed.act.kind, Kind::Unlock | Kind::Lift | Kind::Release) {
+            let acts = restricting.entry(signed.act().about).or_default();
+            if matches!(signed.act().kind, Kind::Unlock | Kind::Lift | Kind::Release) {
                 acts.clear();
             } else if restriction(signed) {
                 acts.push((index, signed));
