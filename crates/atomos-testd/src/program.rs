@@ -16,12 +16,13 @@ use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
-    draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
-    journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
-    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resolver,
-    rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd, taken, threads,
-    tls, tracked, transcript, units, unsynchronised, usurped, way, woken, written,
+    alone, answer, asked, attacks, breaking, bus_hoard, claim, confinement, credentials, devices,
+    dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress,
+    io_uring, journal, manager, mapping, measured, memory, network_state, nts, opened_beneath,
+    opening, page, page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded,
+    resolver, rest_trace, scanners, service_manager, settling, shortfall, signer, sockets, ssh,
+    systemd, taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way, woken,
+    written,
 };
 
 /// Where the build puts the claims.
@@ -891,6 +892,15 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // and what it reaches, asked there.
         manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(&rest)),
         manager::REACHED => exited(verb, manager::reached(&rest)),
+        // The machine's memory taken by root's own hog until the kernel's
+        // killer has ended everything it may: the attack of
+        // `exhaustion:out_of_memory` (decision 0354).
+        "take-memory" => shortfall::take_memory(&rest),
+        // An account that reads nothing of what the system bus sends it,
+        // and the connections the bus admits of it: what the bus keeps of
+        // one account, out of the kernel's killer's reach
+        // (`memory:bus_bounded`, decision 0354).
+        "bus-hoard" => bus_hoard::bus_hoard(&rest),
         _ => return Ok(None),
     }))
 }
