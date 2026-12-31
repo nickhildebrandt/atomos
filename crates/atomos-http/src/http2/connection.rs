@@ -10,7 +10,10 @@
 //! `src/proto/streams/mod.rs`; one owner in place of h2's `Arc<Mutex<Inner>>`,
 //! events in place of wakers, data handed out of the receive buffer without a
 //! copy and written only as far as the windows and the caller's bound of output
-//! allow (so no queue of a caller's content), the limits each the caller's and
+//! allow (so no queue of a caller's content), no frame read while that bound
+//! is reached (h2 sends a pending reply before it reads on), a malformed
+//! request handed to the caller to answer, a block nobody takes read only for
+//! the compression's table, the limits each the caller's and
 //! counted in a span the driver begins, a reset stream held against the limit
 //! until the caller lets its work go, and server push left out are atomos's
 //! own.
@@ -58,6 +61,16 @@ const SMALL: usize = 256;
 /// The small frames' budget: a hundred frames of nothing (h2 0.4.21's
 /// `DEFAULT_DATA_FRAME_BUDGET`).
 const BUDGET: usize = SMALL * 100;
+
+/// The bytes each of a field block's buffers keeps once the block is read
+/// or written: a common request's block fits (a browser's decodes to half
+/// a KiB to two), and a larger one gives the rest back, as h2 drops its
+/// block's buffer.
+const KEPT: usize = 4 << 10;
+
+/// The spans a malformed request waits for its caller's answer: the one it
+/// came in, and the next whole one.
+const ANSWER_SPANS: u8 = 2;
 
 /// What the machine waits for first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +165,14 @@ struct Span {
     pings: u32,
     settings: u32,
     futile: u32,
+    /// The streams that closed or were reset in it: each lets one more
+    /// frame that carries nothing pass, the one a peer may send before it
+    /// learns of the close (RFC 9113 sections 5.4.2 and 6.9), in this span
+    /// or the next, where the round trip straddles their boundary.
+    closed: u32,
+    /// The streams that closed or were reset in the span before, each
+    /// letting one more such frame pass in this one too.
+    closed_before: u32,
 }
 
 /// The peer's settings this machine sends by.
@@ -211,6 +232,10 @@ pub(crate) struct Connection {
     requests: u64,
     span: Span,
     small: usize,
+    /// The field blocks read on streams the peer opened past this
+    /// endpoint's GOAWAY: past `Limits::streams` of them, each is one of
+    /// the frames that carry nothing.
+    late: u32,
     pending: VecDeque<Pending>,
     updates: Vec<StreamId>,
     /// The last stream this endpoint said it would process, once it said
@@ -288,6 +313,7 @@ impl Connection {
             requests: 0,
             span: Span::default(),
             small: 0,
+            late: 0,
             pending: VecDeque::new(),
             updates: Vec::new(),
             going: None,
@@ -300,16 +326,22 @@ impl Connection {
     /// what a peer sends ahead costs no more than that. Take the events
     /// before giving it the rest.
     pub(crate) fn receive(&mut self, bytes: &[u8]) -> usize {
-        if self.phase == Phase::Ended {
+        if self.phase == Phase::Ended || self.output_full() {
             return 0;
         }
         if self.read > 0 {
             self.incoming.drain(..self.read);
             self.read = 0;
         }
-        let room = (self.local.frame_size.max(FRAME_SIZE) as usize + HEAD)
-            .saturating_sub(self.incoming.len());
-        let taken = bytes.len().min(room);
+        let most = self.local.frame_size.max(FRAME_SIZE) as usize + HEAD;
+        let taken = bytes.len().min(most.saturating_sub(self.incoming.len()));
+        let needed = self.incoming.len() + taken;
+        if needed > self.incoming.capacity() {
+            // Grown as a vector grows, to twice its room or what is
+            // needed, but never past a frame and its head.
+            let grown = needed.max(2 * self.incoming.capacity()).min(most);
+            self.incoming.reserve_exact(grown - self.incoming.len());
+        }
         self.incoming.extend_from_slice(&bytes[..taken]);
         taken
     }
@@ -344,6 +376,14 @@ impl Connection {
         }
     }
 
+    /// Whether what it wrote and has not yet transmitted holds
+    /// `Limits::output` or more: it then takes and reads nothing, so that
+    /// every byte it writes, content or reply, counts against the one
+    /// bound, and a peer that does not read stops being read.
+    fn output_full(&self) -> bool {
+        !self.outgoing.is_empty() && self.outgoing.len() >= self.limits.output as usize
+    }
+
     /// Whether frames wait to be sent.
     pub(crate) fn wants_transmit(&self) -> bool {
         !self.outgoing.is_empty()
@@ -356,9 +396,30 @@ impl Connection {
         self.phase == Phase::Ended
     }
 
-    /// A new span of the counted limits begins.
+    /// A new span of the counted limits begins; a malformed request still
+    /// unanswered when its second span begins is reset.
     pub(crate) fn next_span(&mut self) {
-        self.span = Span::default();
+        self.span = Span {
+            closed_before: self.span.closed,
+            ..Span::default()
+        };
+        let mut waited: Vec<StreamId> = Vec::new();
+        for (&number, stream) in &mut self.streams {
+            if stream.sending == Half::Awaiting
+                && let Some(spans) = &mut stream.malformed
+            {
+                *spans = spans.saturating_add(1);
+                if *spans >= ANSWER_SPANS {
+                    stream.reset();
+                    Self::give_back(stream, &mut self.receive_window, &mut self.small);
+                    waited.push(StreamId::of(number));
+                }
+            }
+        }
+        waited.sort_unstable();
+        for id in waited {
+            self.unanswered(id);
+        }
     }
 
     /// The next event: owned, or content borrowed from the receive buffer
@@ -397,6 +458,10 @@ impl Connection {
 
     /// Reads and handles the next frame, if it has come whole.
     fn step(&mut self) -> Result<Option<Handled>, Violation> {
+        if self.output_full() {
+            // The replies to the frames read so far wait to be sent first.
+            return Ok(None);
+        }
         let available = &self.incoming[self.read..];
         if self.phase == Phase::Preface {
             let length = available.len().min(PREFACE.len());
@@ -465,14 +530,16 @@ impl Connection {
             Kind::Priority => {
                 match frame::priority(head, payload) {
                     Ok(()) => self.futile()?,
-                    // A wrong length and a dependency on itself are stream
-                    // errors (RFC 9113 sections 6.3 and 5.3.1), the second
-                    // and third of MadeYouReset's triggers.
+                    // A wrong length is a stream error (RFC 9113 section
+                    // 6.3), the second of MadeYouReset's triggers; on an
+                    // idle stream, which no RST_STREAM may name (section
+                    // 6.4), the connection's (section 5.4.1; the
+                    // coordinator's ruling h2pad-1 of 2026-12-31).
+                    Err(why @ Unreadable::Size { .. }) if self.idle(head.stream) => {
+                        return Err(Violation::Frame(why));
+                    }
                     Err(Unreadable::Size { .. }) => {
                         self.stream_error(head.stream, ErrorCode::FRAME_SIZE_ERROR)?;
-                    }
-                    Err(Unreadable::Dependency { stream }) => {
-                        self.stream_error(stream, ErrorCode::PROTOCOL_ERROR)?;
                     }
                     Err(why) => return Err(Violation::Frame(why)),
                 }
@@ -536,7 +603,12 @@ impl Connection {
     /// One frame that carries nothing: counted in the span.
     fn futile(&mut self) -> Result<(), Violation> {
         self.span.futile = self.span.futile.saturating_add(1);
-        if self.span.futile > self.limits.futile {
+        let allowed = self
+            .limits
+            .futile
+            .saturating_add(self.span.closed)
+            .saturating_add(self.span.closed_before);
+        if self.span.futile > allowed {
             return Err(Violation::Flood("frames that carry nothing"));
         }
         Ok(())
@@ -604,6 +676,17 @@ impl Connection {
             self.stream_error(head.stream, code)?;
             return Ok(Handled::Nothing);
         }
+        if stream.malformed.is_some() {
+            let cost = Self::passed_content(stream, &mut self.receive_window, data.len(), end);
+            if cost > 0 {
+                self.charge(cost)?;
+            }
+            self.after(head.stream);
+            if data.is_empty() && !end {
+                self.futile()?;
+            }
+            return Ok(Handled::Nothing);
+        }
         // Padding is given back at once: the caller never sees it.
         let padding = flowed.saturating_sub(u32::try_from(data.len()).unwrap_or(flowed));
         stream.receive_window.consume(padding);
@@ -634,10 +717,7 @@ impl Connection {
             self.futile()?;
         }
         if charged > 0 {
-            self.small = self.small.saturating_add(charged);
-            if self.small > self.budget() {
-                return Err(Violation::Flood("small DATA frames"));
-            }
+            self.charge(charged)?;
         } else if !end && data.len() >= SMALL {
             self.small = self.small.saturating_sub(data.len() - SMALL);
         }
@@ -691,7 +771,9 @@ impl Connection {
             continuations: 0,
         };
         if head.has(END_HEADERS) {
-            return self.field_block(&partial, fragment);
+            let result = self.field_block(&partial, fragment);
+            self.release();
+            return result;
         }
         let mut block = std::mem::take(&mut self.block);
         block.clear();
@@ -720,7 +802,19 @@ impl Connection {
         let block = std::mem::take(&mut partial.block);
         let result = self.field_block(&partial, &block);
         self.block = block;
+        self.release();
         result
+    }
+
+    /// The buffers of a field block, read or written, held to `KEPT` bytes
+    /// once it is done.
+    fn release(&mut self) {
+        self.block.clear();
+        self.block.shrink_to(KEPT);
+        self.names.clear();
+        self.names.shrink_to(KEPT);
+        self.scratch.release(KEPT);
+        self.decoder.release(KEPT);
     }
 
     /// `fragment` added to a field block, which is bounded: four times the
@@ -753,49 +847,28 @@ impl Connection {
     fn field_block(&mut self, partial: &Partial, block: &[u8]) -> Result<(), Violation> {
         let id = partial.stream;
         let end = partial.end_stream;
-        let expected = match (self.side, self.streams.get(&id.value())) {
-            (_, Some(stream)) if stream.receiving == Half::Streaming => Expected::Trailers,
-            (Side::Server, _) => Expected::Request,
-            (Side::Client, _) => Expected::Response,
-        };
-        let read = fields::read(
-            &mut self.decoder,
-            &mut self.scratch,
-            block,
-            expected,
-            self.scheme,
-            self.limits.field_list as usize,
-        )
-        .map_err(Violation::Compression)?;
-        if let Read::Large { size } = read
-            && size > (self.limits.field_list as usize).saturating_mul(4)
-        {
-            return Err(Violation::Flood("bytes in a field list"));
+        let reset = self.reset.contains(&id);
+        // A client's peer opens no stream: one past its GOAWAY is a push,
+        // refused below.
+        if reset || (self.side == Side::Server && self.passed_over(id)) {
+            return self.unwanted(id, block, reset);
         }
+        let read = self.read_block(id, block)?;
         if self.opens(id) {
-            if !id.by_client() {
-                // A server opens no stream: no push here.
-                return Err(Violation::Opened(id));
-            }
-            self.next_remote = id.next();
-            if partial.dependent {
-                return self.stream_error(id, ErrorCode::PROTOCOL_ERROR);
-            }
-            return self.open(id, read, end);
+            return self.open(partial, read);
         }
         if self.idle(id) {
             return Err(Violation::Idle { kind: "HEADERS" });
         }
-        if self.reset.contains(&id) || self.passed_over(id) {
-            // A block on a stream this endpoint reset: the peer sent it
-            // before it learned of the reset (RFC 9113 section 5.4.2); or
-            // on one it opened past this endpoint's GOAWAY.
-            return Ok(());
-        }
         let Some(stream) = self.streams.get_mut(&id.value()) else {
-            // A stream closed: a server's peer opened it below one it
-            // opened since, a client's peer answers a stream it ended.
-            return Err(Violation::Closed(id));
+            // A stream no longer kept: a client's peer answers a stream it
+            // ended; a server's peer opens a stream of a number below one
+            // it opened since, skipped or used (RFC 9113 section 5.1.1).
+            return Err(if self.side == Side::Client {
+                Violation::Closed(id)
+            } else {
+                Violation::Opened(id)
+            });
         };
         if partial.dependent {
             return self.stream_error(id, ErrorCode::PROTOCOL_ERROR);
@@ -805,6 +878,12 @@ impl Connection {
             Half::Closed => return self.stream_error(id, ErrorCode::STREAM_CLOSED),
             Half::Streaming if !end => return self.stream_error(id, ErrorCode::PROTOCOL_ERROR),
             Half::Streaming | Half::Awaiting => {}
+        }
+        if stream.malformed.is_some() {
+            // A malformed request's trailers: passed over as its content.
+            stream.receiving = Half::Closed;
+            self.after(id);
+            return Ok(());
         }
         match read {
             Read::Message(Message::Trailers(trailers)) => {
@@ -856,12 +935,71 @@ impl Connection {
         }
     }
 
-    /// A stream the peer opens with the block read as `read`.
-    fn open(&mut self, id: StreamId, read: Read, end: bool) -> Result<(), Violation> {
-        if self.going.is_some_and(|last| id > last) {
-            // Past what this endpoint said it would process: passed over
-            // (RFC 9113 section 6.8).
-            return Ok(());
+    /// The field block `block` of the stream `id`, decoded as what that
+    /// stream awaits.
+    fn read_block(&mut self, id: StreamId, block: &[u8]) -> Result<Read, Violation> {
+        let expected = match (self.side, self.streams.get(&id.value())) {
+            (_, Some(stream)) if stream.receiving == Half::Streaming => Expected::Trailers,
+            (Side::Server, _) => Expected::Request,
+            (Side::Client, _) => Expected::Response,
+        };
+        let read = fields::read(
+            &mut self.decoder,
+            &mut self.scratch,
+            block,
+            expected,
+            self.scheme,
+            self.limits.field_list as usize,
+        )
+        .map_err(Violation::Compression)?;
+        if let Read::Large { size } = read
+            && size > (self.limits.field_list as usize).saturating_mul(4)
+        {
+            return Err(Violation::Flood("bytes in a field list"));
+        }
+        Ok(read)
+    }
+
+    /// A block nobody takes, on `id`: one the peer sent before it learned
+    /// of a reset, `reset` (RFC 9113 section 5.4.2), or on a stream it
+    /// opened past this endpoint's GOAWAY (section 6.8). It is decoded
+    /// whole as any, its fields handed to nobody, so that the table stays
+    /// the peer's and every string is checked (section 4.3; the
+    /// coordinator's ruling h2pad-1 of 2026-12-31). One on a reset stream counts
+    /// among the frames that carry nothing, and so does one past this
+    /// endpoint's GOAWAY once more than `Limits::streams` of them came.
+    fn unwanted(&mut self, id: StreamId, block: &[u8], reset: bool) -> Result<(), Violation> {
+        self.decoder
+            .decode(block, |_, _| {})
+            .map_err(Violation::Compression)?;
+        if self.opens(id) {
+            self.next_remote = id.next();
+        }
+        if reset {
+            self.futile()?;
+        } else {
+            // Past this endpoint's GOAWAY: a peer may have sent as many
+            // requests as it may have open before it read it, and those
+            // pass; any more is one of the frames that carry nothing.
+            self.late = self.late.saturating_add(1);
+            if self.late > self.limits.streams {
+                self.futile()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A stream the peer opens, `partial`'s, with its block read as `read`.
+    fn open(&mut self, partial: &Partial, read: Read) -> Result<(), Violation> {
+        let id = partial.stream;
+        let end = partial.end_stream;
+        if !id.by_client() {
+            // A server opens no stream: no push here.
+            return Err(Violation::Opened(id));
+        }
+        self.next_remote = id.next();
+        if partial.dependent {
+            return self.stream_error(id, ErrorCode::PROTOCOL_ERROR);
         }
         // Open, and reset but still held by the caller's work: both are
         // counted, so that a reset never leaves more work running than the
@@ -886,8 +1024,8 @@ impl Connection {
         self.last_remote = id;
         let message = match read {
             Read::Message(message) => message,
-            Read::Large { .. } => return self.refuse_large(id),
-            Read::Malformed(why) => return self.malformed(id, why),
+            Read::Large { .. } => return self.malformed_request(id, end, Malformed::Large),
+            Read::Malformed(why) => return self.malformed_request(id, end, why),
         };
         let length = message.length();
         let head = message.asks_head();
@@ -921,26 +1059,58 @@ impl Connection {
         }
     }
 
-    /// A request whose fields are past the limit: answered `431`, then
-    /// reset, as h2 answers it.
-    fn refuse_large(&mut self, id: StreamId) -> Result<(), Violation> {
-        let mut block = std::mem::take(&mut self.block);
-        block.clear();
-        fields::write_status(&mut self.encoder, &mut self.names, 431, &mut block);
-        frame::write_field_block(&mut self.outgoing, id, &block, true, self.peer.frame_size);
-        self.block = block;
-        self.stream_error(id, ErrorCode::PROTOCOL_ERROR)
+    /// A request on `id` whose field block decoded whole and is no request
+    /// this endpoint takes, `why`: counted with the streams this endpoint
+    /// resets because of its peer, handed to the caller before any frame is
+    /// written, and kept for the one final response the caller answers it
+    /// with (RFC 9113 section 8.1.1), its content passed over. It is reset
+    /// where it had not ended once answered, or where it is not answered
+    /// within `ANSWER_SPANS` spans.
+    fn malformed_request(
+        &mut self,
+        id: StreamId,
+        end: bool,
+        why: Malformed,
+    ) -> Result<(), Violation> {
+        self.caused()?;
+        let mut stream = Stream::new(self.peer.window, self.receive_initial());
+        stream.receiving = if end { Half::Closed } else { Half::Streaming };
+        stream.held = true;
+        stream.malformed = Some(0);
+        self.streams.insert(id.value(), stream);
+        self.pending
+            .push_back(Pending::Malformed { stream: id, why });
+        Ok(())
     }
 
-    /// A stream error this endpoint raises: the stream reset, counted
-    /// among the resets this endpoint sends because of its peer (the
-    /// trigger of `MadeYouReset`), and the caller told where the stream was
-    /// its.
-    fn stream_error(&mut self, id: StreamId, code: ErrorCode) -> Result<(), Violation> {
+    /// A malformed request whose answer did not come in time, its stream
+    /// reset by `next_span`: the reset written and remembered, the caller
+    /// told, its count taken when it came.
+    fn unanswered(&mut self, id: StreamId) {
+        frame::write_reset(&mut self.outgoing, id, ErrorCode::PROTOCOL_ERROR);
+        self.remember_reset(id);
+        self.pending.push_back(Pending::Reset {
+            stream: id,
+            code: ErrorCode::PROTOCOL_ERROR,
+            remote: false,
+        });
+    }
+
+    /// One stream this endpoint resets, or answers as malformed, because of
+    /// its peer, counted in the span (the trigger of `MadeYouReset`).
+    fn caused(&mut self) -> Result<(), Violation> {
         self.span.resets_sent = self.span.resets_sent.saturating_add(1);
         if self.span.resets_sent > self.limits.resets {
             return Err(Violation::Flood("streams this endpoint reset"));
         }
+        Ok(())
+    }
+
+    /// A stream error this endpoint raises: the stream reset, counted
+    /// among the resets this endpoint sends because of its peer, and the
+    /// caller told where the stream was its.
+    fn stream_error(&mut self, id: StreamId, code: ErrorCode) -> Result<(), Violation> {
+        self.caused()?;
         frame::write_reset(&mut self.outgoing, id, code);
         self.remember_reset(id);
         if let Some(stream) = self.streams.get_mut(&id.value())
@@ -1089,12 +1259,15 @@ impl Connection {
                 kind: "WINDOW_UPDATE",
             });
         }
-        let Some(stream) = self.streams.get_mut(&id.value()) else {
-            return Ok(());
+        let Some(stream) = self
+            .streams
+            .get_mut(&id.value())
+            .filter(|stream| !stream.closed())
+        else {
+            // On a stream closed: allowed (RFC 9113 section 6.9), and one
+            // of the frames that carry nothing.
+            return self.futile();
         };
-        if stream.closed() {
-            return Ok(());
-        }
         if increment == 0 {
             // MadeYouReset's first trigger: a stream error, counted.
             return self.stream_error(id, ErrorCode::PROTOCOL_ERROR);
@@ -1150,6 +1323,42 @@ impl Connection {
         (self.limits.connection_window as usize / 2).max(BUDGET)
     }
 
+    /// `cost` taken from the small frames' budget: past it, the
+    /// connection's end.
+    fn charge(&mut self, cost: usize) -> Result<(), Violation> {
+        self.small = self.small.saturating_add(cost);
+        if self.small > self.budget() {
+            return Err(Violation::Flood("small DATA frames"));
+        }
+        Ok(())
+    }
+
+    /// A malformed request's content of `length` bytes on `stream`, the
+    /// stream ended where `end`: nobody takes it, so its window is given
+    /// back to the connection's at once, never the stream's again. What a
+    /// small frame costs the budget of small frames is the stream's, as
+    /// any stream's, given back when it closes; returned to be charged.
+    fn passed_content(
+        stream: &mut Stream,
+        connection: &mut Receiving,
+        length: usize,
+        end: bool,
+    ) -> usize {
+        let unconsumed = stream.receive_window.unconsumed;
+        stream.receive_window.consume(unconsumed);
+        connection.consume(unconsumed);
+        let cost = if !end && length > 0 && length < SMALL {
+            SMALL - length
+        } else {
+            0
+        };
+        stream.budgeted += cost;
+        if end {
+            stream.receiving = Half::Closed;
+        }
+        cost
+    }
+
     /// What `stream` holds of the peer's content unconsumed, given back to
     /// the connection's window and the small frames' budget: the stream
     /// takes no more, and its content will not be consumed.
@@ -1160,18 +1369,37 @@ impl Connection {
         *small = small.saturating_sub(std::mem::take(&mut stream.budgeted));
     }
 
-    /// The stream `id` after a change: removed once closed and let go,
-    /// counted out of this endpoint's open streams once closed.
+    /// The stream `id` after a change: a malformed request answered before
+    /// it ended reset (RFC 9113 section 8.1.1); removed once closed and let
+    /// go, counted out of this endpoint's open streams once closed.
     fn after(&mut self, id: StreamId) {
         let Some(stream) = self.streams.get_mut(&id.value()) else {
             return;
         };
-        if stream.closed() && !stream.held {
+        let answered_unended = stream.malformed.is_some()
+            && stream.sending == Half::Closed
+            && stream.receiving != Half::Closed;
+        if answered_unended {
+            frame::write_reset(&mut self.outgoing, id, ErrorCode::PROTOCOL_ERROR);
+            stream.reset();
+            Self::give_back(stream, &mut self.receive_window, &mut self.small);
+        }
+        if stream.closed() && !stream.counted {
+            stream.counted = true;
+            self.span.closed = self.span.closed.saturating_add(1);
+        }
+        let gone = stream.closed() && !stream.held;
+        if gone {
             Self::give_back(stream, &mut self.receive_window, &mut self.small);
             if id.by_client() == (self.side == Side::Client) {
                 self.opened = self.opened.saturating_sub(1);
             }
             self.streams.remove(&id.value());
+        }
+        if answered_unended {
+            self.remember_reset(id);
+        }
+        if gone {
             self.settle();
         }
     }
@@ -1252,6 +1480,7 @@ impl Connection {
             if let Some(stream) = self.streams.get_mut(&id.value()) {
                 stream.updating = false;
                 if stream.receiving == Half::Streaming
+                    && stream.malformed.is_none()
                     && let Some(increment) = stream.receive_window.update()
                 {
                     frame::write_window_update(&mut self.outgoing, id, increment);
@@ -1316,12 +1545,12 @@ impl Connection {
             content,
             &mut block,
         );
-        if let Err(invalid) = written {
-            self.block = block;
-            return Err(Unsendable::Invalid(invalid));
+        if written.is_ok() {
+            frame::write_field_block(&mut self.outgoing, id, &block, end, self.peer.frame_size);
         }
-        frame::write_field_block(&mut self.outgoing, id, &block, end, self.peer.frame_size);
         self.block = block;
+        self.release();
+        written.map_err(Unsendable::Invalid)?;
         self.next_local = id.next();
         self.opened += 1;
         let mut stream = Stream::new(self.peer.window, self.receive_initial());
@@ -1417,6 +1646,7 @@ impl Connection {
             frame::write_field_block(&mut self.outgoing, id, &block, end, self.peer.frame_size);
         }
         self.block = block;
+        self.release();
         written.map_err(Unsendable::Invalid)
     }
 
@@ -1436,11 +1666,29 @@ impl Connection {
 
     /// What the connection holds now.
     pub(crate) fn footprint(&self) -> Footprint {
+        let (decoder_buffers, decoder_table) = self.decoder.held();
+        let (encoder_table, encoder_storage) = self.encoder.held();
         Footprint {
             streams: self.streams.len(),
             resets: self.reset.len(),
             input: self.incoming.len().saturating_sub(self.read),
             output: self.outgoing.len(),
+            buffers: self.incoming.capacity()
+                + self.outgoing.capacity()
+                + self.block.capacity()
+                + self
+                    .partial
+                    .as_ref()
+                    .map_or(0, |partial| partial.block.capacity())
+                + self.names.capacity()
+                + self.scratch.held()
+                + decoder_buffers
+                + encoder_storage
+                + self.streams.capacity() * size_of::<(u32, Stream)>()
+                + self.reset.capacity() * size_of::<StreamId>()
+                + self.pending.capacity() * size_of::<Pending>()
+                + self.updates.capacity() * size_of::<StreamId>(),
+            tables: decoder_table + encoder_table,
         }
     }
 
