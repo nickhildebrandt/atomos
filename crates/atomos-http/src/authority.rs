@@ -253,10 +253,11 @@ impl Target {
 
 /// The refusal of the byte `byte` outside ASCII at `at` in the authority
 /// `bytes`, by atomos-uri's fault for its component: the user information
-/// before the first `@`, which names no byte of it; an IP literal's
-/// brackets and what follows its `]`; a name; the port after a name's `:`.
+/// before the last `@`, where atomos-uri ends it, which names no byte of
+/// it; an IP literal's brackets and what follows its `]`; a name; the port
+/// after a name's `:`.
 fn outside_ascii(bytes: &[u8], at: usize, byte: u8) -> atomos_uri::Error {
-    let userinfo_end = bytes.iter().position(|&each| each == b'@');
+    let userinfo_end = bytes.iter().rposition(|&each| each == b'@');
     let host = userinfo_end.map_or(0, |end| end + 1);
     let rest = bytes.get(host..).unwrap_or_default();
     let place = |of: u8| {
@@ -364,6 +365,7 @@ mod tests {
             (b"u@h\xc3\xa9", Fault::LabelByte(0xc3), 3),
             (b"[::1]\xff", Fault::AfterLiteral(0xff), 5),
             (b"\xff@h", Fault::Credential, 0),
+            (b"u@v\xc3\xa9@h", Fault::Credential, 3),
             (b"h:4\xff", port(0xff), 3),
             (b"[::1]:8\xff", port(0xff), 7),
             (b"[::\xff]", host(0xff), 3),

@@ -147,9 +147,14 @@ impl Authority {
     }
 
     /// `text`, which stands at `at` in what is read, read as an authority,
-    /// its user information handed back apart.
+    /// its user information handed back apart. The user information ends
+    /// at the last `@`, where a browser ends it (the WHATWG URL Standard's
+    /// authority state): RFC 3986 lets no `@` stand in it or in the host,
+    /// so the place only decides which part a stray `@` is blamed on -- the
+    /// user information, which is said without a byte of it, never the
+    /// host, which is quoted.
     pub(crate) fn read_apart_at(text: &str, at: usize) -> Result<(Self, Option<&str>), Error> {
-        let (userinfo, rest, at) = match text.split_once('@') {
+        let (userinfo, rest, at) = match text.rsplit_once('@') {
             Some((userinfo, rest)) => (
                 Some(grammar::checked(
                     userinfo,
@@ -445,13 +450,38 @@ mod tests {
             ("a.0x", Fault::Numeric("a.0x".to_owned()), 0),
             ("u^@h", Fault::Credential, 1),
             ("u%4@h", Fault::Escape(Component::Userinfo), 1),
-            ("u@h@i", Fault::LabelByte(b'@'), 3),
+            ("u@h@i", Fault::Credential, 1),
+            ("u@p@h", Fault::Credential, 1),
         ] {
             assert_eq!(
                 Authority::read(written),
                 Err(Error { fault, offset }),
                 "{written:?}"
             );
+        }
+    }
+
+    /// Verifies: REQ-FORMAT-279. Technique: error guessing, a password
+    /// holding an unescaped `@`, read alone and in a reference. Oracle: the
+    /// WHATWG URL Standard's authority state, which ends the user
+    /// information at the last `@`: the fault is the user information's,
+    /// and the refusal quotes no part of the address.
+    #[test]
+    fn a_stray_at_sign_is_the_user_information_s_and_said_without_it() {
+        let alone = Authority::read("kiosk:p@ss@intranet").map(|_| ());
+        let within = crate::Reference::read("https://kiosk:p@ss@intranet/lobby").map(|_| ());
+        let credential = |offset| -> Result<(), Error> {
+            Err(Error {
+                fault: Fault::Credential,
+                offset,
+            })
+        };
+        assert_eq!((&alone, &within), (&credential(7), &credential(15)));
+        for read in [alone, within] {
+            let said = atomos_error::said(&read.expect_err("refused"));
+            for part in ["kiosk", "p@ss", "ss@", "intranet", "lobby"] {
+                assert!(!said.contains(part), "{said}");
+            }
         }
     }
 
