@@ -57,6 +57,7 @@ use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
+use atomos_confinement::runnable::Asked;
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_syscall::net::{
@@ -124,7 +125,12 @@ fn main() -> ExitCode {
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
     }
-    let tests = vec![
+    atomos_test_harness::main(Threads::Asked, |_| trials())
+}
+
+/// The tests, in their order.
+fn trials() -> Vec<Trial> {
+    vec![
         Trial::test(
             "the_list_is_the_trace_of_the_work",
             the_list_is_the_trace_of_the_work,
@@ -144,6 +150,10 @@ fn main() -> ExitCode {
         Trial::test(
             "the_filter_ends_the_reader_at_a_call_off_its_list_and_without_it_the_call_runs",
             the_filter_ends_the_reader_at_a_call_off_its_list_and_without_it_the_call_runs,
+        ),
+        Trial::test(
+            "the_filter_lets_the_reader_map_no_memory_it_can_run_and_without_it_the_kernel_does",
+            the_filter_lets_the_reader_map_no_memory_it_can_run_and_without_it_the_kernel_does,
         ),
         Trial::test(
             "the_reader_s_memory_is_bounded_and_without_the_limit_it_is_not",
@@ -205,8 +215,7 @@ fn main() -> ExitCode {
             "a_reader_that_cannot_be_started_again_is_said",
             a_reader_that_cannot_be_started_again_is_said,
         ),
-    ];
-    atomos_test_harness::main(Threads::Asked, |_| tests)
+    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -221,9 +230,11 @@ fn main() -> ExitCode {
 /// `open` (a file), `memory`
 /// (take more than the reader's address space), `descriptors` (hold nine
 /// more), `write` (into the file named next), `spin` (until that many
-/// seconds of processor time are used), `silent` (answer nothing) or
-/// `endless` (answer progress for ever). Never returns: it waits on its
-/// channel until it is ended, or, its work ended, ends as the reader does.
+/// seconds of processor time are used), `silent` (answer nothing),
+/// `endless` (answer progress for ever), or a mapping by its word
+/// (`atomos_confinement::runnable::Asked`; `executable` maps its archive).
+/// Never returns: it waits on its channel until it is ended, or, its work
+/// ended, ends as the reader does.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     // Before any layer, as the reader takes them.
@@ -319,7 +330,13 @@ fn probe(arguments: &[String]) -> ! {
                 scripted(&taken.archive, channel);
                 None
             }
-            other => Some(format!("unknown action {other:?}")),
+            // What it says is what came of the mapping
+            // (`atomos_confinement::runnable`): what the kernel made, or
+            // why it refused it.
+            word => Some(Asked::named(word).map_or_else(
+                || format!("unknown action {word:?}"),
+                |asked| asked.said(Some(taken.archive.as_fd())),
+            )),
         },
     };
     if let Some(said) = said {
@@ -1195,8 +1212,13 @@ struct Probe {
 
 impl Probe {
     fn start(arguments: &[&str]) -> Self {
+        Self::start_on(arguments, &nothing())
+    }
+
+    /// The same, `archive` its descriptor 0.
+    fn start_on(arguments: &[&str], archive: &File) -> Self {
         let (channel, theirs) = channel();
-        let helper = started(arguments, &theirs, &nothing(), Helper::start)
+        let helper = started(arguments, &theirs, archive, Helper::start)
             .unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
         Self { helper, channel }
     }
@@ -1239,7 +1261,13 @@ fn received(channel: &OwnedFd, within: Duration) -> Option<Vec<u8>> {
 /// The probe run with `arguments` to its end: what it said, and how it
 /// ended -- ended by the test once it said it, unless it ended first.
 fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
-    let mut probe = Probe::start(arguments);
+    run_on(arguments, &nothing())
+}
+
+/// The probe run with `arguments` to its end, `archive` its descriptor 0:
+/// what it said, and how it ended.
+fn run_on(arguments: &[&str], archive: &File) -> (Option<String>, ChildStatus) {
+    let mut probe = Probe::start_on(arguments, archive);
     let said = probe.said();
     probe.helper.end().expect("ended");
     (said, probe.ended())
@@ -1547,6 +1575,28 @@ fn the_filter_ends_the_reader_at_a_call_off_its_list_and_without_it_the_call_run
     if said.as_deref() != Some("refused 13") || ended != ChildStatus::Killed(Signal::KILL) {
         return Err(format!("a file opened without the filter: {said:?}, {ended:?}").into());
     }
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-293. Technique: fault-injection. Oracle: mmap(2),
+/// seccomp(2) -- the filter's `SIGSYS`.
+///
+/// The reader taken over by its archive maps no new memory it can run: under
+/// its own layers new memory mapped to be read and written runs -- its
+/// allocator's way, as its work maps --, while its archive mapped to be
+/// run ends it by `SIGSYS`. The archive is a program's bytes -- this
+/// test's own, on a file system programs run from, so that no `noexec`
+/// mount refuses it first. The control: every layer but the filter, where
+/// the kernel lets it. Memory made runnable after it was mapped is
+/// refused by the filter too, but asked of no kernel until the owner
+/// grants `mprotect(2)` its place (mpr-1).
+fn the_filter_lets_the_reader_map_no_memory_it_can_run_and_without_it_the_kernel_does()
+-> Result<(), Failed> {
+    let program = File::open(this_binary())
+        .map_err(|error| format!("this test's program: {}", atomos_error::said(&error)))?;
+    atomos_testkit::runnable::refused("reader", "limits,privileges,access", |layers, word| {
+        run_on(&[layers, word], &program)
+    })?;
     Ok(())
 }
 

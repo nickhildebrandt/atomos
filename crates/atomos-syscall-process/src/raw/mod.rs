@@ -86,8 +86,9 @@
 //!   each use of it a kind (`mapping::Kind`): one entry there, one arm of
 //!   the call, with its own safety sentence -- a reservation without
 //!   access, secret memory inside one (SC-17), a run of a file shared with
-//!   other processes, and the first bytes of a file nothing can change
-//!   (SC-20). Whatever the kind, what it maps is owned by one `Mapping` from
+//!   other processes, the first bytes of a file nothing can change
+//!   (SC-20), and a run asked of the kernel, of what a confined program's
+//!   filter refuses (decision 0139 as amended 2026-12-30). Whatever the kind, what it maps is owned by one `Mapping` from
 //!   the call on and unmapped once, by its `Drop`, with the address and
 //!   length of the call that made it, and no other memory of the process is
 //!   replaced: the kernel chooses the place, or -- `MAP_FIXED` -- it lies
@@ -95,7 +96,8 @@
 //!   so that memory mapped fixed into a reservation is unmapped only with
 //!   the reservation, once, and no hole is left inside it for another
 //!   mapping to take. What it maps is writable only as the shared kind or
-//!   as secret memory; a reservation is reached by nothing. The shared
+//!   as secret memory, or as the asked kind, which is never both writable
+//!   and runnable; a reservation and the asked kind are reached by nothing. The shared
 //!   kind's memory is never handed out as a slice or a reference of a
 //!   plain type, since another process may write it at any moment. Only
 //!   the unchanging kind's bytes are lent as a slice (SC-21). **One access
@@ -681,6 +683,12 @@ mod tests {
         "mmap of the reservation kind",
         "mmap of the secret kind",
         "mmap of the unchanging kind",
+        // and the run a confined program's breakers and the image's claim
+        // ask the kernel, never reached (decision 0139 as amended
+        // 2026-12-30; the coordinator's ruling of 2026-12-31 on
+        // helpersnoexec's lay: a kind of the one mapping, no call of its
+        // own).
+        "mmap of the asked kind",
         "an area of bytes as 64-bit atomics",
         "an area of 32-bit words",
         "an area of 64-bit words",

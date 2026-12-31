@@ -17,6 +17,10 @@
 //! still runs: a frame of its link read from its slot, a reply sent on its
 //! connection, a line said to its journal.
 //!
+//! Confined, too, the engine maps no new memory it can run: new memory made
+//! runnable ends the process at the call, while under every layer of its
+//! confinement but its filter the kernel lets it.
+//!
 //! The target is `harness = false` (decision 0104): an attempt is a run of
 //! the test's own program with [`ATTEMPT`] set, which confines itself on
 //! the one thread there is and never returns to a harness.
@@ -34,6 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_confinement::layers::{self, Confinement};
+use atomos_confinement::runnable::Asked;
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_netlink::OperationalState;
@@ -168,8 +173,15 @@ fn two_wires() {
 /// An attempt started: the test's own program, `what` attempted on the
 /// slot's socket, confined first where `confined`.
 fn attempt_started(what: &str, confined: bool) -> Child {
+    attempt_laid(what, if confined { "confined" } else { "unconfined" })
+}
+
+/// An attempt started: the test's own program, `what` attempted on the
+/// slot's socket under `layers` -- `confined`, the engine's confinement;
+/// `unfiltered`, every layer of it but its filter; `unconfined`, none.
+fn attempt_laid(what: &str, layers: &str) -> Child {
     atomos_testkit::run::command(std::env::current_exe().expect("the test's own program"))
-        .env(ATTEMPT, format!("{what} {confined}"))
+        .env(ATTEMPT, format!("{what} {layers}"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -196,14 +208,14 @@ fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
 }
 
 /// The process of an attempt: the slot's socket made on `a0` and placed,
-/// a connection placed at its number, confined where it is to be, then
-/// the attempt; it says how far it came on its standard error, and then
-/// waits to be ended.
+/// a connection placed at its number, laid under the layers `laid` names
+/// ([`attempt_laid`]), then the attempt; it says how far it came on its
+/// standard error, and then waits to be ended.
 #[expect(
     clippy::print_stderr,
     reason = "an attempt's lines on its own standard error are what the test reads of how far it came, no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn attempt(what: &str, confined: bool) -> ! {
+fn attempt(what: &str, laid: &str) -> ! {
     // The connection first, at the lowest free number: systemd's first.
     let (connection, reconciler) =
         net::socketpair(AddressFamily::UNIX, SocketType::STREAM, None).expect("a connection");
@@ -213,13 +225,16 @@ fn attempt(what: &str, confined: bool) -> ! {
         "the connection's number"
     );
     let slot = place(lldp_socket("a0", Waiting::Blocks), Slot::Neighbours).expect("placed");
-    if confined {
+    if laid == "confined" {
         let list = allow_list().expect("the engine's list");
         layers::confine(&Confinement {
             limits: LIMITS,
             system_calls: &list,
             beneath: &[],
         });
+        eprintln!("{CONFINED}");
+    } else if laid == "unfiltered" {
+        layers::all_but_the_filter(&LIMITS, &[]).expect("every layer but the filter");
         eprintln!("{CONFINED}");
     }
     let frame = attempted_frame();
@@ -247,7 +262,13 @@ fn attempt(what: &str, confined: bool) -> ! {
                 })
             })
         }
-        other => panic!("no attempt {other}"),
+        // A mapping by its word (`atomos_confinement::runnable`): the
+        // engine holds no file it could map, so an `executable` one is
+        // new memory.
+        other => Asked::named(other)
+            .unwrap_or_else(|| panic!("no attempt {other}"))
+            .made(None)
+            .map(drop),
     };
     eprintln!("{ATTEMPTED} {outcome:?}");
     loop {
@@ -357,6 +378,36 @@ fn a_confined_engine_reads_its_slot_and_answers_on_its_connection() {
         ]
     );
     assert_eq!(status.signal(), Some(9), "ended by the test: {status:?}");
+}
+
+/// Verifies: REQ-PERM-293. Technique: fault-injection. Oracle: mmap(2),
+/// seccomp(2) -- the filter's `SIGSYS`.
+///
+/// Confined as the engine confines itself, an engine taken over by a frame it
+/// reads maps no new memory it can run: new memory mapped to be read and
+/// written is mapped -- its allocator's way, as its work maps --, while new
+/// memory mapped to be run ends the process by `SIGSYS` at the call. The engine
+/// holds no file it could map -- its connection and its slot's packet socket
+/// alone --, so what it would run is new memory. The control: every layer of
+/// its confinement but its filter, where the kernel lets it. Memory made
+/// runnable after it was mapped is refused by the filter too, but asked of no
+/// kernel until the owner grants `mprotect(2)` its place (mpr-1).
+fn a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does() {
+    two_wires();
+    let mapped = [CONFINED.to_owned(), format!("{ATTEMPTED} Ok(())")];
+    for (under, what, said, signal) in [
+        ("confined", "written", &mapped[..], 9),
+        ("confined", "executable", &mapped[..1], SIGSYS),
+        ("unfiltered", "executable", &mapped[..], 9),
+    ] {
+        let (lines, status) = ended(attempt_laid(what, under));
+        assert_eq!(lines, said, "{what} under {under}");
+        assert_eq!(
+            status.signal(),
+            Some(signal),
+            "{what} under {under}: {status:?}"
+        );
+    }
 }
 
 /// Runs `inside` as root of a user and network namespace of its own: the
@@ -1308,7 +1359,7 @@ fn the_engine_s_list_is_its_trace() {
         .expect("the trace");
     let made = trace.after_confinement().expect("its confined calls");
     assert!(!made.is_empty(), "no confinement in {:?}", trace.numbers());
-    let started = from_its_start(trace.numbers());
+    let started = from_its_start(&trace.numbers());
     // The list: every call the trace shows, the margin's kept with their
     // reasons -- the calls a run may make or not, as the connection's end
     // meets the engine reading or waiting. Alike where the file holds the
@@ -1500,7 +1551,7 @@ fn from_its_start(numbers: &[i32]) -> Vec<SystemCall> {
 }
 
 /// The tests, by name.
-const TESTS: [(&str, fn()); 14] = [
+const TESTS: [(&str, fn()); 15] = [
     (
         "a_reconciler_hosts_an_engine_that_hears_its_link_alone",
         a_reconciler_hosts_an_engine_that_hears_its_link_alone,
@@ -1557,6 +1608,10 @@ const TESTS: [(&str, fn()); 14] = [
         "a_confined_engine_reads_its_slot_and_answers_on_its_connection",
         a_confined_engine_reads_its_slot_and_answers_on_its_connection,
     ),
+    (
+        "a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does",
+        a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -1564,10 +1619,10 @@ fn main() -> ExitCode {
         return engine(&socket);
     }
     if let Ok(attempted) = std::env::var(ATTEMPT) {
-        let (what, confined) = attempted
+        let (what, laid) = attempted
             .split_once(' ')
-            .expect("what and whether confined");
-        attempt(what, confined == "true");
+            .expect("what and under which layers");
+        attempt(what, laid);
     }
     if let Ok(name) = std::env::var(INSIDE) {
         let (_, inside) = TESTS

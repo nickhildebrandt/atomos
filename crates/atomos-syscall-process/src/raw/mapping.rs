@@ -10,7 +10,8 @@
 //! mapping makes, each reached in one size of atomics: runs of bytes copied
 //! in and out, 32-bit words, 64-bit words (SC-19) -- and the one
 //! lending of what it maps as a slice: of a file nothing can change,
-//! mapped readable and private (SC-20, SC-21).
+//! mapped readable and private (SC-20, SC-21) -- and a run asked of the
+//! kernel and never reached, of what a confined program's filter refuses.
 
 // The one place `mmap(2)` and `munmap(2)` are called (ci/owners.tsv): a
 // second call is refused by Clippy, not by care.
@@ -19,7 +20,7 @@
     reason = "the one mapping call and its unmapping, each use a kind of its own under SC-19 (CONTRIBUTING.md \u{a7}3; ci/owners.tsv)"
 )]
 
-use std::os::fd::AsRawFd as _;
+use std::os::fd::{AsRawFd as _, BorrowedFd};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -192,7 +193,43 @@ pub fn map(length: usize, kind: Kind<'_>) -> Result<Mapping, Errno> {
             };
             made(address, length, (0, length), false)
         }
+        Kind::Asked { file, runnable } => asked(length, file, runnable),
     }
+}
+
+/// [`map`]'s arm of the asked kind (SC-19): `length` bytes of `file` from
+/// its start, or of new memory where there is none, private, where the
+/// kernel chooses, readable and runnable where `runnable` says so, else
+/// readable and writable -- never both.
+fn asked(length: usize, file: Option<BorrowedFd<'_>>, runnable: bool) -> Result<Mapping, Errno> {
+    let protection = libc::PROT_READ
+        | if runnable {
+            libc::PROT_EXEC
+        } else {
+            libc::PROT_WRITE
+        };
+    let (flags, descriptor) = file.map_or((libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1), |file| {
+        (libc::MAP_PRIVATE, file.as_raw_fd())
+    });
+    // SAFETY: SC-2 -- the descriptor, where there is one, is
+    // borrowed for the call; SC-19, the asked kind -- a null address
+    // lets the kernel choose a place no other memory of the process
+    // holds, so nothing of ours is replaced; private, so no file is
+    // written through it; readable and writable or runnable, never
+    // both; owned from here by the one `Mapping` made of it, which
+    // reaches none of it, so that no memory Rust reads or writes is
+    // ever runnable through it.
+    let address = unsafe {
+        libc::mmap(
+            std::ptr::null_mut(),
+            length,
+            protection,
+            flags,
+            descriptor,
+            0,
+        )
+    };
+    made(address, length, (0, 0), false)
 }
 
 /// The mapping the kernel answered `address` for, of `length` bytes, of

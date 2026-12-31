@@ -849,6 +849,10 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // person's search walking under its unit's whole baseline (roadmap
         // M22.741).
         "opened-beneath" => exited(verb, opened_beneath::asked(&rest)),
+        // The child `confinement` asks: the layers named laid as a helper
+        // lays them, and the attack named made under them (decision 0139
+        // as amended 2026-12-30).
+        confinement::WITHIN => exited(verb, confinement::within_asked(&rest)),
         // Whether every unit of root's that may open a local socket is kept
         // from systemd's manager, asked from inside each (decision 0327),
         // and what it reaches, asked there.
@@ -1991,6 +1995,7 @@ pub(crate) mod tests {
             &["io-uring"][..],
             &["mapping"],
             &["opened-beneath"],
+            &["confinement-within"],
             &["set-kernel-setting"],
             &["draft-writes"],
             &["vxlan"],

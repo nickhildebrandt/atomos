@@ -12,12 +12,18 @@ use super::super::{Check, Expectation, Level, Origin, Section, dropped_in};
 /// (decision 0139), asked of the running kernel by a process as a helper is
 /// one: of a user of its own that holds no capability, under
 /// `no_new_privs`, in a transient unit of a name of its own for each run --
-/// `atomos-testd confinement`. That
-/// the kernel speaks Landlock ABI 6 or later, which a kernel built or
-/// started without Landlock does not answer at all; and that such a
-/// process installs a seccomp filter. Every image, desktop or not: the
-/// kernel is the same, and per-app confinement (roadmap M22.3) stands on
-/// the same two.
+/// `atomos-testd confinement`. That the kernel speaks Landlock ABI 6 or
+/// later, which a kernel built or started without Landlock does not answer
+/// at all, and refuses a directory to a child under the domain a helper
+/// lays; and that a child under a helper's filter -- laid by
+/// atomos-confinement's own functions, `mmap` on its list -- is ended by
+/// `SIGSYS` at a call off its list and at a file mapped to be run, while
+/// new memory mapped to be read and written runs (decision 0139 as amended
+/// 2026-12-30, REQ-PERM-293). Memory made runnable after it was mapped
+/// (`mprotect`) is refused by the same filter but not yet asked here,
+/// until the owner grants `mprotect(2)` its place (mpr-1). Every image, desktop or not: the kernel is
+/// the same, and per-app confinement (roadmap M22.3) stands on the same
+/// two.
 ///
 /// Neither can be taken from a running kernel -- Landlock is started with
 /// it, seccomp built into it -- so the breaker takes the call from the
