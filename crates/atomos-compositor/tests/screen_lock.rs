@@ -3,7 +3,8 @@
 //! The session's own lock: a session that grants the lock role carries out
 //! its screen lock's acts (`atomos_compositor::screen_lock`) against logind
 //! of the test's own -- it locks on logind's `Lock`, before the machine
-//! sleeps and on Super+L, holds a `delay` inhibitor of sleep until a frame
+//! sleeps, on Super+L and as it leaves the front of its seat
+//! (D-20261230-0127, L14), holds a `delay` inhibitor of sleep until a frame
 //! of the lock was presented, tells logind `LockedHint` only then, refuses
 //! logind's `Unlock`, and unlocks only once the person was authenticated
 //! and an inhibitor is held again (roadmap M22.109; lock-screen.md, the
@@ -19,7 +20,7 @@ use std::rc::Rc;
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
-use atomos_compositor::lock_record::{Handed, LOCKED, Record};
+use atomos_compositor::lock_record::{Handed, LOCKED, Record, UNLOCKED};
 use atomos_compositor::paint::View;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
@@ -27,13 +28,14 @@ use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_LOCKED_HINT_NOT_TOLD, COMPOSITOR_SCREEN_LOCKED, COMPOSITOR_SCREEN_NOT_LOCKED,
     COMPOSITOR_SCREEN_UNLOCKED, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
-    COMPOSITOR_SLEEP_NOT_DELAYED, COMPOSITOR_UNLOCK_REFUSED, COMPOSITOR_UNLOCK_WAITS,
+    COMPOSITOR_SLEEP_NOT_DELAYED, COMPOSITOR_SWITCH_NOT_MADE, COMPOSITOR_UNLOCK_REFUSED,
+    COMPOSITOR_UNLOCK_WAITS,
 };
 use atomos_monotonic::Now;
 use proptest::prelude::*;
 
 use common::keyboard::us;
-use common::lock::{lock_client, lock_screen};
+use common::lock::{Locker, lock_client, lock_screen};
 use common::logind::{Bus, Keeping, LogindStandIn, Say, said_by_logind_until, seat, system_bus};
 use common::named;
 use common::record::holding;
@@ -46,6 +48,10 @@ const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
 /// The kernel's numbers of the keys the tests press.
 const KEY_L: u32 = 38;
 const KEY_LEFTMETA: u32 = 125;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_LEFTALT: u32 = 56;
+const KEY_F3: u32 = 61;
+const KEY_F4: u32 = 62;
 
 /// A desktop's session on a seat the test's logind keeps as `keeping`,
 /// granted the lock role and its lock kept, with a red window shown: the
@@ -455,30 +461,381 @@ fn a_hint_logind_refuses_is_said() {
     assert!(world.session.desktop().is_locked());
 }
 
-/// Verifies: R22.48. Technique: state-transition. Oracle: specification.
+/// Verifies: REQ-LOGIN-180, REQ-LOGIN-182, R22.48. Technique: state-transition. Oracle: specification (D-20261230-0127; L14).
 ///
-/// A session away from the front has nothing on the screen to hide: it
-/// holds no inhibitor, and a sleep locks it waiting for nothing; back in
-/// front, sleep is held up until its first frame, the lock's, was shown.
+/// A session that leaves the front -- here by a switch nobody announced,
+/// logind's `Active` turning false with no key read -- is locked at that
+/// moment, and logind told so then, the inhibitor let go: away, nothing of
+/// it is lit, and nothing is drawn. A sleep away waits for nothing. Back
+/// in front without an unlock, nothing is held up, the session is still
+/// locked and its first frame is the lock's (L14); the person's
+/// authentication in front unlocks it. Breakers: a lock only on switches
+/// the compositor starts leaves it unlocked; the hint told only at the
+/// return turns the first look red; the session's own frame first shows
+/// the window.
 #[test]
-fn a_session_away_from_the_front_holds_no_inhibitor_and_still_locks() {
-    let (_bus, stand_in, mut world, film, _window) = filmed_world(Keeping::default());
+fn a_session_that_leaves_the_front_is_locked_then_and_comes_back_to_the_lock() {
+    let (_bus, stand_in, mut world, film, window) = filmed_world(Keeping::default());
     assert_eq!(stand_in.inhibitors(), (1, 1));
+    let left = film.borrow().len();
+    stand_in.say(Say::Active(false, true));
+    let said = named(said_by_logind_until(
+        &mut world.session,
+        &COMPOSITOR_SESSION_AWAY,
+    ));
+    assert_eq!(
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        [(
+            Priority::Notice,
+            "the screen locks as the session left the front".to_owned()
+        )]
+    );
+    assert!(world.session.desktop().is_locked());
+    assert!(stand_in.locked_hint());
+    assert_eq!(stand_in.inhibitors(), (1, 0));
+    // Asleep and woken away: still locked, nothing held.
+    let _said = read_after(&mut world, &stand_in, Say::Sleep(true));
+    let _said = read_after(&mut world, &stand_in, Say::Sleep(false));
+    assert_eq!(stand_in.inhibitors(), (1, 0));
+    assert_eq!(film.borrow().len(), left);
+    stand_in.say(Say::Active(true, true));
+    let said = named(said_by_logind_until(
+        &mut world.session,
+        &COMPOSITOR_SESSION_IN_FRONT,
+    ));
+    assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name), []);
+    world.until_session(|_| film.borrow().len() > left, "a frame back in front");
+    assert!(!shows_the_window(&film.borrow()[left]));
+    assert!(world.session.desktop().is_locked());
+    assert!(stand_in.locked_hint());
+    assert_eq!(stand_in.inhibitors(), (1, 0));
+    world
+        .session
+        .person_authenticated(world.now_us())
+        .expect("logind read");
+    assert!(!world.session.desktop().is_locked());
+    assert!(!stand_in.locked_hint());
+    assert_eq!(stand_in.inhibitors(), (2, 1));
+    let unlocked = film.borrow().len();
+    drawn(&mut world, &window.surface);
+    assert!(
+        film.borrow()[unlocked..]
+            .iter()
+            .any(|frame| shows_the_window(frame))
+    );
+}
+
+/// Verifies: REQ-LOGIN-181. Technique: state-transition. Oracle: specification (decision 0269 point 5; D-20261230-0127).
+///
+/// A switch by key locks the session before logind is asked to switch:
+/// one logind refuses leaves it locked in front, its lock said before the
+/// refusal; one logind makes is locked from the key on, not yet shown --
+/// nothing is drawn once logind said yes -- and logind is told so as the
+/// session leaves, the lock said once. Breakers: the switch asked first
+/// says the refusal before the lock, and a lock only on logind's yes
+/// leaves the refused switch's session unlocked.
+#[test]
+fn a_switch_by_key_locks_before_logind_is_asked() {
+    let (_bus, stand_in, mut world, _film, _window) = filmed_world(Keeping::default());
+    let _said = world.session.take_said();
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F4);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    let said: Vec<(&str, String)> = named(world.session.take_said())
+        .into_iter()
+        .filter(|(_, name, _)| {
+            [
+                COMPOSITOR_SCREEN_LOCKED.name,
+                COMPOSITOR_SWITCH_NOT_MADE.name,
+            ]
+            .contains(name)
+        })
+        .map(|(_, name, text)| (name, text))
+        .collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(
+        said[0],
+        (
+            COMPOSITOR_SCREEN_LOCKED.name,
+            "the screen locks before the virtual terminal is switched".to_owned()
+        )
+    );
+    assert_eq!(said[1].0, COMPOSITOR_SWITCH_NOT_MADE.name);
+    assert!(world.session.is_in_front());
+    assert!(world.session.desktop().is_locked());
+    world.until_session(|_| stand_in.locked_hint(), "the hint told");
+    world
+        .session
+        .person_authenticated(world.now_us())
+        .expect("logind read");
+    assert!(!world.session.desktop().is_locked());
+    assert_eq!(stand_in.inhibitors(), (2, 1));
+    // Made: locked at the key, the hint told once the session left.
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F3);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    assert!(stand_in.calls().contains(&"SwitchTo 3".to_owned()));
+    assert!(world.session.desktop().is_locked());
+    assert!(!stand_in.locked_hint());
+    let mut said = named(world.session.take_said());
+    stand_in.say(Say::Active(false, true));
+    said.extend(named(said_by_logind_until(
+        &mut world.session,
+        &COMPOSITOR_SESSION_AWAY,
+    )));
+    assert_eq!(
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        [(
+            Priority::Notice,
+            "the screen locks before the virtual terminal is switched".to_owned()
+        )]
+    );
+    assert!(stand_in.locked_hint());
+    assert_eq!(stand_in.inhibitors(), (2, 0));
+}
+
+/// Verifies: REQ-LOGIN-180. Technique: state-transition. Oracle: specification (L14).
+///
+/// A lock client's lock asked while the session is away -- on an inactive
+/// terminal -- is accepted, and told `locked` only once a frame of it was
+/// presented, back in front: none is drawn away, and the first back is the
+/// lock's. Breaker: `locked` sent as the lock is accepted turns the look
+/// away red.
+#[test]
+fn a_lock_asked_away_from_the_front_is_told_locked_only_once_shown_back() {
+    let (_bus, stand_in, mut world, film, _window) = filmed_world(Keeping::default());
     stand_in.say(Say::Active(false, true));
     let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
-    assert_eq!(stand_in.inhibitors(), (1, 0));
-    stand_in.say(Say::Sleep(true));
-    let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SCREEN_LOCKED);
-    assert!(world.session.desktop().is_locked());
-    assert_eq!(stand_in.inhibitors(), (1, 0));
-    let _said = read_after(&mut world, &stand_in, Say::Sleep(false));
+    let left = film.borrow().len();
+    // Its lock surface waits for nothing: the solid colour is the lock's
+    // frame where none is shown, and away no frame passes to show one.
+    let mut locker = lock_client(&mut world);
+    world.as_guest(&mut locker.guest, |world| {
+        for _ in 0..8 {
+            world.reach(world.now_us() + 50_000);
+            world.pump();
+        }
+        assert_eq!(world.told.lock, Vec::<&str>::new());
+    });
+    // Accepted away, and waiting for its frame.
+    assert!(world.session.desktop().lock_client_holds());
+    assert!(world.session.desktop().awaits_lock_frame());
+    assert_eq!(film.borrow().len(), left);
     stand_in.say(Say::Active(true, true));
     let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_IN_FRONT);
-    assert_eq!(stand_in.inhibitors(), (2, 1));
+    world.as_guest(&mut locker.guest, |world| {
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+    });
+    assert!(film.borrow().len() > left);
+    assert!(!shows_the_window(&film.borrow()[left]));
+    assert!(world.session.desktop().is_locked());
+}
+
+/// Verifies: REQ-LOGIN-182, R22.36. Technique: state-transition. Oracle: specification (D-20261230-0127; R22.36 as amended 2026-12-29; F8).
+///
+/// Only a word the lock takes waits for a lock client's lock: an
+/// authentication waiting for it is given up as the session leaves the
+/// front, and one that comes while the session is away, or while the
+/// machine sleeps, is undone at once and never waits; each lock client's
+/// unlock after it leaves the session locked. Breakers: the waiting word
+/// kept across the leaving, or a word away or asleep left waiting, unlocks
+/// the session at the client's unlock.
+#[test]
+fn an_authentication_away_or_asleep_never_waits_for_a_lock_client_s_lock() {
+    let (_bus, stand_in, mut world, _window) = locking_world(Keeping::default());
+    let away_and_back =
+        |world: &mut World, stand_in: &LogindStandIn, between: &mut dyn FnMut(&mut World)| {
+            stand_in.say(Say::Active(false, true));
+            let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
+            between(world);
+            stand_in.say(Say::Active(true, true));
+            let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_IN_FRONT);
+        };
+    let let_go = |world: &mut World, locker: &mut Locker| {
+        let lock = locker.lock.clone();
+        world.as_guest(&mut locker.guest, |world| {
+            lock.unlock_and_destroy();
+            world.pump();
+        });
+        world.pump();
+    };
+    // Authenticated in front, waiting for the client's lock; then away and
+    // back.
+    let mut locker = lock_client(&mut world);
+    let _surface = lock_screen(&mut world, &mut locker);
+    world
+        .session
+        .person_authenticated(world.now_us())
+        .expect("logind read");
+    away_and_back(&mut world, &stand_in, &mut |_| {});
+    let_go(&mut world, &mut locker);
+    assert!(world.session.desktop().is_locked());
+    assert!(stand_in.locked_hint());
+    // Authenticated away: undone, and said.
+    let mut locker = lock_client(&mut world);
+    let _surface = lock_screen(&mut world, &mut locker);
+    let mut said = Vec::new();
+    away_and_back(&mut world, &stand_in, &mut |world| {
+        world
+            .session
+            .person_authenticated(world.now_us())
+            .expect("logind read");
+        said = named(world.session.take_said());
+    });
+    assert_eq!(
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        [(
+            Priority::Notice,
+            "the screen locks again: it was unlocked while the session was away from the front"
+                .to_owned()
+        )]
+    );
+    assert_eq!(lines_said_as(&said, COMPOSITOR_UNLOCK_WAITS.name), []);
+    let_go(&mut world, &mut locker);
+    assert!(world.session.desktop().is_locked());
+    // Authenticated asleep: undone, and said.
+    let mut locker = lock_client(&mut world);
+    let _surface = lock_screen(&mut world, &mut locker);
+    let _said = world.session.take_said();
+    let _said = read_after(&mut world, &stand_in, Say::Sleep(true));
+    world
+        .session
+        .person_authenticated(world.now_us())
+        .expect("logind read");
+    let said = named(world.session.take_said());
+    assert_eq!(
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        [(
+            Priority::Notice,
+            "the screen locks again: it was unlocked as the machine went to sleep".to_owned()
+        )]
+    );
+    let _said = read_after(&mut world, &stand_in, Say::Sleep(false));
+    let_go(&mut world, &mut locker);
+    assert!(world.session.desktop().is_locked());
+    assert!(stand_in.locked_hint());
+    // In front and awake, no client's lock holding: the word unlocks.
+    world
+        .session
+        .person_authenticated(world.now_us())
+        .expect("logind read");
+    assert!(!world.session.desktop().is_locked());
+}
+
+/// Verifies: REQ-LOGIN-180. Technique: partition. Oracle: specification (D-20261230-0127; the lock record's starts).
+///
+/// A compositor started again while the session is away from the front locks a
+/// session its predecessor left unlocked, at its start, and tells logind so:
+/// the session left the front while no compositor read logind. A session that
+/// opens away from the front -- a person's, behind the login screen -- opens
+/// unlocked. Breaker: a start away that reads the record alone leaves the first
+/// session unlocked.
+#[test]
+fn a_compositor_started_again_away_from_the_front_locks_a_session_left_unlocked() {
+    let away = || {
+        let bus = system_bus();
+        let stand_in = LogindStandIn::start(
+            &bus,
+            Keeping {
+                active: false,
+                ..Keeping::default()
+            },
+        );
+        let mut world = World::on_seat(seat(&bus));
+        world.session.grant_lock_role();
+        (bus, stand_in, world)
+    };
+    let (_bus, stand_in, mut world) = away();
+    let record = Record::kept(None, None, Handed::read(holding(UNLOCKED))).expect("kept");
+    world.session.keep_lock(record);
+    assert!(world.session.desktop().is_locked());
+    assert!(stand_in.locked_hint());
+    assert_eq!(stand_in.inhibitors(), (0, 0));
+    assert_eq!(
+        lines_said_as(
+            &named(world.session.take_said()),
+            COMPOSITOR_SCREEN_LOCKED.name
+        ),
+        [(
+            Priority::Notice,
+            "the screen locks as the session left the front".to_owned()
+        )]
+    );
+    let (_bus, stand_in, mut world) = away();
+    world.session.keep_lock(Record::default());
+    assert!(!world.session.desktop().is_locked());
     assert!(!stand_in.locked_hint());
-    world.until_session(|_| stand_in.locked_hint(), "the hint told");
-    assert_eq!(stand_in.inhibitors(), (2, 0));
-    assert!(last_hides(&film));
+}
+
+/// Verifies: REQ-LOGIN-180, REQ-LOGIN-181. Technique: partition. Oracle: specification (D-20261230-0127; D6 of lock-screen.md).
+///
+/// Leaving the front locks only a session that locks itself: a desktop's
+/// without the lock role, a kiosk's and a greeter's stay as they are, and
+/// a session with no terminal of its own, whose switch logind is never
+/// asked, is not locked by the key. Breaker: a lock on every session.
+#[test]
+fn leaving_the_front_locks_only_a_session_that_locks_itself() {
+    let left_unlocked = |mut world: World, stand_in: &LogindStandIn| {
+        stand_in.say(Say::Active(false, true));
+        let said = named(said_by_logind_until(
+            &mut world.session,
+            &COMPOSITOR_SESSION_AWAY,
+        ));
+        assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name), []);
+        assert!(!world.session.desktop().is_locked());
+        assert!(!stand_in.locked_hint());
+    };
+    // A desktop's without the role.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let mut world = World::on_seat(seat(&bus));
+    world.session.keep_lock(Record::default());
+    left_unlocked(world, &stand_in);
+    // A kiosk's and a greeter's, the role granted and the lock kept first.
+    for greeter in [false, true] {
+        let bus = system_bus();
+        let stand_in = LogindStandIn::start(&bus, Keeping::default());
+        let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+        let mut session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
+        session.grant_lock_role();
+        session.keep_lock(Record::default());
+        let world = if greeter {
+            World::greeter(session, clock)
+        } else {
+            World::kiosk_stepped(session, Kiosk::default(), clock)
+        };
+        assert!(!world.session.locks_itself());
+        left_unlocked(world, &stand_in);
+    }
+    // A desktop's with the role but no terminal: the key asks nothing.
+    let (_bus, stand_in, mut world, _window) = locking_world(Keeping {
+        terminal: 0,
+        ..Keeping::default()
+    });
+    let _said = world.session.take_said();
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F3);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    assert!(!world.session.desktop().is_locked());
+    assert_eq!(
+        lines_said_as(
+            &named(world.session.take_said()),
+            COMPOSITOR_SCREEN_LOCKED.name
+        ),
+        []
+    );
+    assert!(
+        !stand_in
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("SwitchTo"))
+    );
 }
 
 /// Verifies: R22.36, R22.39. Technique: state-transition. Oracle: specification.
@@ -901,25 +1258,32 @@ enum Happening {
     Wake,
     /// The person was authenticated.
     Authenticated,
+    /// logind's `Active` turned false: the session left the front.
+    Away,
+    /// logind's `Active` turned true: the session is in front again.
+    Back,
 }
 
 proptest! {
     // Each case builds a whole session on a seat logind keeps, a window
-    // and up to seven steps, each drawn and pumped: 12 keep it among the
+    // and up to nine steps, each drawn and pumped: 12 keep it among the
     // window tests' durations rather than a parser's.
     #![proptest_config(atomos_testkit::properties::with_cases(12))]
 
-    /// Verifies: R22.36, R22.48. Technique: property. Oracle: invariant.
+    /// Verifies: R22.36, R22.48, REQ-LOGIN-180, REQ-LOGIN-182. Technique: property. Oracle: invariant.
     ///
-    /// L7 over interleavings of draws, locks, sleeps, wakes and the
-    /// person's authentication: no frame drawn once the session read
-    /// `PrepareForSleep(true)` shows a pixel of the window until it is
-    /// unlocked after waking; an authentication while the machine sleeps
-    /// leaves it locked; and whenever logind holds the session hinted
+    /// L7, L14 and D-20261230-0127 over interleavings of draws, locks,
+    /// sleeps, wakes, leaving the front and coming back, and the person's
+    /// authentication: no frame drawn once the session read
+    /// `PrepareForSleep(true)` or left the front shows a pixel of the
+    /// window until it is unlocked in front after waking; an
+    /// authentication while the machine sleeps or the session is away
+    /// leaves it locked; away, it is locked, logind holds it so and no
+    /// inhibitor is held; and whenever logind holds the session hinted
     /// locked, or is let go of the inhibitor while it is locked, the last
     /// frame drawn shows nothing of the window.
     #[test]
-    fn no_frame_shows_a_window_from_the_sleep_on(steps in prop::collection::vec(
+    fn no_frame_shows_a_window_from_the_sleep_or_the_leaving_on(steps in prop::collection::vec(
         prop_oneof![
             Just(Happening::Draw),
             Just(Happening::Lock),
@@ -927,20 +1291,45 @@ proptest! {
             Just(Happening::Sleep),
             Just(Happening::Wake),
             Just(Happening::Authenticated),
+            Just(Happening::Away),
+            Just(Happening::Back),
         ],
-        1..8,
+        1..10,
     )) {
         let (_bus, stand_in, mut world, film, window) = filmed_world(Keeping::default());
         let mut sleeping = false;
+        let mut front = true;
         // From which frame on none may show the window, until an unlock.
         let mut hidden_from: Option<usize> = None;
         for step in steps {
             match step {
-                Happening::Draw => world.committed(&window.surface, 100, 80, RED),
+                Happening::Draw if front => world.committed(&window.surface, 100, 80, RED),
+                Happening::Draw => {
+                    // Away, no frame passes: the commit alone.
+                    let buffer = world.buffer(100, 80, RED);
+                    window.surface.attach(Some(&buffer), 0, 0);
+                    window.surface.damage_buffer(0, 0, 100, 80);
+                    window.surface.commit();
+                }
                 Happening::Lock => {
                     let _said = read_after(&mut world, &stand_in, Say::Lock);
                 }
-                Happening::Keys => super_l(&mut world),
+                Happening::Keys if front => super_l(&mut world),
+                Happening::Away if front => {
+                    hidden_from.get_or_insert(film.borrow().len());
+                    stand_in.say(Say::Active(false, true));
+                    let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
+                    front = false;
+                }
+                Happening::Back if !front => {
+                    stand_in.say(Say::Active(true, true));
+                    let _said =
+                        said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_IN_FRONT);
+                    front = true;
+                }
+                // Away, the devices are another session's; and a session
+                // already where it is asked to go stays.
+                Happening::Keys | Happening::Away | Happening::Back => {}
                 Happening::Sleep => {
                     hidden_from.get_or_insert(film.borrow().len());
                     let _said = read_after(&mut world, &stand_in, Say::Sleep(true));
@@ -952,7 +1341,7 @@ proptest! {
                 }
                 Happening::Authenticated => {
                     world.session.person_authenticated(world.now_us()).expect("logind read");
-                    if sleeping {
+                    if sleeping || !front {
                         prop_assert!(world.session.desktop().is_locked());
                     } else {
                         prop_assert!(!world.session.desktop().is_locked());
@@ -964,16 +1353,26 @@ proptest! {
                     }
                 }
             }
-            world.until_session(
-                |session| !session.desktop().awaits_lock_frame(),
-                "the lock shown",
-            );
+            if front {
+                world.until_session(
+                    |session| !session.desktop().awaits_lock_frame(),
+                    "the lock shown",
+                );
+            } else {
+                world.pump();
+                prop_assert!(world.session.desktop().is_locked());
+                prop_assert!(stand_in.locked_hint());
+                prop_assert_eq!(stand_in.inhibitors().1, 0);
+            }
             if let Some(from) = hidden_from {
                 prop_assert!(!film.borrow()[from..].iter().any(|frame| shows_the_window(frame)));
             }
-            prop_assert!(!stand_in.locked_hint() || last_hides(&film));
-            let let_go = stand_in.inhibitors().1 == 0;
-            prop_assert!(!(let_go && world.session.desktop().is_locked()) || last_hides(&film));
+            // In front, what the screen shows is the session's last frame.
+            if front {
+                prop_assert!(!stand_in.locked_hint() || last_hides(&film));
+                let let_go = stand_in.inhibitors().1 == 0;
+                prop_assert!(!(let_go && world.session.desktop().is_locked()) || last_hides(&film));
+            }
         }
     }
 }

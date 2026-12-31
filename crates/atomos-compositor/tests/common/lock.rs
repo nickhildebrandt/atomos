@@ -4,6 +4,7 @@
 //! client of the lock's role that locks the session, shows its lock
 //! surface and unlocks it again.
 
+use atomos_compositor::session::Screen;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::ExtSessionLockV1;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -30,7 +31,7 @@ pub(crate) struct Locker {
 
 /// A lock client, its seat bound, that asked to lock the session; waits
 /// until the session is locked.
-pub(crate) fn lock_client(world: &mut World) -> Locker {
+pub(crate) fn lock_client<S: Screen>(world: &mut World<S>) -> Locker {
     let mut guest = world.shell(ShellRole::Lock);
     let (seat, lock) = world.as_guest(&mut guest, |world| {
         let seat = world.seat();
@@ -44,7 +45,7 @@ pub(crate) fn lock_client(world: &mut World) -> Locker {
 
 /// A lock surface of `locker`'s lock shown in blue, once the lock was told
 /// `locked`.
-pub(crate) fn lock_screen(world: &mut World, locker: &mut Locker) -> WlSurface {
+pub(crate) fn lock_screen<S: Screen>(world: &mut World<S>, locker: &mut Locker) -> WlSurface {
     let lock = locker.lock.clone();
     world.as_guest(&mut locker.guest, |world| {
         let surface = world.lock_surface(&lock, BLUE);
@@ -54,7 +55,7 @@ pub(crate) fn lock_screen(world: &mut World, locker: &mut Locker) -> WlSurface {
 }
 
 /// The session unlocked by `locker`'s lock; waits until it is.
-pub(crate) fn unlock(world: &mut World, locker: &mut Locker) {
+pub(crate) fn unlock<S: Screen>(world: &mut World<S>, locker: &mut Locker) {
     let lock = locker.lock.clone();
     world.as_guest(&mut locker.guest, |world| {
         lock.unlock_and_destroy();
