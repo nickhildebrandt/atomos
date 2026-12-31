@@ -17,7 +17,7 @@ use atomos_archive_manager::delete_dialog::DeleteDialog;
 use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::messages;
 use atomos_archive_manager::properties::Properties;
-use atomos_archive_manager::session::{Failure, Session};
+use atomos_archive_manager::session::{Failure, Session, Task};
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager::window::operations::{self, Which};
@@ -982,9 +982,12 @@ fn members() {
     window.close();
     until("the folder goes with its window", || !folder.exists());
     // Work asked once the window closed never starts.
-    let late =
-        glib::MainContext::default()
-            .block_on(window.session().run(Scope::Write, "late", |_| Ok(())));
+    let late = glib::MainContext::default().block_on(window.session().run(
+        Scope::Write,
+        Task::Adding,
+        "late",
+        |_| Ok(()),
+    ));
     assert!(matches!(late, Err(Failure::Closed)));
     // A folder made as the window closed is removed, not kept.
     assert_eq!(
@@ -1238,11 +1241,12 @@ fn shown_operation(operations: &Operations, title: &str) -> Operation {
     found().unwrap_or_else(|| panic!("no {title}"))
 }
 
-/// Runs `work` in `session`'s scope `scope` as `title`, its result put in
-/// the cell returned once it ends.
+/// Runs `work`, the `task` it does, in `session`'s scope `scope` as
+/// `title`, its result put in the cell returned once it ends.
 fn started<T: Send + 'static>(
     session: &atomos_archive_manager::session::Session,
     scope: Scope,
+    task: Task,
     title: &'static str,
     work: impl FnOnce(&atomos_archive_manager_model::control::Control) -> Result<T, Error>
     + Send
@@ -1252,7 +1256,7 @@ fn started<T: Send + 'static>(
     let held = ended.clone();
     let running = session.clone();
     glib::spawn_future_local(async move {
-        held.replace(Some(running.run(scope, title, work).await));
+        held.replace(Some(running.run(scope, task, title, work).await));
     });
     ended
 }
@@ -1310,7 +1314,7 @@ fn stopped() {
     let (window, _root, _path) = operated("project.tar.gz");
     let session = window.session();
     let operations = operations_of_application();
-    let ended = started(&session, Scope::View, "waiting", waiting);
+    let ended = started(&session, Scope::View, Task::Testing, "waiting", waiting);
     until("the work runs", || session.busy());
     assert!(!enabled(&window, "win.delete"));
     assert!(
@@ -1343,9 +1347,12 @@ fn stopped() {
         let session = session.clone();
         async move {
             session
-                .run(Scope::View, "panicking", |_| -> Result<(), Error> {
-                    panic!("on purpose")
-                })
+                .run(
+                    Scope::View,
+                    Task::Testing,
+                    "panicking",
+                    |_| -> Result<(), Error> { panic!("on purpose") },
+                )
                 .await
         }
     });
@@ -1372,6 +1379,7 @@ fn stopped() {
     let failed = started(
         &session,
         Scope::View,
+        Task::Testing,
         "failing",
         move |_| -> Result<(), Error> {
             failing.passed();
@@ -1401,6 +1409,7 @@ fn panicked_said(session: &Session, operations: &Operations) {
     let fell = started(
         session,
         Scope::View,
+        Task::Testing,
         "falling",
         move |_| -> Result<(), Error> {
             opened.passed();
@@ -1428,16 +1437,16 @@ fn closed_with_work() {
     let operations = operations_of_application();
     let release = Gate::default();
     let released = release.clone();
-    let written = started(&session, Scope::Write, "writing", move |_| {
+    let written = started(&session, Scope::Write, Task::Adding, "writing", move |_| {
         released.passed();
         Ok(7)
     });
     let failing_release = release.clone();
-    let failed = started(&session, Scope::Write, "failing", move |_| {
+    let failed = started(&session, Scope::Write, Task::Adding, "failing", move |_| {
         failing_release.passed();
         Err::<(), _>(Error::AddedToItself)
     });
-    let looked = started(&session, Scope::View, "looking", waiting);
+    let looked = started(&session, Scope::View, Task::Testing, "looking", waiting);
     let writing = shown_operation(&operations, "writing");
     let failing = shown_operation(&operations, "failing");
     let looking = shown_operation(&operations, "looking");
@@ -1491,6 +1500,15 @@ fn closed_with_work() {
         failing.status(),
         messages::translated(messages::ADDED_TO_ITSELF)
     );
+    // The journal says the task by its kind, never the operation's title,
+    // which names the archive (REQ-SEC-250).
+    let unwritten = journal::awaited(Sought::Failure(Task::Adding.failed()));
+    assert_eq!(unwritten.priority, Priority::Warning);
+    assert_eq!(
+        unwritten.text,
+        "files could not be added to an archive after its window closed: an archive cannot \
+         be added to itself"
+    );
     assert!(!session.busy());
     until("the session lets it go", || services.held().is_empty());
 }
@@ -1535,7 +1553,7 @@ fn closed_and_cancelled() {
     let (window, _root, _path) = operated("project.tar.gz");
     let session = window.session();
     let operations = operations_of_application();
-    let written = started(&session, Scope::Write, "cancelled", waiting);
+    let written = started(&session, Scope::Write, Task::Adding, "cancelled", waiting);
     let writing = shown_operation(&operations, "cancelled");
     // The cancel comes from the question's answer, on this thread.
     let closed_when_cancelled = std::rc::Rc::new(std::cell::Cell::new(None));

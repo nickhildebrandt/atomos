@@ -64,7 +64,7 @@ impl ApplicationImpl for Application {
                     Pacing::Itself,
                 )
             });
-        atomos_journal::failed_if(
+        crate::journal::failed_if(
             &started.map(|started| {
                 let started = Rc::new(started);
                 let _before = watchdog::watch_main_loop(Some(Rc::clone(&started)));

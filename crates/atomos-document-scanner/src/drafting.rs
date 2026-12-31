@@ -32,7 +32,10 @@ use atomos_scanner_interface::service::MAXIMUM_PAGE_BYTES;
 /// The name of the document's draft in the app's store: it keeps one.
 pub const DOCUMENT: &str = "document";
 
-/// What keeping or reading a draft failed with.
+/// What keeping or reading a draft failed with: never by the draft's
+/// path, which is below the person's home and so their content, which no
+/// journal entry holds (CONTRIBUTING §12d); a file of the draft is said
+/// by its name in the draft, which the app gives it.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The store refused.
@@ -214,7 +217,7 @@ impl Drafts {
                 &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
                 format_args!(
                     "the drafts could not be swept: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }
@@ -296,9 +299,11 @@ fn work(store: &Store, asked: &mpsc::Receiver<Job>) {
             atomos_journal::say(
                 Priority::Warning,
                 &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
+                // Never where: the draft lies below the person's home
+                // (CONTRIBUTING §12d).
                 format_args!(
                     "the draft could not be kept: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }

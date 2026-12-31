@@ -150,7 +150,7 @@ pub fn provided_on(
                     &CLOCKS_SHELL_LISTS_NOT_SERVED,
                     format_args!(
                         "the Clocks could not be served to the desktop shell: {}",
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
             })
@@ -294,7 +294,7 @@ fn told(journal: &mut dyn Journal, result: Result<bool, glib::Error>, what: &str
         journal.say(
             Priority::Warning,
             &CLOCKS_SHELL_NOT_TOLD,
-            format_args!("{what}: {}", atomos_error::said(&error)),
+            format_args!("{what}: {}", atomos_desktop_kit::journal::said(&error)),
         );
     }
 }
@@ -322,7 +322,7 @@ mod tests {
         assert!(
             journal.entries[0]
                 .text
-                .ends_with("The connection is closed")
+                .ends_with(": G_IO_ERROR_CLOSED (its text withheld)")
         );
     }
 }
