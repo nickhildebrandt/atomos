@@ -160,7 +160,7 @@ fn next(summary: &mut Summary, facts: &Facts) {
 
 /// The project beside `guard` founded under it: its first administrator,
 /// `administrator` with their `mail`, the vault made encrypted to their key,
-/// and the project's recovery key, its words and its blank sheet written
+/// and the project's recovery key, its words and its emergency sheet written
 /// where `writing` names files.
 ///
 /// # Errors

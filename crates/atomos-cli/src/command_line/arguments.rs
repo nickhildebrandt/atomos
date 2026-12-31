@@ -1158,8 +1158,8 @@ pub enum Administrators {
         /// vouched for it, for they may hold its paper.
         #[arg(long)]
         rotate_recovery: bool,
-        /// Where the new recovery key's words and blank sheet go, with
-        /// `--rotate-recovery` only.
+        /// Where the new recovery key's words and its emergency sheet go,
+        /// with `--rotate-recovery` only.
         #[command(flatten)]
         writing: RecoveryWriting,
     },
@@ -1340,7 +1340,8 @@ pub struct InitArguments {
     /// told what needs you.
     #[arg(long)]
     pub mail: Option<String>,
-    /// Where the project's recovery key's words go, and its blank sheet.
+    /// Where the project's recovery key's words go, and its emergency
+    /// sheet.
     #[command(flatten)]
     pub writing: RecoveryWriting,
     /// How many people work from the project's site: a fact only you know,
@@ -1517,7 +1518,7 @@ pub enum Keys {
     },
 }
 
-/// Where a new recovery key's words go, and its blank sheet: for every
+/// Where a new recovery key's words go, and its emergency sheet: for every
 /// command that shows them -- `init`, `key create recovery`, `key rotate
 /// recovery` and `admin remove --rotate-recovery`.
 #[derive(Debug, clap::Args)]
@@ -1526,9 +1527,11 @@ pub struct RecoveryWriting {
     /// there, rather than show them: they are kept nowhere else.
     #[arg(long)]
     pub recovery_key_file: Option<PathBuf>,
-    /// Write the recovery key's blank sheet to this file, which must not be
-    /// there, before its words are shown: its title and 27 numbered boxes,
-    /// and no word -- for any printer, the words then written in by hand.
+    /// Write the recovery key's emergency sheet to this file, which must not
+    /// be there, before its words are shown: a PDF for any printer of the
+    /// project, the key's 27 numbered boxes, empty, and where the paper is
+    /// kept, the cold-start card after it -- the words then written in by
+    /// hand, never printed.
     #[arg(long, value_name = "FILE")]
     pub blank_sheet_output: Option<PathBuf>,
 }

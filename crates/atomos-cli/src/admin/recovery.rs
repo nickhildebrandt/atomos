@@ -46,6 +46,7 @@ use atomos_vault::administrator::{
 use atomos_vault::project;
 use atomos_yaml_edit::Replacement;
 
+use super::sheet::{self, Said};
 use super::{
     ADMITTING, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write, read,
     readable, recipients, same_recipients, taken_away, together,
@@ -65,7 +66,7 @@ const UNMADE: &str = "Nothing was made: the project and its vault are as they we
 
 /// The language the recovery key's words are written in: the command
 /// line's, English (CONTRIBUTING §1).
-const WORDS: Language = Language::English;
+pub(super) const WORDS: Language = Language::English;
 
 /// What `admitted.by` says of an admission the recovery key made.
 const BY: &str = atomos_config::schema::recovery::BY;
@@ -78,14 +79,15 @@ const MAKING: Undoing = Undoing {
 };
 
 /// Where a new recovery key's words go -- a file named, rather than shown --
-/// and where its blank sheet goes, written before they are shown.
+/// and where its emergency sheet goes, written before they are shown.
 pub(crate) type Writing<'a> = (Option<&'a Path>, Option<&'a Path>);
 
 /// `atomos key create recovery`: a recovery key for the project whose file
 /// is `project`, which has none -- vouched for by the administrator at the
 /// keyboard, the vault encrypted to it as well, once its words are shown --
 /// or written to the file `writing` names -- and typed back from the paper;
-/// its blank sheet written first, where `writing` names one. Rehearsed,
+/// its emergency sheet written first, where `writing` names one, and its
+/// print recorded. Rehearsed,
 /// every check made that needs no passphrase, and nothing written or asked.
 ///
 /// # Errors
@@ -140,7 +142,10 @@ fn made_rehearsed(
     summary.row(["Scope", &before.name.value]);
     summary.row(["Made by", &admin.name]);
     if let Some(sheet) = writing.1 {
-        summary.row(["Blank sheet", &format!("written to {}", sheet.display())]);
+        summary.row([
+            "Emergency sheet",
+            &format!("written to {}, and its print recorded", sheet.display()),
+        ]);
     }
     summary.row([
         "Words",
@@ -217,7 +222,8 @@ pub(crate) fn made_with(
     crate::register::writable(project)?;
     let ceremony = Ceremony::begin(&first, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
-    sheet_first(&scope, sheet, output)?;
+    let said = Said::of(project, &before, &admin.name);
+    sheet_first(&said, &scope, sheet, output)?;
     let (committed, event) = taken_back(
         written_down(ceremony, (&scope, file), (asking, output)),
         (sheet, HELD_SHEET),
@@ -230,17 +236,16 @@ pub(crate) fn made_with(
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
+        let printed = printed(sheet, &said, (&record, own))?;
         // The register's act naming it judged before anything is written.
         let logging = crate::register::recovering(guard, own, &record.key, output)?;
         let original = crate::reading::hand_written(project)?;
-        let changed = change::changed(
-            &original,
-            &[Change::RecoveryMade {
-                record: &record,
-                by: &admin.name,
-                signature: &signature,
-            }],
-        )?;
+        let edit = Change::RecoveryMade {
+            record: &record,
+            by: &admin.name,
+            signature: &signature,
+        };
+        let changed = change::changed(&original, &with_print(edit, printed.as_ref(), &admin.name))?;
         let mut opened = guard.opened_with(own)?;
         same_recipients(project, &opened, &recipients(project, &before)?)?;
         readable(project, &changed)?;
@@ -358,7 +363,8 @@ pub(crate) fn rotated_with(
     let authority = Administrator::signed(&own.public()?.fingerprint());
     let ceremony = Ceremony::replace(&authority, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
-    sheet_first(&scope, sheet, output)?;
+    let said = Said::of(project, &before, &admin.name);
+    sheet_first(&said, &scope, sheet, output)?;
     let (committed, event) = taken_back(
         written_down(ceremony, (&scope, file), (asking, output)),
         (sheet, HELD_SHEET),
@@ -371,6 +377,7 @@ pub(crate) fn rotated_with(
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
+        let printed = printed(sheet, &said, (&record, own))?;
         // The vault's lock taken first: the register's checkpoint seed,
         // where it is made, is written through it too. The register's act
         // naming it judged before anything is written.
@@ -388,17 +395,15 @@ pub(crate) fn rotated_with(
         .signed_by(own)?
         .to_string();
         let original = crate::reading::hand_written(project)?;
-        let changed = change::changed(
-            &original,
-            &[Change::RecoveryRotated {
-                old: &old,
-                new: &record,
-                by: &admin.name,
-                signature: &signature,
-                uses: read_uses.len(),
-                link: &linked,
-            }],
-        )?;
+        let edit = Change::RecoveryRotated {
+            old: &old,
+            new: &record,
+            by: &admin.name,
+            signature: &signature,
+            uses: read_uses.len(),
+            link: &linked,
+        };
+        let changed = change::changed(&original, &with_print(edit, printed.as_ref(), &admin.name))?;
         let opened = guard.opened_with(own)?;
         let listed = recipients(project, &before)?;
         same_recipients(project, &opened, &listed)?;
@@ -462,30 +467,75 @@ fn replaced(
         .collect()
 }
 
-/// The blank sheet of the recovery key of the project `scope`, written to
+/// The emergency sheet of the recovery key of the project `scope`, saying
+/// `said`, and the cold-start card after it ([`sheet::papers`]), written to
 /// `sheet` where one is named -- before its words are shown, so that they
-/// go onto it: its title, the language and 27 numbered boxes, and no word,
-/// a page any printer may print, the words then written in by hand.
+/// go onto it: the key's 27 numbered boxes, empty, a file any printer may
+/// print, the words then written in by hand.
 ///
 /// # Errors
 ///
-/// A file that is there, or one that cannot be written.
-fn sheet_first(scope: &str, sheet: Option<&Path>, output: &Output) -> Result<(), Error> {
+/// A file that is there, one that cannot be written, or a paper the
+/// writer cannot set.
+fn sheet_first(
+    said: &Said,
+    scope: &str,
+    sheet: Option<&Path>,
+    output: &Output,
+) -> Result<(), Error> {
     let Some(file) = sheet else {
         return Ok(());
     };
-    let written = Presentation::blank_sheet::<ProjectRecoveryKey>(scope, WORDS)?;
+    let papers = sheet::papers(said, scope)?;
     free(Some(file))?;
-    kept_new(file, written.text().expose_secret(), READABLE)?;
-    let mut summary = Summary::new("Blank sheet written");
+    kept_new(file, &papers, READABLE)?;
+    let mut summary = Summary::new("Emergency sheet written");
     summary.row(["Written to", &file.display().to_string()]);
     summary.row([
         "Print it",
-        "now, on any printer: it holds the key's title and 27 numbered boxes, and no word -- \
-         write the words in by hand as they are shown",
+        "now, on any printer, on A4 or Letter: the emergency sheet -- the project, what the \
+         sheet may do, the key's 27 numbered boxes, empty, and where it is kept -- then the \
+         cold-start card, which holds no secret. Write the words in by hand as they are shown",
     ]);
     output.summary(&summary);
     Ok(())
+}
+
+/// `made`, the change that writes a new recovery key, and the record of
+/// its emergency sheet's print by `by` after it, where one was printed.
+fn with_print<'a>(
+    made: Change<'a>,
+    printed: Option<&'a (atomos_vault::administrator::Sheet, String)>,
+    by: &'a str,
+) -> Vec<Change<'a>> {
+    let mut changes = vec![made];
+    changes.extend(printed.map(|(printed, signature)| Change::SheetPrinted {
+        printed,
+        by,
+        signature,
+    }));
+    changes
+}
+
+/// The print of the emergency sheet saying `said`, where `sheet` names its
+/// file, as the administrator whose key is `own` signs it, of the recovery
+/// key `record`: the record and the signature.
+///
+/// # Errors
+///
+/// A key that cannot sign.
+fn printed(
+    sheet: Option<&Path>,
+    said: &Said,
+    (record, own): (&Recovery, &PrivateKey),
+) -> Result<Option<(atomos_vault::administrator::Sheet, String)>, Error> {
+    sheet
+        .map(|_| {
+            let printed = said.sheet(record.key.fingerprint());
+            let signature = printed.signed_by(own)?.to_string();
+            Ok((printed, signature))
+        })
+        .transpose()
 }
 
 /// The project's record of its recovery key, its file's `recovery` block:
@@ -549,7 +599,11 @@ fn written_down(
     let mut summary = Summary::new("Recovery key to write down");
     if let Some(file) = file {
         let presentation = ceremony.presentation(Surface::File, name)?;
-        kept_new(file, presentation.rows_text().expose_secret(), 0o600)?;
+        kept_new(
+            file,
+            presentation.rows_text().expose_secret().as_bytes(),
+            0o600,
+        )?;
         summary.row(["Key", presentation.title()]);
         summary.row([
             "Written to".to_owned(),
@@ -797,23 +851,23 @@ pub(crate) fn free_both((file, sheet): Writing<'_>) -> Result<(), Error> {
     free(sheet)?;
     anyhow::ensure!(
         file.is_none() || file != sheet,
-        "--recovery-key-file and --blank-sheet-output name one file: the words and the blank \
-         sheet go to two"
+        "--recovery-key-file and --blank-sheet-output name one file: the words and the \
+         emergency sheet go to two"
     );
     Ok(())
 }
 
-/// `text` written to `file`, new, with `mode`: never over one made
+/// `contents` written to `file`, new, with `mode`: never over one made
 /// meanwhile.
 ///
 /// # Errors
 ///
 /// The file is there, or cannot be written.
-fn kept_new(file: &Path, text: &str, mode: u32) -> Result<(), Error> {
+fn kept_new(file: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
     let written = crate::material::keep_file(
         super::directory_of(file),
         &super::file_name(file),
-        text,
+        contents,
         mode,
     )?;
     anyhow::ensure!(
@@ -851,9 +905,9 @@ fn put_in_place(
 /// not made.
 const HELD_KEY: &str = "a key the project does not name";
 
-/// What the file of a new recovery key's blank sheet holds, where the key
-/// was not made.
-const HELD_SHEET: &str = "the blank sheet of a key that was not made";
+/// What the file of a new recovery key's emergency sheet holds, where the
+/// key was not made.
+const HELD_SHEET: &str = "the emergency sheet of a key that was not made";
 
 /// `done`, and, where it failed, the file `file` written before it -- where
 /// one was -- taken away again, as it holds `what`: no file holds a key the
@@ -902,9 +956,9 @@ fn shown(summary: &mut Summary, presentation: &Presentation) {
 }
 
 /// What to do with the key, said in `summary` -- `in_file` where its words
-/// were written to a file rather than shown: on paper, by the ways its kind
-/// reaches paper, typed back before anything is made, and used where no
-/// administrator is left.
+/// were written to a file rather than shown: on paper, kept apart, by the
+/// ways its kind reaches paper, typed back before anything is made, and
+/// used where no administrator is left.
 fn kept_safe(summary: &mut Summary, in_file: bool) {
     summary.section("Keep it");
     summary.row([
@@ -919,6 +973,7 @@ fn kept_safe(summary: &mut Summary, in_file: bool) {
              the project"
         },
     ]);
+    summary.row(["Where", atomos_status::card::KEPT_APART]);
     for advice in ProjectRecoveryKey::PRINTED
         .iter()
         .filter_map(|print| offered(*print))
@@ -937,14 +992,15 @@ fn kept_safe(summary: &mut Summary, in_file: bool) {
 }
 
 /// What the command line offers of `print`, a way the recovery key's kind
-/// reaches paper: the blank sheet; the words through a printer wait for the
-/// secret job, which holds them in memory alone.
+/// reaches paper: the emergency sheet; the words through a printer wait for
+/// the secret job, which holds them in memory alone.
 fn offered(print: Print) -> Option<&'static str> {
     match print {
         Print::BlankSheet => Some(
             "`--blank-sheet-output <file>`, given to the command that shows the words, writes \
-             their blank sheet before them -- the title and 27 numbered boxes, no word -- for any \
-             printer; the words go in by hand, never through a printer, as its spool keeps what \
+             their emergency sheet before them, as PDF for any printer -- the project, the key's \
+             27 numbered boxes, empty, and where the paper is kept -- and the cold-start card \
+             after it; the words go in by hand, never through a printer, as its spool keeps what \
              it prints",
         ),
         Print::AttachedPrinter | Print::SecretJob => None,
@@ -955,7 +1011,11 @@ fn offered(print: Print) -> Option<&'static str> {
 /// signed of its recovery key signed again: by `by` with `key`, where they
 /// removed `whose` -- the voucher and each replacement; their
 /// confirmations are withdrawn with them, and the uses said again -- or
-/// by `whose` themselves, their key renewed, every one of them.
+/// by `whose` themselves, their key renewed, every one of them and each
+/// print of the emergency sheet they made that is taken as their old key
+/// signed it -- one edited or written by hand in their name is left as it
+/// is, still not taken. A print by one removed is left as it is, no longer
+/// taken: they handled the paper, and the sheet is said outdated.
 ///
 /// # Errors
 ///
@@ -1005,6 +1065,19 @@ pub(crate) fn vouched_again(
         };
         confirmations.push((index, signature));
     }
+    // A print is signed anew by one renewed, where it is taken as their
+    // old key signed it: a record edited or written by hand in their name
+    // is left as it is, still said as not taken. One removed handled the
+    // paper, and theirs is left to be said outdated.
+    let mut prints = Vec::new();
+    if by == whose {
+        let theirs = recovery.printed.iter().enumerate();
+        for (index, printed) in theirs.filter(|(_, printed)| printed.by.value == whose) {
+            if let Some(record) = schema::taken(&display, printed, &read.administrators) {
+                prints.push((index, record.signed_by(key)?.to_string()));
+            }
+        }
+    }
     let mut changes: Vec<Change<'_>> = made
         .iter()
         .map(|signature| Change::RecoveryVouched { by, signature })
@@ -1027,6 +1100,14 @@ pub(crate) fn vouched_again(
                     signature,
                 },
                 None => Change::ConfirmationWithdrawn { index: *index },
+            }),
+    );
+    changes.extend(
+        prints
+            .iter()
+            .map(|(index, signature)| Change::PrintVouched {
+                index: *index,
+                signature,
             }),
     );
     Ok(change::changed(&source, &changes)?)
@@ -1175,7 +1256,7 @@ mod tests {
         assert!(!file.exists());
         // A file made meanwhile is never written over.
         std::fs::write(&file, "another's").expect("written");
-        let error = kept_new(&file, "words", 0o600).expect_err("refused");
+        let error = kept_new(&file, b"words", 0o600).expect_err("refused");
         assert!(
             error.to_string().contains("was made meanwhile"),
             "{}",
@@ -1183,7 +1264,7 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&file).expect("there"), "another's");
         std::fs::remove_file(&file).expect("taken away");
-        kept_new(&file, "words", 0o600).expect("written");
+        kept_new(&file, b"words", 0o600).expect("written");
         assert_eq!(std::fs::read_to_string(&file).expect("there"), "words");
         std::fs::remove_file(&file).expect("taken away");
         // A directory where the file was is not taken away, and is said.
@@ -1229,8 +1310,9 @@ mod tests {
         assert_eq!(summary, expected);
     }
 
+    /// Verifies: REQ-STATUS-35. Technique: partition. Oracle: specification.
     #[test]
-    fn the_advice_offers_the_blank_sheet_and_asks_for_the_words_back() {
+    fn the_advice_keeps_the_paper_apart_offers_the_emergency_sheet_and_asks_for_the_words_back() {
         for in_file in [false, true] {
             let mut summary = Summary::new("advice");
             kept_safe(&mut summary, in_file);
@@ -1249,11 +1331,20 @@ mod tests {
                 },
             ]);
             expected.row([
+                "Where",
+                "Keep the paper in the business, apart from every administrator's computer -- a \
+                 bag that carries the computer and the paper together gives a thief as much of \
+                 the project as its administrator has -- and apart from any access to the \
+                 project's copies outside its sites; keep the paper and that access where a fire \
+                 at the site reaches neither. Whoever holds the paper holds the project.",
+            ]);
+            expected.row([
                 "On a sheet",
                 "`--blank-sheet-output <file>`, given to the command that shows the words, \
-                 writes their blank sheet before them -- the title and 27 numbered boxes, no word \
-                 -- for any printer; the words go in by hand, never through a printer, as its \
-                 spool keeps what it prints",
+                 writes their emergency sheet before them, as PDF for any printer -- the project, \
+                 the key's 27 numbered boxes, empty, and where the paper is kept -- and the \
+                 cold-start card after it; the words go in by hand, never through a printer, as \
+                 its spool keeps what it prints",
             ]);
             expected.row([
                 "Then",
@@ -1265,6 +1356,41 @@ mod tests {
                  is left; every use is recorded and said",
             ]);
             assert_eq!(summary, expected);
+        }
+    }
+
+    /// Verifies: REQ-STATUS-39. Technique: partition. Oracle: specification.
+    #[test]
+    fn every_command_that_shows_the_words_says_its_paper_is_the_emergency_sheet() {
+        // Each command that shows a recovery key's words (`key create` and
+        // `key rotate` for `recovery`) asked for the help of its
+        // `--blank-sheet-output`. Oracle: the paper as the emergency sheet
+        // writes it -- the emergency sheet and the cold-start card, as PDF,
+        // the words written in by hand -- held by hand, and no word of the
+        // sheet of boxes alone it was before.
+        use clap::CommandFactory as _;
+
+        let grammar = crate::command_line::arguments::Cli::command();
+        for path in [
+            &["init"][..],
+            &["key", "create"],
+            &["key", "rotate"],
+            &["admin", "remove"],
+        ] {
+            let command = path
+                .iter()
+                .try_fold(&grammar, |command, word| command.find_subcommand(word))
+                .expect("the command is there");
+            let help = command
+                .get_arguments()
+                .find(|argument| argument.get_long() == Some("blank-sheet-output"))
+                .and_then(clap::Arg::get_help)
+                .map(ToString::to_string)
+                .expect("the command has --blank-sheet-output and its help");
+            for said in ["emergency sheet", "PDF", "cold-start card", "by hand"] {
+                assert!(help.contains(said), "{path:?}: {help}");
+            }
+            assert!(!help.contains("its title and"), "{path:?}: {help}");
         }
     }
 }
