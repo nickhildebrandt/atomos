@@ -503,7 +503,7 @@ workload on ordinary storage, and every site's own workload, starts
 elsewhere only after one administrator declares its site out of service,
 which
 [decision 0420](../decisions/0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
-calls `atomos site out-of-service` and the ruled tree spells `site
+calls the site's taking *out of service* and the ruled tree spells `site
 evacuate` (CLI-180); the command and its row are the block sitestart's.
 
 The noun `device` and the verbs `admit`, `lock`, `unlock`, `revoke`, `lift`
