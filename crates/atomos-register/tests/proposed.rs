@@ -199,30 +199,33 @@ fn an_act_s_signatures_are_judged_in_their_order_and_the_first_refused_says_why(
         None,
     );
     let lock = bare(Kind::Lock, Subject::Device, laptop);
+    let statement = lock.statement().expect("a statement").text();
     let stranger = key();
     let forged = Schemed::Ed25519(
-        Signature::made(
-            &office.anna,
-            "atomos-register-unlock",
-            lock.statement().as_bytes(),
-        )
-        .expect("a signature in another namespace"),
+        Signature::made(&office.anna, "atomos-register/unlock", statement.as_bytes())
+            .expect("a signature in another namespace"),
     );
-    let mut stranger_first = signed(lock.clone(), &[&stranger]);
-    stranger_first.signatures.push(forged.clone());
+    // The stranger's signature, then the forged one after it -- and the
+    // forged one before it.
+    let by_stranger = signed(lock, &[&stranger]).text();
+    let stranger_first = atomos_register::act::read(format!("{by_stranger}{forged}").as_bytes())
+        .expect("a lock, a stranger's signature first");
     assert_eq!(
         office.register.judge(&stranger_first),
         Err(Refusal::Stranger {
             fingerprint: public(&stranger).fingerprint()
         })
     );
-    let mut forged_first = signed(lock, &[&stranger]);
-    forged_first.signatures.insert(0, forged);
+    let after = by_stranger
+        .strip_prefix(statement.as_str())
+        .expect("its statement first");
+    let forged_first = atomos_register::act::read(format!("{statement}{forged}{after}").as_bytes())
+        .expect("a lock, a forged signature first");
     assert_eq!(
         office.register.judge(&forged_first),
         Err(Refusal::Forged {
             fingerprint: public(&office.anna).fingerprint(),
-            namespace: "atomos-register-lock".to_owned()
+            namespace: "atomos-register/lock".to_owned()
         })
     );
 }

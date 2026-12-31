@@ -89,9 +89,10 @@ pub enum Unmade {
     /// The TPM made no quote.
     #[error("the TPM made no quote of the admission")]
     Quote(#[source] Unquoted),
-    /// The act could not be signed.
+    /// The act could not be signed: a fact no statement of the form holds,
+    /// or the key could not sign.
     #[error("the admission could not be signed")]
-    Signed(#[source] atomos_vault::administrator::Error),
+    Signed(#[source] atomos_statement::Unsigned),
     /// The act, signed, is none the register's reader takes: a fact
     /// past what an act writes.
     #[error("the admission made is none the register reads")]
@@ -159,7 +160,10 @@ pub fn made(
     };
     // Written without its quote, the act's every line has a digest; the
     // TPM quotes it, and the act is written again with the quote put in.
-    let digest = act.quoted();
+    let digest = act
+        .quoted()
+        .map_err(atomos_statement::Unsigned::Form)
+        .map_err(Unmade::Signed)?;
     (device.quote, device.signature) = quote(&digest).map_err(Unmade::Quote)?;
     act.body = Body::Admission(Admission {
         device: Some(device),

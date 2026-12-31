@@ -45,6 +45,11 @@ use atomos_vault::administrator::Day;
 
 use crate::kind::{Kind, LEDGER};
 
+/// The longest value of an entry's field, in bytes: a digest, a log's
+/// head, a day, a line of why -- below the form's own bound, which holds a
+/// register's act's longer parts (`atomos_statement::LONGEST_VALUE`).
+pub const LONGEST_VALUE: usize = 1024;
+
 /// A log's head an entry names: the size of the log, and the root of its
 /// tree -- the ledger's its actor saw, or the register's its actor was
 /// judged against.
@@ -164,6 +169,20 @@ pub enum Error {
         /// What it holds.
         holds: &'static str,
     },
+    /// A value longer than a field of the project ledger holds.
+    #[error(
+        "the entry's `{key}` is {length} bytes, and a field of the ledger holds at most \
+         {LONGEST_VALUE}"
+    )]
+    Long {
+        /// The field.
+        key: String,
+        /// How long its value is.
+        length: usize,
+    },
+    /// A value no statement of the form holds.
+    #[error("the entry is no statement of the one form")]
+    Form(#[source] Malformed),
     /// A statement that reads, and is not written in the one way its
     /// entry is.
     #[error("the entry is not written in its one way: `{key}` is written {written:?}")]
@@ -260,9 +279,15 @@ fn seen(key: &'static str, written: &str) -> Result<Seen, Error> {
     Ok(Seen { size, root })
 }
 
-/// A field this crate writes: its values are its own, and always a field's.
-fn field(key: &str, value: &str) -> Result<Field, Malformed> {
-    Field::new(key, value)
+/// A field this crate writes, within the ledger's bound of a value.
+fn field(key: &str, value: &str) -> Result<Field, Error> {
+    if value.len() > LONGEST_VALUE {
+        return Err(Error::Long {
+            key: key.to_owned(),
+            length: value.len(),
+        });
+    }
+    Field::new(key, value).map_err(Error::Form)
 }
 
 impl Entry {
@@ -277,9 +302,10 @@ impl Entry {
     ///
     /// # Errors
     ///
-    /// [`Malformed`] for a value no statement holds: a message that is not
-    /// printable ASCII, or longer than a field is.
-    pub fn statement(&self) -> Result<Statement, Malformed> {
+    /// [`Error::Long`] for a value longer than [`LONGEST_VALUE`], and
+    /// [`Error::Form`] for one no statement holds: a message that is not
+    /// printable ASCII.
+    pub fn statement(&self) -> Result<Statement, Error> {
         let mut fields = vec![
             field("day", &self.day.to_string())?,
             field("after", &self.after.written())?,
@@ -302,9 +328,16 @@ impl Entry {
                 fields.push(field("version", &version.to_string())?);
                 fields.push(field("plan", &plan.to_string())?);
             }
-            Body::Fields { fields: rest, .. } => fields.extend(rest.iter().cloned()),
+            Body::Fields { fields: rest, .. } => {
+                for each in rest {
+                    fields.push(field(each.key(), each.value())?);
+                }
+            }
         }
-        Ok(Statement::new(self.kind().namespace()?, fields))
+        Ok(Statement::new(
+            self.kind().namespace().map_err(Error::Form)?,
+            fields,
+        ))
     }
 
     /// The entry `statement` is.
@@ -312,7 +345,8 @@ impl Entry {
     /// # Errors
     ///
     /// [`Error::Ledger`] and [`Error::Kind`] for a namespace that is no
-    /// kind of this ledger's, [`Error::Order`] for a field out of its
+    /// kind of this ledger's, [`Error::Long`] for a value longer than
+    /// [`LONGEST_VALUE`], [`Error::Order`] for a field out of its
     /// kind's order, [`Error::Value`] for a value its field does not hold,
     /// and [`Error::Spelling`] for an entry written in another way than its
     /// one.
@@ -326,6 +360,16 @@ impl Entry {
         let kind = Kind::read(namespace.kind()).ok_or_else(|| Error::Kind {
             word: namespace.kind().to_owned(),
         })?;
+        if let Some(long) = statement
+            .fields()
+            .iter()
+            .find(|field| field.value().len() > LONGEST_VALUE)
+        {
+            return Err(Error::Long {
+                key: long.key().to_owned(),
+                length: long.value().len(),
+            });
+        }
         let mut cursor = Cursor {
             fields: statement.fields(),
             place: 0,
@@ -476,6 +520,61 @@ mod tests {
             assert_eq!(statement.fields()[2].key(), "register");
             assert_eq!(Entry::read(&statement).expect("it reads"), entry);
         }
+    }
+
+    #[test]
+    fn a_value_longer_than_the_ledger_holds_is_neither_written_nor_read() {
+        // Technique: boundary values at the ledger's bound of a value;
+        // oracle: decision 0349 as amended by onestatement -- the form holds
+        // a register's longer parts, and an entry of the project ledger
+        // keeps the bound of 1,024 bytes it had, refused when it is written
+        // and when it is read.
+        let longest = "m".repeat(super::LONGEST_VALUE);
+        assert!(
+            read(
+                "version",
+                &[("parent", "none"), ("tree", DIGEST), ("message", &longest)]
+            )
+            .is_ok()
+        );
+        let long = format!("{longest}m");
+        assert_eq!(
+            refused(
+                "version",
+                &[("parent", "none"), ("tree", DIGEST), ("message", &long)]
+            ),
+            Error::Long {
+                key: "message".to_owned(),
+                length: super::LONGEST_VALUE + 1
+            }
+        );
+        let entry = Entry {
+            day: "2026-12-27".parse().expect("a day"),
+            after: Seen::empty(),
+            register: Seen::empty(),
+            body: Body::Version {
+                parent: None,
+                tree: DIGEST.parse().expect("a digest"),
+                message: long,
+            },
+        };
+        let error = entry.statement().expect_err("too long");
+        assert_eq!(
+            error.to_string(),
+            "the entry's `message` is 1025 bytes, and a field of the ledger holds at most 1024"
+        );
+        let unprintable = Entry {
+            body: Body::Version {
+                parent: None,
+                tree: DIGEST.parse().expect("a digest"),
+                message: "tab\there".to_owned(),
+            },
+            ..entry
+        };
+        assert!(matches!(
+            unprintable.statement(),
+            Err(Error::Form(atomos_statement::Malformed::Value { .. }))
+        ));
     }
 
     #[test]
