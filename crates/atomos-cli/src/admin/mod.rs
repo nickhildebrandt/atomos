@@ -46,7 +46,7 @@ use atomos_vault::administrator::{
 use atomos_vault::project;
 use atomos_yaml_edit::{self as edit, Replacement};
 
-use crate::derived::Rotations;
+use crate::derived::{Rotation, Rotations};
 use crate::vault::{self, Asking};
 
 /// The project's file whose path is `project`, as atomos reads it: its
@@ -1528,20 +1528,42 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
     }
     match rotations {
         Rotations::Read(derived) => match derived.get(entry) {
-            Some((_, Some(rotation))) => format!("made by atomos: `{rotation}`"),
-            Some((what, None)) => {
+            Some((_, Rotation::By(rotation))) => format!("made by atomos: `{rotation}`"),
+            Some((what, Rotation::Cluster)) => {
                 format!("{what}: kept for the cluster's life, never rotated (roadmap M18.13)")
             }
+            Some((what, Rotation::Leaving)) => leaving(what),
+            // The backup key no machine is backed up with now still opens
+            // what the machines deposited to it, a lost one's among them.
+            None if entry == atomos_vault::deposit::ENTRY => leaving(BACKUP_KEY),
             None => format!(
                 "kept by atomos for what no machine of the project derives now: nothing reads \
                  it, and `atomos vault delete {entry}` takes it out"
             ),
         },
+        Rotations::Unread(_) if entry == atomos_vault::deposit::ENTRY => leaving(BACKUP_KEY),
         Rotations::Unread(why) => format!(
             "kept by atomos, and made anew by `atomos key rotate` of its kind, which reads the \
              project's machines -- they do not read now: {why}"
         ),
     }
+}
+
+/// What the project's backup key is, where no machine of the project says
+/// it.
+const BACKUP_KEY: &str = "the project's backup key";
+
+/// How the project's backup key pair, `what`, is rotated as a holder of
+/// `full` leaves -- not yet -- and why it is kept whatever the machines say
+/// now: it alone opens what was deposited to it (Q-397).
+fn leaving(what: &str) -> String {
+    format!(
+        "{what}: not made anew yet as a holder of `full` leaves (roadmap M18.23), so every key \
+         a machine deposited to it stays readable to them -- and a new pair keeps only what is \
+         deposited after it from them, never a pool they could open before (roadmap M10.16); \
+         kept, never deleted, while a backup of the project's is: it alone opens the keys \
+         deposited to it, a machine's that is lost or no longer the project's among them"
+    )
 }
 
 /// The directory the file `path` is in: the working directory for a bare
@@ -1690,8 +1712,8 @@ mod tests {
     use atomos_yaml_edit::Replacement;
 
     use super::{
-        ADMITTING, applied, confirmation, directory_of, expiry, keep_key, public_file, rotation,
-        taken_away, undone,
+        ADMITTING, Rotation, applied, confirmation, directory_of, expiry, keep_key, public_file,
+        rotation, taken_away, undone,
     };
 
     fn entry(name: &str) -> Administrator {
@@ -1843,25 +1865,28 @@ mod tests {
 
         // As the project's machines derive them, whatever their entries are
         // called.
-        let derived = |command: Option<&str>| ("a key".to_owned(), command.map(str::to_owned));
+        let derived = |command: &str| ("a key".to_owned(), Rotation::By(command.to_owned()));
         let rotations = crate::derived::Rotations::Read(
             [
-                ("ca_root", derived(Some("atomos key rotate ca-root"))),
+                ("ca_root", derived("atomos key rotate ca-root")),
                 (
                     "wireguard_vpn",
-                    derived(Some("atomos key rotate wireguard --of vpn")),
+                    derived("atomos key rotate wireguard --of vpn"),
                 ),
                 (
                     "tunnel_ber",
-                    derived(Some("atomos key rotate wireguard --of ber")),
+                    derived("atomos key rotate wireguard --of ber"),
                 ),
                 (
                     "ssh_host_authority",
-                    derived(Some("atomos key rotate ssh-host-authority")),
+                    derived("atomos key rotate ssh-host-authority"),
                 ),
                 (
                     "k3s_berlin",
-                    ("the authorities of berlin's cluster".to_owned(), None),
+                    (
+                        "the authorities of berlin's cluster".to_owned(),
+                        Rotation::Cluster,
+                    ),
                 ),
             ]
             .into_iter()
@@ -1941,6 +1966,37 @@ mod tests {
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")
         );
+    }
+
+    #[test]
+    fn the_backup_key_is_said_kept_with_what_one_who_leaves_still_opens() {
+        // The backup key pair, as the project's machines derive it: what the
+        // one leaving can still open, said.
+        let derived = crate::derived::Rotations::Read(
+            [(
+                "backup_key".to_owned(),
+                ("the project's backup key".to_owned(), Rotation::Leaving),
+            )]
+            .into_iter()
+            .collect(),
+        );
+        let backup = rotation("backup_key", &derived);
+        assert!(
+            backup.starts_with("the project's backup key: not made anew yet")
+                && backup.contains("stays readable to them"),
+            "{backup}"
+        );
+        // The backup key no machine derives now, or where the machines do
+        // not read: kept, and never offered to be deleted.
+        let empty = crate::derived::Rotations::Read(std::collections::BTreeMap::new());
+        let unread = crate::derived::Rotations::Unread("gw.atomos.yaml: unreadable".to_owned());
+        for rotations in [&empty, &unread] {
+            let kept = rotation("backup_key", rotations);
+            assert!(
+                kept.contains("kept, never deleted") && !kept.contains("vault delete"),
+                "{kept}"
+            );
+        }
     }
 
     #[test]

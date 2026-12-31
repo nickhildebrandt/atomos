@@ -361,6 +361,8 @@ restrict,from="10.9.0.2",command="own" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqq
 # Changes here are replaced on the next build; change the configuration instead.
 srv /srv pool
 atomos-journal /var/log/journal early
+== /etc/atomos/backup/deposit.pub  file, 0644, 0:0
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 == /etc/atomos/backup/known_hosts  file, 0644, 0:0
 # Written by atomos: the host keys of the backup endpoints this machine reaches (backup).
 # Changes here are replaced on the next build; change the configuration instead.

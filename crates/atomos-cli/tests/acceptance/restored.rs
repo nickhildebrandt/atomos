@@ -55,6 +55,7 @@ use atomos_testkit::qemu::{
     plain,
 };
 use atomos_testkit::timeout::Timeout;
+use atomos_vault::deposit::{CARRIED, Deposit};
 
 use super::booted::tail;
 use super::building::{
@@ -74,6 +75,10 @@ use crate::common::fixtures::{
 
 /// The machine a restore is ordered for, as its project names it.
 pub(crate) const FILES: &str = "files";
+
+/// The line [`Site::deposits_kept`] parts the public half the image carries
+/// from the pool's properties by.
+const PROPERTIES: &str = "==properties";
 
 /// The hub.
 const KEEPER: &str = "keeper";
@@ -875,6 +880,31 @@ impl Site {
         ));
         let value = said.trim_end_matches('\n');
         (!value.is_empty()).then(|| value.to_owned())
+    }
+
+    /// The public half of the project's backup key as the image of `files`
+    /// carries it, and each property set on a file system of [`POOL`] that
+    /// keeps a deposit of a key -- named as one, or whose value reads as a
+    /// deposit's words -- as `<file system> <property>`.
+    pub(crate) fn deposits_kept(&self) -> (String, Vec<String>) {
+        let said = self.root(&format!(
+            "cat {CARRIED}; echo {PROPERTIES}; zfs get -H -o name,property,value -s local \
+             -t filesystem,volume -r all {POOL}"
+        ));
+        let (carried, properties) = said
+            .split_once(&format!("\n{PROPERTIES}\n"))
+            .unwrap_or((&said, ""));
+        let kept = properties
+            .lines()
+            .filter_map(|line| {
+                let [name, property, value] = line.splitn(3, '\t').collect::<Vec<_>>()[..] else {
+                    return Some(format!("a line not of `zfs get`: {line:?}"));
+                };
+                (property.starts_with("atomos:backup-deposit") || Deposit::read(value).is_ok())
+                    .then(|| format!("{name} {property}"))
+            })
+            .collect();
+        (carried.to_owned(), kept)
     }
 
     /// What the order's check marked last on [`POOL`] itself -- its order,

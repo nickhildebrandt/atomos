@@ -15,11 +15,12 @@
 //! What crosses the network between a machine and its hub is lines of one
 //! grammar, each with one reader and one writer here: the request a client
 //! asks the backup's endpoint ([`Request`]) and the list the endpoint
-//! answers ([`List`], [`Listed`]), in the scope the key it asks with is
-//! given ([`Scope`]); a restore order ([`Order`]) names its pool and its
-//! moments by the same rules. A dataset is named one way ([`Dataset`]), a
-//! moment one way ([`Moment`]), and what one reader takes the writer writes
-//! again as the very text it read.
+//! answers ([`List`], [`Listed`]), the machine's signed deposits of its keys
+//! among them ([`deposits`]), in the scope the key it asks with is given
+//! ([`Scope`]); a restore order ([`Order`]) names its pool and its moments
+//! by the same rules. A dataset is named one way ([`Dataset`]), a moment
+//! one way ([`Moment`]), and what one reader takes the writer writes again
+//! as the very text it read.
 //!
 //! The same endpoint serves a replicated volume's copies and the hub's
 //! backup of it (decision 0127; replication-review §3.2, §4: one code path,
@@ -32,6 +33,7 @@
 //! [Q-454]: ../../../../../docs/QUESTIONS.md
 //! [decision 0058]: ../../../../../docs/decisions/0058-the-backup-role.md
 
+pub mod deposits;
 pub mod resume;
 
 use std::fmt;
@@ -43,6 +45,7 @@ use atomos_brake::kept::{NAME, is_name};
 use atomos_replication::copies::{self, Refusal};
 use atomos_replication::generation::{self, Generation};
 use atomos_replication::interval;
+use atomos_vault::deposit::{self, Deposit, Place};
 use atomos_yaml::Spanned;
 use atomos_zfs_model::delegation::{Permission, Permissions};
 use serde::Deserialize;
@@ -52,6 +55,7 @@ use super::storage::LONGEST_POOL_NAME;
 use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
+use deposits::Opens;
 use resume::{ResumeToken, Unresumable};
 
 /// How often atomos recommends a machine is backed up, in days: every day
@@ -207,8 +211,9 @@ pub const ALLOWED_SIGNERS: &str = "/etc/atomos/backup/allowed_signers";
 
 /// The namespace of every signature of the backup's (SSHSIG), and the first
 /// word of what it signs: `atomos-backup <machine> <pool>/<dataset>@<snapshot>
-/// <guid>`.
-pub const NAMESPACE: &str = "atomos-backup";
+/// <guid>`, or a deposit's `atomos-backup <machine> deposit <opens> ...`
+/// ([`atomos_vault::deposit::NAMESPACE`], the one it is).
+pub const NAMESPACE: &str = deposit::NAMESPACE;
 
 /// The first word of the text a replicated volume's snapshot is signed by
 /// ([`Listed::signed`]), where a dataset's begins with [`NAMESPACE`]: the
@@ -843,8 +848,8 @@ impl Named<Dataset, Volume> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     /// `list`: each backup snapshot of the scope's datasets with its GUID
-    /// and its signature, and on a machine each bookmark with its GUID
-    /// ([`List`]).
+    /// and its signature, on a machine each bookmark with its GUID, and the
+    /// machine's deposits of its keys ([`List`]).
     List,
     /// `send <pool>/<dataset> <snapshot> [<guid>]`: the snapshot as a raw
     /// stream, whole, or from the bookmark or snapshot whose GUID is given.
@@ -1032,9 +1037,9 @@ impl Request {
     }
 }
 
-/// A line of the backup's list: a snapshot, or, from a machine, a bookmark;
-/// in a copy's scope a replicated volume's snapshot, with the generation
-/// it was taken in, or its bookmark.
+/// A line of the backup's list: a snapshot, a deposit of the machine's key,
+/// or, from a machine, a bookmark; in a copy's scope a replicated volume's
+/// snapshot, with the generation it was taken in, or its bookmark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Listed {
     /// `<pool>/<dataset>@<snapshot> <guid> <signature|->`.
@@ -1082,6 +1087,19 @@ pub enum Listed {
         /// The GUID of the snapshot it marks.
         guid: Guid,
     },
+    /// `deposit <pool>[/<dataset>] SHA256:<fingerprint> <share> <key>
+    /// <signature>`: a key of the machine's wrapped to the project's backup
+    /// key, and the machine's signature over it ([`Listed::signed`]) --
+    /// never without it, so that no deposit but one the machine's backup
+    /// signer signed is listed.
+    Deposit {
+        /// What the key opens on the machine.
+        opens: Opens,
+        /// The key, wrapped.
+        deposit: Deposit,
+        /// The signature of the machine whose key it is.
+        signature: Signature,
+    },
 }
 
 /// Why a line is none of the backup's list.
@@ -1091,8 +1109,9 @@ pub enum Unlisted {
     #[error(
         "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->`, \
          `<pool>/<dataset>#atomos-<moment> <guid>`, \
-         `<volume>@atomos-<moment> <guid> <generation> <signature>` or \
-         `<volume>#atomos-<moment> <guid>`"
+         `<volume>@atomos-<moment> <guid> <generation> <signature>`, \
+         `<volume>#atomos-<moment> <guid>` or \
+         `deposit <pool>[/<dataset>] SHA256:<fingerprint> <share> <key> <signature>`"
     )]
     Unshaped,
     /// Words not one space apart, or a space before the first or after the
@@ -1127,9 +1146,24 @@ pub enum Unlisted {
     /// A volume's snapshot listed without its signature, `-`.
     #[error("a volume's snapshot is listed with its signature, never `-`")]
     Unsigned,
+    /// A deposit listed without the machine's signature, `-`.
+    #[error("a deposit is listed with the signature of the machine whose key it is, never `-`")]
+    UnsignedDeposit,
     /// A signature that is none: not quoted, as it may be long.
     #[error("its signature is neither `-` nor standard base64 of fewer than 8192 bytes")]
     NoSignature,
+    /// What a deposit opens that is neither a pool nor a dataset.
+    #[error(
+        "{0:?} is neither a pool's name nor a dataset as the machine names it, <pool>/<dataset>"
+    )]
+    NoOpens(String),
+    /// A deposit's last three words that are none: not quoted, as they are
+    /// long.
+    #[error(
+        "its deposit is not a key's fingerprint, `SHA256:` and 43 characters of base64, then the \
+         base64 of a share of 32 bytes and of a key wrapped in 48"
+    )]
+    NoDeposit,
 }
 
 /// The shape of a list's line, by its words after the name: a bookmark's
@@ -1145,20 +1179,25 @@ enum Shape<'a> {
 }
 
 impl Listed {
-    /// The snapshot or bookmark `line` lists, or why it lists none.
+    /// What `line` lists, or why it lists nothing.
     ///
     /// # Errors
     ///
-    /// What about the line is none of the list's: its shape first, then its
-    /// fields in their order.
+    /// What about the line is none of the list's: its spacing, its shape,
+    /// then its fields in their order.
     pub fn read(line: &str) -> Result<Self, Unlisted> {
         if is_spaced(line) {
             return Err(Unlisted::Spaced);
         }
         let words: Vec<&str> = line.split(' ').collect();
-        // A snapshot's line names it after `@`; a bookmark's, two words
-        // long, after `#`.
+        // A deposit's line has six words, the first `deposit`; a
+        // snapshot's line names it after `@`; a bookmark's, two words long,
+        // after `#`.
         let (named, guid, shape) = match words[..] {
+            [deposit::WORD, opens, recipient, share, key, signed] => {
+                return Self::deposit(opens, &[recipient, share, key].join(" "), signed);
+            }
+            [deposit::WORD, ..] => return Err(Unlisted::Unshaped),
             [named, guid, generation, signed] => {
                 (named, guid, Shape::VolumeSnapshot(generation, signed))
             }
@@ -1261,6 +1300,11 @@ impl Listed {
                 moment,
                 guid,
             } => format!("{volume}#{} {guid}", moment.snapshot()),
+            Self::Deposit {
+                opens,
+                deposit,
+                signature,
+            } => format!("{} {signature}", deposit.line(&opens.to_string())),
         }
     }
 
@@ -1295,6 +1339,10 @@ impl Listed {
                 "{REPLICATED} {machine} {volume}@{} {guid} {generation}\n",
                 moment.snapshot()
             )),
+            Self::Deposit { opens, deposit, .. } => Some(deposit.message(&Place {
+                machine: &machine.to_string(),
+                opens: &opens.to_string(),
+            })),
             Self::Bookmark { .. } | Self::VolumeBookmark { .. } => None,
         }
     }
@@ -1303,10 +1351,12 @@ impl Listed {
 /// Whose endpoint answered a list: what it may hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sender {
-    /// A machine's, scope `own`: its snapshots and its bookmarks.
+    /// A machine's, scope `own`: its snapshots, its bookmarks and its
+    /// deposits.
     Machine,
     /// The hub's, scope `returned <machine>`: what it received of that
-    /// machine, snapshots alone -- a hub keeps no bookmark of the backup's.
+    /// machine, its snapshots and the deposits it keeps beside them -- a hub
+    /// keeps no bookmark of the backup's.
     Hub,
     /// A replicated volume's holder's, scope `copy <volume>`: the volume's
     /// snapshots, each with its generation, and its bookmarks.
@@ -1314,8 +1364,8 @@ pub enum Sender {
 }
 
 /// The backup's list, as an endpoint answers `list`: a line each
-/// ([`Listed`]), each ended by a line feed, oldest first by dataset; none
-/// where nothing is snapshotted yet.
+/// ([`Listed`]), each ended by a line feed, the snapshots and bookmarks
+/// oldest first by dataset; none where nothing is listed yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct List {
     /// Its lines, in the order the endpoint gave them.
@@ -1344,12 +1394,22 @@ pub enum Mislisted {
         number: usize,
     },
     /// A line naming what the sender's scope does not reach: a volume in a
-    /// machine's or the hub's list, a dataset or another volume in a
-    /// holder's.
+    /// machine's or the hub's list, a dataset, another volume or a deposit
+    /// in a holder's.
     #[error("its line {number} names what the scope does not reach")]
     Foreign {
         /// The line, from one.
         number: usize,
+    },
+    /// A second deposit of what an earlier line's deposit opens: a list
+    /// holds one deposit of each pool and of each dataset with a key of its
+    /// own.
+    #[error("its line {number} deposits the key of {opens} again, where a list holds one of each")]
+    Deposited {
+        /// The line, from one.
+        number: usize,
+        /// What both deposits open.
+        opens: String,
     },
 }
 
@@ -1359,7 +1419,9 @@ impl List {
     ///
     /// # Errors
     ///
-    /// Its first line that is none of the list's, or an answer cut short.
+    /// Its first line that is none of the list's, one its sender's scope
+    /// does not reach, a second deposit of what one deposit opens, or an
+    /// answer cut short.
     pub fn read(text: &str, sender: &Sender) -> Result<Self, Mislisted> {
         let Some(lines) = text.strip_suffix('\n') else {
             return if text.is_empty() {
@@ -1370,13 +1432,16 @@ impl List {
                 Err(Mislisted::Unended)
             };
         };
-        let mut entries = Vec::new();
+        let mut entries: Vec<Listed> = Vec::new();
         for (index, line) in lines.split('\n').enumerate() {
             let number = index + 1;
             let listed = Listed::read(line).map_err(|why| Mislisted::Line { number, why })?;
             match (sender, &listed) {
-                (Sender::Machine, Listed::Snapshot { .. } | Listed::Bookmark { .. })
-                | (Sender::Hub, Listed::Snapshot { .. }) => {}
+                (
+                    Sender::Machine,
+                    Listed::Snapshot { .. } | Listed::Bookmark { .. } | Listed::Deposit { .. },
+                )
+                | (Sender::Hub, Listed::Snapshot { .. } | Listed::Deposit { .. }) => {}
                 (Sender::Hub, Listed::Bookmark { .. }) => {
                     return Err(Mislisted::Bookmark { number });
                 }
@@ -1386,6 +1451,7 @@ impl List {
                 ) if volume == scope => {}
                 _ => return Err(Mislisted::Foreign { number }),
             }
+            listed.once_among(&entries, number)?;
             entries.push(listed);
         }
         Ok(Self { entries })
@@ -1719,6 +1785,11 @@ pub struct Backup {
     /// `allowed_signers` takes it, which the build reads from beside the
     /// project: none for a hub, and until a build made it.
     pub signer: Option<String>,
+    /// The public half of the project's backup key, which the machine's
+    /// pools' keys are to be deposited to (Q-397, `atomos_vault::deposit`)
+    /// by the list's writer of roadmap M10.46, as the build reads it from
+    /// beside the project: none for a hub, and until a build made it.
+    pub deposit: Option<String>,
     /// The restore orders the build carries into the image, a pool's at
     /// most each, as `atomos restore` wrote them beside the machine's keys:
     /// none until the build read them.
@@ -1849,10 +1920,10 @@ mod tests {
     /// A signature as the snapshots' program keeps it: `ssh-keygen -Y sign`
     /// over a snapshot's line, by a key made for this alone, its armour taken
     /// away.
-    const SIGNED: &str = "U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg+i76qsecC5O9EeN/H4w9YyOJDjCcCorrqNHKQcEn8pMAAAANYXRvbW9zLWJhY2t1cAAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEDgS6akbGrCEp/axc8g9VhWxoHC3NzQdWod23jdNve44Bi9vEpBlPmlUkOHNUKV/lTacNE8fADWXpK9Y/shnPcD";
+    pub(super) const SIGNED: &str = "U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg+i76qsecC5O9EeN/H4w9YyOJDjCcCorrqNHKQcEn8pMAAAANYXRvbW9zLWJhY2t1cAAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEDgS6akbGrCEp/axc8g9VhWxoHC3NzQdWod23jdNve44Bi9vEpBlPmlUkOHNUKV/lTacNE8fADWXpK9Y/shnPcD";
 
     /// What a refusal says, whole.
-    fn said(refusal: &impl std::error::Error) -> String {
+    pub(super) fn said(refusal: &impl std::error::Error) -> String {
         atomos_error::said(refusal)
     }
 
@@ -2157,10 +2228,11 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7. Technique: partition, syntax.
-    /// Oracle: specification -- each production of a list's line
-    /// (docs/modules/backup.md), a snapshot signed and unsigned and a
-    /// bookmark, its line written again as itself.
+    /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7, REQ-BACKUP-19. Technique:
+    /// partition, syntax. Oracle: specification -- each production of a
+    /// list's line (docs/modules/backup.md), a snapshot signed and unsigned
+    /// and a bookmark, its line written again as itself; a deposit's are
+    /// [`super::deposits`]'s.
     #[test]
     fn each_kind_of_line_a_list_has_reads_as_it_is_written() {
         let dataset: Dataset = "data/files".parse().expect("a dataset");
@@ -2274,7 +2346,7 @@ mod tests {
     /// combinatorial. Oracle: specification -- the answer empty, whole, cut
     /// short or with a blank line, crossed with its sender: a bookmark from a
     /// machine alone (docs/modules/backup.md), a list written again as
-    /// itself.
+    /// itself; a deposit's lines in a list are [`super::deposits`]'s.
     #[test]
     fn a_list_is_read_whole_as_its_sender_may_answer_it() {
         let snapshot = "data/files@atomos-20261215T020000Z 9216473215066402315 -\n";

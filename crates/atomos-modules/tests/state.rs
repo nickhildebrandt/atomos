@@ -196,6 +196,7 @@ fn everything() -> (common::Built, common::Built, common::Built) {
     hub.key = Some(PUBLIC.to_owned());
     hub.host_key = Some(PUBLIC.to_owned());
     backup.signer = Some(PUBLIC.to_owned());
+    backup.deposit = Some(PUBLIC.to_owned());
     config
         .trust
         .as_mut()
