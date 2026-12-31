@@ -176,7 +176,7 @@ fn surveyed(lab: &Lab, (into, laid): (&Path, &Path), output: &Output) -> Result<
         ));
     }
     let store = Store::at(laid);
-    let surveyed = survey::survey_keeping(
+    let surveyed = survey::survey(
         &sources,
         &lab.scheduler,
         &lab.hosts,
