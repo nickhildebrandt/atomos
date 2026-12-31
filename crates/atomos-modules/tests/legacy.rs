@@ -95,9 +95,12 @@ fn every_module_with_a_legacy_part_plans_without_an_error_and_none_without_one_p
 /// The modules of the standard library that declare their resources whole
 /// rather than plan legacy steps, each realised by the engine's executor
 /// (roadmap M15.79): the account module, which declares the accounts'
-/// owner on every machine (M3.207); the conversions of M3.207-M3.217 add
-/// theirs here as they leave `ci/legacy-modules.tsv`.
-const DECLARING: &[&str] = &["account"];
+/// owner on every machine (M3.207), and the authority module, which
+/// declares atomos's own polkit whole -- its account, its unit, its profile
+/// and its name's files -- and was never on the list (M4.125, the
+/// coordinator's ruling of 2026-12-31); the conversions of M3.207-M3.217
+/// add theirs here as they leave `ci/legacy-modules.tsv`.
+const DECLARING: &[&str] = &["account", "authority"];
 
 /// Verifies: REQ-RESOURCE-42, REQ-RESOURCE-56, REQ-RESOURCE-88. Technique:
 /// combinatorial and scenario, as above. Oracle: the roadmap's rows M3.137 and M15.79

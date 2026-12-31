@@ -14,6 +14,7 @@ zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
 keyboard	Set keyboard layout: us
 networks	Install NetworkManager to manage the interfaces
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:private/10=early
 ingress	Realise the 1 resource(s) ingress declares
