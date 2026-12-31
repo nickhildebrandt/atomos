@@ -64,7 +64,9 @@
 //! is refused before anything is selected, never taken for every crate.
 //! The affected stage's tests job ([`crate::test_steps`]) and the first answer
 //! ([`crate::first_answer`]) ask the one selection, [`selected`], and so
-//! read a change alike: a file moved at its old path as at its new.
+//! read a change alike: a file moved at its old path as at its new. The
+//! counts stage ([`crate::counts`]), which reads the change itself, asks
+//! the same selection of it ([`reaching`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -881,17 +883,52 @@ fn of(
     target: &Path,
 ) -> Result<(Selection, Vec<String>), Error> {
     let paths = repository::changed(root, base)?;
+    Ok((among(root, base, &paths, cargo, target)?, paths))
+}
+
+/// The crates the paths `changed`, the change since `base`, of the
+/// repository at `root` reach, as [`selected`] selects them, the base's
+/// graph laid out beneath `target`: the selection of a change its caller
+/// has read already -- the counts stage's, which reads the change for its
+/// own words too ([`crate::counts`]).
+///
+/// # Errors
+///
+/// As [`selected`]'s.
+pub fn reaching(
+    root: &Path,
+    base: &str,
+    changed: &[String],
+    target: &Path,
+) -> Result<Selection, Error> {
+    among(root, base, changed, &Program::cargo(), target)
+}
+
+/// The crates `paths`, the change since `base`, reach among the
+/// workspace's at `root`, said by `cargo`: by what their sources read,
+/// and by the lock and the workspace's manifest, the base's graph laid out
+/// beneath `target` ([`reached`], [`resolution`]).
+///
+/// # Errors
+///
+/// As [`selected`]'s.
+fn among(
+    root: &Path,
+    base: &str,
+    paths: &[String],
+    cargo: &Program,
+    target: &Path,
+) -> Result<Selection, Error> {
     let members = members(root, cargo)?;
     let files = repository::working(root, &["crates/"])?;
     let reads = unrooted(reads(files.under(&[""]), &members)?)?;
-    if let Some(every) = everything(&paths, &members) {
-        return Ok((Selection::Every(every), paths));
+    if let Some(every) = everything(paths, &members) {
+        return Ok(Selection::Every(every));
     }
-    let selection = match resolution(root, base, cargo, target, &paths)? {
-        Ok(resolved) => reached(&paths, &members, &reads, &resolved),
+    Ok(match resolution(root, base, cargo, target, paths)? {
+        Ok(resolved) => reached(paths, &members, &reads, &resolved),
         Err(every) => Selection::Every(every),
-    };
-    Ok((selection, paths))
+    })
 }
 
 /// The members a change to the lock or to the workspace's manifest among

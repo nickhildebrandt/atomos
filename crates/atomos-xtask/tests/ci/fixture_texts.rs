@@ -44,7 +44,7 @@ pub(super) fn register(day: &str) -> String {
 pub(super) fn budgets(seconds: &str) -> String {
     format!(
         "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-         instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+         instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n\
          stage-one\tprocessor time of the commit tier\tprocessor-seconds\tstage:commit\t\
          cpu-gate\t<= {seconds}\tthe fixture's\tcrates/atomos-xtask/src/main.rs::main\t0220\t\
          STD-BUILD-09\tcrates/atomos-modules/tests/golden.rs::each_module_writes_its_cases\t\
