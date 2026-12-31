@@ -574,7 +574,7 @@ fn taken_as_not_its_child(said: &str) -> bool {
 /// runs on this boot once the minimum's check has held the version to the
 /// minimum, and waits for the clock as its condition: five minutes on a
 /// machine whose clock something can set
-/// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`), kept unset here
+/// (`atomos_version_floor::RAISE_CLOCK_PATIENCE`), kept unset here
 /// ([`ran_on_without_its_secrets`]). Stopped, the machine holds its memory
 /// no more: gone before the test starts the next.
 fn powered_off_while_the_raise_waits(mut machine: Machine) -> String {
