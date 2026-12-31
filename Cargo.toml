@@ -340,6 +340,8 @@ members = [
     "crates/atomos-program-manifest",
     "crates/atomos-recovery",
     "crates/atomos-pam",
+    "crates/atomos-zlib",
+    "crates/atomos-bzip2",
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
     "crates/atomos-suites",
@@ -433,8 +435,8 @@ version = "0.1.0"
 # CONTRIBUTING §5d rule 1: every dependency is named with its version here,
 # once, and a member writes `{ workspace = true }`. Default features are
 # decided here, because a member cannot turn off what the workspace turns on;
-# so are the features every member needs, as flate2's and zstd's shared
-# system libraries (decision 0039 as amended by 0300). A member adds only the
+# so are the features every member needs, as zstd's shared system library
+# (decision 0039 as amended by 0300). A member adds only the
 # features it needs itself.
 # The `deps` stage fails a version written in a member.
 [workspace.dependencies]
@@ -457,13 +459,6 @@ brotli = { version = "9.1.6", default-features = false }
 # not its `unsafe` one, and not its standard library support, which links
 # alloc-stdlib; the decoder counts its memory by an allocator of its own.
 brotli-decompressor = { version = "6.4.2", default-features = false }
-# bzip2 for the Archive Manager's .bz2 and .tar.bz2 (decision 0114) and
-# upstream's .tar.bz2 releases, atomos-archive-decoder's and -encoder's
-# alone (C-TECHNOLOGIES-1): linked against the shared libbz2.so.1.0 through
-# bzip2-sys, which pkg-config finds, built from libbz2-rs's C interface by
-# its recipe (decision 0300); not the Rust port compiled in, which the crate
-# takes by default.
-bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
 # The buffers QUIC's datagrams and streams are shared in without a copy
 # (atomos-quic, quinn-proto adopted).
 bytes = "1.12.1"
@@ -506,10 +501,6 @@ glib-unix = "0.22.8"
 # GTK 4, Debian 13's 4.18, with every deprecation up to it said (decision
 # 0104).
 gtk = { package = "gtk4", version = "0.11.5", features = ["gnome_48"] }
-# deflate, zlib and gzip, atomos-archive-decoder's and -encoder's alone
-# (C-TECHNOLOGIES-1): linked against the shared libz.so.1 through libz-sys, built
-# from zlib-rs's C interface by its recipe (decision 0300).
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # GStreamer, the Sound Recorder's capture, playback and decoding: Debian
 # 13's 1.26, its encoding profiles and discoverer from the base plugins'
 # library.
@@ -996,6 +987,8 @@ atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 atomos-pam = { path = "crates/atomos-pam", version = "0.1.0" }
+atomos-zlib = { path = "crates/atomos-zlib", version = "0.1.0" }
+atomos-bzip2 = { path = "crates/atomos-bzip2", version = "0.1.0" }
 atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
 atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }

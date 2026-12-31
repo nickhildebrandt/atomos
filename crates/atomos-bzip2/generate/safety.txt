@@ -1,0 +1,6 @@
+#[link(name = "bz2")]
+// SAFETY: BZ-1. Declaring a foreign function is unsafe because the compiler
+// cannot check it against the library; these declarations are bindgen's
+// translation of libbzip2's own header, whose interface libbz2.so.1.0
+// keeps -- libbzip2's and libbz2-rs's, which is built to it. Each call made
+// through them is an `unsafe` block of its own, with its own comment.

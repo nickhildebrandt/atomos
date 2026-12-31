@@ -306,8 +306,11 @@ const FILES: usize = 3072;
 /// The bytes of each file.
 const FILE_BYTES: usize = 16 << 10;
 
-/// The bytes of the file the first entry's breaker decodes before it.
-const LARGE_BYTES: usize = 64 << 20;
+/// The bytes of the file the first entry's breaker decodes before it: 256
+/// MiB of zeros. 64 MiB no longer broke the budget once deflate went
+/// through atomos-zlib (roadmap M3.308): the reader decoded them in 17.5 ms
+/// of its processor's time, under twice the budget, on 2026-12-31.
+const LARGE_BYTES: usize = 256 << 20;
 
 /// The variable by which this binary, started again for one share's test
 /// ([`on_one_processor`]), is told the processor it was started held to.
@@ -316,7 +319,7 @@ const HELD_TO: &str = "ATOMOS_BUDGET_HELD_TO";
 /// Verifies: REQ-CI-619, REQ-CI-6086. Technique: measured comparison
 /// (forty opens alone on their core, the 95th percentile). Oracle:
 /// specification -- decision 0114's first entry within ten milliseconds, as
-/// amended 2026-12-20; its breaker a reader that decodes 64 MiB first.
+/// amended 2026-12-20; its breaker a reader that decodes 256 MiB first.
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, on its standard error beside the test harness's report, are no tool's output (CONTRIBUTING.md §6b)"
@@ -354,7 +357,7 @@ fn the_first_entry_comes_within_its_budget() {
     fs::write(&large, vec![0_u8; LARGE_BYTES]).unwrap_or_else(|error| panic!("{}", said(&error)));
     let decoded = directory.path().join("large.tar.gz");
     created(&decoded, tar(Compression::Gzip), &[large]);
-    // The breaker: a reader that decodes 64 MiB before its first entry is
+    // The breaker: a reader that decodes 256 MiB before its first entry is
     // counted beyond the budget, its own time the most of it.
     let (_, breaker) = spent(|| common::opened(&decoded));
     assert!(

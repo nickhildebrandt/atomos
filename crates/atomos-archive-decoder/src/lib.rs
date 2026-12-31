@@ -5,9 +5,10 @@
 //! decoded within [`Bounds`]: every decoder of atomos, and nothing that
 //! encodes. The C libraries beneath are the ones atomos links (decision
 //! 0039 as amended by decision 0300): zlib's and libbz2's C interfaces built
-//! from their Rust ports, zlib-rs and libbz2-rs, liblzma and libzstd; Brotli
-//! is decoded by `brotli-decompressor` (decision 0254) and LZW by the
-//! crate's own code, adopted from the PDF engine.
+//! from their Rust ports, zlib-rs and libbz2-rs, each through atomos's own
+//! binding of it (`atomos-zlib`, `atomos-bzip2`, decision 0422), liblzma and
+//! libzstd; Brotli is decoded by `brotli-decompressor` (decision 0254) and
+//! LZW by the crate's own code, adopted from the PDF engine.
 //!
 //! A decoder of a stream from outside is the shortest way from a few bytes
 //! to a large demand: a kilobyte of deflate expands to a megabyte, a few
@@ -23,10 +24,10 @@
 //! that keeps what was decoded and says the rest (the PDF engine,
 //! REQ-PDF-5). A stream that names more memory than [`Bounds::memory_bytes`]
 //! -- an xz or lzma dictionary with the decoder's state, a Zstandard window,
-//! Brotli's ring buffer and tables -- is refused before the memory is
-//! taken, with [`Error::Memory`]. Every refusal names its bound, and once a
-//! stream is refused every later read refuses it again: no read after a
-//! refusal makes the stream look ended.
+//! Brotli's ring buffer and tables, zlib's and libbzip2's every allocation
+//! -- is refused before the memory is taken, with [`Error::Memory`]. Every
+//! refusal names its bound, and once a stream is refused every later read
+//! refuses it again: no read after a refusal makes the stream look ended.
 //!
 //! A reader names its stream's format by a type -- `Gzip`, `Xz`, `Zstd`
 //! and the others, each a [`Format`] -- or, where the format is known only
@@ -58,6 +59,8 @@ mod brotli;
 mod library;
 #[cfg(feature = "lzw")]
 mod lzw;
+#[cfg(any(feature = "bzip2", feature = "deflate"))]
+mod streams;
 #[cfg(feature = "zstd")]
 mod zstandard;
 
@@ -91,13 +94,23 @@ pub use lzw::{BitOrder, EndOfData, Lzw};
 /// MiB -- gives a bound of its own, measured.
 pub const PRESET_MEMORY: u64 = 128 << 20;
 
-/// The most of the deflate framings: RFC 1951's window of 32 KiB, which no
-/// stream raises.
-const DEFLATE_MEMORY: u64 = 32 << 10;
+/// The most of the deflate framings, as zlib's allocator hooks count it,
+/// and the least bound of memory a deflate stream decodes in: RFC 1951's
+/// window of 32 KiB, which no stream raises, and the inflater's state.
+/// Measured 2026-12-31 through atomos-zlib's account (roadmap M3.308):
+/// zlib 1.3.1 takes 39,928 bytes (a state of 7,160 and the window) and
+/// zlib-rs 0.6.10, the base's libz.so.1, 47,561, whatever the framing,
+/// level or room; the larger is the bound. A reader that bounds an
+/// inflation by deflate's least names it. A test holds it to the version
+/// of zlib-rs's recipe: another version is measured again before it builds.
+pub const DEFLATE_MEMORY: u64 = 47_561;
 
 /// The most bzip2 takes to decode: 100 kB and four bytes for each byte of
 /// its largest block, 900 kB (bzip2's manual, "Memory management"), which no
-/// stream raises.
+/// stream raises. Measured 2026-12-31 through atomos-bzip2's account
+/// (roadmap M3.308): a stream of 900 kB blocks takes 3,664,144 bytes of
+/// libbzip2 1.0.8 and 3,660,952 of libbz2-rs 0.2.8, the base's
+/// libbz2.so.1.0, each within it.
 const BZIP2_MEMORY: u64 = 100_000 + 4 * 900_000;
 
 /// The piece [`decode`] reads a stream in: 64 KiB, what the libraries'
@@ -220,9 +233,9 @@ pub struct Bounds {
     /// its content size as its window (RFC 8878, 3.1.1.1.2); for Brotli,
     /// every allocation of its decoder, counted as it takes it; for LZW, its
     /// table. Deflate's framings, bzip2 and Zstandard have a least the
-    /// format always takes -- a window of 32 KiB, blocks of at most 900 kB,
-    /// a window of 1 KiB -- and refuse a bound below it before they read a
-    /// byte.
+    /// format always takes -- a window of 32 KiB and the inflater's state,
+    /// blocks of at most 900 kB, a window of 1 KiB -- and refuse a bound
+    /// below it before they read a byte.
     pub memory_bytes: u64,
 }
 
