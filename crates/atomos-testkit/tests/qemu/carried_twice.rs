@@ -72,8 +72,10 @@ fn a_carrier(path: &Path) {
     use std::os::unix::fs::FileExt as _;
     const FIRST: u64 = 2048;
     // FAT32 asks 65,525 clusters at the least: of half a kibibyte here,
-    // as small a carrier as FAT32 makes, compared whole before and after.
-    const SECTORS: u64 = 81_920;
+    // as small a carrier as FAT32 makes beside the machine record's two
+    // rooms of 4 MiB the ESP's format keeps, compared whole before and
+    // after.
+    const SECTORS: u64 = 90_112;
     const DISK: u64 = FIRST + SECTORS + 2048;
     let file = std::fs::File::create(path).expect("the carrier's file");
     file.set_len(DISK * 512).expect("sized");
