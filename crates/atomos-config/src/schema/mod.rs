@@ -2001,11 +2001,14 @@ impl Config {
         // the project's CA root into the project's vault where it lacks it
         // (Q-485, roadmap M4.59): read for the clock this machine serves
         // over NTS, whose keys the keyring issues a certificate for from it
-        // (Q-263) -- the vault's even where a TPM opens it, which is not
-        // built yet: until it is, the clock is served over plain NTP, and the
-        // intermediate waits for the installer. The root itself is no
-        // entry, and no machine's.
-        if time::certified_names(self).is_some()
+        // (Q-263), and so carried only where it serves one
+        // ([`vault::carries_issuing`]); its resolver's front over TLS is
+        // issued from the same, and never the reason it is carried (decision
+        // 0392 point 2, as amended 2027-01-01) -- the vault's even where a
+        // TPM opens it, which is not built yet: until it is, the clock is
+        // served over plain NTP, and the intermediate waits for the
+        // installer. The root itself is no entry, and no machine's.
+        if vault::carries_issuing(self)
             && let Some(provider) = self.first_serving(networks::Served::Ntp)
         {
             out.push(Reference {
