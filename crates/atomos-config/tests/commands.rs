@@ -120,7 +120,20 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
                     .find(|word| !word.starts_with('-'))
                     .unwrap_or_default()
             });
-            for program in std::iter::once(program).chain(bounded).chain(as_another) {
+            // And what a script runs once the event it waits on has come --
+            // a claim's command behind its wait, `<wait>; done; exec <program>`
+            // -- which is the claim's program as much; the script `sh -c`
+            // runs, under the `timeout` that bounds its wait or not.
+            let waited_for = argv
+                .windows(3)
+                .find(|words| words[0] == "sh" && words[1] == "-c")
+                .and_then(|words| words[2].rsplit_once("done; exec "))
+                .and_then(|(_, command)| command.split_whitespace().next());
+            for program in std::iter::once(program)
+                .chain(bounded)
+                .chain(as_another)
+                .chain(waited_for)
+            {
                 if known.contains(program) {
                     asked.insert(program.to_owned());
                 } else {
