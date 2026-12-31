@@ -28,7 +28,7 @@ use atomos_desktop_kit::motion::{DURATION, Transition};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{ran_for, until_undrained};
-use atomos_desktop_testkit::{layout, motion, picture};
+use atomos_desktop_testkit::{layout, motion};
 use atomos_files::application::Machine;
 use atomos_files::browser::{self, State};
 use atomos_files::format;
@@ -49,7 +49,8 @@ use glib::translate::IntoGlib;
 
 use super::{
     AtHome, act, aged, broken_trash, browser_of, compared, drained, enabled, loaded, mended_trash,
-    names, part, pictured_at, said, scratch, select, unoccupied, until, went, window_at, window_in,
+    names, part, pictured_at, pictured_over, said, scratch, select, unoccupied, until, went, window_at,
+    window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -2074,7 +2075,7 @@ fn items_and_icons() {
 /// typed from the home folder.
 fn location_drawn() {
     let project = AtHome::project();
-    let window = pictured_at(Location::Folder(project.path().to_path_buf()));
+    let window = pictured_at(Location::Folder(project.path().to_path_buf()), |_| ());
     act(&window, "win.edit-location", None);
     let path_bar = bar(&window);
     assert_eq!(path_bar.mode(), Mode::Location);
@@ -2094,7 +2095,7 @@ fn location_drawn() {
 /// folder whose names hold them.
 fn search_drawn() {
     let project = AtHome::project();
-    let window = pictured_at(Location::Folder(project.path().to_path_buf()));
+    let window = pictured_at(Location::Folder(project.path().to_path_buf()), |_| ());
     act(&window, "win.search", None);
     assert_eq!(bar(&window).mode(), Mode::Search);
     browser_of(&window).set_query("txt");
@@ -2122,7 +2123,7 @@ fn starred_drawn() {
     starred
         .save(&file)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let window = pictured_at(Location::Starred);
+    let window = pictured_at(Location::Starred, |_| ());
     assert_eq!(
         names(&window),
         ["guide", "notes.txt", "readme.txt"].map(String::from)
@@ -2144,7 +2145,7 @@ fn trash_drawn() {
             .put(&root.join(name), &deleted)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    let window = pictured_at(Location::Trash);
+    let window = pictured_at(Location::Trash, |_| ());
     let banner: adw::Banner = part(&window, "trash_banner");
     until("the banner shows", || banner.is_revealed());
     assert_eq!(
@@ -2190,17 +2191,7 @@ fn drive_drawn() {
         installed: super::fixture("file-actions"),
         backup: super::fixture("no-backup"),
     };
-    let settings = super::fresh_settings();
-    let _ = settings.set_boolean(setting::SIDEBAR, true);
-    let window = Window::new(
-        &super::registered(),
-        &settings,
-        &super::history(),
-        &machine,
-        Location::Folder(home),
-    );
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    loaded(&window);
+    let window = pictured_over(&machine, Location::Folder(home), |_| ());
     let sidebar: Sidebar = part(&window, "sidebar");
     until("the drives are listed", || {
         titles(&sidebar).ends_with(&["stick".to_owned(), "Backup".to_owned()])
