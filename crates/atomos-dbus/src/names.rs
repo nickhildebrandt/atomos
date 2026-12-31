@@ -145,7 +145,7 @@ macro_rules! name {
 
 name!(
     /// A bus name: a connection's unique name (`:1.42`) or a well-known one
-    /// (`org.freedesktop.NetworkManager`).
+    /// (`de.ts13.atomos.Clocks`).
     BusName,
     Kind::Bus,
     bus_name

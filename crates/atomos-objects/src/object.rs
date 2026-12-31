@@ -15,7 +15,7 @@
 //! | a key inside a file | `key:/usr/lib/os-release#NAME` |
 //! | a unit | `unit:nftables.service` |
 //! | a directive of a unit, a daemon's or udev's configuration | `unit:nftables.service#Service.ExecStart`, `unit:logind.conf#Login.HandleLidSwitch` |
-//! | a bus name on a bus | `dbus:system:org.freedesktop.NetworkManager` |
+//! | a bus name on a bus | `dbus:system:org.freedesktop.login1`, `dbus:session:de.ts13.atomos.Clocks` |
 //! | a kernel module's presence, its options | `kmod:usb_storage`, `kmod:usb_storage#options` |
 //! | an account, a group, a membership | `account:kea`, `group:video`, `group:video#alice` |
 //! | an identifier | `uid:0`, `gid:100` |
