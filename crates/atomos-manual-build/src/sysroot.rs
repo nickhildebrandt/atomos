@@ -1621,6 +1621,14 @@ mod tests {
 
     /// A recipe's result, as the line hands it back: `destination` under
     /// `under`, `made` so.
+    /// A recipe's releases where it has none: no file, nothing held to a tag.
+    fn nothing_released() -> atomos_engine::line::Releases {
+        atomos_engine::line::Releases {
+            files: Vec::new(),
+            tagged: Vec::new(),
+        }
+    }
+
     fn made_of(destination: Rootfs, under: [u8; 32], made: Made) -> atomos_engine::line::Made {
         atomos_engine::line::Made {
             under,
@@ -1673,7 +1681,7 @@ mod tests {
             "ffmpeg",
             (&environment, &names),
             &cache,
-            (&|_| Ok(Vec::new()), &realise),
+            (&|_| Ok(nothing_released()), &realise),
         )
         .expect("built");
         let built = asked.lock().expect("the record").clone();
@@ -1709,7 +1717,7 @@ mod tests {
             "ffmpeg",
             (&environment, &names),
             &cache,
-            (&|_| Ok(Vec::new()), &realise),
+            (&|_| Ok(nothing_released()), &realise),
         )
         .expect("kept");
         assert!(asked.lock().expect("the record").is_empty());
@@ -1722,7 +1730,7 @@ mod tests {
                 "ffmpeg",
                 (&environment, &["no-such-recipe"]),
                 &cache,
-                (&|_| Ok(Vec::new()), &realise),
+                (&|_| Ok(nothing_released()), &realise),
             ),
             Err(Error::Line { component: "ffmpeg", source: atomos_engine::line::Failure::Unknown(name) })
                 if name == "no-such-recipe"
@@ -1733,7 +1741,7 @@ mod tests {
                 "ffmpeg",
                 (&Rootfs::new(), &names),
                 &cache,
-                (&|_| Ok(Vec::new()), &realise),
+                (&|_| Ok(nothing_released()), &realise),
             ),
             Err(Error::Llvm {
                 component: "ffmpeg",
