@@ -236,9 +236,15 @@ impl Dispatch<atomos_desktop_shell_v1::AtomosDesktopShellV1, ()> for Told {
             }
             atomos_desktop_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
             atomos_desktop_shell_v1::Event::Focus { window } => format!("focus {window}"),
-            atomos_desktop_shell_v1::Event::Overview { shown } => format!("overview {shown}"),
-            atomos_desktop_shell_v1::Event::Workspaces { count, active } => {
-                format!("workspaces {count} {active}")
+            atomos_desktop_shell_v1::Event::Overview { shown, progress } => {
+                format!("overview {shown} {progress}")
+            }
+            atomos_desktop_shell_v1::Event::Workspaces {
+                count,
+                active,
+                position,
+            } => {
+                format!("workspaces {count} {active} {position}")
             }
             atomos_desktop_shell_v1::Event::Switcher { windows, chosen } => {
                 let windows: Vec<u32> = windows

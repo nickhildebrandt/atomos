@@ -441,6 +441,16 @@ impl ShellState {
         }
     }
 
+    /// The desktop shown at `position` along the workspaces, in 256ths of
+    /// a workspace -- the wire's fixed-point number exactly: told, with the
+    /// workspaces, where it changed.
+    pub fn workspace_position(&mut self, position: i32) {
+        if self.state.position != position {
+            self.state.position = position;
+            self.changed(Changed::Workspaces);
+        }
+    }
+
     /// The window numbered `window` has the focus, 0 none: told where it
     /// changed.
     pub fn focus(&mut self, window: u32) {
@@ -454,6 +464,25 @@ impl ShellState {
     pub fn overview(&mut self, shown: bool) {
         if self.state.overview != shown {
             self.state.overview = shown;
+            self.changed(Changed::Overview);
+        }
+    }
+
+    /// How far the overview is open, in 256ths of the way -- the wire's
+    /// fixed-point number exactly: 0 the desktop, 256 the overview wholly
+    /// open. Told with the overview, where it changed.
+    pub fn overview_progress(&mut self, progress: i32) {
+        if self.state.progress != progress {
+            self.state.progress = progress;
+            self.changed(Changed::Overview);
+        }
+    }
+
+    /// Whether a window is dragged in the overview: told with the
+    /// overview, where it changed while the overview shows.
+    pub fn window_dragged(&mut self, dragged: bool) {
+        if self.state.dragging != dragged {
+            self.state.dragging = dragged;
             self.changed(Changed::Overview);
         }
     }

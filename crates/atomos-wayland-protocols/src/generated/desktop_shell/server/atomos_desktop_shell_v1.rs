@@ -547,26 +547,47 @@ pub enum Event {
         /// the window's number, or 0
         window: u32,
     },
-    /// whether the activities overview is shown
+    /// whether the activities overview is shown, and how far it is open
     ///
     /// ```text
-    /// 1 where the overview is shown from now on, 0 where it is left.
+    /// 1 where the overview is shown from now on, 0 where it is left; 2
+    /// where it is shown and the person drags a window in it, to another
+    /// workspace: the component shows its strip of the workspaces however
+    /// many there are, until it is told 1 or 0 again. And progress, how
+    /// far the passage between the desktop and the overview is: 0 the
+    /// desktop, 1 the overview wholly open, between while it opens or
+    /// leaves -- under the person's fingers or on the desktop's motion.
+    /// The compositor draws the component's surface as far as progress
+    /// says, every frame the passage moves; progress is told for the
+    /// component's own use, and a component that faded its parts by it
+    /// as well would fade them twice. Told again where either changed.
     /// ```
     Overview {
-        /// 1 shown, 0 left
+        /// 2 shown with a window dragged, 1 shown, 0 left
         shown: u32,
+        /// how far the overview is open, from 0 to 1
+        progress: f64,
     },
-    /// how many workspaces there are, and which is active
+    /// how many workspaces there are, which is active, and where the desktop is
     ///
     /// ```text
     /// GNOME's dynamic workspaces: count of them, the last always empty,
-    /// and the index of the active one, counted from 0.
+    /// and the index of the active one, counted from 0; and position, where
+    /// the desktop shows the workspaces, laid left to right: the active
+    /// one's index at rest, and between two indices while the desktop
+    /// moves from one workspace to the other -- under the person's fingers
+    /// or on the desktop's motion. A component shows its mark of the
+    /// workspaces at position as it is told, every frame the desktop
+    /// moves, and moves it by no motion of its own. Told again where any
+    /// of the three changed.
     /// ```
     Workspaces {
         /// how many workspaces
         count: u32,
         /// the active one's index
         active: u32,
+        /// where the desktop is along the workspaces
+        position: f64,
     },
     /// the window switcher's entries and its choice
     ///
@@ -778,6 +799,10 @@ impl Resource for AtomosDesktopShellV1 {
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a fixed-point number on the wire is its value times 256 in 32 bits"
+    )]
     fn write_event<'a>(
         &self,
         _display: &DisplayHandle,
@@ -805,13 +830,24 @@ impl Resource for AtomosDesktopShellV1 {
             Event::Focus { window } => {
                 (2, [Argument::Uint(window)].into_iter().collect())
             }
-            Event::Overview { shown } => {
-                (3, [Argument::Uint(shown)].into_iter().collect())
+            Event::Overview { shown, progress } => {
+                (
+                    3,
+                    [Argument::Uint(shown), Argument::Fixed((progress * 256.0) as i32)]
+                        .into_iter()
+                        .collect(),
+                )
             }
-            Event::Workspaces { count, active } => {
+            Event::Workspaces { count, active, position } => {
                 (
                     4,
-                    [Argument::Uint(count), Argument::Uint(active)].into_iter().collect(),
+                    [
+                        Argument::Uint(count),
+                        Argument::Uint(active),
+                        Argument::Fixed((position * 256.0) as i32),
+                    ]
+                        .into_iter()
+                        .collect(),
                 )
             }
             Event::Switcher { windows, chosen } => {
@@ -1105,23 +1141,45 @@ impl AtomosDesktopShellV1 {
         let _ = self.send_event(Event::Focus { window });
     }
 
-    /// whether the activities overview is shown
+    /// whether the activities overview is shown, and how far it is open
     ///
     /// ```text
-    /// 1 where the overview is shown from now on, 0 where it is left.
+    /// 1 where the overview is shown from now on, 0 where it is left; 2
+    /// where it is shown and the person drags a window in it, to another
+    /// workspace: the component shows its strip of the workspaces however
+    /// many there are, until it is told 1 or 0 again. And progress, how
+    /// far the passage between the desktop and the overview is: 0 the
+    /// desktop, 1 the overview wholly open, between while it opens or
+    /// leaves -- under the person's fingers or on the desktop's motion.
+    /// The compositor draws the component's surface as far as progress
+    /// says, every frame the passage moves; progress is told for the
+    /// component's own use, and a component that faded its parts by it
+    /// as well would fade them twice. Told again where either changed.
     /// ```
-    pub fn overview(&self, shown: u32) {
-        let _ = self.send_event(Event::Overview { shown });
+    pub fn overview(&self, shown: u32, progress: f64) {
+        let _ = self.send_event(Event::Overview { shown, progress });
     }
 
-    /// how many workspaces there are, and which is active
+    /// how many workspaces there are, which is active, and where the desktop is
     ///
     /// ```text
     /// GNOME's dynamic workspaces: count of them, the last always empty,
-    /// and the index of the active one, counted from 0.
+    /// and the index of the active one, counted from 0; and position, where
+    /// the desktop shows the workspaces, laid left to right: the active
+    /// one's index at rest, and between two indices while the desktop
+    /// moves from one workspace to the other -- under the person's fingers
+    /// or on the desktop's motion. A component shows its mark of the
+    /// workspaces at position as it is told, every frame the desktop
+    /// moves, and moves it by no motion of its own. Told again where any
+    /// of the three changed.
     /// ```
-    pub fn workspaces(&self, count: u32, active: u32) {
-        let _ = self.send_event(Event::Workspaces { count, active });
+    pub fn workspaces(&self, count: u32, active: u32, position: f64) {
+        let _ = self
+            .send_event(Event::Workspaces {
+                count,
+                active,
+                position,
+            });
     }
 
     /// the window switcher's entries and its choice

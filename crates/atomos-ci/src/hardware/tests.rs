@@ -251,6 +251,21 @@ fn a_run_names_its_machine_and_one_claim_with_its_numbers() {
     ));
 }
 
+/// The workspaces' two claims, the slide by a key and the swipe of three
+/// fingers (roadmap M22.7, rule R20.3), are asked by their words and act
+/// in the person's session, after a quiet seat.
+#[test]
+fn the_workspaces_claims_are_asked_by_their_words_and_wait_for_quiet() {
+    for claim in ["workspace-switch", "workspace-swipe"] {
+        assert!(CLAIMS.contains(&claim), "{claim}");
+        assert!(super::acts_in_the_session(&[claim]), "{claim}");
+        match verify(&format!("--host laptop --harness /p {claim}")) {
+            Read::Task(Task::Run(run)) => assert_eq!(run.claim, claim),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 /// A resize claim is given its runs at their cost, not two seconds a
 /// sample: seventy seconds a run, ten where `--samples` says nothing,
 /// and fifteen minutes besides; `--within` still says it alone.
