@@ -1274,4 +1274,5 @@ crates/atomos-ci/src/job_units.rs	Duration::from_secs(1)	the subject: the shorte
 crates/atomos-ci/src/job_units.rs	Duration::from_secs(2)	the subject: the deadline of a run a moment past a tenth of a second, rounded up
 crates/atomos-ci/src/job_units.rs	Duration::from_secs(6)	the subject: the measured run of the stand-in job whose deadline, a minute, its memory's ceiling ends it long before
 crates/atomos-cli/src/testing/lending.rs	Duration::from_millis(100)	a moment handed to the code under test -- an ask's deadline, a machine's patience, twice it a line's bound -- and the claim that it was waited
+crates/atomos-find/tests/budgets.rs	Duration::from_millis(50)	the budget of a literal's first match over a million lines, either way, the least of the runs alone the test measures and holds to it (§5d rule 45), written in the test beside its row of ci/budgets.tsv until roadmap M0.391 has the test kit read it from the row
 crates/atomos-qemu/src/launch/tests.rs	Duration::from_millis(200)	a moment handed to the code under test -- a machine's patience, a line's bound -- and the claim that it was waited
