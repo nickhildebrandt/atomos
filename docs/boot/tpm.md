@@ -184,11 +184,11 @@ as a warning of one line -- one unreadable index hides neither another
 nor any certificate, and every certificate is held to its key anyway. A
 TPM with no readable certificate at all is said to be uncertified, and
 Q-484 refuses such a device's admission unless its key is pinned or the
-administrator acknowledges it; its key is the one kept at `0x81010001` only where it is
-the very key the TPM makes from one of the profile's templates -- the
-endorsement seed's -- since a key of the owner's hierarchy made there from
-the same template would end with the next owner's `TPM2_Clear` and is no
-identity; otherwise the TPM's L-2 key.
+administrator acknowledges it; its key is the L-2 key the TPM makes, never
+a key kept at `0x81010001` (D-20261230-1444-2): such a TPM is named by one
+key all its life, and a key kept there comes and goes -- systemd's, of
+whichever template, evicted by the owner, or one of the owner's hierarchy,
+which the next owner's `TPM2_Clear` ends.
 
 Each index read -- a certificate's, and the low range's template and
 nonce -- is its maker's, defined and written under the platform's
