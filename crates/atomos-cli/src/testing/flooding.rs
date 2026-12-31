@@ -8,7 +8,11 @@
 //! sees what answers a flood; only the machine sees what it kept. Each
 //! daemon is asked through what tells it a line and waits for its answer
 //! ([`Told`]), which a machine under QEMU does and a test's stand-in does
-//! too.
+//! too. Where the claim fails when asked once more, what the machine's
+//! kernel counted of the handshakes it was sent meanwhile -- the SYN
+//! proxy's cookies, what overflowed a listener's queue -- and the claim's
+//! port's accept queue are said beside its reason ([`moved`]): the prober
+//! sees which client was lost, only the machine where.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -45,14 +49,21 @@ pub(crate) fn flooded(claims: &str) -> Vec<String> {
         .collect()
 }
 
+/// What the daemon's `tracked` line says after its word, or why it is none.
+fn tracked_words(line: &str) -> Result<&str, Error> {
+    let Some(at) = line.find("TESTD tracked ") else {
+        bail!("the machine said {line:?}, not how full its table is");
+    };
+    Ok(line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
+}
+
 /// How full the table was and how large, read from the daemon's `tracked`
-/// line -- or why it is none.
+/// line -- or why it is none. What it says after a tab is the kernel's
+/// counters ([`counters`]).
 fn tracked(line: &str) -> Result<(u64, u64), Error> {
-    let said = line
-        .find("TESTD tracked ")
-        .map(|at| line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
-        .ok_or_else(|| anyhow::anyhow!("the machine said {line:?}, not how full its table is"))?;
-    match said.split_whitespace().collect::<Vec<_>>()[..] {
+    let said = tracked_words(line)?;
+    let counts = said.split_once('\t').map_or(said, |(counts, _)| counts);
+    match counts.split_whitespace().collect::<Vec<_>>()[..] {
         [count, most] => match (count.parse(), most.parse()) {
             (Ok(count), Ok(most)) => Ok((count, most)),
             _ => bail!("the machine said {said:?}, which is no count of its table"),
@@ -81,26 +92,102 @@ pub(crate) fn counted(
         let Some(origin) = held.get(id) else {
             continue;
         };
-        let before = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
+        let before_said = image("tracked", COUNTING, &said_tracked)?;
+        let before = tracked(&before_said)?;
         let asked = prober(&format!("ask {id}"), FLOODING, &|line: &str| {
             super::report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == *id)
         })?;
-        let after = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
-        if super::report::answered(&asked, Speaker::Prober)
-            .is_some_and(|claim| claim.given != super::report::Given::Held)
+        let after_said = image("tracked", COUNTING, &said_tracked)?;
+        let after = tracked(&after_said)?;
+        let kernel = moved(
+            (&counters(&before_said), &counters(&after_said)),
+            id.rsplit('/').next(),
+        );
+        if let Some(claim) = super::report::answered(&asked, Speaker::Prober)
+            .filter(|claim| claim.given != super::report::Given::Held)
         {
-            out.push_str(asked.trim_end_matches('\r'));
+            match kernel {
+                Some(kernel) => out.push_str(&beside(claim.said, &kernel).written()),
+                None => out.push_str(asked.trim_end_matches('\r')),
+            }
             out.push('\n');
         } else if let Some(why) = overfilled(before, after) {
             let answer = Answer {
                 reason: why,
                 ..Answer::new(Speaker::Prober, Verdict::Failed, id, origin)
             };
+            let answer = match kernel {
+                Some(kernel) => beside(answer, &kernel),
+                None => answer,
+            };
             out.push_str(&answer.written());
             out.push('\n');
         }
     }
     Ok(out)
+}
+
+/// `answer` with `moved` said after its reason.
+fn beside(answer: Answer, moved: &str) -> Answer {
+    let reason = if answer.reason.is_empty() {
+        moved.to_owned()
+    } else {
+        format!("{}; {moved}", answer.reason)
+    };
+    Answer { reason, ..answer }
+}
+
+/// The kernel's counters the daemon's `tracked` line says after a tab, each
+/// `<name>=<value>` -- a count, or `unread` -- by its name; none where it
+/// says none or no table.
+fn counters(line: &str) -> BTreeMap<String, String> {
+    tracked_words(line)
+        .ok()
+        .and_then(|said| said.split_once('\t'))
+        .map(|(_, counted)| {
+            counted
+                .split_whitespace()
+                .filter_map(|word| word.split_once('='))
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What the machine counted over a flood, from the counters said `before`
+/// it to those said after, and the accept queue of the claim's `port`: each
+/// count that moved by how much, one that was not read as it was said, and
+/// the port's queue before and after -- none where neither line said any
+/// counter, a daemon that says none.
+fn moved(
+    (before, after): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+    port: Option<&str>,
+) -> Option<String> {
+    if before.is_empty() && after.is_empty() {
+        return None;
+    }
+    let mut said = Vec::new();
+    for (name, now) in after.iter().filter(|(name, _)| !name.starts_with("listen")) {
+        let was = before.get(name).map_or("none", String::as_str);
+        match (was.parse::<u64>(), now.parse::<u64>()) {
+            (Ok(was), Ok(now)) if now > was => said.push(format!("{name} +{}", now - was)),
+            (Ok(was), Ok(now)) if now < was => said.push(format!("{name} -{}", was - now)),
+            (Ok(_), Ok(_)) => {}
+            _ => said.push(format!("{name} {was} then {now}")),
+        }
+    }
+    let moves = if said.is_empty() {
+        "no counter moved".to_owned()
+    } else {
+        said.join(", ")
+    };
+    let queue = port.map_or_else(String::new, |port| {
+        let name = format!("listen.{port}");
+        let was = before.get(&name).map_or("none", String::as_str);
+        let now = after.get(&name).map_or("none", String::as_str);
+        format!("; port {port}'s accept queue {was} before, {now} after")
+    });
+    Some(format!("the machine counted over the flood: {moves}{queue}"))
 }
 
 /// Whether `line` is the daemon's answer to `tracked`.
@@ -131,7 +218,7 @@ mod tests {
 
     use anyhow::Error;
 
-    use super::{COUNTING, FLOODING, counted, flooded, overfilled, tracked};
+    use super::{COUNTING, FLOODING, counted, counters, flooded, moved, overfilled, tracked};
 
     /// A daemon that answers what it is told from a script, in order, and
     /// keeps what it was told.
@@ -252,6 +339,44 @@ mod tests {
         assert_eq!(
             said,
             "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK\n"
+        );
+    }
+
+    #[test]
+    fn a_flood_that_failed_when_asked_again_says_what_the_machine_counted_over_it() {
+        let image = Scripted::new(&[
+            "TESTD tracked 212 167772\tsynproxy.syn_received=10 synproxy.cookie_valid=4 \
+             TcpExt.ListenDrops=0 listen.22=0 listen.53=0",
+            "TESTD tracked 300 167772\tsynproxy.syn_received=50022 synproxy.cookie_valid=4 \
+             TcpExt.ListenDrops=2 listen.22=1 listen.53=0",
+        ]);
+        let prober = Scripted::new(&[
+            "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK\r",
+        ]);
+        let said = asked(&image, &prober, &held(&["firewall:synproxy/lte/22"])).expect("asked");
+        assert_eq!(
+            said,
+            "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK; \
+             the machine counted over the flood: TcpExt.ListenDrops +2, \
+             synproxy.syn_received +50012; port 22's accept queue 0 before, 1 after\n"
+        );
+        // The counters are no part of how full the table is.
+        assert_eq!(tracked("TESTD tracked 1 2\tsynproxy=unread").ok(), Some((1, 2)));
+    }
+
+    #[test]
+    fn what_the_machine_counted_says_each_count_that_moved_and_what_was_not_read() {
+        let before = counters("TESTD tracked 1 2\tsynproxy=unread TcpExt.ListenOverflows=5");
+        let after = counters("TESTD tracked 1 2\tsynproxy=unread TcpExt.ListenOverflows=5");
+        let unread = "the machine counted over the flood: synproxy unread then unread; \
+                      port 443's accept queue none before, none after";
+        assert_eq!(moved((&before, &after), Some("443")).as_deref(), Some(unread));
+        let none = counters("TESTD tracked 1 2");
+        assert_eq!(moved((&none, &none), Some("22")), None);
+        let quiet = counters("TESTD tracked 1 2\tTcpExt.ListenDrops=0");
+        assert_eq!(
+            moved((&quiet, &quiet), None).as_deref(),
+            Some("the machine counted over the flood: no counter moved")
         );
     }
 

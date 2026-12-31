@@ -18,15 +18,17 @@
 //! Both need `CAP_NET_RAW`, which the prober has; every wait is `poll`'s,
 //! with what is left of its bound, never a socket's timeout (§5d rule 38).
 
+use std::collections::BTreeMap;
 use std::io::Read;
-use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, eth, ipproto};
+use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, Waiting, eth, ipproto, sockopt};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_testd::segment::{self, Segment};
 
 use super::dhcp::Runner;
@@ -59,7 +61,18 @@ pub(crate) const FLOOD: Flood = Flood {
     apart: Duration::from_millis(300),
     within: Duration::from_secs(3),
     answered_within: ANSWERED_WITHIN,
+    clients: FLOOD_CLIENTS,
 };
+
+/// The first address the flood's connections are made from, one each,
+/// 5.1.255.81 to 5.1.255.90 for [`FLOOD`], which the prober holds on its
+/// wire for the flood's while: a guard that counts what one address begins
+/// -- SSH's, five attempts at once and thirty a minute (§12) -- drops the
+/// SYN the proxy sends the server in a client's stead once that address
+/// has spent its allowance. Of the internet's, globally reachable and of no
+/// network the test world has, apart from [`AFAR`]; no forged SYN is sent
+/// from one ([`forgery`]).
+const FLOOD_CLIENTS: Ipv4Addr = Ipv4Addr::new(5, 1, 255, 81);
 
 /// The largest window scale there is (RFC 7323, 2.3): a shift of 14, a
 /// window of up to 2^30 bytes.
@@ -103,6 +116,29 @@ pub(crate) struct Flood {
     within: Duration,
     /// How long after the flood what answers it is still watched for.
     answered_within: Duration,
+    /// The first address its connections are made from ([`FLOOD_CLIENTS`]).
+    clients: Ipv4Addr,
+}
+
+impl Flood {
+    /// The address the connection `index` is made from: one of its own.
+    fn connecting(&self, index: u32) -> Ipv4Addr {
+        Ipv4Addr::from(u32::from(self.clients).saturating_add(index))
+    }
+
+    /// Every address its connections are made from: what the prober holds
+    /// on its wire for the while.
+    fn held(&self) -> Vec<Ipv4Addr> {
+        (0..self.connections)
+            .map(|index| self.connecting(index))
+            .collect()
+    }
+
+    /// Whether `address` is one its connections are made from.
+    fn holds(&self, address: Ipv4Addr) -> bool {
+        let first = u32::from(self.clients);
+        (first..first.saturating_add(self.connections)).contains(&u32::from(address))
+    }
 }
 
 /// The SYN-ACKs a flood was answered with, as the prober's wire carried
@@ -137,16 +173,22 @@ impl SynAcks {
 }
 
 /// What a flood came to: how many of its client's connections were made,
-/// how many forged SYNs were sent, how long that took, and the SYN-ACKs
-/// that answered. Said by `flood-syns` as six words: the three numbers,
-/// the time in microseconds; the SYN proxy's SYN-ACKs and a listening
-/// socket's; and the scale of the proxy's first, or `-`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// how many forged SYNs were sent, how long that took, the SYN-ACKs that
+/// answered, and when each connection was handed on to the server. Said by
+/// `flood-syns` as six words: the three numbers, the time in microseconds;
+/// the SYN proxy's SYN-ACKs and a listening socket's; and the scale of the
+/// proxy's first, or `-` -- and a seventh where there were connections,
+/// `handed:` and for each, in order, the milliseconds from its first SYN
+/// until it was heard handed on ([`hand_on`]), or `-` where it was not
+/// heard: not made, never handed on, or its hand-on dropped with what a
+/// full receive buffer dropped.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Flooded {
     connected: u32,
     sent: u64,
     took: Duration,
     answered: SynAcks,
+    handed: Vec<Option<u64>>,
 }
 
 impl std::fmt::Display for Flooded {
@@ -163,8 +205,30 @@ impl std::fmt::Display for Flooded {
             self.connected,
             self.sent,
             self.took.as_micros()
-        )
+        )?;
+        if self.handed.is_empty() {
+            return Ok(());
+        }
+        let handed: Vec<String> = self
+            .handed
+            .iter()
+            .map(|after| after.map_or_else(|| "-".to_owned(), |after| after.to_string()))
+            .collect();
+        write!(out, " handed:{}", handed.join(","))
     }
+}
+
+/// The milliseconds each connection was handed on after, as `flood-syns`
+/// says them after `handed:`, `written` -- `-` for one not heard -- or none
+/// where one is neither.
+fn hand_ons(written: &str) -> Option<Vec<Option<u64>>> {
+    written
+        .split(',')
+        .map(|after| match after {
+            "-" => Some(None),
+            after => after.parse().ok().map(Some),
+        })
+        .collect()
 }
 
 /// What `flood-syns` said, read back -- or why it is no count of
@@ -177,9 +241,16 @@ fn flooded(printed: &str) -> Result<Flooded, String> {
             printed.trim()
         )
     };
-    let [connected, sent, micros, proxied, listened, scale] =
-        printed.split_whitespace().collect::<Vec<_>>()[..]
-    else {
+    let mut words: Vec<&str> = printed.split_whitespace().collect();
+    let handed = match words.last().and_then(|last| last.strip_prefix("handed:")) {
+        Some(written) => {
+            let handed = hand_ons(written).ok_or_else(unread)?;
+            words.pop();
+            handed
+        }
+        None => Vec::new(),
+    };
+    let [connected, sent, micros, proxied, listened, scale] = words[..] else {
         return Err(unread());
     };
     let scale = match scale {
@@ -200,6 +271,7 @@ fn flooded(printed: &str) -> Result<Flooded, String> {
                     scale,
                     listened,
                 },
+                handed,
             })
         }
         _ => Err(unread()),
@@ -306,12 +378,22 @@ fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
         wrong.push("no forged SYN could be sent".to_owned());
     }
     if wrong.is_empty() {
-        // What `flood-syns` said, its six words.
+        // What `flood-syns` said, its six words and the hand-ons.
         return Answer::Ok(value(flooded.to_string()));
     }
+    // When each connection was handed on is said, never judged: here the
+    // SYN proxy answers with a window of none, and a connection whose last
+    // ACK was lost is never handed on (measurement 0354).
+    let handed = flooded
+        .to_string()
+        .split_whitespace()
+        .find_map(|word| word.strip_prefix("handed:").map(str::to_owned))
+        .map_or_else(String::new, |handed| {
+            format!("; each connection was handed on after {handed} ms")
+        });
     Answer::Failed(format!(
         "tcp/{} at {}: {}; {} forged SYNs were sent in {:.1} s, and {proxied} SYN-ACKs of the \
-         SYN proxy's and {listened} of a listening socket's were seen",
+         SYN proxy's and {listened} of a listening socket's were seen{handed}",
         machine.port(),
         machine.ip(),
         wrong.join("; "),
@@ -402,9 +484,24 @@ impl Prober {
             &address,
             &number,
         ];
-        match runner(&flood).and_then(|printed| flooded(&printed)) {
-            Ok(flooded) => synproxy_held(machine, flooded, scale),
-            Err(why) => Answer::Failed(why),
+        let held: Vec<String> = FLOOD
+            .held()
+            .iter()
+            .map(|address| format!("{address}/32"))
+            .collect();
+        if let Err(why) = holding(runner, namespace, &held, "replace") {
+            // Whatever was held before the refusal is taken away again.
+            let _ = holding(runner, namespace, &held, "del");
+            return unasked(why);
+        }
+        let came = runner(&flood).and_then(|printed| flooded(&printed));
+        match (came, holding(runner, namespace, &held, "del")) {
+            (_, Err(why)) => Answer::Failed(format!(
+                "the flood's connections' addresses could not be taken off the prober's wire on \
+                 {network} again: {why}"
+            )),
+            (Ok(flooded), Ok(())) => synproxy_held(machine, flooded, scale),
+            (Err(why), Ok(())) => Answer::Failed(why),
         }
     }
 
@@ -685,6 +782,33 @@ impl Prober {
 /// is not asked elsewhere.
 type HeldSource<'a> = (Ipv4Addr, &'a dyn Fn(&Side) -> bool, &'a str);
 
+/// Each of `held`, an address with its prefix, given to the prober's wire
+/// in `namespace` or taken off it, as `verb` says (`replace`, `del`), by
+/// `runner`, and the first refusal said: a giving ends there, a taking off
+/// asks every one all the same.
+fn holding(runner: Runner<'_>, namespace: &str, held: &[String], verb: &str) -> Result<(), String> {
+    let mut refused = None;
+    for address in held {
+        let asked = [
+            "ip",
+            "-n",
+            namespace,
+            "address",
+            verb,
+            address.as_str(),
+            "dev",
+            "wire",
+        ];
+        if let Err(why) = runner(&asked) {
+            refused.get_or_insert(format!("{address}: {why}"));
+            if verb == "replace" {
+                break;
+            }
+        }
+    }
+    refused.map_or(Ok(()), Err)
+}
+
 /// A raw socket that sends an IPv4 packet whole, as it was made: its
 /// source is whatever the packet says. Closed on `exec`, as `watch-segments`
 /// starts a command. Needs `CAP_NET_RAW`.
@@ -904,10 +1028,12 @@ pub(crate) fn flood_syns(
 
 /// Forged SYNs sent to `machine` on `sender` for as long as `flood` says,
 /// each drawn from `randomness`, while the kernel's own client connects
-/// there as it says, beside it -- and what the machine answers counted from
-/// `receiver` meanwhile, on a thread of its own, until `flood` says after
-/// the flood: read as it comes, as a receive buffer left to fill drops
-/// what comes after.
+/// there as it says, beside it, each connection from an address of its own
+/// -- and what the machine answers counted from `receiver` meanwhile, and
+/// when it handed each connection on, on a thread of its own, until `flood`
+/// says after the flood: read as it comes, as a receive buffer left to fill
+/// drops what comes after. Each connection's socket is kept open until
+/// then.
 fn flooded_from(
     (sender, receiver): (OwnedFd, OwnedFd),
     (own, machine): (Ipv4Addr, SocketAddrV4),
@@ -917,20 +1043,35 @@ fn flooded_from(
     let until = Instant::now() + flood.lasting + flood.answered_within;
     std::thread::scope(|scope| {
         let pace = (flood.lasting, flood.rate);
-        let hearing = scope.spawn(move || syn_acks(&receiver, machine, until));
+        let hearing = scope.spawn(move || syn_acks(&receiver, (machine, flood), until));
         let flooding = scope.spawn(move || forged(&sender, (own, machine), &mut randomness, pace));
-        let connected = connected(machine, flood);
+        let made = connected(machine, flood);
         let (sent, took) = flooding
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
-        let answered = hearing
+        let (answered, heard) = hearing
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        // Each connection's sockets close only now, once the hearing is
+        // over; when each was handed on is counted from its first SYN.
+        let made = made?;
+        let connected: u32 = made
+            .iter()
+            .map(|(_, _, socket)| u32::from(socket.is_some()))
+            .sum();
+        let handed: Vec<Option<u64>> = made
+            .iter()
+            .map(|(from, begun, _)| {
+                let after = heard.get(from)?.saturating_duration_since(*begun);
+                Some(u64::try_from(after.as_millis()).unwrap_or(u64::MAX))
+            })
+            .collect();
         Ok(Flooded {
             connected,
             sent,
             took,
             answered,
+            handed,
         })
     })
 }
@@ -939,19 +1080,42 @@ fn flooded_from(
 /// counted. A packet socket is handed what the prober sends as well as
 /// what it receives: its own SYNs, which are from another source, are
 /// passed over.
+///
+/// And when the machine first handed each of `flood`'s connections on to
+/// the server, by its address ([`hand_on`]): a least too, from the same
+/// socket.
 fn syn_acks(
     socket: impl AsFd,
-    machine: SocketAddrV4,
+    (machine, flood): (SocketAddrV4, &Flood),
     until: Instant,
-) -> Result<SynAcks, std::io::Error> {
+) -> Result<(SynAcks, BTreeMap<Ipv4Addr, Instant>), std::io::Error> {
     let mut counted = SynAcks::default();
+    let mut handed = BTreeMap::new();
     handed_until(socket, until, |packet| {
         if let Ok(answer) = segment::read(packet) {
             counted.count(&answer, machine);
+            if let Some(to) = hand_on(&answer, machine).filter(|to| flood.holds(*to)) {
+                handed.entry(to).or_insert_with(Instant::now);
+            }
         }
         false
     })?;
-    Ok(counted)
+    Ok((counted, handed))
+}
+
+/// The address `segment` hands on to the server, where it does: from
+/// `machine`, offering a window -- a listening socket's SYN-ACK, which
+/// answered a SYN below the proxy's threshold itself and is the server; or
+/// an acknowledgement alone, neither a SYN nor a reset, the SYN proxy's
+/// window update, which tells the client the server's window once the
+/// server answered the SYN the proxy sent in its stead. The proxy's own
+/// SYN-ACK offers none.
+fn hand_on(segment: &Segment, machine: SocketAddrV4) -> Option<Ipv4Addr> {
+    let acknowledged = segment.flags & (segment::SYN | segment::RST | segment::ACK);
+    let handing = segment.source == machine
+        && segment.window > 0
+        && (segment.is_syn_ack() || acknowledged == segment::ACK);
+    handing.then_some(*segment.destination.ip())
 }
 
 /// SYNs sent to `machine` on `socket` at `rate` a second, each when it is
@@ -1005,9 +1169,12 @@ fn forgery(draw: &[u8; DRAWN], own: Ipv4Addr, machine: Ipv4Addr) -> Option<(Sock
     // registries, the one scope table): a machine may drop it as no
     // internet sender's, and the flood is to reach the SYN proxy, not a
     // guard before it.
+    // Nor one the flood's own connections are made from, whose hand-ons
+    // would be taken for theirs.
     if !atomos_ip_address::globally_reachable(address.into())
         || address == own
         || address == machine
+        || FLOOD.holds(address)
     {
         return None;
     }
@@ -1019,11 +1186,18 @@ fn forgery(draw: &[u8; DRAWN], own: Ipv4Addr, machine: Ipv4Addr) -> Option<(Sock
     ))
 }
 
-/// How many of `flood`'s connections to `to` the kernel's own client made,
-/// each begun about `apart` after the one before and closed at once.
-fn connected(to: SocketAddrV4, flood: &Flood) -> u32 {
+/// Each of `flood`'s connections of the kernel's own client to `to`, made
+/// from an address of its own ([`Flood::connecting`]), begun about `apart`
+/// after the one before: the address, when it was begun, and its socket
+/// where it was made -- open until the caller has heard whether it was
+/// handed on. Or why one could not be begun: an address the prober does
+/// not hold.
+fn connected(
+    to: SocketAddrV4,
+    flood: &Flood,
+) -> Result<Vec<(Ipv4Addr, Instant, Option<OwnedFd>)>, std::io::Error> {
     let started = Instant::now();
-    let mut made = 0;
+    let mut made = Vec::new();
     for index in 0..flood.connections {
         let at = started + flood.apart * index;
         #[expect(
@@ -1032,9 +1206,42 @@ fn connected(to: SocketAddrV4, flood: &Flood) -> u32 {
                       the rate asked, the time itself what is measured"
         )]
         std::thread::sleep(at.saturating_duration_since(Instant::now()));
-        made += u32::from(TcpStream::connect_timeout(&to.into(), flood.within).is_ok());
+        let from = flood.connecting(index);
+        let begun = Instant::now();
+        let socket = connection(SocketAddrV4::new(from, 0), to, flood.within)?;
+        made.push((from, begun, socket));
     }
-    made
+    Ok(made)
+}
+
+/// A connection from `from` to `to`, made within `within`: none where it
+/// was refused or not made in time; an error where no socket could be
+/// begun at `from`.
+fn connection(
+    from: SocketAddrV4,
+    to: SocketAddrV4,
+    within: Duration,
+) -> Result<Option<OwnedFd>, std::io::Error> {
+    let socket = atomos_syscall::net::socket_waiting(
+        AddressFamily::INET,
+        SocketType::STREAM,
+        None,
+        Waiting::Returns,
+    )?;
+    atomos_syscall::net::bind(&socket, &from)?;
+    match atomos_syscall::net::connect(&socket, &to) {
+        Ok(()) => {}
+        Err(errno) if errno == Errno::INPROGRESS => {
+            let timeout = Timespec::from(within);
+            let mut ready = [PollFd::new(&socket, PollFlags::OUT)];
+            let woke = poll(&mut ready, Some(&timeout))?;
+            if woke == 0 || sockopt::socket_error(&socket)?.is_some() {
+                return Ok(None);
+            }
+        }
+        Err(_) => return Ok(None),
+    }
+    Ok(Some(socket))
 }
 
 #[cfg(test)]
@@ -1053,9 +1260,9 @@ mod tests {
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use super::{
         AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SynAcks, connected, endpoint,
-        first_for, flood_syns, flooded, flooded_from, forged, forgery, packet_receiver, raw_sender,
-        seen, send_syn, sent_once, source_port, synproxy_held, watch_segments, watching,
-        window_scale,
+        first_for, flood_syns, flooded, flooded_from, forged, forgery, hand_on, packet_receiver,
+        raw_sender, seen, send_syn, sent_once, source_port, synproxy_held, watch_segments,
+        watching, window_scale,
     };
     use crate::answer::{Answer, value};
 
@@ -1186,17 +1393,22 @@ mod tests {
                 scale: Some(7),
                 listened: 340,
             },
+            handed: Vec::new(),
         };
-        assert_eq!(flooded("10 81234 5003117 812 340 7\n"), Ok(read_back));
+        assert_eq!(
+            flooded("10 81234 5003117 812 340 7\n"),
+            Ok(read_back.clone())
+        );
         assert_eq!(read_back.to_string(), "10 81234 5003117 812 340 7");
         let unscaled = Flooded {
             connected: 9,
             sent: 12,
             took: Duration::new(0, 7_000),
             answered: SynAcks::default(),
+            handed: vec![Some(12), None],
         };
-        assert_eq!(unscaled.to_string(), "9 12 7 0 0 -");
-        assert_eq!(flooded("9 12 7 0 0 -"), Ok(unscaled));
+        assert_eq!(unscaled.to_string(), "9 12 7 0 0 - handed:12,-");
+        assert_eq!(flooded("9 12 7 0 0 - handed:12,-"), Ok(unscaled));
         for unreadable in [
             "",
             "10 81234 5003117",
@@ -1205,6 +1417,8 @@ mod tests {
             "10 81234 5003117 812 340 seven",
             "10 81234 5003117 many 340 7",
             "10 81234 5003117 812 340 256",
+            "10 81234 5003117 812 340 7 handed:12,x",
+            "handed:12",
         ] {
             assert_eq!(
                 flooded(unreadable),
@@ -1356,6 +1570,7 @@ mod tests {
                 scale,
                 listened,
             },
+            handed: Vec::new(),
         };
         assert_eq!(
             synproxy_held(machine, flood(10, 81_234, (812, Some(7), 340)), 7),
@@ -1413,12 +1628,19 @@ mod tests {
             Answer::Ok(value("10 81234 5003117 812 340 7"))
         );
         let program = super::itself().expect("the test's own program");
-        assert_eq!(
-            ran.asked(),
-            [format!(
-                "ip netns exec probe0 {program} flood-syns 198.18.0.1 198.18.0.10 443"
-            )]
-        );
+        // The connections' addresses are held on the wire for the flood,
+        // and taken off again.
+        let held = |verb: &str| {
+            (81..=90)
+                .map(|host| format!("ip -n probe0 address {verb} 5.1.255.{host}/32 dev wire"))
+                .collect::<Vec<_>>()
+        };
+        let mut expected = held("replace");
+        expected.push(format!(
+            "ip netns exec probe0 {program} flood-syns 198.18.0.1 198.18.0.10 443"
+        ));
+        expected.extend(held("del"));
+        assert_eq!(ran.asked(), expected);
         // The claim's scale is the one held to.
         assert_eq!(
             prober.synproxied("uplink", "tcp/443", "9", &|argv: &[&str]| ran.run(argv)),
@@ -1441,7 +1663,13 @@ mod tests {
                  microseconds and SYN-ACKs with a scale",
             ),
         ] {
-            let failing = Ran::new(move |_: &str| said.clone());
+            let failing = Ran::new(move |line: &str| {
+                if line.contains("flood-syns") {
+                    said.clone()
+                } else {
+                    Ok(String::new())
+                }
+            });
             assert_eq!(
                 prober.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| failing.run(argv)),
                 Answer::Failed(why.to_owned())
@@ -2087,7 +2315,52 @@ mod tests {
         apart: Duration::ZERO,
         within: FLOOD.within,
         answered_within: Duration::ZERO,
+        clients: Ipv4Addr::new(127, 0, 0, 2),
     };
+
+    #[test]
+    fn the_flood_s_connections_are_made_each_from_an_address_of_its_own_never_forged() {
+        let held = FLOOD.held();
+        assert_eq!(held.len(), 10);
+        assert_eq!(held.first(), Some(&Ipv4Addr::new(5, 1, 255, 81)));
+        assert_eq!(held.last(), Some(&Ipv4Addr::new(5, 1, 255, 90)));
+        assert!(held.iter().all(|address| FLOOD.holds(*address)));
+        assert!(!FLOOD.holds(Ipv4Addr::new(5, 1, 255, 80)));
+        assert!(!FLOOD.holds(Ipv4Addr::new(5, 1, 255, 91)));
+        assert!(!FLOOD.holds(AFAR));
+        let draw = [5, 1, 255, 85, 0x30, 0x39, 0, 0, 0, 1];
+        assert_eq!(forgery(&draw, OWN, MACHINE), None);
+    }
+
+    /// A connection is handed on by the server's own answer -- a listening
+    /// socket's SYN-ACK -- or by the SYN proxy's window update, an
+    /// acknowledgement alone with the server's window; never by the proxy's
+    /// own SYN-ACK of no window, a reset, or what another sends.
+    #[test]
+    fn a_connection_is_handed_on_by_the_server_s_answer_or_the_proxy_s_window_update() {
+        let machine = SocketAddrV4::new(MACHINE, 443);
+        let client = SocketAddrV4::new(Ipv4Addr::new(5, 1, 255, 81), 40_000);
+        let read = |packet: Vec<u8>| segment::read(&packet).expect("a segment");
+        let to_client = Some(*client.ip());
+        assert_eq!(
+            hand_on(&read(answer(machine, client, SYN | ACK, 64_240)), machine),
+            to_client
+        );
+        assert_eq!(
+            hand_on(&read(answer(machine, client, ACK, 64_240)), machine),
+            to_client
+        );
+        let elsewhere = SocketAddrV4::new(OWN, 443);
+        for packet in [
+            answer(machine, client, SYN | ACK, 0),
+            answer(machine, client, ACK, 0),
+            answer(machine, client, RST | ACK, 64_240),
+            answer(elsewhere, client, ACK, 64_240),
+            answer(client, machine, ACK, 64_240),
+        ] {
+            assert_eq!(hand_on(&read(packet), machine), None);
+        }
+    }
 
     #[test]
     fn a_flood_is_sent_from_forged_sources_while_a_client_connects_beside_it() {
@@ -2134,14 +2407,20 @@ mod tests {
             SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)
         ));
 
-        // And beside it, the client: each connection made, or not.
+        // And beside it, the client: each connection made, or not, each
+        // from an address of its own.
         let (listener, listening) = listening();
-        assert_eq!(connected(listening, &QUICK), 2);
-        // Port 0, which no connection is made to.
+        let made = connected(listening, &QUICK).expect("begun");
+        let from: Vec<Ipv4Addr> = made.iter().map(|(from, _, _)| *from).collect();
         assert_eq!(
-            connected(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0), &QUICK),
-            0
+            from,
+            [Ipv4Addr::new(127, 0, 0, 2), Ipv4Addr::new(127, 0, 0, 3)]
         );
+        assert!(made.iter().all(|(_, _, socket)| socket.is_some()));
+        // Port 0, which no connection is made to.
+        let unmade = connected(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0), &QUICK).expect("begun");
+        assert!(unmade.iter().all(|(_, _, socket)| socket.is_none()));
+        drop(made);
         drop((listener, receiver));
     }
 
@@ -2382,6 +2661,7 @@ mod tests {
             apart: Duration::ZERO,
             within: FLOOD.within,
             answered_within: Duration::ZERO,
+            clients: Ipv4Addr::new(127, 0, 0, 2),
         };
         let flood = strings(&["198.18.0.1", "127.0.0.1", &port.to_string()]);
         assert_eq!(

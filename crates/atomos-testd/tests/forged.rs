@@ -25,6 +25,10 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// buffer it may have: 7 for the kernel's default of 6 MiB, 9 for 16 MiB --
 /// `net.core.rmem_max`, the other bound, is no network namespace's, and a
 /// user namespace may not write it, so `net.ipv4.tcp_rmem`'s is widened.
+/// The flood's connections are made from addresses of their own,
+/// 5.1.255.81 to 5.1.255.90 (the daemon's `FLOOD_CLIENTS` on), held on the
+/// prober's wire for the floods as the prober holds them, which the machine
+/// answers by its way out through the prober.
 /// A SYN proxy needs conntrack to leave a connection it saw no SYN of alone
 /// (`nf_conntrack_tcp_loose` 0), and is asked first without. Each step says
 /// its name and what the daemon said, a line each, tab-separated.
@@ -61,6 +65,7 @@ ask() { printf '%s\t' "$1"; shift; "$@"; }
 told() { o busybox arping -f -c 3 -w 5 -I wire -s 10.20.0.9 10.20.0.5 >/dev/null; }
 honest() { ask "$1" "$testd" watch-segments 198.18.0.1 "$2" "$testd" send-syn 198.18.0.1 "$2" 198.18.0.10 443; }
 threshold() { m nft add rule inet guard raw iifname uplink tcp dport 443 "tcp flags & (fin|syn|rst|ack) == syn" "$@" notrack; }
+held() { host=81; while [ $host -le 90 ]; do ip address "$1" 5.1.255.$host/32 dev wire; host=$((host + 1)); done; }
 
 m nft -f - <<'RULES'
 table inet guard {
@@ -85,9 +90,11 @@ threshold
 honest thresholdless 2002
 m nft flush chain inet guard raw
 threshold limit rate over 68/second
+held replace
 ask loose "$testd" flood-syns 198.18.0.1 198.18.0.10 443
 m sh -c 'echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose'
 ask flooded "$testd" flood-syns 198.18.0.1 198.18.0.10 443
+held del
 
 told
 ask spoofed o "$testd" watch-segments 10.20.0.9 2003 nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2003 198.18.0.10 443
@@ -182,8 +189,11 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     };
     let number = |word: &str| -> u64 { word.parse().expect("a count") };
     let flooded = counted("flooded");
+    // And after the six counts, when each connection was handed on: said,
+    // never judged here.
     assert!(
-        flooded.len() == 6
+        flooded.len() == 7
+            && flooded[6].starts_with("handed:")
             && number(&flooded[0]) == 10
             && number(&flooded[1]) > 0
             && number(&flooded[2]) >= 5_000_000

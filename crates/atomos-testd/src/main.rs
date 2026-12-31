@@ -66,6 +66,7 @@ mod attacks;
 mod breaking;
 mod claim;
 mod confinement;
+mod counters;
 mod coverage;
 mod denials;
 mod desktop;
@@ -1033,7 +1034,11 @@ fn read_out(
     (network, machine): (&network_state::Network<'_>, &memory::Machine<'_>),
 ) -> String {
     match readout {
-        asked::ReadOut::Tracked => tracked::said(tracked::read(network.netfilter)),
+        asked::ReadOut::Tracked => format!(
+            "{}\t{}",
+            tracked::said(tracked::read(network.netfilter)),
+            crate::counters::words(network.net)
+        ),
         asked::ReadOut::Memory => memory::told(machine).join("\n"),
         asked::ReadOut::Network => network_state::told(network).join("\n"),
         asked::ReadOut::Routes => routes::told(),
@@ -2146,13 +2151,14 @@ mod tests {
         };
         let network = crate::network_state::Network {
             netfilter: &netfilter,
+            net: &netfilter,
             ruleset: &["printf", "table inet atomos {\n}\n"],
             neighbours: &["printf", ""],
         };
         let read_out = |readout| super::read_out(readout, (&network, &machine));
         assert_eq!(
             read_out(crate::asked::ReadOut::Tracked),
-            "TESTD tracked 3 131072"
+            "TESTD tracked 3 131072\tsynproxy=unread TcpExt=unread listen=unread"
         );
         assert_eq!(
             read_out(crate::asked::ReadOut::Network),

@@ -772,6 +772,7 @@ mod tests {
         let absent = "/nonexistent/atomos-testd";
         let network = crate::network_state::Network {
             netfilter: absent,
+            net: absent,
             ruleset: &["printf", ""],
             neighbours: &["printf", ""],
         };
