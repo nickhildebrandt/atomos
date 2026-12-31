@@ -18,12 +18,22 @@ kind = "own"
 # A monitors' bus's socket written as a D-Bus address, by the writer every
 # program of the workspace writes one with.
 atomos-dbus = { workspace = true }
+# The one wait on a running QEMU (decision 0149, roadmap M22.622): its
+# serial line's log and its daemon's transcript watched by the loop's one
+# watch of the file system, FileWatch, as QEMU writes them, its end on its
+# pidfd, what else the wait listens to and its deadline, all in one
+# dispatch of the loop -- never a look again after a pause (CONTRIBUTING.md
+# §5d rule 44).
+atomos-event-loop = { workspace = true }
 # A card's hardware address said as its six octets in hexadecimal: the one
 # encoder of the workspace's (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# What else a wait on a running QEMU listens to, read away as it said
+# something: a read of a descriptor that is set not to block.
+atomos-syscall = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }
@@ -33,6 +43,10 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# A process's ID, which a test's stand-in for QEMU is held by its pidfd
+# by, and a log replaced under its name the one way a file is (§5d rule
+# 52).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

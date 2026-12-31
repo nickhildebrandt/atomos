@@ -1209,6 +1209,67 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
 }
 
 #[test]
+fn a_watch_is_woken_by_what_its_machine_says_and_by_qemu_s_end_never_by_its_patience() {
+    // State transition, oracle `inotify(7)` and `pidfd_open(2)`: a wait
+    // given the whole of a boot's patience ends once its daemon's line is
+    // written by another, and once QEMU ends -- each its event; and where a
+    // passphrase is to be typed, a wait ends by the moment the console
+    // agent reads it, never later.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-woken-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    said_on(&serial, BOOTED).expect("written");
+    let mut running = running_on_a_stand_in(at, serial.clone());
+    let saying = {
+        let serial = serial.clone();
+        std::thread::spawn(move || said_after(&serial, "[ 2.0] TESTD summary 0 answered\n"))
+    };
+    let said = running
+        .until("its summary", Timeout::Boot.duration(), |said| {
+            said.contains("TESTD summary")
+        })
+        .expect("said");
+    saying.join().expect("the writer").expect("written");
+    assert_eq!(said, "TESTD summary 0 answered\n");
+    let began = std::time::Instant::now();
+    let deadline = began + Timeout::Boot.duration();
+    assert_eq!(running.typed_by(deadline), deadline, "nothing to type");
+    running.typing = Some(Typing {
+        socket: at.join("own-line.sock"),
+        stream: None,
+        line: SecretBox::new(Box::from("abc123")),
+        answered: 0,
+        asked: Some(began),
+    });
+    assert_eq!(running.typed_by(deadline), began + READ_AFTER);
+    assert_eq!(running.typed_by(began), began, "the deadline first");
+    running.typing = None;
+    // A QEMU that ends while it is waited on: its pidfd ends the wait.
+    running.guest.kill().expect("stopped");
+    running.guest.wait().expect("waited for");
+    running.guest = atomos_testkit::run::command("sleep")
+        .arg("0.2")
+        .spawn()
+        .expect("sleep runs");
+    let stopped = running
+        .until("its next round", Timeout::Boot.duration(), |_| false)
+        .expect_err("QEMU ended")
+        .to_string();
+    assert!(
+        stopped.starts_with("gw stopped (exit status: 0) before its next round"),
+        "{stopped}"
+    );
+    assert!(
+        began.elapsed() < Timeout::Boot.duration(),
+        "woken by its end"
+    );
+    drop(running);
+}
+
+#[test]
 fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words() {
     // Verifies: REQ-TEST-893
     use atomos_test_world::transcript::record;

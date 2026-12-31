@@ -3,10 +3,10 @@
 //! The hypervisor a machine under test runs on: where Debian installs QEMU
 //! and its firmware, the [`machine`] described once and told to QEMU, the
 //! [`variables`] its firmware starts with, the [`tpm`] every machine has and
-//! the [`tpm_commands`] it was given,
-//! the [`monitor`] it is asked over, QMP, the [`directory`] it is
-//! started in, which its sockets are named in, the [`verdict`] its kernel
-//! says of Secure Boot, held to what its variables say, and the
+//! the [`tpm_commands`] it was given, the [`monitor`] it is asked over,
+//! QMP, its [`serial`] line followed as QEMU writes it, the [`directory`]
+//! it is started in, which its sockets are named in, the [`verdict`] its
+//! kernel says of Secure Boot, held to what its variables say, and the
 //! [`reservation`] of the memory machines are given, held while they run
 //! where their run admits machines by what they are given.
 //!
@@ -16,7 +16,13 @@
 //! `atomos test`, under the ninth granted exception (§15.9), and the
 //! acceptance tests' harness, `atomos-testkit`. The product may not link the
 //! harness (§5d rule 3), so what both need is the product's, here, and the
-//! harness uses it. It depends on nothing of this project.
+//! harness uses it. Of this project it depends on `atomos-namespace`,
+//! which names its ports and the firmware's files (decision 0319), on
+//! `atomos-dbus`, whose writer says its monitors' bus, on
+//! `atomos-event-loop`, whose one loop a wait on a running QEMU blocks in --
+//! its serial line's log and its daemon's transcript written, told by the
+//! loop's one watch of the file system, and its end, by its pidfd -- and on
+//! `atomos-syscall`, which reads away what else the wait listens to.
 //!
 //! It starts nothing: the one file that starts QEMU and its TPM for `atomos
 //! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
@@ -30,6 +36,7 @@ pub mod directory;
 pub mod machine;
 pub mod monitor;
 pub mod reservation;
+pub mod serial;
 pub mod tpm;
 pub mod tpm_commands;
 pub mod variables;

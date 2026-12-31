@@ -4320,8 +4320,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",

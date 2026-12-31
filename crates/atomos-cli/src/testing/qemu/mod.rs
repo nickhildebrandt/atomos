@@ -33,6 +33,7 @@
 use std::fs::File;
 use std::io::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -47,9 +48,12 @@ use atomos_qemu::machine::{
     TESTD_PORT, TRANSCRIPT_PORT, Written,
 };
 use atomos_qemu::monitor;
+use atomos_qemu::serial::Log;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_secret::SecretBox;
+use atomos_syscall::process::{PidfdFlags, pidfd_open};
+use atomos_syscall_process::process::Pid;
 
 use super::ended::daemon_ended;
 
@@ -461,6 +465,11 @@ impl Machine<'_> {
         // place said its own.
         let transcript = at.join(format!("{}.{TRANSCRIPT}", self.name));
         let transcribed_from = std::fs::metadata(&transcript).map_or(0, |file| file.len());
+        // Its console's log made empty before QEMU starts, as QEMU makes it
+        // empty again as it does: so that a wait that follows it from now
+        // on ([`Running::watched`]) is never cut under its reader.
+        let console = self.file_in(at, HARNESS_LOG);
+        File::create(&console).with_context(|| format!("creating {}", console.display()))?;
         let guest = qemu(&described, log)
             .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?
             .spawn()
@@ -1054,6 +1063,9 @@ impl Running {
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
+        // Made at the first wait: where what is waited for was said
+        // already, nothing is waited on.
+        let mut woken: Option<Woken> = None;
         loop {
             let console = self.console()?;
             let said = match of {
@@ -1108,14 +1120,75 @@ impl Running {
             if Instant::now() > deadline {
                 return Ok(Watched::Waited(said));
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the serial log and of QEMU's end; the events would be the \
-                          serial line read as QEMU writes it and QEMU's pidfd"
-            )]
-            std::thread::sleep(Duration::from_millis(250));
+            if woken.is_none() {
+                woken = Some(self.woken()?);
+            }
+            if let Some(Woken {
+                console: log,
+                transcript,
+                qemu,
+            }) = &mut woken
+            {
+                log.until(&mut [transcript], &*qemu, &[], self.typed_by(deadline))
+                    .with_context(|| format!("waiting on {}'s serial line and QEMU", self.name))?;
+            }
         }
     }
+
+    /// What a wait on it is woken by ([`Self::watched`]): its console's
+    /// log and its daemon's transcript followed -- each made where QEMU
+    /// has not made it yet, as QEMU writes on in what is there -- and
+    /// QEMU's pidfd, opened while it is unreaped, so that it names QEMU
+    /// whatever reuses its ID later.
+    ///
+    /// # Errors
+    ///
+    /// A log cannot be made or followed, or QEMU's pidfd opened.
+    fn woken(&self) -> Result<Woken, Error> {
+        for log in [&self.serial, &self.transcript.0] {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(log)
+                .with_context(|| format!("making {}", log.display()))?;
+        }
+        let console = Log::followed(&self.serial)
+            .with_context(|| format!("following {}", self.serial.display()))?;
+        let transcript = Log::followed(&self.transcript.0)
+            .with_context(|| format!("following {}", self.transcript.0.display()))?;
+        let pid = Pid::from_child(self.guest.id())
+            .ok_or_else(|| anyhow!("{}: QEMU has no process ID", self.name))?;
+        let qemu = pidfd_open(pid, PidfdFlags::empty())
+            .with_context(|| format!("holding {}'s QEMU by its pidfd", self.name))?;
+        Ok(Woken {
+            console,
+            transcript,
+            qemu,
+        })
+    }
+
+    /// The moment a wait until `deadline` ends at the latest: sooner where
+    /// a passphrase is to be typed before then, the moment the console
+    /// agent reads it ([`READ_AFTER`]).
+    fn typed_by(&self, deadline: Instant) -> Instant {
+        self.typing
+            .as_ref()
+            .and_then(|typing| typing.asked)
+            .map_or(deadline, |asked| deadline.min(asked + READ_AFTER))
+    }
+}
+
+/// What a wait on a running machine is woken by ([`Running::woken`]): what
+/// QEMU writes to its console's log or its daemon's transcript, and QEMU's
+/// end -- never a look again after a pause.
+struct Woken {
+    /// Its console's log, followed.
+    console: Log,
+    /// Its daemon's transcript, followed.
+    transcript: Log,
+    /// QEMU's pidfd: readable once it has ended.
+    qemu: OwnedFd,
 }
 
 /// Which of what a machine says a wait reads ([`Running::until`]).
