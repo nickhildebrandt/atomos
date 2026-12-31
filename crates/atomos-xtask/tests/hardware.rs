@@ -281,6 +281,7 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
              /run/atomos-hardware-harness/suspend.err",
             "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-suspend \
              --property=RemainAfterExit=yes \
+             '--property=ExecStopPost=/run/atomos-hardware-harness/atomos-hardware-harness sweep' \
              --property=StandardOutput=file:/run/atomos-hardware-harness/suspend.out \
              --property=StandardError=file:/run/atomos-hardware-harness/suspend.err \
              /run/atomos-hardware-harness/atomos-hardware-harness suspend --cycles 2 --seconds 15",
@@ -1104,6 +1105,7 @@ fn a_rollback_arms_its_trial_restarts_and_holds_where_the_harness_judged_it_held
         [
             "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-rollback-trial \
              --property=RemainAfterExit=yes \
+             '--property=ExecStopPost=/run/atomos-hardware-harness/atomos-hardware-harness sweep' \
              --property=StandardOutput=file:/run/atomos-hardware-harness/rollback-trial.out \
              --property=StandardError=file:/run/atomos-hardware-harness/rollback-trial.err \
              /run/atomos-hardware-harness/atomos-hardware-harness rollback-trial",
@@ -1111,6 +1113,7 @@ fn a_rollback_arms_its_trial_restarts_and_holds_where_the_harness_judged_it_held
             "root@192.0.2.7 systemctl reboot",
             "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-rollback \
              --property=RemainAfterExit=yes \
+             '--property=ExecStopPost=/run/atomos-hardware-harness/atomos-hardware-harness sweep' \
              --property=StandardOutput=file:/run/atomos-hardware-harness/rollback.out \
              --property=StandardError=file:/run/atomos-hardware-harness/rollback.err \
              /run/atomos-hardware-harness/atomos-hardware-harness rollback",
@@ -1394,6 +1397,7 @@ fn a_capture_is_pulled_into_the_private_archive_for_its_owner_alone_and_taken_aw
         asked.contains(
             &"root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-capture-power \
               --property=RemainAfterExit=yes \
+              '--property=ExecStopPost=/run/atomos-hardware-harness/atomos-hardware-harness sweep' \
               --property=StandardOutput=file:/run/atomos-hardware-harness/capture-power.out \
               --property=StandardError=file:/run/atomos-hardware-harness/capture-power.err \
               /run/atomos-hardware-harness/atomos-hardware-harness capture power"
