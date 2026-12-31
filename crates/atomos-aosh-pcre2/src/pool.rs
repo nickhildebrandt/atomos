@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31.
 // This was essentially copied wholesale from the regex-automata crate. Such
 // things are quite dubious to do, but it didn't seem appropriate to depend
 // on regex-automata here. And the code below is not worth putting into a
@@ -9,7 +9,9 @@
 // only scale with the number of simultaneous regex searches. In practice, it
 // has been observed that `thread_local` leads to enormous memory usage in
 // managed runtimes.
-//! Follows `rust-pcre2`: `src/pool.rs`; laid out by rustfmt.
+//! Follows `rust-pcre2`: `src/pool.rs`; its guard visible to the crate alone,
+//! its debug form saying it leaves the constructor out, an `assert!` for its
+//! `panic!`, and its names and its tests' names atomos's.
 
 /*!
 A thread safe memory pool.
@@ -41,11 +43,11 @@ being quite expensive.
 /// mutable cache to execute a search? You could:
 ///
 /// 1. Use a `thread_local!`, which requires the standard library and requires
-/// that the regex pattern be statically known.
+///    that the regex pattern be statically known.
 /// 2. Use a `Pool`.
 /// 3. Make the cache an explicit dependency in your code and pass it around.
 /// 4. Put the cache state in a `Mutex`, but this means only one search can
-/// execute at a time.
+///    execute at a time.
 /// 5. Create a new cache for every search.
 ///
 /// A `thread_local!` is perhaps the best choice if it works for your use case.
@@ -86,7 +88,7 @@ impl<T: Send, F: Fn() -> T> Pool<T, F> {
 }
 
 impl<T: core::fmt::Debug, F> core::fmt::Debug for Pool<T, F> {
-    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("Pool").field(&self.0).finish()
     }
 }
@@ -95,9 +97,9 @@ impl<T: core::fmt::Debug, F> core::fmt::Debug for Pool<T, F> {
 ///
 /// The purpose of the guard is to use RAII to automatically put the value
 /// back in the pool once it's dropped.
-pub struct PoolGuard<'a, T: Send, F: Fn() -> T>(inner::PoolGuard<'a, T, F>);
+pub(crate) struct PoolGuard<'a, T: Send, F: Fn() -> T>(inner::PoolGuard<'a, T, F>);
 
-impl<'a, T: Send, F: Fn() -> T> PoolGuard<'a, T, F> {
+impl<T: Send, F: Fn() -> T> PoolGuard<'_, T, F> {
     /// Consumes this guard and puts it back into the pool.
     ///
     /// This circumvents the guard's `Drop` implementation. This can be useful
@@ -109,7 +111,7 @@ impl<'a, T: Send, F: Fn() -> T> PoolGuard<'a, T, F> {
     }
 }
 
-impl<'a, T: Send, F: Fn() -> T> core::ops::Deref for PoolGuard<'a, T, F> {
+impl<T: Send, F: Fn() -> T> core::ops::Deref for PoolGuard<'_, T, F> {
     type Target = T;
 
     #[inline]
@@ -118,28 +120,26 @@ impl<'a, T: Send, F: Fn() -> T> core::ops::Deref for PoolGuard<'a, T, F> {
     }
 }
 
-impl<'a, T: Send, F: Fn() -> T> core::ops::DerefMut for PoolGuard<'a, T, F> {
+impl<T: Send, F: Fn() -> T> core::ops::DerefMut for PoolGuard<'_, T, F> {
     #[inline]
     fn deref_mut(&mut self) -> &mut T {
         self.0.value_mut()
     }
 }
 
-impl<'a, T: Send + core::fmt::Debug, F: Fn() -> T> core::fmt::Debug for PoolGuard<'a, T, F> {
-    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+impl<T: Send + core::fmt::Debug, F: Fn() -> T> core::fmt::Debug for PoolGuard<'_, T, F> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("PoolGuard").field(&self.0).finish()
     }
 }
 
 mod inner {
+    use alloc::vec;
     use core::{
         cell::UnsafeCell,
         panic::{RefUnwindSafe, UnwindSafe},
         sync::atomic::{AtomicUsize, Ordering},
     };
-
-    use alloc::vec;
-
     use std::{sync::Mutex, thread_local};
 
     /// An atomic counter used to allocate thread IDs.
@@ -167,7 +167,7 @@ mod inner {
     /// didn't mark the guard as already having been put back in the pool.
     ///
     /// So this isn't strictly necessary, but this let's us define some
-    /// routines as safe (like PoolGuard::put_imp) that we couldn't otherwise
+    /// routines as safe (like `PoolGuard::put_back`) that we couldn't otherwise
     /// do.
     static THREAD_ID_DROPPED: usize = 2;
 
@@ -204,26 +204,26 @@ mod inner {
     /// In an ideal world, we'd be able to have something like this:
     ///
     /// * Grow the number of stacks as the number of concurrent callers
-    /// increases. I spent a little time trying this, but even just adding an
-    /// atomic addition/subtraction for each pop/push for tracking concurrent
-    /// callers led to a big perf hit. Since even more work would seemingly be
-    /// required than just an addition/subtraction, I abandoned this approach.
+    ///   increases. I spent a little time trying this, but even just adding an
+    ///   atomic addition/subtraction for each pop/push for tracking concurrent
+    ///   callers led to a big perf hit. Since even more work would seemingly be
+    ///   required than just an addition/subtraction, I abandoned this approach.
     /// * The maximum amount of memory used should scale with respect to the
-    /// number of concurrent callers and *not* the total number of existing
-    /// threads. This is primarily why the `thread_local` crate isn't used, as
-    /// as some environments spin up a lot of threads. This led to multiple
-    /// reports of extremely high memory usage (often described as memory
-    /// leaks).
+    ///   number of concurrent callers and *not* the total number of existing
+    ///   threads. This is primarily why the `thread_local` crate isn't used, as
+    ///   as some environments spin up a lot of threads. This led to multiple
+    ///   reports of extremely high memory usage (often described as memory
+    ///   leaks).
     /// * Even more ideally, the pool should contract in size. That is, it
-    /// should grow with bursts and then shrink. But this is a pretty thorny
-    /// issue to tackle and it might be better to just not.
+    ///   should grow with bursts and then shrink. But this is a pretty thorny
+    ///   issue to tackle and it might be better to just not.
     /// * It would be nice to explore the use of, say, a lock-free stack
-    /// instead of using a mutex to guard a `Vec` that is ultimately just
-    /// treated as a stack. The main thing preventing me from exploring this
-    /// is the ABA problem. The `crossbeam` crate has tools for dealing with
-    /// this sort of problem (via its epoch based memory reclamation strategy),
-    /// but I can't justify bringing in all of `crossbeam` as a dependency of
-    /// `regex` for this.
+    ///   instead of using a mutex to guard a `Vec` that is ultimately just
+    ///   treated as a stack. The main thing preventing me from exploring this
+    ///   is the ABA problem. The `crossbeam` crate has tools for dealing with
+    ///   this sort of problem (via its epoch based memory reclamation strategy),
+    ///   but I can't justify bringing in all of `crossbeam` as a dependency of
+    ///   `regex` for this.
     ///
     /// See regex issue 934 (<https://github.com/rust-lang/regex/issues/934>) for more
     /// context and discussion.
@@ -245,9 +245,7 @@ mod inner {
             //
             // This checks that the counter never wraps around, since atomic
             // addition wraps around on overflow.
-            if next == 0 {
-                panic!("regex: thread ID allocation space exhausted");
-            }
+            assert!(next != 0, "regex: thread ID allocation space exhausted");
             next
         };
     );
@@ -266,7 +264,7 @@ mod inner {
     /// A thread safe pool utilizing std-only features.
     ///
     /// The main difference between this and the simplistic alloc-only pool is
-    /// the use of std::sync::Mutex and an "owner thread" optimization that
+    /// the use of `std::sync::Mutex` and an "owner thread" optimization that
     /// makes accesses by the owner of a pool faster than all other threads.
     /// This makes the common case of running a regex within a single thread
     /// faster by avoiding mutex unlocking.
@@ -274,7 +272,7 @@ mod inner {
         /// A function to create more T values when stack is empty and a caller
         /// has requested a T.
         create: F,
-        /// Multiple stacks of T values to hand out. These are used when a Pool
+        /// Multiple stacks of T values to hand out. These are used when a `Pool`
         /// is accessed by a thread that didn't create it.
         ///
         /// Conceptually this is `Mutex<Vec<Box<T>>>`, but sharded out to make
@@ -282,8 +280,8 @@ mod inner {
         /// this sequence via `thread_id % stacks.len()`.
         stacks: Vec<CacheLine<Mutex<Vec<Box<T>>>>>,
         /// The ID of the thread that owns this pool. The owner is the thread
-        /// that makes the first call to 'get'. When the owner calls 'get', it
-        /// gets 'owner_val' directly instead of returning a T from 'stack'.
+        /// that makes the first call to `get`. When the owner calls `get`, it
+        /// gets `owner_value` directly instead of returning a T from `stack`.
         /// See comments elsewhere for details, but this is intended to be an
         /// optimization for the common case that makes getting a T faster.
         ///
@@ -293,9 +291,9 @@ mod inner {
         /// A value to return when the caller is in the same thread that
         /// first called `Pool::get`.
         ///
-        /// This is set to None when a Pool is first created, and set to Some
-        /// once the first thread calls Pool::get.
-        owner_val: UnsafeCell<Option<T>>,
+        /// This is set to `None` when a `Pool` is first created, and set to
+        /// `Some` once the first thread calls `Pool::get`.
+        owner_value: UnsafeCell<Option<T>>,
     }
 
     // SAFETY: Since we want to use a Pool from multiple threads simultaneously
@@ -305,17 +303,17 @@ mod inner {
     // thus itself not Sync. So what we *really* want is for our Pool<T> to by
     // Sync even when T is not Sync (but is at least Send).
     //
-    // The only non-sync aspect of a Pool is its 'owner_val' field, which is
+    // The only non-sync aspect of a Pool is its 'owner_value' field, which is
     // used to implement faster access to a pool value in the common case of
     // a pool being accessed in the same thread in which it was created. The
     // 'stack' field is also shared, but a Mutex<T> where T: Send is already
-    // Sync. So we only need to worry about 'owner_val'.
+    // Sync. So we only need to worry about 'owner_value'.
     //
-    // The key is to guarantee that 'owner_val' can only ever be accessed from
+    // The key is to guarantee that 'owner_value' can only ever be accessed from
     // one thread. In our implementation below, we guarantee this by only
-    // returning the 'owner_val' when the ID of the current thread matches the
+    // returning the 'owner_value' when the ID of the current thread matches the
     // ID of the thread that first called 'Pool::get'. Since this can only ever
-    // be one thread, it follows that only one thread can access 'owner_val' at
+    // be one thread, it follows that only one thread can access 'owner_value' at
     // any point in time. Thus, it is safe to declare that Pool<T> is Sync when
     // T is Send.
     //
@@ -361,12 +359,12 @@ mod inner {
                 stacks.push(CacheLine(Mutex::new(vec![])));
             }
             let owner = AtomicUsize::new(THREAD_ID_UNOWNED);
-            let owner_val = UnsafeCell::new(None); // init'd on first access
+            let owner_value = UnsafeCell::new(None); // set on first access
             Pool {
                 create,
                 stacks,
                 owner,
-                owner_val,
+                owner_value,
             }
         }
     }
@@ -418,18 +416,18 @@ mod inner {
                 // indicates that the owned value is in use. The owner ID will
                 // get updated to the actual ID of this thread once the guard
                 // returned by this function is put back into the pool.
-                let res = self.owner.compare_exchange(
+                let claimed = self.owner.compare_exchange(
                     THREAD_ID_UNOWNED,
                     THREAD_ID_INUSE,
                     Ordering::AcqRel,
                     Ordering::Acquire,
                 );
-                if res.is_ok() {
+                if claimed.is_ok() {
                     // SAFETY: A successful CAS above implies this thread is
                     // the owner and that this is the only such thread that
                     // can reach here. Thus, there is no data race.
                     unsafe {
-                        *self.owner_val.get() = Some((self.create)());
+                        *self.owner_value.get() = Some((self.create)());
                     }
                     return self.guard_owned(caller);
                 }
@@ -441,9 +439,8 @@ mod inner {
             // of tries. In the end, I couldn't see anything obviously better
             // than one attempt in ad hoc testing.
             for _ in 0..1 {
-                let mut stack = match self.stacks[stack_id].0.try_lock() {
-                    Err(_) => continue,
-                    Ok(stack) => stack,
+                let Ok(mut stack) = self.stacks[stack_id].0.try_lock() else {
+                    continue;
                 };
                 if let Some(value) = stack.pop() {
                     return self.guard_stack(value);
@@ -480,9 +477,8 @@ mod inner {
             // the pop operation to create new fresh values and thus leads to
             // less reuse. There's definitely a balancing act here.
             for _ in 0..10 {
-                let mut stack = match self.stacks[stack_id].0.try_lock() {
-                    Err(_) => continue,
-                    Ok(stack) => stack,
+                let Ok(mut stack) = self.stacks[stack_id].0.try_lock() else {
+                    continue;
                 };
                 stack.push(value);
                 return;
@@ -527,8 +523,8 @@ mod inner {
             f.debug_struct("Pool")
                 .field("stacks", &self.stacks)
                 .field("owner", &self.owner)
-                .field("owner_val", &self.owner_val)
-                .finish()
+                .field("owner_value", &self.owner_value)
+                .finish_non_exhaustive()
         }
     }
 
@@ -536,8 +532,8 @@ mod inner {
     pub(super) struct PoolGuard<'a, T: Send, F: Fn() -> T> {
         /// The pool that this guard is attached to.
         pool: &'a Pool<T, F>,
-        /// This is Err when the guard represents the special "owned" value.
-        /// In which case, the value is retrieved from 'pool.owner_val'. And
+        /// This is `Err` when the guard represents the special "owned" value.
+        /// In which case, the value is retrieved from `pool.owner_value`. And
         /// in the special case of `Err(THREAD_ID_DROPPED)`, it means the
         /// guard has been put back into the pool and should no longer be used.
         value: Result<Box<T>, usize>,
@@ -549,19 +545,19 @@ mod inner {
         discard: bool,
     }
 
-    impl<'a, T: Send, F: Fn() -> T> PoolGuard<'a, T, F> {
+    impl<T: Send, F: Fn() -> T> PoolGuard<'_, T, F> {
         /// Return the underlying value.
         #[inline]
         pub(super) fn value(&self) -> &T {
             match self.value {
-                Ok(ref v) => &**v,
+                Ok(ref value) => value,
                 // SAFETY: This is safe because the only way a PoolGuard gets
                 // created for self.value=Err is when the current thread
                 // corresponds to the owning thread, of which there can only
                 // be one. Thus, we are guaranteed to be providing exclusive
                 // access here which makes this safe.
                 //
-                // Also, since 'owner_val' is guaranteed to be initialized
+                // Also, since 'owner_value' is guaranteed to be initialized
                 // before an owned PoolGuard is created, the unchecked unwrap
                 // is safe.
                 Err(id) => unsafe {
@@ -570,7 +566,7 @@ mod inner {
                     // the pool. This is a sanity check to make sure we didn't
                     // break an internal invariant.
                     debug_assert_ne!(THREAD_ID_DROPPED, id);
-                    (*self.pool.owner_val.get()).as_ref().unwrap_unchecked()
+                    (*self.pool.owner_value.get()).as_ref().unwrap_unchecked()
                 },
             }
         }
@@ -579,14 +575,14 @@ mod inner {
         #[inline]
         pub(super) fn value_mut(&mut self) -> &mut T {
             match self.value {
-                Ok(ref mut v) => &mut **v,
+                Ok(ref mut value) => value,
                 // SAFETY: This is safe because the only way a PoolGuard gets
                 // created for self.value=None is when the current thread
                 // corresponds to the owning thread, of which there can only
                 // be one. Thus, we are guaranteed to be providing exclusive
                 // access here which makes this safe.
                 //
-                // Also, since 'owner_val' is guaranteed to be initialized
+                // Also, since 'owner_value' is guaranteed to be initialized
                 // before an owned PoolGuard is created, the unwrap_unchecked
                 // is safe.
                 Err(id) => unsafe {
@@ -595,7 +591,7 @@ mod inner {
                     // the pool. This is a sanity check to make sure we didn't
                     // break an internal invariant.
                     debug_assert_ne!(THREAD_ID_DROPPED, id);
-                    (*self.pool.owner_val.get()).as_mut().unwrap_unchecked()
+                    (*self.pool.owner_value.get()).as_mut().unwrap_unchecked()
                 },
             }
         }
@@ -609,13 +605,13 @@ mod inner {
             // problem with doing so, but there's definitely a perf problem
             // by redoing this work. So we avoid it.
             let mut this = core::mem::ManuallyDrop::new(this);
-            this.put_imp();
+            this.put_back();
         }
 
         /// Puts this guard back into the pool by only borrowing the guard as
         /// mutable. This should be called at most once.
-        #[inline(always)]
-        fn put_imp(&mut self) {
+        #[inline]
+        fn put_back(&mut self) {
             match core::mem::replace(&mut self.value, Err(THREAD_ID_DROPPED)) {
                 Ok(value) => {
                     // If we were told to discard this value then don't bother
@@ -639,7 +635,7 @@ mod inner {
                 // thread which may not be the ID of the owning thread! This
                 // also avoids the TLS access, which is likely a hair faster.)
                 Err(owner) => {
-                    // If we hit this point, it implies 'put_imp' has been
+                    // If we hit this point, it implies 'put_back' has been
                     // called multiple times for the same guard which in turn
                     // corresponds to a bug in this implementation.
                     assert_ne!(THREAD_ID_DROPPED, owner);
@@ -649,15 +645,15 @@ mod inner {
         }
     }
 
-    impl<'a, T: Send, F: Fn() -> T> Drop for PoolGuard<'a, T, F> {
+    impl<T: Send, F: Fn() -> T> Drop for PoolGuard<'_, T, F> {
         #[inline]
         fn drop(&mut self) {
-            self.put_imp();
+            self.put_back();
         }
     }
 
-    impl<'a, T: Send + core::fmt::Debug, F: Fn() -> T> core::fmt::Debug for PoolGuard<'a, T, F> {
-        fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    impl<T: Send + core::fmt::Debug, F: Fn() -> T> core::fmt::Debug for PoolGuard<'_, T, F> {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
             f.debug_struct("PoolGuard")
                 .field("pool", &self.pool)
                 .field("value", &self.value)
@@ -669,17 +665,18 @@ mod inner {
 #[cfg(test)]
 mod tests {
     use core::panic::{RefUnwindSafe, UnwindSafe};
+    use std::{cell::RefCell, sync::Arc};
 
-    use alloc::vec;
+    use super::Pool;
 
-    use super::*;
-
+    // Technique: a compile-time check; oracle: the auto traits the pool's
+    // documentation promises (`Sync` for a `Send` value, unwind safety).
     #[test]
-    fn oibits() {
-        fn assert_oitbits<T: Send + Sync + UnwindSafe + RefUnwindSafe>() {}
-        assert_oitbits::<Pool<Vec<u32>>>();
-        assert_oitbits::<Pool<core::cell::RefCell<Vec<u32>>>>();
-        assert_oitbits::<
+    fn a_pool_of_send_values_is_shared_between_threads_and_unwind_safe() {
+        fn shared_and_unwind_safe<T: Send + Sync + UnwindSafe + RefUnwindSafe>() {}
+        shared_and_unwind_safe::<Pool<Vec<u32>>>();
+        shared_and_unwind_safe::<Pool<RefCell<Vec<u32>>>>();
+        shared_and_unwind_safe::<
             Pool<Vec<u32>, Box<dyn Fn() -> Vec<u32> + Send + Sync + UnwindSafe + RefUnwindSafe>>,
         >();
     }
@@ -687,27 +684,27 @@ mod tests {
     // Tests that Pool implements the "single owner" optimization. That is, the
     // thread that first accesses the pool gets its own copy, while all other
     // threads get distinct copies.
+    // Technique: example with threads; oracle: the owner's value, which no
+    // other thread changes.
     #[test]
-    fn thread_owner_optimization() {
-        use std::{cell::RefCell, sync::Arc, vec};
-
+    fn the_owning_thread_keeps_its_value_apart_from_other_threads() {
         let pool: Arc<Pool<RefCell<Vec<char>>>> = Arc::new(Pool::new(|| RefCell::new(vec!['a'])));
         pool.get().borrow_mut().push('x');
 
-        let pool1 = pool.clone();
-        let t1 = std::thread::spawn(move || {
-            let guard = pool1.get();
+        let first_pool = Arc::clone(&pool);
+        let first = std::thread::spawn(move || {
+            let guard = first_pool.get();
             guard.borrow_mut().push('y');
         });
 
-        let pool2 = pool.clone();
-        let t2 = std::thread::spawn(move || {
-            let guard = pool2.get();
+        let second_pool = Arc::clone(&pool);
+        let second = std::thread::spawn(move || {
+            let guard = second_pool.get();
             guard.borrow_mut().push('z');
         });
 
-        t1.join().unwrap();
-        t2.join().unwrap();
+        first.join().unwrap();
+        second.join().unwrap();
 
         // If we didn't implement the single owner optimization, then one of
         // the threads above is likely to have mutated the [a, x] vec that
@@ -725,19 +722,20 @@ mod tests {
     // gets two distinct values and not the same one. This test failed in the
     // course of developing the pool, which in turn resulted in UB because it
     // permitted getting aliasing &mut borrows to the same place in memory.
+    // Technique: example; oracle: two values, each changed apart.
     #[test]
-    fn thread_owner_distinct() {
+    fn the_owner_asking_twice_is_given_two_distinct_values() {
         let pool = Pool::new(|| vec!['a']);
 
         {
-            let mut g1 = pool.get();
-            let v1 = &mut *g1;
-            let mut g2 = pool.get();
-            let v2 = &mut *g2;
-            v1.push('b');
-            v2.push('c');
-            assert_eq!(&mut vec!['a', 'b'], v1);
-            assert_eq!(&mut vec!['a', 'c'], v2);
+            let mut first_guard = pool.get();
+            let first = &mut *first_guard;
+            let mut second_guard = pool.get();
+            let second = &mut *second_guard;
+            first.push('b');
+            second.push('c');
+            assert_eq!(&mut vec!['a', 'b'], first);
+            assert_eq!(&mut vec!['a', 'c'], second);
         }
         // This isn't technically guaranteed, but we
         // expect to now get the "owned" value (the first
@@ -751,25 +749,27 @@ mod tests {
     // developing a pool since the pool permitted 'get()' to return the same
     // value to the owner thread, even before the previous value was put back
     // into the pool. This in turn resulted in this test producing a data race.
+    // Technique: example with scoped threads; oracle: each value holds only
+    // its own thread's change.
     #[test]
-    fn thread_owner_sync() {
+    fn two_guards_held_by_the_owner_are_changed_from_two_threads_apart() {
         let pool = Pool::new(|| vec!['a']);
         {
-            let mut g1 = pool.get();
-            let mut g2 = pool.get();
+            let mut first_guard = pool.get();
+            let mut second_guard = pool.get();
             std::thread::scope(|s| {
                 s.spawn(|| {
-                    g1.push('b');
+                    first_guard.push('b');
                 });
                 s.spawn(|| {
-                    g2.push('c');
+                    second_guard.push('c');
                 });
             });
 
-            let v1 = &mut *g1;
-            let v2 = &mut *g2;
-            assert_eq!(&mut vec!['a', 'b'], v1);
-            assert_eq!(&mut vec!['a', 'c'], v2);
+            let first = &mut *first_guard;
+            let second = &mut *second_guard;
+            assert_eq!(&mut vec!['a', 'b'], first);
+            assert_eq!(&mut vec!['a', 'c'], second);
         }
 
         // This isn't technically guaranteed, but we
@@ -785,8 +785,10 @@ mod tests {
     // PoolGuard assumed it was dropped in the same thread from which it was
     // created, and thus used the current thread's ID as the owner, which could
     // be different than the actual owner of the pool.
+    // Technique: example with a scoped thread; oracle: the owner's value,
+    // given back to the owner.
     #[test]
-    fn thread_owner_send_drop() {
+    fn a_guard_dropped_on_another_thread_leaves_the_pool_with_its_owner() {
         let pool = Pool::new(|| vec!['a']);
         // Establishes this thread as the owner.
         {
@@ -795,11 +797,11 @@ mod tests {
         std::thread::scope(|s| {
             // Sanity check that we get the same value back.
             // (Not technically guaranteed.)
-            let mut g = pool.get();
-            assert_eq!(&vec!['a', 'b'], &*g);
+            let mut guard = pool.get();
+            assert_eq!(&vec!['a', 'b'], &*guard);
             // Now push it to another thread and drop it.
             s.spawn(move || {
-                g.push('c');
+                guard.push('c');
             })
             .join()
             .unwrap();

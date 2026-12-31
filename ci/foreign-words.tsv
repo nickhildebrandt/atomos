@@ -157,3 +157,5 @@ crates/atomos-aosh/src/builtins/mod.rs:Signaled	nix's WaitStatus::Signaled, the 
 crates/atomos-aosh/src/builtins/mod.rs:set_color	the atomos Shell's builtin set_color, which a person types: fish's name, which the language keeps (the coordinator's ruling 7 of 2026-12-29)
 crates/atomos-aosh/src/builtins/set_color.rs:set_color	the atomos Shell's builtin set_color, which a person types: fish's name, which the language keeps (the coordinator's ruling 7 of 2026-12-29)
 crates/atomos-aosh/src/builtins/shared/misc.rs:set_color	the atomos Shell's builtin set_color, which a person types: fish's name, which the language keeps (the coordinator's ruling 7 of 2026-12-29)
+crates/atomos-aosh-pcre2/src/regex_impl.rs:err	PCRE2's error codes PCRE2_ERROR_UTF32_ERR1 and PCRE2_ERROR_UTF32_ERR2, as pcre2.h fixes them and pcre2api(3) documents them
+crates/atomos-aosh-pcre2/src/utf32.rs:err	PCRE2's error codes PCRE2_ERROR_UTF32_ERR1 and PCRE2_ERROR_UTF32_ERR2, as pcre2.h fixes them and pcre2api(3) documents them

@@ -48,13 +48,61 @@ None.
 ## Upstream tests
 
 - `rust-pcre2:pcre2-sys/src/tests.rs` -> `src/sys/tests.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
-- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
-- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
-- `rust-pcre2` documentation examples: 7 -- kept in the files that carry them
+- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- its unit tests, kept beside the code they test, each renamed in `## Names` but a test's inner `assert_oitbits` (now `shared_and_unwind_safe`, a function inside the test, which `## Names` does not list)
+- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- its unit tests, kept beside the code they test, each renamed in `## Names` with the helpers `b` and `cap_iter_tuples`; four tests of atomos's added beside them
+- `rust-pcre2` documentation examples: 7 -- kept in the files that carry them, matched on UTF-32 text rather than through the `bytes` module, which is not taken, and each asserting what it shows
 
 ## Names
 
-None.
+- `rust-pcre2:src/error.rs` `ErrorKind::JIT` -> `src/error.rs` `ErrorKind::Jit`
+- `rust-pcre2:src/pool.rs` `Pool::owner_val` -> `src/pool.rs` `Pool::owner_value`
+- `rust-pcre2:src/pool.rs` `PoolGuard::put_imp` -> `src/pool.rs` `PoolGuard::put_back`
+- `rust-pcre2:src/pool.rs` `oibits` -> `src/pool.rs` `a_pool_of_send_values_is_shared_between_threads_and_unwind_safe`
+- `rust-pcre2:src/pool.rs` `thread_owner_distinct` -> `src/pool.rs` `the_owner_asking_twice_is_given_two_distinct_values`
+- `rust-pcre2:src/pool.rs` `thread_owner_optimization` -> `src/pool.rs` `the_owning_thread_keeps_its_value_apart_from_other_threads`
+- `rust-pcre2:src/pool.rs` `thread_owner_send_drop` -> `src/pool.rs` `a_guard_dropped_on_another_thread_leaves_the_pool_with_its_owner`
+- `rust-pcre2:src/pool.rs` `thread_owner_sync` -> `src/pool.rs` `two_guards_held_by_the_owner_are_changed_from_two_threads_apart`
+- `rust-pcre2:src/regex_impl.rs` `CaptureMatches::re` -> `src/regex_impl.rs` `CaptureMatches::regex`
+- `rust-pcre2:src/regex_impl.rs` `Captures::idx` -> `src/regex_impl.rs` `Captures::indices`
+- `rust-pcre2:src/regex_impl.rs` `Captures::locs` -> `src/regex_impl.rs` `Captures::locations`
+- `rust-pcre2:src/regex_impl.rs` `Config::match_config` -> `src/regex_impl.rs` `Config::matching`
+- `rust-pcre2:src/regex_impl.rs` `JITChoice` -> `src/regex_impl.rs` `JitChoice`
+- `rust-pcre2:src/regex_impl.rs` `Matches::re` -> `src/regex_impl.rs` `Matches::regex`
+- `rust-pcre2:src/regex_impl.rs` `Regex::capture_names_idx` -> `src/regex_impl.rs` `Regex::capture_indices`
+- `rust-pcre2:src/regex_impl.rs` `Regex::get_capture_names_idxs` -> `src/regex_impl.rs` `Regex::capture_indices`
+- `rust-pcre2:src/regex_impl.rs` `Regex::replace_impl` -> `src/regex_impl.rs` `Regex::substitute_matches`
+- `rust-pcre2:src/regex_impl.rs` `RegexBuilder::_phantom` -> `src/regex_impl.rs` `RegexBuilder::width`
+- `rust-pcre2:src/utf32.rs` `b` -> `src/utf32.rs` `chars`
+- `rust-pcre2:src/utf32.rs` `cap_iter_tuples` -> `src/utf32.rs` `captures_iter_tuples`
+- `rust-pcre2:src/utf32.rs` `capture_names` -> `src/utf32.rs` `capture_names_are_listed_by_group_and_indexed_by_name`
+- `rust-pcre2:src/utf32.rs` `captures_get` -> `src/utf32.rs` `a_group_that_did_not_take_part_in_the_match_is_none`
+- `rust-pcre2:src/utf32.rs` `captures_iter_empty` -> `src/utf32.rs` `empty_captures_are_found_once_at_each_line_start`
+- `rust-pcre2:src/utf32.rs` `caseless` -> `src/utf32.rs` `caseless_matching_folds_ascii_and_unicode_case`
+- `rust-pcre2:src/utf32.rs` `crlf` -> `src/utf32.rs` `crlf_mode_ends_a_line_before_a_carriage_return`
+- `rust-pcre2:src/utf32.rs` `dotall` -> `src/utf32.rs` `dotall_mode_lets_the_dot_match_a_newline`
+- `rust-pcre2:src/utf32.rs` `extended` -> `src/utf32.rs` `extended_mode_ignores_whitespace_in_the_pattern`
+- `rust-pcre2:src/utf32.rs` `find_iter_empty` -> `src/utf32.rs` `empty_matches_are_found_once_at_each_line_start`
+- `rust-pcre2:src/utf32.rs` `find_utf_emoji_as_chars` -> `src/utf32.rs` `characters_beyond_the_basic_plane_are_matched_whole`
+- `rust-pcre2:src/utf32.rs` `fmt_debug_works` -> `src/utf32.rs` `a_match_shows_its_bounds_in_its_debug_form`
+- `rust-pcre2:src/utf32.rs` `jit4lyfe` -> `src/utf32.rs` `a_required_jit_compiles_where_the_library_has_one_and_is_refused_elsewhere`
+- `rust-pcre2:src/utf32.rs` `jit_if_available` -> `src/utf32.rs` `an_optional_jit_matches_whether_or_not_the_library_has_one`
+- `rust-pcre2:src/utf32.rs` `jit_test_lazy_alloc_subject` -> `src/utf32.rs` `the_jit_matches_an_empty_subject_without_reading_it`
+- `rust-pcre2:src/utf32.rs` `max_jit_stack_size_does_something` -> `src/utf32.rs` `a_jit_stack_too_small_is_refused_and_a_larger_one_matches`
+- `rust-pcre2:src/utf32.rs` `multi_line` -> `src/utf32.rs` `multi_line_mode_anchors_at_every_line`
+- `rust-pcre2:src/utf32.rs` `replace_empty_string` -> `src/utf32.rs` `an_empty_pattern_inserts_the_replacement_at_the_start`
+- `rust-pcre2:src/utf32.rs` `replace_empty_with_empty` -> `src/utf32.rs` `an_empty_pattern_and_replacement_leave_an_empty_subject_empty`
+- `rust-pcre2:src/utf32.rs` `replace_first_occurrence` -> `src/utf32.rs` `replace_changes_the_first_match_alone`
+- `rust-pcre2:src/utf32.rs` `replace_long_string_all_disappearing` -> `src/utf32.rs` `an_empty_replacement_of_every_match_leaves_nothing`
+- `rust-pcre2:src/utf32.rs` `replace_long_string_all_elongating` -> `src/utf32.rs` `a_longer_replacement_of_every_match_doubles_a_long_subject`
+- `rust-pcre2:src/utf32.rs` `replace_long_string_all` -> `src/utf32.rs` `replace_all_in_a_long_subject_outgrows_the_first_buffer`
+- `rust-pcre2:src/utf32.rs` `replace_long_string` -> `src/utf32.rs` `a_replacement_in_a_long_subject_changes_its_first_match_alone`
+- `rust-pcre2:src/utf32.rs` `replace_multiple_occurrences` -> `src/utf32.rs` `replace_all_changes_every_match`
+- `rust-pcre2:src/utf32.rs` `replace_no_match` -> `src/utf32.rs` `a_replacement_without_a_match_returns_the_subject_itself`
+- `rust-pcre2:src/utf32.rs` `replace_with_replacement` -> `src/utf32.rs` `a_replacement_puts_its_text_where_the_match_was`
+- `rust-pcre2:src/utf32.rs` `replace` -> `src/utf32.rs` `replacing_a_match_gives_a_new_string`
+- `rust-pcre2:src/utf32.rs` `ucp` -> `src/utf32.rs` `unicode_properties_make_a_greek_letter_a_word_character`
+- `rust-pcre2:src/utf32.rs` `utf_with_invalid_data` -> `src/utf32.rs` `a_character_beyond_ascii_matches_the_dot_with_or_without_utf`
+- `rust-pcre2:src/utf32.rs` `utf` -> `src/utf32.rs` `utf_mode_matches_one_code_unit_per_character`
 
 ## Not taken
 
@@ -84,9 +132,9 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `rust-pcre2:pcre2-sys/src/bindings.rs` -> `src/sys/bindings.rs` -- unchanged but for format
 - `rust-pcre2:pcre2-sys/src/lib.rs` -> `src/sys/mod.rs` -- unchanged but for names
 - `rust-pcre2:pcre2-sys/src/tests.rs` -> `src/sys/tests.rs` -- the test moved from the 8-bit to the 32-bit library, its pattern and subject as UTF-32 code units: the 32-bit library is the one linked
-- `rust-pcre2:src/error.rs` -> `src/error.rs` -- the error message read through the 32-bit library and decoded with a replacement character in place of `expect`: the 32-bit library is the one linked, and there is no `expect` outside tests
+- `rust-pcre2:src/error.rs` -> `src/error.rs` -- the error message read through the 32-bit library and decoded with a replacement character in place of `expect`, a code the library does not know said by its number in place of a panic, the deprecated `description` and the `#[non_exhaustive]` mark cut, the kind returned by value and compared (`Copy`, `PartialEq`, `Eq`), and its names atomos's: the 32-bit library is the one linked, there is no `expect` or panic outside tests, and every match on the kind is the workspace's own (CONTRIBUTING §5d rule 26)
 - `rust-pcre2:src/ffi.rs` -> `src/ffi.rs` -- the 8-bit code unit's `CodeUnitWidth8` and `name_table_entry_8` cut: the Shell matches UTF-32 text alone, so only the 32-bit library is linked
 - `rust-pcre2:src/lib.rs` -> `src/lib.rs` -- the `bytes` module and the `utf32` feature's gate cut and the `pcre2-sys` binding taken in as the `sys` module: the Shell matches UTF-32 text alone, so only the 32-bit code unit is built and linked
-- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- unchanged but for format
-- `rust-pcre2:src/regex_impl.rs` -> `src/regex_impl.rs` -- the debug log of a failed JIT compilation cut: the crate drops the `log` dependency, and without the JIT the interpreter matches the same
-- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- unchanged but for format
+- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- its guard visible to the crate alone, its debug form saying it leaves the constructor out, an `assert!` for its `panic!`, and its names and its tests' names atomos's: the workspace's lints and rules of names
+- `rust-pcre2:src/regex_impl.rs` -> `src/regex_impl.rs` -- the debug log of a failed JIT compilation cut, a refused newline option and the groups' count returned or read from the names rather than by `expect`, the deprecated no-op `disable_utf_check` cut, its examples matched on UTF-32 text, its names atomos's, and a substitution's output that names no character, which an extended replacement's `\x{...}` writes in non-UTF mode, refused as PCRE2's UTF-32 error rather than by a panic: the crate drops the `log` dependency and without the JIT the interpreter matches the same, there is no `expect` outside tests and no panic on PCRE2's output, and the `bytes` module the examples used is not taken; not-forwarded: waits for the owner
+- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- its tests' names atomos's, their texts' characters beyond ASCII written as escapes, and tests of a substitution that names no character, of the groups' count, locations and debug forms and of a lone carriage return added: the rules of test names and of ASCII in code, and the mends of `src/regex_impl.rs`
