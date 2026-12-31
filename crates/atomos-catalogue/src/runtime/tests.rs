@@ -930,10 +930,15 @@ fn actions() -> Vec<super::Action> {
 /// A command a text of what to do names is apart from it, a line to copy
 /// that every surface lays out whole under the text, never a code span
 /// inside a sentence a terminal wraps: the text names it as "this".
+///
+/// No row of the catalogue names a command to run today: the last ones
+/// named commands atomos does not have (`atomos status storage`, `atomos
+/// logs`), and 799f9171d62 said their texts without them. So the rule is
+/// held on a row of the test's own as well, which a row with a command
+/// would meet, and on every row there is.
 #[test]
 fn a_command_to_run_stands_apart_from_the_text_of_what_to_do() {
-    let actions = actions();
-    for action in &actions {
+    let apart = |action: &super::Action| {
         for program in ["`atomos ", "`ls"] {
             assert!(!action.text.contains(program), "{program}: {action:?}");
         }
@@ -945,13 +950,20 @@ fn a_command_to_run_stands_apart_from_the_text_of_what_to_do() {
                 "{action:?}"
             );
         }
+    };
+    for action in &actions() {
+        apart(action);
     }
-    assert!(actions.iter().any(|action| action.run.is_some()));
+    let own = super::Action::run(
+        "The machine's configuration is read again, and this says what it finds.",
+        "atomos validate",
+    );
     assert_eq!(
-        super::Action::run("this shows them", "atomos logs"),
+        own,
         super::Action {
-            text: "this shows them",
-            run: Some("atomos logs"),
+            text: "The machine's configuration is read again, and this says what it finds.",
+            run: Some("atomos validate"),
         }
     );
+    apart(&own);
 }
