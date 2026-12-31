@@ -17,8 +17,8 @@
 use std::io::Cursor;
 use std::path::Path;
 
+use atomos_boot_disk::uki::{self, Payload, Section};
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
-use atomos_image::uki::{self, Payload, Section};
 use atomos_initramfs::Initramfs;
 use atomos_testkit::qemu::{
     Machine, booted_from, declared, described, plain, probe_data, workspace,

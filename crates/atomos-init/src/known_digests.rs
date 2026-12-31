@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The messages of the machine record's copies the tests of `esp::record`
+// The messages of the machine record's copies the tests of `record`
 // hash, each beside its SHA-256: the bytes `Message::of` gives the head and
 // body named above it, as hexadecimal -- the magic and the ESP's GUID; the
 // generation, the anchor's flag and count and the body's length; the

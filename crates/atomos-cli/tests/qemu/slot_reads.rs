@@ -260,7 +260,7 @@ impl Reference {
             installer_written(
                 at,
                 (&file, &machine),
-                (&disk, atomos_image::sector::Size::Bytes512),
+                (&disk, atomos_boot_disk::sector::Size::Bytes512),
             );
             around(&pristine, &fitted, &listed_on(&disk), Starting::Disk(&disk));
         }

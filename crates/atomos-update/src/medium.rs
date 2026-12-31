@@ -105,7 +105,7 @@ impl Medium {
                             .strip_suffix(".efi")
                             .map(str::to_owned)
                     })
-                    .is_some_and(|stem| atomos_image::disk::version_of(&stem).is_some())
+                    .is_some_and(|stem| atomos_boot_disk::disk::version_of(&stem).is_some())
             })
             .map(|entry| entry.path())
             .collect();
@@ -126,11 +126,12 @@ impl Medium {
         let version = crate::release::Stated::of_uki(&image)
             .and_then(|stated| stated.version)
             .ok_or_else(|| unsaid("says no version in its signed os-release"))?;
-        let verity_of = atomos_image::uki::carried(&image, atomos_image::uki::Section::Cmdline)
-            .ok()
-            .map(String::from_utf8_lossy)
-            .and_then(|cmdline| atomos_image::verity::of_command_line(&cmdline))
-            .ok_or_else(|| unsaid("names no system on its signed command line"))?;
+        let verity_of =
+            atomos_boot_disk::uki::carried(&image, atomos_boot_disk::uki::Section::Cmdline)
+                .ok()
+                .map(String::from_utf8_lossy)
+                .and_then(|cmdline| atomos_image::verity::of_command_line(&cmdline))
+                .ok_or_else(|| unsaid("names no system on its signed command line"))?;
         let block = atomos_image::verity::BLOCK as u64;
         Ok(Self {
             directory,

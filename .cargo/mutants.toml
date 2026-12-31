@@ -91,7 +91,7 @@ exclude_re = [
     # `open` cut to the twelve below the type's.
     'atomos-image/src/initramfs\.rs:\d+:\d+: replace \| with \^ in ',
     # And of the two flags a UKI's sections carry.
-    'atomos-image/src/uki\.rs:\d+:\d+: replace \| with \^$',
+    'atomos-boot-disk/src/uki\.rs:\d+:\d+: replace \| with \^$',
     # Whether two inode numbers are close enough for one directory header: the
     # inodes are written in the order they are numbered, so two in one
     # metadata block are a few hundred apart at most, and the difference
@@ -156,12 +156,6 @@ exclude_re = [
     # A UUID's version and variant, put into bits the mask before them
     # cleared: or-ing and xor-ing them in are one.
     'atomos-uuid/src/lib\.rs:\d+:\d+: replace \| with \^ in Uuid::versioned$',
-    # Where a modalias match goes back to after a star failed it: to the star
-    # itself, which is read again and moves on one; or to the character the
-    # star already tried, which fails as it did, and the next is tried. The
-    # same answer, a step later. The column picks the two assignments of
-    # each going back, and not the third, whose change never ends.
-    'atomos-init/src/esp\.rs:\d+:(28|30|32|34): replace \+ with \* in matches$',
     # A FAT directory entry's first cluster, its high sixteen bits shifted
     # past the low sixteen they are put with: or-ing and xor-ing them are one.
     'atomos-image/src/read\.rs:\d+:\d+: replace \| with \^ in Fat<.a>::find$',

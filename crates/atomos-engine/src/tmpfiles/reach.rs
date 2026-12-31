@@ -39,7 +39,7 @@ pub struct Persistent {
 #[must_use]
 pub fn persistent(config: &Config, image: &Rootfs) -> Vec<Persistent> {
     let mut places = vec![Persistent {
-        path: atomos_init::esp::RUNNING_AT.to_owned(),
+        path: atomos_boot_disk::esp::RUNNING_AT.to_owned(),
         what: "the ESP".to_owned(),
         dataset: None,
     }];

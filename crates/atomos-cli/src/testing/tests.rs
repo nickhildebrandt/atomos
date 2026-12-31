@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use atomos_image::uki::Section;
+use atomos_boot_disk::uki::Section;
 use atomos_quantity_notation::{Memory, Notation, Rounding};
 use clap::Parser as _;
 
@@ -1034,7 +1034,7 @@ fn an_image_of_sections_ending(
     impl Fn(Sections<'_>) -> Vec<u8>,
     atomos_image::verity::Verity,
 ) {
-    use atomos_image::uki::Payload;
+    use atomos_boot_disk::uki::Payload;
     let stub = atomos_testkit::uki::stub();
     let image = vec![7; 3 * atomos_image::verity::BLOCK];
     let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
@@ -1520,7 +1520,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
 
 #[test]
 fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
-    use atomos_image::uki::{Payload, Section, open};
+    use atomos_boot_disk::uki::{Payload, Section, open};
     let directory = tempfile::tempdir().expect("a directory");
     let stub = atomos_testkit::uki::stub();
     let (mut uki, last) = open(
@@ -1673,12 +1673,12 @@ fn a_virtual_machine_s_pools_are_partitions_of_the_disk_laid_around_its_uki() {
 }
 
 /// Equivalence partition of a UKI's claims, the oracle the sections a
-/// build writes (`atomos_image::uki::Section`): one that carries none
+/// build writes (`atomos_boot_disk::uki::Section`): one that carries none
 /// and one whose claims are no text are refused, each naming the
 /// section, before anything is read beside them or booted.
 #[test]
 fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
-    use atomos_image::uki::{Payload, Section, open};
+    use atomos_boot_disk::uki::{Payload, Section, open};
 
     let directory = tempfile::tempdir().expect("a directory");
     let stub = atomos_testkit::uki::stub();
@@ -1912,7 +1912,7 @@ fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         .expect("written");
     assert_eq!(
         sector,
-        atomos_image::sector::Size::Bytes512,
+        atomos_boot_disk::sector::Size::Bytes512,
         "the disk's own"
     );
     let read = started_over(&again, &started);
@@ -1993,11 +1993,11 @@ pub(super) fn started_over(start: &Path, image: &Path) -> atomos_image::read::Im
 fn installed(
     directory: &Path,
     uki: &[u8],
-    own: atomos_image::gpt::Guid,
-    elsewhere: atomos_image::gpt::Guid,
+    own: atomos_boot_disk::gpt::Guid,
+    elsewhere: atomos_boot_disk::gpt::Guid,
 ) -> std::path::PathBuf {
+    use atomos_boot_disk::gpt::Guid;
     use atomos_image::disk::{self, Data, Layout, Transport};
-    use atomos_image::gpt::Guid;
     let names = [disk::member("data", 1), disk::member("data", 2)];
     let list = disk::members_list(&[
         (&names[0], own, Transport::Internal),
@@ -2007,12 +2007,12 @@ fn installed(
     let mut file = std::fs::File::create(&path).expect("created");
     disk::write(
         &Layout {
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             guid: Guid::from_bytes([0x33; 16]),
             esp: Guid::from_bytes([0x44; 16]),
             uki,
             beside: &[atomos_fat::write::File {
-                path: disk::MEMBERS_FILE,
+                path: atomos_boot_disk::disk::MEMBERS_FILE,
                 contents: list.as_bytes(),
             }],
             system: None,
@@ -2045,7 +2045,7 @@ fn its_own_members_are_carried_and_listed_once(
     directory: &Path,
     uki: &[u8],
 ) {
-    use atomos_image::gpt::Guid;
+    use atomos_boot_disk::gpt::Guid;
     // The members the disk the machine starts from lists, by pool and
     // number, and whether each is under a GUID `listed` gives it.
     let relisted = |(carried, image): (&super::Carried, &Path), name: &str, listed: &[[u8; 16]]| {
@@ -2114,12 +2114,12 @@ fn its_own_members_are_carried_and_listed_once(
         let path = directory.join(format!("{name}.qcow2"));
         atomos_image::disk::write(
             &atomos_image::disk::Layout {
-                sector: atomos_image::sector::Size::Bytes512,
+                sector: atomos_boot_disk::sector::Size::Bytes512,
                 guid: Guid::from_bytes([0x33; 16]),
                 esp: Guid::from_bytes([0x44; 16]),
                 uki,
                 beside: &[atomos_fat::write::File {
-                    path: atomos_image::disk::MEMBERS_FILE,
+                    path: atomos_boot_disk::disk::MEMBERS_FILE,
                     contents: listed,
                 }],
                 system: None,

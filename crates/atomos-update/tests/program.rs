@@ -10,7 +10,7 @@ mod common;
 
 use std::ffi::OsString;
 
-use atomos_image::disk;
+use atomos_boot_disk::disk;
 use atomos_journal::message::update;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;

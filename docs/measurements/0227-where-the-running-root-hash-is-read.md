@@ -101,7 +101,7 @@ units (the two writers' instances and the reporter): the golden units of
 
 It is what `atomos-init` says the root hash is, as the file was -- but the
 kernel's: written in the same request that makes the device, from the same
-`Root` value its table is loaded with (`atomos_init::verity::Root`), kept
+`Root` value its table is loaded with (`atomos_boot_disk::verity::Root`), kept
 unchanged for the device's life, and readable by nobody's file but the
 kernel's. The file could be written by any process of root's where `/run`
 was writable to it, with no capability at all; the identifier is changed
