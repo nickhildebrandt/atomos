@@ -415,7 +415,7 @@ daemon, the portal and the shell, which called no admission.
    and the person served holds it).
 2. **Who states their rules so:** the compositor (`PersonUnit` of the
    portal, the user the bus names its sender's -- no longer its own), the
-   session manager (`SessionUnit` of the shell's top bar), the console
+   session manager (`SystemUnit` of the shell's top bar), the console
    host, the Secret Service (on its bus and its socket), the notification
    daemon, the portal and the shell's dock (`AnyUser`, which reads no file:
    any process of the person, then placed or told as an app by

@@ -941,7 +941,14 @@ fn handed_over(
     // Were it none, the empty name is refused before anything is read.
     let store = atomos_peer::unit::person_instance(STORE, uid).unwrap_or_default();
     atomos_peer::Caller::of(stream)
-        .and_then(|caller| caller.admitted(roots, &[atomos_peer::Rule::SystemUnit(&store)]))
+        .and_then(|caller| {
+            caller.admitted(
+                roots,
+                &[atomos_peer::Rule::SystemUnit(
+                    atomos_peer::SystemUnit::System(&store, atomos_peer::Account::Any),
+                )],
+            )
+        })
         .map_err(Unhanded::NotTheStore)?;
     let handing = atomos_secret::handover::Handing::of(key);
     // Each wait within its bound, a signal never ending it (§5d rule 38).

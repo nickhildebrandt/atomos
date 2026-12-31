@@ -24,7 +24,7 @@
 //! guessed from a process number. The caller is then admitted by
 //! `atomos-peer`, the one judge of who may call a service (decision 0216
 //! as amended on 2026-12-23): a process of the panel's unit directly in its
-//! user's session slice ([`atomos_peer::Rule::SessionUnit`]), still there
+//! user's session slice ([`atomos_peer::Rule::SystemUnit`]), still there
 //! once judged, and of the person the session manager serves
 //! ([`atomos_peer::PersonService`], the person's-user bound) -- by the user
 //! the bus names the sender's.
@@ -38,7 +38,7 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_dbus::message::Message;
 use atomos_peer::unit::session_part;
-use atomos_peer::{PersonService, Refusal, Roots, Rule, SessionUnit};
+use atomos_peer::{PersonService, Refusal, Roots, Rule, SystemUnit};
 
 /// The part of the shell whose unit alone may ask the machine's actions:
 /// its top bar, whose power menu offers them
@@ -118,7 +118,7 @@ pub fn judged(
 /// the refusals of a process or a file that cannot be read.
 pub fn admitted(told: &Credentials, person: u32, roots: &Roots) -> Result<(), Refusal> {
     let panel = panel_unit();
-    let rules = [Rule::SessionUnit(SessionUnit::Own(&panel))];
+    let rules = [Rule::SystemUnit(SystemUnit::Own(&panel))];
     PersonService::new(person, &rules)
         .admitted_pidfd(&told.process, told.uid, roots)
         .map(drop)

@@ -165,12 +165,15 @@ pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
     service: "atomos-desktop",
 };
 
-/// A unit of the system's manager run directly in a user's session slice
-/// ([`unit::session_slices`]), a group of root's that no process of the
-/// user's can join (D-20261223-0720-3, D-20261223-0822): what a
-/// [`Rule::SessionUnit`] admits a process of.
+/// A unit of the system's manager whose process a [`Rule::SystemUnit`]
+/// admits: the one kind of a caller in a system unit (coretech-r96 N-E1),
+/// its slice, its name and the account it runs as said by its variant.
+/// In a user's session slice ([`unit::session_slices`]), a group of
+/// root's that no process of the user's can join (D-20261223-0720-3,
+/// D-20261223-0822), it runs as the user whose slice it is; in the
+/// system's slice ([`unit::system_group`]), as the [`Account`] it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionUnit<'a> {
+pub enum SystemUnit<'a> {
     /// A system unit of its own run as its user -- the login screen:
     /// `user-<uid>-session.slice/<name>`. Its name is one component of a
     /// path, as a [`UserUnit`]'s are, or refused before any file is read
@@ -181,26 +184,77 @@ pub enum SessionUnit<'a> {
     /// ([`unit::SessionService::instance`]). Its name was checked as it was
     /// made, as the build makes each constant of it ([`unit::PIPEWIRE`]).
     Person(unit::SessionService),
+    /// A unit in the system's slice, `system.slice/<name>`, run as the
+    /// account named: another system service of an account of its own --
+    /// a person's credential store, whichever account. Its name is one
+    /// component of a path, as [`SystemUnit::Own`]'s is.
+    System(&'a str, Account),
 }
 
-impl<'a> SessionUnit<'a> {
+impl<'a> SystemUnit<'a> {
     /// Its name, as `atomos-greeter.service`, or the session service's, as
     /// `pipewire.service`.
     #[must_use]
     pub const fn name(&self) -> &'a str {
         match self {
-            Self::Own(name) => name,
+            Self::Own(name) | Self::System(name, _) => name,
             Self::Person(service) => service.word(),
         }
     }
 
-    /// Its control group for user `uid`, as [`unit::session_group`] writes
-    /// it: the person's instance for a session service.
+    /// Its control group for user `uid`, as [`unit::session_group`] and
+    /// [`unit::system_group`] write it: the person's instance for a session
+    /// service.
     #[must_use]
     pub fn group(&self, uid: u32) -> String {
         match self {
             Self::Own(name) => unit::session_group(uid, name),
             Self::Person(service) => unit::session_group(uid, &service.instance(uid)),
+            Self::System(name, _) => unit::system_group(name),
+        }
+    }
+
+    /// Whether a process of user `uid` runs as the account it must: in a
+    /// session slice the slice's own user, which [`SystemUnit::group`] names
+    /// by `uid`; in the system's slice its [`Account`].
+    #[must_use]
+    pub const fn runs_as(&self, uid: u32) -> bool {
+        match self {
+            Self::Own(_) | Self::Person(_) => true,
+            Self::System(_, account) => account.is(uid),
+        }
+    }
+}
+
+/// The account a [`SystemUnit::System`]'s process must run as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Account {
+    /// Whichever account: the unit's group alone says the process.
+    Any,
+    /// Root's.
+    Root,
+    /// The account of this user ID: an account of the image's.
+    Uid(u32),
+}
+
+impl Account {
+    /// Whether user `uid` is it.
+    #[must_use]
+    pub const fn is(self, uid: u32) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Root => uid == 0,
+            Self::Uid(own) => uid == own,
+        }
+    }
+}
+
+impl std::fmt::Display for Account {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Any => formatter.write_str("any account"),
+            Self::Root => formatter.write_str("root"),
+            Self::Uid(uid) => write!(formatter, "user {uid}"),
         }
     }
 }
@@ -238,16 +292,14 @@ pub enum Rule<'a> {
     PersonUnit(UserUnit<'a>),
     /// A process of an open logind session of this kind, in this role.
     Session(SessionKind<'a>, Role),
-    /// A process of this unit of the system's, run directly in its own
-    /// user's session slice ([`SessionUnit::group`]): a part of a session
-    /// the image runs as a unit of its own -- the login screen -- or the
-    /// person's instance of a session service -- the sound server.
-    SessionUnit(SessionUnit<'a>),
-    /// A process of this system unit in the system's slice
-    /// ([`unit::system_group`]), whichever account it runs as: another
-    /// system service of an account of its own -- a person's credential
-    /// store.
-    SystemUnit(&'a str),
+    /// A process of this unit of the system's manager, listed in the unit's
+    /// own group ([`SystemUnit::group`]) and run as the account it must
+    /// ([`SystemUnit::runs_as`]): a part of a session the image runs as a
+    /// unit of its own in its user's session slice -- the login screen --,
+    /// the person's instance of a session service there -- the sound
+    /// server --, or a system service in the system's slice -- a person's
+    /// credential store.
+    SystemUnit(SystemUnit<'a>),
     /// A process of the person in front of the machine: its session in
     /// the foreground of a seat, opened at the machine.
     ActiveLocalSession,
@@ -977,8 +1029,8 @@ mod tests {
     use atomos_testkit::peers::written;
 
     use super::{
-        Caller, InSession, Refusal, Roots, Rule, SessionKind, SessionUnit, User, UserUnit, absent,
-        group_of, judged_session_process, manager_group, present, unit,
+        Account, Caller, InSession, Refusal, Roots, Rule, SessionKind, SystemUnit, User, UserUnit,
+        absent, group_of, judged_session_process, manager_group, present, unit,
     };
 
     /// Verifies: REQ-PERM-172. Technique: fault-injection. Oracle: specification.
@@ -1360,14 +1412,14 @@ mod tests {
     #[test]
     fn a_session_service_s_group_is_its_person_s_instance_in_her_session_slice() {
         assert_eq!(
-            SessionUnit::Person(unit::PIPEWIRE).group(1000),
+            SystemUnit::Person(unit::PIPEWIRE).group(1000),
             "/user.slice/user-1000.slice/user-1000-session.slice/pipewire@1000.service"
         );
         assert_eq!(
-            SessionUnit::Person(unit::PIPEWIRE).name(),
+            SystemUnit::Person(unit::PIPEWIRE).name(),
             "pipewire.service"
         );
-        assert_eq!(SessionUnit::Own(SCREEN).name(), SCREEN);
+        assert_eq!(SystemUnit::Own(SCREEN).name(), SCREEN);
     }
 
     #[test]
@@ -1386,7 +1438,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let at = at.path().join("roots");
         for service in [unit::PIPEWIRE, unit::PIPEWIRE_PULSE] {
-            let allowed = [Rule::SessionUnit(SessionUnit::Person(service))];
+            let allowed = [Rule::SystemUnit(SystemUnit::Person(service))];
             let name = service.word();
             let stem = name.trim_end_matches(".service");
             let manager = "/user.slice/user-1000.slice/user@1000.service";
@@ -1414,7 +1466,7 @@ mod tests {
             let roots = rooted(
                 &at,
                 Some("active"),
-                &[&SessionUnit::Person(service).group(1000)],
+                &[&SystemUnit::Person(service).group(1000)],
             );
             assert!(
                 super::judged_process(1000, 42, &roots, &allowed).is_ok(),
@@ -1602,14 +1654,14 @@ mod tests {
     /// The login screen's unit, as the tests judge a caller by it.
     pub(crate) const SCREEN: &str = "atomos-greeter.service";
 
-    /// A caller judged by [`Rule::SessionUnit`] of `unit` under `roots`:
+    /// A caller judged by [`Rule::SystemUnit`] of its own `unit` under `roots`:
     /// the test's own process at the other end of a socket pair, as the
     /// kernel names it.
     fn judged_screen(roots: &Roots, unit: &str) -> Result<super::Admitted, Refusal> {
         let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
         Caller::of(&near)
             .expect("named by the kernel")
-            .admitted(roots, &[Rule::SessionUnit(SessionUnit::Own(unit))])
+            .admitted(roots, &[Rule::SystemUnit(SystemUnit::Own(unit))])
     }
 
     /// Writes that the group of [`SCREEN`] in user `uid`'s session slice
@@ -1692,10 +1744,7 @@ mod tests {
         let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(&near).expect("a pidfd");
         for rules in [
             &[Rule::AnyUser][..],
-            &[
-                Rule::User(other),
-                Rule::SessionUnit(SessionUnit::Own(SCREEN)),
-            ],
+            &[Rule::User(other), Rule::SystemUnit(SystemUnit::Own(SCREEN))],
         ] {
             let index = rules.len() - 1;
             let served = super::PersonService::new(uid, rules);
@@ -1783,13 +1832,15 @@ mod tests {
         std::fs::write(group.join("cgroup.procs"), procs).expect("its processes");
     }
 
-    /// A caller judged by [`Rule::SystemUnit`] of `unit` under `roots`:
-    /// the test's own process, as the kernel names it.
+    /// A caller judged by [`Rule::SystemUnit`] of the system's `unit`, run
+    /// as any account, under `roots`: the test's own process, as the kernel
+    /// names it.
     fn judged_system(roots: &Roots, unit: &str) -> Result<super::Admitted, Refusal> {
         let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
-        Caller::of(&near)
-            .expect("named by the kernel")
-            .admitted(roots, &[Rule::SystemUnit(unit)])
+        Caller::of(&near).expect("named by the kernel").admitted(
+            roots,
+            &[Rule::SystemUnit(SystemUnit::System(unit, Account::Any))],
+        )
     }
 
     /// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: specification.
@@ -1843,6 +1894,42 @@ mod tests {
                 "{unit:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-SECRETS-78 (coretech-r96 N-E1: one kind of a caller in
+    /// a system unit, its account a parameter). Technique: decision table.
+    /// Oracle: specification.
+    #[test]
+    fn a_system_unit_s_process_is_admitted_only_as_the_account_its_rule_names() {
+        let at = tempfile::tempdir().expect("a directory");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let own = std::process::id();
+        let roots = rooted(&at.path().join("listed"), None, &[]);
+        system_listing(&roots, STORE, &format!("{own}\n"));
+        let judged = |account| {
+            let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
+            Caller::of(&near)
+                .expect("named by the kernel")
+                .admitted(
+                    &roots,
+                    &[Rule::SystemUnit(SystemUnit::System(STORE, account))],
+                )
+                .map(|_| ())
+                .map_err(|refusal| said(&refusal))
+        };
+        assert_eq!(judged(Account::Any), Ok(()));
+        assert_eq!(judged(Account::Uid(uid)), Ok(()));
+        let other = uid.wrapping_add(1);
+        assert_eq!(
+            judged(Account::Uid(other)),
+            Err(format!(
+                "process {own} of user {uid} is admitted by none of the rules: {STORE} runs as \
+                 user {other}, not as user {uid}"
+            ))
+        );
+        assert_eq!(judged(Account::Root).is_ok(), uid == 0);
+        assert_eq!(Account::Root.to_string(), "root");
+        assert_eq!(Account::Any.to_string(), "any account");
     }
 
     #[test]
