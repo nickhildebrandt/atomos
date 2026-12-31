@@ -1051,6 +1051,8 @@ fn a_record_s_state_snapshot_debian_org_has_not_served_yet_is_waited_for_as_a_lo
     let (heard, origin) =
         heard_by_record(&recorded, &mid_import(3, &asked), Timeout::Start.duration())
             .expect("served after three waits");
+    // Ordering: Relaxed -- a count of the asks, read once the wait that
+    // made them has returned on this thread.
     assert_eq!(
         asked.load(Ordering::Relaxed),
         4,
@@ -1068,6 +1070,8 @@ fn a_record_s_state_snapshot_debian_org_has_not_served_yet_is_waited_for_as_a_lo
     let asked = AtomicU32::new(0);
     let why = heard_by_record(&recorded, &mid_import(u32::MAX, &asked), briefly())
         .expect_err("never served");
+    // Ordering: Relaxed -- a count of the asks, read once the wait that
+    // made them has returned on this thread.
     assert!(asked.load(Ordering::Relaxed) > 1, "asked again: {asked:?}");
     assert!(
         why.starts_with(
