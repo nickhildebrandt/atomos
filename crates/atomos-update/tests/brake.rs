@@ -1488,6 +1488,7 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
         tpm: device,
         trigger: None,
         floor_read: atomos_update::program::read_the_tpm,
+        manager: atomos_journal::notify::Systemd::default(),
     };
     let left = || {
         let directory = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));

@@ -244,10 +244,53 @@ fn unsayable_starts(service: &Service) -> Option<String> {
     None
 }
 
-/// What in a service's commands a unit cannot say, if anything: steps
-/// beside a program, or of a unit whose start is not its run; and a command
-/// not named by its path ([`a_program_not_by_its_path`]).
+/// Why `service`, whose program says its act done ([`Kind::Act`]), cannot
+/// be said so, if it cannot: its one command is a program of atomos's own,
+/// by its entry in the table of them, and nothing else -- no step, no
+/// command before or after its start, none that decides whether it runs.
+/// systemd counts each such command as it counts the start, and none of
+/// them says it is ready: its early count of one (roadmap M24.79) would
+/// pass in silence, where the act's own word turns it into a failed start
+/// (roadmap M24.107). A unit of several commands, or of a program not
+/// atomos's own, takes this form once its work is one program of
+/// atomos's.
+fn unsayable_act(service: &Service) -> Option<String> {
+    let program = &service.program;
+    if program.kind != Kind::Act {
+        return None;
+    }
+    let not_its_own = program.own.is_none();
+    let commands = !program.commands.is_empty()
+        || !program.start_before.is_empty()
+        || !program.start_after.is_empty()
+        || !service.run_if.is_empty();
+    (not_its_own || commands).then(|| {
+        format!(
+            "{} says its act done (Kind::Act), and runs {}: the one command of a unit whose \
+             program says so is a program of atomos's own, by its entry in the table of them, \
+             with no step beside it, no command before or after its start (ExecStartPre=, \
+             ExecStartPost=) and none that decides whether it runs (ExecCondition=), each of \
+             which systemd counts as it counts the start and none of which says it is ready \
+             (roadmap M24.107)",
+            program.name,
+            if not_its_own {
+                "a program that is not atomos's own"
+            } else {
+                "more than its one command"
+            }
+        )
+    })
+}
+
+/// What in a service's commands a unit cannot say, if anything: a unit
+/// whose program says its act done with more than its one command
+/// ([`unsayable_act`]); steps beside a program, or of a unit whose start is
+/// not its run; and a command not named by its path
+/// ([`a_program_not_by_its_path`]).
 fn unsayable_commands(service: &Service) -> Option<String> {
+    if let Some(problem) = unsayable_act(service) {
+        return Some(problem);
+    }
     let oneshot = matches!(
         service.program.kind,
         Kind::Oneshot | Kind::Standing | Kind::Held
@@ -262,7 +305,7 @@ fn unsayable_commands(service: &Service) -> Option<String> {
     if let Some(problem) = a_program_not_by_its_path(service) {
         return Some(problem);
     }
-    if service.program.start_patience.is_some() && oneshot {
+    if service.program.start_patience.is_some() && service.program.kind.starts_as_it_runs() {
         return Some(
             "its start is its run, which its time limit bounds: a patience of its start is \
              for a unit whose start is not its run"
@@ -612,11 +655,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
         }
     }
     if let Restart::Backing(backoff) = service.program.restart {
-        if matches!(
-            service.program.kind,
-            Kind::Oneshot | Kind::Standing | Kind::Held
-        ) && !backs_off_for_its_device(service)
-        {
+        if service.program.kind.starts_as_it_runs() && !backs_off_for_its_device(service) {
             return Some(
                 "it is started again after a wait, which a unit whose start is its run would \
                  either wait through, holding what is ordered after it, or fail its start at \
@@ -715,7 +754,8 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families.as_slice() != Network::None.families()
-                && !(case.local_sockets() && families.as_slice() == Network::Unix.families())
+                && !(super::root_with_a_local_socket(service).is_some()
+                    && families.as_slice() == Network::Unix.families())
                 && !(case.hears_the_kernel()
                     && families.as_slice() == [AddressFamily::Unix, AddressFamily::Netlink]) =>
         {
@@ -723,7 +763,8 @@ fn unsayable_user(service: &Service) -> Option<String> {
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
                  reaches no network, and a local socket or netlink only where its case says \
-                 why, or the service runs as an account of its own (§12b)",
+                 why -- or a local socket alone where its program says its act done, behind a \
+                 /run of its own -- or the service runs as an account of its own (§12b)",
                 families
                     .iter()
                     .map(|family| family.word())

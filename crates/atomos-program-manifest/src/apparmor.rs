@@ -35,7 +35,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use crate::{
-    AddressFamily, Capability, Device, Exception, Kind, Mounting, Preserved, ProgramManifest, Root,
+    AddressFamily, Capability, Device, Exception, Mounting, Preserved, ProgramManifest, Root,
     Slice, User,
 };
 
@@ -827,9 +827,7 @@ impl Compiler<'_> {
                 rules,
             });
         }
-        if matches!(program.kind, Kind::Notify | Kind::Holding)
-            || program.kept_descriptors.is_some()
-        {
+        if program.kind.tells_its_manager() || program.kept_descriptors.is_some() {
             grants.push(Grant {
                 because: "It tells its manager it is ready, or hands it what it keeps, over \
                           sd_notify (Type=notify, FileDescriptorStoreMax=)."

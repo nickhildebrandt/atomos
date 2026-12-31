@@ -20,7 +20,7 @@ use super::said::the_entry_started;
 use super::{A_WAIT_ENDED, COUNTED, ITS_CARD, ITS_OWN_CARD, RAISE_RAN, THE_MINIMUM_S_CHECK};
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
-    build_from, built_answering, enrolled_firmware, installed_count, installed_with,
+    build_from, built_answering, enrolled_firmware, installed_count, installed_laying,
     on_what_it_needs, setup_credential, signing_keys, started_from, wire,
 };
 use crate::acceptance::kept::{machine_own, with_ssh_forwarded};
@@ -52,16 +52,23 @@ pub(super) const A_DESKTOP: &str =
 /// machine as a desktop where `desktop` ([`A_DESKTOP`]) -- of a project
 /// that admits an administrator, built in `at`, installed by atomos Setup
 /// with the version before it, two days earlier, so that its minimum is
-/// that version's day ([`installed_with`]), and its version laid on trial
+/// that version's day ([`installed_laying`]), and its version laid on trial
 /// as the writer leaves an update it wrote: its UKI counted with three
 /// tries, and, where `before`, a copy of it named as the version before
 /// the writer ranked below it, with one try -- the entry systemd-boot
 /// starts once the version on trial has spent its tries. Answers the
 /// version.
-pub(super) fn built_on_trial(
+pub(super) fn built_on_trial(at: &Path, configuration: &Path, shape: (bool, bool)) -> String {
+    built_on_trial_laying(at, configuration, shape, &[])
+}
+
+/// [`built_on_trial`], `laid` laid over its root at boot
+/// ([`installed_laying`]): a version on trial whose unit the test changes.
+pub(super) fn built_on_trial_laying(
     at: &Path,
     configuration: &Path,
     (desktop, before): (bool, bool),
+    laid: &[atomos_test_image::fitting::Laid],
 ) -> String {
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -75,7 +82,7 @@ pub(super) fn built_on_trial(
     let version =
         atomos_engine::manifest::version(&record).expect("a record that names its version");
     let earlier = crate::acceptance::slots::days_before(&version, 2);
-    installed_with(at, configuration, &earlier);
+    installed_laying(at, configuration, &earlier, laid);
     let mut named = vec![(version.as_str(), "+3")];
     if before {
         named.push((earlier.as_str(), "+1"));
@@ -239,7 +246,7 @@ pub(super) const THE_CHECK_S_VERDICT: &str = "the minimum version this machine's
 
 /// The lines a start's console `said` while [`THE_MINIMUM_S_CHECK`] ran --
 /// from systemd's start of it to the check's own last line, its verdict
-/// ([`THE_CHECK_S_VERDICT`]), never systemd's "Finished": the console
+/// ([`THE_CHECK_S_VERDICT`]), never systemd's "Started": the console
 /// writes systemd's line as systemd says it, and the check's as the
 /// journal hands them on, which can be later (14 ms in a capture of
 /// 2026-12-27), so a wait said in between would be missed -- that end a
@@ -283,7 +290,7 @@ pub(super) fn marked_good_without_waiting_for_the_clock(
     (what, installed): (&str, &str),
 ) {
     assert!(
-        said.contains(&format!("Finished {THE_MINIMUM_S_CHECK}")),
+        said.contains(&format!("Started {THE_MINIMUM_S_CHECK}")),
         "{what}: the check of the minimum never ended:\n{}",
         tail(said)
     );

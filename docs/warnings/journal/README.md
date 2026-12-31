@@ -1046,6 +1046,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`connection-closed-as-it-came`](#connection-closed-as-it-came) | every program | A connection was closed as it came |
 | [`holding-again`](#holding-again) | every program | Connections are held again |
 | [`connection-severed`](#connection-severed) | every program | Connections were severed for a failure |
+| [`act-done-unheard`](#act-done-unheard) | every program | A program's act is done, and systemd did not hear it in time |
 | [`gstreamer-not-started`](#gstreamer-not-started) | every program on GStreamer | GStreamer could not start |
 | [`golden-written`](#golden-written) | every test | A golden file was written |
 | [`microphones-not-listed`](#microphones-not-listed) | the Camera and the Sound Recorder | The microphones could not be listed |
@@ -13547,6 +13548,18 @@ A thread of the program's server ended connections because a step of theirs fail
 ### What to do
 
 A few are the network's and need nothing. Many of one cause point at it: handshakes that fail for clients that offer no protocol or cipher the server allows, reads and sends that fail for a network that drops connections, connections that wait for memory for a server whose buffers are too few for its load. The server's counts by cause say which.
+
+## act-done-unheard
+
+**A program's act is done, and systemd did not hear it in time.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5e6aaed0ff514680bcd23b1cbf2195b6`
+
+### What it says
+
+A program that tells systemd itself that its act is done, as the act ends, said so, and systemd had not read it within the time the entry names, or it could not be said, as the entry says. The program ends failed rather than end before its word was read, and its unit fails: where systemd had not read the word, the start fails and what requires it does not start; where it had read it and only closed the barrier late, the unit started, and fails after.
+
+### What to do
+
+Read systemd's own entries of the same moment: a manager that reads nothing for that long is stuck or starved. Start the machine again once it is mended.
 
 ## gstreamer-not-started
 

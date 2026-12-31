@@ -916,8 +916,14 @@ fn what_it_does(service: &Service) -> Part {
     }
     if let Some(kept) = service.program.kept_descriptors {
         part.directive("FileDescriptorStoreMax", kept.to_string());
-        // Written whatever the kind: the store is told by the main process
-        // alone, said where it is kept, not left to a kind's default.
+    }
+    // Written whatever the kind where the store is kept: it is told by the
+    // main process alone, said where it is kept, not left to a kind's
+    // default. And for one that says its act done: what makes systemd
+    // fail a start whose main process ended before it said so, though the
+    // unit stays active once it ran (systemd 257's `service_sigchld_event`,
+    // `!RemainAfterExit || NotifyAccess=main`; roadmap M24.107).
+    if service.program.kept_descriptors.is_some() || service.program.kind == Kind::Act {
         part.directive("NotifyAccess", "main");
     }
     stopping(&mut part, service);
@@ -1117,7 +1123,7 @@ fn who(part: &mut Part, service: &Service) {
             // A user namespace of its own for a case that may open a local
             // socket: no other process's root opens to it (decision 0327);
             // but the one whose pool answers it there alone, which says why.
-            if case.local_sockets() {
+            if root_with_a_local_socket(service).is_some() {
                 match case.machine_users() {
                     None => {
                         part.directive("PrivateUsers", "yes");
@@ -1202,11 +1208,14 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
         part.directive("TasksMax", tasks.to_string());
     }
     if let Some(time) = &limits.time {
-        // A oneshot's start is its run; any other's run begins once it
+        // A oneshot's start is its run, and so is the start of one whose
+        // program says its act done; any other's run begins once it
         // started -- but for one that holds for another, whose run is as
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
-            Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
+            Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Act | Kind::Holding => {
+                "TimeoutStartSec"
+            }
             Kind::Simple
             | Kind::Exec
             | Kind::Batch
@@ -1705,15 +1714,29 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     Ok(())
 }
 
+/// The case of root's `service` runs as where it may open a local socket
+/// (`AF_UNIX`): its case answers or asks over one (`Root::local_sockets`),
+/// or its program says its act done over the manager's notify socket
+/// ([`Kind::Act`], roadmap M24.107). Such a unit sees a `/run` of its own
+/// ([`run_shown`]) and runs in a user namespace of its own (decision
+/// 0327, points 1 and 4); `None` for any other.
+pub(crate) fn root_with_a_local_socket(service: &Service) -> Option<Root> {
+    match service.program.user {
+        User::Root(case) if case.local_sockets() || service.program.kind == Kind::Act => Some(case),
+        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
+    }
+}
+
 /// What of the machine's `/run` `service` is shown where it sees one of its
 /// own ([`atomos_program_manifest::ProgramManifest::own_run`]), in the order
 /// its unit binds it; `None` where it sees the machine's.
 ///
 /// A case of root's that may open a local socket sees one of its own
-/// whatever its caller says: the one way it cannot reach the manager's
-/// private socket and its Varlink services, and none a later systemd adds
-/// (`Root::local_sockets`). The manager's notify socket where systemd
-/// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
+/// whatever its caller says ([`root_with_a_local_socket`]): the one way it
+/// cannot reach the manager's private socket and its Varlink services, and
+/// none a later systemd adds. The manager's notify socket where systemd
+/// waits for the service to say it is ready
+/// ([`Kind::tells_its_manager`]); the bus's
 /// directory where its case acts on the manager over the bus
 /// (`Root::acts_on_the_manager`), which must be there as it starts -- a
 /// service that starts before the bus's socket is made has it made for it
@@ -1721,14 +1744,11 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 /// 2026-12-28); and what its caller shows.
 pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
     let program = &service.program;
-    let case = match program.user {
-        User::Root(case) if case.local_sockets() => Some(case),
-        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
-    };
+    let case = root_with_a_local_socket(service);
     if program.own_run.is_none() && case.is_none() {
         return None;
     }
-    let notify = (program.kind == Kind::Notify).then(|| Shown {
+    let notify = program.kind.tells_its_manager().then(|| Shown {
         needed: true,
         ..Shown::read(NOTIFY_SOCKET)
     });

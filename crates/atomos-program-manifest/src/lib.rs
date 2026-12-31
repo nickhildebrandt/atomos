@@ -319,10 +319,12 @@ pub struct ProgramManifest {
     /// daemon's is there for it to reach, and none a later systemd adds.
     /// `None` leaves it the machine's -- but to a case of root's that may
     /// open a local socket, which is given one of its own whatever this
-    /// says (`Root::local_sockets`), and to which the unit module adds
-    /// what its case and its kind need: the manager's notify socket for a
-    /// [`Kind::Notify`] program, the system bus where the case reaches the
-    /// manager over it (`Root::acts_on_the_manager`).
+    /// says (`Root::local_sockets`), or whose program says its act done
+    /// ([`Kind::Act`]), and to which the unit module adds what its case and
+    /// its kind need: the manager's notify socket for a program that tells
+    /// its manager it is ready ([`Kind::tells_its_manager`]), the system
+    /// bus where the case reaches the manager over it
+    /// (`Root::acts_on_the_manager`).
     pub own_run: Option<Vec<Shown>>,
     /// What of a person's own a program of the person's session sees
     /// ([`PersonsOwn`]): `None` for every other program.

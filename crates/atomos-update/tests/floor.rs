@@ -190,6 +190,7 @@ fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Contex
         },
         trigger: None,
         floor_read: atomos_update::program::read_the_tpm,
+        manager: atomos_journal::notify::Systemd::default(),
     }
 }
 

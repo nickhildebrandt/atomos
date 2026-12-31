@@ -728,25 +728,47 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 /// falling back where it is below the minimum or no clock was set to tell
 /// a minimum ahead by -- a check of `boot-complete.target`, which the
 /// updates module makes it, ordered there after the TPM's device
-/// (`FLOOR_CHECKED`); staying active once it ran. The program reads the
-/// kernel's discipline of the clock inside the sandbox
-/// ([`ClockAccess::Read`]), with no capability.
+/// (`FLOOR_CHECKED`); staying active once it ran. Its program says itself
+/// that its act is done ([`Kind::Act`], roadmap M24.107): `READY=1`, heard
+/// by the manager, once its verdict passed and its pass is left, and never
+/// otherwise -- so that systemd counting the check done while it still
+/// runs (roadmap M24.79) fails its start (`Result=protocol`), the version
+/// not marked good and the fallback started, where a oneshot's start would
+/// pass in silence. The program reads the kernel's discipline of the clock
+/// inside the sandbox ([`ClockAccess::Read`]), with no capability.
 fn floor(settable: bool) -> Service {
-    let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
-    program.kind = Kind::Standing;
-    program.commands = vec![Command::of(&[
-        PROGRAM,
-        "floor",
-        "check",
-        clock_said(settable),
-    ])];
+    let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
+        .program(
+            &atomos_programs::UPDATE,
+            &["floor", "check", clock_said(settable)],
+        );
+    program.kind = Kind::Act;
     program.clock = ClockAccess::Read;
     program.limits.time = Some(format!("{FLOOR_TIMEOUT}s"));
-    Service::declared(program).in_layer(Layer::Agent).at_boot(
+    // Of `/run`, which a program that says its act done sees one of its own
+    // of (decision 0327), the time service's directory where something can
+    // set the clock: the wait for the clock wakes by its marker as well as
+    // by the clock set ([`atomos_time_record::waiting`]). Made as the time
+    // service's unit starts, which the check is ordered after, and kept
+    // past its run; missing only where that unit never started, the wait
+    // then woken by the clock set alone, and the clock read again after
+    // it all the same.
+    if settable {
+        program.own_run = Some(vec![Shown::read(TIME_RECORDS)]);
+    }
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
         Stage::MultiUser,
         "the version that runs is held to the minimum the TPM keeps at every start",
-    )
+    );
+    if settable {
+        service.after = vec![atomos_config::schema::time::SYNCHRONISER_UNIT.to_owned()];
+    }
+    service
 }
+
+/// The time service's runtime directory, where its record of the clock
+/// and its markers lie ([`atomos_time_record::FILE`]'s).
+const TIME_RECORDS: &str = "/run/atomos-time";
 
 /// The unit that raises the minimum version to the version marked good
 /// (decision 0078), the clock set -- five minutes for the clock

@@ -33,6 +33,7 @@ fn context(machine: &Machine) -> Context {
         tpm: common::NO_TPM,
         trigger: Some("atomos-update-fallback.timer".to_owned()),
         floor_read: common::as_left,
+        manager: atomos_journal::notify::Systemd::default(),
     }
 }
 
@@ -514,6 +515,111 @@ fn pass_of(machine: &Machine) -> std::path::PathBuf {
     ))
 }
 
+/// What a stand-in for systemd on another thread read on `listening`, the
+/// notify socket it stands in for, until a barrier came: each message, and
+/// the count of descriptors beside it -- the barrier's let go as it is
+/// read, as systemd lets it go (`sd_notify_barrier(3)`).
+fn read_until_the_barrier(
+    listening: std::os::unix::net::UnixDatagram,
+) -> std::thread::JoinHandle<Vec<(Vec<u8>, usize)>> {
+    std::thread::spawn(move || {
+        let mut read = Vec::new();
+        loop {
+            let mut readable = [atomos_syscall::event::PollFd::new(
+                &listening,
+                atomos_syscall::event::PollFlags::IN,
+            )];
+            let ready = atomos_syscall::event::poll(
+                &mut readable,
+                Some(&atomos_syscall::time::Timespec::from(
+                    Timeout::Answer.duration(),
+                )),
+            )
+            .expect("waited");
+            assert_eq!(ready, 1, "nothing told within the test's bound");
+            let mut said = [0_u8; 64];
+            let received = atomos_syscall::net::recvmsg(
+                &listening,
+                &mut said,
+                atomos_syscall::net::RecvFlags::DONTWAIT,
+            )
+            .expect("told");
+            let message = said[..received.length].to_vec();
+            let barrier = message == b"BARRIER=1";
+            read.push((message, received.descriptors.len()));
+            if barrier {
+                return read;
+            }
+        }
+    })
+}
+
+/// Requirement: roadmap M24.107 -- the boot's check tells systemd its act
+/// done, `READY=1` and the barrier after it, as it ends with a passing
+/// verdict, its pass left, and never otherwise: a verdict below the
+/// minimum says nothing, nor does the raise's `floor held`, which is no
+/// unit's act; and a word that cannot be told fails the check, its pass
+/// left all the same. Technique: state transition over the check's
+/// verdicts, systemd stood in for by a socket of the test's own. Oracle:
+/// `sd_notify(3)` and `sd_notify_barrier(3)`, the program's table of modes.
+#[test]
+fn the_boot_s_check_says_its_act_done_on_a_passing_verdict_alone() {
+    let machine = Machine::new(None);
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    let at = atomos_image::floor::count(running_day.number());
+    // Shallow (§5d rule 31): the socket the program tells is bound by its
+    // path, which `sockaddr_un` holds to 108 bytes.
+    let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
+    let socket = directory.path().join("notify");
+    let listening = std::os::unix::net::UnixDatagram::bind(&socket).expect("a socket to tell");
+    let told = Context {
+        manager: atomos_journal::notify::Systemd {
+            socket: socket.to_str().map(str::to_owned),
+            watchdog: None,
+        },
+        ..context(&machine)
+    };
+    machine.floor(at);
+    let systemd = read_until_the_barrier(listening.try_clone().expect("the same socket"));
+    assert_eq!(ran(&told, &HELD), 0);
+    assert!(pass_of(&machine).is_file(), "the pass left first");
+    assert_eq!(
+        systemd.join().expect("the stand-in for systemd"),
+        [(b"READY=1".to_vec(), 0), (b"BARRIER=1".to_vec(), 1)]
+    );
+    // Below the minimum, and the raise's judgement either way: nothing told.
+    machine.floor(at + 1);
+    assert_eq!(ran(&told, &HELD), 1);
+    assert_eq!(ran(&told, &HELD_AFTER_THE_RAISE), 1);
+    machine.floor(at);
+    assert_eq!(ran(&told, &HELD_AFTER_THE_RAISE), 0);
+    listening.set_nonblocking(true).expect("a look");
+    assert_eq!(
+        listening
+            .recv(&mut [0_u8; 16])
+            .expect_err("nothing told")
+            .kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    // A socket that is not there: the act done, its pass left, and the
+    // check failed for the word it could not tell.
+    let unheard = Context {
+        manager: atomos_journal::notify::Systemd {
+            socket: directory.path().join("gone").to_str().map(str::to_owned),
+            watchdog: None,
+        },
+        ..context(&machine)
+    };
+    assert_eq!(ran(&unheard, &HELD), 1);
+    assert!(pass_of(&machine).is_file(), "the act done all the same");
+    let mode = atomos_update::program::MODES
+        .iter()
+        .filter(|mode| mode.says_its_act_done())
+        .map(atomos_update::program::Mode::words)
+        .collect::<Vec<_>>();
+    assert_eq!(mode, [&["floor", "check", "<clock>"][..]]);
+}
+
 /// Requirement: roadmap M9.101 -- the pass `boot-complete.target` asserts
 /// is the boot's check's alone (`floor check`): the raise's `floor held`
 /// leaves none and takes none away; a clock word it does not know leaves
@@ -668,6 +774,7 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     // raises nothing.
     let unreached = Context {
         floor_read: atomos_update::program::read_the_tpm,
+        manager: atomos_journal::notify::Systemd::default(),
         ..context.clone()
     };
     assert_eq!(ran(&unreached, &HELD), 1);

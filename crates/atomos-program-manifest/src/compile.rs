@@ -75,7 +75,9 @@ impl Walls<'_> {
     /// ready (`sd_notify`) from the machine's own network namespace -- the
     /// drawing unit, whose wait for a card hears udev there:
     /// [`Network::Unix`] would give it a namespace of its own, cut off from
-    /// udev's uevents, and no netlink. Any other
+    /// udev's uevents, and no netlink; and a local socket for one that says
+    /// its act done ([`Kind::Act`]), which reaches no network and tells
+    /// systemd over the one socket its `/run` shows it. Any other
     /// program that tells systemd says what it reaches by its network, the
     /// socket among it.
     fn also(self) -> Vec<AddressFamily> {
@@ -84,8 +86,11 @@ impl Walls<'_> {
             (false, true) => vec![AddressFamily::Netlink],
             (false, false) => Vec::new(),
         };
-        // One that holds tells systemd it is ready over a local socket.
-        if self.program.kind == Kind::Holding && !also.contains(&AddressFamily::Unix) {
+        // One that holds, or says its act done, tells systemd so over a
+        // local socket.
+        if matches!(self.program.kind, Kind::Holding | Kind::Act)
+            && !also.contains(&AddressFamily::Unix)
+        {
             also.push(AddressFamily::Unix);
         }
         also
