@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The PDF corpus handed to the steps that read it (REQ-PDF-247, roadmap
-//! M0.608): the tests over the network of a crate whose tests take
-//! `atomos-pdf-lab` read the files it pins offline, from a store laid once
-//! before the first of their steps ([`crate::pdf_corpus`]), each such step
-//! in a network of its own. Ported from `ci/legacy.sh`'s `network_steps`
-//! and `pdf_corpus_laid`.
+//! The pinned corpora handed to the steps that read them (decision 0442;
+//! REQ-PDF-247, roadmap M0.608): the tests over the network of a crate
+//! whose tests take `atomos-corpora` read the files the tables pin offline
+//! -- the public test collections and the PDF engine's corpus -- from the
+//! host's store, laid once before the first of their steps
+//! ([`crate::corpora`]), each such step in a network of its own. Ported
+//! from `ci/legacy.sh`'s `network_steps` and `pdf_corpus_laid`.
 
 use std::path::PathBuf;
 
@@ -13,17 +14,17 @@ use super::{Step, unjudged};
 use crate::model::Tier;
 use crate::programs::bound::Network;
 
-/// The variable each program of a step that reads the PDF corpus is told
-/// the laid store's place in ([`handed`]).
-pub const CORPUS: &str = "ATOMOS_PDF_CORPUS";
+/// The variable each program of a step that reads the pinned corpora is
+/// told the laid store's place in ([`handed`]).
+pub const CORPUS: &str = "ATOMOS_CORPORA";
 
 /// Each step of `steps` on the machine's network yet to run whose crate is
-/// one of `readers` -- whose tests read the PDF corpus
-/// ([`crate::pdf_corpus`]) -- handed the corpus `lay` lays, laid once for
+/// one of `readers` -- whose tests read the pinned corpora
+/// ([`crate::corpora`]) -- handed the store `lay` lays, laid once for
 /// them all before the first and only where one runs: each of its
 /// programs told the store's place in [`CORPUS`] and run in a network of
 /// its own, so that a read past the laid store fails where it is made.
-/// Where the corpus cannot be laid, each such step is refused, saying why
+/// Where the store cannot be laid, each such step is refused, saying why
 /// and the lay that says more, of the run's `tier`. A step skipped or
 /// refused stays so.
 pub fn handed(
@@ -55,8 +56,8 @@ pub fn handed(
             }
             Err(why) => {
                 step.refused = Some(format!(
-                    "{}: the PDF corpus they read could not be laid: {why}; run `cargo xtask \
-                     setup corpus --tier {}` and read what it says",
+                    "{}: the pinned corpora they read could not be laid: {why}; run `cargo \
+                     xtask setup corpora --tier {}` and read what it says",
                     step.name,
                     tier.word()
                 ));
@@ -76,8 +77,8 @@ mod tests {
     use crate::test_steps::tests::program;
 
     /// Verifies: REQ-PDF-247. Technique: equivalence partitioning -- a step
-    /// over the network of a crate that reads the PDF corpus and one of a
-    /// crate that does not, the corpus laid or not; a reader's step skipped
+    /// over the network of a crate that reads the pinned corpora and one of
+    /// a crate that does not, the store laid or not; a reader's step skipped
     /// for a host out of reach. Oracle: the suite's definition (CONTRIBUTING
     /// §5d rule 33; review corpuslaid 6) -- the corpus is laid once, and
     /// only for a reader's step that runs, which alone is told its place and
@@ -146,9 +147,9 @@ mod tests {
         assert_eq!(
             unlaid[0].refused.as_deref(),
             Some(
-                "reads's tests over the network: the PDF corpus they read could not be laid: the \
-                 lay ended with 1; run `cargo xtask setup corpus --tier feature` and read what it \
-                 says"
+                "reads's tests over the network: the pinned corpora they read could not be laid: \
+                 the lay ended with 1; run `cargo xtask setup corpora --tier feature` and read \
+                 what it says"
             )
         );
         assert_eq!(unlaid[1].refused, None);

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	cc7cef32f3dc8450
+inputs	cf50a55fd2cc9706
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -80,6 +80,7 @@ workspace	atomos-connection-table 0.1.0	-
 workspace	atomos-console 0.1.0	-
 workspace	atomos-console-host 0.1.0	-
 workspace	atomos-console-model 0.1.0	-
+workspace	atomos-corpora 0.1.0	-
 workspace	atomos-cryptography 0.1.0	-
 workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
@@ -323,6 +324,7 @@ workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-statement 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
+workspace	atomos-suites 0.1.0	-
 workspace	atomos-synthetic 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
 workspace	atomos-syscall-process 0.1.0	-
@@ -788,6 +790,7 @@ workspace-tests	atomos-connection-table 0.1.0	-
 workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
+workspace-tests	atomos-corpora 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	audit,probe,tpm
 workspace-tests	atomos-cryptography 0.1.0	probe,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
@@ -1031,6 +1034,7 @@ workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-statement 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
+workspace-tests	atomos-suites 0.1.0	-
 workspace-tests	atomos-synthetic 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
 workspace-tests	atomos-syscall-process 0.1.0	fault-injection
@@ -1489,6 +1493,7 @@ release	atomos-connection-table 0.1.0	-
 release	atomos-console 0.1.0	-
 release	atomos-console-host 0.1.0	-
 release	atomos-console-model 0.1.0	-
+release	atomos-corpora 0.1.0	-
 release	atomos-cryptography 0.1.0	-
 release	atomos-cryptography 0.1.0	audit,tpm
 release	atomos-cyclonedx-form 0.1.0	-
@@ -1658,6 +1663,7 @@ release	atomos-sound-recorder-model 0.1.0	-
 release	atomos-statement 0.1.0	-
 release	atomos-statistics 0.1.0	-
 release	atomos-status 0.1.0	-
+release	atomos-suites 0.1.0	-
 release	atomos-syscall 0.1.0	-
 release	atomos-syscall-process 0.1.0	-
 release	atomos-sysroot 0.1.0	-
@@ -2281,6 +2287,7 @@ atomos-manual-build	atomos-concordance 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
 atomos-manual-build	atomos-connection-table 0.1.0	-
+atomos-manual-build	atomos-corpora 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	tpm
 atomos-manual-build	atomos-cyclonedx-form 0.1.0	-
@@ -2406,6 +2413,7 @@ atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-statement 0.1.0	-
 atomos-manual-build	atomos-statistics 0.1.0	-
+atomos-manual-build	atomos-suites 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-sysroot 0.1.0	-
