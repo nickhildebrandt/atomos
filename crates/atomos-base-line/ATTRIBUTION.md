@@ -22,8 +22,8 @@ into no program of atomos's.
 
 ## What the line's kernel took
 
-`tests/fixtures/effective/linux-7.3.10.config` is the `.config` Linux
-7.3.10's Kconfig wrote from the configuration above with the recipe's
+`tests/fixtures/effective/linux-7.3.11.config` is the `.config` Linux
+7.3.11's Kconfig wrote from the configuration above with the recipe's
 switches after it (`make olddefconfig`), kept as the effective switches'
 golden.
 
