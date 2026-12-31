@@ -868,9 +868,12 @@ pub const COMPATIBILITY: &str = "openzfs-2.4";
 /// own mounts say `nosuid,nodev` (atomos-modules' `systemd::mounts`), and a
 /// person's `zfs mount`, a check's `mount -t zfs` and a copy restored
 /// inherit these instead (zfsprops(7): what a mount's options do not say,
-/// the dataset's property does) --; and mounted by atomos's units alone
-/// (`mountpoint=legacy`), the root itself never. Programs run from a
-/// dataset as they do now: `exec` stays on.
+/// the dataset's property does; decision 0325, amended 2026-12-30) --; and
+/// mounted by atomos's units alone (`mountpoint=legacy`), the root itself
+/// never. Programs run from a dataset as they do now: `exec` stays on. A
+/// snapshot OpenZFS mounts under `.zfs/snapshot` is not such a place: its
+/// own `mount -i` reads none of these properties, and the storage module's
+/// switch of the OpenZFS module holds its set-ID files there instead.
 pub const ROOT_PROPERTIES: &[(&str, &str)] = &[
     ("compression", "lz4"),
     ("atime", "off"),
