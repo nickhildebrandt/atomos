@@ -597,7 +597,7 @@ what the machine does has settled:
 | --- | --- | --- |
 | `port` | A port over TCP of the machine `on` names, at its whole name, answers | What the machine sends to the port, dropped |
 | `tls` | The site's certificate is served and trusted, as the bundle every client reads trusts it: a handshake OpenSSL's client says it established, held to the bundle and the name, whatever the server does after it -- as the prober judges its own `tls`. A port that closes before any handshake serves no certificate, though the client says it connected, and fails turned round too | The name pointed, in the hosts file, where nothing answers |
-| `http` | The page over TLS -- `https://` -- with its certificate trusted, answers with `status`, holding `contains`; in a test, the world serves it so, out in the world ([the world's pages](../boot/testd.md#the-worlds-pages)) | The same |
+| `http` | The page over TLS -- `https://` -- with its certificate trusted by the machine's store, answers with `status`, holding `contains` in its content: asked by the test daemon's `ask-https`, atomos's one client under its own policy (`atomos_http_agent::policy::ASKED_PAGES`), within the test's `timeout`, its status and content read by atomos-http, no redirect followed; in a test, the world serves it so, out in the world ([the world's pages](../boot/testd.md#the-worlds-pages)). A page not answered at all, or answered in HTTP/1.0, which atomos-http does not read (D-20261226-1648), fails either way | The same |
 | `resolves` | The name is answered, with `address` among its addresses where it says | What the machine asks a resolver, dropped |
 
 `on` names a single machine, and only beside `port`: a class's devices have no

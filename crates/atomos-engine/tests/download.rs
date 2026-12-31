@@ -21,7 +21,7 @@ use atomos_engine::lock::{self, Lock, Locking, Mode};
 use atomos_engine::plan::{self, Auxiliary, Plan};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
-use atomos_http::{Head as _, Limits, Response, Whole};
+use atomos_http::{Head as _, Limits, Request, RequestLine, Response, Whole};
 use atomos_journal::Priority;
 use atomos_journal::message::build::{DOWNLOAD_NOT_KEPT, DOWNLOAD_SOURCE_PINNED};
 use atomos_modulekit::build::Build;
@@ -119,8 +119,8 @@ fn december() -> SystemTime {
 /// Fetching from `published` as a build fetches a download: over TLS,
 /// trusting the publisher's certificate alone, a byte past `most` at most
 /// -- as the archive's client reads a package -- and a status other than
-/// 200 said as that client says it. The answer's head is read by the one
-/// reader of HTTP/1.1's heads.
+/// 200 said as that client says it. The request is written by the one
+/// writer of HTTP/1.1's heads, and the answer's head read by its reader.
 fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync + '_ {
     move |url: &str, most: u64| {
         let refused = |status| {
@@ -142,11 +142,12 @@ fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetche
                 Uninterrupted::new(stream, Timeout::Answer.duration()),
             )
             .expect("a handshake");
-        write!(
-            tls,
-            "GET /{path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
-        )
-        .expect("asked");
+        let request =
+            Request::new(RequestLine::new("GET", &format!("/{path}")).expect("a request line"))
+                .with("Host", "localhost")
+                .and_then(|request| request.with("Connection", "close"))
+                .expect("a request's fields");
+        tls.write_all(&request.written()).expect("asked");
         let mut answer = Vec::new();
         let _ = tls.read_to_end(&mut answer);
         let Whole { head, length } = Response::read(&answer, &Limits::STANDARD)

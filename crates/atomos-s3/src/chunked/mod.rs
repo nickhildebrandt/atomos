@@ -57,7 +57,7 @@ mod chain;
 mod line;
 mod trailer;
 
-use http::HeaderMap;
+use atomos_http::Fields;
 
 use crate::chunked::chain::Links;
 use crate::chunked::line::SizeLine;
@@ -282,7 +282,7 @@ enum Phase {
     /// Reading the trailer section, up to the empty line that ends it.
     Trailer,
     /// The body has ended; its trailer is here.
-    Ended(HeaderMap),
+    Ended(Fields),
     /// The body was refused.
     Refused,
 }
@@ -394,7 +394,7 @@ impl Decoder {
     /// [`Error::Incomplete`] where the body has not ended, the trailer's
     /// refusal where it ends with the input, and [`Error::Stopped`] where
     /// the body was refused.
-    pub fn finish(self) -> Result<HeaderMap, Error> {
+    pub fn finish(self) -> Result<Fields, Error> {
         match self.phase {
             Phase::Ended(trailer) => Ok(trailer),
             Phase::Refused => Err(Error::Stopped),
@@ -557,7 +557,7 @@ impl Decoder {
 
     /// The trailer section whose header lines are `lines`, judged by the
     /// form and the declaration: its headers where it holds.
-    fn judged(&self, lines: &[u8]) -> Result<HeaderMap, Error> {
+    fn judged(&self, lines: &[u8]) -> Result<Fields, Error> {
         let section = trailer::read(lines, &self.declared)?;
         if self.declared.is_empty() {
             // Any header line was refused as it ended: none is here, and

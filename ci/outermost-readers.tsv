@@ -42,6 +42,7 @@ atomos_http_agent::Client::connecting	frame_stream_response	-	a server's answers
 atomos_http_agent::tunnelled	frame_stream_response	-	a forward proxy's answer to CONNECT, read a byte at a time before the tunnel carries TLS
 atomos_http_agent::Client::over	frame_link_response	-	a scanner's answers over IPP over USB, read off a device's interfaces
 atomos_http::server::Receiving::read	read_http_request	-	a client's requests to a server of atomos's, framed by atomos-http's server machine
+atomos_http::receive	receive_http_stream	-	a head off a buffered stream -- a socket a test's client or server reads, the TLS checker's answer -- consumed exactly, what follows it left in the buffer (archreview-r98 R98-9)
 atomos_http::http2::Server::receive	read_http2_requests	drive_http2_server	a client's bytes to an HTTP/2 server of atomos's, over TLS: its frames, their field blocks through HPACK's decoder and its streams, read by atomos-http's HTTP/2 server machine; the driver writes each frame well framed beside it
 atomos_http::http2::Client::receive	read_http2_responses	-	a server's bytes over TLS to atomos's HTTP/2 client: its frames, their field blocks through HPACK's decoder and its streams, read by atomos-http's HTTP/2 client machine
 atomos_dns::message::read	read_dns_message	-	a DNS answer off the network, read by every resolver of atomos's

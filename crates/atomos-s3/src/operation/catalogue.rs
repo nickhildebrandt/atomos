@@ -11,8 +11,6 @@
 //! serves, and the rule of 111 of the model's 112, served or refused by its name; the
 //! others' paths are their own, which no bucket's name is.
 
-use http::Method;
-
 use super::{Path, Rule, Target};
 
 /// An operation atomos serves (own-s3-gateway Part I section 2): each with its HTTP
@@ -154,7 +152,7 @@ impl Operation {
 /// Every operation's rule, in the order of their names.
 pub(super) const RULES: [Rule; 111] = [
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -164,7 +162,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::AbortMultipartUpload),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -174,7 +172,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::CompleteMultipartUpload),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -184,7 +182,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::CopyObject),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: None,
         patterns: &[],
@@ -194,7 +192,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::CreateBucket),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Bucket,
         tag: Some("metadataConfiguration"),
         patterns: &[],
@@ -204,7 +202,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("CreateBucketMetadataConfiguration"),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Bucket,
         tag: Some("metadataTable"),
         patterns: &[],
@@ -214,7 +212,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("CreateBucketMetadataTableConfiguration"),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Object,
         tag: Some("uploads"),
         patterns: &[],
@@ -224,7 +222,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::CreateMultipartUpload),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("session"),
         patterns: &[],
@@ -234,7 +232,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("CreateSession"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: None,
         patterns: &[],
@@ -244,7 +242,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::DeleteBucket),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("analytics"),
         patterns: &[],
@@ -254,7 +252,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketAnalyticsConfiguration"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("cors"),
         patterns: &[],
@@ -264,7 +262,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketCors"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("encryption"),
         patterns: &[],
@@ -274,7 +272,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketEncryption"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("intelligent-tiering"),
         patterns: &[],
@@ -284,7 +282,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketIntelligentTieringConfiguration"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("inventory"),
         patterns: &[],
@@ -294,7 +292,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketInventoryConfiguration"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("lifecycle"),
         patterns: &[],
@@ -304,7 +302,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketLifecycle"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("metadataConfiguration"),
         patterns: &[],
@@ -314,7 +312,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketMetadataConfiguration"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("metadataTable"),
         patterns: &[],
@@ -324,7 +322,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketMetadataTableConfiguration"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("metrics"),
         patterns: &[],
@@ -334,7 +332,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketMetricsConfiguration"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("ownershipControls"),
         patterns: &[],
@@ -344,7 +342,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketOwnershipControls"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("policy"),
         patterns: &[],
@@ -354,7 +352,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketPolicy"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("replication"),
         patterns: &[],
@@ -364,7 +362,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketReplication"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("tagging"),
         patterns: &[],
@@ -374,7 +372,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketTagging"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("website"),
         patterns: &[],
@@ -384,7 +382,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteBucketWebsite"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -394,7 +392,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::DeleteObject),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Object,
         tag: Some("annotation"),
         patterns: &[],
@@ -404,7 +402,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeleteObjectAnnotation"),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Object,
         tag: Some("tagging"),
         patterns: &[],
@@ -414,7 +412,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::DeleteObjectTagging),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Bucket,
         tag: Some("delete"),
         patterns: &[],
@@ -424,7 +422,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::DeleteObjects),
     },
     Rule {
-        method: Method::DELETE,
+        method: "DELETE",
         path: Path::Bucket,
         tag: Some("publicAccessBlock"),
         patterns: &[],
@@ -434,7 +432,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("DeletePublicAccessBlock"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("abac"),
         patterns: &[],
@@ -444,7 +442,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketAbac"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("accelerate"),
         patterns: &[],
@@ -454,7 +452,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketAccelerateConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("acl"),
         patterns: &[],
@@ -464,7 +462,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetBucketAcl),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("analytics"),
         patterns: &[],
@@ -474,7 +472,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketAnalyticsConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("cors"),
         patterns: &[],
@@ -484,7 +482,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketCors"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("encryption"),
         patterns: &[],
@@ -494,7 +492,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketEncryption"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("intelligent-tiering"),
         patterns: &[],
@@ -504,7 +502,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketIntelligentTieringConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("inventory"),
         patterns: &[],
@@ -514,7 +512,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketInventoryConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("lifecycle"),
         patterns: &[],
@@ -524,7 +522,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketLifecycleConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("location"),
         patterns: &[],
@@ -534,7 +532,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetBucketLocation),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("logging"),
         patterns: &[],
@@ -544,7 +542,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketLogging"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("metadataConfiguration"),
         patterns: &[],
@@ -554,7 +552,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketMetadataConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("metadataTable"),
         patterns: &[],
@@ -564,7 +562,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketMetadataTableConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("metrics"),
         patterns: &[],
@@ -574,7 +572,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketMetricsConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("notification"),
         patterns: &[],
@@ -584,7 +582,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketNotificationConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("ownershipControls"),
         patterns: &[],
@@ -594,7 +592,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketOwnershipControls"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("policy"),
         patterns: &[],
@@ -604,7 +602,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketPolicy"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("policyStatus"),
         patterns: &[],
@@ -614,7 +612,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketPolicyStatus"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("replication"),
         patterns: &[],
@@ -624,7 +622,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketReplication"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("requestPayment"),
         patterns: &[],
@@ -634,7 +632,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketRequestPayment"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("tagging"),
         patterns: &[],
@@ -644,7 +642,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketTagging"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("versioning"),
         patterns: &[],
@@ -654,7 +652,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetBucketVersioning),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("website"),
         patterns: &[],
@@ -664,7 +662,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetBucketWebsite"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -674,7 +672,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetObject),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("acl"),
         patterns: &[],
@@ -684,7 +682,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetObjectAcl),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("annotation"),
         patterns: &[],
@@ -694,7 +692,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetObjectAnnotation"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("attributes"),
         patterns: &[],
@@ -704,7 +702,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetObjectAttributes),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("legal-hold"),
         patterns: &[],
@@ -714,7 +712,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetObjectLegalHold"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("object-lock"),
         patterns: &[],
@@ -724,7 +722,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetObjectLockConfiguration"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("retention"),
         patterns: &[],
@@ -734,7 +732,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetObjectRetention"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("tagging"),
         patterns: &[],
@@ -744,7 +742,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::GetObjectTagging),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("torrent"),
         patterns: &[],
@@ -754,7 +752,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetObjectTorrent"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("publicAccessBlock"),
         patterns: &[],
@@ -764,7 +762,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("GetPublicAccessBlock"),
     },
     Rule {
-        method: Method::HEAD,
+        method: "HEAD",
         path: Path::Bucket,
         tag: None,
         patterns: &[],
@@ -774,7 +772,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::HeadBucket),
     },
     Rule {
-        method: Method::HEAD,
+        method: "HEAD",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -784,7 +782,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::HeadObject),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("analytics"),
         patterns: &[],
@@ -794,7 +792,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListBucketAnalyticsConfigurations"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("intelligent-tiering"),
         patterns: &[],
@@ -804,7 +802,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListBucketIntelligentTieringConfigurations"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("inventory"),
         patterns: &[],
@@ -814,7 +812,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListBucketInventoryConfigurations"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("metrics"),
         patterns: &[],
@@ -824,7 +822,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListBucketMetricsConfigurations"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Root,
         tag: None,
         patterns: &[],
@@ -834,7 +832,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::ListBuckets),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Root,
         tag: None,
         patterns: &[],
@@ -844,7 +842,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListDirectoryBuckets"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("uploads"),
         patterns: &[],
@@ -854,7 +852,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::ListMultipartUploads),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: Some("annotation"),
         patterns: &[],
@@ -864,7 +862,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListObjectAnnotations"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: Some("versions"),
         patterns: &[],
@@ -874,7 +872,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("ListObjectVersions"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: None,
         patterns: &[],
@@ -884,7 +882,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::ListObjects),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Bucket,
         tag: None,
         patterns: &[("list-type", "2")],
@@ -894,7 +892,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::ListObjectsV2),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -904,7 +902,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::ListParts),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("abac"),
         patterns: &[],
@@ -914,7 +912,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketAbac"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("accelerate"),
         patterns: &[],
@@ -924,7 +922,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketAccelerateConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("acl"),
         patterns: &[],
@@ -934,7 +932,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::PutBucketAcl),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("analytics"),
         patterns: &[],
@@ -944,7 +942,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketAnalyticsConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("cors"),
         patterns: &[],
@@ -954,7 +952,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketCors"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("encryption"),
         patterns: &[],
@@ -964,7 +962,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketEncryption"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("intelligent-tiering"),
         patterns: &[],
@@ -974,7 +972,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketIntelligentTieringConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("inventory"),
         patterns: &[],
@@ -984,7 +982,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketInventoryConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("lifecycle"),
         patterns: &[],
@@ -994,7 +992,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketLifecycleConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("logging"),
         patterns: &[],
@@ -1004,7 +1002,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketLogging"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("metrics"),
         patterns: &[],
@@ -1014,7 +1012,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketMetricsConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("notification"),
         patterns: &[],
@@ -1024,7 +1022,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketNotificationConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("ownershipControls"),
         patterns: &[],
@@ -1034,7 +1032,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketOwnershipControls"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("policy"),
         patterns: &[],
@@ -1044,7 +1042,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketPolicy"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("replication"),
         patterns: &[],
@@ -1054,7 +1052,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketReplication"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("requestPayment"),
         patterns: &[],
@@ -1064,7 +1062,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketRequestPayment"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("tagging"),
         patterns: &[],
@@ -1074,7 +1072,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketTagging"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("versioning"),
         patterns: &[],
@@ -1084,7 +1082,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketVersioning"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("website"),
         patterns: &[],
@@ -1094,7 +1092,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutBucketWebsite"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -1104,7 +1102,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::PutObject),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("acl"),
         patterns: &[],
@@ -1114,7 +1112,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::PutObjectAcl),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("annotation"),
         patterns: &[],
@@ -1124,7 +1122,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutObjectAnnotation"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("legal-hold"),
         patterns: &[],
@@ -1134,7 +1132,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutObjectLegalHold"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("object-lock"),
         patterns: &[],
@@ -1144,7 +1142,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutObjectLockConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("retention"),
         patterns: &[],
@@ -1154,7 +1152,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutObjectRetention"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("tagging"),
         patterns: &[],
@@ -1164,7 +1162,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::PutObjectTagging),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("publicAccessBlock"),
         patterns: &[],
@@ -1174,7 +1172,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("PutPublicAccessBlock"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("renameObject"),
         patterns: &[],
@@ -1184,7 +1182,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("RenameObject"),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Object,
         tag: Some("restore"),
         patterns: &[],
@@ -1194,7 +1192,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("RestoreObject"),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Object,
         tag: Some("select"),
         patterns: &[("select-type", "2")],
@@ -1204,7 +1202,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("SelectObjectContent"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("metadataAnnotationTable"),
         patterns: &[],
@@ -1214,7 +1212,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("UpdateBucketMetadataAnnotationTableConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("metadataInventoryTable"),
         patterns: &[],
@@ -1224,7 +1222,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("UpdateBucketMetadataInventoryTableConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("metadataJournalTable"),
         patterns: &[],
@@ -1234,7 +1232,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("UpdateBucketMetadataJournalTableConfiguration"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: Some("encryption"),
         patterns: &[],
@@ -1244,7 +1242,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Refused("UpdateObjectEncryption"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -1254,7 +1252,7 @@ pub(super) const RULES: [Rule; 111] = [
         target: Target::Served(Operation::UploadPart),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: None,
         patterns: &[],
