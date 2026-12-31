@@ -163,9 +163,11 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # (`read_sanitizer_report`, `read_sanitizer_finds`, decision 0259 §10),
 # what the coverage stage's settlement reads (`read_coverage`,
 # measurement 0243), the regions llvm-cov's export says of critical code
-# (`read_region_export`, roadmap M0.132), and a machine's reading of its
+# (`read_region_export`, roadmap M0.132), a machine's reading of its
 # scheduled jobs, a job's record of its runs' ends and systemd's answer it
-# is taken from, as the upstream watch judges them (`read_jobs_reading`).
+# is taken from, as the upstream watch judges them (`read_jobs_reading`),
+# and what the counts stage reads of valgrind's tools
+# (`count_valgrind_outputs`, measurement 0498).
 atomos-ci = { path = "../crates/atomos-ci" }
 # The tree of `cargo xtask`, declared once for the driver and the manual's
 # builder (M3.221): the command lines both read (`read_ci_command`) and
@@ -3026,6 +3028,10 @@ path = "targets/read_bench_timeline.rs"
 [[bin]]
 name = "read_bench_readings"
 path = "targets/read_bench_readings.rs"
+
+[[bin]]
+name = "count_valgrind_outputs"
+path = "targets/count_valgrind_outputs.rs"
 
 [[bin]]
 name = "read_callgrind"
