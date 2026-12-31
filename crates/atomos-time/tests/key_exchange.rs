@@ -89,6 +89,7 @@ fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -139,6 +140,7 @@ fn a_nearby_clock_agrees_keys_in_the_highest_exchange() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -170,6 +172,7 @@ fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -193,6 +196,7 @@ fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
     let server = Server::self_certified_speaking("localhost", None).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -217,6 +221,7 @@ fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -276,6 +281,7 @@ fn a_key_exchange_is_agreed_only_with_a_trusted_certificate_that_proves_the_name
         let trusting = if trusted { &server } else { &other };
         let client = NtsClient::trusting_only(
             trusting.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
@@ -324,6 +330,7 @@ fn no_server_listening_is_said_as_no_connection() {
             .expect("a server")
             .certificate()
             .as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -497,6 +504,7 @@ fn a_connection_that_closes_is_no_server() {
             .expect("a server")
             .certificate()
             .as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
