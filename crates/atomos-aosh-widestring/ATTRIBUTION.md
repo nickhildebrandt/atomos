@@ -26,11 +26,11 @@ GNU General Public License, version 2.
 
 This crate is conveyed under the GNU General Public License, version 2
 only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
-Shell keeps fish's licence). It links nothing of atomos, whose own licence,
-Apache-2.0, cannot be joined with it (D-20261223-0532), and nothing of
-atomos links it. Every file atomos changed carries, as section 2(a) of that
-licence asks, a notice that it was changed and the date; the list below
-marks each changed file.
+Shell keeps fish's licence). It links of atomos's crates only its shared
+parts, each offered under MIT beside Apache-2.0 (D-20261223-0532 as
+D-20261230-0011-4 amends it), and nothing of atomos links it. Every file
+atomos changed carries, as section 2(a) of that licence asks, a notice
+that it was changed and the date; the list below marks each changed file.
 
 ## What atomos changed
 
@@ -77,5 +77,5 @@ None.
 
 ## Files
 
-- `fish-shell:crates/widestring/src/lib.rs` -> `src/lib.rs` -- property tests of the decoder's two directions and of bytes written back added; its items documented and named by atomos's rules, a byte's character taken from a table made at compile time and a decoded byte read without a panic, an integer of 128 bits written whole (fish cut it to its low 64 bits), the backward decoder keeping a character it read ahead (fish dropped it), kept bytes that spell a character outside the private-use range left bytes instead of asserting the range (fish's backward reading panicked on them), a C string cut at an inner NUL made by the checked constructor instead of the unchecked one, the `prelude` module cut so that each item has its one public path at the root (§5d rule 11), the unused `ToCString`, `cstr2wcstring` and `ANY_SENTINEL` cut, and its tests named as the sentences they prove: atomos's rules (§5d rules 11, 13, 14; §6), three defects mended, and code no member calls cut (rule 47); not-forwarded: waits for the owner
-- `fish-shell:crates/widestring/src/word_char.rs` -> `src/word_char.rs` -- its items documented, its non-ASCII characters written as escapes and its tests named as the sentences they prove: atomos's rules
+- `fish-shell:crates/widestring/src/lib.rs` -> `src/lib.rs` -- property tests of the decoder's two directions and of bytes written back added; its items documented and named by atomos's rules, a byte's character taken from a table made at compile time and a decoded byte read without a panic, an integer of 128 bits written whole (fish cut it to its low 64 bits), the backward decoder keeping a character it read ahead (fish dropped it), kept bytes that spell a character outside the private-use range left bytes instead of asserting the range (fish's backward reading panicked on them), a C string cut at an inner NUL made by the checked constructor instead of the unchecked one, text read from bytes by the standard library's chunks of valid UTF-8 instead of an unchecked conversion (no `unsafe`), the unused `charptr2wcstring` cut, a decoded text's columns measured by atomos-terminal-text's one width table instead of the `unicode-width` crate (decision 0441, the coordinator's ruling of 2026-12-29 18:41), each character's columns summed, so that a control character takes none, a flag of two regional indicators four and a sequence joined by ZERO WIDTH JOINERs its characters' sum, where `unicode-width` counted a control one and such a sequence two, the `prelude` module cut so that each item has its one public path at the root (§5d rule 11), the unused `ToCString`, `cstr2wcstring` and `ANY_SENTINEL` cut, and its tests named as the sentences they prove: atomos's rules (§5d rules 11, 13, 14; §6), three defects mended, and code no member calls cut (rule 47); not-forwarded: waits for the owner
+- `fish-shell:crates/widestring/src/word_char.rs` -> `src/word_char.rs` -- a test of the class table's intervals, sorted and apart, added; its items documented, its non-ASCII characters written as escapes and its tests named as the sentences they prove: atomos's rules

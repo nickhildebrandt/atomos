@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/widestring/src/word_char.rs`; its items
-//! documented, its non-ASCII characters written as escapes and its tests
-//! named as the sentences they prove.
+//! documented, its non-ASCII characters written as escapes, a test of its
+//! class table added, and its tests named as the sentences they prove.
 //!
 //! Support for character classification for vi-mode word movements
 
@@ -359,7 +359,23 @@ static EMOJI_ALL: &[RangeInclusive<char>] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{WordCharClass, is_blank};
+    use super::{CLASSES, ClassInterval, WordCharClass, is_blank};
+
+    /// Verifies: REQ-SHELL-269. Technique: partition (an interval of one
+    /// character and of a range). Oracle: invariant (the table's intervals
+    /// are sorted and apart, each of the characters it names, as vim's
+    /// table is).
+    #[test]
+    fn the_class_table_is_of_sorted_intervals_apart() {
+        let single = ClassInterval::single('x', WordCharClass::Punctuation);
+        assert_eq!(single.range, 'x'..='x');
+        assert_eq!(single.class, WordCharClass::Punctuation);
+        let range = ClassInterval::new('a'..='c', WordCharClass::Cjk);
+        assert_eq!((range.range, range.class), ('a'..='c', WordCharClass::Cjk));
+        for pair in CLASSES.windows(2) {
+            assert!(pair[0].range.end() < pair[1].range.start());
+        }
+    }
 
     /// Verifies: REQ-SHELL-269. Technique: partition (each blank of
     /// Latin-1 and the ideographic space). Oracle: specification (vim's

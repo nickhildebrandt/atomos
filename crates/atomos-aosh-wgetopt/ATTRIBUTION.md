@@ -26,11 +26,12 @@ GNU General Public License, version 2.
 
 This crate is conveyed under the GNU General Public License, version 2
 only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
-Shell keeps fish's licence). It links nothing of atomos, whose own licence,
-Apache-2.0, cannot be joined with it (D-20261223-0532), and nothing of
-atomos links it. Every file atomos changed carries, as section 2(a) of that
-licence asks, a notice that it was changed and the date; the list below
-marks each changed file.
+Shell keeps fish's licence). It links of atomos's crates, through
+atomos-aosh-widestring, only its shared parts, each offered under MIT
+beside Apache-2.0 (D-20261223-0532 as D-20261230-0011-4 amends it), and
+nothing of atomos links it. Every file atomos changed carries, as section
+2(a) of that licence asks, a notice that it was changed and the date; the
+list below marks each changed file.
 
 ## What atomos changed
 
@@ -61,4 +62,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/wgetopt/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); `assert_matches!` replaced by `assert!(matches!(..))`: the crate drops the `assert_matches` dependency; its items documented and named in British spelling, `WGetopter`'s mixed fields kept, the scan's state private, under an `#[expect]` that says why, and its tests named as the sentences they prove, beside new tests of short and long options, the orderings and strict long options
+- `fish-shell:crates/wgetopt/src/lib.rs` -> `src/lib.rs` -- tests added of reading on after the options ended and of a bundle that goes on after an unknown option, and fish's test of words in order made to assert each option and word it reads: every line of the crate is held by a test; `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); `assert_matches!` replaced by `assert!(matches!(..))`: the crate drops the `assert_matches` dependency; its items documented and named in British spelling, `WGetopter`'s mixed fields kept, the scan's state private, under an `#[expect]` that says why, and its tests named as the sentences they prove, beside new tests of short and long options, the orderings and strict long options

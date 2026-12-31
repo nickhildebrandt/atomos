@@ -22,18 +22,22 @@ source = "git+https://github.com/fish-shell/fish-shell"
 version = "4.10.0"
 
 [dependencies]
+# The columns a field's text takes, which its width and a string's precision
+# count: atomos's one width table, a shared part (decision 0441 as the
+# coordinator's ruling of 2026-12-29 18:41 reads it).
+atomos-terminal-text = { workspace = true }
 # A library's error, said once (§5d rule 22; MIT/Apache-2.0, the coordinator's ruling of 2026-12-30 for the Shell's sub-crates).
 thiserror = { workspace = true }
 # Grapheme clusters.
 unicode-segmentation = { workspace = true }
-# Characters' widths.
-unicode-width = { workspace = true }
 # UTF-32 strings.
 widestring = { workspace = true }
 
 [dev-dependencies]
-# The C library's printf, the oracle of the floating-point tests.
-libc = { workspace = true }
+# The Shell's one property-test helper and the generator it hands each draw
+# (the line's lead's ruling 8 of 2026-12-29), by which the floating
+# conversions are held to the C standard's rules over drawn values.
+atomos-aosh-util = { workspace = true }
 
 [lints]
 workspace = true

@@ -181,10 +181,10 @@ dependencies = [
 name = "atomos-aosh-printf"
 version = "0.1.0"
 dependencies = [
- "libc",
+ "atomos-aosh-util",
+ "atomos-terminal-text",
  "thiserror",
  "unicode-segmentation",
- "unicode-width",
  "widestring",
 ]
 
@@ -209,8 +209,6 @@ name = "atomos-aosh-util"
 version = "0.1.0"
 dependencies = [
  "atomos-aosh-widestring",
- "libc",
- "nix",
  "rand",
 ]
 
@@ -239,8 +237,7 @@ name = "atomos-aosh-widestring"
 version = "0.1.0"
 dependencies = [
  "atomos-aosh-util",
- "libc",
- "unicode-width",
+ "atomos-terminal-text",
  "widestring",
 ]
 
@@ -9194,12 +9191,6 @@ name = "unicode-segmentation"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
-
-[[package]]
-name = "unicode-width"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "utf8_iter"

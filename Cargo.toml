@@ -942,7 +942,6 @@ num-traits = "0.2.19"
 pkg-config = "0.3.34"
 rand = { version = "0.10.4", default-features = false, features = ["thread_rng"] }
 unicode-segmentation = "1.12.0"
-unicode-width = "0.2.2"
 widestring = "1.2.0"
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a

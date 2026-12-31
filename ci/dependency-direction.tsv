@@ -353,14 +353,14 @@ atomos-aosh-common	links: atomos-aosh-feature-flags atomos-aosh-widestring	What 
 atomos-aosh-fallback	links: atomos-aosh-widecharwidth atomos-aosh-widestring	The Shell's widths and comparisons where the C library's are wrong for it: only the Shell's own parts.
 atomos-aosh-feature-flags	links: atomos-aosh-widestring	The Shell's feature flags: only the Shell's own text.
 atomos-aosh-pcre2	The Shell's regular expressions over the base line's libpcre2-32, linked dynamically: a leaf of the Shell's.
-atomos-aosh-printf	The Shell's printf formatting: a leaf of the Shell's.
+atomos-aosh-printf	links: atomos-terminal-text	The Shell's printf formatting: of atomos's only the shared part that says the columns a text takes, atomos's one width table (decision 0441; D-20261230-0011-4).
 atomos-aosh-sys	The Shell's unsafe calls of the system and of PCRE2: a leaf of the Shell's, on libc and nix alone as its blocks fill it.
 atomos-aosh-tempfile	The Shell's temporary files: a leaf of the Shell's.
 atomos-aosh-util	links: atomos-aosh-widestring	The Shell's small helpers: only the Shell's own text.
 atomos-aosh-wcstringutil	links: atomos-aosh-fallback atomos-aosh-widestring	The Shell's operations on its wide strings: only the Shell's own parts.
 atomos-aosh-wgetopt	links: atomos-aosh-widestring	The Shell's reader of its builtins' options: only the Shell's own text.
 atomos-aosh-widecharwidth	The Shell's table of character widths: a leaf of the Shell's.
-atomos-aosh-widestring	The Shell's text: a leaf every part of the Shell reaches.
+atomos-aosh-widestring	links: atomos-terminal-text	The Shell's text, which every part of the Shell reaches: of atomos's only the shared part that says the columns a text takes, atomos's one width table (decision 0441; D-20261230-0011-4).
 atomos-clubcard	The clubcard query adopted from Mozilla under the MPL-2.0 (decision 0415): a leaf, of the standard library alone, so that the files the Mozilla Public License covers are a crate of their own beneath atomos's own reader.
 atomos-concordance	links: atomos-error atomos-json	One build in every image (decision 0318): what an image carries and the one concordance of images, a run's images entered into its directory read back. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) and judges a stage's parts' images by it.
 atomos-port-access	Port-based network access control as a router's port authenticates (decision 0433): EAPOL's PDUs and EAP's headers read once, and the authenticator of a port as a state machine that decides and does nothing -- no input or output, no clock, no cryptography and no RADIUS of its own: a leaf.

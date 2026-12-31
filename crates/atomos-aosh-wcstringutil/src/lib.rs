@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/wcstringutil/src/lib.rs`; the Cygwin
 //! executable suffix's stripping cut, its items documented and named by
 //! atomos's rules, its `expect` and `unwrap` made constructions that cannot
-//! fail, `#[inline(always)]` made `#[inline]`, and its tests named as the
-//! sentences they prove, their macros functions.
+//! fail, `#[inline(always)]` made `#[inline]`, `truncate` to nought
+//! answering nothing where fish panicked, tests added that hold every line,
+//! and its tests named as the sentences they prove, their macros functions.
 //!
 //! Helper functions for working with wcstring.
 //!
@@ -506,7 +507,12 @@ pub fn truncate(input: &wstr, max_len: usize) -> WString {
     if input.len() <= max_len {
         return input.to_owned();
     }
-    let mut output = input[..max_len - 1].to_owned();
+    // Nothing fits in nought characters, not even the ellipsis (fish
+    // subtracted one from nought here and panicked).
+    let Some(kept) = max_len.checked_sub(1) else {
+        return WString::new();
+    };
+    let mut output = input[..kept].to_owned();
     output.push(ELLIPSIS_CHAR);
     output
 }
@@ -609,13 +615,16 @@ pub fn fish_wcwidth_visible(c: char) -> isize {
 }
 #[cfg(test)]
 mod tests {
-    use atomos_aosh_widestring::{L, wstr};
+    use atomos_aosh_widestring::{L, WString, wstr};
 
     use super::{
-        CaseSensitivity, ContainType, IsPrefix, LineIterator, StringFuzzyMatch, count_newlines,
-        count_preceding_backslashes, fish_wcwidth_visible, ifind, is_prefix, join_strings,
-        split_string_tok, string_fuzzy_match_string, string_prefixes_string_case_insensitive,
-        string_suffixes_string_case_insensitive, trim, trim_in_place,
+        CaseSensitivity, ContainType, IsPrefix, LineIterator, StringFuzzyMatch, bool_from_string,
+        count_newlines, count_preceding_backslashes, fish_wcwidth_visible, ifind, is_prefix,
+        join_strings, split_about, split_string_tok, string_fuzzy_match_string,
+        string_prefixes_string, string_prefixes_string_case_insensitive,
+        string_prefixes_string_maybe_case_insensitive, string_suffixes_string,
+        string_suffixes_string_case_insensitive, subsequence_in_string, trim, trim_in_place,
+        truncate,
     };
 
     /// Asserts whether `prefix` begins `text` without regard to case.
@@ -664,6 +673,22 @@ mod tests {
     /// Asserts the fields `split_string_tok` cuts `val` into by `seps`, at most `max_len`.
     fn validate_split(val: &wstr, seps: &wstr, max_len: Option<usize>, expected: &[&str]) {
         assert_eq!(split_string_tok(val, seps, max_len), expected, "{val}");
+    }
+
+    /// Asserts the fields `split_about` cuts `haystack` into at `needle`, at most `max` times,
+    /// leaving out the empty ones where `no_empty`.
+    fn validate_split_about(
+        haystack: &wstr,
+        needle: &wstr,
+        max: usize,
+        no_empty: bool,
+        expected: &[&str],
+    ) {
+        assert_eq!(
+            split_about(haystack, needle, max, no_empty),
+            expected,
+            "{haystack} at {needle}"
+        );
     }
 
     /// Asserts that `trim` and `trim_in_place` leave `expected` of `input`.
@@ -933,5 +958,203 @@ mod tests {
         assert_eq!(is_prefix(chars("a"), chars("ab")), Some(IsPrefix::Prefix));
         assert_eq!(is_prefix(chars("ab"), chars("a")), None);
         assert_eq!(is_prefix(chars("b"), chars("ab")), None);
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A prefix and a suffix compare characters in their case: a text begins and ends with
+    /// itself and with the empty text, and not with a longer text, one differing in case or one
+    /// found only elsewhere in it.
+    #[test]
+    fn a_prefix_and_a_suffix_compare_characters_in_their_case() {
+        assert!(string_prefixes_string(L!("fi"), L!("fish")));
+        assert!(string_prefixes_string(L!("fish"), L!("fish")));
+        assert!(string_prefixes_string(L!(""), L!("fish")));
+        assert!(!string_prefixes_string(L!("Fi"), L!("fish")));
+        assert!(!string_prefixes_string(L!("fishy"), L!("fish")));
+        assert!(!string_prefixes_string(L!("sh"), L!("fish")));
+
+        assert!(string_suffixes_string(L!("sh"), L!("fish")));
+        assert!(string_suffixes_string(L!("fish"), L!("fish")));
+        assert!(string_suffixes_string(L!(""), L!("fish")));
+        assert!(!string_suffixes_string(L!("SH"), L!("fish")));
+        assert!(!string_suffixes_string(L!("afish"), L!("fish")));
+        assert!(!string_suffixes_string(L!("fi"), L!("fish")));
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: decision-table. Oracle: specification.
+    ///
+    /// A prefix asked without regard to case is compared so, and one asked in case is compared
+    /// in case.
+    #[test]
+    fn a_prefix_ignores_case_only_where_asked() {
+        assert!(string_prefixes_string_maybe_case_insensitive(
+            true,
+            L!("FI"),
+            L!("fish")
+        ));
+        assert!(!string_prefixes_string_maybe_case_insensitive(
+            false,
+            L!("FI"),
+            L!("fish")
+        ));
+        assert!(string_prefixes_string_maybe_case_insensitive(
+            false,
+            L!("fi"),
+            L!("fish")
+        ));
+        assert!(!string_prefixes_string_maybe_case_insensitive(
+            true,
+            L!("sh"),
+            L!("fish")
+        ));
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A subsequence is the needle's characters in their order, not necessarily adjacent: the
+    /// empty needle is one of every text, a needle longer than the text none, and one whose
+    /// characters stand in another order or case none.
+    #[test]
+    fn a_subsequence_keeps_the_needles_characters_in_order() {
+        assert!(subsequence_in_string(L!("foo"), L!("follow")));
+        assert!(subsequence_in_string(L!("fish"), L!("fish")));
+        assert!(subsequence_in_string(L!(""), L!("")));
+        assert!(subsequence_in_string(L!(""), L!("fish")));
+        assert!(!subsequence_in_string(L!("fishy"), L!("fish")));
+        assert!(!subsequence_in_string(L!("hsif"), L!("fish")));
+        assert!(!subsequence_in_string(L!("F"), L!("fish")));
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: boundary. Oracle: specification.
+    ///
+    /// A token longer than a candidate matches it in no way, in case or without; one of the
+    /// candidate's length may still match it exactly.
+    #[test]
+    fn a_token_longer_than_its_candidate_matches_it_in_no_way() {
+        validate_fuzzy(L!("alphas"), L!("alpha"), None);
+        validate_fuzzy(L!("ALPHAS"), L!("alpha"), None);
+        validate_fuzzy(
+            L!("ALPHA"),
+            L!("alpha"),
+            Some((ContainType::Exact, CaseSensitivity::Insensitive)),
+        );
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: partition. Oracle: specification.
+    ///
+    /// An exact and a prefix match count as exact or prefix in every case-folding, a substring
+    /// and a subsequence match in none.
+    #[test]
+    fn exact_and_prefix_matches_alone_are_exact_or_prefix() {
+        use CaseSensitivity::{Insensitive, Sensitive, Smart};
+        use ContainType::{Exact, Prefix, Subseq, Substr};
+
+        for case_fold in [Sensitive, Smart, Insensitive] {
+            assert!(StringFuzzyMatch::new(Exact, case_fold).is_exact_or_prefix());
+            assert!(StringFuzzyMatch::new(Prefix, case_fold).is_exact_or_prefix());
+            assert!(!StringFuzzyMatch::new(Substr, case_fold).is_exact_or_prefix());
+            assert!(!StringFuzzyMatch::new(Subseq, case_fold).is_exact_or_prefix());
+        }
+    }
+
+    /// Verifies: REQ-SHELL-485. Technique: partition. Oracle: specification
+    /// (`crates/atomos-aosh/doc_src/cmds/set_color.rst`: `fish_term24bit` set to 0 is off; fish
+    /// 4.10.0's reading of a switch's first character).
+    ///
+    /// A text reads as true where its first character is `y`, `t` or `1`, in either case, and
+    /// as false otherwise: empty, `0`, `n`, `f`, `o`, or such a letter after the first character.
+    #[test]
+    fn a_text_reads_as_true_by_its_first_character() {
+        for text in [L!("y"), L!("Yes"), L!("t"), L!("TRUE"), L!("1"), L!("10")] {
+            assert!(bool_from_string(text), "{text}");
+        }
+        for text in [L!(""), L!("0"), L!("no"), L!("False"), L!("on"), L!(" yes")] {
+            assert!(!bool_from_string(text), "{text}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-158. Technique: partition, boundary. Oracle: specification (fish's
+    /// documentation `crates/atomos-aosh/doc_src/cmds/string-split.rst`).
+    ///
+    /// Splitting at a separator gives the fields between its occurrences, the separator the
+    /// whole string given, an empty field before a leading and after a trailing one, the text
+    /// whole where it does not occur, and each character where it is empty.
+    #[test]
+    fn splitting_at_a_separator_gives_the_fields_between_its_occurrences() {
+        validate_split_about(
+            L!("example.com"),
+            L!("."),
+            usize::MAX,
+            false,
+            &["example", "com"],
+        );
+        validate_split_about(L!("a--b--c"), L!("--"), usize::MAX, false, &["a", "b", "c"]);
+        validate_split_about(L!("a-b"), L!("--"), usize::MAX, false, &["a-b"]);
+        validate_split_about(L!("a."), L!("."), usize::MAX, false, &["a", ""]);
+        validate_split_about(L!(".a"), L!("."), usize::MAX, false, &["", "a"]);
+        validate_split_about(L!(""), L!("."), usize::MAX, false, &[""]);
+        validate_split_about(L!("abc"), L!(""), usize::MAX, false, &["a", "b", "c"]);
+        validate_split_about(L!("a"), L!(""), usize::MAX, false, &["a"]);
+    }
+
+    /// Verifies: REQ-SHELL-158. Technique: boundary, decision-table. Oracle: specification
+    /// (fish's documentation `crates/atomos-aosh/doc_src/cmds/string-split.rst`).
+    ///
+    /// Splitting stops after the most splits asked, the rest of the text the last field, splits
+    /// that left an empty field counted too; with the text and the separator reversed it splits
+    /// from the end; empty fields are left out where asked.
+    #[test]
+    fn splitting_stops_after_the_most_splits_and_leaves_out_empty_fields_where_asked() {
+        validate_split_about(L!("a.b.c"), L!("."), 1, false, &["a", "b.c"]);
+        validate_split_about(L!("a.b.c"), L!("."), 0, false, &["a.b.c"]);
+        validate_split_about(L!("abc"), L!(""), 1, false, &["a", "bc"]);
+        validate_split_about(L!("..a.b"), L!("."), 2, true, &["a.b"]);
+
+        // `string split -r -m1 / /usr/local/bin/fish`
+        let reversed: WString = L!("/usr/local/bin/fish").chars().rev().collect();
+        let from_the_end: Vec<WString> = split_about(&reversed, L!("/"), 1, false)
+            .into_iter()
+            .rev()
+            .map(|field| field.chars().rev().collect())
+            .collect();
+        assert_eq!(
+            from_the_end,
+            [
+                WString::from_str("/usr/local/bin"),
+                WString::from_str("fish")
+            ]
+        );
+
+        validate_split_about(
+            L!("hello\n\nworld"),
+            L!("\n"),
+            usize::MAX,
+            false,
+            &["hello", "", "world"],
+        );
+        validate_split_about(
+            L!("hello\n\nworld"),
+            L!("\n"),
+            usize::MAX,
+            true,
+            &["hello", "world"],
+        );
+        validate_split_about(L!(".a."), L!("."), usize::MAX, true, &["a"]);
+        validate_split_about(L!(""), L!("."), usize::MAX, true, &[]);
+    }
+
+    /// Verifies: REQ-SHELL-486. Technique: boundary. Oracle: specification.
+    ///
+    /// A text of no more characters than the length is kept whole, and a longer one is cut to
+    /// the length, its last character an ellipsis (U+2026); a length of nought keeps nothing.
+    #[test]
+    fn a_text_longer_than_its_length_is_cut_to_it_with_an_ellipsis() {
+        assert_eq!(truncate(L!("abc"), 4), "abc");
+        assert_eq!(truncate(L!("abcd"), 4), "abcd");
+        assert_eq!(truncate(L!("abcde"), 4), "abc\u{2026}");
+        assert_eq!(truncate(L!("ab"), 1), "\u{2026}");
+        assert_eq!(truncate(L!(""), 0), "");
+        assert_eq!(truncate(L!("a"), 0), "");
     }
 }

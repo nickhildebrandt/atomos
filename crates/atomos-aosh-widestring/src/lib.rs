@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/widestring/src/lib.rs`; the crate path in its
 //! example renamed to atomos's crate, its items documented and named by
 //! atomos's rules, a byte's character taken from a table made at compile
 //! time, an integer of 128 bits written whole, the backward decoder
 //! keeping a character it read ahead, the unused `ToCString`,
-//! `cstr2wcstring` and `ANY_SENTINEL` cut, a C string cut at an inner NUL
-//! made by the checked constructor, and the `prelude` module cut,
-//! its items named from the root (one public path).
+//! `cstr2wcstring`, `charptr2wcstring` and `ANY_SENTINEL` cut, a C string
+//! cut at an inner NUL made by the checked constructor, bytes read as text
+//! by the standard library's chunks of valid UTF-8 (no `unsafe`), a decoded
+//! text measured by atomos-terminal-text's width (each character's columns
+//! summed: a control none, a flag four, where `unicode-width` counted a
+//! control one and a flag two), and the `prelude` module
+//! cut, its items named from the root (one public path).
 //!
 //! Support for wide strings: the Shell's text, a string of `char`s, in
 //! which a byte that is no part of UTF-8 is kept as a character of a
@@ -28,10 +32,12 @@
 //! assert!(L!("hello world").starts_with("hello"));
 //! ```
 
+#![forbid(unsafe_code)]
+
 pub mod word_char;
 
 use std::{
-    ffi::{CStr, CString, OsStr, OsString},
+    ffi::{CString, OsStr, OsString},
     iter,
     os::unix::ffi::{OsStrExt as _, OsStringExt as _},
     slice,
@@ -497,18 +503,14 @@ pub fn decode_with_replacement(encoded_str: &wstr) -> impl DoubleEndedIterator<I
     decoder::Decoder::new(encoded_str)
 }
 
-/// Takes a PUA-encoded string, decodes it by restoring encoded PUA codepoints and replacing encoded
-/// non-UTF-8 bytes by the replacement character U+FFFD.
-/// The result is passed to the [`unicode_width`] crate, which will compute its width, which will be
-/// the return value of this function.
+/// The columns a terminal gives `encoded_str`: decoded by restoring encoded
+/// private-use characters and reading each encoded byte that is no UTF-8 as
+/// the replacement character U+FFFD, then measured by atomos's one width
+/// ([`atomos_terminal_text::width`]).
 #[must_use]
 pub fn decoded_width(encoded_str: &wstr) -> usize {
-    // TODO: Avoid constructing String by using `unicode_width::char_iter_width` once that is
-    // available in a released version of the crate (it's already on the crate's master branch).
-    use unicode_width::UnicodeWidthStr as _;
-    decoder::Decoder::new(encoded_str)
-        .collect::<String>()
-        .width()
+    let decoded: String = decoder::Decoder::new(encoded_str).collect();
+    atomos_terminal_text::width(&decoded)
 }
 
 /// The character `offset` places after `base`, in a constant's definition.
@@ -530,7 +532,7 @@ pub const fn char_offset(base: char, offset: u32) -> char {
 /// code-points. Bytes which would be parsed into our reserved PUA range are encoded individually,
 /// to allow for correct round-tripping.
 #[must_use]
-pub fn bytes2wcstring(mut input: &[u8]) -> WString {
+pub fn bytes2wcstring(input: &[u8]) -> WString {
     fn append_escaped_str(output: &mut WString, input: &str) {
         for (i, c) in input.char_indices() {
             if fish_reserved_codepoint(c) {
@@ -548,32 +550,13 @@ pub fn bytes2wcstring(mut input: &[u8]) -> WString {
     }
 
     let mut result = WString::with_capacity(input.len());
-    while !input.is_empty() {
-        match std::str::from_utf8(input) {
-            Ok(parsed_str) => {
-                append_escaped_str(&mut result, parsed_str);
-                // The entire remaining input could be parsed, so we are done.
-                break;
-            }
-            Err(error) => {
-                let (valid, after_valid) = input.split_at(error.valid_up_to());
-                // SAFETY: The previous `str::from_utf8` call established that the prefix `valid`
-                // is valid UTF-8. This prefix may be empty.
-                let parsed_str = unsafe { std::str::from_utf8_unchecked(valid) };
-                append_escaped_str(&mut result, parsed_str);
-                // The length of the prefix of `after_valid` which is invalid UTF-8.
-                // The remaining bytes of `input` (if any) will be parsed in subsequent iterations
-                // of the loop, starting from the first byte that starts a valid UTF-8-encoded codepoint.
-                // `error_len` can return `None`, if it sees a byte sequence that could be the
-                // prefix of a valid code-point encoding at the end of the byte slice.
-                // This is useful when the input is chunked, but we don't do that, so in this case
-                // we use our custom encoding for all remaining bytes (at most 3).
-                let error_len = error.error_len().unwrap_or(after_valid.len());
-                for byte in &after_valid[..error_len] {
-                    result.push(encode_byte_to_char(*byte));
-                }
-                input = &after_valid[error_len..];
-            }
+    // Each chunk is the longest stretch of valid UTF-8, then the bytes of
+    // one sequence that is none (at most 3; at the end of the input, the
+    // start of a sequence it cuts off), which are kept one by one.
+    for chunk in input.utf8_chunks() {
+        append_escaped_str(&mut result, chunk.valid());
+        for byte in chunk.invalid() {
+            result.push(encode_byte_to_char(*byte));
         }
     }
     result
@@ -593,18 +576,6 @@ pub fn str2wcstring<S: AsRef<str>>(input: S) -> WString {
 #[must_use]
 pub fn osstr2wcstring<O: AsRef<OsStr>>(input: O) -> WString {
     bytes2wcstring(input.as_ref().as_bytes())
-}
-
-/// The Shell's text of a C string, its bytes kept as [`bytes2wcstring`]
-/// keeps them.
-///
-/// # Safety
-///
-/// `input` must point to a valid NUL-terminated string.
-#[must_use]
-pub unsafe fn charptr2wcstring(input: *const libc::c_char) -> WString {
-    let input: &[u8] = unsafe { CStr::from_ptr(input).to_bytes() };
-    bytes2wcstring(input)
 }
 
 /// Finds `needle` in a `haystack` and returns the index of the first matching element, if any.
@@ -1028,8 +999,8 @@ mod tests {
         ENCODE_DIRECT_BASE, ENCODE_DIRECT_END, EXPAND_RESERVED_BASE, IntoCharIter, L,
         RESERVED_CHAR_BASE, SPECIAL_KEY_ENCODE_BASE, ToWString, WExt, WString, bytes2wcstring,
         char_offset, decode_byte_from_char, decode_with_replacement, decoded_width,
-        encode_byte_to_char, fish_reserved_codepoint, osstr2wcstring, str2wcstring,
-        subslice_position, wcs2bytes, wcs2osstring, wcs2zstring, wstr,
+        encode_byte_to_char, fish_reserved_codepoint, osstr2wcstring, str2bytes_callback,
+        str2wcstring, subslice_position, wcs2bytes, wcs2osstring, wcs2zstring, wstr,
     };
 
     /// Verifies: REQ-SHELL-457. Technique: boundary values (0, 1, the
@@ -1310,6 +1281,9 @@ mod tests {
     fn a_kept_byte_counts_as_a_replacement_character_and_a_kept_character_as_itself() {
         let byte = bytes2wcstring(b"a\xffb");
         assert_eq!(decoded_width(&byte), 3);
+        // The decoded text is measured by atomos's one width: a wide
+        // ideograph two, a combining mark none.
+        assert_eq!(decoded_width(L!("\u{4e00}e\u{301}")), 3);
         assert_eq!(
             decode_with_replacement(&byte).collect::<String>(),
             "a\u{fffd}b"
@@ -1416,11 +1390,7 @@ mod tests {
                 let forward: Vec<char> = decode_with_replacement(text).collect();
                 let mut backward: Vec<char> = decode_with_replacement(text).rev().collect();
                 backward.reverse();
-                if forward == backward {
-                    Ok(())
-                } else {
-                    Err(format!("forward {forward:?}, backward {backward:?}"))
-                }
+                agreeing("forward and backward", &forward, &backward)
             },
         );
     }
@@ -1444,12 +1414,87 @@ mod tests {
             },
             |bytes| {
                 let written = wcs2bytes(&bytes2wcstring(bytes));
-                if written == *bytes {
-                    Ok(())
-                } else {
-                    Err(format!("written back as {written:?}"))
-                }
+                agreeing("written back and read", &written, bytes)
             },
         );
+    }
+
+    /// Whether the two readings `left` and `right` of one value agree: the
+    /// property tests' verdict, which names both where they differ.
+    fn agreeing<T: PartialEq + std::fmt::Debug>(
+        what: &str,
+        left: &T,
+        right: &T,
+    ) -> Result<(), String> {
+        if left == right {
+            Ok(())
+        } else {
+            Err(format!("{what} differ: {left:?} and {right:?}"))
+        }
+    }
+
+    /// Verifies: REQ-SHELL-334. Technique: partition (two readings equal
+    /// and apart). Oracle: the lead's ruling 3 of 2026-12-29 (a refused case
+    /// says what it found).
+    #[test]
+    fn a_property_verdict_names_both_readings_where_they_differ() {
+        assert_eq!(agreeing("both", &1, &1), Ok(()));
+        assert_eq!(
+            agreeing("both", &1, &2),
+            Err("both differ: 1 and 2".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-SHELL-330. Technique: partition (a callback that stops
+    /// at the first character, one that takes all). Oracle: specification
+    /// (the callback's contract: a `false` ends the walk, which answers
+    /// `false`).
+    #[test]
+    fn the_byte_walk_ends_where_its_callback_says_stop() {
+        let mut seen = Vec::new();
+        let finished = str2bytes_callback(L!("ab"), |bytes| {
+            seen.extend_from_slice(bytes);
+            false
+        });
+        assert!(!finished);
+        assert_eq!(seen, b"a");
+        assert!(str2bytes_callback("ab", |_| true));
+        // The text's own character iterator is a text to walk too.
+        assert_eq!(wcs2bytes(L!("ab").chars()), b"ab");
+        assert_eq!(wcs2bytes("ab".chars()), b"ab");
+    }
+
+    /// Verifies: REQ-SHELL-145. Technique: state transition (read from the
+    /// back first, then from the front). Oracle: relation (what one end read
+    /// ahead and kept, the other end reads: each kept byte once).
+    #[test]
+    fn what_the_back_read_ahead_the_front_reads_next() {
+        let text = bytes2wcstring(b"\xef\x98");
+        let mut both = decode_with_replacement(&text);
+        assert_eq!(both.next_back(), Some(char::REPLACEMENT_CHARACTER));
+        assert_eq!(both.next(), Some(char::REPLACEMENT_CHARACTER));
+        assert_eq!(both.next(), None);
+        assert_eq!(both.next_back(), None);
+    }
+
+    /// Verifies: REQ-SHELL-330. Technique: boundary (the last character
+    /// below the surrogates and one past it). Oracle: specification (Rust's
+    /// `char`: a surrogate is no character).
+    #[test]
+    #[should_panic(expected = "not a valid char")]
+    fn an_offset_into_the_surrogates_is_refused() {
+        let base = std::hint::black_box('\u{d7fe}');
+        assert_eq!(char_offset(base, 1), '\u{d7ff}');
+        let _ = char_offset(base, 2);
+    }
+
+    /// Verifies: REQ-SHELL-330. Technique: partition (a path of text and
+    /// one of a byte that is no UTF-8). Oracle: relation (a path's text keeps
+    /// its bytes as [`bytes2wcstring`] keeps them).
+    #[test]
+    fn a_paths_text_keeps_its_bytes() {
+        let path = std::path::Path::new(OsStr::from_bytes(b"/tmp/caf\xff"));
+        assert_eq!(path.to_wstring(), bytes2wcstring(b"/tmp/caf\xff"));
+        assert_eq!(wcs2bytes(&path.to_wstring()), b"/tmp/caf\xff");
     }
 }
