@@ -1163,6 +1163,7 @@ entered by the block that adds it.
 | M0.661 | - | in force | REQ-LOGIN-177 |
 | M0.674 | - | in force | REQ-CI-6201, REQ-CI-6204, REQ-TEST-366 |
 | M0.519 | - | in force | REQ-CI-606, REQ-CI-653 |
+| M0.678 | - | in force | REQ-CI-6205 |
 | M0.691 | - | in force | REQ-CI-6210, REQ-CI-6211 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |

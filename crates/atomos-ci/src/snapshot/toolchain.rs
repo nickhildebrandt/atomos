@@ -29,10 +29,15 @@
 //! stable release alone decides whether the snapshot is current, so that
 //! nothing about a candidate ever turns a gate red before the release.
 //!
-//! The candidate stage leaves its word beside the record ([`GATED`]): the
-//! digest of the candidate the tree passed under. A pass counts for those
-//! bytes alone -- a candidate built again, or a release built again since
-//! its candidate, sends the gates again.
+//! The candidate stage leaves its word in a place of its own beside the
+//! snapshot ([`GATED_PLACE`], [`gated_of`]): the digest of the candidate the
+//! tree passed under. A pass counts for those bytes alone -- a candidate
+//! built again, or a release built again since its candidate, sends the
+//! gates again. The refresh reads the word and writes nothing there: on a
+//! gate host the stage runs as an account of its own, which reads the
+//! snapshot and can write none of it, and the snapshot's account can write
+//! nothing of the stage's (CONTRIBUTING §2). A word left for a candidate
+//! taken back or released stays, and counts for its bytes alone.
 //!
 //! The record of every stable release believed is kept beside it
 //! ([`BELIEVED`]): the hashes of the artefacts a toolchain of it is made
@@ -80,10 +85,24 @@ pub const NEXT: &str = "next";
 /// its version: its [`Release`] as JSON.
 pub const BELIEVED: &str = "believed";
 
-/// The file the candidate stage writes in the snapshot's place when the
-/// tree passed under the candidate: the digest of the candidate's
+/// The file the candidate stage writes in its place ([`GATED_PLACE`]) when
+/// the tree passed under the candidate: the digest of the candidate's
 /// manifest, a line.
 pub const GATED: &str = "gated";
+
+/// The candidate stage's own place, in rustup's home beside the snapshot's
+/// ([`super::Places::of`]): its account's, which the snapshot's account
+/// reads.
+pub const GATED_PLACE: &str = "atomos-candidate";
+
+/// The candidate stage's word ([`GATED`]) beside the toolchain snapshot at
+/// `place`.
+#[must_use]
+pub fn gated_of(place: &Path) -> PathBuf {
+    atomos_syscall_process::replacement::directory_of(place)
+        .join(GATED_PLACE)
+        .join(GATED)
+}
 
 /// The word what the refresh says begins with where a person must act.
 pub const ATTENTION: &str = "attention:";
@@ -667,8 +686,8 @@ pub fn refresh(place: &Path, sources: &Sources) -> Result<Vec<String>, Error> {
         path: place.to_owned(),
         source,
     })?;
-    // One refresh at a time, and none while the candidate stage leaves its
-    // word: each may see the release first and remove `next` and `gated`.
+    // One refresh at a time: each may see the release first and remove
+    // `next`.
     let _alone = super::adopted::alone(place, super::adopted::REFRESH_WAIT)?;
     let scratch = place.join(format!(".fetching-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).map_err(|source| Error::Written {
@@ -730,15 +749,15 @@ fn refreshed(place: &Path, sources: &Sources, scratch: &Path) -> Result<Vec<Stri
     let mut said = Vec::new();
     let mut record = recorded(place, &mut said);
     if let Some(candidate) = record.take_if(|candidate| candidate.version == version) {
-        let gated = std::fs::read_to_string(place.join(GATED)).ok();
+        let gated = std::fs::read_to_string(gated_of(place)).ok();
         said.push(released(
             &candidate,
             &stable,
             gated.as_deref().map(str::trim),
         ));
-        // The record goes with its release, and the stage's word on it.
+        // The record goes with its release; the stage's word is the
+        // stage's, and counts for its bytes alone.
         said.extend(removed(&place.join(NEXT)));
-        said.extend(removed(&place.join(GATED)));
     } else if before.as_deref().map(str::trim) != Some(version.as_str()) && before.is_some() {
         said.push(format!(
             "{ATTENTION} Rust {} is the stable release, and no candidate of it was recorded here: \
@@ -838,10 +857,9 @@ fn looked_for(
             }
         }
     }
-    // The record of a candidate taken back goes, and the stage's word on
-    // it.
+    // The record of a candidate taken back goes; the stage's word on it
+    // counts for its bytes alone.
     said.extend(removed(&place.join(NEXT)));
-    said.extend(removed(&place.join(GATED)));
     said
 }
 
@@ -914,7 +932,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        ATTENTION, BELIEVED, GATED, INSTALLED, INSTALLED_FROM, NEXT, Release, Sources, Verifier,
+        ATTENTION, BELIEVED, INSTALLED, INSTALLED_FROM, NEXT, Release, Sources, Verifier,
         as_recorded, believed, differing, next_of, read, refresh,
     };
     use crate::process::Program;
@@ -1046,8 +1064,9 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
 
         /// The candidate stage's word that the tree passed under `release`.
         fn gated(&self, release: &Release) {
-            std::fs::write(self.place().join(GATED), format!("{}\n", release.digest))
-                .expect("written");
+            let gated = super::gated_of(&self.place());
+            std::fs::create_dir_all(gated.parent().expect("its place")).expect("made");
+            std::fs::write(gated, format!("{}\n", release.digest)).expect("written");
         }
     }
 
@@ -1228,9 +1247,12 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
     /// Verifies: REQ-CI-15. Technique: scenario -- the release its
     /// candidate's bytes, then the next release with no candidate recorded.
     /// Oracle: specification -- roadmap M0.279: what ran under the
-    /// candidate counts for the release, and its record goes with it.
+    /// candidate counts for the release, and its record goes with it;
+    /// REQ-CI-6205: the stage's word is read from a place of the stage's
+    /// account, in which the refresh writes nothing.
     #[test]
     fn a_release_that_is_its_candidate_s_bytes_counts_and_one_without_a_candidate_is_said() {
+        use std::os::unix::fs::PermissionsExt as _;
         let fixture = Fixture::new();
         let read = |name: &str| std::fs::read_to_string(fixture.place().join(name)).ok();
         let respun = release("1.101.0", 'c');
@@ -1239,9 +1261,21 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         fixture.refreshed();
         fixture.gated(&respun);
         // The release, the candidate's bytes, under which the tree passed:
-        // what ran under it counts.
+        // what ran under it counts -- read from the stage's own place,
+        // which the refresh's account cannot write in.
+        let stage = super::gated_of(&fixture.place());
+        let stage = stage.parent().expect("its place");
+        std::fs::set_permissions(stage, std::fs::Permissions::from_mode(0o555)).expect("read-only");
         fixture.publish(STABLE_AT, &respun, true);
         let said = fixture.refreshed();
+        std::fs::set_permissions(stage, std::fs::Permissions::from_mode(0o755))
+            .expect("writable again");
+        assert!(
+            !said
+                .iter()
+                .any(|line| line.contains("could not be removed")),
+            "{said:?}"
+        );
         assert_eq!(
             said[0],
             format!(
@@ -1261,8 +1295,14 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
         );
         assert_eq!(read(STABLE).as_deref(), Some("1.101.0 2026-12-22\n"));
         assert!(
-            fixture.recorded().is_none() && !fixture.place().join(GATED).exists(),
-            "the candidate's record goes with its release, and the stage's word on it"
+            fixture.recorded().is_none(),
+            "the candidate's record goes with its release"
+        );
+        // The stage's word is the stage's: read, never written, and it
+        // counts for its bytes alone.
+        assert_eq!(
+            std::fs::read_to_string(super::gated_of(&fixture.place())).ok(),
+            Some(format!("{}\n", respun.digest))
         );
         // The next release, no candidate of it ever recorded here.
         fixture.publish(STABLE_AT, &release("1.102.0", 'g'), true);
@@ -1787,25 +1827,21 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             atomos_error::said(&refused)
         );
         // The refresh fails before anything changes: the candidate's
-        // record and the stage's word on it stay.
+        // record stays (the stage's word is the stage's, never the
+        // refresh's to change).
         let candidate = release("1.100.1", 'c');
         std::fs::write(
             place.join(NEXT),
             atomos_json::to_string(&candidate).expect("a record"),
         )
         .expect("written");
-        fixture.gated(&candidate);
         assert!(fixture.refused().starts_with(&format!(
             "{} could not be written: ",
             place.join(BELIEVED).display()
         )));
         assert!(!place.join(STABLE).exists());
         assert!(!place.join(STAMP).exists());
-        assert_eq!(fixture.recorded(), Some(candidate.clone()));
-        assert_eq!(
-            std::fs::read_to_string(place.join(GATED)).ok(),
-            Some(format!("{}\n", candidate.digest))
-        );
+        assert_eq!(fixture.recorded(), Some(candidate));
     }
 
     /// A toolchain as rustup installs one, in `toolchain`: its record of

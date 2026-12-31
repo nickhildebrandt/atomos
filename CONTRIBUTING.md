@@ -173,7 +173,7 @@ fires, and the files `FORCED` lists with what a release forces in each: of
 the workspace's manifest its `rust-version` and its lints' levels, of the
 fuzz targets' manifest, a workspace of its own, its lints' levels alone
 (`MANIFEST_FORCED`), the locks written anew, the resolved features,
-Clippy's configuration, the coverage's gaps, the slots' stand-in -- and
+Clippy's configuration, the coverage's gaps -- and
 moves no package its locks pin, as `atomos-cargo` reads them (a
 dependency's update is a commit of its own, §4), so that it is reverted
 alone. Where it pins another release than its parent's, as the same reader
@@ -280,41 +280,62 @@ the machine's own in a namespace of the test's (`cargo xtask oracles`,
 and never installed.
 
 A machine that runs the gates of several pieces of work at once -- a gate
-host -- runs each as a Unix user of its own, a slot:
-`sudo bash ci/host-setup.sh --slots <count>` makes `lane01` to
-`lane<count>`, so that the kernel keeps every gate's processes and files
-from every other gate's (`kill(2)` and `ptrace(2)` across users fail with
-`EPERM`, a write into another slot's files with `EACCES`), not a
-convention that a stray `pkill` breaks. A slot's number has two digits at
-least, so `lane99` is followed by `lane100`; the count goes up to 499, the
-most an access ACL alone holds on ext4 with 4 KiB blocks, less four
-([measurement 0450](docs/measurements/0450-how-many-named-entries-an-acl-holds.md)):
-each slot is a named entry in the ACL of every directory on its way to
-the person's places.
-Each slot is in the group `lanes`, and in `kvm` for the virtual machines. The
-group `lanes` grants nothing of the machine's own: it is what the slots
-share, for a gate host's shared work directories -- a directory of the group,
-mode 1775, where every slot makes its own entries and removes none of
-another's. Each slot has subordinate IDs of its own for the build sandbox
+host -- runs each as a Unix user of its own, and holds no run's root:
+`sudo bash ci/host-setup.sh --slots <count> --runs <name>,...` makes the
+slots `lane01` to `lane<count>`, each one piece of work's at a time, and the
+run accounts the roles beside them name, so that the kernel keeps every
+gate's processes and files from every other gate's (`kill(2)` and
+`ptrace(2)` across users fail with `EPERM`, a write into another account's
+files with `EACCES`), not a convention that a stray `pkill` breaks. A slot's
+number has two digits at least and three at most, so `lane99` is followed
+by `lane100`, and the count goes up to 999.
+Each run account is in the group `lanes`, and in `kvm` for the virtual
+machines. The group `lanes` grants nothing of the machine's own: it is what
+the runs share, for a gate host's shared work directories -- a directory of
+the group, mode 1775, where every run makes its own entries and removes none
+of another's. Each has subordinate IDs of its own for the build sandbox
 ([decision 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md));
 lingers, so that a gate run as a unit of its user manager outlives the
-connection that started it; and builds with the person's toolchain, cargo
-programs, AFL++ and advisory snapshot, read-only, each directory on the way
-made passable for the slot alone and proved reached. Cargo's own home is the
-slot's, its crate registry among it, filled by its own fetches -- the
-workspace's 310 crates in 4.4 s, measured 2026-12-22 -- but for the index
-entries of the crates adopted code follows, which no fetch of the
-workspace's brings: the advisory snapshot's refresh keeps those beside the
-database, and a slot links them read-only with it (section 10, "The advisory
-snapshot, a portable job"). A slot installs no toolchain and no cargo
-program: a gate host that gates a tree pinning another toolchain or another
-version of a program installs it as the person first, each version in a
-place of its own, put first on that gate's `PATH` alone.
-A registry's path is part of every crate's build fingerprint, so a target
-another user built rebuilds its crates.io units (319 of 322, as long as a
-cold build): on a gate host this script makes, a piece of work keeps its
-slot, and its targets stay that slot's. The build VMs go further, in their
-own tools, outside this repository (roadmap M0.675; in force once the
+connection that started it; may not use sudo, and is in no group of the
+person's. Every test of a gate is code a piece of work wrote, and every
+compile runs the crates' build-time code: so no run writes what another run
+compiles with or is judged by (attack-r10, 2026-12-29). rustup is Debian's
+package; the toolchains, the cargo programs and AFL++'s runtime are root's
+(`/opt/atomos`, named for every run by the root-owned
+`/etc/atomos/build.env`), and so is the copy of the schedule's program the
+snapshots' timers run; each is built by a keeper account that runs that one
+thing alone -- `toolchain` runs rustup's install of a release, `toolbuild`
+compiles a pinned program, AFL++ and the schedule's program (`cargo xtask
+schedule lay`) -- in a job of its own that ends with all it started, and
+root copies what it made into a tree of its own before it moves it in, a
+release only once the schedule's program has held rustup's record of its
+install to the release's signed record (docs/ci.md, "A release of Rust, gated before its
+day"), so that no build script runs as root. The advisory snapshot is the
+keeper account `advisories`'s, the toolchain snapshot `releases`'s, each
+kept by its own timer alone, and each run account links the advisory
+snapshot's entries into its own cargo home read-only. The `candidate`
+stage (§10) runs as the run account `candidate`, which reads the
+toolchain snapshot and can write none of it: it leaves its word in a place
+of its own beside the snapshot, which `releases` reads and writes nothing
+in. A keeper's compile runs with that account's reach alone -- `toolbuild`
+compiles a pinned program and develop's schedule code with the network,
+reading the machine outside `/home`, and writing into its job's own place
+and no other -- until
+the development sandbox's room takes that reach too (the owner's
+D-20261224-0027); its output reaches no run before root has copied it.
+What remains root's are root's own steps: making the places, copying a
+job's tree into one of its own (regular files, directories, and links that
+stay within the tree; no set-ID bit; no write but root's) and renaming it
+into place. None of them runs code a piece of work or a crate wrote, and
+no run or keeper account can write a place afterwards, so a hash checked
+by every run is not added: it would compare root's files with themselves,
+and could not tell a keeper's subverted build from a sound one either,
+since it would be taken of the same output. Cargo's own home is the run
+account's, its crate registry among it. A registry's path is part of every crate's build fingerprint, so a
+target another user built rebuilds its crates.io units (319 of 322, as long
+as a cold build): on a gate host this script makes, a piece of work keeps
+its slot, and its targets stay that slot's. The build VMs go further, in
+their own tools, outside this repository (roadmap M0.675; in force once the
 coordinator installs them): crates.io's crates lie in one store at one path,
 which each slot's home names -- `[source.crates-io]` replaced by a directory
 source, those two tables and no flag of any tree, written by the tools
@@ -334,12 +355,11 @@ slot's build from another slot's, not from the admin's. There a target
 crosses only between slots, one trust class: a run of any other account -- QA's,
 the release build's -- is handed a slot's directory emptied, never what a
 slot's run left there, nor a slot theirs, since targets and what runs left
-beside them hold compiled output that no checksum covers. The kernel
-contains what a slot's own session does; which slot a
-piece of work logs in as is the host's rule, not the kernel's. No slot is
-told that another user's checkout is safe (`safe.directory`): a checkout a
-slot's gate reads is its own, Git directory and all, as `ci/revision.py`
-demands.
+beside them hold compiled output that no checksum covers. The kernel contains what an account's own session does; which
+account a piece of work logs in as is the host's rule, not the kernel's. No
+account is told that another user's checkout is safe (`safe.directory`): a
+checkout a gate reads is its own, Git directory and all, as
+`ci/revision.py` demands.
 
 ## §3 `unsafe` and the no-C policy
 
@@ -12543,7 +12563,7 @@ than after a QEMU boot, and the tiers that run each:
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
-| `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
+| `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's accounts and root's places (§2) made twice by `ci/host-setup.sh --slots 100 --runs qa,research` and held to its promises (`ci/slots-install.sh`) | release |
 | `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, and of its images -- the processor time a machine spends coming up until its test daemon starts, as the daemon says it, the clock then, the processor time and clock once every claim is answered and its units' memory said, and each image's bytes said (roadmap M0.44) -- the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose time is slower beyond the shift of its row of the candidate's `ci/budgets.tsv` at 99 %, measured again and slower again, fails it -- a shift the owner granted for this release (its row's `accepted:`) included, a spent one refused; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33), and those of a landed tree no other stage runs: the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world` and, by their paths, those the list `NAMED` of `crates/atomos-ci/src/listing.rs` names -- the claims among them failing nothing while the base's own boots beside a fork bomb are red (roadmap M4.266) -- as the CI's driver chooses them (`cargo xtask gating --measured <crate> <target>`), which refuses a test named that the program does not list as ignored -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7), but for the one §5d rule 33 names, which the `mechanism` stage runs as a gate. What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
@@ -12653,8 +12673,8 @@ dev-static.rust-lang.org publishes, signed, before its day, as `next`: a
 candidate that appears, one built again, and one refused are each said
 beginning with `attention:`, and none of them changes `stable`, the one
 thing a gate judges the pin by. The `candidate` stage, which no tier runs,
-takes that record, as the account whose timer refreshes the snapshot and
-never in a lane: it installs the candidate in a toolchain home of its own,
+takes that record, as an account of its own that reads the snapshot and
+can write none of it, never in a lane: it installs the candidate in a toolchain home of its own,
 removing those of releases no longer recorded, holds every artefact rustup
 installed to the hash the record names, and runs the feature tier under
 it -- or the release tier, with the effect stage's acceptance tests, where
@@ -12663,7 +12683,9 @@ candidate's by their paths, into a target directory, the stages' own
 builds and a history of its own, the jobs held to the pin still under the
 release the pin names, lent from the machine's rustup home; where the tier
 passed, it leaves the
-candidate's digest beside the record as `gated`. What it finds is mended in
+candidate's digest as `gated` in a place of its own beside the snapshot,
+`atomos-candidate` in rustup's home, which the refresh reads and writes
+nothing in. What it finds is mended in
 commits that pass under both releases, and the pin commit is gated under
 the candidate too: where the tree pins the candidate, the stage judges the
 pin by it. A stable release older than the newest one recorded is

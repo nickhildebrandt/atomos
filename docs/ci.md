@@ -3671,11 +3671,13 @@ caused (roadmap M0.279):
    changed is named before its refreshes fail.
 2. **The tree run under it.** `cargo xtask ci candidate`, a stage no tier
    runs, whose one job is the driver's own program as every such job is
-   (`cargo xtask job candidate/tree`), is the snapshot's own account's: it
-   leaves its word in the
-   machine's snapshot under the refresh's lock, and takes that lock first,
-   so that a lane, which reads the person's snapshot and cannot write it,
-   is refused before anything runs. A snapshot that is not current is
+   (`cargo xtask job candidate/tree`), runs as an account of its own
+   (`candidate` on a gate host, CONTRIBUTING §2), which reads the
+   machine's snapshot and can write none of it: it leaves its word in a
+   place of its own beside the snapshot, `atomos-candidate` in rustup's
+   home, and opens the word's file there first, so that an account that
+   cannot write the place, a lane among them, is refused before anything
+   runs. A snapshot that is not current is
    named as the reason it runs nothing. It removes the homes of releases no
    longer recorded, installs the recorded candidate with rustup from
    dev-static.rust-lang.org into `target/candidate/<version>/rustup`, with
@@ -3701,14 +3703,15 @@ caused (roadmap M0.279):
    find that release in the candidate's home too: where the tree pins
    another than the candidate, the machine's toolchain of it is lent to
    the home by a link under its name, and a machine without it fails the
-   stage before the tier starts. Where the tier passed, the stage writes the candidate's digest beside the record,
-   as `gated`. What it finds is mended in commits that pass under both
+   stage before the tier starts. Where the tier passed, the stage puts the
+   candidate's digest in its place as `gated`, whole, by one rename. What it finds is mended in commits that pass under both
    releases; the pin commit -- the channel and the workspace's
    `rust-version`, its own commit (§2) -- is prepared and gated under the
    candidate the same way.
 3. **The flip.** The refresh that first sees the release compares its
    artefacts with the candidate's, names the digest the stage passed
-   under, and removes `next` and `gated`. The same bytes, under which this
+   under, and removes `next`; it writes nothing in the stage's place, and
+   a `gated` left there counts for its bytes alone. The same bytes, under which this
    machine's stage passed: what ran under the candidate counts for the
    release. The same bytes and no pass recorded on this machine: what ran
    under the candidate counts only where a gate machine's stage passed
@@ -3760,9 +3763,32 @@ caused (roadmap M0.279):
    keeps nothing; a candidate's published without its signature is said,
    beginning with `attention:`, and the candidate recorded before stays.
    The step that installs the pinned release on a gate machine is the
-   coordination's, outside the repository; that it runs the installed
-   copy's check before it records the toolchain as installed, and fails
-   where it fails, is still to be done there (roadmap M0.381).
+   coordination's, outside the repository, in this order (builderaccounts,
+   2026-12-30): the keeper account `toolchain`, which runs nothing else,
+   has rustup -- Debian's package -- install the release into a home of
+   its job's, in a unit of the system's manager that ends every process
+   the job started; root copies that install into a home of root's -- its
+   owner root, no write bit but root's, regular files, directories and
+   links within it alone, read by root through the job's open directory
+   --, so that what is checked can no longer change, a home that holds it
+   alone beside a link to the machine's snapshot; the keeper account
+   `releases`, which keeps the toolchain snapshot, runs its copy of the
+   check with `RUSTUP_HOME` naming that home; and only where it exits 0
+   does root rename the toolchain into the machine's rustup home, root's
+   (`/opt/atomos/rustup`), and record it as installed. The check holds
+   rustup's record of what it installed -- the components and the
+   manifest they came from -- to the signed record, not the files
+   themselves: those are what rustup fetched and checked against that
+   manifest's hashes, in a job that ran Debian's rustup and nothing else. Where the check
+   fails, the install is removed, said, and no gate runs under it
+   (CONTRIBUTING §2, "The build machine"; roadmap M0.381). The copy the
+   keeper runs is root's, laid by `cargo xtask schedule lay <into> <home>`
+   -- what `install` writes, beneath a directory as beneath a home, its
+   units naming the copy in `<home>`, no timer started -- run by the
+   keeper account `toolbuild` on the commit of `develop` a gate's
+   preparation names, and copied into each snapshot keeper's home by root,
+   which links and starts that keeper's own timer alone; it is laid again
+   only when `develop`'s schedule code changes.
 
 **The rule of a release day.** A new stable release is taken by the
 refresh -- believed by its signature, its record kept --, compared with
