@@ -10,8 +10,10 @@
 # and why it stands:
 #
 #   count-gate     a count -- steps, bytes, packages, components, frames,
-#                  system calls, files, entries, instructions, an exponent
-#                  -- held = n, <= n, or at the judge's level
+#                  system calls, files, entries, instructions, allocations,
+#                  an exponent -- held = n, <= n, or at the judge's level;
+#                  or, where callgrind counts it, by a shift against the
+#                  change's base, +n %
 #   cpu-gate       processor seconds, or an exponent of them, held <= n or
 #                  at the judge's moving level (atomos_ci::judge)
 #   ab-regression  the version before against the candidate, in turn on one
@@ -49,7 +51,20 @@
 # budgets stage of stage 3 runs each such test, one program at a time, on
 # a machine reserved for it (atomos_ci::budgets), and the lint stage holds
 # these rows and the code's Absolute budgets to each other, both ways
-# (C-BUDGETS-3).
+# (C-BUDGETS-3). A counted scenario's row -- the default gate of
+# performance before a landing -- is a count gate whose instrument is
+# callgrind, whose scope is the test that is the scenario,
+# test:<crate>/<target>/<test>, and whose bound is a shift against the
+# change's base, +1 % or the row's: the counts stage counts the test once
+# on the candidate and once on its base, both built and counted in one run,
+# compares counts of one key -- the processor's model, the toolchain, the
+# test function's own text and the files and directories its row names,
+# inputs: <path> <path>, each from the repository's root, which name every
+# one its test opens by a literal (C-BUDGETS-1) -- and fails above the
+# shift, naming the functions that grew (atomos_ci::counts); its noise is
+# the spread measured on three build VMs, and a scenario whose count moves
+# by itself is held above it (measurement 0498). +0 % holds a count that
+# may not grow at all.
 #
 # It is data, each row a bound and no breach (CONTRIBUTING §10). A budget
 # only loosens against the change's base with its justification
@@ -66,11 +81,14 @@
 # main in full>, justified alike, on a new row too; the bench judges the
 # row's own shift first and says the acceptance only where the row's own
 # shift alone would fail; it refuses it once main moves on,
-# until it is taken out. A gate is retired by making it a measurement
+# until it is taken out. A counted scenario's is accepted: +<n> %, justified
+# alike: it holds for the change that writes it, while the base's row
+# lacks it, wherever that change's base moves, and is spent once it has
+# landed, until it is taken out. A gate is retired by making it a measurement
 # first, with its justification; its row goes after.
 #
 # kind: data
-# columns:	id	quantity	unit	scope	class	bound	noise	instrument	measurement	rule	breaker	[accepted:]	[follows:]	why
+# columns:	id	quantity	unit	scope	class	bound	noise	instrument	measurement	rule	breaker	[accepted:]	[follows:]	[inputs:]	why
 stage-one	the processor time a whole run of the commit tier's jobs spends together	processor-seconds	stage:commit	cpu-gate	<= 230	three robust spreads above the level of six runs on the build VMs, three of them with every logical processor busy (measurement 0220)	crates/atomos-ci/src/times.rs::said	0220	STD-BUILD-09	crates/atomos-ci/src/times.rs::a_commit_tier_is_said_with_its_processor_and_its_clock_and_failed_above_its_bound	the level of six runs, idle and loaded, and three robust spreads above it; it steps down to the goal of 60 s through M0.213, the owner's grant of 2026-12-23 (D-20261223-0802-3); a lowering to 140 s was withdrawn by the train that carried it (foldtrain4, 2026-12-25, the coordinator's ruling) -- over its own change of 2,394 paths six runs spent 155.0 to 157.6 s with every logical processor busy -- so the next lowering is its own step of M0.213, set on the busy load, as QA's machines run
 bench-office-cold	the processor time of the office's cold build, every package and download at hand	processor-seconds	scenario:office-cold	ab-regression	+3 %	the exact 99 % interval of the Hodges-Lehmann shift over six runs a version taken in turn, slower only where it is slower measured again (measurement 0191)	bench:office-cold	0191	STD-BUILD-01	crates/atomos-ci/src/bench/tests.rs::a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_load	a run of minutes: the least change the bench resolves on a shared machine (research performance-2026-12 section 10)
 bench-office-cold-wall	the wall time of the office's cold build, every package and download at hand	wall-seconds	scenario:office-cold	measurement	-	the exact 95 % interval of the Hodges-Lehmann shift over the runs a version taken in turn, said against the owner's 2 % with the spread of the runs and the rounds a version that would resolve it (measurement 0428)	bench:office-cold	0428	STD-BUILD-01	-	the owner's 2 % (decision 0279, question 12.1, decided 2026-12-22) counted and not gated, a measurement: the gate comes into force with measurement 0428's table, taken by the release lane on atomos-build4 as a release runs, where it shows the release machine resolves it within the bench's rounds -- the coordinator, 2026-12-26 and 2026-12-30; then an ab-regression at +2 %, whose breaker is crates/atomos-ci/src/bench/tests.rs::a_candidate_whose_run_waits_longer_fails_by_its_wall_time_once_measured_again
@@ -144,3 +162,6 @@ absolute-find-first-match	the processor time of the first match over a million l
 unseen-frames-per-hidden-commit	the frames drawn or found unchanged for a commit of a client drawing by its own clock where nobody sees it -- covered, on a workspace not shown, minimised -- over two intervals of the compositor's attribution each	frames	program:atomos-compositor	count-gate	= 0	none: a count, read from the compositor's attribution of its frames	crates/atomos-cli/tests/acceptance/unseen.rs::judged_hidden	0600	R22.29	crates/atomos-cli/tests/acceptance/unseen.rs::a_hidden_commit_drawn_or_read_fails_the_gate	a commit of a surface nobody sees on any head asks no head for a frame (M22.827, speed-r12-2): on develop 1e482aeb1c7 each asked one, found unchanged
 unseen-bytes-read-per-hidden-commit	the bytes the compositor reads from the buffers of a client drawing by its own clock where nobody sees it -- covered, on a workspace not shown, minimised -- over two intervals of the compositor's attribution each	bytes	program:atomos-compositor	count-gate	= 0	none: a count, read from the compositor's attribution of its frames	crates/atomos-cli/tests/acceptance/unseen.rs::judged_hidden	0600	R22.29	crates/atomos-cli/tests/acceptance/unseen.rs::a_hidden_commit_drawn_or_read_fails_the_gate	a buffer nobody sees waits unread, the one it replaces released, until a frame shows it (M22.827, speed-r12-2): on develop 1e482aeb1c7 each frame read every placed surface's buffer
 unseen-frames-per-hidden-damage-commit	the frames drawn or found unchanged for the damage of a commit of a client drawing by its own clock, seen while every commit's damage lies beneath a window over it, over two intervals of the compositor's attribution	frames	program:atomos-compositor	count-gate	= 0	none: a count, read from the compositor's attribution of its frames	crates/atomos-cli/tests/acceptance/unseen.rs::judged_hidden	0600	R22.29	crates/atomos-cli/tests/acceptance/unseen.rs::a_hidden_damage_composed_fails_the_gate	damage nobody sees is neither composed nor read, but kept until it is seen (M22.827, speed-r23-1): before it, 94 % of such commits composed a frame again (speed-r23)
+counted-template-matrix	the instructions the template engine's matrix of Jinja2's cases executes, rendered and compared	instructions	test:atomos-jinja/test/jinja2/the_matrix_cases_render_as_jinja2_does	count-gate	+2 %	0.50 %: eighteen runs on three build VMs spread from 119,038,629 to 119,638,213, all of it the C library's allocator, which a hash map's random seed hands its allocations in another order (measurement 0498)	callgrind	0498	STD-PERF-03	crates/atomos-ci/src/counts/tests.rs::a_planted_slowdown_of_two_per_cent_fails_with_its_function_named	inputs: crates/atomos-jinja/tests/fixtures/jinja2/matrix.jsonl	the template engine every configuration's templates render through (decision 0030); held at four times its spread, so that no count that moves by itself fails it, until a seed fixed for the run takes the spread away
+counted-jpeg-scales	the instructions every output and coding of the one JPEG decoder executes at the size each scale gives	instructions	test:atomos-jpeg/test/scales/every_output_and_coding_decodes_at_the_size_the_scale_gives	count-gate	+1 %	exact but for 0.0016 %: nine runs on three build VMs spread from 3,067,872 to 3,067,922 (measurement 0498)	callgrind	0498	STD-PERF-03	crates/atomos-ci/src/counts/tests.rs::a_planted_slowdown_of_two_per_cent_fails_with_its_function_named	inputs: crates/atomos-jpeg/data/pictures/grey.jpg crates/atomos-jpeg/data/pictures/progressive.jpg crates/atomos-jpeg/data/pictures/cmyk.jpg crates/atomos-jpeg/data/pictures/rgb-stored.jpg	the decode the picture loader's first frame spends its budget in (absolute-picture-first-frame), counted in-process: the confined helper does not run under valgrind
+counted-tar-formats	the instructions the tar reader executes reading every format GNU tar writes, to the tree each was made from	instructions	test:atomos-archive-read/test/tar/every_format_gnu_tar_writes_reads_as_the_tree_it_was_made_from	count-gate	+1 %	exact but for 0.027 %: nine runs on three build VMs spread from 4,185,908 to 4,187,023 (measurement 0498)	callgrind	0498	STD-PERF-03	crates/atomos-ci/src/counts/tests.rs::a_planted_slowdown_of_two_per_cent_fails_with_its_function_named	inputs: crates/atomos-archive-read/tests/fixtures/tar/gnu.tar crates/atomos-archive-read/tests/fixtures/tar/oldgnu.tar crates/atomos-archive-read/tests/fixtures/tar/pax.tar crates/atomos-archive-read/tests/fixtures/tar/ustar.tar	the reading the archive reader's first entry spends its budget in (absolute-archive-first-entry), counted in-process: the confined reader does not run under valgrind
