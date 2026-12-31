@@ -9,6 +9,8 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use atomos_text_editor_model::statistics::{Counter, Statistics, count};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
@@ -227,9 +229,32 @@ fn tailored(character: char) -> bool {
     ('\u{0E00}'..='\u{0E7F}').contains(&character)
 }
 
+/// The characters of `characters` that GLib's Unicode, older than the
+/// tree's one version, leaves unassigned, as the oracle asks GLib.
+fn unassigned_in_glib(characters: &[char]) -> BTreeSet<char> {
+    let codes: Vec<u32> = characters
+        .iter()
+        .map(|&character| u32::from(character))
+        .collect();
+    let answers = ask(ORACLE, &[atomos_json::json!({ "unassigned": codes })]);
+    answers[0]["unassigned"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the oracle names the unassigned code points"))
+        .iter()
+        .filter_map(atomos_json::Value::as_u64)
+        .filter_map(|code| u32::try_from(code).ok())
+        .filter_map(char::from_u32)
+        .collect()
+}
+
+/// Verifies: REQ-TEXT-1. Technique: exhaustive (every character, alone
+/// after a space and between two letters). Oracle: reference (Pango on
+/// GLib, as the pinned image holds them) -- but where GLib's Unicode leaves
+/// the character unassigned and the tree's newer version classes it
+/// (decision 0205): there, and only there, the two may part, and some do.
 #[test]
 #[ignore = "an oracle: needs the pinned python3 and Pango, and the mechanism stage runs it"]
-fn every_character_starts_continues_or_ends_a_word_as_pango_says() {
+fn every_character_starts_continues_or_ends_a_word_as_pango_says_where_glib_assigns_it() {
     let characters: Vec<char> = (1..=0x10_FFFF)
         .filter_map(char::from_u32)
         .filter(|&character| !tailored(character) && character != '\n')
@@ -240,17 +265,37 @@ fn every_character_starts_continues_or_ends_a_word_as_pango_says() {
         .collect();
     let answers = ask_pango(&texts);
     assert_eq!(answers.len(), texts.len(), "every text is answered");
-    let differing: Vec<String> = texts
+    // Two texts a character, in its order.
+    let differing: Vec<(char, String)> = texts
         .iter()
         .zip(&answers)
-        .filter(|(text, answer)| count(text) != **answer)
-        .map(|(text, answer)| format!("{text:?}: Pango {answer:?}, the port {:?}", count(text)))
+        .enumerate()
+        .filter(|(_, (text, answer))| count(text) != **answer)
+        .map(|(index, (text, answer))| {
+            (
+                characters[index / 2],
+                format!("{text:?}: Pango {answer:?}, the port {:?}", count(text)),
+            )
+        })
         .collect();
+    let unassigned = unassigned_in_glib(
+        &differing
+            .iter()
+            .map(|&(character, _)| character)
+            .collect::<Vec<_>>(),
+    );
+    let (newer, assigned): (Vec<_>, Vec<_>) = differing
+        .into_iter()
+        .partition(|(character, _)| unassigned.contains(character));
     assert!(
-        differing.is_empty(),
-        "{} count otherwise: {:?}",
-        differing.len(),
-        &differing[..differing.len().min(20)]
+        assigned.is_empty(),
+        "{} count otherwise where GLib assigns the character: {:?}",
+        assigned.len(),
+        &assigned[..assigned.len().min(20)]
+    );
+    assert!(
+        !newer.is_empty(),
+        "no character is newer here: the tree's Unicode is GLib's"
     );
 }
 

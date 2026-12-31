@@ -93,7 +93,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ("integers-128-bits", "an integer ends at 128 bits"),
     (
         "unicode-version",
-        "a letter Unicode gave a case after the Python Jinja2 runs on changes case, as Rust's newer Unicode says",
+        "a character Unicode assigned after the Python Jinja2 runs on is printed, matched, read and cased as the tree's one newer version says",
     ),
     (
         "no-complex-numbers",
@@ -610,9 +610,7 @@ fn alike_for_all(items: &[String], template: impl Fn(&str) -> String, what: &str
                 });
             let near = |text: &str| text.chars().take(40).collect::<String>();
             panic!(
-                "a character {what} otherwise than in Jinja2: {:?} where Jinja2 has {:?} -- if \
-                 Python's Unicode is newer, the tables in src/unicode.rs are generated again \
-                 as it says",
+                "a character {what} otherwise than in Jinja2: {:?} where Jinja2 has {:?}",
                 near(&ours[at_ours..]),
                 near(&theirs[at_theirs..])
             );
@@ -620,63 +618,138 @@ fn alike_for_all(items: &[String], template: impl Fn(&str) -> String, what: &str
     }
 }
 
+/// The characters the Python Jinja2 runs on leaves unassigned: those its
+/// `unicodedata` says are of the General Category `Cn`.
+fn unassigned_in_python() -> BTreeSet<char> {
+    let marks = python_says(
+        "import unicodedata; print(''.join('1' if unicodedata.category(chr(c)) == 'Cn' \
+         else '0' for c in range(0x110000)))",
+    );
+    (0..=0x10_FFFF)
+        .zip(marks.trim_end().chars())
+        .filter(|&(_, mark)| mark == '1')
+        .filter_map(|(code, _)| char::from_u32(code))
+        .collect()
+}
+
+/// Renders through the engine and through Jinja2, for every 4,096
+/// characters of `characters`, a template that `template` makes of the
+/// literals `item` makes of each, which answers a list of text, an answer
+/// an item -- and holds every answer alike, but where the Python Jinja2
+/// runs on leaves the character unassigned and the tree's newer version of
+/// Unicode assigns it (`unicode-version`): there, and only there, the two
+/// may part, and how often they do is the answer.
+fn alike_where_python_assigns(
+    characters: &[char],
+    item: impl Fn(char) -> String,
+    template: impl Fn(&str) -> String,
+    what: &str,
+) -> usize {
+    let unassigned = unassigned_in_python();
+    let mut oracle = Jinja2::start(true);
+    let read = |answer: Result<String, String>| -> Vec<String> {
+        atomos_json::from_str(&answer.unwrap_or_else(|why| panic!("{why}")))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let mut newer = 0;
+    for chunk in characters.chunks(4096) {
+        let literals: Vec<String> = chunk.iter().map(|&c| item(c)).collect();
+        let template = template(&literals.join(", "));
+        let theirs = read(oracle.answer(&template, false));
+        let ours = read(render_case(&template, false));
+        assert_eq!(ours.len(), theirs.len(), "{template}");
+        for ((ours, theirs), c) in ours.iter().zip(&theirs).zip(chunk) {
+            if ours != theirs {
+                assert!(
+                    unassigned.contains(c),
+                    "{c:?} {what} otherwise than in Jinja2, whose Unicode assigns it: {ours:?} \
+                     where Jinja2 has {theirs:?}"
+                );
+                newer += 1;
+            }
+        }
+    }
+    newer
+}
+
+/// Every character there is, but the halves of a pair, as characters.
+fn every_char() -> Vec<char> {
+    (0..=0x10_FFFF).filter_map(char::from_u32).collect()
+}
+
 /// Every character prints inside a list as Jinja2 prints it: as it is where
 /// Python calls it printable, as its code where not -- the engine's table of
-/// which are, held to the Python Jinja2 runs on.
+/// which are, held to the Python Jinja2 runs on, but where Unicode assigned
+/// the character after that Python's version (`unicode-version`).
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
-fn every_character_prints_in_a_list_as_jinja2_prints_it() {
-    alike_for_all(
-        &every_character(),
-        |items| format!("{{{{ [{items}] }}}}"),
+fn every_character_prints_in_a_list_as_jinja2_prints_it_where_python_assigns_it() {
+    let newer = alike_where_python_assigns(
+        &every_char(),
+        |c| format!("[{}]", literal(&c.to_string())),
+        |items| format!("{{{{ [{items}]|map('string')|list|tojson }}}}"),
         "prints",
+    );
+    assert!(
+        newer > 0,
+        "no character is newer here: unicode-version is gone"
     );
 }
 
 /// Every character is a word, or none, as `wordcount` counts it: the
-/// engine's table of what Python's `\w` matches, held to that Python.
+/// engine's table of what Python's `\w` matches, held to that Python but
+/// where Unicode assigned the character after its version.
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
-fn every_character_is_a_word_as_jinja2_counts_one() {
-    alike_for_all(
-        &every_character(),
-        |items| format!("{{{{ [{items}]|map('wordcount')|join }}}}"),
+fn every_character_is_a_word_as_jinja2_counts_one_where_python_assigns_it() {
+    let newer = alike_where_python_assigns(
+        &every_char(),
+        |c| literal(&c.to_string()),
+        |items| format!("{{{{ [{items}]|map('wordcount')|map('string')|list|tojson }}}}"),
         "counts as a word",
+    );
+    assert!(
+        newer > 0,
+        "no character is newer here: unicode-version is gone"
     );
 }
 
 /// Every character is a letter, or not, as `wordwrap` cuts a hyphenated word
 /// at its hyphen only between letters -- `\w` that is no `\d`, which holds
-/// the table of digits to Python as well.
+/// the table of digits to Python as well, but where Unicode assigned the
+/// character after its version.
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
-fn every_character_is_a_letter_as_jinja2_wraps_one() {
-    let items: Vec<String> = every_character()
-        .iter()
-        .map(|c| format!("{c}{c}-{c}{c}"))
-        .collect();
-    alike_for_all(
-        &items,
-        |items| format!("{{{{ [{items}]|map('wordwrap', 4, false)|list }}}}"),
+fn every_character_is_a_letter_as_jinja2_wraps_one_where_python_assigns_it() {
+    let newer = alike_where_python_assigns(
+        &every_char(),
+        |c| literal(&format!("{c}{c}-{c}{c}")),
+        |items| format!("{{{{ [{items}]|map('wordwrap', 4, false)|list|tojson }}}}"),
         "wraps",
+    );
+    assert!(
+        newer > 0,
+        "no character is newer here: unicode-version is gone"
     );
 }
 
 /// Every character is space, or not, as `striptags` puts one space where
-/// Python's `str.split()` splits.
+/// Python's `str.split()` splits -- written in JSON, whose escapes are
+/// ASCII's, so that what Python calls printable, which is of its own
+/// version of Unicode, plays no part (`unicode-version`).
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_space_as_jinja2_strips_tags_around_it() {
     let items: Vec<String> = every_character().iter().map(|c| format!("a{c}b")).collect();
     alike_for_all(
         &items,
-        |items| format!("{{{{ [{items}]|map('striptags')|list }}}}"),
+        |items| format!("{{{{ [{items}]|map('striptags')|list|tojson }}}}"),
         "is space",
     );
 }
 
 /// Every character is space, or not, as `trim` takes it from the ends --
-/// Python's `str.strip()`.
+/// Python's `str.strip()` -- written in JSON, as `striptags` is.
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_space_as_jinja2_trims_it() {
@@ -686,7 +759,7 @@ fn every_character_is_space_as_jinja2_trims_it() {
         .collect();
     alike_for_all(
         &items,
-        |items| format!("{{{{ [{items}]|map('trim')|list }}}}"),
+        |items| format!("{{{{ [{items}]|map('trim')|list|tojson }}}}"),
         "is space",
     );
 }
@@ -738,23 +811,23 @@ fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case
 /// Every character is read into a number as `int` and `float` read it, as
 /// Python's `int()` and `float()` do: a digit of any script as its value --
 /// alone, through `int` -- space past ASCII as space -- around a digit,
-/// through `float` -- and anything else as no number. Both read text the
-/// same way.
+/// through `float` -- and anything else as no number, but where Unicode
+/// assigned the character after Python's version (`unicode-version`). Both
+/// read text the same way.
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
-fn every_character_is_read_into_a_number_as_jinja2_reads_it() {
-    alike_for_all(
-        &every_character(),
-        |items| format!("{{{{ [{items}]|map('int')|list }}}}"),
+fn every_character_is_read_into_a_number_as_jinja2_reads_it_where_python_assigns_it() {
+    let newer = alike_where_python_assigns(
+        &every_char(),
+        |c| literal(&c.to_string()),
+        |items| format!("{{{{ [{items}]|map('int')|map('string')|list|tojson }}}}"),
         "reads as a number",
     );
-    let around: Vec<String> = every_character()
-        .iter()
-        .map(|c| format!("{c}1{c}"))
-        .collect();
-    alike_for_all(
-        &around,
-        |items| format!("{{{{ [{items}]|map('float')|list }}}}"),
+    assert!(newer > 0, "no digit is newer here: unicode-version is gone");
+    alike_where_python_assigns(
+        &every_char(),
+        |c| literal(&format!("{c}1{c}")),
+        |items| format!("{{{{ [{items}]|map('float')|map('string')|list|tojson }}}}"),
         "reads as a number",
     );
 }
@@ -773,7 +846,8 @@ fn every_character_is_json_and_quoted_as_jinja2_writes_it() {
 
 /// Every character reference reads as Python's `html.unescape` reads it, as
 /// `striptags` ends with: every number one can name, written both ways, and
-/// every name HTML has -- alone, before more letters, and after text.
+/// every name HTML has -- alone, before more letters, and after text --
+/// written in JSON, as the characters of space are.
 #[test]
 #[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_reference_unescapes_as_jinja2_reads_it() {
@@ -788,7 +862,7 @@ fn every_character_reference_unescapes_as_jinja2_reads_it() {
     }
     alike_for_all(
         &items,
-        |items| format!("{{{{ [{items}]|map('striptags')|list }}}}"),
+        |items| format!("{{{{ [{items}]|map('striptags')|list|tojson }}}}"),
         "reference reads",
     );
 }
