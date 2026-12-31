@@ -448,15 +448,19 @@ pub(crate) enum Asked {
 /// declared exception to write where it is wanted.
 fn refusal(named: &Named, offered: Offered) -> String {
     let whom = side(named);
-    let (field, name, form) = match named {
+    // A server's exception says the protocol it is for -- a site's is TLS
+    // alone -- so that one for a server's TLS never opens its SSH.
+    let (field, name, protocol, form) = match named {
         Named::Server(host) => (
             "server",
             host,
+            ", protocol: tls",
             "a server by its host name or its IPv4 address",
         ),
         Named::Site(site) => (
             "served",
             site,
+            "",
             "a site by the host name its certificate is for",
         ),
     };
@@ -470,8 +474,8 @@ fn refusal(named: &Named, offered: Offered) -> String {
     }
     format!(
         "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception named \
-         for it and acknowledged: `cryptographic_exceptions: [{{{field}: {name}, allows: {}}}]` in \
-         the project's file (D-20261227-2253-12)",
+         for it and acknowledged: `cryptographic_exceptions: [{{{field}: {name}{protocol}, \
+         allows: {}}}]` in the project's file (D-20261227-2253-12)",
         offered.allowance().word()
     )
 }
@@ -1794,15 +1798,15 @@ pub(crate) mod tests {
             refusal_of("dynupdate.no-ip.com", Offered::OlderVersion),
             "TLS with dynupdate.no-ip.com: it speaks TLS 1.2 or older alone. atomos agrees \
              nothing older with it but by a declared exception named for it and acknowledged: \
-             `cryptographic_exceptions: [{server: dynupdate.no-ip.com, allows: tls_1_2}]` in the \
-             project's file (D-20261227-2253-12)"
+             `cryptographic_exceptions: [{server: dynupdate.no-ip.com, protocol: tls, allows: \
+             tls_1_2}]` in the project's file (D-20261227-2253-12)"
         );
         assert_eq!(
             refusal_of("s3.example.net", Offered::OlderExchange),
             "TLS with s3.example.net: it agreed none of the key exchanges asked of it -- \
              SecP384r1MLKEM1024 or X25519MLKEM768 under a 256-bit suite. atomos agrees nothing \
              older with it but by a declared exception named for it and acknowledged: \
-             `cryptographic_exceptions: [{server: s3.example.net, allows: \
+             `cryptographic_exceptions: [{server: s3.example.net, protocol: tls, allows: \
              classical_key_agreement}]` in the project's file (D-20261227-2253-12)"
         );
         let site = |offered| {
