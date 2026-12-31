@@ -243,12 +243,12 @@ fn shown_cell(cell: &atomos_json::Value) -> String {
         ("not_built", row) => format!("not built yet: roadmap row {}", json_text(row)),
         ("gap", gap) => match chosen(&gap["subject"]) {
             ("present", subject) => format!(
-                "a gap the configuration writes: finding `{}` for {:?}",
+                "a gap, said by finding `{}` for {:?}",
                 json_text(&gap["finding"]),
                 json_text(subject)
             ),
             _ => format!(
-                "a gap the configuration writes: finding `{}`",
+                "a gap, said by finding `{}`",
                 json_text(&gap["finding"])
             ),
         },
