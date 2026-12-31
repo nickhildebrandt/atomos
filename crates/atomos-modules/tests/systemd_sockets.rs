@@ -261,8 +261,9 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
 /// Requirement: decision 0148, amended 2026-12-27 (the review of block
 /// k3sordered, finding 6) -- a service is ordered for one of two reasons
 /// without systemd's default dependencies, each said by its own name: one
-/// that starts early has its socket listening before `sysinit.target`,
-/// one that no target waits for keeps its socket where every other is.
+/// that starts early -- waited for by its targets or not -- has its socket
+/// listening before `sysinit.target`, one that no target waits for keeps
+/// its socket where every other is.
 /// Technique: equivalence partitioning over [`systemd::Ordering`], the
 /// service's unit and its socket's read for each. Oracle:
 /// systemd.service(5) and systemd.socket(5), "Default Dependencies", and
@@ -273,6 +274,7 @@ fn a_service_s_ordering_says_its_dependencies_and_where_its_socket_listens() {
         (systemd::Ordering::Default, false, false),
         (systemd::Ordering::Early, true, true),
         (systemd::Ordering::Unwaited, true, false),
+        (systemd::Ordering::EarlyWaited, true, true),
     ] {
         let mut rootfs = Rootfs::new();
         let service = Service {
@@ -286,9 +288,14 @@ fn a_service_s_ordering_says_its_dependencies_and_where_its_socket_listens() {
             dropped,
             "{ordering:?}: {unit}"
         );
+        // Before the shutdown, among the targets that wait for one started
+        // early.
+        let before_shutdown = unit.lines().any(|line| {
+            line.strip_prefix("Before=")
+                .is_some_and(|units| units.split(' ').any(|named| named == "shutdown.target"))
+        });
         assert_eq!(
-            unit.contains("Conflicts=shutdown.target\n")
-                && unit.contains("Before=shutdown.target\n"),
+            unit.contains("Conflicts=shutdown.target\n") && before_shutdown,
             dropped,
             "{ordering:?}: {unit}"
         );

@@ -271,8 +271,24 @@ fn handed(
         .unwrap_or_else(PoisonError::into_inner)
         .get(entry)
         .map(|issued| Buffer::from(issued.expose_secret()));
+    // Why the device vault is not open, asked once and let go at once.
+    let shut = giver
+        .kept
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .shut();
     let secret = if let Some(issued) = issued {
         issued
+    } else if let Some(why) = shut.filter(|_| crate::issue::of_a_member(&giver.table, entry)) {
+        // A pair member's certificate not issued at this start, where the
+        // device vault that keeps the one issued before is not open -- not
+        // placed yet, or refused: refused as the device vault is, never
+        // taken for one the keyring cannot issue (decision 0128, F11).
+        return Err(Error::Shut {
+            unit: unit.to_owned(),
+            credential: credential.to_owned(),
+            why,
+        });
     } else if crate::issue::issues(entry) {
         return Err(Error::Unissued {
             unit: unit.to_owned(),
