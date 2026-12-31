@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `certificate-expiring` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `security.certificates.<certificate>`, a finding for each certificate, by the name it is issued for |
+| Item of the machine's status | `security.certificates.<certificate>`, a finding for each certificate, by the name it is issued for |
 | Category | security |
 | Evaluator | `atomos_catalogue::runtime::evaluate::certificate_expiring`, on the machine |
 | Inputs | the certificate's notAfter; the time now |

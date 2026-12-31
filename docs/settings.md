@@ -249,9 +249,9 @@ networks:
   nothing, and the hypervisor's switch carries the VLAN, not the guest; so
   there are no bonds and no tagged networks.
 - **The address is the network's own**: the framed SHA-256
-  (`atomos_cryptography::digest::framed`, the domain `atomos guest hardware
-  address`) of the project's name, the machine's and the network's, its
-  first six bytes with the first octet's low four bits `0010` -- unicast,
+  (`atomos_cryptography::digest::framed`, the domain
+  `"atomos guest hardware address"`) of the project's name, the
+  machine's and the network's, its first six bytes with the first octet's low four bits `0010` -- unicast,
   locally administered, and in the quadrant IEEE 802c-2017 gives to
   addresses an administrator assigns. The same names give the same address
   in every build on every computer, and a network added or taken away moves
@@ -299,7 +299,7 @@ somebody is still standing in front of the machine.
 | --- | --- |
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
 | A single machine's settings without a `hostname` | Its settings name it |
-| A class's device's settings with a `hostname`, at its line | Its image names it at boot, by the class's name and its machine ID ([Q-273](QUESTIONS.md)); a name here would be one device's in the image every device boots. Its settings carry its wiring and disks alone. Which of the two a file is, only the image says: `atomos build` and `atomos install` ask it, `atomos machine check` does not |
+| A class's device's settings with a `hostname`, at its line | Its image names it at boot, by the class's name and its machine ID ([Q-273](QUESTIONS.md)); a name here would be one device's in the image every device boots. Its settings carry its wiring and disks alone. Which of the two a file is, only the image says: `atomos build` and `atomos install` ask it, a check of the settings alone does not |
 | A `socket` that is not a hardware address, a PCI slot, nor a bond | Six lowercase hex pairs, or `pci-` with the domain, bus, device and function in lowercase hex as udev writes them, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
 | A bond of fewer than two sockets | One socket is written on its own, by its address or its slot |
 | A socket in two bonds, or in a bond and bound to a network as well | A socket in a bond carries the bond and nothing else |

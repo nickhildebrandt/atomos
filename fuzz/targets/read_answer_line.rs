@@ -7,6 +7,9 @@
 //! or no answer, never a panic; each read written back on one line and read
 //! again as itself.
 //!
+//! Of the values, `steal` and `unaccounted` are said together or not at
+//! all.
+//!
 //! Checksums: none.
 
 use atomos_test_world::answer::Answer;

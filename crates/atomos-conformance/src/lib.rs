@@ -521,8 +521,8 @@ pub enum Set {
     /// macros the desktop's rulebook allows.
     Unsafe,
     /// The `docs` stage's: the documentation's structure, the links of the
-    /// code's documentation comments among it, and the register of
-    /// technology choices.
+    /// code's documentation comments among it, the paths of the repository
+    /// a hand-written page names, and the register of technology choices.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, the direction between the
@@ -683,6 +683,7 @@ pub const RULES: &[Rule] = &[
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
+    documents::PATHS,
     documents::COMMENT_LINKS,
     documents::CATALOGUE,
     documents::RAISED_ONCE,
@@ -1292,6 +1293,7 @@ mod tests {
             ids(Set::Docs),
             [
                 "C-DOCS-6",
+                "C-DOCS-5",
                 "C-DOCS-8",
                 "C-WARNINGS-1",
                 "C-WARNINGS-2",

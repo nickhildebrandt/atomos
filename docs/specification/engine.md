@@ -2,10 +2,10 @@
 
 The requirements of `atomos-engine`, the library that plans, runs and
 records a build -- each once, with a stable identifier that is never reused
-(decision 0259: the test strategy's specification, a page per area). A test
-names the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-ENGINE-<n>`. Every reader of a moment is fuzzed by the
-target `check_moment` (CONTRIBUTING §7).
+(decision 0259: the test strategy's specification, a page per area). Each
+row is written as [the specification's README](README.md) says; this page's
+ids are `REQ-ENGINE-<n>`. Every reader of a moment is fuzzed by the target
+`check_moment` (CONTRIBUTING §7).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -9,7 +9,8 @@
 //! says, then the frame read whole -- as often as one connection carries
 //! requests (`relay::REQUESTS`). `read_instance_frames` reads the frames
 //! as bytes already cut; this one reads them as the listener takes them
-//! off the stream.
+//! off the stream. The guest is any virtual machine instance of the node,
+//! and what it sends a guest's root may write.
 //!
 //! What is checked, and nothing more: nothing panics; a request read is
 //! the very bytes the stream began with at that place, written again as

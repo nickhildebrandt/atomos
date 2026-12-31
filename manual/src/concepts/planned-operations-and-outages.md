@@ -103,6 +103,7 @@ services would run at two sites. With two sites, a broken link between
 them stops nothing and switches nothing: each site goes on, and only an
 administrator's command moves a service.
 
+
 ## Smaller only by moving
 
 A cluster never shrinks in place: it grows, and lost hardware is

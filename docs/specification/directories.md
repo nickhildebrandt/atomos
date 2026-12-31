@@ -1,16 +1,16 @@
 # Specification: a person's directories
 
 The requirements of the one reader of a person's directories,
-`atomos-directories` (roadmap M22.621; CONTRIBUTING §5d rule 28): the
-base directories of the XDG Base Directory Specification 0.8 as the
-environment's variables name them, and the user directories of
-xdg-user-dirs as `user-dirs.dirs` (user-dirs.dirs(5)) names them -- each
-once, with a stable identifier that is never reused (decision 0259). A test
-names the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-DIRECTORIES-<n>`. A place found wrongly puts a person's
-files, a program's state or its journal key where nobody looks for them,
-visibly and recoverably, and `user-dirs.dirs` is the person's own file,
-inside their trust: the integrity level is major.
+`atomos-directories` (roadmap M22.621; CONTRIBUTING §5d rule 28): the base
+directories of the XDG Base Directory Specification 0.8 as the environment's
+variables name them, and the user directories of xdg-user-dirs as
+`user-dirs.dirs` (user-dirs.dirs(5)) names them -- each once, with a stable
+identifier that is never reused (decision 0259). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-DIRECTORIES-<n>`. A place found wrongly puts a person's files, a
+program's state or its journal key where nobody looks for them, visibly and
+recoverably, and `user-dirs.dirs` is the person's own file, inside their
+trust: the integrity level is major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -4,10 +4,10 @@ The requirements of atomos's own replication of the volumes that do not
 replicate themselves ([decision
 0127](../decisions/0127-volumes-replicated-by-atomos.md), the crate
 `atomos-replication`), each once, with a stable identifier that is never
-reused (decision 0259: the test strategy's specification, a page per
-area). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-REPLICATION-<n>`. The first nine are the
-properties the model check holds the shipped agent to
+reused (decision 0259: the test strategy's specification, a page per area).
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-REPLICATION-<n>`. The first nine are the properties the
+model check holds the shipped agent to
 (`crates/atomos-replication/tests/model.rs`, decision 0127 rule 12); a
 failure of any can lose or silently corrupt a volume's data, so each is
 critical (decision 0259, section 6). The rest are what the crate's own

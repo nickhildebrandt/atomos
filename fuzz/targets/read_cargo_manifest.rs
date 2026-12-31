@@ -17,6 +17,11 @@
 //!   (`atomos-programs`) and the Debian package's assets are read back the
 //!   same from the shape they are written in again.
 //!
+//! Its seed `escaped-assets` holds the escapes `\e` and `\b` in a Debian
+//! package's assets, as a smoke run's crash did (2026-12-29): the
+//! target's own writer wrote their control characters as they are, which
+//! a basic string may not hold, and escapes every one now.
+//!
 //! Checksums: none.
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};

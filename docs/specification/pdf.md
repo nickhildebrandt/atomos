@@ -10,9 +10,7 @@ roadmap M22.200), the document budget every crate of the engine draws on
 (`atomos-budget`) and the reference lab it is judged by
 (`atomos-pdf-lab`, roadmap M22.193) -- each once,
 with a stable identifier that is never reused (decision 0259: the test
-strategy's specification, a page per area). A test names the requirement
-it verifies in the first line of its doc comment, as `Verifies:
-REQ-PDF-<n>`. Every parser of a document that comes from outside the
+strategy's specification, a page per area). Each row is written as [the specification's README](README.md) says; this page's ids are `REQ-PDF-<n>`. Every parser of a document that comes from outside the
 machine is at least of major integrity; the budget, repair's choice of
 an object and the revisions' offsets are critical, because a wrong
 revision boundary makes a signature's check lie and a budget that lets a

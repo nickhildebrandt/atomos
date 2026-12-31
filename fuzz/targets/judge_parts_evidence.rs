@@ -12,6 +12,8 @@
 //! is, the verdict says each red, fails exactly where it names one, ends as
 //! its status says, says what the parts' images carry, and is the same
 //! judged again; an image that does not read is a red of its run's record.
+//! Its seeds are two parts each of one image of one build, and the same
+//! with a planted second build.
 //!
 //! Checksums: none.
 

@@ -327,7 +327,7 @@ it before any pool exists: 32 bytes of the kernel's random generator and the
 TPM's random bytes (`TPM2_GetRandom`, `atomos_cryptography::tpm::Tpm::random`),
 drawn in an HMAC session salted by the storage key that encrypts the TPM's
 answer, so nothing on the bus reads them, combined by HKDF-SHA256 under
-`atomos device key`. The installation is `atomos_tpm::device`: `begin` makes
+`"atomos device key"`. The installation is `atomos_tpm::device`: `begin` makes
 K, removes every seal left before from every ESP -- one that stays refuses
 the whole --, and on each ESP writes K's escrow to the
 project's recovery key where the image carries it (`escrow`) and the vault's master key wrapped under
@@ -355,7 +355,7 @@ It signs nothing a caller names. Its operations are typed:
 | --- | --- | --- |
 | `journal-anchor.create` | nothing | a new anchor key: the halves to keep, its public half (`SubjectPublicKeyInfo`, DER) and its TPM name |
 | `journal-anchor.check` | a kept key | its public half, where it is the anchor key this TPM made under this image's moment |
-| `journal-anchor.sign-boot-start` | a kept key, the boot ID, the anchor count, the epoch key's public half | an ECDSA signature, DER, over `atomos journal boot start v1`, a nought, and the three -- the boot ID asked for must be the running boot's |
+| `journal-anchor.sign-boot-start` | a kept key, the boot ID, the anchor count, the epoch key's public half | an ECDSA signature, DER, over `"atomos journal boot start v1"`, a nought, and the three -- the boot ID asked for must be the running boot's |
 | `brake-checkpoint.create` | nothing | a new checkpoint key of the brake log: the halves to keep and its public half |
 | `brake-checkpoint.sign-checkpoint` | a kept key, the tree's size and root, `anchored` and `pruned` where the log has them | an ECDSA signature, DER, over the ledger's namespace and the brake log's checkpoint, its origin `atomos-brake` -- pruned at most at its size |
 | `attestation.create` | nothing | a new attestation key: the halves to keep and its public area (`TPM2B_PUBLIC`), which a verifier reads its Name and scheme from |

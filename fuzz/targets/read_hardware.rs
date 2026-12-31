@@ -20,6 +20,8 @@
 //! same each time -- never a crash -- and a record read is written again
 //! line for line.
 //!
+//! The capability `graphics` is held to the graphics cards (decision 0407).
+//!
 //! Checksums: none.
 
 use atomos_hardware::{cpulist, disk, free, inventory, sysfs};
