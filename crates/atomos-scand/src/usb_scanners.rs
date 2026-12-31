@@ -524,7 +524,7 @@ mod tests {
         /// What it went through once `reached` -- `what` -- holds of it,
         /// looked at as each change is told, within [`Timeout::Answer`].
         fn reached(&self, what: &str, reached: impl Fn(&Went) -> bool) -> MutexGuard<'_, Went> {
-            self.changed.awaited(what, Timeout::Answer.duration(), || {
+            self.changed.awaited(what, Timeout::Answer, || {
                 reached(&self.went.lock().expect("the device"))
             });
             self.went.lock().expect("the device")
@@ -646,7 +646,7 @@ mod tests {
         let futex = "futex"
             .parse::<SystemCall>()
             .expect("a call of the kernel's table");
-        task.asleep_in(futex, Timeout::Answer.duration()).is_ok()
+        task.asleep_in(futex, Timeout::Answer).is_ok()
     }
 
     /// The end of the call `ended` tells, within an answer's time: a call
