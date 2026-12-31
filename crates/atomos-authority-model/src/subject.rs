@@ -7,15 +7,22 @@
 //!
 //! | Kind | Fields read | Resolved by the authority |
 //! | --- | --- | --- |
-//! | `unix-process` | `pidfd` (`h`) | that pidfd, its user from the kernel |
-//! | `unix-process` | `pid` (`u`) and `start-time` (`t`) | `pidfd_open(2)` of the pid, the process's start time checked against the one given while the pidfd is held |
+//! | `unix-process` | `pidfd` (`h`) and `uid` (`i`) | that pidfd, its user from the kernel, held against a `uid` given |
+//! | `unix-process` | `pid` (`u`), `start-time` (`t`) and `uid` (`i`) | `pidfd_open(2)` of the pid, the process's start time checked against the one given while the pidfd is held, and its user against a `uid` given |
 //! | `system-bus-name` | `name` (`s`), a unique name | the bus's `GetConnectionCredentials`, its `ProcessFD` |
 //!
-//! A `uid` the caller gives is never read (the CVE-2018-1116 class: a
-//! caller that names a user names whom it likes); the user is always the
-//! kernel's. A start time of `0`, which polkit's clients send for "look it
-//! up", and a process named by its pid alone, are refused: a pid alone
-//! names whichever process holds the number by the time it is looked up.
+//! A `uid` the caller gives is never taken for the user (the
+//! CVE-2018-1116 class: a caller that names a user names whom it likes);
+//! the user is always the kernel's. Beside a pidfd, or a pid and a start
+//! time, it is held against the kernel's, as polkit holds it since that
+//! CVE: a mechanism names the user its client asked as, and a process that
+//! runs as another by the time it is resolved -- one that executed another
+//! user's program since it asked, an exec race -- is refused. polkit's
+//! `-1`, a user not known, holds nothing; any other value below 0, or a
+//! `uid` of another type, is refused. A start time of `0`, which polkit's
+//! clients send for "look it up", and a process named by its pid alone,
+//! are refused: a pid alone names whichever process holds the number by
+//! the time it is looked up.
 //! A field of another name is passed over, as polkit passes it over; a
 //! field of a known name and another type is refused, and any field given
 //! twice. Every other kind --
@@ -48,16 +55,26 @@ pub type Details = BTreeMap<String, String>;
 /// Who a caller says the subject is, before the kernel is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claim<'a> {
-    /// A process by a pidfd the message carries: the index of the
-    /// descriptor among the message's.
-    Pidfd(u32),
+    /// A process by a pidfd the message carries, and the user the
+    /// mechanism says it asked as, where it says one.
+    Pidfd {
+        /// The index of the descriptor among the message's.
+        index: u32,
+        /// The user it must run as: `None` where none was given, or
+        /// polkit's `-1`.
+        uid: Option<u32>,
+    },
     /// A process by its pid and its start time, in clock ticks since boot,
-    /// as `/proc/<pid>/stat`'s 22nd field says it.
+    /// as `/proc/<pid>/stat`'s 22nd field says it, and the user the
+    /// mechanism says it asked as, where it says one.
     Started {
         /// Its pid.
         pid: u32,
         /// Its start time.
         start: u64,
+        /// The user it must run as: `None` where none was given, or
+        /// polkit's `-1`.
+        uid: Option<u32>,
     },
     /// A connection to the bus by its unique name.
     BusName(&'a str),
@@ -136,11 +153,18 @@ pub fn read(value: &Value) -> Result<Claim<'_>, Error> {
     }
     match kind.as_str() {
         "unix-process" => {
+            let uid = match fields.get("uid") {
+                Some(Value::Int32(-1)) | None => None,
+                Some(Value::Int32(uid)) => {
+                    Some(u32::try_from(*uid).map_err(|_| Error::Field("uid"))?)
+                }
+                Some(_) => return Err(Error::Field("uid")),
+            };
             if let Some(pidfd) = fields.get("pidfd") {
                 let Value::UnixFd(index) = pidfd else {
                     return Err(Error::Field("pidfd"));
                 };
-                return Ok(Claim::Pidfd(*index));
+                return Ok(Claim::Pidfd { index: *index, uid });
             }
             let pid = match fields.get("pid") {
                 Some(Value::Uint32(pid)) if *pid > 0 => Some(*pid),
@@ -153,7 +177,7 @@ pub fn read(value: &Value) -> Result<Claim<'_>, Error> {
                 Some(_) => return Err(Error::Field("start-time")),
             };
             match (pid, start) {
-                (Some(pid), Some(start)) => Ok(Claim::Started { pid, start }),
+                (Some(pid), Some(start)) => Ok(Claim::Started { pid, start, uid }),
                 _ => Err(Error::Unnamed),
             }
         }
