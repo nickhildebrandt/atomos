@@ -103,6 +103,40 @@ fn the_program_without_a_table_that_reads_serves_nothing() {
     }
 }
 
+/// Verifies: REQ-SEC-4. A system bus's address that is no text is
+/// refused, never replaced by the bus's usual place: the program ends with
+/// 1, saying so, its table read and nothing served. Technique: fault
+/// injection. Oracle: `atomos_dbus::address::of_the_process`, the one
+/// reader of the address (coretech-r126 E-1).
+#[test]
+fn the_program_refuses_a_bus_address_that_is_no_text() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let directory = atomos_testkit::shallow::directory("authority-address").expect("a directory");
+    let written = directory.path().join("table.json");
+    std::fs::write(&written, table().json().expect("written")).expect("the table");
+    let child = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-authority"))
+        .arg(&written)
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            std::ffi::OsString::from_vec(b"unix:path=/run/\xff".to_vec()),
+        )
+        .env("NOTIFY_SOCKET", directory.path().join("nobody"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the program starts");
+    let (code, out) = ended_saying(child);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains(
+            "the system bus's address could not be read: DBUS_SYSTEM_BUS_ADDRESS holds no UTF-8 \
+             text"
+        ),
+        "{out}"
+    );
+}
+
 /// Verifies: REQ-SEC-242. The program serves its bus once its name is its
 /// own, answers a check of the caller's own process at once -- an action
 /// the image lacks, which no dialog answers yet -- and records it; a second

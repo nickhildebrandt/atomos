@@ -62,7 +62,7 @@ proptest! {
         let said = |ids: [u32; 4]| ids.map(|id| id.to_string()).join("\t");
         let listed: Vec<String> = supplementary.iter().map(u32::to_string).collect();
         let text = format!(
-            "Name:\tx\nUid:\t{}\nGid:\t{}\nGroups:\t{}\n",
+            "Name:\tx\nUid:\t{}\nGid:\t{}\nGroups:\t{} \n",
             said(users),
             said(groups),
             listed.join(" ")
@@ -95,20 +95,21 @@ fn files_that_do_not_say_it_read_as_nothing() {
         None
     );
     for text in [
-        "Gid:\t1\t1\t1\t1\nGroups:\t\n",
-        "Uid:\t1\t1\t1\t1\nGroups:\t\n",
+        "Gid:\t1\t1\t1\t1\nGroups:\t \n",
+        "Uid:\t1\t1\t1\t1\nGroups:\t \n",
         "Uid:\t1\t1\t1\t1\nGid:\t1\t1\t1\t1\n",
-        "Uid:\t1\t1\t1\t1\nGid:\t1\t1\t1\t1\nGroups:\tten\n",
-        "Uid:\t1\nGid:\t1\t1\t1\t1\nGroups:\t\n",
+        "Uid:\t1\t1\t1\t1\nGid:\t1\t1\t1\t1\nGroups:\tten \n",
+        "Uid:\t1\nGid:\t1\t1\t1\t1\nGroups:\t \n",
+        "Uid:\t1\t1\t1\t1\nGid:\t1\t1\t1\t1\nGroups:\t\n",
     ] {
         assert_eq!(status::read(text), None, "{text:?}");
     }
     // The set-user-ID program between its exec and its own setuid(2).
-    let mixed = status::read("Uid:\t1001\t0\t0\t0\nGid:\t1001\t1001\t1001\t1001\nGroups:\t\n")
+    let mixed = status::read("Uid:\t1001\t0\t0\t0\nGid:\t1001\t1001\t1001\t1001\nGroups:\t \n")
         .expect("read");
     assert_eq!(mixed.single(), None);
     assert_eq!(
-        status::read("Uid:\t2\t2\t2\t2\nGid:\t4\t4\t4\t4\nGroups:\t\n")
+        status::read("Uid:\t2\t2\t2\t2\nGid:\t4\t4\t4\t4\nGroups:\t \n")
             .and_then(|identity| identity.single()),
         Some((2, BTreeSet::from([4])))
     );
