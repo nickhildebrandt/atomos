@@ -20,6 +20,7 @@ use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 use crate::error::Location;
+use crate::expectations::subjects::Id;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
@@ -125,7 +126,7 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
     };
     let origin = Origin::in_the_project(field, Some(place));
     Some(Expectation {
-        id: super::operators_test(&test.name.value),
+        id: Id::of(super::operators_test(&test.name.value)),
         level,
         origin,
         check: Check::CommandSucceeds { argv },

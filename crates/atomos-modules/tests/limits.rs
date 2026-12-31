@@ -499,7 +499,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             script.push_str(&asked(&claim.id, "broken", command));
             script.push_str(&asked(&claim.id, "mending", mends));
             script.push_str(&asked(&claim.id, "mended", command));
-            if tunnelled.contains(&claim.id) {
+            if tunnelled.contains(&claim.id.to_string()) {
                 uncounted_asked.push_str(&asked(&claim.id, "uncounted", command));
             }
         }
@@ -542,7 +542,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             .chain(
                 claims
                     .iter()
-                    .filter(|claim| tunnelled.contains(&claim.id))
+                    .filter(|claim| tunnelled.contains(&claim.id.to_string()))
                     .map(|claim| format!("{} uncounted failed", claim.id)),
             )
             .collect();

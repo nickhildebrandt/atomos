@@ -28,6 +28,7 @@ use super::{
     unreachable,
 };
 use crate::error::Location;
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::networks::{parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
@@ -87,7 +88,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
     out.push(Expectation {
         // Another port for a moment, and the one it was.
         breaker: Breaker::OfItsKind,
-        id: format!("wireguard:listens/{network}"),
+        id: Id::of(format!("wireguard:listens/{network}")),
         level: Level::Three,
         origin: written(config, PORT, access.port.as_ref().map(crate::schema::at)),
         check: Check::WireguardListens {
@@ -99,7 +100,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
     out.push(Expectation {
         // No key for a moment, and the one it held.
         breaker: Breaker::OfItsKind,
-        id: format!("wireguard:keyed/{network}"),
+        id: Id::of(format!("wireguard:keyed/{network}")),
         level: Level::Three,
         origin: joined.clone(),
         // A key: the vault's, handed over by the keyring.
@@ -111,7 +112,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
         let address = &peer.address.value;
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("wireguard:peer/{network}/{}", peer.name.value),
+            id: Id::of(format!("wireguard:peer/{network}/{}", peer.name.value)),
             level: Level::Two,
             origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
             // The key, and the one address it may send from and no other,
@@ -125,7 +126,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
         });
         out.push(Expectation {
             breaker: unreachable(address),
-            id: format!("wireguard:routed/{network}/{}", peer.name.value),
+            id: Id::of(format!("wireguard:routed/{network}/{}", peer.name.value)),
             level: Level::Two,
             origin: written(config, ADDRESS, Some(crate::schema::at(&peer.address))),
             // What is sent to the peer's address leaves through the
@@ -176,7 +177,7 @@ fn sealed(config: &Config, access: &WireGuard, device: &str) -> Option<Expectati
         .find_map(|peer| peer.address.value.parse().ok())?;
     Some(Expectation {
         breaker: super::firewall::without_rules("output", &format!("\"{device}\"")),
-        id: format!("wireguard:sealed/{}", access.network.value),
+        id: Id::of(format!("wireguard:sealed/{}", access.network.value)),
         level: Level::Two,
         origin: written(config, BLOCK, None),
         check: Check::SentRefused {
@@ -215,7 +216,7 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
         };
         out.push(Expectation {
             breaker: breaker.clone(),
-            id: format!("wireguard:joined/{network}/{}", peer.name.value),
+            id: Id::of(format!("wireguard:joined/{network}/{}", peer.name.value)),
             level: Level::Four,
             origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
             check: Check::JoinedAs {
@@ -227,7 +228,7 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
         if let Some(tunnel) = peer.tunnel.as_ref().filter(|_| peer.whole_tunnel()) {
             out.push(Expectation {
                 breaker,
-                id: format!("wireguard:out/{network}/{}", peer.name.value),
+                id: Id::of(format!("wireguard:out/{network}/{}", peer.name.value)),
                 level: Level::Four,
                 origin: written(config, TUNNEL, Some(crate::schema::at(tunnel))),
                 check: Check::JoinedAs {
@@ -258,7 +259,7 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
             mends: again(device),
             outcome: Outcome::Otherwise,
         },
-        id: format!("wireguard:test_peer/{}", access.network.value),
+        id: Id::of(format!("wireguard:test_peer/{}", access.network.value)),
         level: Level::Two,
         origin: written(config, NETWORK, Some(crate::schema::at(&access.network))),
         check: Check::WireguardPeer {
@@ -289,7 +290,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
             mends: again(device),
             outcome: Outcome::Otherwise,
         },
-        id: format!("wireguard:up/{network}"),
+        id: Id::of(format!("wireguard:up/{network}")),
         level: Level::Three,
         origin: joined.clone(),
         // Up, and holding the machine's address on the network alone --
@@ -307,7 +308,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
     });
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("wireguard:proxied/{network}"),
+        id: Id::of(format!("wireguard:proxied/{network}")),
         level: Level::Two,
         origin: joined.clone(),
         // By its path: a network's interface may hold a dot.
@@ -325,7 +326,10 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
                 mends: setting_written(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
                 outcome: Outcome::Silent,
             },
-            id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
+            id: Id::of(format!(
+                "wireguard:answered_for/{network}/{}",
+                peer.name.value
+            )),
             level: Level::Four,
             origin: written(config, ADDRESS, Some(crate::schema::at(&peer.address))),
             check: Check::AnswersFor {
@@ -338,7 +342,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
     if let Some(nobody) = nobody_s(config, access) {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("wireguard:answers_for_peers_alone/{network}"),
+            id: Id::of(format!("wireguard:answers_for_peers_alone/{network}")),
             level: Level::Four,
             origin: joined,
             check: Check::AnswersFor {

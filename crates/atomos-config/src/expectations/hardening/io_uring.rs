@@ -23,6 +23,7 @@
 //! are given an instance.
 
 use super::super::{Breaker, Check, Expectation, Level, Origin, setting_written};
+use crate::expectations::subjects::Id;
 
 /// The kernel's switch, `kernel.io_uring_disabled`: its file under
 /// `/proc/sys`, which a breaker writes.
@@ -60,7 +61,7 @@ pub(super) fn io_uring_refused() -> Vec<Expectation> {
                 mends: setting_written(SWITCH_PATH, REFUSED),
                 outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
-            id: format!("hardening:io_uring/refused/{side}"),
+            id: Id::of(format!("hardening:io_uring/refused/{side}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {

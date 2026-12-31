@@ -31,6 +31,7 @@ use atomos_test_world::answer::{HOSTED, Taken};
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use crate::expectations::subjects::Id;
 use crate::layers::{
     BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, PID_MAX,
     PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU,
@@ -784,7 +785,7 @@ fn workload_unpressed() -> Expectation {
             ),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "layers:workload_unpressed".to_owned(),
+        id: Id::of("layers:workload_unpressed"),
         level: Level::Two,
         origin: Origin::defaulted("layers"),
         check: Check::CommandSucceeds {
@@ -906,7 +907,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
             ),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "layers:killed_in_order".to_owned(),
+        id: Id::of("layers:killed_in_order"),
         level: Level::Three,
         origin: Origin::defaulted("layers"),
         check: Check::Attack {
@@ -924,7 +925,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
         Expectation {
             // Broken by a drop-in read after atomos-init's, which keeps none.
             breaker: dropped_in(BASE, Section::Slice, "MemoryMin=0\n"),
-            id: "layers:floor".to_owned(),
+            id: Id::of("layers:floor"),
             level: Level::Two,
             origin: origin(),
             check: Check::CommandSucceeds {
@@ -946,7 +947,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
             // Broken by a drop-in read after atomos-init's, which throttles
             // nothing.
             breaker: dropped_in(WORKLOAD, Section::Slice, "MemoryHigh=infinity\n"),
-            id: "layers:workload_bounded".to_owned(),
+            id: Id::of("layers:workload_bounded"),
             level: Level::Two,
             origin: origin(),
             check: Check::CommandSucceeds {
@@ -995,7 +996,7 @@ fn manager_share() -> Expectation {
             Section::Scope,
             &format!("CPUWeight={WORKLOAD_CPU}\n"),
         ),
-        id: "layers:manager_share".to_owned(),
+        id: Id::of("layers:manager_share"),
         level: Level::Two,
         origin: Origin::defaulted("layers"),
         check: Check::CommandSucceeds {
@@ -1050,7 +1051,7 @@ fn tasks_from_the_start() -> Expectation {
     Expectation {
         // Broken by the command line read with the kernel's first pid_max.
         breaker: the_command_line_saying("sysctl.kernel.pid_max=", "32768"),
-        id: "layers:tasks_from_the_start".to_owned(),
+        id: Id::of("layers:tasks_from_the_start"),
         level: Level::Two,
         origin: Origin::defaulted("layers"),
         check: Check::CommandSucceeds {
@@ -1188,7 +1189,7 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
     );
     Expectation {
         breaker: dropped_in(SENTINEL, Section::Unit, "PartOf=workload.slice\n"),
-        id: "layers:lower_layers_serve".to_owned(),
+        id: Id::of("layers:lower_layers_serve"),
         level: Level::Three,
         origin: Origin::defaulted("layers"),
         check: Check::Attack {

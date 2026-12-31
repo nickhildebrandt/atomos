@@ -262,7 +262,7 @@ fn every_interface_the_receiver_is_bound_to_is_claimed_up() {
     );
     let claimed: Vec<String> = atomos_config::expectations::derive(&config)
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     let mut bound = Vec::new();
     for network in config.pushed_from() {

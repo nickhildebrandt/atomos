@@ -20,6 +20,7 @@
 //! certificate, and the authority it is taken by outside the domain.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::telemetry::{AUTHORITY, Named, SECURITY_AUTHORITY, SECURITY_UNIT, UNIT};
 
@@ -101,7 +102,7 @@ fn shipping(receiver: Named<'_>, shipper: &Shipper) -> Vec<Expectation> {
                 "what the shipper said in this boot's journal when it started, which the \
                  journal keeps until the machine starts again",
             ),
-            id: format!("telemetry:reads/{kind}to"),
+            id: Id::of(format!("telemetry:reads/{kind}to")),
             level: Level::Three,
             origin: Origin::placed(to, receiver.to),
             check: Check::CommandOutputContains {
@@ -118,7 +119,7 @@ fn shipping(receiver: Named<'_>, shipper: &Shipper) -> Vec<Expectation> {
         // directory: whether the receiver takes it is the receiver's to say.
         Expectation {
             breaker: covered(&format!("/run/credentials/{unit}")),
-            id: format!("telemetry:{kind}given"),
+            id: Id::of(format!("telemetry:{kind}given")),
             level: Level::Three,
             origin: Origin::placed(to, receiver.to),
             check: Check::CommandSucceeds {
@@ -135,7 +136,7 @@ fn shipping(receiver: Named<'_>, shipper: &Shipper) -> Vec<Expectation> {
     if let Some(authority) = receiver.authority {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("telemetry:{kind}authority"),
+            id: Id::of(format!("telemetry:{kind}authority")),
             level: Level::Two,
             origin: Origin::placed(authority_field, authority),
             check: Check::FileEquals {

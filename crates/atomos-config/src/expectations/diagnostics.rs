@@ -13,6 +13,7 @@
 //! then.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 
 /// The record's socket unit, which `sockets.target` wants.
@@ -29,7 +30,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             mends: format!("systemctl start {RECORD_UNIT}"),
             outcome: Outcome::Otherwise,
         },
-        id: "diagnostics:record_listens".to_owned(),
+        id: Id::of("diagnostics:record_listens"),
         level: Level::Two,
         // The block itself, whatever it raises: the record listens
         // wherever it is written.

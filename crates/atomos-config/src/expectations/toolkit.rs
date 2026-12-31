@@ -45,6 +45,7 @@
 use atomos_programs::Program;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Translated};
+use crate::expectations::subjects::Id;
 
 /// A message of a toolkit's catalogue a desktop session's claims ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,7 +271,7 @@ pub(super) fn claims(locale: &str, carried: &[&Program], origin: &Origin) -> Vec
                 mends: mends.join(" && "),
                 outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
-            id: format!("desktop:translated/{domain}"),
+            id: Id::of(format!("desktop:translated/{domain}")),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::Translated {

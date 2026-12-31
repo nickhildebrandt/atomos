@@ -161,7 +161,7 @@ pub(crate) fn kept_on_while_it_runs(at: &Path) {
         .iter()
         .flat_map(|held| [held.claim("kept_on"), held.claim("kept_through_isolation")])
         .collect();
-    let ids: Vec<String> = claims.iter().map(|claim| claim.id.clone()).collect();
+    let ids: Vec<String> = claims.iter().map(|claim| claim.id.to_string()).collect();
     let unbroken = unbroken_but(&ids, &kept);
     let mut arguments = vec!["--yes"];
     // Of what is done to the machine, its clean reboot alone: the

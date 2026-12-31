@@ -65,6 +65,7 @@ use atomos_uefi_variables::{EFIVARS, Variable, Vendor};
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::update::{
     BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
@@ -175,7 +176,7 @@ fn braked(config: &Config, limits: &atomos_brake::limits::Limits) -> Vec<Expecta
             });
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("updates:brake_{}", class.word()),
+                id: Id::of(format!("updates:brake_{}", class.word())),
                 level: Level::One,
                 origin: written.map_or_else(
                     || Origin::defaulted(field),
@@ -198,7 +199,7 @@ fn braked(config: &Config, limits: &atomos_brake::limits::Limits) -> Vec<Expecta
 fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: "updates:recovery".to_owned(),
+        id: Id::of("updates:recovery"),
         level: Level::One,
         origin: Origin::at("recovery.key", recovery.at),
         check: Check::FileContains {
@@ -218,7 +219,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 mends: "mv /run/atomos-broken-volatile-root /run/systemd/volatile-root".to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "updates:slot".to_owned(),
+            id: Id::of("updates:slot"),
             level: Level::Two,
             origin: origin.clone(),
             // The first that does not hold, said.
@@ -246,7 +247,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     .to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "updates:blessed".to_owned(),
+            id: Id::of("updates:blessed"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -359,7 +360,7 @@ fn anchor_indices(origin: Origin) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:anchor_indices".to_owned(),
+        id: Id::of("updates:anchor_indices"),
         level: Level::Two,
         origin,
         // The unit's own limit, three minutes, and a minute for a start job
@@ -385,7 +386,7 @@ fn restarted(config: &Config) -> Option<Expectation> {
     let desktop = config.desktop.as_ref()?;
     Some(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "updates:restart".to_owned(),
+        id: Id::of("updates:restart"),
         level: Level::One,
         origin: Origin::placed("desktop", desktop),
         check: Check::FileContains {
@@ -415,7 +416,7 @@ fn restarted(config: &Config) -> Option<Expectation> {
 fn hardware_claims(origin: &Origin, draws: bool) -> Vec<Expectation> {
     let held = |id: &str, hidden: &str| Expectation {
         breaker: super::dropped_in(HARDWARE, super::Section::Service, hidden),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Two,
         origin: origin.clone(),
         check: Check::HardwareSeen {
@@ -732,7 +733,7 @@ fn floored(origin: Origin, settable: bool) -> Expectation {
             mends: NAMED_AGAIN.to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: FLOOR_CLAIM.to_owned(),
+        id: Id::of(FLOOR_CLAIM),
         level: Level::Three,
         origin,
         check: floored_on_the_machine(Half::Counter, settable),
@@ -781,7 +782,7 @@ fn recorded(origin: Origin, settable: bool) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:recorded".to_owned(),
+        id: Id::of("updates:recorded"),
         level: Level::Three,
         origin,
         check: floored_on_the_machine(Half::Record, settable),
@@ -833,7 +834,7 @@ fn checks_fall_back(origin: Origin) -> Expectation {
             super::Section::Unit,
             "Requires=systemd-journald.service\nAfter=systemd-journald.service\n",
         ),
-        id: "updates:checks_fall_back".to_owned(),
+        id: Id::of("updates:checks_fall_back"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -858,7 +859,7 @@ fn checks_ordered(origin: Origin) -> Expectation {
             super::Section::Unit,
             "Requires=systemd-journald.service\n",
         ),
-        id: "updates:checks_ordered".to_owned(),
+        id: Id::of("updates:checks_ordered"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -895,7 +896,7 @@ fn confined(
     let expected = lines.join("\n") + "\n";
     Expectation {
         breaker: super::dropped_in(file, super::Section::Service, undone),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -1014,7 +1015,7 @@ fn pinned_to_nothing(origin: Origin) -> Expectation {
                 .to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:unpinned".to_owned(),
+        id: Id::of("updates:unpinned"),
         level: Level::Two,
         origin,
         check: bash(&unpinned(EFIVARS, "/efi")),
@@ -2660,7 +2661,7 @@ esac
         let ids = |config: &crate::schema::Config| -> Vec<String> {
             super::derive(config)
                 .into_iter()
-                .map(|claim| claim.id)
+                .map(|claim| String::from(claim.id))
                 .collect()
         };
         assert_eq!(

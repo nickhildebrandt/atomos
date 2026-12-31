@@ -23,6 +23,7 @@
 //! run rather than as passed.
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+use crate::expectations::subjects::Id;
 use crate::schema::FileCopy;
 
 /// Five claims per declared copy.
@@ -35,7 +36,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
 
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("files:present{to}"),
+            id: Id::home(format!("files:present{to}")),
             level: Level::One,
             origin: origin.clone(),
             check: Check::PathIs {
@@ -53,7 +54,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             // to change.
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("files:directory{to}"),
+                id: Id::home(format!("files:directory{to}")),
                 level: Level::One,
                 origin: Origin::placed("files.recursive", recursive),
                 check: Check::PathIs {
@@ -63,7 +64,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             });
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("files:tree{to}"),
+                id: Id::home(format!("files:tree{to}")),
                 level: Level::One,
                 // Validation refuses `recursive` without `dot_files`, so the
                 // answer is there by the time anything is derived. Its place
@@ -106,7 +107,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
     }
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("files:content{to}"),
+        id: Id::home(format!("files:content{to}")),
         level: Level::One,
         origin,
         check: Check::FileMatchesSource {
@@ -120,7 +121,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
     // is which is the difference between a default and a guess (§6a).
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("files:mode{to}"),
+        id: Id::home(format!("files:mode{to}")),
         level: Level::One,
         origin: file.mode.as_ref().map_or_else(
             || Origin::defaulted("files.mode"),
@@ -140,7 +141,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
 
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("files:owner{to}"),
+        id: Id::home(format!("files:owner{to}")),
         level: Level::Two,
         origin: file.owner.as_ref().map_or_else(
             || Origin::defaulted("files.owner"),
@@ -154,7 +155,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
 
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("files:group{to}"),
+        id: Id::home(format!("files:group{to}")),
         level: Level::Two,
         origin: file.group.as_ref().map_or_else(
             || Origin::defaulted("files.group"),

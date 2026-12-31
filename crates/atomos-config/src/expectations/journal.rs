@@ -28,6 +28,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, answers, quoted, reading,
 };
 use crate::accounts::OF_THE_MOMENT;
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::journal::{
     DATASET, DIRECTORY, FLUSH, RECORD_DIRECTORY, RELINQUISH, RETENTION, SYNCHRONISED_STOP,
@@ -116,7 +117,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "journal:no_log_files".to_owned(),
+            id: Id::of("journal:no_log_files"),
             // What the machine does once it runs: nothing writes a file of
             // its own where logs are kept.
             level: Level::Three,
@@ -135,7 +136,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: set("ForwardToSyslog", "yes"),
-            id: "journal:not_forwarded".to_owned(),
+            id: Id::of("journal:not_forwarded"),
             // Debian has journald hand every line to a syslog daemon, and an
             // atomos machine has none: what is in effect never says so.
             level: Level::Two,
@@ -144,7 +145,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
-            id: "journal:read_whole".to_owned(),
+            id: Id::of("journal:read_whole"),
             // journald names a file of its configuration only to say a line
             // of it was not read: an unknown key, a value it could not parse.
             level: Level::Three,
@@ -156,14 +157,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: set("Compress", "no"),
-            id: "journal:compressed".to_owned(),
+            id: Id::of("journal:compressed"),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
             check: is("Compress", "yes"),
         },
         Expectation {
             breaker: set("RuntimeMaxUse", "1G"),
-            id: "journal:in_memory_at_most".to_owned(),
+            id: Id::of("journal:in_memory_at_most"),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
             check: is(
@@ -173,7 +174,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: set("SystemMaxFileSize", "128M"),
-            id: "journal:files_at_most".to_owned(),
+            id: Id::of("journal:files_at_most"),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
             check: is(
@@ -228,7 +229,7 @@ fn kept_for(config: &Config) -> Expectation {
     );
     Expectation {
         breaker: set("MaxRetentionSec", &format!("{days}d")),
-        id: "journal:keep".to_owned(),
+        id: Id::of("journal:keep"),
         level: Level::Three,
         origin: Origin::in_the_project(
             "retention.security_evidence",
@@ -247,7 +248,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         // anywhere.
         out.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
-            id: "journal:kept".to_owned(),
+            id: Id::of("journal:kept"),
             level: Level::Three,
             origin: Origin::defaulted("pools"),
             check: Check::CommandOutputExcludes {
@@ -259,7 +260,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         // journal in memory, which a tmpfs carries (Q-305).
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "journal:readable_by_adm".to_owned(),
+            id: Id::of("journal:readable_by_adm"),
             level: Level::Three,
             origin: Origin::defaulted("pools"),
             check: Check::FileAcl {
@@ -274,7 +275,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
     out.push(boot_kept(on_the_pool.clone()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
-        id: "journal:kept".to_owned(),
+        id: Id::of("journal:kept"),
         level: Level::Three,
         origin: on_the_pool.clone(),
         check: Check::CommandOutputContains {
@@ -287,7 +288,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
     // that puts it there.
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "journal:readable_by_adm".to_owned(),
+        id: Id::of("journal:readable_by_adm"),
         level: Level::Three,
         origin: on_the_pool.clone(),
         check: Check::FileAcl {
@@ -304,7 +305,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
             "which dataset is mounted there is the mount itself: another would move the journal \
              from under journald",
         ),
-        id: "journal:dataset".to_owned(),
+        id: Id::of("journal:dataset"),
         level: Level::Three,
         origin: on_the_pool.clone(),
         check: answers(
@@ -318,7 +319,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
             mends: format!("mount -o remount,noexec {}", quoted(DIRECTORY)),
             outcome: Outcome::Otherwise,
         },
-        id: "journal:noexec".to_owned(),
+        id: Id::of("journal:noexec"),
         level: Level::Three,
         origin: on_the_pool.clone(),
         check: Check::CommandSucceeds {
@@ -357,7 +358,7 @@ fn synchronised_at_stop(origin: Origin) -> Expectation {
             Section::Service,
             &format!("ExecStop=\nExecStop={shipped}\n"),
         ),
-        id: "journal:synchronised_at_stop".to_owned(),
+        id: Id::of("journal:synchronised_at_stop"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -386,7 +387,7 @@ fn boot_kept(origin: Origin) -> Expectation {
             mends: "journalctl --flush".to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "journal:boot_kept".to_owned(),
+        id: Id::of("journal:boot_kept"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -464,7 +465,7 @@ fn read_by_whom(origin: Origin) -> Expectation {
             mends: format!("{mends} && {restarted}"),
             outcome: Outcome::Otherwise,
         },
-        id: "journal:read_by_whom".to_owned(),
+        id: Id::of("journal:read_by_whom"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {

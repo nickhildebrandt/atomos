@@ -361,7 +361,7 @@ fn an_attack_takes_the_voter_on_a_member_of_a_cluster_and_the_workload_elsewhere
         let attacks: Vec<(String, super::Takes)> = crate::expectations::derive(&config)
             .into_iter()
             .filter_map(|claim| match claim.check {
-                Check::Attack { takes, .. } => Some((claim.id, takes)),
+                Check::Attack { takes, .. } => Some((String::from(claim.id), takes)),
                 _ => None,
             })
             .collect();

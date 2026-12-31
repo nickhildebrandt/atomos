@@ -23,6 +23,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, dropped_in, dropped_in_sections,
 };
 use crate::error::Location;
+use crate::expectations::subjects::Id;
 use crate::openings::SSH_PORT;
 use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
@@ -371,7 +372,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .iter()
             .map(|network| Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("ssh:closed/{}", network.name.value),
+                id: Id::of(format!("ssh:closed/{}", network.name.value)),
                 level: Level::Four,
                 origin: Origin::defaulted("ssh"),
                 check: Check::PortNotReachableFrom {
@@ -464,7 +465,7 @@ fn taken(name: &str, recorded_at: Option<Location>) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "ssh:host_certified".to_owned(),
+        id: Id::of("ssh:host_certified"),
         level: Level::Three,
         origin: Origin::in_the_project("host_keys.key", recorded_at),
         check: Check::CommandSucceeds {
@@ -498,7 +499,7 @@ fn refused_uncertified(name: &str) -> Expectation {
             mends: format!("sed -i '/^{name} ssh-ed25519 /d' {SSH_KNOWN_HOSTS}"),
             outcome: Outcome::Otherwise,
         },
-        id: "ssh:host_uncertified_refused".to_owned(),
+        id: Id::of("ssh:host_uncertified_refused"),
         level: Level::Three,
         origin: Origin::in_the_project("host_keys.machine", None),
         check: Check::CommandSucceeds {
@@ -535,7 +536,7 @@ fn revoked(config: &Config) -> Expectation {
             mends: format!("mv {SSH_REVOKED_HOSTS}.aside {SSH_REVOKED_HOSTS}"),
             outcome: Outcome::Otherwise,
         },
-        id: "ssh:hosts_revoked".to_owned(),
+        id: Id::of("ssh:hosts_revoked"),
         level: Level::Two,
         origin: Origin::in_the_project("revoked_host_keys", config.ssh_hosts.revoked_at),
         check: Check::CommandSucceeds {
@@ -573,7 +574,7 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
     };
     Expectation {
         breaker: first_said("PermitRootLogin yes\n"),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -614,7 +615,7 @@ fn policy() -> Expectation {
              MACs {},hmac-sha2-256-etm@openssh.com\n",
             SSH.key_exchange, SSH.ciphers, SSH.macs
         )),
-        id: "ssh:policy".to_owned(),
+        id: Id::of("ssh:policy"),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
         check: Check::CommandSucceeds {
@@ -651,7 +652,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
         Expectation {
             // A second host key, which sshd answers with as well.
             breaker: first_said("HostKey /etc/ssh/ssh_host_rsa_key\n"),
-            id: "ssh:host_key_ed25519".to_owned(),
+            id: Id::of("ssh:host_key_ed25519"),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
@@ -675,7 +676,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Stopped(
                 super::Stopped::units([agent.clone()], Outcome::Otherwise).alone(),
             ),
-            id: "ssh:host_key_agent".to_owned(),
+            id: Id::of("ssh:host_key_agent"),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
@@ -690,7 +691,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 &[(Section::Service, "SetCredential=withheld:x\n")],
                 Some((&restarted, &restarted)),
             ),
-            id: "ssh:host_key_withheld".to_owned(),
+            id: Id::of("ssh:host_key_withheld"),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
@@ -714,7 +715,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 mends: format!("rm -f {SSH_HOST_KEY_PLACE}/ssh_host_rsa_key"),
                 outcome: Outcome::Otherwise,
             },
-            id: "ssh:host_key_kept".to_owned(),
+            id: Id::of("ssh:host_key_kept"),
             level: Level::Three,
             origin: Origin::placed("vault.unlock", &vault.value.unlock),
             check: Check::CommandSucceeds {
@@ -748,7 +749,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
                 mends: format!("mv {SSH_HOST_KEY_SEALED}.aside {SSH_HOST_KEY_SEALED}"),
                 outcome: Outcome::Otherwise,
             },
-            id: "ssh:host_key_sealed".to_owned(),
+            id: Id::of("ssh:host_key_sealed"),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
@@ -763,7 +764,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
                 mends: format!("umount {}", atomos_programs::INIT.path),
                 outcome: Outcome::Otherwise,
             },
-            id: "ssh:host_key_sealing_proven".to_owned(),
+            id: Id::of("ssh:host_key_sealing_proven"),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandRefused {
@@ -778,7 +779,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
                 mends: format!("umount {}", atomos_programs::INIT.path),
                 outcome: Outcome::Otherwise,
             },
-            id: "ssh:host_key_handed_kept".to_owned(),
+            id: Id::of("ssh:host_key_handed_kept"),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandRefused {
@@ -849,7 +850,7 @@ pub(super) fn barrier_held(id: &str, origin: Origin, barrier: &Barrier<'_>) -> E
         // systemd reads after the image's: the machine would run on where
         // the moment stayed open.
         breaker: dropped_in(barrier.unit, Section::Unit, "FailureAction=none\n"),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1043,7 +1044,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     for wanted in &ssh.reachable_from.value {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("ssh:reachable/{}", wanted.value),
+            id: Id::of(format!("ssh:reachable/{}", wanted.value)),
             level: Level::Four,
             origin: Origin::placed("ssh.reachable_from", wanted),
             check: Check::PortReachableFrom {
@@ -1057,7 +1058,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         out.push(Expectation {
             // What it offers a client is what it read when it started.
             breaker: audit_broken(),
-            id: format!("ssh:audited/{}", wanted.value),
+            id: Id::of(format!("ssh:audited/{}", wanted.value)),
             level: Level::Four,
             origin: Origin::placed("ssh.reachable_from", wanted),
             check: Check::SshAudited {
@@ -1071,7 +1072,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         out.push(Expectation {
             // Debian's default, the name and revision said again.
             breaker: identification_broken(),
-            id: format!("ssh:identified/{}", wanted.value),
+            id: Id::of(format!("ssh:identified/{}", wanted.value)),
             level: Level::Four,
             origin: Origin::placed("ssh.reachable_from", wanted),
             check: Check::SshIdentified {
@@ -1098,7 +1099,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         }
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("ssh:unreachable/{}", network.name.value),
+            id: Id::of(format!("ssh:unreachable/{}", network.name.value)),
             level: Level::Four,
             // The list that left it out is what makes it closed.
             origin: unnamed.clone(),
@@ -1123,7 +1124,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         // bob` is in `AllowUsers bobby`.
         out.push(Expectation {
             breaker: set_aside(),
-            id: format!("ssh:allowed/{name}"),
+            id: Id::account(format!("ssh:allowed/{name}")),
             level: Level::Two,
             origin: Origin::placed("ssh.users.user", &granted.user),
             check: Check::CommandSucceeds {
@@ -1141,7 +1142,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         {
             out.push(Expectation {
                 breaker: set_aside(),
-                id: format!("ssh:security_key/{name}"),
+                id: Id::account(format!("ssh:security_key/{name}")),
                 level: Level::Two,
                 origin: Origin::placed("ssh.users.keys", key),
                 check: Check::CommandSucceeds {
@@ -1162,7 +1163,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             let authorised = authorised_keys(name);
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("ssh:generated_key/{name}"),
+                id: Id::account(format!("ssh:generated_key/{name}")),
                 level: Level::One,
                 origin: Origin::placed("ssh.users.keys", &granted.keys),
                 check: Check::FileContains {
@@ -1183,7 +1184,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                         mends: format!("mv {authorised}.broken {authorised}"),
                         outcome: Outcome::Refused,
                     },
-                    id: format!("ssh:logs_in/{name}"),
+                    id: Id::account(format!("ssh:logs_in/{name}")),
                     level: Level::Four,
                     origin: Origin::placed("ssh.users.keys", &granted.keys),
                     check: Check::LogsIn {
@@ -1215,7 +1216,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         }
         out.push(Expectation {
             breaker: first_said(&format!("AllowUsers {}\n", account.name.value)),
-            id: format!("ssh:denied/{}", account.name.value),
+            id: Id::account(format!("ssh:denied/{}", account.name.value)),
             // sshd's own reading of its configuration for that account.
             level: Level::Two,
             origin: left_out.clone(),
@@ -1334,7 +1335,7 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
         .enumerate()
         .map(|(index, key)| Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("ssh:key/{name}/{index}"),
+            id: Id::account(format!("ssh:key/{name}/{index}")),
             level: Level::One,
             origin: Origin::placed("ssh.users.keys", key),
             check: Check::FileContains {

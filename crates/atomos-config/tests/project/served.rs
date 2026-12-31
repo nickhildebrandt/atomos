@@ -286,7 +286,7 @@ fn what_is_left_out_is_said_only_where_the_project_serves() {
 fn claim_ids(config: &Config) -> BTreeSet<String> {
     atomos_config::expectations::derive(config)
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect()
 }
 

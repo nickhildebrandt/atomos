@@ -30,6 +30,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Why, kernel_setting, quoted,
     request_taken, setting_written,
 };
+use crate::expectations::subjects::Id;
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::machine::Subsystem;
 use crate::openings::Counting;
@@ -115,7 +116,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                  the reading is shown to find plaintext by its own tests, with frames made \
                  for them",
             ),
-            id: super::traffic::CLAIM.to_owned(),
+            id: Id::of(super::traffic::CLAIM),
             level: Level::Four,
             origin: Origin::placed("networks.name", &first.name),
             check: Check::WiresEncrypted(declared_traffic(config)),
@@ -172,12 +173,12 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
             );
             Expectation {
                 breaker: without_rules("input", &rule),
-                id: format!(
+                id: Id::of(format!(
                     "firewall:limit/{}/{}/{}",
                     opening.network(),
                     opening.protocol().word(),
                     opening.port()
-                ),
+                )),
                 level: Level::Two,
                 origin: Origin::placed("networks.name", &network.name),
                 check: Check::CommandSucceeds {
@@ -281,11 +282,11 @@ fn proven(config: &Config) -> Vec<Expectation> {
                     mends: PUT_BACK.to_owned(),
                     outcome: atomos_test_world::answer::Outcome::Otherwise,
                 },
-                id: format!(
+                id: Id::of(format!(
                     "firewall:proven/{}/{}/{port}",
                     opening.network(),
                     protocol.word()
-                ),
+                )),
                 level: Level::Four,
                 origin: Origin::placed("networks.name", &network.name),
                 check: Check::Proven {
@@ -436,7 +437,10 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 // The SYN kept from the tracker no longer: the port is then
                 // answered by nothing that offers the proxy's one byte.
                 breaker: without_rules("early", "notrack"),
-                id: format!("firewall:synproxy/{}/{}", opening.network, opening.port),
+                id: Id::of(format!(
+                    "firewall:synproxy/{}/{}",
+                    opening.network, opening.port
+                )),
                 level: Level::Four,
                 origin: Origin::placed("networks.internet", internet),
                 check: Check::Synproxied {
@@ -453,7 +457,10 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                     mends: setting_written(RECEIVE_BUFFER_MOST, &RECEIVE_BUFFER_ASKED.to_string()),
                     outcome: atomos_test_world::answer::Outcome::Otherwise,
                 },
-                id: format!("firewall:window_scale/{}/{}", opening.network, opening.port),
+                id: Id::of(format!(
+                    "firewall:window_scale/{}/{}",
+                    opening.network, opening.port
+                )),
                 level: Level::Four,
                 origin: Origin::placed("networks.internet", internet),
                 check: Check::WindowScaled {
@@ -481,7 +488,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
         };
         out.push(Expectation {
             breaker: without_rules("input", "@bogons"),
-            id: format!("firewall:bogons/{name}"),
+            id: Id::of(format!("firewall:bogons/{name}")),
             level: Level::Four,
             origin: Origin::placed("networks.address", &network.address),
             check: Check::BogonRefused {
@@ -521,7 +528,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                 mends: PUT_BACK.to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "firewall:blocked/off".to_owned(),
+            id: Id::of("firewall:blocked/off"),
             level: Level::Two,
             origin: Origin::placed("threats", threats),
             check: Check::CommandSucceeds {
@@ -555,7 +562,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                 mends: format!("systemctl start {}.service", crate::threats::SETS),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("firewall:blocked/{}", feed.word()),
+            id: Id::of(format!("firewall:blocked/{}", feed.word())),
             level: Level::Four,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -581,7 +588,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                 "forward",
                 &format!("counter name \"dropped.{}\"", feed.word()),
             ),
-            id: format!("firewall:blocked/{}/dropped", feed.word()),
+            id: Id::of(format!("firewall:blocked/{}/dropped", feed.word())),
             level: Level::Two,
             origin,
             check: Check::CommandSucceeds {
@@ -645,7 +652,7 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
                 mends: format!("systemctl start {}.service", crate::threats::SETS),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("firewall:countries/{}", service.name.value),
+            id: Id::of(format!("firewall:countries/{}", service.name.value)),
             level: Level::Four,
             origin: Origin::placed("services.countries", first),
             // Loaded, and narrower than the internet: an address no
@@ -671,7 +678,7 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
         let dropping = format!("ip saddr != @{set} {counted} drop");
         out.push(Expectation {
             breaker: without_rules("early", &counted),
-            id: format!("firewall:countries/{name}/narrowed"),
+            id: Id::of(format!("firewall:countries/{name}/narrowed")),
             level: Level::Two,
             origin: Origin::placed("services.countries", first),
             check: Check::CommandSucceeds {
@@ -713,7 +720,7 @@ fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
             mends: format!("umount {floor} && rm {OPENED_DECLARATION}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("firewall:countries/{service}/floor"),
+        id: Id::of(format!("firewall:countries/{service}/floor")),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -749,7 +756,7 @@ pub(super) fn loosely_filtered(tunnel: &str, origin: Origin) -> Expectation {
     let named = quoted(&format!("\"{tunnel}\""));
     Expectation {
         breaker: without_rules("early", " fib saddr oif missing "),
-        id: format!("firewall:reverse_path/{tunnel}"),
+        id: Id::of(format!("firewall:reverse_path/{tunnel}")),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -791,7 +798,7 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
             // Reverse paths unfiltered: the ruleset's rules taken out -- the
             // kernel's own filter is off, so nothing else drops it.
             breaker: without_rules("early", "fib saddr"),
-            id: format!("firewall:unspoofed/{name}"),
+            id: Id::of(format!("firewall:unspoofed/{name}")),
             level: Level::Four,
             origin: Origin::placed("networks.role", &network.role),
             check: Check::Unspoofed {
@@ -820,7 +827,7 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
             // Reverse paths unfiltered, and bogons let in, which a client's
             // address of a private range is as well: nothing else drops it.
             breaker: without_rules_of(&[("early", "fib saddr"), ("input", "@bogons")]),
-            id: format!("firewall:unspoofed/{name}"),
+            id: Id::of(format!("firewall:unspoofed/{name}")),
             level: Level::Four,
             origin: Origin::placed("networks.role", &served.role),
             check: Check::Unspoofed {
@@ -871,7 +878,7 @@ fn answered_afar(config: &Config) -> Vec<Expectation> {
             let (_, next) = tables.get((at + 1) % tables.len())?;
             Some(Expectation {
                 breaker: marked_as_another(name, *next),
-                id: format!("networks:way_back/{name}"),
+                id: Id::of(format!("networks:way_back/{name}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.priority", priority),
                 check: Check::AnsweredAfar {
@@ -954,7 +961,7 @@ fn table(wanted: &str, origin: Origin) -> Expectation {
             mends: format!("{wanted}; echo \"$entries\" > {table}"),
             outcome: Outcome::Otherwise,
         },
-        id: "firewall:connection_table".to_owned(),
+        id: Id::of("firewall:connection_table"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -996,7 +1003,7 @@ fn accounting(origin: Origin) -> Expectation {
             mends: written("1"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "firewall:tracking/accounted".to_owned(),
+        id: Id::of("firewall:tracking/accounted"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1040,7 +1047,7 @@ fn tracking(config: &Config) -> Vec<Expectation> {
     if !proxied.is_empty() {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "firewall:tracking/whole".to_owned(),
+            id: Id::of("firewall:tracking/whole"),
             level: Level::Three,
             origin: origin.clone(),
             check: kernel_setting("net.netfilter.nf_conntrack_tcp_loose", "0"),
@@ -1050,7 +1057,7 @@ fn tracking(config: &Config) -> Vec<Expectation> {
     if share.is_some() {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "firewall:tracking/routed".to_owned(),
+            id: Id::of("firewall:tracking/routed"),
             level: Level::Three,
             origin: origin.clone(),
             check: kernel_setting(
@@ -1064,7 +1071,7 @@ fn tracking(config: &Config) -> Vec<Expectation> {
             // The timeout set on no connection: each would keep the
             // kernel's five days.
             breaker: without_rules("translation", "ct timeout set"),
-            id: "firewall:tracking/translated".to_owned(),
+            id: Id::of("firewall:tracking/translated"),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
@@ -1102,7 +1109,7 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
             mends: PUT_BACK.to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "firewall:handshake_thresholds".to_owned(),
+        id: Id::of("firewall:handshake_thresholds"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1150,7 +1157,7 @@ fn answering(config: &Config) -> Vec<Expectation> {
             ports.dedup();
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("firewall:answers/{name}"),
+                id: Id::of(format!("firewall:answers/{name}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.name", &network.name),
                 check: Check::Exposed {
@@ -1188,7 +1195,7 @@ fn before_the_network(config: &Config) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "firewall:before_the_network".to_owned(),
+        id: Id::of("firewall:before_the_network"),
         level: Level::Two,
         origin: Origin::defaulted("firewall"),
         check: Check::CommandSucceeds {
@@ -1221,10 +1228,10 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
 
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!(
+        id: Id::of(format!(
             "firewall:{}/{from}->{to}",
             if route.is_some() { "routes" } else { "closed" }
-        ),
+        )),
         level: Level::Four,
         origin,
         check: if route.is_some() {
@@ -1256,7 +1263,7 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
     for (declared, port) in ports {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("firewall:port/{pair}/{}", declared.value),
+            id: Id::of(format!("firewall:port/{pair}/{}", declared.value)),
             level: Level::Four,
             origin: Origin::placed("firewall.routes.ports", declared),
             // Forwarded: approached from one network, answered by a host on
@@ -1312,7 +1319,7 @@ fn limited(
         let way = way.word();
         out.push(Expectation {
             breaker: flushed(),
-            id: format!("{kind}/{subject}/{way}"),
+            id: Id::of(format!("{kind}/{subject}/{way}")),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -1324,7 +1331,7 @@ fn limited(
         });
         out.push(Expectation {
             breaker: flushed(),
-            id: format!("{kind}_counts/{subject}/{way}"),
+            id: Id::of(format!("{kind}_counts/{subject}/{way}")),
             level: Level::Two,
             origin,
             check: Check::CommandOutputContains {
@@ -1388,7 +1395,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
     use crate::schema::firewall::{AT_ONCE, CONCURRENT, PER_SECOND};
     let ruled = |id: String, origin: Origin, needle: String| Expectation {
         breaker: flushed(),
-        id,
+        id: Id::of(id),
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
@@ -1473,7 +1480,7 @@ fn left_out<'a>(config: &'a Config, served: &'a Network) -> impl Iterator<Item =
                 .find(|without| without.value == *which)?;
             Some(Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("services:{service}_closed/{target}"),
+                id: Id::of(format!("services:{service}_closed/{target}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.without", left_out),
                 check: Check::PortNotReachableFrom {
@@ -1514,7 +1521,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         let pooled_or_not = match &served.dhcp {
             Some(dhcp) => Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("services:dhcp/{target}"),
+                id: Id::of(format!("services:dhcp/{target}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.dhcp", &dhcp.range),
                 check: Check::PortReachableFrom {
@@ -1529,7 +1536,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                     served.address.value.fixed().unwrap_or_default(),
                     &kea,
                 ),
-                id: format!("services:dhcp_closed/{target}"),
+                id: Id::of(format!("services:dhcp_closed/{target}")),
                 level: Level::Four,
                 origin: Origin::defaulted("networks.dhcp"),
                 check: Check::PortNotReachableFrom {
@@ -1563,7 +1570,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                     // On the network it serves, the service answers.
                     out.push(Expectation {
                         breaker: Breaker::OfItsKind,
-                        id: format!("services:{service}/{target}"),
+                        id: Id::of(format!("services:{service}/{target}")),
                         level: Level::Four,
                         origin: Origin::placed("networks.role", &served.role),
                         check: Check::PortReachableFrom {
@@ -1584,10 +1591,10 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 // service on its own network's address.
                 out.push(Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!(
+                    id: Id::of(format!(
                         "services:{service}_closed/{target}/from/{}",
                         from.name.value
-                    ),
+                    )),
                     level: Level::Four,
                     origin: Origin::defaulted("firewall"),
                     check: Check::PortNotReachableFrom {
@@ -1617,10 +1624,10 @@ fn echoes(config: &Config) -> Vec<Expectation> {
             let answered = echoed.contains(&name.as_str());
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!(
+                id: Id::of(format!(
                     "firewall:{}/{name}",
                     if answered { "echo" } else { "no_echo" }
-                ),
+                )),
                 level: Level::Four,
                 origin: match network.reaches_internet() {
                     _ if answered => Origin::placed("networks.role", &network.role),
@@ -1639,10 +1646,10 @@ fn echoes(config: &Config) -> Vec<Expectation> {
         let answered = route.ports.is_empty();
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!(
+            id: Id::of(format!(
                 "firewall:{}/{from}->{to}",
                 if answered { "echoes" } else { "no_echoes" }
-            ),
+            )),
             level: Level::Four,
             origin: Origin::placed("firewall.routes.from", &route.from),
             check: Check::Echoed {
@@ -1686,7 +1693,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                 |source: String| format!("iifname \"{name}\" {source} {protocol} dport {port} ");
             out.push(Expectation {
                 breaker: flushed(),
-                id: format!("firewall:within/{name}/{protocol}/{port}"),
+                id: Id::of(format!("firewall:within/{name}/{protocol}/{port}")),
                 level: Level::Two,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
@@ -1699,7 +1706,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             if crate::ipv6::permitted(config, network) {
                 out.push(Expectation {
                     breaker: flushed(),
-                    id: format!("firewall:within_link/{name}/{protocol}/{port}"),
+                    id: Id::of(format!("firewall:within_link/{name}/{protocol}/{port}")),
                     level: Level::Two,
                     origin: origin.clone(),
                     check: Check::CommandOutputContains {
@@ -1726,7 +1733,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                     mends: PUT_BACK.to_owned(),
                     outcome: Outcome::Otherwise,
                 },
-                id: format!("firewall:not_beyond/{name}/{protocol}/{port}"),
+                id: Id::of(format!("firewall:not_beyond/{name}/{protocol}/{port}")),
                 level: Level::Two,
                 origin: Origin::placed("networks.internet", internet),
                 check: Check::CommandOutputExcludes {
@@ -1773,7 +1780,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
                     outcome: Outcome::Otherwise,
                 },
             },
-            id: format!("networks:isolation/{name}"),
+            id: Id::of(format!("networks:isolation/{name}")),
             // What the kernel holds, which is the operating system having
             // taken the setting.
             level: Level::Two,
@@ -1793,7 +1800,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
         let dropped = format!("update @{} {{ ip saddr counter", peer_attempts_set(name));
         out.push(Expectation {
             breaker: without_rules("forward", &dropped),
-            id: format!("networks:peers_counted/{name}"),
+            id: Id::of(format!("networks:peers_counted/{name}")),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -1809,7 +1816,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
                 .map(|neighbour| neighbour.entered);
             out.push(Expectation {
                 breaker: flushed(),
-                id: hairpin.claim(),
+                id: Id::of(hairpin.claim()),
                 level: Level::Two,
                 origin: Origin::in_the_project("machines.name", entered),
                 check: Check::CommandOutputContains {
@@ -1865,7 +1872,7 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
                     mends: PUT_BACK.to_owned(),
                     outcome: Outcome::Silent,
                 },
-                id: format!("networks:reached_apart/{from}/tcp/{port}"),
+                id: Id::of(format!("networks:reached_apart/{from}/tcp/{port}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.network", &network.name),
                 check: Check::ReachedApart {
@@ -1947,7 +1954,7 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
     let wall = quoted(&format!("counter name \"{ASKED_IN_THE_CLEAR}\""));
     Some(Expectation {
         breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
-        id: "firewall:resolver_walled".to_owned(),
+        id: Id::of("firewall:resolver_walled"),
         level: Level::Four,
         // The block has no line of its own; the list it holds does.
         origin: Origin::written(

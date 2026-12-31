@@ -20,6 +20,7 @@
 //! -- and a port its name leads to -- of its name.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 use crate::project::LinkEnd;
 use crate::schema::Config;
 
@@ -116,7 +117,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
     let other = another_port(config, link);
     let claim =
         |id: &str, origin: &Origin, level: Level, check: Check, breaker: Breaker| Expectation {
-            id: format!("links:{id}/{device}"),
+            id: Id::of(format!("links:{id}/{device}")),
             level,
             origin: origin.clone(),
             check,
@@ -238,7 +239,7 @@ fn tabled(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectati
         .map(|prefix| format!("ip route del {prefix} dev {device} metric {PEER_METRIC}"))
         .collect();
     Some(Expectation {
-        id: format!("links:tabled/{device}"),
+        id: Id::of(format!("links:tabled/{device}")),
         level: Level::Two,
         origin: between.clone(),
         check: Check::Routed { asked },
@@ -278,7 +279,7 @@ fn allowed(link: &LinkEnd, between: &Origin) -> Expectation {
     let file = super::networks::keyfile(device);
     let up = format!("nmcli connection load {file} && nmcli connection up {device}");
     Expectation {
-        id: format!("links:allowed/{device}"),
+        id: Id::of(format!("links:allowed/{device}")),
         level: Level::Two,
         origin: between.clone(),
         check: Check::WireguardPeer {
@@ -310,7 +311,7 @@ fn sealed(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectati
     let way_out = super::networks::sent_by(config)?;
     let destination = link.peer.address.parse().ok()?;
     Some(Expectation {
-        id: format!("links:sealed/{device}"),
+        id: Id::of(format!("links:sealed/{device}")),
         level: Level::Two,
         origin: between.clone(),
         check: Check::SentRefused {

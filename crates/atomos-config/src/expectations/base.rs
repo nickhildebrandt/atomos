@@ -29,6 +29,7 @@
 //! the delivery step's own test finds both files at the start of the initrd.
 
 use super::{Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Why, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 
 /// Where the microcode of each vendor is laid, as the record names its
@@ -62,7 +63,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "the kernel's own report of what the processor runs, which nothing on a running \
                  machine changes",
         ),
-        id: "base:microcode/revision".to_owned(),
+        id: Id::of("base:microcode/revision"),
         // What the kernel reports: adopted, in the sense that it is what
         // the processor runs; whether it is our update is said above.
         level: Level::Two,
@@ -82,7 +83,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // of its form.
     out.push(Expectation {
         breaker: off_the_record(None),
-        id: "base:firmware".to_owned(),
+        id: Id::of("base:firmware"),
         level: Level::Two,
         origin: Origin::placed("target", &config.target),
         check: Check::CommandSucceeds {
@@ -102,7 +103,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             let needle = format!("  {laid}");
             Expectation {
                 breaker: off_the_record(Some(laid)),
-                id: format!("base:microcode/{vendor}"),
+                id: Id::of(format!("base:microcode/{vendor}")),
                 level: Level::Two,
                 origin: Origin::defaulted("base"),
                 check: Check::FileContains {

@@ -108,7 +108,7 @@ pub(super) fn asked(config: &Claimed) -> Vec<Asked> {
         .filter_map(|claim| {
             let (expected, question) = question(config, &claim.check)?;
             Some(Asked {
-                claim: claim.id.clone(),
+                claim: claim.id.to_string(),
                 expected,
                 question,
             })

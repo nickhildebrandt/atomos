@@ -604,7 +604,7 @@ fn a_project_s_allowance_holds_on_its_machines_for_the_networks_they_serve() {
         derive(named(&machines, machine))
             .into_iter()
             .filter(|claim| claim.id.starts_with("dns:threats/allows/own.example.net"))
-            .map(|claim| (claim.id, claim.origin.to_string()))
+            .map(|claim| (String::from(claim.id), claim.origin.to_string()))
             .collect()
     };
     // Said at the machine the list names first, in the project's file.

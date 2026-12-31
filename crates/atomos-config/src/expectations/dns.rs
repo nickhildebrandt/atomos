@@ -21,6 +21,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in,
     dropped_on_the_way_out, dropped_on_the_way_out_and, quoted, request_taken, world,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution};
 use crate::schema::networks::Served;
@@ -81,7 +82,7 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
             Some([
                 Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!("dns:served_over_tls/{on}"),
+                    id: Id::of(format!("dns:served_over_tls/{on}")),
                     level: Level::Four,
                     origin: origin.clone(),
                     check: Check::Certified(super::CertFrom {
@@ -95,7 +96,7 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
                 },
                 Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!("dns:served_over_tls_audited/{on}"),
+                    id: Id::of(format!("dns:served_over_tls_audited/{on}")),
                     level: Level::Four,
                     origin,
                     check: Check::TlsAudited(super::TlsFrom {
@@ -140,7 +141,7 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
     // Issued at every start: one at least, as it runs a network.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
-        id: "dns:served_over_tls_given".to_owned(),
+        id: Id::of("dns:served_over_tls_given"),
         level: Level::One,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::FileContains {
@@ -173,7 +174,7 @@ fn reserved_for_the_front(first: &crate::schema::networks::Network, address: &st
     };
     Expectation {
         breaker: super::firewall::without_rules("output", &format!("tcp dport {SERVED_PROXIED}")),
-        id: "dns:proxied_for_the_front_alone".to_owned(),
+        id: Id::of("dns:proxied_for_the_front_alone"),
         level: Level::Three,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::CommandSucceeds {
@@ -215,7 +216,7 @@ fn datagrams_reserved_for_the_front(
     };
     Expectation {
         breaker: super::firewall::without_rules("output", &format!("udp dport {SERVED_PROXIED}")),
-        id: "dns:proxied_datagrams_for_the_front_alone".to_owned(),
+        id: Id::of("dns:proxied_datagrams_for_the_front_alone"),
         level: Level::Three,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::CommandSucceeds {
@@ -264,7 +265,7 @@ fn frames_to_the_loopback_martian(first: &crate::schema::networks::Network) -> E
             mends: on_lo("0"),
             outcome: Outcome::Otherwise,
         },
-        id: "dns:proxied_frames_martian".to_owned(),
+        id: Id::of("dns:proxied_frames_martian"),
         level: Level::Two,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::CommandSucceeds {
@@ -329,7 +330,7 @@ fn answered_by_unbound_alone(
     let (impostor, unbound) = with_an_impostor(address);
     Expectation {
         breaker: super::firewall::without_rules("output", &format!("sport {SERVED_PROXIED}")),
-        id: "dns:answered_by_unbound_alone".to_owned(),
+        id: Id::of("dns:answered_by_unbound_alone"),
         level: Level::Three,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::CommandSucceeds {
@@ -381,7 +382,7 @@ fn proxied_to_unbound_alone(
              refusing another account's end and root's, with an asker of their own and against \
              the kernel",
         ),
-        id: "dns:proxied_to_unbound_alone".to_owned(),
+        id: Id::of("dns:proxied_to_unbound_alone"),
         level: Level::Three,
         origin: Origin::placed("networks.role", &first.role),
         check: Check::CommandSucceeds {
@@ -423,7 +424,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
 
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("dns:upstream/{address}"),
+            id: Id::of(format!("dns:upstream/{address}")),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -454,7 +455,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
                     format!("udp dport {PORT}")
                 }
             )),
-            id: format!("dns:reaches/{address}"),
+            id: Id::of(format!("dns:reaches/{address}")),
             level: Level::Four,
             origin,
             check: Check::CommandOutputContains {
@@ -493,7 +494,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
     // be a resolver nobody chose, asking servers nobody named.
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "dns:asks_nowhere_else".to_owned(),
+        id: Id::of("dns:asks_nowhere_else"),
         level: Level::One,
         // The block as a whole rather than one resolver: what is claimed is
         // that this is the only place the machine's resolvers come from.
@@ -549,7 +550,7 @@ fn threats(config: &Config) -> Vec<Expectation> {
         };
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("dns:threats/fetched/{}", feed.word()),
+            id: Id::of(format!("dns:threats/fetched/{}", feed.word())),
             level: Level::One,
             origin,
             check: Check::FileContains {
@@ -603,7 +604,7 @@ fn retried(config: &Config) -> Option<Expectation> {
     };
     Some(Expectation {
         breaker: dropped_in(&unit, Section::Service, "RestartForceExitStatus=\n"),
-        id: "dns:threats/retried".to_owned(),
+        id: Id::of("dns:threats/retried"),
         level: Level::Two,
         origin,
         check: answers(
@@ -635,7 +636,7 @@ fn turned_off(written: Option<crate::error::Location>) -> Expectation {
             ),
             "    zonefile: \"/run/atomos-broken.rpz\"",
         ]),
-        id: "dns:threats/off".to_owned(),
+        id: Id::of("dns:threats/off"),
         level: Level::One,
         origin: Origin::written("threats", written),
         check: Check::CommandSucceeds {
@@ -658,7 +659,7 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
             "server:",
             &format!("    local-data: \"{canary}. 300 IN A 127.0.0.1\""),
         ]),
-        id: format!("dns:threats/{word}"),
+        id: Id::of(format!("dns:threats/{word}")),
         level: Level::Four,
         origin: Origin::written("threats", config.threats.as_ref().map(crate::schema::at)),
         check: Check::CommandSucceeds {
@@ -694,7 +695,7 @@ fn version(feed: atomos_feeds::feed::Feed) -> Expectation {
             "server:",
             &format!("    local-data: \"{name}. 300 IN TXT nothing\""),
         ]),
-        id: format!("dns:threats/{}/version", feed.word()),
+        id: Id::of(format!("dns:threats/{}/version", feed.word())),
         level: Level::Four,
         origin: Origin::defaulted("dns"),
         check: Check::CommandSucceeds {
@@ -727,7 +728,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
                    path: &str,
                    needle: String| Expectation {
         breaker: Breaker::OfItsKind,
-        id,
+        id: Id::of(id),
         level: Level::One,
         origin: Origin::in_the_project(field, Some(at)),
         check: Check::FileContains {
@@ -787,7 +788,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
             mends: format!("rm -f {breaker_zone}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("dns:threats/allows/{}/not-here", allowed.name),
+        id: Id::of(format!("dns:threats/allows/{}/not-here", allowed.name)),
         level: Level::One,
         origin: Origin::in_the_project("allowances.machines", allowed.machines_at),
         check: Check::CommandOutputExcludes {
@@ -833,7 +834,7 @@ fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
 fn encrypted(origin: Origin) -> Vec<Expectation> {
     let written = |id: &str, needle: &str| Expectation {
         breaker: Breaker::OfItsKind,
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::One,
         origin: origin.clone(),
         check: Check::FileContains {
@@ -896,7 +897,7 @@ pub(super) const UNHELD: &str = "unheld-by-any-zone";
 fn nothing_in_the_clear(origin: Origin) -> Expectation {
     Expectation {
         breaker: told_the_resolver(&UNCOVERED),
-        id: "dns:nothing_in_the_clear".to_owned(),
+        id: Id::of("dns:nothing_in_the_clear"),
         level: Level::Four,
         origin,
         check: Check::CommandSucceeds {
@@ -985,7 +986,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
         Expectation {
             // Nobody to answer it.
             breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
-            id: "dns:answers_its_own_name".to_owned(),
+            id: Id::of("dns:answers_its_own_name"),
             level: Level::Three,
             origin: Origin::placed("name", &config.name),
             check: asked(name, &["status: NOERROR", "ANSWER: [1-9]"]),
@@ -1003,7 +1004,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
                 &format!("    name: \"{REACHED}.\""),
                 "    forward-addr: 127.0.0.1@9",
             ]),
-            id: "dns:refuses_the_world_at_once".to_owned(),
+            id: Id::of("dns:refuses_the_world_at_once"),
             level: Level::Three,
             origin: Origin::defaulted("dns"),
             check: asked(REACHED, &["status: REFUSED"]),
@@ -1037,7 +1038,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
                 "server:",
                 &format!("    private-domain: \"{REBINDING}\""),
             ]),
-            id: "dns:refuses_rebinding".to_owned(),
+            id: Id::of("dns:refuses_rebinding"),
             level: Level::Four,
             origin: block.clone(),
             check: Check::CommandSucceeds {
@@ -1076,7 +1077,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
             },
             Some(&reload),
         ),
-        id: "dns:answers_for_the_world".to_owned(),
+        id: Id::of("dns:answers_for_the_world"),
         level: Level::Four,
         origin: block.clone(),
         check: Check::AnswersAnew {
@@ -1111,7 +1112,7 @@ fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
             "server:",
             "    module-config: \"respip validator iterator\"",
         ]),
-        id: "dns:passes_answers_unchecked".to_owned(),
+        id: Id::of("dns:passes_answers_unchecked"),
         level: Level::Two,
         origin: Origin::placed("dns.dnssec", written),
         check: Check::CommandOutputExcludes {
@@ -1159,7 +1160,7 @@ fn validated(block: Origin) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: breaker(),
-            id: "dns:validates".to_owned(),
+            id: Id::of("dns:validates"),
             level: Level::Four,
             origin: block.clone(),
             check: asked(format!(
@@ -1170,7 +1171,7 @@ fn validated(block: Origin) -> Vec<Expectation> {
         },
         Expectation {
             breaker: breaker(),
-            id: "dns:refuses_forgeries".to_owned(),
+            id: Id::of("dns:refuses_forgeries"),
             level: Level::Four,
             origin: block.clone(),
             check: asked(format!(
@@ -1181,7 +1182,7 @@ fn validated(block: Origin) -> Vec<Expectation> {
         },
         Expectation {
             breaker: told_the_resolver(&["server:", "    ede: no"]),
-            id: "dns:explains_refusals".to_owned(),
+            id: Id::of("dns:explains_refusals"),
             level: Level::Four,
             origin: block,
             check: Check::CommandOutputContains {
@@ -1218,7 +1219,7 @@ fn of_the_project(config: &Config) -> Vec<Expectation> {
                 .map(|network| crate::schema::at(&network.name));
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("dns:asks_the_project/{}", zone.zone),
+                id: Id::of(format!("dns:asks_the_project/{}", zone.zone)),
                 level: Level::One,
                 origin: Origin::written("networks.network", written),
                 check: Check::FileContains {
@@ -1269,7 +1270,7 @@ fn of_the_project_alone(config: &Config) -> Vec<Expectation> {
         let address = &resolver.address;
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("dns:upstream/{address}"),
+            id: Id::of(format!("dns:upstream/{address}")),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -1279,7 +1280,7 @@ fn of_the_project_alone(config: &Config) -> Vec<Expectation> {
         });
         out.push(Expectation {
             breaker: dropped_on_the_way_out(&format!("ip daddr {address} tcp dport {TLS_PORT}")),
-            id: format!("dns:reaches/{address}"),
+            id: Id::of(format!("dns:reaches/{address}")),
             level: Level::Four,
             origin: origin.clone(),
             // Its own name, which it answers whether or not it has a way
@@ -1304,7 +1305,7 @@ fn of_the_project_alone(config: &Config) -> Vec<Expectation> {
     out.extend(resolved_by_the_project(config, origin.clone()));
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "dns:asks_nowhere_else".to_owned(),
+        id: Id::of("dns:asks_nowhere_else"),
         level: Level::One,
         origin: origin.clone(),
         check: Check::FileContains {
@@ -1335,7 +1336,7 @@ fn resolved_by_the_project(config: &Config, origin: Origin) -> Option<Expectatio
         });
     Some(Expectation {
         breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
-        id: "dns:resolves_by_the_project".to_owned(),
+        id: Id::of("dns:resolves_by_the_project"),
         level: Level::Four,
         origin,
         check: Check::CommandSucceeds {
@@ -1389,7 +1390,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
                     mends: format!("sed -i '/^nameserver {UNTOLD}$/d' {TOLD}"),
                     outcome: Outcome::Otherwise,
                 },
-                id: "dns:the_machine_asks_nobody".to_owned(),
+                id: Id::of("dns:the_machine_asks_nobody"),
                 level: Level::Three,
                 origin,
                 check: Check::CommandSucceeds {
@@ -1412,7 +1413,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         return vec![
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: "dns:the_machine_is_told_where_to_ask".to_owned(),
+                id: Id::of("dns:the_machine_is_told_where_to_ask"),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::FileContains {
@@ -1422,7 +1423,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
             },
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: "dns:everybody_may_read_where_to_ask".to_owned(),
+                id: Id::of("dns:everybody_may_read_where_to_ask"),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::FileMode {
@@ -1454,7 +1455,7 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "dns:the_machine_asks_itself".to_owned(),
+            id: Id::of("dns:the_machine_asks_itself"),
             // The file this module wrote, read back: what makes it true is
             // the claim below.
             level: Level::One,
@@ -1466,7 +1467,7 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "dns:answers_on_the_loopback".to_owned(),
+            id: Id::of("dns:answers_on_the_loopback"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
@@ -1488,7 +1489,7 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
         // proves nothing.
         Expectation {
             breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
-            id: "dns:resolves_through_itself".to_owned(),
+            id: Id::of("dns:resolves_through_itself"),
             level: Level::Three,
             origin,
             check: Check::CommandOutputContains {
