@@ -321,7 +321,20 @@ impl Verdict {
 /// machine's spread `floor`.
 #[must_use]
 pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict {
-    judged_for(runs, seconds, floor, tree, "")
+    judged_for(runs, seconds, floor, tree, ("", Held::Moving))
+}
+
+/// Whether three runs that agree move a level wherever they lie above it
+/// ([`judged_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// They move it wherever they lie: a test's level, and a stage's time
+    /// for its work on the line of its levels ([`counted`]).
+    Moving,
+    /// They move it only where they are not more than twice it: a time a
+    /// unit ([`counted`]), which a scan twice as slow a file does not make
+    /// its own by repeating it (decision 0358, amended 2026-12-31).
+    BelowTwice,
 }
 
 /// A run kept and judged by nothing, `words` saying why: its level holds
@@ -337,7 +350,16 @@ fn unjudged(words: String) -> Verdict {
 /// The verdict on a run of `seconds` on the tree `tree` after `runs`, this
 /// machine's spread `floor`, its level said `held_for` what it is a level
 /// of, where that is not the test's whole: the work of a [`counted`] run.
-fn judged_for(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str, held_for: &str) -> Verdict {
+/// Three runs in a row above the level, agreeing, move it -- but where
+/// `held` is [`Held::BelowTwice`], never runs more than twice it: a time a
+/// unit twice what it was is no new level by itself ([`counted`]).
+fn judged_for(
+    runs: &[Run<'_>],
+    seconds: f64,
+    floor: f64,
+    tree: &str,
+    (held_for, held): (&str, Held),
+) -> Verdict {
     let logs = level_of(runs);
     let Some(sample) = at_least(&logs, FEWEST) else {
         return unjudged(format!("{} runs before, too few to judge by", logs.len()));
@@ -395,6 +417,7 @@ fn judged_for(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str, held_for: 
     if let Some(agreeing) = at_least(&latest, 3)
         && latest.iter().all(above)
         && highest - lowest <= AGREED * spread
+        && (held == Held::Moving || !twice)
     {
         let moved = agreeing.median();
         return Verdict::of(
@@ -437,8 +460,13 @@ struct Levels {
     /// Each count held, the fewest first, and its time held.
     at: Vec<(u64, f64)>,
     /// The time a unit more takes above the most held: the slope of the
-    /// line through the lowest and the highest level, never falling.
+    /// line through the lowest and the highest level, never falling -- or
+    /// the steeper slope of its runs ([`slope`]) where they are held so
+    /// ([`Levels::raised`]).
     rate: f64,
+    /// The time a unit the repository accepts ([`Unit::accepted`]): each
+    /// level at least the lowest one and that much a unit more; none, 0.
+    rise: f64,
 }
 
 /// How far a stage's line reaches beyond its held counts, in spans of them
@@ -491,7 +519,26 @@ impl Levels {
         } else {
             0.0
         };
-        Some(Self { at, rate })
+        Some(Self {
+            at,
+            rate,
+            rise: 0.0,
+        })
+    }
+
+    /// The levels held per unit ([`Unit::per_unit`]): above the most held
+    /// on the steeper of their line and the line of the runs' own time a
+    /// unit, `slope` -- so that a run of more work than its machine's runs
+    /// before did is held to that work at what each unit took, never to a
+    /// line flat over a lane's few files -- and each level at least the
+    /// lowest one and `rise` a unit more, the time a unit the repository
+    /// accepts.
+    fn raised(self, slope: f64, rise: f64) -> Self {
+        Self {
+            rate: self.rate.max(slope),
+            rise,
+            ..self
+        }
     }
 
     /// Where `work` lies among the counts held.
@@ -525,13 +572,15 @@ impl Levels {
         reason = "a count of units of a stage's work, far below 2^52"
     )]
     fn at(&self, work: u64) -> f64 {
-        match self.place(work) {
+        let level = match self.place(work) {
             Place::Below((_, level)) | Place::Held((_, level)) => level,
             Place::Between((fewer, low), (more, high)) => {
                 low + (high - low) * ((work - fewer) as f64 / (more - fewer) as f64)
             }
             Place::Above((most, high)) => high + self.rate * (work - most) as f64,
-        }
+        };
+        let (fewest, low) = self.at[0];
+        level.max(low + self.rise * work.saturating_sub(fewest) as f64)
     }
 
     /// What the level at `work` is, of `unit`: the count it is held at, the
@@ -588,7 +637,13 @@ enum Place {
 /// line is extrapolated too far to judge by, and the run is kept and judged
 /// by nothing, said `new`, the run kept giving the next one a level there
 /// (the coordinator's ruling of 2026-12-26 on the review of commitperunit,
-/// finding 1; measurement 0437).
+/// finding 1; measurement 0437). A stage held per unit
+/// ([`Unit::per_unit`]: the secrets scan) is held above the most to the
+/// steeper of that line and its runs' own time a unit ([`Levels::raised`]),
+/// every level to at least the time a unit the repository accepts, and
+/// three of its runs more than twice their level never move it (decision
+/// 0358, amended 2026-12-31): a scan more than twice as slow a file stays
+/// slow at every run until a rise that is wanted is accepted.
 #[must_use]
 pub fn counted(
     runs: &[Run<'_>],
@@ -611,6 +666,19 @@ pub fn counted(
         Some(levels) if pairs.len() >= FEWEST => levels,
         _ => return unjudged(format!("{} runs before, too few to judge by", pairs.len())),
     };
+    // Held per unit: its runs' own time a unit above the most, the time a
+    // unit accepted beneath every level, and no move past twice.
+    let (levels, held, accepted) = if unit.per_unit {
+        let rise = unit
+            .accepted
+            .map_or(0.0, |accepted| f64::from(accepted.micros) / 1e6);
+        let said = unit.accepted.map_or_else(String::new, |accepted| {
+            format!(", accepted: {}", accepted.why)
+        });
+        (levels.raised(slope(&pairs), rise), Held::BelowTwice, said)
+    } else {
+        (levels, Held::Moving, String::new())
+    };
     let ((fewest, _), (most, _)) = levels.range();
     if work.saturating_sub(most) > (most - fewest).saturating_mul(REACH) {
         return unjudged(format!(
@@ -627,7 +695,38 @@ pub fn counted(
             ..*run
         })
         .collect();
-    judged_for(&taken, seconds, floor, tree, &levels.said(work, unit))
+    judged_for(
+        &taken,
+        seconds,
+        floor,
+        tree,
+        (&format!("{}{accepted}", levels.said(work, unit)), held),
+    )
+}
+
+/// The time a unit of a stage's work its runs took, each its work and its
+/// seconds: the median of the slopes between every two of them that did
+/// different work (Sen, *Estimates of the regression coefficient based on
+/// Kendall's tau*, 1968), never falling -- a run's noise, or a few runs far
+/// off, move it the least, where the line through two levels moves with
+/// either; nought of runs of one count, or of none.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count of units of a stage's work, far below 2^52"
+)]
+fn slope(runs: &[(u64, f64)]) -> f64 {
+    let slopes: Vec<f64> = runs
+        .iter()
+        .enumerate()
+        .flat_map(|(at, (fewer, low))| {
+            runs[at + 1..]
+                .iter()
+                .filter(move |(more, _)| more != fewer)
+                .map(move |(more, high)| (high - low) / (*more as f64 - *fewer as f64))
+        })
+        .filter(|slope| slope.is_finite())
+        .collect();
+    at_least(&slopes, 1).map_or(0.0, |sample| sample.median().max(0.0))
 }
 
 /// The verdict on a run of a stage, or of a test, `unit` what its work is
@@ -943,10 +1042,10 @@ mod tests {
     use super::{
         FEWEST, Levels, MARGIN_MOST, NEW, Phases, REACH, Recorded, Run, SLOW, SLOW_AGAIN, Time,
         UNRECORDED, Unjudged, at_least, counted, grown, judge, judged, judged_work, level_of,
-        phase_named, phases_of, pooled, replay, runs_of,
+        phase_named, phases_of, pooled, replay, runs_of, slope,
     };
     use crate::history::{Row, UNSAID};
-    use crate::model::{Stage, Unit};
+    use crate::model::{Accepted, Stage, Unit};
 
     fn row(when: u64, test: &str, seconds: f64, result: &str) -> Row {
         Row {
@@ -1878,6 +1977,163 @@ mod tests {
         assert_eq!(counted(&runs, (4.2, 20), commits(), 0.1, "a").verdict, SLOW);
     }
 
+    /// What the secrets stage's work is counted in.
+    fn files() -> Unit {
+        Stage::Secrets
+            .counted()
+            .expect("the secrets stage counts its files and versions")
+    }
+
+    /// The secrets stage's runs atomos-build21 kept, 2026-12-30 and 31, as
+    /// `(work, processor seconds, result)`: lanes' changes of 17 to 3,626
+    /// files and versions.
+    const BUILD21: [(u64, f64, &str); 17] = [
+        (17, 3.3, "slow"),
+        (17, 0.4, "ok"),
+        (198, 3.2, "ok"),
+        (755, 4.4, "ok"),
+        (671, 1.7, "ok"),
+        (3626, 6.4, "ok"),
+        (28, 0.5, "ok"),
+        (19, 0.5, "ok"),
+        (33, 0.5, "ok"),
+        (91, 0.5, "ok"),
+        (38, 0.5, "ok"),
+        (44, 0.6, "ok"),
+        (33, 0.6, "ok"),
+        (62, 0.6, "ok"),
+        (52, 0.6, "ok"),
+        (38, 0.6, "ok"),
+        (93, 0.5, "ok"),
+    ];
+
+    /// Verifies: REQ-CI-780. Technique: equivalence partitions of the runs
+    /// a slope is read from -- on a line, one far off it, falling, of one
+    /// count, none. Oracle: Sen (1968), the median of the pairwise slopes,
+    /// computed by hand.
+    #[test]
+    fn a_time_a_unit_is_the_median_slope_that_a_run_far_off_does_not_move() {
+        let on = [
+            (10, 0.52),
+            (100, 0.7),
+            (1000, 2.5),
+            (5000, 10.5),
+            (40, 0.58),
+        ];
+        assert!((slope(&on) - 0.002).abs() < 1e-12, "{}", slope(&on));
+        // One run five times as slow moves it not.
+        let mut off = on.to_vec();
+        off.push((1000, 12.5));
+        assert!((slope(&off) - 0.002).abs() < 1e-12, "{}", slope(&off));
+        // A falling time is no negative one; one count, or none, says none.
+        assert!(slope(&[(10, 3.0), (20, 2.0), (30, 1.0)]).abs() < f64::EPSILON);
+        assert!(slope(&[(7, 3.0), (7, 2.0), (7, 4.0)]).abs() < f64::EPSILON);
+        assert!(slope(&[]).abs() < f64::EPSILON);
+    }
+
+    /// Verifies: REQ-CI-780. Technique: breaker -- a scan 2.2 times as slow
+    /// a file, at the most a machine's runs held and at a cut's size, on
+    /// three trees in a row each run twice, as the driver runs a slow stage
+    /// again -- with the boundary below twice and at a lane's size, and a
+    /// rise accepted. Oracle: decision 0358 as amended 2026-12-31 and the
+    /// figures the runs kept: atomos-build21's of lanes, about 0.4 s and
+    /// 1.8 ms a file, and the line's cuts 3 and 4 on atomos-build20, 7.4 s
+    /// for 4,369 files and versions and 13.0 s for 9,476.
+    #[test]
+    fn a_scan_more_than_twice_as_slow_a_file_stays_slow_until_its_rise_is_accepted() {
+        let recorded: Vec<Run<'static>> = BUILD21
+            .iter()
+            .map(|(work, seconds, result)| Run {
+                seconds: *seconds,
+                result,
+                tree: "elsewhere",
+                work: Some(*work),
+            })
+            .collect();
+        let held: Vec<(u64, f64)> = BUILD21
+            .iter()
+            .filter(|(_, _, result)| *result == "ok")
+            .map(|(work, seconds, _)| (*work, *seconds))
+            .collect();
+        let rate = slope(&held);
+        assert!((0.0017..0.0019).contains(&rate), "{rate}");
+        #[expect(clippy::cast_precision_loss, reason = "below 10,000")]
+        let scan = |work: u64, times: f64| 0.4 + times * rate * work as f64;
+        // The cuts at their size: within their time a file, never slow.
+        for (work, seconds) in [(4369, 7.4), (9476, 13.0)] {
+            let cut = counted(&recorded, (seconds, work), files(), 0.1, "cut");
+            assert_eq!(cut.verdict, "ok", "{work}: {}", cut.words);
+        }
+        for work in [3626, 9476] {
+            let slower = scan(work, 2.2);
+            let mut runs = recorded.clone();
+            for tree in ["a", "b", "c"] {
+                for expected in [SLOW, SLOW_AGAIN] {
+                    let verdict = counted(&runs, (slower, work), files(), 0.1, tree);
+                    assert_eq!(
+                        verdict.verdict, expected,
+                        "{work} {tree}: {}",
+                        verdict.words
+                    );
+                    runs.push(Run {
+                        seconds: slower,
+                        result: verdict.kept,
+                        tree,
+                        work: Some(work),
+                    });
+                }
+            }
+        }
+        // Below twice at a cut's size, and a lane's change of 700 files
+        // twice as slow a file, its start in it: not slow.
+        assert_ne!(
+            counted(&recorded, (scan(9476, 1.9), 9476), files(), 0.1, "x").verdict,
+            SLOW
+        );
+        assert_ne!(
+            counted(&recorded, (scan(700, 2.2), 700), files(), 0.1, "x").verdict,
+            SLOW
+        );
+        // The commit stage's levels, the same runs: a cut's size is held
+        // to their flatter line, three slow runs move it.
+        let mut moving = recorded.clone();
+        let mut said = Vec::new();
+        for tree in ["a", "b", "c"] {
+            let verdict = counted(&moving, (scan(3626, 2.2), 3626), commits(), 0.1, tree);
+            said.push(verdict.verdict);
+            moving.push(Run {
+                seconds: scan(3626, 2.2),
+                result: verdict.kept,
+                tree,
+                work: Some(3626),
+            });
+        }
+        assert_eq!(said, [SLOW, SLOW, "moved"]);
+        // A rise accepted in the repository, with why, holds the slower
+        // scan; without it the same run is slow.
+        let micros = format!("{:.0}", (2.2 * rate * 1e6).ceil());
+        let accepted = Unit {
+            accepted: Some(Accepted {
+                micros: micros.parse().expect("a few thousand microseconds"),
+                why: "a rule the scan is given",
+            }),
+            ..files()
+        };
+        let slower = scan(9476, 2.2);
+        let held = counted(&recorded, (slower, 9476), accepted, 0.1, "new");
+        assert_eq!(held.verdict, "ok", "{}", held.words);
+        assert!(
+            held.words.contains("accepted: a rule the scan is given"),
+            "{}",
+            held.words
+        );
+        assert_eq!(
+            counted(&recorded, (slower, 9476), files(), 0.1, "new").verdict,
+            SLOW
+        );
+        assert!(files().per_unit && !commits().per_unit);
+    }
+
     /// Verifies: REQ-CI-780. Technique: equivalence partitions of where a
     /// run's work lies against what its level holds -- below the fewest,
     /// above the most within [`REACH`] and beyond it -- and of what a level
@@ -2144,7 +2400,11 @@ mod tests {
     /// judges a stage ([`crate::times`]), in each tier of each machine.
     /// Oracle: a characterization of the measured replay -- the figures
     /// measurement 0437 states, which a replica of the judge in Python gave
-    /// over the same rows.
+    /// over the same rows, as the secrets stage held per unit moves them
+    /// (decision 0358, amended 2026-12-31): as many runs slow, one level
+    /// moved fewer -- by runs more than twice it, which now move none --,
+    /// and so four runs judged that the move had left too few runs to
+    /// judge by.
     #[test]
     fn the_runs_of_measurement_0437_replayed_say_its_figures() {
         let mut verdicts: Vec<(String, usize)> = Vec::new();
@@ -2176,10 +2436,10 @@ mod tests {
         assert_eq!(
             verdicts,
             [
-                ("high".to_owned(), 492),
-                ("moved".to_owned(), 3),
-                ("new".to_owned(), 360),
-                ("ok".to_owned(), 5_703),
+                ("high".to_owned(), 493),
+                ("moved".to_owned(), 2),
+                ("new".to_owned(), 356),
+                ("ok".to_owned(), 5_707),
                 ("slow".to_owned(), 105),
             ]
         );
