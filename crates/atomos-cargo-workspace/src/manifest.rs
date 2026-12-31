@@ -300,6 +300,21 @@ pub fn renamed(text: &str) -> Result<BTreeMap<String, String>, Error> {
     Ok(renamed)
 }
 
+/// The setting `key` of `[package]` in `text`, a manifest, where it is a
+/// string: what a reader of a crate as published or as its repository holds
+/// it asks of the manifest -- its name, its repository -- with no judgement
+/// of the rest of it. None where TOML refuses the text, or where the
+/// setting is not there or is no string.
+#[must_use]
+pub fn package_text(text: &str, key: &str) -> Option<String> {
+    let read = Read::of(text);
+    if read.refused().is_some() {
+        return None;
+    }
+    let (_, value) = table_at(&read.root, "package").and_then(|package| entry(package, key))?;
+    value.get_ref().as_str().map(str::to_owned)
+}
+
 /// Every table of `table`, at `path`, declared by a header: refused where it
 /// is a table of dependencies of another form than the four, a table of
 /// patches or replacements, or one of a program's facts below theirs.
@@ -633,7 +648,7 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, proptest};
 
-    use super::{Asset, Error, Fact, Manifest, read, renamed};
+    use super::{Asset, Error, Fact, Manifest, package_text, read, renamed};
 
     fn read_whole(text: &str) -> Manifest {
         read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -1200,6 +1215,34 @@ mod tests {
     /// part (decision 0159). Technique: fault injection, a text TOML does
     /// not read and a key or a table said twice outside the program's
     /// facts. Oracle: TOML's refusal, by the line it is on.
+    /// Verifies: REQ-CI-24. Technique: equivalence partitioning over a
+    /// setting of `[package]` written as a string, as another value, left
+    /// out, and in a text TOML refuses. Oracle: specification (TOML and
+    /// Cargo's manifest format): the string alone is the answer.
+    #[test]
+    fn a_package_s_setting_is_its_string_and_nothing_else() {
+        let published = "[package]\nname = \"serde_json\"\n\
+                         repository = \"https://github.com/serde-rs/json\"\n";
+        assert_eq!(
+            package_text(published, "name").as_deref(),
+            Some("serde_json")
+        );
+        assert_eq!(
+            package_text(published, "repository").as_deref(),
+            Some("https://github.com/serde-rs/json")
+        );
+        assert_eq!(package_text(published, "homepage"), None);
+        assert_eq!(
+            package_text("[package]\nname.workspace = true\n", "name"),
+            None
+        );
+        assert_eq!(package_text("[workspace]\nmembers = []\n", "name"), None);
+        assert_eq!(
+            package_text("[package]\nname = \"a\"\nname = \"b\"\n", "name"),
+            None
+        );
+    }
+
     #[test]
     fn a_text_toml_does_not_read_is_refused_by_its_line() {
         for (text, line) in [

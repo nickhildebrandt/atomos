@@ -1219,7 +1219,7 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     assert!(ok, "{said}");
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(
-        said.contains("\"shop-wifi\", which atomos.project.yaml: networks.wifi.passphrase, line")
+        said.contains("\"shop-wifi\", which atomos.project.yaml: networks.wifi.passphrase:14:19")
             && said.contains("shorter than the 12 characters")
             && !said.contains("eleven char"),
         "{said}"

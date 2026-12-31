@@ -242,6 +242,10 @@ pub(super) fn said_its_verdict(said: &str) {
 /// run cut short is recorded --, the claim fails though systemd records
 /// the run a success; the drop-in taken away, it holds again. Oracles:
 /// the daemon's answer, and the run's own lines and result.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 pub(super) fn a_run_without_its_verdict_keeps_nothing(
     machine: &mut Machine,
     port: u16,

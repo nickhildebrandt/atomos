@@ -212,9 +212,8 @@ use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Kind, Network, Output, PersonBus, PersonsOwn, ProgramManifest,
     RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS,
-    SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session,
-    SessionEnvironment, Slice, User,
-    WAYLAND_DISPLAY,
+    SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, SessionEnvironment, Slice,
+    User, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
