@@ -1648,6 +1648,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-task-grammar",
  "atomos-template",
+ "atomos-terminal-emulator",
  "atomos-terminal-input",
  "atomos-terminal-text",
  "atomos-test-world",
@@ -3899,6 +3900,18 @@ name = "atomos-template"
 version = "0.1.0"
 dependencies = [
  "atomos-jinja",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-terminal-emulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-hexadecimal",
+ "atomos-terminal-text",
+ "atomos-text",
+ "atomos-uri",
  "thiserror",
 ]
 

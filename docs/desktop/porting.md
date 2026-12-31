@@ -300,6 +300,7 @@ The specification each port starts with (step 0), one a port:
 | [`ports/shell.md`](ports/shell.md) | the desktop shell's top bar, overview and switcher |
 | [`ports/sound-recorder.md`](ports/sound-recorder.md) | GNOME Sound Recorder (Vocalis) |
 | [`ports/system-monitor.md`](ports/system-monitor.md) | GNOME System Monitor |
+| [`ports/terminal.md`](ports/terminal.md) | GNOME's VTE 0.80.1, the terminal's emulator |
 | [`ports/text-editor.md`](ports/text-editor.md) | GNOME Text Editor 51.0 |
 | [`ports/weather.md`](ports/weather.md) | GNOME Weather 50.0 |
 
