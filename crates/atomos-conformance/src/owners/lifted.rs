@@ -156,7 +156,7 @@ pub(super) fn covered(
         ..Paths::default()
     };
     paths.visit_file(&file);
-    let rows = spelled(table, kind, renames);
+    let rows = spelled(table, kind, renames, path);
     let by_line: BTreeMap<usize, &Row> = rows.iter().map(|(_, row)| (row.line, *row)).collect();
     let own = crate_of(path);
     let started = paths.started(&imports);
@@ -255,14 +255,20 @@ fn refused(kind: Kind) -> &'static str {
 /// also at its crate's root, where gtk-rs and most crates export their
 /// types again: `glib::object::SendWeakRef` as `glib::SendWeakRef` -- and
 /// each of those again as each name `renames` gives its crate:
-/// `gtk4::Stack` as `gtk::Stack` too.
+/// `gtk4::Stack` as `gtk::Stack` too -- those alone that the table refuses
+/// in the file at `path` ([`refuses_in`]).
 fn spelled<'table>(
     table: &'table Table,
     kind: Kind,
     renames: &Renames,
+    path: &str,
 ) -> Vec<(Words, &'table Row)> {
     let mut rows = Vec::new();
-    for row in table.rows.iter().filter(|row| row.kind == kind) {
+    for row in table
+        .rows
+        .iter()
+        .filter(|row| row.kind == kind && refuses_in(row, path))
+    {
         let words: Words = row.item.split("::").map(str::to_owned).collect();
         let mut spellings = vec![words.clone()];
         if kind == Kind::Type
@@ -342,6 +348,18 @@ fn type_words(ty: &syn::Type) -> Words {
 fn crate_of(path: &str) -> Option<String> {
     let krate = crate::domains::in_crate(path).filter(|krate| !krate.within.is_empty())?;
     Some(krate.folder.replace('-', "_"))
+}
+
+/// Whether `row` refuses its path in the file at `path`: everywhere, or in
+/// the product's code of a crate it names -- its library, its programs and
+/// its build script, what the `clippy` stage's job of the products'
+/// refusals lints; a lift elsewhere lifts nothing the row refuses.
+fn refuses_in(row: &Row, path: &str) -> bool {
+    row.product.is_empty()
+        || crate::domains::in_crate(path).is_some_and(|krate| {
+            (krate.within.starts_with("src/") || krate.within == "build.rs")
+                && row.product.iter().any(|name| name == krate.folder)
+        })
 }
 
 /// The word `ident` is, read as the compiler reads it: `r#fork` as `fork`.

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_composition::realise::Patch;
 use atomos_modulekit::rootfs::{
-    Content, Entry, Error, KernelGrant, Owner, Reserved, Rootfs, UnitGrant,
+    Content, Entry, Error, KernelGrant, Owner, Reserved, Rootfs, UnitGrant, Unrecorded,
 };
 use atomos_objects::KernelDirectory;
 
@@ -233,21 +233,19 @@ fn a_sibling_whose_name_goes_on_does_not_stop_the_removal_half_way() {
     assert!(rootfs.exists("/usr/share/doc.d/x"));
 }
 
-/// A tree of a few entries, its changes forgotten: what a step is given.
+/// A tree of a few entries, none of them a change: what a step is given.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
 fn given(entries: &[(&str, Entry)]) -> Rootfs {
-    let mut image = Rootfs::seeded(
+    Rootfs::seeded(
         entries
             .iter()
             .map(|(path, entry)| ((*path).to_owned(), entry.clone()))
             .collect(),
     )
-    .expect("a tree the image can hold");
-    image.take_changes();
-    image
+    .expect("a tree the image can hold")
 }
 
 /// A record of what programs left, as the sandbox reads one back.
@@ -274,6 +272,7 @@ fn what_programs_did_elsewhere_is_put_in_as_what_it_changed() {
         ("etc/motd", Entry::file("old\n", 0o644)),
         ("etc/issue", Entry::file("same\n", 0o644)),
     ]);
+    let record = image.recorded();
 
     image
         .undergo(
@@ -291,7 +290,11 @@ fn what_programs_did_elsewhere_is_put_in_as_what_it_changed() {
 
     assert!(image.by_modules().is_empty(), "nobody's module's");
     assert_eq!(
-        image.take_changes().into_iter().collect::<Vec<_>>(),
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["etc/hostname", "etc/motd", "usr", "usr/bin", "usr/bin/vim"],
         "what was written, what was added and what is gone -- and not what stayed"
     );
@@ -314,6 +317,7 @@ fn something_that_is_not_a_directory_has_nothing_under_it() {
         ("srv/data/deep/file", Entry::file("x", 0o644)),
         ("srv/data-kept", Entry::file("stays", 0o644)),
     ]);
+    let record = image.recorded();
     image
         .undergo(&[], left(&[("srv/data", Entry::file("now a file", 0o644))]))
         .expect("a tree");
@@ -325,12 +329,20 @@ fn something_that_is_not_a_directory_has_nothing_under_it() {
     );
 
     // And a directory taken away takes what it held.
-    image.take_changes();
+    record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     image
         .undergo(&["srv".to_owned()], Vec::new())
         .expect("a tree");
     assert!(image.is_empty());
-    assert_eq!(image.take_changes().len(), 3);
+    assert_eq!(
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody")
+            .len(),
+        3
+    );
 }
 
 #[test]
@@ -342,10 +354,16 @@ fn what_is_gone_and_never_was_there_is_no_change() {
     // A whiteout over something this tree never had -- something the
     // programs made and took away again -- takes nothing out.
     let mut image = given(&[("etc", Entry::directory(0o755))]);
+    let record = image.recorded();
     image
         .undergo(&["etc/made-and-gone".to_owned()], Vec::new())
         .expect("a tree");
-    assert!(image.take_changes().is_empty());
+    assert!(
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody")
+            .is_empty()
+    );
     assert!(image.exists("/etc"));
 }
 
@@ -378,6 +396,7 @@ fn the_names_a_file_has_left_keep_what_it_held() {
     // its own from then on, and the others keep the old contents together.
 
     let mut image = names();
+    let record = image.recorded();
     image
         .undergo(&[], left(&[("bin/a", Entry::file("new", 0o755))]))
         .expect("a tree");
@@ -388,7 +407,11 @@ fn the_names_a_file_has_left_keep_what_it_held() {
         Content::HardLink("bin/b".to_owned())
     );
     assert_eq!(
-        image.take_changes().into_iter().collect::<Vec<_>>(),
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["bin/a", "bin/b", "bin/c"]
     );
 
@@ -449,6 +472,7 @@ fn a_file_the_programs_did_not_change_keeps_its_names() {
     // Copied up and left as it was, and a path beside it: its names are all
     // still its own.
     let mut image = names();
+    let record = image.recorded();
     image
         .undergo(
             &[],
@@ -463,7 +487,11 @@ fn a_file_the_programs_did_not_change_keeps_its_names() {
         Content::HardLink("bin/a".to_owned())
     );
     assert_eq!(
-        image.take_changes().into_iter().collect::<Vec<_>>(),
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["bin/d"]
     );
 
@@ -538,13 +566,16 @@ fn a_record_that_is_no_tree_changes_nothing() {
 #[test]
 fn a_mark_says_what_changed_since_it_and_only_of_its_own_tree() {
     let mut image = given(&[("etc", Entry::directory(0o755))]);
+    let record = image.recorded();
     let mark = image.mark();
     assert_eq!(image.since(mark), Some(BTreeSet::new()));
 
     image.write("/etc/a", b"a", 0o644).expect("written");
     image.write("/srv/b", b"b", 0o644).expect("written");
     // Taking the step's changes is the engine's business, not the mark's.
-    image.take_changes();
+    record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     image.remove("/etc/a").expect("removed");
     assert_eq!(
         image
@@ -575,10 +606,13 @@ fn a_mark_says_what_changed_since_it_and_only_of_its_own_tree() {
 )]
 fn a_directory_made_where_there_was_none_is_told_apart_from_one_that_was_changed() {
     let mut image = Rootfs::new();
+    let record = image.recorded();
     image
         .write("/etc/hostname", b"gw\n", 0o644)
         .expect("written");
-    image.take_changes();
+    record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
 
     image
         .write("/etc/deep/er/file", b"x", 0o644)
@@ -589,7 +623,12 @@ fn a_directory_made_where_there_was_none_is_told_apart_from_one_that_was_changed
         ["etc/deep", "etc/deep/er"],
         "the two that were not there -- not /etc, which was, and was changed"
     );
-    assert!(image.take_changes().contains("etc"));
+    assert!(
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody")
+            .contains("etc")
+    );
     assert!(
         image.new_directories().is_empty(),
         "and forgotten with the changes"
@@ -731,7 +770,6 @@ fn what_a_module_wrote_is_told_apart_from_what_was_done_for_the_packages() {
 )]
 fn an_entry_put_back_is_there_as_it_was_and_is_a_change() {
     let mut image = Rootfs::new();
-    image.take_changes();
     let link = Entry {
         content: Content::Symlink("/usr/share/zoneinfo/UTC".to_owned()),
         mode: 0o777,
@@ -1374,7 +1412,7 @@ fn every_writer_but_the_grant_refuses_systemd_s_directories_and_writes_beside_th
     for path in in_systemd_s_directories() {
         let mut rootfs = Rootfs::new();
         rootfs.write("/etc/thing", b"x", 0o644).expect("written");
-        rootfs.take_changes();
+        rootfs.recorded();
         let done = rootfs.write(&path, b"[Service]\n", 0o644);
         refused(&mut rootfs, &path, done);
         let done = rootfs.link(&path, "/usr/lib/atomos/thing.service");
@@ -1404,7 +1442,7 @@ fn every_writer_but_the_grant_refuses_systemd_s_directories_and_writes_beside_th
         ] {
             let mut rootfs = Rootfs::new();
             rootfs.restore(&path, there.clone()).expect("laid");
-            rootfs.take_changes();
+            rootfs.recorded();
             let done = rootfs.put(&path, Entry::directory(0o755));
             refused(&mut rootfs, &path, done);
             assert_eq!(at(&rootfs, &path), &there);
@@ -1661,7 +1699,7 @@ fn what_the_builder_placed_is_taken_away_by_its_grant_alone() {
             granted(),
         )
         .expect("placed");
-    rootfs.take_changes();
+    rootfs.recorded();
     for path in [drop_in, "/etc/systemd/system/ssh.service.d", "/etc/systemd"] {
         let Err(Error::Reserved {
             path: said,
@@ -1719,7 +1757,7 @@ fn a_package_s_unit_mask_or_link_above_them_is_taken_away_by_no_writer() {
             ],
         )
         .expect("laid as a package lays it");
-    rootfs.take_changes();
+    rootfs.recorded();
     let before = rootfs.entries().clone();
     for path in [
         "/usr/lib/systemd/system/sudo.service",
@@ -1840,7 +1878,7 @@ fn a_package_s_tree_holds_its_units_and_an_image_refuses_them() {
 fn what_is_kept_below_a_directory_nobody_names_comes_with_the_directory() {
     let mut rootfs = Rootfs::new();
     rootfs.directory("/usr", 0o700, Owner::ROOT).expect("made");
-    rootfs.take_changes();
+    rootfs.recorded();
     rootfs
         .undergo(
             &[],
@@ -1910,7 +1948,7 @@ fn the_grant_takes_away_the_builder_s_and_a_script_s_links_and_nothing_else() {
             ],
         )
         .expect("laid as a package lays it");
-    rootfs.take_changes();
+    rootfs.recorded();
     let before = rootfs.entries().clone();
     let Err(Error::Unusable { .. }) = rootfs.remove_unit("/etc/shadow", granted()) else {
         panic!("a path outside systemd's directories is taken by the grant");
@@ -2120,7 +2158,7 @@ fn every_writer_but_the_grant_refuses_the_directories_the_kernel_is_set_by() {
         assert_eq!(Reserved::of(&path), Some(Reserved::Kernel), "{path}");
         let mut rootfs = Rootfs::new();
         rootfs.write("/etc/thing", b"x", 0o644).expect("written");
-        rootfs.take_changes();
+        rootfs.recorded();
         let done = rootfs.write(&path, b"kernel.sysrq = 1\n", 0o644);
         refused(&mut rootfs, &path, done);
         let done = rootfs.link(&path, "/dev/null");
@@ -2154,7 +2192,7 @@ fn every_writer_but_the_grant_refuses_the_directories_the_kernel_is_set_by() {
         let there = Entry::file(b"kernel.pid_max = 4194304\n".to_vec(), 0o644);
         let mut rootfs = Rootfs::new();
         rootfs.restore(&path, there.clone()).expect("laid");
-        rootfs.take_changes();
+        rootfs.recorded();
         let done = rootfs.put(&path, Entry::directory(0o755));
         refused(&mut rootfs, &path, done);
         let done = rootfs.remove(&path).map(drop);
@@ -2252,4 +2290,85 @@ fn the_grant_lays_the_kernel_s_files_and_nothing_else() {
         assert_eq!(path, outside);
         assert!(rootfs.changes().is_empty(), "{outside}");
     }
+}
+
+#[test]
+fn a_tree_s_record_is_taken_by_the_record_its_custody_began_with_alone() {
+    use atomos_modulekit::base::Laid;
+
+    // The record of what was done through a tree is the engine's: a tree
+    // gives it no way to take it, a record its custody began with takes it,
+    // and a record of another tree, or of an earlier custody, answers
+    // nothing -- so that a module handed the tree cannot erase what it did.
+    let mut image = Rootfs::new();
+    let record = image.recorded();
+    image
+        .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("written");
+    let _ = image.read("/etc/motd");
+    image.note_built(atomos_modulekit::packages::Built {
+        name: "atomos-openzfs".to_owned(),
+        version: "1:2.4.5".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: "ab".repeat(32),
+        source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
+    });
+    image.note_base(Laid::Debian);
+
+    // Another tree's record, and this tree's own once it began another
+    // custody, answer nothing, and take nothing.
+    let mut other = Rootfs::new();
+    let others = other.recorded();
+    assert_eq!(others.take_changes(&mut image), Err(Unrecorded));
+    assert_eq!(others.take_built(&mut image), Err(Unrecorded));
+    assert_eq!(others.take_looked_at(&mut image), Err(Unrecorded));
+    assert_eq!(others.take_implied(&mut image), Err(Unrecorded));
+    assert_eq!(others.take_base(&mut image), Err(Unrecorded));
+    assert!(image.changes().contains("etc/hostname"), "nothing taken");
+    assert_eq!(image.base(), Some(&Laid::Debian), "nothing taken");
+
+    // Its own record takes each part once.
+    assert_eq!(
+        record
+            .take_looked_at(&mut image)
+            .expect("in its custody")
+            .paths
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["etc/motd"]
+    );
+    assert_eq!(
+        record.take_built(&mut image).expect("in its custody").len(),
+        1
+    );
+    assert_eq!(record.take_base(&mut image), Ok(Some(Laid::Debian)));
+    assert_eq!(record.take_base(&mut image), Ok(None), "taken once");
+    assert_eq!(record.take_implied(&mut image), Ok(Vec::new()));
+    assert_eq!(
+        record
+            .take_changes(&mut image)
+            .expect("in its custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["etc", "etc/hostname"]
+    );
+    assert!(image.by_modules().is_empty(), "forgotten with the changes");
+    assert_eq!(
+        record.take_changes(&mut image),
+        Ok(BTreeSet::new()),
+        "and taken once"
+    );
+
+    // A custody begun afresh forgets what was recorded, and ends the old.
+    image.write("/etc/motd", b"hi\n", 0o644).expect("written");
+    let afresh = image.recorded();
+    assert!(image.changes().is_empty(), "forgotten");
+    assert!(image.built().is_empty(), "forgotten");
+    assert_eq!(record.take_changes(&mut image), Err(Unrecorded));
+    assert_eq!(afresh.take_changes(&mut image), Ok(BTreeSet::new()));
+    assert_eq!(
+        Unrecorded.to_string(),
+        "rootfs: the tree is not the one this record keeps: it was replaced by another, or its \
+         record taken into another's custody"
+    );
 }

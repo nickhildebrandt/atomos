@@ -26,7 +26,12 @@
 #    none;
 # 4. resolves: `everywhere`, a path every crate can name, or `where-depended`,
 #    one only the crates that depend on its crate can (Clippy's
-#    `allow-invalid`); `-` for a crate;
+#    `allow-invalid`); or `product of <crate>,...`, a path refused in the
+#    product's code of those crates alone -- each library, program and
+#    build script, compiled without its tests -- which those crates name:
+#    written into no file of the tree, but into the configuration the
+#    `clippy` stage's job `clippy/refusals` generates for those crates and
+#    points Clippy at over their product (roadmap M0.263); `-` for a crate;
 # 5. reason: why, with the rule or the decision.
 #
 # A row of Clippy's kinds that refuses a double that stood on develop when
@@ -857,3 +862,96 @@ crate	streaming-stats	-	-	a second statistics beside atomos-statistics, the one 
 crate	ndarray-stats	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
 crate	medians	-	-	a second statistics beside atomos-statistics, the one crate of every estimator a measurement is judged by (decision 0343)
 crate	criterion	-	-	a bench with its own estimators beside atomos-statistics, whose comparison of two versions the bench says (decision 0343)
+
+# §14b: everything is resolved once, at the start. A module executes -- it
+# writes into the tree it was handed -- and what it reads from outside it
+# reads through the Sources it is handed, as far as its step declared them
+# (roadmap M0.263): what a step reads is digested into its key, so a file
+# that changed changes the step. A file, a socket, a directory or a variable
+# of the build machine's read beside that is a read nothing keyed, and the
+# build would serve the previous result for the new file (§13). So the
+# modules' product -- their library and build script, not their tests,
+# which make their fixtures on the disk -- may name none of them, nor make
+# a Sources of its own, which reads every source there is.
+method	std::fs::read	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::read_to_string	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::read_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::read_link	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::metadata	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::symlink_metadata	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::canonicalize	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::exists	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::write	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::copy	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::create_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::create_dir_all	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::remove_file	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::remove_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::remove_dir_all	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::fs::set_permissions	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::os::unix::fs::symlink	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::os::unix::fs::chown	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::os::unix::fs::lchown	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::os::unix::fs::fchown	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::os::unix::fs::chroot	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::exists	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::try_exists	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::is_file	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::is_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::is_symlink	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::metadata	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::symlink_metadata	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::read_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::read_link	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::path::Path::canonicalize	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::var	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::var_os	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::vars	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::vars_os	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::args	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::args_os	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::current_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::current_exe	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::home_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::env::set_current_dir	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+method	std::net::ToSocketAddrs::to_socket_addrs	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+# The readers of a path of the build machine's that the modules' own
+# dependencies offer: atomos-time's, the clock's files a running machine
+# reads, which a module has no use for at build time.
+method	atomos_time::saved::read	-	product of atomos-modules	a module resolves nothing: a file of the build machine's read beside the Sources it is handed is a read nothing keyed (CONTRIBUTING §14b, roadmap M0.263)
+method	atomos_time::program::configuration	-	product of atomos-modules	a module resolves nothing: a file of the build machine's read beside the Sources it is handed is a read nothing keyed (CONTRIBUTING §14b, roadmap M0.263)
+method	atomos_time::program::suffixes	-	product of atomos-modules	a module resolves nothing: a file of the build machine's read beside the Sources it is handed is a read nothing keyed (CONTRIBUTING §14b, roadmap M0.263)
+method	atomos_time::program::owner	-	product of atomos-modules	a module resolves nothing: a file of the build machine's read beside the Sources it is handed is a read nothing keyed (CONTRIBUTING §14b, roadmap M0.263)
+method	atomos_time::retention::read	-	product of atomos-modules	a module resolves nothing: a file of the build machine's read beside the Sources it is handed is a read nothing keyed (CONTRIBUTING §14b, roadmap M0.263)
+method	atomos_modulekit::sources::Sources::new	-	product of atomos-modules	a module reads the sources its step declared, through the Sources it is handed: one of its own would read every source, none of them keyed (§14b, roadmap M0.263)
+# §14b, roadmap M0.266: what was done through a step's tree is taken by
+# the build alone, through the Record it began the step's custody with. A
+# module that began a custody of its own would take that record out of the
+# build's hands, and with it what the step is held to (Q-106) and the cache
+# keeps its layer by: the build finds it at the step, and the module's code
+# does not compile.
+method	atomos_modulekit::rootfs::Rootfs::recorded	-	product of atomos-modules	the build takes a step's record, through the custody it began; a module that begins one takes what it did out of the check (Q-106, roadmap M0.266)
+type	std::fs::File	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::fs::OpenOptions	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::fs::DirBuilder	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::net::TcpStream	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::net::TcpListener	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::net::UdpSocket	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::os::unix::net::UnixStream	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::os::unix::net::UnixListener	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+type	std::os::unix::net::UnixDatagram	-	product of atomos-modules	a module resolves nothing: what a step reads, it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)
+# §5a: what a module needs from another, it says through that module's
+# types. It does not write configuration text and hand it to the parser:
+# that turns the schema into an internal interface, and a string that reads
+# as YAML is a call nobody's compiler checks. The operator's file is read by
+# the CLI, which hands the build its Config (roadmap M0.266); the modules,
+# their kit and the engine read none.
+method	atomos_config::project::read	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_config::project::machine	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_config::project::alone	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_config::project::assemble_every	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_config::schema::variables::block_of	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_yaml::read	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_yaml::events::read	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_yaml::events::prefix	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+method	atomos_config::edit::read	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)

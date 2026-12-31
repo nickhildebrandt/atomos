@@ -906,6 +906,15 @@ fn unsupported(problem: String) -> Error {
     }
 }
 
+/// The sources a test hands this module's step, as the engine hands a
+/// step its own: the module's code makes none (ci/owners.tsv refuses its
+/// product `Sources::new`, §14b), and this stands outside the tests' lift,
+/// which grants the package manager's calls alone.
+#[cfg(test)]
+fn handed_sources(root: impl Into<std::path::PathBuf>) -> atomos_modulekit::sources::Sources {
+    atomos_modulekit::sources::Sources::new(root)
+}
+
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
@@ -928,13 +937,12 @@ mod tests {
     use atomos_modulekit::recipes;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_modulekit::sandbox::{Grant, Holder, Refusal, Sandbox, Wanted};
-    use atomos_modulekit::sources::Sources;
     use atomos_modulekit::written::Written;
     use proptest::prelude::*;
 
     use super::{
-        KEY, KEY_SHA256, PACKAGE, Part, RELEASED, VERSION, Zfs, compressed, key, merged, packaged,
-        postinst, recipe, results, tarball_name, unpacked, userland,
+        KEY, KEY_SHA256, PACKAGE, Part, RELEASED, VERSION, Zfs, compressed, handed_sources, key,
+        merged, packaged, postinst, recipe, results, tarball_name, unpacked, userland,
     };
 
     /// The kernel every case builds for.
@@ -1257,7 +1265,10 @@ mod tests {
                 [(crate::apt::ID, crate::epochs::of(crate::apt::ID))]
             );
             let mut environment = Rootfs::new();
-            let (sources, written) = (Sources::new(std::path::PathBuf::new()), Written::default());
+            let (sources, written) = (
+                handed_sources(std::path::PathBuf::new()),
+                Written::default(),
+            );
             lay(
                 &mut Build {
                     image: &mut environment,
@@ -1400,7 +1411,7 @@ mod tests {
             refusing,
             asked: Mutex::default(),
         };
-        let (sources, written) = (Sources::new("."), Written::default());
+        let (sources, written) = (handed_sources("."), Written::default());
         let done = Zfs.run(
             &step,
             &mut Build {
@@ -1890,7 +1901,7 @@ mod tests {
             refusing: None,
             asked: Mutex::default(),
         };
-        let (sources, written) = (Sources::new("."), Written::default());
+        let (sources, written) = (handed_sources("."), Written::default());
         let mut image = image_with(&[KERNEL]);
         let local = local("1:2.4.5-1", "https://example.org/zfs-2.4.5.tar.gz");
         assert_eq!(local.file(), "atomos-openzfs_2.4.5-1_amd64.deb");
@@ -1940,7 +1951,7 @@ mod tests {
             refusing: None,
             asked: Mutex::default(),
         };
-        let (sources, written) = (Sources::new("."), Written::default());
+        let (sources, written) = (handed_sources("."), Written::default());
         let mut image = image_with(&[KERNEL]);
         let refused = crate::apt::install_local(
             &mut Build {

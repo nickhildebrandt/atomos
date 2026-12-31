@@ -520,11 +520,12 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
     };
     let answering = Answering::default();
     let mut image = Rootfs::new();
+    let record = image.recorded();
     let refused = super::ran(
         &Declaring,
         &planned,
         (1, 1),
-        &mut image,
+        (&mut image, &record),
         &atomos_modulekit::sources::Sources::new(std::path::PathBuf::new()),
         (&answering, None),
         &atomos_modulekit::written::Written::default(),

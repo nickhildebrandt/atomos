@@ -171,7 +171,11 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
 /// its path and its text, with the words it says it with. Slice CI-4: two absence scans
 /// that became cargo-deny's bans of a feature, one since ended ([`ENDED`]). Slice CI-5c: Clippy's
 /// refusals of a method by its resolved path in the workspace's
-/// configuration, and the print lints.
+/// configuration, and the print lints. Its constructions (M0.263,
+/// M0.266): the modules' reads of the build machine and of configuration
+/// text, and their taking of the tree's record, refused by the owner table
+/// in their product's code, which the `clippy` stage's job of the
+/// products' refusals holds.
 const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "deps",
@@ -200,6 +204,27 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
         "clippy.toml",
         include_str!("../../../clippy.toml"),
         "path = \"std::net::TcpStream::set_read_timeout\"",
+    ),
+    (
+        "clippy",
+        "check_modules_resolve_nothing",
+        "ci/owners.tsv",
+        include_str!("../../../ci/owners.tsv"),
+        "method\tstd::fs::read\t-\tproduct of atomos-modules\t",
+    ),
+    (
+        "clippy",
+        "check_modules_leave_the_record",
+        "ci/owners.tsv",
+        include_str!("../../../ci/owners.tsv"),
+        "method\tatomos_modulekit::rootfs::Rootfs::recorded\t-\tproduct of atomos-modules\t",
+    ),
+    (
+        "clippy",
+        "check_no_configuration_from_code",
+        "ci/owners.tsv",
+        include_str!("../../../ci/owners.tsv"),
+        "method\tatomos_config::project::read\t-\tproduct of atomos-engine,atomos-modulekit,atomos-modules\t",
     ),
 ];
 

@@ -177,6 +177,7 @@ pub mod programs;
 pub mod protocol_models;
 pub mod reaper;
 pub mod recipes;
+pub mod refusals;
 pub mod release;
 pub mod replay;
 pub mod repository;

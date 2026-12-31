@@ -200,6 +200,10 @@ pub enum Work {
     /// change touches what such a build is made by
     /// ([`crate::sanitizers::checked`]).
     SanitizerTargets,
+    /// Clippy over the product's code of each crate the owner table refuses
+    /// a path of its own, with the configuration the table generates for it
+    /// ([`crate::refusals`]).
+    Refusals,
 }
 
 impl Work {
@@ -514,6 +518,10 @@ impl Job {
                 crate::sanitizers::selection::Sanitizer::Address.target(),
                 crate::sanitizers::selection::Sanitizer::Thread.target()
             ),
+            Work::Refusals => "cargo clippy over the product's code of each crate ci/owners.tsv \
+                               refuses a path of its own, with the configuration it generates \
+                               for it"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -1040,7 +1048,13 @@ fn jobs_of(
         // stage whose every job has ended, and its time is kept. Beside them,
         // the sanitizers' targets checked where the change touches what
         // their builds are made by, in the sanitizers' own directory, a
-        // configuration of its own (crate::sanitizers::checked).
+        // configuration of its own (crate::sanitizers::checked); and the
+        // product's code of each crate the owner table refuses a path of
+        // its own, in a directory of its own (crate::refusals, "A place of
+        // its own"): Clippy takes the configuration it is pointed at as an
+        // input of every crate it compiles, so in the workspace's directory
+        // each pass would find the other's crates changed and build them
+        // again in every run.
         Stage::Clippy => {
             let need = needed.without_own();
             let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
@@ -1051,6 +1065,14 @@ fn jobs_of(
                     Work::SanitizerTargets,
                     Need {
                         build: Some(crate::sanitizers::BUILD),
+                        ..need
+                    },
+                ),
+                job(
+                    "refusals",
+                    Work::Refusals,
+                    Need {
+                        build: Some(crate::refusals::BUILD),
                         ..need
                     },
                 ),
@@ -1397,6 +1419,7 @@ mod tests {
             own("clippy/sanitizer-targets", &[]),
             Some(Work::SanitizerTargets)
         );
+        assert_eq!(own("clippy/refusals", &[]), Some(Work::Refusals));
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -2175,6 +2198,11 @@ mod tests {
         assert_eq!(
             line("clippy/sanitizer-targets"),
             "1 core, 8 GiB, builds in target/sanitizers; named",
+            "{planned}"
+        );
+        assert_eq!(
+            line("clippy/refusals"),
+            "1 core, 8 GiB, builds in target/clippy-refusals; named",
             "{planned}"
         );
     }

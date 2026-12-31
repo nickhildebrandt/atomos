@@ -2507,3 +2507,27 @@ fn the_wait_for_a_quiet_machine_is_judged_by_its_busy_share() {
         window(0)
     )));
 }
+
+// Requirement: the refusals' job keeps each set of crates' place from
+// run to run (crate::refusals, "A place of its own"), so a run compiles
+// again only what changed. Technique: equivalence partitions (two
+// runs' directories against the places). Oracle: the plan's build
+// directory of the job (crate::refusals::BUILD) and the runs' place.
+#[test]
+fn the_refusals_places_are_kept_beside_the_runs_and_in_none_of_them() {
+    let root = std::path::Path::new("/checkout");
+    let places = crate::refusals::places(root);
+    assert_eq!(places, crate::refusals::places(root), "the same each run");
+    let target = super::target_directory(root);
+    assert_eq!(
+        places.strip_prefix(&target).ok(),
+        Some(std::path::Path::new(crate::refusals::PLACES))
+    );
+    assert!(!places.starts_with(target.join("ci")), "in no run");
+    // Where cargo's target directory is the checkout's own, the plan
+    // gives the job the very directory its places are in.
+    assert_eq!(
+        root.join(crate::refusals::BUILD),
+        root.join("target").join(crate::refusals::PLACES)
+    );
+}

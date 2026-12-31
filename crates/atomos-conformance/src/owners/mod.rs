@@ -132,8 +132,15 @@ const HIDDEN_CLIPPY: &str = ".clippy.toml";
 /// This rule's own file, whose literals and cases name what it looks for.
 const THIS_FILE: &str = "crates/atomos-conformance/src/owners/mod.rs";
 
-/// The variable that points Clippy at another configuration.
-const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
+/// The variable that points Clippy at another configuration: named here
+/// alone, where it is refused, and handed by the `clippy` stage's job of
+/// the products' refusals ([`products`]) to point Clippy at the
+/// configuration the table generates for a crate's product.
+pub const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
+
+/// How a row's fourth column begins that refuses its path in the product's
+/// code of named crates alone ([`Row::product`]).
+const PRODUCT_OF: &str = "product of ";
 
 /// What every variable of Clippy's begins with.
 const CLIPPY_VARIABLES: &str = "CLIPPY_";
@@ -225,6 +232,17 @@ pub struct Row {
     /// Whether every crate can name the path: where not, Clippy is told to
     /// pass over a path that does not resolve in a crate (`allow-invalid`).
     pub everywhere: bool,
+    /// The crates in whose product's code alone the path is refused -- each
+    /// library, program and build script, compiled without its tests, as
+    /// Clippy lints a crate it is pointed at -- where the row's
+    /// fourth column says `product of <crate>,...`; none for a refusal of
+    /// every crate's every target. Where the standard library's own is one
+    /// crate's to leave alone, a refusal of the whole workspace would have
+    /// to grant every other file that calls it, and one of the crate's
+    /// every target every test that makes its fixtures: so it is refused in
+    /// the configuration the table generates for those crates ([`products`]),
+    /// which the `clippy` stage points Clippy at for their product's code.
+    pub product: Vec<String>,
     /// Why.
     pub reason: String,
     /// The lines of comment just above it, each as written.
@@ -389,13 +407,25 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
              of this table carries a debt only where Clippy refuses its path"
         )));
     }
+    let product: Vec<String> = match resolves.strip_prefix(PRODUCT_OF) {
+        Some(crates) if clippy => crates.split(',').map(str::to_owned).collect(),
+        _ => Vec::new(),
+    };
+    if let Some(name) = product.iter().find(|name| !is_crate(name)) {
+        return Err(refused(format!(
+            "refuses its path in the product of \"{name}\", which is no crate's name: list \
+             them comma-separated after `{PRODUCT_OF}`"
+        )));
+    }
     let everywhere = match (clippy, resolves) {
         (true, "everywhere") => true,
+        (true, _) if !product.is_empty() => true,
         (true, "where-depended") | (false, "-") => false,
         _ => {
             return Err(refused(format!(
                 "says it resolves \"{resolves}\": a path resolves `everywhere` or \
-                 `where-depended`, a crate `-`"
+                 `where-depended`, or is refused in the `{PRODUCT_OF}<crate>,...` alone, a \
+                 crate `-`"
             )));
         }
     };
@@ -405,6 +435,7 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
         item: item.to_owned(),
         owners,
         everywhere,
+        product,
         reason: reason.to_owned(),
         comments: Vec::new(),
         debt,
@@ -528,9 +559,74 @@ fn commented(said: &mut String, row: &Row) {
 }
 
 /// The entries the table generates in `clippy.toml`: its three lists of
-/// refusals by path, between [`BEGIN`] and [`END`].
+/// refusals by path, between [`BEGIN`] and [`END`] -- every row's but those
+/// of a product's code alone ([`Row::product`]).
 #[must_use]
 pub fn clippy_entries(table: &Table) -> String {
+    entries(
+        &table
+            .rows
+            .iter()
+            .filter(|row| row.product.is_empty())
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The configuration Clippy reads for the product's code of some crates:
+/// `clippy.toml` with the table's every refusal of the workspace and every
+/// refusal of those crates' product alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Product {
+    /// The crates, in the order of their names.
+    pub crates: Vec<String>,
+    /// The configuration's text.
+    pub configuration: String,
+}
+
+/// The configurations the table generates for the product's code of the
+/// crates its rows of a product name ([`Row::product`]), `clippy` the text
+/// of `clippy.toml`: one for each set of crates refused the same paths, in
+/// the order of their first crate's name; none where `clippy` holds no one
+/// region of the table's entries.
+#[must_use]
+pub fn products(table: &Table, clippy: &str) -> Option<Vec<Product>> {
+    let mut refused: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, row) in table.rows.iter().enumerate() {
+        for name in &row.product {
+            refused.entry(name).or_default().push(index);
+        }
+    }
+    let mut alike: BTreeMap<&[usize], Vec<String>> = BTreeMap::new();
+    for (name, rows) in &refused {
+        alike.entry(rows).or_default().push((*name).to_owned());
+    }
+    let mut products = Vec::new();
+    for (rows, crates) in alike {
+        let configuration = written(
+            clippy,
+            &entries(
+                &table
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, row)| {
+                        (row.product.is_empty() || rows.contains(&index)).then_some(row)
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        )?;
+        products.push(Product {
+            crates,
+            configuration,
+        });
+    }
+    products.sort_by(|a, b| a.crates.cmp(&b.crates));
+    Some(products)
+}
+
+/// The three lists of refusals by path of `rows`, between [`BEGIN`] and
+/// [`END`].
+fn entries(rows: &[&Row]) -> String {
     let mut said = format!("{BEGIN}\n");
     for (index, kind) in [Kind::Method, Kind::Type, Kind::Macro]
         .into_iter()
@@ -544,7 +640,11 @@ pub fn clippy_entries(table: &Table) -> String {
             Kind::Type => "disallowed-types",
             _ => "disallowed-macros",
         };
-        let rows: Vec<&Row> = table.rows.iter().filter(|row| row.kind == kind).collect();
+        let rows: Vec<&Row> = rows
+            .iter()
+            .copied()
+            .filter(|row| row.kind == kind)
+            .collect();
         if rows.is_empty() {
             let _ = writeln!(said, "{key} = []");
             continue;
@@ -755,8 +855,29 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
+    findings.extend(unproduced(tree, &table));
     findings.extend(grants(tree, &table));
     findings
+}
+
+/// Every crate a row refuses its path in the product of that is no crate
+/// of the workspace's, `crates/<name>/`: a refusal of nothing.
+fn unproduced(tree: &Tree, table: &Table) -> Vec<Finding> {
+    table
+        .rows
+        .iter()
+        .flat_map(|row| row.product.iter().map(move |name| (row.line, name)))
+        .filter(|(_, name)| tree.file(&format!("crates/{name}/Cargo.toml")).is_none())
+        .map(|(line, name)| {
+            at_row(
+                line,
+                format!(
+                    "refuses its path in the product of {name}, which is no crate of the \
+                     workspace's, crates/{name}/: name the crate whose product's code it is"
+                ),
+            )
+        })
+        .collect()
 }
 
 /// The first line, from one, at which `file` and `mended` differ.

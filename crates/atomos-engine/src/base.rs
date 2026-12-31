@@ -911,8 +911,12 @@ pub(crate) mod tests {
             })
             .collect();
         let mut image = Rootfs::new();
+        let record = image.recorded();
         lay(&mut image, &built, EPOCH).expect("laid");
-        let laid = image.take_base().expect("the lay notes its base");
+        let laid = record
+            .take_base(&mut image)
+            .expect("in the record's custody")
+            .expect("the lay notes its base");
         (image, laid)
     }
 

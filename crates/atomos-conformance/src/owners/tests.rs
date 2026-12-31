@@ -15,7 +15,7 @@ use super::{
     STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, TYPES_ALPHA,
     TYPES_ALPHA_FILE, TYPES_BETA, TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY, TYPES_ROOT,
     TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITING, clippy_entries,
-    deny_entries, fixed, read, written,
+    deny_entries, fixed, products, read, written,
 };
 use crate::Tree;
 
@@ -125,6 +125,135 @@ fn each_line_that_is_no_row_is_said_at_its_line() {
     let unfixed = fixed("a\tb\n", &[], &[(CLIPPY, PASSING_CLIPPY)]);
     assert_eq!(unfixed.written, Vec::<(&str, String)>::new());
     assert_eq!(unfixed.unmended.len(), 1);
+}
+
+/// The passing table with two rows of a product's code: one of two
+/// crates', one of one crate's that grants a file of its own.
+fn product_table() -> String {
+    format!(
+        "{PASSING_TABLE}method\tstd::fs::read\t-\tproduct of atomos-beta,atomos-alpha\tresolved once\n\
+         type\tstd::fs::File\tcrates/atomos-alpha/src/fixture.rs\tproduct of atomos-alpha\tresolved once\n"
+    )
+}
+
+/// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+/// A row of a product's code alone is no entry of `clippy.toml`, and is
+/// one of the configuration generated for each crate it names: crates
+/// refused the same paths share one, a crate refused more has its own,
+/// and each holds the workspace's refusals as well. A crate's name that
+/// is none, and a crate that is not the workspace's, are said at the row.
+#[test]
+fn a_refusal_of_a_product_s_code_is_written_into_its_crates_configuration_alone() {
+    let table_text = product_table();
+    let (table, unread) = read(&table_text);
+    assert_eq!(unread, []);
+    assert_eq!(table.rows[4].product, ["atomos-beta", "atomos-alpha"]);
+    assert!(table.rows[4].everywhere, "it resolves where it is refused");
+    assert_eq!(
+        written(PASSING_CLIPPY, &clippy_entries(&table)).as_deref(),
+        Some(PASSING_CLIPPY),
+        "no entry of the workspace's"
+    );
+    let made = products(&table, PASSING_CLIPPY).expect("its one region");
+    assert_eq!(
+        made.iter()
+            .map(|made| made.crates.clone())
+            .collect::<Vec<_>>(),
+        [
+            vec!["atomos-alpha".to_owned()],
+            vec!["atomos-beta".to_owned()]
+        ]
+    );
+    let read_entry = "    { path = \"std::fs::read\", reason = \"resolved once\" },\n";
+    let file_entry =
+        "disallowed-types = [\n    { path = \"std::fs::File\", reason = \"resolved once\" },\n]\n";
+    let workspace_entry =
+        "    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n";
+    for made in &made {
+        assert!(
+            made.configuration
+                .starts_with("doc-valid-idents = [\"OpenPGP\"]\n")
+        );
+        assert!(
+            made.configuration.contains(workspace_entry),
+            "{}",
+            made.configuration
+        );
+        assert!(
+            made.configuration.contains(read_entry),
+            "{}",
+            made.configuration
+        );
+    }
+    assert!(made[0].configuration.contains(file_entry));
+    assert!(made[1].configuration.contains("disallowed-types = []\n"));
+    assert_eq!(products(&table, "doc-valid-idents = []\n"), None);
+
+    // Said at its row: no crate's name, and no crate of the workspace.
+    let (_, unread) = read("method\ta::b\t-\tproduct of Atomos\twhy\n");
+    assert_eq!(
+        unread
+            .iter()
+            .map(|finding| (finding.line, finding.message.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            1,
+            "refuses its path in the product of \"Atomos\", which is no crate's name: list \
+             them comma-separated after `product of `"
+        )]
+    );
+    let entries = clippy_entries(&table);
+    let clippy = written(PASSING_CLIPPY, &entries).expect("its region");
+    let found = said(&[
+        (TABLE, &table_text),
+        (CLIPPY, &clippy),
+        (DENY, PASSING_DENY),
+        (ROOT, ROOT_MANIFEST),
+        ("crates/atomos-alpha/Cargo.toml", ALPHA_MANIFEST),
+    ]);
+    assert!(
+        found.contains(
+            &"ci/owners.tsv:10: refuses its path in the product of atomos-beta, which is no \
+              crate of the workspace's, crates/atomos-beta/: name the crate whose product's \
+              code it is"
+                .to_owned()
+        ),
+        "{found:#?}"
+    );
+    assert!(
+        !found
+            .iter()
+            .any(|said| said.contains("product of atomos-alpha")),
+        "{found:#?}"
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+/// A lift is held to a row of a product's code where the row refuses its
+/// path alone: the crate's library, programs and build script.
+#[test]
+fn a_lift_is_held_to_a_row_of_a_product_s_code_in_its_product_alone() {
+    let (table, unread) = read(&product_table());
+    assert_eq!(unread, []);
+    let lifting = "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = std::fs::read(\"a\");\n}\n";
+    let held = |path: &str| {
+        super::lifted::covered(
+            path,
+            lifting.as_bytes(),
+            &table,
+            Kind::Method,
+            &super::lifted::Renames::new(),
+        )
+        .findings
+        .iter()
+        .map(|finding| (finding.line, finding.column))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(held("crates/atomos-alpha/src/lib.rs"), [(3, 13)]);
+    assert_eq!(held("crates/atomos-alpha/build.rs"), [(3, 13)]);
+    assert_eq!(held("crates/atomos-alpha/tests/a.rs"), []);
+    assert_eq!(held("crates/atomos-alphabet/src/lib.rs"), []);
+    assert_eq!(held("crates/atomos-gamma/src/lib.rs"), []);
 }
 
 /// Verifies: REQ-CI-6087. Technique: partition (the header the reader

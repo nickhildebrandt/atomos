@@ -5822,12 +5822,14 @@ let fragment = format!("kind: systemd-service\nname: {name}\nexec: {path}\n");
 engine.run_yaml(&fragment)?;
 ```
 
-**Enforcement:** the `contract` stage. A module that constructs a string
-containing a schema key and hands it to a parser fails; a module that writes a
-`[Unit]` or `[Service]` section without going through the shared
-module fails (§12 already checks the directives, this checks the route).
-Roadmap M0.266 makes the first a construction: the modules read no
-configuration text because no type they are handed can.
+**Enforcement:** by construction for the first (roadmap M0.266): the operator's
+file is read by the CLI, which hands the build its `Config`, and the product of
+atomos-modules, atomos-modulekit and atomos-engine calls none of the
+configuration's readers -- `atomos_config::project`'s, the variables' block,
+`atomos_yaml`'s -- each refused there by its resolved path (§7a rule 17,
+`clippy/refusals`). A module that writes a `[Unit]` or `[Service]` section
+without going through the shared module fails the `contract` stage (§12 already
+checks the directives, this checks the route).
 
 ### One way, no relocation
 
@@ -11093,6 +11095,23 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     every other such row is the table's review's. The `clippy` stage holds
     the fuzz targets, which are no member of the workspace, to the table's
     three lints alone, and cargo-deny their graph to its crates.
+    A path one crate's product may not call, though the rest of the
+    workspace calls it -- the standard library's files, sockets and
+    variables, which the modules resolve nothing by (§14b) -- is a row
+    whose fourth column says `product of <crate>,...` (roadmap M0.263):
+    it is in no file of the tree. The `clippy` stage's job
+    `clippy/refusals` writes, for each set of crates refused the same
+    paths, `clippy.toml` with those rows' refusals beside the workspace's
+    (`atomos_conformance::owners::products`) into a place of that set's
+    own below the target directory, the same from run to run and written
+    again only where it changed, and points Clippy at it
+    (`CLIPPY_CONF_DIR`, which no file of the tree names) over those
+    crates' libraries, programs and build scripts alone, at the stage's
+    levels, building in that place: Clippy takes the configuration as an
+    input of every crate it compiles, so a build shared with the stage's
+    other pass would be built again by each. Their tests, which make their
+    fixtures on the disk, are the other pass's. A crate such a row names
+    that is no crate of the workspace is the rule's finding.
 
     **A state machine's form.** A state machine decides and does nothing,
     as §5's table of crates says of DHCP's client: it takes an event and gives its
@@ -12361,7 +12380,7 @@ than after a QEMU boot, and the tiers that run each:
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
-| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); and, where the change touches what a build for the sanitizers' targets is made by, what their jobs build checked for both (`sanitizer-targets`, §2) | feature, release |
+| `clippy` | clippy, all features, every warning an error; one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); where the change touches what a build for the sanitizers' targets is made by, what their jobs build checked for both (`sanitizer-targets`, §2); and the driver's job `clippy/refusals`, a pass over the product's code of each crate the owner table refuses a path of its own, with the configuration the table generates for it (§7a rule 17) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models) | release |
@@ -16584,21 +16603,22 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   only, never a field — the order is a property of what the steps do.
 
 **Enforcement:** a step that ran is compared with its declaration, and one that
-wrote or read outside it — or ran a program while declaring less than anywhere
-— stops the build, naming the path. A read is one of what the step was given,
+wrote or read outside it — or ran a program while declaring less than anywhere —
+stops the build, naming the path. A read is one of what the step was given,
 before it wrote there; a directory made on the way to a declared path, where
 there was none, is part of the declaration — one the step made itself, or one
-that was there and was changed, is not. The record it is
-compared with is the engine's to take: the `contract` stage fails when a
-module's code takes it (roadmap M0.266 makes it a construction: a view of
-the tree without the `take_*` methods). So are the notes of the packages atomos built
-(Q-084), which a module adds through `Rootfs::note_built` and which are
-held beside the tree, never in it: what the build's record relies on is
-never read back from a tree that the step's programs or a configuration's
-files can write. Property tests hold the order to every edge,
-to programs first and to giving the same order for the same steps however they
-are listed; the `effect` stage boots what the order builds and checks that two
-builds of the flagship example are the same bytes.
+that was there and was changed, is not. The record it is compared with is the
+engine's to take, by construction (roadmap M0.266): only the `Record` that
+`Rootfs::recorded` hands back takes it, and the engine begins the step's
+custody; the modules' product may not call `Rootfs::recorded` (the owner table,
+§7a rule 17), and a module that puts another tree in the one's place is refused
+at the step. So are the notes of the packages atomos built (Q-084), which a
+module adds through `Rootfs::note_built` and which are held beside the tree,
+never in it: what the build's record relies on is never read back from a tree
+that the step's programs or a configuration's files can write. Property tests
+hold the order to every edge, to programs first and to giving the same order for
+the same steps however they are listed; the `effect` stage boots what the order
+builds and checks that two builds of the flagship example are the same bytes.
 
 ### Two caches across every build, and never a stale one
 
@@ -17146,11 +17166,19 @@ build would say which one the machine got.
   value, which no line says (REQ-BUILD-717; decision 0282, T5 as amended
   2026-12-26).
 
-**Enforcement:** the `contract` stage fails on a module that resolves anything
-— no process, no file read outside the declared inputs — and the resolution
-phase is the only place values that came from outside enter the
-configuration (§15.7). The template library is called only for file
-templates; the configuration is never rendered.
+**Enforcement:** by construction (roadmap M0.263). A step is handed the sources
+as far as it declared them (`Sources::declared`): a read of anything else is
+refused by its path, so what a step reads is what its key was derived over. The
+modules' product -- the library and build script of atomos-modules -- names none
+of the standard library's ways to a file, a socket, a directory or a variable of
+the build machine's, none of the readers of a path its dependencies offer that
+the owner table lists (atomos-time's), and makes no `Sources` of its own: the
+owner table refuses each by its resolved path in their product's code (§7a rule
+17, `clippy/refusals`). It is a list, not a capability: a dependency that comes
+to offer another reader of a path is a row the table gains with it. The modules
+run no process but through the sandbox they are handed (§15.5), and the
+resolution phase is the only place the template library is called with values
+that came from outside (§15.7).
 
 ## §15 Exceptions
 

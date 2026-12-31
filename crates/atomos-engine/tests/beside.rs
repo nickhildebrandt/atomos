@@ -415,12 +415,17 @@ fn a_step_taken_whose_result_is_kept_is_restored_in_its_turn() {
     // The second step's result kept, the first's not: as a cache whose
     // first entry was collected.
     let mut tree = Rootfs::new();
+    let record = tree.recorded();
     for summary in ["a", "ab"] {
-        tree.take_changes();
+        record
+            .take_changes(&mut tree)
+            .expect("in its record's custody");
         tree.write(&chain_wrote(summary), summary.as_bytes(), 0o644)
             .expect("written");
     }
-    let changed = tree.take_changes();
+    let changed = record
+        .take_changes(&mut tree)
+        .expect("in its record's custody");
     let cache = Cache::at(directory.path()).expect("a usable cache");
     cache
         .keep(

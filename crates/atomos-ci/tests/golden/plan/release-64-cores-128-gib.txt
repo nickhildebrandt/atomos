@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-41 jobs, started in this order as they fit:
+42 jobs, started in this order as they fit:
    1  commit/messages           1 core, 0.50 GiB; the release tier runs it
                                 the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt            1 core, 0.50 GiB; the release tier runs it
@@ -50,39 +50,41 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 cargo clippy --locked -p atomos-wayland -p atomos-wayland-server --no-deps --lib -- -D clippy::indexing_slicing -D clippy::panic, started by the driver
   24  clippy/sanitizer-targets  1 core, 8 GiB, builds in target/sanitizers; the release tier runs it
                                 where a manifest, a build script, a lock, Cargo's configuration or the toolchain's pin changed since the base, the crates each sanitizer's job tests and the fuzz targets checked for its target, x86_64-unknown-linux-gnuasan and x86_64-unknown-linux-gnutsan, the driver's own program: cargo xtask job clippy/sanitizer-targets
-  25  clippy/legacy             1 core, 8 GiB, builds in target, target/clippy-product and target/clippy-fuzz; the release tier runs it
+  25  clippy/refusals           1 core, 8 GiB, builds in target/clippy-refusals; the release tier runs it
+                                cargo clippy over the product's code of each crate ci/owners.tsv refuses a path of its own, with the configuration it generates for it, the driver's own program: cargo xtask job clippy/refusals
+  26  clippy/legacy             1 core, 8 GiB, builds in target, target/clippy-product and target/clippy-fuzz; the release tier runs it
                                 bash ci/legacy.sh clippy
-  26  docbuild/legacy           1 core, 8 GiB, builds in target; the release tier runs it
+  27  docbuild/legacy           1 core, 8 GiB, builds in target; the release tier runs it
                                 bash ci/legacy.sh docbuild
-  27  docbuild/doctests         8 cores, 8 GiB, its tests on as many threads, builds in target; the release tier runs it
+  28  docbuild/doctests         8 cores, 8 GiB, its tests on as many threads, builds in target; the release tier runs it
                                 cargo test --locked --doc --workspace, started by the driver
-  28  replay/corpus             1 core, 8 GiB, builds in fuzz/target; the release tier runs it
+  29  replay/corpus             1 core, 8 GiB, builds in fuzz/target; the release tier runs it
                                 every fuzz target built, and run once over each committed input of its corpus, the driver's own program: cargo xtask job replay/corpus
-  29  models/proverif           1 core, 8 GiB; the release tier runs it
+  30  models/proverif           1 core, 8 GiB; the release tier runs it
                                 every formal model proven by ProVerif as written and without each of its guards, the driver's own program: cargo xtask job models/proverif
-  30  mechanism/legacy          1 core, 16 GiB, its tests admitted from the jobserver, builds in target/tests; the release tier runs it
+  31  mechanism/legacy          1 core, 16 GiB, its tests admitted from the jobserver, builds in target/tests; the release tier runs it
                                 bash ci/legacy.sh mechanism
-  31  mechanism/password-lists  4 cores, 4 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  32  mechanism/password-lists  4 cores, 4 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 the lists of compromised passwords built again from their pinned sources, the driver's own program: cargo xtask job mechanism/password-lists
-  32  coverage/legacy           64 cores, 128 GiB, its tests beside no other job's, builds in target/llvm-cov-continuous; the release tier runs it
+  33  coverage/legacy           64 cores, 128 GiB, its tests beside no other job's, builds in target/llvm-cov-continuous; the release tier runs it
                                 bash ci/legacy.sh coverage
-  33  flakes/rounds             64 cores, 128 GiB, its tests beside no other job's, builds in target/tests; the release tier runs it
+  34  flakes/rounds             64 cores, 128 GiB, its tests beside no other job's, builds in target/tests; the release tier runs it
                                 the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
-  34  effect/legacy             64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  35  effect/legacy             64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh effect
-  35  package/legacy            1 core, 8 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  36  package/legacy            1 core, 8 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh package
-  36  readme/legacy             1 core, 8 GiB, its tests beside no other job's; the release tier runs it
+  37  readme/legacy             1 core, 8 GiB, its tests beside no other job's; the release tier runs it
                                 bash ci/legacy.sh readme
-  37  bench/legacy              64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  38  bench/legacy              64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh bench
-  38  outstanding/legacy        1 core, 0.25 GiB; the release tier runs it
+  39  outstanding/legacy        1 core, 0.25 GiB; the release tier runs it
                                 bash ci/legacy.sh outstanding
-  39  measurements/legacy       64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  40  measurements/legacy       64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
-  40  mutation/mutants          24 cores, 48 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
+  41  mutation/mutants          24 cores, 48 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
                                 cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask job mutation/mutants
-  41  budgets/reserved          64 cores, 128 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
+  42  budgets/reserved          64 cores, 128 GiB, its tests beside no other job's, builds in target, alone, after every job before it; the release tier runs it
                                 every absolute budget of ci/budgets.tsv, one program at a time, the machine quiet and reserved for it, the driver's own program: cargo xtask job budgets/reserved
 
 left out, not in the release tier:

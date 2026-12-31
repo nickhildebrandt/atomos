@@ -213,6 +213,19 @@ impl Fixture {
                 "// SPDX-License-Identifier: Apache-2.0\n\n//! The schema.\n",
             ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+            // The owner table, which refuses no crate's product a path of
+            // its own, and the configuration it is generated into: what the
+            // clippy stage's job of the products' refusals reads.
+            (
+                "ci/owners.tsv",
+                "# No refusal.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
+            ),
+            (
+                "clippy.toml",
+                "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never \
+                 these lines\ndisallowed-methods = []\n\ndisallowed-types = []\n\n\
+                 disallowed-macros = []\n# END ci/owners.tsv\n",
+            ),
             // The records the rules read (§8), each at its least.
             ("CONTRIBUTING.md", "# Contributing\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
@@ -597,6 +610,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "clippy-wayland-panics.log",
         "clippy-sanitizer-targets.log",
         "clippy-legacy.log",
+        "clippy-refusals.log",
         "contract-legacy.log",
         "contract-cryptography.log",
         "contract-suites.log",
@@ -604,20 +618,20 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(run.join(file).is_file(), "{file}");
     }
-    // Seven jobs, each started and ended: clippy's three -- the compositor's
+    // Eight jobs, each started and ended: clippy's four -- the compositor's
     // protocol code held to no reachable panic, the sanitizers' targets'
-    // check, the script's -- and the contract stage's four -- the script's,
-    // the cryptography audit, the test targets' suites and the tests on
-    // their way out -- between the run's opening and its closing, and the
-    // status it exited with last. The fixture's list is empty: no line
-    // says a test left out.
+    // check, the products' refusals, the script's -- and the contract
+    // stage's four -- the script's, the cryptography audit, the test
+    // targets' suites and the tests on their way out -- between the run's
+    // opening and its closing, and the status it exited with last. The
+    // fixture's list is empty: no line says a test left out.
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 17, "{events}");
+    assert_eq!(events.lines().count(), 19, "{events}");
     let lines: Vec<&str> = events.lines().collect();
     assert!(
         lines[0].starts_with(r#"{"event":"opened","#)
-            && lines[15].starts_with(r#"{"event":"closed","#)
-            && lines[16] == r#"{"event":"exited","status":0}"#,
+            && lines[17].starts_with(r#"{"event":"closed","#)
+            && lines[18] == r#"{"event":"exited","status":0}"#,
         "{events}"
     );
     assert!(!events.contains(r#""event":"left out""#), "{events}");
@@ -1489,6 +1503,9 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
         all.contains("rerun it alone with: cargo xtask ci clippy"),
         "{all}"
     );
+    // Kept failed, though a job of it -- the products' refusals -- was
+    // ended with the run or never started: a stage that failed is history
+    // the judge reads, whatever its other jobs came to.
     assert!(fixture.kept().contains(&row("feature", "failed", "clippy")));
 }
 
