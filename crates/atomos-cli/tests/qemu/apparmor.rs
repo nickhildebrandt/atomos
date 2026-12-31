@@ -186,16 +186,14 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// pinned environment's `/etc/apparmor.d`.
 fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str) {
     let journal = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).expect("the journal");
-    let journal = atomos_testkit::held_journald::exported(&String::from_utf8_lossy(&journal));
+    let journal = atomos_journal_export::forwarded(&journal);
     // What the daemon said as it loaded the profiles, from the journal: on
     // the console, the kernel's lines run into it. What compiling and
     // loading them took on the guest (the review of apparmor1, finding 4).
     let told: Vec<&str> = journal
         .iter()
-        .filter(|entry| {
-            atomos_testkit::held_journald::field(entry, "_SYSTEMD_UNIT") == Some(LOADER)
-        })
-        .filter_map(|entry| atomos_testkit::held_journald::field(entry, "MESSAGE"))
+        .filter(|entry| entry.text("_SYSTEMD_UNIT") == Some(LOADER))
+        .filter_map(|entry| entry.text("MESSAGE"))
         .filter(|message| message.starts_with("APPARMOR "))
         .collect();
     for line in &told {
@@ -449,12 +447,12 @@ fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
 /// of the journal's transports carried it; each row with the first record
 /// that said it.
 fn rows_the_journal_says(
-    journal: &[Vec<(String, String)>],
+    journal: &[atomos_journal_export::Exported],
     profiles: &BTreeSet<&str>,
 ) -> BTreeMap<String, String> {
     let mut records = BTreeSet::new();
     for entry in journal {
-        let field = |name: &str| atomos_testkit::held_journald::field(entry, name);
+        let field = |name: &str| entry.text(name);
         let Some(message) = field("MESSAGE") else {
             continue;
         };

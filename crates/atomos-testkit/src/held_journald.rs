@@ -37,6 +37,8 @@ use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Stdio};
 
+use atomos_journal_export::Exported;
+
 use crate::timeout::Timeout;
 
 /// Runs journald with its sockets bound at `$1`; stops it at the first line
@@ -194,31 +196,30 @@ impl Held {
     }
 
     /// journald let go, what it read written, and the reader run: what it
-    /// printed.
+    /// printed, byte for byte -- an export's binary field holds its length
+    /// in eight bytes, any of which may be no text, so that what a reader
+    /// printed is read as the bytes it is, never as text first.
     ///
     /// # Panics
     ///
     /// Where journald or the reader did not run, or the reader ended with
     /// other than 0: what they said is the panic's.
     #[must_use]
-    pub fn released(mut self) -> String {
+    pub fn released(mut self) -> Vec<u8> {
         self.steps.write_all(b"go\n").expect("the script told");
         drop(self.steps);
         let ended = self
             .child
             .wait()
             .expect("the script ended, within its timeout");
-        let read = |name: &str| {
-            String::from_utf8_lossy(
-                &std::fs::read(self.scratch.path().join(name)).expect("the script's file"),
-            )
-            .into_owned()
-        };
+        let read =
+            |name: &str| std::fs::read(self.scratch.path().join(name)).expect("the script's file");
         let said = read(SAID);
         assert!(
             ended.success(),
-            "journald or its reader did not run ({ended}):\n{said}{}",
-            read(ERRORS)
+            "journald or its reader did not run ({ended}):\n{}{}",
+            String::from_utf8_lossy(&said),
+            String::from_utf8_lossy(&read(ERRORS))
         );
         said
     }
@@ -245,52 +246,22 @@ impl Held {
     }
 }
 
-/// Each entry of `journalctl --output=export`'s `export`, its fields by
-/// name, as journald named them (journalctl(1), "export": an entry's
-/// fields a line each, entries parted by an empty line; a field of bytes
-/// that are no text written otherwise, which these tests do not write).
-#[must_use]
-pub fn exported(export: &str) -> Vec<Vec<(String, String)>> {
-    export
-        .split("\n\n")
-        .filter(|entry| !entry.trim().is_empty())
-        .map(|entry| {
-            entry
-                .lines()
-                .filter_map(|line| line.split_once('='))
-                .map(|(name, value)| (name.to_owned(), value.to_owned()))
-                .collect()
-        })
-        .collect()
-}
-
-/// The value of `field` in the entry of `entries` whose `MESSAGE` is
-/// `message`: none where it has no such field.
+/// The value, as text, of `field` in the entry of `entries` -- what the
+/// journal's reader of the export format read of journalctl's
+/// ([`atomos_journal_export::entries`]) -- whose `MESSAGE` is `message`:
+/// none where it has no such field.
 ///
 /// # Panics
 ///
 /// Where no entry says `message`.
 #[must_use]
-pub fn field_of(entries: &[Vec<(String, String)>], message: &str, field: &str) -> Option<String> {
-    let entry = entries
+pub fn field_of(entries: &[Exported], message: &str, field: &str) -> Option<String> {
+    entries
         .iter()
-        .find(|entry| {
-            entry
-                .iter()
-                .any(|(name, value)| name == "MESSAGE" && value == message)
-        })
-        .unwrap_or_else(|| panic!("{message:?} is in the journal: {entries:?}"));
-    self::field(entry, field).map(str::to_owned)
-}
-
-/// The first value of the field `name` of `entry`, one of [`exported`]'s:
-/// none where it has no such field.
-#[must_use]
-pub fn field<'a>(entry: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    entry
-        .iter()
-        .find(|(field, _)| field == name)
-        .map(|(_, value)| value.as_str())
+        .find(|entry| entry.text("MESSAGE") == Some(message))
+        .unwrap_or_else(|| panic!("{message:?} is in the journal: {entries:?}"))
+        .text(field)
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -298,7 +269,9 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::process::Stdio;
 
-    use super::{Held, exported, field, field_of};
+    use atomos_journal_export::entries;
+
+    use super::{Held, field_of};
 
     /// Equivalence partition of what comes on the notification socket
     /// before the word waited for: another word, or several in one
@@ -328,15 +301,52 @@ mod tests {
         assert!(ended.status.success(), "{ended:?}");
     }
 
+    /// What the reader printed is handed back byte for byte: an export
+    /// whose binary field's length holds a byte of 0x80 or more, no UTF-8
+    /// alone, is read whole, the entry after it too (the review of
+    /// journalexportread, finding 4: read as text first, the byte became
+    /// three, the length was wrong and the entries after it lost).
+    /// Technique: boundary value of a length's byte (0xc8, a message of
+    /// 200 bytes). Oracle: the export format's framing.
+    #[test]
+    fn what_the_reader_printed_is_handed_back_as_its_bytes() {
+        let scratch = crate::shallow::directory("released").expect("a directory of the test's own");
+        let message = format!("{}\n{}", "a".repeat(100), "b".repeat(99));
+        let mut printed = b"MESSAGE\n".to_vec();
+        printed.extend_from_slice(&u64::try_from(message.len()).expect("short").to_le_bytes());
+        printed.extend_from_slice(message.as_bytes());
+        printed.extend_from_slice(b"\n\nMESSAGE=after it\n_UID=0\n\n");
+        std::fs::write(scratch.path().join(super::SAID), &printed).expect("printed");
+        std::fs::write(scratch.path().join(super::ERRORS), "").expect("said nothing");
+        let notify = UnixDatagram::bind(scratch.path().join("notify")).expect("a socket");
+        // The script, past its steps: it reads them to their end, and ends.
+        let mut child = crate::run::command("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("cat runs");
+        let steps = child.stdin.take().expect("its standard input");
+        let held = Held {
+            child,
+            steps,
+            notify,
+            scratch,
+        };
+        let released = held.released();
+        assert_eq!(released, printed);
+        let read = entries(&released);
+        assert_eq!(field_of(&read, &message, "MESSAGE"), Some(message.clone()));
+        assert_eq!(field_of(&read, "after it", "_UID").as_deref(), Some("0"));
+    }
+
     /// The export format's oracle, journalctl(1)'s "export": an entry's
     /// fields a line each, entries parted by an empty line; a field asked
     /// of the entry that says the message, none where it has no such field.
     #[test]
-    fn an_exported_entry_is_read_by_its_fields() {
-        let entries =
-            exported("MESSAGE=one\n_UID=0\n\nMESSAGE=two\n_TRANSPORT=stdout\n_UID=469\n\n");
-        assert_eq!(field_of(&entries, "two", "_UID").as_deref(), Some("469"));
-        assert_eq!(field_of(&entries, "one", "_TRANSPORT"), None);
+    fn a_field_is_asked_of_the_entry_that_says_the_message() {
+        let read = entries(b"MESSAGE=one\n_UID=0\n\nMESSAGE=two\n_TRANSPORT=stdout\n_UID=469\n\n");
+        assert_eq!(field_of(&read, "two", "_UID").as_deref(), Some("469"));
+        assert_eq!(field_of(&read, "one", "_TRANSPORT"), None);
     }
 
     /// A message no entry says is the test's failure, said with what the
@@ -344,22 +354,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "\"three\" is in the journal")]
     fn a_message_no_entry_says_fails_the_test() {
-        let _ = field_of(&exported("MESSAGE=one\n"), "three", "_UID");
-    }
-
-    /// Specification: `journalctl -o export`, systemd's Journal Export
-    /// Format -- each entry its fields, `NAME=value` a line, entries apart
-    /// by an empty line.
-    #[test]
-    fn an_export_names_each_entry_s_fields() {
-        let entries = exported(
-            "__CURSOR=s=1\nMESSAGE_ID=be2c\nATOMOS_REALTIME_THREAD=815\n\
-             ATOMOS_REALTIME_THREAD=816\n\nMESSAGE_ID=0abd\nMESSAGE=a=b\n\n",
-        );
-        assert_eq!(entries.len(), 2, "{entries:?}");
-        assert_eq!(field(&entries[0], "ATOMOS_REALTIME_THREAD"), Some("815"));
-        assert_eq!(field(&entries[1], "MESSAGE"), Some("a=b"));
-        assert_eq!(field(&entries[1], "ATOMOS_REALTIME_THREAD"), None);
-        assert_eq!(exported(""), Vec::<Vec<(String, String)>>::new());
+        let _ = field_of(&entries(b"MESSAGE=one\n"), "three", "_UID");
     }
 }

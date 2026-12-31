@@ -55,7 +55,9 @@
 //! -- one journald may still be writing -- an object at a time: the shipper
 //! of a machine's journal its entries, the time service's retention each
 //! file's first entry and the few entries holding one field, found through
-//! the file's hash table.
+//! the file's hash table. What `journalctl --output=export` writes is read
+//! by the one reader of the Journal Export Format, a leaf of its own that
+//! the CI's driver reaches too: atomos-journal-export.
 //!
 //! The room the journal's dataset keeps on a pool is reckoned once,
 //! [`room::reservation`]: the configuration's claims and the program that

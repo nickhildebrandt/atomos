@@ -414,6 +414,9 @@ atomos-hardware-harness = { workspace = true }
 # Where an ESP keeps a machine's sealed SSH host key, which the QEMU tests
 # plant and take away (decision 0065).
 atomos-init-interface = { workspace = true }
+# What journalctl exports of a machine and the journal QEMU keeps of one,
+# read by the one reader of the Journal Export Format (roadmap M7.114).
+atomos-journal-export = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }

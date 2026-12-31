@@ -14,8 +14,8 @@ use atomos_syscall_process::random::Seeded;
 
 use super::{
     Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
-    begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
-    shutting_down, started, swept, told, waiting,
+    begin_timed, end, heard, journal_masked, phase, placed, program, reset, shutting_down, started,
+    swept, told, waiting,
 };
 use crate::run::Run;
 use crate::timeout::Timeout;
@@ -863,12 +863,14 @@ fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
     }
 }
 
-/// The entries of `export` as text, each field a name and a value.
+/// The entries of `export` as text, each field a name and a value, as the
+/// journal's one reader of the export format reads them.
 fn entries_of(export: &[u8]) -> Vec<Vec<(String, String)>> {
-    export_entries(export)
+    atomos_journal_export::entries(export)
         .into_iter()
         .map(|entry| {
             entry
+                .fields
                 .into_iter()
                 .map(|field| {
                     (
@@ -999,71 +1001,38 @@ fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_non
 }
 
 #[test]
-fn an_entry_cut_short_keeps_its_whole_fields_and_every_entry_after_it() {
-    // Technique: equivalence classes of where a machine stopped
-    // mid-write before it started again and wrote on (in a binary
-    // field's value, in its length, in a text field, between fields,
-    // at the file's end), of a field that says `__CURSOR=` in its text,
-    // and boundary value of a length (the largest). Oracle: the entries
-    // written whole before and after each cut, in their order, and the
-    // cut entry's whole fields; an entry begins as journalctl writes
-    // one, its cursor and then its time.
+fn a_journal_with_nothing_to_withhold_is_kept_as_its_entries_were_read() {
+    // Technique: equivalence classes of where a machine stopped mid-write
+    // before it started again (in a text field, in a binary field's value,
+    // in its length -- the largest --, between fields, at the file's end),
+    // of an empty line more and of a field that says `__CURSOR=` in its
+    // text. Oracle: the journal's reader of the export format, which keeps
+    // a cut entry's whole fields and reads on from the next entry's cursor
+    // -- each entry kept, byte for byte, ended by its one empty line.
     let begun = |number: &str| format!("__CURSOR=s={number}\n__REALTIME_TIMESTAMP={number}\n");
     let mut export = format!("{}MESSAGE=first boot\n\n\n", begun("1")).into_bytes();
-    export.extend_from_slice(begun("2").as_bytes());
-    export.extend_from_slice(b"MESSAGE\n\x08\0\0\0\0\0\0\0part");
-    export.extend_from_slice(format!("{}MESSAGE=second boot\n\n", begun("3")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=cut he", begun("4")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=third boot\n\n", begun("5")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=whole\n", begun("6")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE=fourth boot\n\n", begun("7")).as_bytes());
-    export.extend_from_slice(format!("{}MESSAGE\n", begun("8")).as_bytes());
+    export.extend_from_slice(format!("{}MESSAGE=cut he", begun("2")).as_bytes());
+    export.extend_from_slice(format!("{}MESSAGE\n\x08\0\0\0\0\0\0\0part", begun("3")).as_bytes());
+    export.extend_from_slice(format!("{}MESSAGE=whole\n", begun("4")).as_bytes());
+    export.extend_from_slice(format!("{}MESSAGE\n", begun("5")).as_bytes());
     export.extend_from_slice(&u64::MAX.to_le_bytes());
-    export.extend_from_slice(b"__CURSOR=s=8b in a value\n");
-    export.extend_from_slice(format!("{}MESSAGE=fifth boot\n\n", begun("9")).as_bytes());
+    export.extend_from_slice(b"__CURSOR=s=5b in a value\n");
     export.extend_from_slice(
-        format!(
-            "{}MESSAGE=it says __CURSOR=s=x in its text\n\n",
-            begun("10")
-        )
-        .as_bytes(),
+        format!("{}MESSAGE=it says __CURSOR=s=x in its text\n\n", begun("6")).as_bytes(),
     );
-    export.extend_from_slice(format!("{}MESSAGE=cut at the e", begun("11")).as_bytes());
-    let cursor = |number: &str| {
-        vec![
-            field("__CURSOR", &format!("s={number}")),
-            field("__REALTIME_TIMESTAMP", number),
-        ]
-    };
-    let booted = |number: &str, boot: &str| {
-        let mut entry = cursor(number);
-        entry.push(field("MESSAGE", boot));
-        entry
-    };
-    let expected = [
-        booted("1", "first boot"),
-        cursor("2"),
-        booted("3", "second boot"),
-        cursor("4"),
-        booted("5", "third boot"),
-        booted("6", "whole"),
-        booted("7", "fourth boot"),
-        cursor("8"),
-        booted("9", "fifth boot"),
-        booted("10", "it says __CURSOR=s=x in its text"),
-        cursor("11"),
-    ];
-    assert_eq!(entries_of(&export), expected);
-    // Kept as read: every entry ended by its empty line.
-    assert_eq!(entries_of(&journal_masked(&export, &[])), expected);
-    // A cut with no cursor after it: nothing more is read.
-    assert_eq!(
-        entries_of(b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"),
-        [
-            vec![field("__CURSOR", "s=1")],
-            vec![field("__CURSOR", "s=2")]
-        ]
+    export.extend_from_slice(format!("{}MESSAGE=cut at the e", begun("7")).as_bytes());
+    let expected = format!(
+        "{}MESSAGE=first boot\n\n{}\n{}\n{}MESSAGE=whole\n\n{}\n\
+         {}MESSAGE=it says __CURSOR=s=x in its text\n\n{}\n",
+        begun("1"),
+        begun("2"),
+        begun("3"),
+        begun("4"),
+        begun("5"),
+        begun("6"),
+        begun("7")
     );
+    assert_eq!(journal_masked(&export, &[]), expected.into_bytes());
 }
 
 #[test]

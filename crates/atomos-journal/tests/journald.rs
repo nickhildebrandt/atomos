@@ -64,18 +64,6 @@ fn journald(socket: &Path, out: &Path, notify: &Path) -> Child {
         .expect("unshare runs; the mechanism stage checks that it is installed")
 }
 
-/// The fields of the first entry of journalctl's export.
-fn exported(export: &str) -> Vec<(String, String)> {
-    export
-        .split("\n\n")
-        .next()
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .map(|(name, value)| (name.to_owned(), value.to_owned()))
-        .collect()
-}
-
 #[test]
 #[ignore = "an oracle: needs journalctl, systemd-journald, unshare and timeout, and the mechanism stage runs it"]
 fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogue() {
@@ -124,15 +112,14 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
         "journald did not run:\n{}",
         String::from_utf8_lossy(&ended.stderr)
     );
-    let export = std::fs::read_to_string(out.join("export")).expect("the export");
-    let fields = exported(&export);
-    let field = |name: &str| {
-        fields
-            .iter()
-            .find(|(field, _)| field == name)
-            .map(|(_, value)| value.as_str())
-    };
-    assert_eq!(field("PRIORITY"), Some("4"), "{export}");
+    let export = std::fs::read(out.join("export")).expect("the export");
+    let entries = atomos_journal_export::entries(&export);
+    let shown = String::from_utf8_lossy(&export);
+    let first = entries
+        .first()
+        .unwrap_or_else(|| panic!("an entry exported: {shown}"));
+    let field = |name: &str| first.text(name);
+    assert_eq!(field("PRIORITY"), Some("4"), "{shown}");
     assert_eq!(field("MESSAGE_ID"), Some(ENTRIES_LEFT_OUT.id().as_str()));
     // As every reader finds it: by the one judge of an entry's identity.
     assert!(atomos_journal::identity::is(
@@ -153,9 +140,13 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
     // A message with a newline is exported in its binary form: its name
     // alone on the line, the length and the bytes after it.
     assert!(
-        export.contains("\nMESSAGE\n") && export.contains("two lines\nof one entry"),
-        "{export}"
+        first
+            .fields
+            .iter()
+            .any(|field| field.name == b"MESSAGE" && field.binary),
+        "{shown}"
     );
+    assert_eq!(field("MESSAGE"), Some("two lines\nof one entry"));
     let explained = std::fs::read_to_string(out.join("explained")).expect("the explanation");
     assert!(
         explained.contains("Subject: Entries left out for their number"),
