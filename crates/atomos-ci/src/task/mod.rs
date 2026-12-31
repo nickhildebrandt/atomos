@@ -2143,6 +2143,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             base,
             within.handed.findings.as_deref(),
         ),
+        // The affected stage's reading of the crates, asked of the index.
+        Work::Selection => crate::affected::lint(root, log),
         Work::Style => crate::style::run(root, log, unset()),
         // rustfmt over the packages the change touched, in the commit tier.
         Work::Format => crate::format::run(root, log, crate::touched::Given::of_run(within)),
