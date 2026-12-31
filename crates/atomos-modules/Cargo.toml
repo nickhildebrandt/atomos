@@ -123,15 +123,15 @@ atomos-archive-encoder = { features = ["xz"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# The switch an app's unit starts it with, declared once by the one reader
-# of command lines beside the help and the version, which every app's tree
-# takes (decision 0239).
-atomos-arguments = { workspace = true }
 # A finished release's tar -- linux-firmware's, Intel's microcode, SOF's --
 # read by the one bounded reader of tars (decision 0135), which the kernel
 # step lays from (roadmap M24.15); and a laid environment's tars read back
 # by its tests.
 atomos-archive-read = { workspace = true }
+# The switch an app's unit starts it with, declared once by the one reader
+# of command lines beside the help and the version, which every app's tree
+# takes (decision 0239).
+atomos-arguments = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which the snapshots' program names them by (Q-454).
 atomos-backup-moment = { workspace = true }
@@ -355,12 +355,12 @@ atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# Every start line of the program a module writes, read by the
-# program's command line's tree (tests/started.rs, D-20261223-0659-4).
-atomos-archive-manager-model = { workspace = true }
 # A finished release's tar compressed as its project compresses it, xz or
 # gzip, by the one encoder of the compressions, for the kernel step's tests.
 atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-archive-manager-model = { workspace = true }
 # What a file of the package pool ends with, which a test finds the file
 # the build pooled by: the one table of the cache's places.
 atomos-cache = { workspace = true }
