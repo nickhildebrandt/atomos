@@ -196,26 +196,18 @@ fn recorded_text(path: &Path) -> String {
 }
 
 /// The width and height of the record's picture at `path`, as its PNG's
-/// header says them, read by the one reader of a PNG's framing (decision
-/// 0251): no decoder runs on it.
+/// header says them, read by the one reader of a PNG's framing and the one
+/// PNG header (decision 0251): no decoder runs on it.
 fn picture_size(path: &Path) -> (u32, u32) {
     let png = read(path);
-    let header = atomos_png::read(&png)
+    let first = atomos_png::read(&png)
         .and_then(|mut chunks| chunks.next().transpose())
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
         .filter(|chunk| &chunk.kind == b"IHDR")
         .unwrap_or_else(|| panic!("{}: no header first", path.display()));
-    let number = |at: usize| {
-        header
-            .data
-            .get(at..at + 4)
-            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
-            .map_or_else(
-                || panic!("{}: a header cut short", path.display()),
-                u32::from_be_bytes,
-            )
-    };
-    (number(0), number(4))
+    let header = atomos_png::Header::read(first.data)
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+    (header.width(), header.height())
 }
 
 /// The line of a layout that begins with `key` and a tab.

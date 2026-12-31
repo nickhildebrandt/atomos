@@ -17,8 +17,10 @@
 //! its CRC-32 before it is handed on, so a reader can refuse a file on
 //! what the chunks it has seen say -- a header too large for its budget,
 //! an animation -- before it reads further or allocates for any of it.
-//! What the chunks mean -- the header, their order, the palette, an
-//! animation -- is each reader's own.
+//! The header is the format's, one type for every reader and writer
+//! ([`Header`], section 11.2.1; decision 0251 as amended 2026-12-31); what
+//! the chunks mean -- their order, the palette, an animation, what a
+//! picture costs -- is each reader's own.
 //!
 //! The walk stops at `IEND`. What follows it is handed over apart
 //! ([`Chunks::after_end`]): bytes after the end are how a cropped
@@ -40,8 +42,11 @@
 
 #![forbid(unsafe_code)]
 
+mod header;
 pub mod picture;
 pub mod profile;
+
+pub use header::{ColourType, Header, Interlace, Malformed};
 
 /// The signature every PNG begins with (section 5.2).
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
@@ -230,12 +235,13 @@ fn frame(into: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Chunk, Error, SIGNATURE, framed, read};
+    use super::{Chunk, ColourType, Error, Header, Interlace, SIGNATURE, framed, read};
 
     /// A PNG of a header, `middle`, some image data and the end.
     fn png(middle: &[Vec<u8>]) -> Vec<u8> {
         let mut png = SIGNATURE.to_vec();
-        png.extend(framed(*b"IHDR", &[0; 13]).expect("a header"));
+        let header = Header::new(1, 1, 8, ColourType::Grey, Interlace::None).expect("a header");
+        png.extend(header.framed());
         for chunk in middle {
             png.extend_from_slice(chunk);
         }
