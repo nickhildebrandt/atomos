@@ -247,7 +247,7 @@ impl Office {
                     .and_then(|identity| identity.public())
                     .expect("its keys"),
                 expires: self::day(expires),
-                rights,
+                rights: rights.into(),
             },
             keys,
             day,
@@ -263,7 +263,7 @@ impl Office {
         day: &str,
     ) {
         let about = self.kept.register().key_id(&public(key));
-        self.log(Acting::Scope, about, Acted::Scope(rights), keys, day);
+        self.log(Acting::Scope, about, Acted::Scope(rights.into()), keys, day);
     }
 
     /// An act of `kind` that carries nothing about the administrator's key
