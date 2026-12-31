@@ -571,11 +571,11 @@ impl SysctlKey {
 
     /// Whether `entry`, the name of a directory or a file under `/proc/sys`,
     /// is one `component` -- one of [`Self::components`] -- names, as
-    /// `sysctl.d(5)`'s glob matches it: `*` any run of characters, every
-    /// other character itself.
+    /// `sysctl.d(5)`'s glob matches it, as `fnmatch(3)` reads it
+    /// (`atomos_fnmatch`).
     #[must_use]
     pub fn matches(component: &str, entry: &str) -> bool {
-        glob(component, entry)
+        atomos_fnmatch::matches(component, entry, Flags::NONE)
     }
 }
 
