@@ -19,13 +19,16 @@ profile "atomos-early-unlock" {
   # RuntimeDirectory=atomos-early
   /run/atomos-early/ rwkl,
   /run/atomos-early/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-init/vault
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
   /run/systemd/tpm2-pcr-public-key.pem/** r,
   /run/systemd/tpm2-pcr-signature.json r,
   /run/systemd/tpm2-pcr-signature.json/ r,
   /run/systemd/tpm2-pcr-signature.json/** r,
+  /run/atomos-init/vault r,
+  /run/atomos-init/vault/ r,
+  /run/atomos-init/vault/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -73,13 +76,16 @@ profile "atomos-keyring" {
   # RuntimeDirectory=atomos-keyring
   /run/atomos-keyring/ rwkl,
   /run/atomos-keyring/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-early
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-init/vault /run/atomos-early
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
   /run/systemd/tpm2-pcr-public-key.pem/** r,
   /run/systemd/tpm2-pcr-signature.json r,
   /run/systemd/tpm2-pcr-signature.json/ r,
   /run/systemd/tpm2-pcr-signature.json/** r,
+  /run/atomos-init/vault r,
+  /run/atomos-init/vault/ r,
+  /run/atomos-init/vault/** r,
   /run/atomos-early r,
   /run/atomos-early/ r,
   /run/atomos-early/** r,
@@ -188,6 +194,7 @@ TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
+BindReadOnlyPaths=-/run/atomos-init/vault
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -261,6 +268,7 @@ BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=/run/dbus
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
+BindReadOnlyPaths=-/run/atomos-init/vault
 BindReadOnlyPaths=-/run/atomos-early
 MemorySwapMax=0
 MemoryZSwapMax=0

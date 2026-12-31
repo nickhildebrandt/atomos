@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod anchor;
 pub mod attestation;
 pub mod checkpoint;
 pub mod credential;
@@ -37,6 +38,7 @@ pub mod nv;
 pub mod parent;
 pub mod person;
 pub mod policy;
+pub mod record;
 pub mod usage;
 pub mod vault;
 
