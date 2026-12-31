@@ -33,10 +33,11 @@
 use std::fs::File;
 use std::io::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error, anyhow, bail};
@@ -52,10 +53,11 @@ use atomos_qemu::serial::Log;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_secret::SecretBox;
-use atomos_syscall::process::{PidfdFlags, pidfd_open};
+use atomos_syscall::process::{ChildStatus, PidfdFlags, pidfd_open};
 use atomos_syscall_process::process::Pid;
 
 use super::ended::daemon_ended;
+use super::lending::{DaemonLine, Ends, Taken};
 
 /// The serial number of the `NVMe` disk a machine's floor asks for
 /// ([`Beside::nvme`]), which QEMU needs of every `NVMe` disk: a name of
@@ -258,9 +260,11 @@ pub(crate) struct Beside {
 /// by default.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Lines {
-    /// Whether its daemon is asked on one (docs/boot/testd.md, "Asked on its
-    /// line").
-    pub(crate) asked: bool,
+    /// The line its daemon is asked on, where it has one (docs/boot/testd.md,
+    /// "Asked on its line"): made before it starts, so that what asks it
+    /// from beside the run -- the hub's pulls ([`super::pulling`]) -- holds
+    /// the line before the machine is up, and taken up as it starts.
+    pub(crate) asked: Option<Arc<DaemonLine>>,
     /// The hypervisor's socket of the machine on the virtual clock whose
     /// time it keeps as the world's, where it keeps one: a port the harness
     /// answers that machine's time on ([`super::timekeeping`]) -- a
@@ -393,8 +397,9 @@ pub(crate) struct Running {
     qmp: PathBuf,
     typing: Option<Typing>,
     /// The line to its daemon, where it has one: its socket, connected the
-    /// first time something is said on it.
-    asked: Option<(PathBuf, Option<UnixStream>)>,
+    /// first time something is said on it -- shared with what asks it
+    /// beside the run ([`super::lending`]).
+    daemon: Option<Arc<DaemonLine>>,
     /// The clock it keeps, which what is waited for is waited for by.
     clock: Clock,
     /// Whether a reboot it asks for still starts it again in place: until
@@ -476,9 +481,25 @@ impl Machine<'_> {
             .with_context(|| format!("starting {QEMU} for {}", self.name))?;
         let asked = described
             .port(TESTD_PORT)
-            .and_then(|port| Some((port.socket()?.to_owned(), None)));
+            .and_then(Port::socket)
+            .map(Path::to_owned);
         self.timekept(directory, &described)?;
         let (serial, socket) = self.read_and_typed(at, described.serial);
+        // Its line to its daemon, shared with what asks the machine beside
+        // the run, its QEMU held by its pidfd: taken while QEMU is this
+        // process's child, unreaped, so that it names QEMU.
+        let daemon = DaemonLine::taken_by(
+            self.lines.asked.as_ref(),
+            (self.name, self.clock),
+            &Ends {
+                directory,
+                socket: asked.as_deref(),
+                transcript: (&transcript, transcribed_from),
+                serial: &serial,
+                errors: &errors,
+            },
+            || held_by_its_pidfd(self.name, &guest),
+        )?;
         Ok(Running {
             name: self.name.to_owned(),
             directory: opened,
@@ -489,7 +510,7 @@ impl Machine<'_> {
             errors,
             qmp: described.monitor,
             typing: Typing::at(self.vault, socket),
-            asked,
+            daemon,
             clock: self.clock,
             sealing: self.sealed(),
             ordered: std::cell::RefCell::new(if self.sealed() {
@@ -552,7 +573,7 @@ impl Machine<'_> {
     fn ports(&self, at: &Path) -> Vec<Port> {
         let file = |kind: &str| self.file_in(at, kind);
         [
-            (self.lines.asked, TESTD_PORT, "asked.sock"),
+            (self.lines.asked.is_some(), TESTD_PORT, "asked.sock"),
             (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
         ]
         .into_iter()
@@ -734,35 +755,43 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn cable(&self, index: usize, plugged: bool) -> Result<(), Error> {
+        self.take_back();
         self.hypervisor(|qmp| monitor::cable(qmp, &format!("card{index}"), plugged))
     }
 
-    /// Press its reset button: started again at once, nothing shut down.
+    /// Press its reset button: started again at once, nothing shut down --
+    /// its line to its daemon the run's first ([`Self::take_back`]).
     ///
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reset(&self) -> Result<(), Error> {
+        self.take_back();
         self.hypervisor(monitor::reset)
     }
 
     /// Stop it where it is, or let it run on from there: to the machines
-    /// beside it, stopped, a machine gone.
+    /// beside it, stopped, a machine gone -- its line to its daemon the
+    /// run's first ([`Self::take_back`]): no pull's ask is left under way on
+    /// a machine that cannot answer it.
     ///
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn paused(&self, paused: bool) -> Result<(), Error> {
+        self.take_back();
         self.hypervisor(|qmp| monitor::paused(qmp, paused))
     }
 
     /// Have a reboot it asks for start it again in place, or end it, as it
-    /// does unless told.
+    /// does unless told -- its line to its daemon the run's first
+    /// ([`Self::take_back`]), as a reboot ends the ask under way.
     ///
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<(), Error> {
+        self.take_back();
         self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))?;
         // Where the order begins or ends in what it said: as much as it has
         // said, read as [`Self::said`] reads it.
@@ -835,6 +864,9 @@ impl Running {
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error> {
+        // The line the run's before what it said is measured: a pull's
+        // answer to the ask under way is said before the line is.
+        self.take_back();
         let from = self.said()?.len();
         self.tell(line)?;
         let since = |said: &str| -> String {
@@ -847,30 +879,73 @@ impl Running {
         Ok(since(&said))
     }
 
-    /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line").
+    /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line"),
+    /// its line the run's first ([`Self::take_back`]).
     ///
     /// # Errors
     ///
-    /// It has no line to its daemon, or the line cannot be written.
+    /// It has no line to its daemon, or the line cannot be connected or
+    /// written ([`Taken::tell`]).
     pub(crate) fn tell(&mut self, line: &str) -> Result<(), Error> {
-        let Some((socket, stream)) = &mut self.asked else {
+        let Some(daemon) = self.taken() else {
             bail!("{} has no line to its daemon", self.name);
         };
-        if stream.is_none() {
-            *stream = Some(
-                self.directory
-                    .address(socket)
-                    .map_err(std::io::Error::from)
-                    .and_then(UnixStream::connect)
-                    .with_context(|| format!("the line to {}'s daemon", self.name))?,
-            );
+        self.take_back();
+        daemon.tell(line)
+    }
+
+    /// Its line to its daemon as it took it up, where it has one.
+    fn taken(&self) -> Option<Arc<Taken>> {
+        self.daemon.as_ref().and_then(|daemon| daemon.taken())
+    }
+
+    /// Its line to its daemon lent to the hub's pulls, where it has one
+    /// ([`DaemonLine`]): once the run has read its round, until the run
+    /// takes it back.
+    pub(crate) fn lend(&self) {
+        if let Some(daemon) = &self.daemon {
+            daemon.lend();
         }
-        if let Some(stream) = stream {
-            stream
-                .write_all(format!("{line}\n").as_bytes())
-                .with_context(|| format!("saying {line:?} to {}'s daemon", self.name))?;
+    }
+
+    /// Its line to its daemon the run's again, for good, where it lent it
+    /// ([`DaemonLine::take_back`]): once the prober has asked what it asks,
+    /// and before the run's every word or act on the machine -- what it
+    /// tells its daemon, its cables, its reset button, its pause and how it
+    /// reboots -- the ask under way, where the pulls have one, answered
+    /// first, within the time an ask is given ([`super::pulling::UNANSWERED`])
+    /// on its clock.
+    pub(crate) fn take_back(&self) {
+        if let Some(daemon) = &self.daemon {
+            daemon.take_back(super::pulling::UNANSWERED.saturating_mul(self.clock.slower()));
         }
-        Ok(())
+    }
+
+    /// Its line to its daemon the run's again, for good, as
+    /// [`Self::take_back`] takes it -- where it is the hub of machines
+    /// beside it, once each has said its round's summary, within a round's
+    /// time ([`super::ANSWERING`]) on its clock: the pulls serve what those
+    /// rounds claim of their backups, however soon the prober is done.
+    ///
+    /// # Errors
+    ///
+    /// A machine beside it stopped or halted, or one had not said its
+    /// summary when the round's time was over: which, with what it said
+    /// last ([`DaemonLine::served`]). The line is taken back all the same.
+    pub(crate) fn pulls_served(&self) -> Result<(), Error> {
+        let served = self
+            .daemon
+            .as_ref()
+            .map_or(Ok(()), |daemon| daemon.served(super::ANSWERING));
+        self.take_back();
+        served
+    }
+
+    /// The line to its daemon, shared, where it has one: what a hub of
+    /// machines beside it waits on for their rounds
+    /// ([`DaemonLine::pulls`]).
+    pub(crate) fn daemon(&self) -> Option<Arc<DaemonLine>> {
+        self.daemon.clone()
     }
 
     /// What its test daemon has said so far, as its transcript holds it
@@ -912,22 +987,15 @@ impl Running {
     }
 
     /// Every line of its daemon's transcript since this start of QEMU: its
-    /// whole records, and where QEMU has `ended`, every record, none cut.
+    /// whole records, and where QEMU has `ended`, every record, none cut
+    /// ([`transcribed`]).
     ///
     /// # Errors
     ///
-    /// The transcript is torn, or cut by QEMU's end: naming the file, the
-    /// record and how.
+    /// As [`transcribed`].
     fn transcribed(&self, ended: bool) -> Result<String, Error> {
-        self.transcript_read()
-            .and_then(|read| {
-                if ended {
-                    read.ended()
-                } else {
-                    Ok(read.said().to_owned())
-                }
-            })
-            .map_err(|torn| self.torn(&torn))
+        let (file, from) = &self.transcript;
+        transcribed(&self.name, (file, *from), ended)
     }
 
     /// Each start's lines of its daemon on its transcript since this start
@@ -938,34 +1006,10 @@ impl Running {
     ///
     /// The transcript is torn: naming the file, the record and how.
     fn daemon_starts(&self) -> Result<Vec<String>, Error> {
-        self.transcript_read()
+        let (file, from) = &self.transcript;
+        transcript_read(file, *from)
             .map(|read| read.starts().into_iter().map(str::to_owned).collect())
-            .map_err(|torn| self.torn(&torn))
-    }
-
-    /// Its daemon's transcript since this start of QEMU, read.
-    fn transcript_read(
-        &self,
-    ) -> Result<atomos_test_world::transcript::Transcript, atomos_test_world::transcript::Torn>
-    {
-        let (file, from) = &self.transcript;
-        let bytes = std::fs::read(file).unwrap_or_default();
-        let since = bytes
-            .get(usize::try_from(*from).unwrap_or(usize::MAX)..)
-            .unwrap_or_default();
-        atomos_test_world::transcript::read(since)
-    }
-
-    /// Its daemon's transcript torn as `torn` says, in words naming the
-    /// file and where it was read from.
-    fn torn(&self, torn: &atomos_test_world::transcript::Torn) -> Error {
-        let (file, from) = &self.transcript;
-        anyhow!(
-            "{}: {}, its test daemon's transcript from byte {from}: {}",
-            self.name,
-            file.display(),
-            said(torn)
-        )
+            .map_err(|torn| torn_as(&self.name, (file, *from), &torn))
     }
 
     /// Wait until `enough` is true of what its daemon said, and answer what
@@ -1014,22 +1058,16 @@ impl Running {
         patience: Duration,
         enough: impl FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        match self.watched(of, waiting_for, patience, enough)? {
+        match self.watched(of, waiting_for, patience, &[], enough)? {
             Watched::Enough(said) => Ok(said),
-            Watched::Waited(said) => bail!(
-                "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}, and its \
-                 daemon's transcript in {}",
-                self.name,
-                atomos_output::duration(patience * self.clock.slower()),
-                said_last(&said, "it said last"),
-                self.serial.display(),
-                self.transcript.0.display()
-            ),
+            Watched::Waited(said) => Err(self.waited_out(waiting_for, patience, &said)),
         }
     }
 
-    /// [`Self::watched`], as a line of the hub's ([`super::pulling::Watch`]):
-    /// everything its daemon said, however the watch ended.
+    /// [`Self::watched`] of its daemon's transcript, looked at again also
+    /// each time one of `told` says something, as a hub's line
+    /// ([`super::pulling::Line`]): everything its daemon said, however the
+    /// watch ended.
     ///
     /// # Errors
     ///
@@ -1038,10 +1076,45 @@ impl Running {
         &mut self,
         waiting_for: &str,
         patience: Duration,
+        told: &[BorrowedFd<'_>],
         enough: &mut dyn FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        self.watched(Of::Transcript, waiting_for, patience, enough)
+        self.watched(Of::Transcript, waiting_for, patience, told, enough)
             .map(Watched::said)
+    }
+
+    /// [`Self::until`] of its daemon's transcript, looked at again also each
+    /// time one of `told` says something, as a hub's line
+    /// ([`super::pulling::Line`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::until`].
+    pub(crate) fn until_told(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        told: &[BorrowedFd<'_>],
+        enough: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String, Error> {
+        match self.watched(Of::Transcript, waiting_for, patience, told, enough)? {
+            Watched::Enough(said) => Ok(said),
+            Watched::Waited(said) => Err(self.waited_out(waiting_for, patience, &said)),
+        }
+    }
+
+    /// Why a wait for `waiting_for` ended with `patience` over, what it read
+    /// last `said`: what it said last, and where all of it is.
+    fn waited_out(&self, waiting_for: &str, patience: Duration, said: &str) -> Error {
+        anyhow!(
+            "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}, and its \
+             daemon's transcript in {}",
+            self.name,
+            atomos_output::duration(patience * self.clock.slower()),
+            said_last(said, "it said last"),
+            self.serial.display(),
+            self.transcript.0.display()
+        )
     }
 
     /// Watch what `of` holds -- what its daemon says, or its console --
@@ -1049,17 +1122,20 @@ impl Running {
     /// [`Self::until`] does: everything said, and which of the two ended the
     /// watch. Its console is read all the same, for what the harness does
     /// by it: the passphrase it asks for, the start after the sealing one,
-    /// its halt, and systemd's word of its daemon's end.
+    /// its halt, and systemd's word of its daemon's end. Looked at again
+    /// also each time one of `told` -- counters, set not to block -- says
+    /// something.
     ///
     /// # Errors
     ///
-    /// It stopped or halted, as [`Self::until`] says it; or a passphrase it
-    /// asked for could not be typed.
+    /// It stopped or halted, as [`Self::until`] says it ([`gone`]); or a
+    /// passphrase it asked for could not be typed.
     pub(crate) fn watched(
         &mut self,
         of: Of,
         waiting_for: &str,
         patience: Duration,
+        told: &[BorrowedFd<'_>],
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
@@ -1081,31 +1157,30 @@ impl Running {
             if enough(&said) {
                 return Ok(Watched::Enough(said));
             }
-            if let Ok(Some(status)) = self.guest.try_wait() {
-                let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
+            let (qemu_ended, cut) = match self.guest.try_wait() {
                 // A record QEMU's end cut short is said in its own words.
-                let cut = self
-                    .transcribed(true)
-                    .err()
-                    .map_or_else(String::new, |cut| {
-                        format!("\n{}", atomos_error::said(cut.as_ref()))
-                    });
-                bail!(
-                    "{} stopped ({status}) before {waiting_for}{}{}{cut}\nall it said is in {}",
-                    self.name,
-                    said_last(&qemu, "QEMU said"),
-                    said_last(&console, "it said last"),
-                    self.serial.display()
-                );
-            }
-            if console.contains(HALTED) {
-                bail!(
-                    "{} halted before {waiting_for}{}\nall it said is in {}",
-                    self.name,
-                    said_last(&console, "it said last"),
-                    self.serial.display()
-                );
-            }
+                Ok(Some(status)) => (
+                    Qemu::Ended(Some(status.to_string())),
+                    self.transcribed(true)
+                        .err()
+                        .map_or_else(String::new, |cut| {
+                            format!("\n{}", atomos_error::said(cut.as_ref()))
+                        }),
+                ),
+                _ => (Qemu::Runs, String::new()),
+            };
+            gone(
+                (&self.name, waiting_for),
+                (qemu_ended, &self.errors),
+                console.contains(HALTED),
+                || {
+                    format!(
+                        "{}{cut}\nall it said is in {}",
+                        said_last(&console, "it said last"),
+                        self.serial.display()
+                    )
+                },
+            )?;
             // Whether the daemon summed up is read on its transcript, and
             // only where the console shows a clean end no order explains.
             let daemon = || {
@@ -1131,8 +1206,8 @@ impl Running {
                     .console
                     .until(
                         &mut [&mut woken.transcript],
-                        qemu,
-                        &[],
+                        &[qemu.as_fd()],
+                        told,
                         self.typed_by(deadline),
                     )
                     .with_context(|| format!("waiting on {}'s serial line and QEMU", self.name))?;
@@ -1174,10 +1249,7 @@ impl Running {
     ///
     /// The kernel refused it.
     fn pidfd(&self) -> Result<OwnedFd, Error> {
-        let pid = Pid::from_child(self.guest.id())
-            .ok_or_else(|| anyhow!("{}: QEMU has no process ID", self.name))?;
-        pidfd_open(pid, PidfdFlags::empty())
-            .with_context(|| format!("holding {}'s QEMU by its pidfd", self.name))
+        held_by_its_pidfd(&self.name, &self.guest)
     }
 
     /// The moment a wait until `deadline` ends at the latest: sooner where
@@ -1253,6 +1325,11 @@ pub(crate) trait Asked {
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error>;
+
+    /// Its line to its daemon lent to the hub's pulls once the run has read
+    /// its round, where it has one ([`Running::lend`]): a machine of no line
+    /// lends none.
+    fn lend(&self) {}
 }
 
 /// A machine under QEMU, as a round asks it.
@@ -1281,6 +1358,10 @@ impl Asked for Running {
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error> {
         Running::told(self, line, patience, answered)
+    }
+
+    fn lend(&self) {
+        Running::lend(self);
     }
 }
 
@@ -1355,7 +1436,13 @@ impl Watched {
 
 impl Drop for Running {
     /// The machine stopped, then its TPM: no machine runs on without it.
+    /// Its line to its daemon let go first, where it lent it: a pull asking
+    /// on it ends as the run's turn says, never as on a machine that stopped
+    /// under it.
     fn drop(&mut self) {
+        if let Some(daemon) = &self.daemon {
+            daemon.let_go();
+        }
         let _ = self.guest.kill();
         let _ = self.guest.wait();
         self.tpm.stopped();
@@ -1522,11 +1609,130 @@ fn ended(
 /// What Linux says last when the machine halts rather than powers off --
 /// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
 /// more is said and QEMU, not asked to end, goes on running it.
-const HALTED: &str = "reboot: System halted";
+pub(super) const HALTED: &str = "reboot: System halted";
+
+/// The QEMU of the machine `name`, `guest`, held by its pidfd, readable once
+/// it has ended: asked for while QEMU is unreaped, so that it names QEMU
+/// whatever reuses its ID later.
+///
+/// # Errors
+///
+/// The kernel refused it.
+fn held_by_its_pidfd(name: &str, guest: &Child) -> Result<OwnedFd, Error> {
+    let pid =
+        Pid::from_child(guest.id()).ok_or_else(|| anyhow!("{name}: QEMU has no process ID"))?;
+    pidfd_open(pid, PidfdFlags::empty())
+        .with_context(|| format!("holding {name}'s QEMU by its pidfd"))
+}
+
+/// A machine's QEMU as a watch of it finds it: going on, or ended -- how,
+/// where the watch can still say: one beside the run asks after the run may
+/// have reaped it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Qemu {
+    /// It runs.
+    Runs,
+    /// It ended, as said where known.
+    Ended(Option<String>),
+}
+
+/// Whether the machine `name` goes on, as every watch of it judges it --
+/// the run's ([`Running::watched`]) and the pulls' beside it
+/// ([`super::lending`]) -- before `waiting_for`: an error where its `qemu`
+/// ended, with how and what QEMU said last in its log `errors`, or where its
+/// kernel `halted` ([`HALTED`]); each with its `last_words`.
+///
+/// # Errors
+///
+/// Its QEMU ended, or its kernel halted.
+pub(super) fn gone(
+    (name, waiting_for): (&str, &str),
+    (qemu, errors): (Qemu, &Path),
+    halted: bool,
+    last_words: impl FnOnce() -> String,
+) -> Result<(), Error> {
+    if let Qemu::Ended(how) = qemu {
+        let how = how.map_or_else(String::new, |how| format!(" ({how})"));
+        let said = std::fs::read_to_string(errors).unwrap_or_default();
+        bail!(
+            "{name} stopped{how} before {waiting_for}{}{}",
+            said_last(&said, "QEMU said"),
+            last_words()
+        );
+    }
+    if halted {
+        bail!("{name} halted before {waiting_for}{}", last_words());
+    }
+    Ok(())
+}
+
+/// How a program ended, as an error says it: its exit status, or the signal
+/// that ended it -- as the standard library says a child's.
+pub(super) fn ended_as(status: ChildStatus) -> String {
+    match status {
+        ChildStatus::Exited(code) => format!("exit status: {code}"),
+        ChildStatus::Killed(signal) => format!("signal: {signal}"),
+        ChildStatus::Dumped(signal) => format!("signal: {signal}, its memory dumped"),
+    }
+}
+
+/// Every line the daemon of the machine `name` said on its transcript
+/// `file` from byte `from` -- since a start of its QEMU -- read by the one
+/// reader of a transcript ([`atomos_test_world::transcript::read`]): its
+/// whole records, and where its QEMU has `ended`, every record, none cut.
+/// What the run reads of a daemon and what the hub's pulls read of one
+/// beside it ([`super::lending`]) alike.
+///
+/// # Errors
+///
+/// The transcript is torn, or cut by QEMU's end: naming the machine, the
+/// file, the record and how.
+pub(super) fn transcribed(
+    name: &str,
+    (file, from): (&Path, u64),
+    ended: bool,
+) -> Result<String, Error> {
+    transcript_read(file, from)
+        .and_then(|read| {
+            if ended {
+                read.ended()
+            } else {
+                Ok(read.said().to_owned())
+            }
+        })
+        .map_err(|torn| torn_as(name, (file, from), &torn))
+}
+
+/// A daemon's transcript `file` from byte `from`, read.
+fn transcript_read(
+    file: &Path,
+    from: u64,
+) -> Result<atomos_test_world::transcript::Transcript, atomos_test_world::transcript::Torn> {
+    let bytes = std::fs::read(file).unwrap_or_default();
+    let since = bytes
+        .get(usize::try_from(from).unwrap_or(usize::MAX)..)
+        .unwrap_or_default();
+    atomos_test_world::transcript::read(since)
+}
+
+/// The machine `name`'s daemon's transcript `file`, read from byte `from`,
+/// torn as `torn` says, in words naming the file and where it was read
+/// from.
+fn torn_as(
+    name: &str,
+    (file, from): (&Path, u64),
+    torn: &atomos_test_world::transcript::Torn,
+) -> Error {
+    anyhow!(
+        "{name}: {}, its test daemon's transcript from byte {from}: {}",
+        file.display(),
+        said(torn)
+    )
+}
 
 /// The last lines of something said, under a label, for an error; nothing if
 /// nothing was said.
-fn said_last(said: &str, label: &str) -> String {
+pub(super) fn said_last(said: &str, label: &str) -> String {
     let lines: Vec<&str> = said
         .lines()
         .filter(|line| !line.trim().is_empty())

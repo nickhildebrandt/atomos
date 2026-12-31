@@ -12,8 +12,8 @@
 //! each write to it and each file given its name; QEMU's pidfd is ready to
 //! read the moment QEMU ends (`pidfd_open(2)`). [`Log::until`] blocks in
 //! one dispatch of a loop that holds them all -- the log's watch, the
-//! watches of the logs followed beside it, QEMU's pidfd and the
-//! descriptors it is told to listen to -- bounded by a deadline. The watch
+//! watches of the logs followed beside it, the pidfd of each QEMU it waits
+//! on and the descriptors it is told to listen to -- bounded by a deadline. The watch
 //! is made when the log is followed, before anything of it is read, so
 //! that no write after a read goes unsaid: a write the last read took
 //! already wakes the wait once more and finds nothing new, which is waited
@@ -46,8 +46,8 @@ use atomos_event_loop::{EventLoop, FileChange, FileWatch, Generic, PostAction};
 pub enum Ending {
     /// The log, or one followed beside it, grew: what was appended is read.
     Grew,
-    /// QEMU ended: what it wrote before it did is read, and nothing more is
-    /// coming.
+    /// A QEMU waited on ended: what it wrote before it did is read, and
+    /// nothing more is coming from it.
     Ended,
     /// Another the wait was told to listen to said something
     /// ([`Log::until`]'s `told`): what it said is read away, and what was
@@ -89,7 +89,7 @@ struct Told {
 /// which are asked after every wait.
 #[derive(Debug, Default)]
 struct Woken {
-    /// QEMU's pidfd was ready: QEMU ended.
+    /// A QEMU's pidfd was ready: that QEMU ended.
     ended: bool,
     /// Which of the descriptors the wait was told to listen to were ready.
     said: Vec<usize>,
@@ -214,12 +214,13 @@ impl Log {
         Ok(true)
     }
 
-    /// Until the log or one of `beside` grows, `qemu` -- QEMU's pidfd --
-    /// ends, one of `told` says something, or `deadline` comes, whichever
-    /// is first, blocked in one dispatch of a loop on them all: what was
-    /// appended to each log meanwhile read, and which ended it. Each of
-    /// `beside` is another log of the machine's followed on -- its daemon's
-    /// transcript. Each of `told` is a descriptor that is readable once
+    /// Until the log or one of `beside` grows, one of `qemus` -- each a
+    /// QEMU's pidfd -- ends, one of `told` says something, or `deadline`
+    /// comes, whichever is first, blocked in one dispatch of a loop on them
+    /// all: what was appended to each log meanwhile read, and which ended
+    /// it. Each of `beside` is another log followed on -- the machine's
+    /// daemon's transcript, or a log of another machine a wait follows
+    /// beside it, whose QEMU is among `qemus` then. Each of `told` is a descriptor that is readable once
     /// something happened that the caller would look at the log for again
     /// -- a counter (`eventfd(2)`) or a socket of datagrams, set not to
     /// block -- and is read away here until nothing is left, so that it
@@ -233,7 +234,7 @@ impl Log {
     pub fn until(
         &mut self,
         beside: &mut [&mut Log],
-        qemu: impl AsFd,
+        qemus: &[BorrowedFd<'_>],
         told: &[BorrowedFd<'_>],
         deadline: Instant,
     ) -> Result<Ending, std::io::Error> {
@@ -250,15 +251,17 @@ impl Log {
                 )
                 .map_err(unwatched)?;
         }
-        handle
-            .insert_source(
-                Generic::<_, Infallible>::new(qemu.as_fd().try_clone_to_owned()?),
-                |_, woken: &mut Woken| {
-                    woken.ended = true;
-                    Ok(PostAction::Continue)
-                },
-            )
-            .map_err(unwatched)?;
+        for qemu in qemus {
+            handle
+                .insert_source(
+                    Generic::<_, Infallible>::new(qemu.try_clone_to_owned()?),
+                    |_, woken: &mut Woken| {
+                        woken.ended = true;
+                        Ok(PostAction::Continue)
+                    },
+                )
+                .map_err(unwatched)?;
+        }
         for (other, descriptor) in told.iter().enumerate() {
             handle
                 .insert_source(
@@ -485,7 +488,7 @@ mod tests {
         say.send(b"booting\n".to_vec()).expect("the writer listens");
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [], &qemu, &[], began + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[], began + bound())
                 .expect("waited"),
             Ending::Grew
         );
@@ -501,7 +504,7 @@ mod tests {
         written.recv().expect("written");
         assert!(!log.read().expect("read"), "no line ended");
         assert_eq!(
-            log.until(&mut [], &qemu, &[], Instant::now())
+            log.until(&mut [], &[qemu.as_fd()], &[], Instant::now())
                 .expect("waited"),
             Ending::Deadline
         );
@@ -533,7 +536,7 @@ mod tests {
         .expect("renamed over it");
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [], &qemu, &[], began + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[], began + bound())
                 .expect("waited"),
             Ending::Grew
         );
@@ -546,7 +549,7 @@ mod tests {
         say.send(b"login: ".to_vec()).expect("the writer listens");
         written.recv().expect("written");
         assert_eq!(
-            log.until(&mut [], &qemu, &[], Instant::now() + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[], Instant::now() + bound())
                 .expect("waited"),
             Ending::Grew
         );
@@ -569,7 +572,7 @@ mod tests {
             .expect("the writer listens");
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [&mut beside], &qemu, &[], began + bound())
+            log.until(&mut [&mut beside], &[qemu.as_fd()], &[], began + bound())
                 .expect("waited"),
             Ending::Grew
         );
@@ -597,7 +600,7 @@ mod tests {
         said.set_nonblocking(true).expect("not blocking");
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [&mut beside], &qemu, &[said.as_fd()], began)
+            log.until(&mut [&mut beside], &[qemu.as_fd()], &[said.as_fd()], began)
                 .expect("waited"),
             Ending::Deadline
         );
@@ -620,14 +623,14 @@ mod tests {
         qemu.stopped();
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [], &qemu, &[], began + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[], began + bound())
                 .expect("waited"),
             Ending::Ended
         );
         assert!(began.elapsed() < bound(), "woken by the end, not the bound");
         assert_eq!(log.text(), "reboot: Power down\n");
         assert_eq!(
-            log.until(&mut [], &qemu, &[], began + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[], began + bound())
                 .expect("waited"),
             Ending::Ended
         );
@@ -647,12 +650,61 @@ mod tests {
         };
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [], &qemu, &[], began + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[], began + bound())
                 .expect("waited"),
             Ending::Ended
         );
         assert!(began.elapsed() < bound(), "woken by the end, not the bound");
         qemu.stopped();
+    }
+
+    /// Partition of the QEMUs a wait on several machines' logs is given --
+    /// none, several of which none ended, several of which the second ended
+    /// -- oracle `pidfd_open(2)`: the end of any one of them ends the wait
+    /// at once, the log followed beside it read on; none ended, the wait
+    /// goes on to its deadline.
+    #[test]
+    fn the_end_of_any_qemu_waited_on_ends_the_wait() {
+        let (_directory, _path, mut log) = made();
+        let (_beside_directory, beside_path, mut beside) = made();
+        assert_eq!(
+            log.until(&mut [&mut beside], &[], &[], Instant::now())
+                .expect("waited"),
+            Ending::Deadline
+        );
+        let (mut first, mut second) = (qemu(), qemu());
+        assert_eq!(
+            log.until(
+                &mut [&mut beside],
+                &[first.as_fd(), second.as_fd()],
+                &[],
+                Instant::now()
+            )
+            .expect("waited"),
+            Ending::Deadline
+        );
+        let (say, written) = writer(&beside_path);
+        say.send(b"its last line\n".to_vec()).expect("the writer");
+        written.recv().expect("written");
+        second.stopped();
+        let began = Instant::now();
+        assert_eq!(
+            log.until(
+                &mut [&mut beside],
+                &[first.as_fd(), second.as_fd()],
+                &[],
+                began + bound()
+            )
+            .expect("waited"),
+            Ending::Ended
+        );
+        assert!(began.elapsed() < bound(), "woken by the end, not the bound");
+        assert_eq!(
+            beside.text(),
+            "its last line\n",
+            "the log beside it read on"
+        );
+        first.stopped();
     }
 
     /// State transition, oracle `epoll(7)` and `unix(7)`: another the wait
@@ -671,7 +723,7 @@ mod tests {
         saying.send(b"another").expect("sent");
         let began = Instant::now();
         assert_eq!(
-            log.until(&mut [], &qemu, &[said.as_fd()], began + bound())
+            log.until(&mut [], &[qemu.as_fd()], &[said.as_fd()], began + bound())
                 .expect("waited"),
             Ending::Told
         );
@@ -680,7 +732,7 @@ mod tests {
             "woken by the word, not the bound"
         );
         assert_eq!(
-            log.until(&mut [], &qemu, &[said.as_fd()], Instant::now())
+            log.until(&mut [], &[qemu.as_fd()], &[said.as_fd()], Instant::now())
                 .expect("waited"),
             Ending::Deadline,
             "read away"
@@ -690,8 +742,13 @@ mod tests {
         written.recv().expect("written");
         saying.send(b"a frame").expect("sent");
         assert_eq!(
-            log.until(&mut [], &qemu, &[said.as_fd()], Instant::now() + bound())
-                .expect("waited"),
+            log.until(
+                &mut [],
+                &[qemu.as_fd()],
+                &[said.as_fd()],
+                Instant::now() + bound()
+            )
+            .expect("waited"),
             Ending::Told
         );
         assert_eq!(log.text(), "up\n", "the write beside it read too");
@@ -709,7 +766,7 @@ mod tests {
         assert_eq!(
             log.until(
                 &mut [],
-                &qemu,
+                &[qemu.as_fd()],
                 &[unreadable.as_fd()],
                 Instant::now() + bound()
             )

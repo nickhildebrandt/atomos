@@ -7,6 +7,7 @@
 
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
@@ -19,6 +20,7 @@ use atomos_qemu::verdict::Verdict;
 use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 
+use super::super::lending::{DaemonLine, Ends};
 use super::{
     ASKED, Asked, By, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
     said_last,
@@ -138,12 +140,32 @@ pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> R
         errors: at.join("qemu.log"),
         qmp: at.join("qmp.sock"),
         typing: None,
-        asked: None,
+        daemon: None,
         clock: super::Clock::Real,
         sealing: false,
         ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     }
+}
+
+/// The line to the daemon of `running`, a stand-in, on `socket`, taken up
+/// as its start takes it up: beside its console, its transcript, from where
+/// it began, and its QEMU.
+pub(in crate::testing) fn taken_up(running: &Running, socket: &Path) -> Arc<DaemonLine> {
+    let line = Arc::new(DaemonLine::default());
+    let ends = Ends {
+        directory: running.directory.path(),
+        socket: Some(socket),
+        transcript: (&running.transcript.0, running.transcript.1),
+        serial: &running.serial,
+        errors: &running.errors,
+    };
+    DaemonLine::taken_by(Some(&line), (&running.name, running.clock), &ends, || {
+        running.pidfd()
+    })
+    .expect("taken up")
+    .expect("a line");
+    line
 }
 
 /// A stand-in machine's log at `path`, opened to append to as its
@@ -152,8 +174,52 @@ pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> R
     clippy::disallowed_methods,
     reason = "a stand-in machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
 )]
-fn appended(path: &Path) -> Result<std::fs::File, std::io::Error> {
+pub(in crate::testing) fn appended(path: &Path) -> Result<std::fs::File, std::io::Error> {
     std::fs::OpenOptions::new().append(true).open(path)
+}
+
+/// Each of `lines` said by the daemon whose transcript is `transcript`: a
+/// record each, numbered on from those there, as the daemon says every
+/// line of its.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a stand-in machine's transcript on the build host, appended as its daemon says it: no state of a machine (§5d rule 52)"
+)]
+pub(in crate::testing) fn said_in(transcript: &Path, lines: &[&str]) {
+    use std::io::Write as _;
+    let there = std::fs::read(transcript).unwrap_or_default();
+    let next = atomos_test_world::transcript::read(&there)
+        .map_or(0, |read| read.said().lines().count())
+        + 1;
+    let records: String = lines
+        .iter()
+        .zip(next..)
+        .map(|(line, number)| {
+            atomos_test_world::transcript::record(u64::try_from(number).unwrap_or(u64::MAX), line)
+        })
+        .collect();
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(transcript)
+        .and_then(|mut file| file.write_all(records.as_bytes()))
+        .expect("said");
+}
+
+/// The next connection a test's own server `listener` accepts: as it
+/// blocks, or, where the listener is set not to, none yet.
+///
+/// # Errors
+///
+/// What the kernel answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+pub(in crate::testing) fn accepted(
+    listener: &std::os::unix::net::UnixListener,
+) -> Result<std::os::unix::net::UnixStream, std::io::Error> {
+    listener.accept().map(|(stream, _)| stream)
 }
 
 /// A machine running in `at` whose daemon answers each line said to it
@@ -190,7 +256,7 @@ pub(in crate::testing) fn answering_on_a_stand_in(
         })
     };
     let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
+    running.daemon = Some(taken_up(&running, &socket));
     (running, daemon)
 }
 
@@ -388,7 +454,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             nvme: None,
         },
         lines: Lines {
-            asked: true,
+            asked: Some(Arc::default()),
             timekeeping: None,
         },
         ..gateway(&FIRMWARE)
@@ -1005,7 +1071,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
             answered: 0,
             asked: None,
         }),
-        asked: None,
+        daemon: None,
         clock: super::Clock::Real,
         sealing: false,
         ordered: std::cell::RefCell::new(Vec::new()),
@@ -1084,7 +1150,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         asked
     });
     let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
+    running.daemon = Some(taken_up(&running, &socket));
     let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
@@ -1154,6 +1220,7 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
                 super::Of::Transcript,
                 "its answer",
                 Timeout::Answer.duration(),
+                &[],
                 |said| said.contains("TESTD ok a:one")
             )
             .expect("watched"),
@@ -1165,6 +1232,7 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
                 super::Of::Transcript,
                 "a summary",
                 std::time::Duration::ZERO,
+                &[],
                 |said| said.contains("summary")
             )
             .expect("watched"),
@@ -1178,6 +1246,7 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
                 super::Of::Console,
                 "booting",
                 std::time::Duration::ZERO,
+                &[],
                 |said| said.contains("booting")
             )
             .expect("watched"),
@@ -1186,19 +1255,19 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
     // As a hub's line: what its daemon said, however the watch ended.
     assert_eq!(
         running
-            .watch("anything", std::time::Duration::ZERO, &mut |_| true)
+            .watch("anything", std::time::Duration::ZERO, &[], &mut |_| true)
             .expect("watched"),
         ANSWERED
     );
     assert_eq!(
         running
-            .watch("a summary", std::time::Duration::ZERO, &mut |_| false)
+            .watch("a summary", std::time::Duration::ZERO, &[], &mut |_| false)
             .expect("watched"),
         ANSWERED
     );
     std::fs::write(&serial, "[    8.7] reboot: System halted\n").expect("written");
     let halted = running
-        .watch("an answer", Timeout::Boot.duration(), &mut |_| false)
+        .watch("an answer", Timeout::Boot.duration(), &[], &mut |_| false)
         .expect_err("a halted machine says nothing more")
         .to_string();
     assert!(
@@ -1315,6 +1384,7 @@ fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words
             super::Of::Transcript,
             "its summary",
             Timeout::Answer.duration(),
+            &[],
             |_| false,
         )
         .expect_err("it stopped")
@@ -1672,7 +1742,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
             by: By::Typed(&line),
         }),
         lines: Lines {
-            asked: true,
+            asked: Some(Arc::default()),
             timekeeping: Some(run.join("image.qmp.sock")),
         },
         cards: vec![card(
@@ -1965,12 +2035,13 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         errors: at.join("qemu.log"),
         qmp: at.join("qmp.sock"),
         typing: None,
-        asked: Some((socket, None)),
+        daemon: None,
         clock: super::Clock::Real,
         sealing: false,
         ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };
+    running.daemon = Some(taken_up(&running, &socket));
     let answer = running
         .told("break a:b", Timeout::Answer.duration(), |line| {
             line.contains("TESTD broke a:b")
@@ -2021,7 +2092,7 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
         })
     };
     let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
+    running.daemon = Some(taken_up(&running, &socket));
     let asked: &mut dyn Asked = &mut running;
     asked.tell("ask").expect("said");
     let round = asked
@@ -2043,4 +2114,252 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
     );
     assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
     drop(running);
+}
+
+/// Verifies: REQ-TEST-851. Technique: state-transition. Oracle: specification (lent once its round is read; the run's again, for good, at its word, its cables, its reset button, its pause, how it reboots or its stop; a word before the lending takes nothing from it).
+#[test]
+fn the_run_lends_the_line_once_it_read_the_round_and_takes_it_back_as_it_acts() {
+    // State transition of whose turn it is on a machine's line
+    // (`DaemonLine`): the run's, lent to the hub's pulls, and the run's
+    // again by its word, its cables, its reset button, its pause or how it
+    // reboots -- and lent only once; a word before the lending leaves the
+    // line to be lent. Oracle: the turn the line says after each, and a
+    // machine without a line lending nothing.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let socket = at.join("gw.asked.sock");
+    let mut running = unaskable(at);
+    running.lend();
+    running.take_back();
+    running.pulls_served().expect("no line, nothing to serve");
+    assert!(pulling_daemon(&running).is_none());
+    running.daemon = Some(taken_up(&running, &socket));
+    let line = running.daemon().expect("its line");
+    assert!(!line.lent() && !line.taken_back());
+    // A word before the round is read: the line never lent, the run's
+    // already, and lent all the same once the round is read.
+    let _unheard = running.tell("before");
+    assert!(!line.lent() && !line.taken_back());
+    running.lend();
+    assert!(line.lent() && !line.taken_back());
+    // Its word: said or not -- nothing listens here -- the line is the
+    // run's again, and lent no more.
+    let _unheard = running.tell("ask");
+    assert!(!line.lent() && line.taken_back());
+    running.lend();
+    assert!(line.taken_back());
+    for acts in [
+        |running: &mut Running| running.cable(0, false),
+        |running: &mut Running| running.reset(),
+        |running: &mut Running| running.paused(true),
+        |running: &mut Running| running.reboots_in_place(true),
+    ] {
+        running.daemon = Some(taken_up(&running, &socket));
+        let line = running.daemon().expect("its line");
+        running.lend();
+        assert!(line.lent());
+        // Its hypervisor's socket has no address here: the act is refused,
+        // and the line the run's all the same.
+        assert!(acts(&mut running).is_err());
+        assert!(line.taken_back());
+    }
+    // Stopped while its line is lent, as a run that failed meanwhile stops
+    // it: the line let go first, the run's for good.
+    running.daemon = Some(taken_up(&running, &socket));
+    let line = running.daemon().expect("its line");
+    running.lend();
+    drop(running);
+    assert!(line.taken_back() && !line.lent());
+}
+
+/// The line a hub of machines beside it waits on, as the pulls ask a
+/// machine under QEMU for it ([`super::super::pulling::Beside`]).
+fn pulling_daemon(running: &Running) -> Option<Arc<DaemonLine>> {
+    super::super::pulling::Beside::daemon(running)
+}
+
+/// Verifies: REQ-TEST-851. Technique: fault-injection. Oracle: specification (the run's word on a lent line answered by its own answer, never the pull's said while it waited).
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn a_line_told_while_a_pull_is_under_way_is_answered_by_its_own_answer() {
+    // Requirement (pullasks' finding 3): the run's word on a line it lent
+    // waits for the pull under way, and what it then reads as its answer
+    // is said after its word -- never the pull's answer, said while it
+    // waited. Technique: a stand-in daemon on a real socket; the pull's
+    // answer said only once the run waits to take its line back. Oracle:
+    // the answer the run reads, with an `answered` loose enough to take
+    // either, and what the daemon heard.
+    use std::io::BufRead as _;
+
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let socket = at.join("gw.asked.sock");
+    let serial = at.join("serial.log");
+    said_on(&serial, BOOTED).expect("written");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
+    let daemon = {
+        let serial = serial.clone();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut heard = Vec::new();
+            // The pull's ask and the run's: the line stays open while the
+            // machine does -- this test's.
+            for asked in std::io::BufReader::new(stream)
+                .lines()
+                .map_while(Result::ok)
+                .take(2)
+            {
+                if asked == "ask a:b" {
+                    said_after(&serial, "TESTD ok a:b [x]\n").expect("written");
+                }
+                heard.push(asked);
+            }
+            heard
+        })
+    };
+    let mut running = running_on_a_stand_in(at, serial.clone());
+    running.daemon = Some(taken_up(&running, &socket));
+    let line = running.daemon().expect("its line");
+    running.lend();
+    line.ask("ask backup:pulled/files").expect("a pull asked");
+    let answer = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let until = std::time::Instant::now() + Timeout::Answer.duration();
+            while !line.taking_back() {
+                assert!(std::time::Instant::now() < until, "the run never waited");
+                std::thread::yield_now();
+            }
+            said_after(&serial, "TESTD ok backup:pulled/files [pools.holds:20]\n")
+                .expect("written");
+            line.answered();
+        });
+        running.told("ask a:b", Timeout::Answer.duration(), |said| {
+            said.starts_with("TESTD ok")
+        })
+    });
+    assert_eq!(answer.expect("answered"), "TESTD ok a:b [x]");
+    assert!(line.taken_back());
+    drop(running);
+    drop(line);
+    assert_eq!(
+        daemon.join().expect("the daemon"),
+        ["ask backup:pulled/files", "ask a:b"]
+    );
+}
+
+/// Verifies: REQ-TEST-851. Technique: state-transition. Oracle: specification (the line the run's for good once the rounds its pulls serve are said; a machine under QEMU asked as a hub's line).
+#[test]
+fn the_run_takes_its_line_back_once_the_rounds_its_pulls_serve_are_said() {
+    // State transition (the coordinator's ruling on pullasks' finding 2):
+    // the take-back after the prober, with a machine beside it that it
+    // pulls and has said its round on its transcript; and a machine under
+    // QEMU as a hub's line its pulls ask on. Oracle: the take-back ends
+    // well and the line is the run's; what the hub's line says is what its
+    // daemon said, and a wait whose patience is over said with what it
+    // waited for.
+    use super::super::lending::tests::{StandIn, heard, say};
+    use super::super::pulling::Line as _;
+
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    said_on(&serial, BOOTED).expect("written");
+    let mut running = running_on_a_stand_in(at, serial.clone());
+    running.daemon = Some(taken_up(&running, &at.join("gw.asked.sock")));
+    let beside = tempfile::tempdir().expect("the neighbour's directory");
+    let qemu = StandIn::running();
+    let (files, files_said) = heard(beside.path(), "files", "", &qemu);
+    say(&files_said, &["TESTD summary 9 answered, 0 failed"]);
+    let line = pulling_daemon(&running).expect("its line");
+    line.pulls(vec![files]);
+    running.lend();
+    running.pulls_served().expect("files said its round");
+    assert!(line.taken_back());
+    // As a hub's line: what its daemon said, however a watch ended, and a
+    // wait whose patience is over an error saying what was waited for.
+    said_after(&serial, "TESTD summary 1 answered\n").expect("written");
+    let hub: &mut dyn super::super::pulling::Line = &mut running;
+    assert_eq!(
+        hub.said().expect("read whole"),
+        "TESTD summary 1 answered\n"
+    );
+    assert_eq!(
+        hub.watch("anything", std::time::Duration::ZERO, &[], &mut |_| false)
+            .expect("watched"),
+        "TESTD summary 1 answered\n"
+    );
+    let unanswered = hub
+        .until("an answer", std::time::Duration::ZERO, &[], &mut |_| false)
+        .expect_err("no answer said")
+        .to_string();
+    assert!(
+        unanswered.starts_with("gw did not get as far as an answer in "),
+        "{unanswered}"
+    );
+    assert!(
+        hub.tell("ask").is_err(),
+        "a line nothing listens on refuses the ask"
+    );
+    hub.answered();
+    drop(running);
+}
+
+/// Verifies: REQ-TEST-851. Technique: partition. Oracle: specification (how QEMU ended said as its status says it: an exit, a signal, a signal and a dump).
+#[test]
+fn how_qemu_ended_is_said_by_its_exit_or_its_signal() {
+    use atomos_syscall::process::ChildStatus;
+    use atomos_syscall_process::process::Signal;
+
+    assert_eq!(super::ended_as(ChildStatus::Exited(1)), "exit status: 1");
+    assert_eq!(
+        super::ended_as(ChildStatus::Killed(Signal::TERM)),
+        "signal: SIGTERM"
+    );
+    assert_eq!(
+        super::ended_as(ChildStatus::Dumped(Signal::SYS)),
+        "signal: SIGSYS, its memory dumped"
+    );
+}
+
+/// Verifies: REQ-TEST-851. Technique: partition. Oracle: specification (one judgement of a machine's end for every watch: how QEMU ended and what it said, or the kernel's halt, each with the machine's last words).
+#[test]
+fn a_machine_gone_is_said_alike_by_every_watch_of_it() {
+    // Partition of how a machine stands: going on, halted, its QEMU ended
+    // how the watch knows -- with what QEMU said, and with nothing said --
+    // and ended where the run reaped it first. Oracle: the one message
+    // `gone` gives each, the stop before the halt.
+    use super::{Qemu, gone};
+
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let errors = temporary.path().join("gw.qemu.log");
+    let last = || "\nits console said last:\n  booted".to_owned();
+    gone(("gw", "an answer"), (Qemu::Runs, &errors), false, last).expect("going on");
+    let said = |gone: Result<(), anyhow::Error>| gone.expect_err("gone").to_string();
+    assert_eq!(
+        said(gone(("gw", "an answer"), (Qemu::Runs, &errors), true, last)),
+        "gw halted before an answer\nits console said last:\n  booted"
+    );
+    assert_eq!(
+        said(gone(
+            ("gw", "an answer"),
+            (Qemu::Ended(None), &errors),
+            true,
+            last
+        )),
+        "gw stopped before an answer\nits console said last:\n  booted"
+    );
+    std::fs::write(&errors, "qemu: terminating on signal 15\n").expect("QEMU's log");
+    assert_eq!(
+        said(gone(
+            ("gw", "an answer"),
+            (Qemu::Ended(Some("signal: SIGTERM".to_owned())), &errors),
+            false,
+            last
+        )),
+        "gw stopped (signal: SIGTERM) before an answer\nQEMU said:\n  qemu: terminating on \
+         signal 15\nits console said last:\n  booted"
+    );
 }

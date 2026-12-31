@@ -51,8 +51,13 @@ pub(super) fn broken_by(
     listening: Option<Listening<'_>>,
 ) -> Result<String, Error> {
     let route = output.route(format!("Break what {display} claims"));
-    let again = Again::planned(&route, (display, carried.wires.len()), prober.is_some());
+    let again = Again::planned(
+        &route,
+        (display, carried.wires.len()),
+        (prober.is_some(), false),
+    );
     let testing = operators_step(&route, carried, prober);
+    let serving = super::pulling::serving_step(&route, image.lines.asked.as_ref());
     let from_the_networks = prober.map(|_| route.add_timed(FROM_THE_NETWORKS, BROKEN));
     let breaking = route.add_timed(EACH_CLAIM, BROKEN);
     route.plan();
@@ -74,6 +79,9 @@ pub(super) fn broken_by(
         }
         _ => prober_said,
     };
+    // The prober's asking over and the rounds its pulls serve said, its
+    // line the run's again, for good, before anything is broken.
+    super::pulling::served(&route, serving, &running)?;
     let (asked, counting, unheld) = to_break(
         output,
         from_the_networks.is_some(),

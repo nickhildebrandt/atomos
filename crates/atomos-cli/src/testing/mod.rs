@@ -26,6 +26,7 @@ mod handing;
 mod impairment;
 mod kept;
 mod leaving;
+mod lending;
 pub(crate) mod measuring;
 mod needed;
 mod network_state;
@@ -78,8 +79,8 @@ pub(crate) use building::expired;
 /// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
 /// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
 /// machine started, its claims asked from inside and from the networks, the
-/// operator's tests, the floods counted, the services measured, the claims
-/// broken, the disturbances.
+/// operator's tests, the rounds its pulls serve, the floods counted, the
+/// services measured, the claims broken, the disturbances.
 const PROBER_STARTED: Timed = Timed::phase("prober");
 /// The machine under test started.
 const MACHINE_STARTED: Timed = Timed::phase("start");
@@ -97,6 +98,9 @@ const MEASURED: Timed = Timed::phase("measured");
 const BROKEN: Timed = Timed::phase("broken");
 /// A disturbance, and every claim asked again after it.
 const DISTURBED: Timed = Timed::phase("disturbed");
+/// The rounds of the machines beside it that the machine under test pulls,
+/// waited for as its pulls serve them.
+const SERVED: Timed = Timed::phase("served");
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
@@ -1464,45 +1468,68 @@ struct Boot<'a> {
 type Ends = (Network, Network);
 
 impl Boot<'_> {
-    /// `during` run while the hub that pulls the machine, of its neighbours
-    /// `running` (Q-454), pulls it as the test goes on ([`pulling`]), asked
-    /// on `line` -- its stop or halt said with what `during` came to; the
-    /// neighbours stopped once it ran. `during` is handed the other members
-    /// of the machine's cluster among them, none where there are none
-    /// ([`booting::members_of`]), which a disturbance stops a while (decision
-    /// 0148): set apart from the hub's line, which is asked meanwhile.
-    fn pulled_meanwhile<L: Send, T>(
-        &self,
-        running: Vec<L>,
-        line: pulling::Line<L>,
-        during: impl FnOnce(&[L]) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let hub = self.carried.hub.as_ref();
+    /// Who pulls whom of the machines it boots (Q-454): each hub among the
+    /// image and its neighbours, by the hub each machine's world names --
+    /// the image's own, and each neighbour's by its place -- and the
+    /// machines booted that it pulls.
+    fn pulls(&self) -> Vec<pulling::Pulls> {
         let names: Vec<&str> = self
             .neighbours
             .iter()
             .map(|beside| beside.name.as_str())
-            .take(running.len())
             .collect();
-        let members = booting::members_of(
-            names.iter().copied(),
-            &self.carried.cluster,
-            hub.map(|pulling| pulling.name.as_str()),
-        );
-        // The members moved last, in their order: the hub found among the
-        // others before them, by their names.
-        let (mut others, mut set_apart) = (Vec::new(), Vec::new());
-        let mut kept = Vec::new();
+        let pullings = std::iter::once((None, &self.carried.hub))
+            .chain(
+                self.neighbours
+                    .iter()
+                    .enumerate()
+                    .map(|(at, beside)| (Some(at), &beside.carried.hub)),
+            )
+            .filter_map(|(said_by, hub)| hub.as_ref().map(|hub| (said_by, hub)));
+        pulling::pulls((self.found.named, &names), pullings)
+    }
+
+    /// `during` run while each hub among the image -- on its line `image`
+    /// -- and its neighbours `running` (Q-454) pulls the machines beside it
+    /// as the test goes on ([`pulling`]) -- a hub's stop, halt or silence
+    /// said with what `during` came to; the neighbours stopped once it ran.
+    /// `during` is handed the other members of the machine's cluster among
+    /// them, none where there are none ([`booting::members_of`]), which a
+    /// disturbance stops a while (decision 0148): held apart from the hubs'
+    /// lines, which are asked meanwhile.
+    fn pulled_meanwhile<N: pulling::Line + pulling::Beside, T>(
+        &self,
+        running: Vec<N>,
+        image: Option<&std::sync::Arc<lending::DaemonLine>>,
+        during: impl FnOnce(&[N]) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let pulls = self.pulls();
+        let names = self
+            .neighbours
+            .iter()
+            .map(|beside| beside.name.as_str())
+            .take(running.len());
+        let hubs: Vec<&str> = pulls.iter().filter_map(pulling::Pulls::neighbour).collect();
+        let members = booting::members_of(names, &self.carried.cluster, &hubs);
+        let lines: Vec<_> = running.iter().map(pulling::Beside::daemon).collect();
+        // The members held apart, in their order; every other in its place,
+        // which the pulls name it by.
+        let (mut places, mut set_apart) = (Vec::new(), Vec::new());
         for (index, machine) in running.into_iter().enumerate() {
             if members.contains(&index) {
                 set_apart.push(machine);
+                places.push(None);
             } else {
-                kept.push(names.get(index).copied().unwrap_or_default());
-                others.push(machine);
+                places.push(Some(machine));
             }
         }
-        let hub = pulling::hub(hub, kept, &mut others);
-        pulling::pulled(hub, line, || during(&set_apart))
+        let hubs = pulling::hubs(
+            pulls,
+            image,
+            places.iter_mut().map(Option::as_mut).collect(),
+            &lines,
+        );
+        pulling::pulled(hubs, || during(&set_apart))
     }
 }
 
