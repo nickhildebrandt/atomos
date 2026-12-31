@@ -83,21 +83,21 @@ pub(crate) enum Source {
 /// models beside it.
 ///
 /// ```
-/// use atomos_view::{Cause, Kind, Model, Node, Origin, Runtime, ViewContext, scope};
+/// use atomos_view::{Cause, Kind, Model, Node, Origin, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn count(view: &mut ViewContext<'_, Model<u64>>) -> Node<Model<u64>> {
+/// fn count(view: &mut StateContext<'_, Model<u64>>) -> Node {
 ///     let model = view.state();
 ///     let count = view.select_from(model, |count: &u64| *count);
-///     view.node(Label).key(count)
+///     Node::new(Label).key(count)
 /// }
 ///
 /// let mut runtime = Runtime::new(|models| models.add(0_u64));
-/// runtime.mount(scope((), count))?;
+/// runtime.mount((), count)?;
 /// runtime.handle(|count| {
 ///     let model = (**count).clone();
 ///     *count.write(&model) += 1;

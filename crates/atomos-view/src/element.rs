@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one element type (frameworks §7 rule 8): what a view function
-//! returns, for every component alike. An element is a node -- a kind, its
-//! properties, its handlers and its children -- or a scope; its children are
-//! elements again, so that a screen's type never grows with the screen.
+//! returns, for every component and every app alike. An element is a node --
+//! a kind, its properties, its handlers and its children -- or a scope; its
+//! children are elements again, so that a screen's type never grows with the
+//! screen. It names no app's state: its handlers are typed by their events'
+//! payloads alone ([`Handler`]).
 //!
 //! Kinds, properties and events are typed: each is a type of its own that
 //! implements [`Kind`], [`Property`] or [`Event`], and an element names it by
 //! that type, never by a string. A property's value is checked against the
 //! property's type where the element is built.
 
-use std::any::{Any, TypeId};
+use std::any::TypeId;
 use std::borrow::Cow;
 use std::fmt;
 
 use atomos_terminal_text::Foreign;
 
 use crate::change::Phase;
-use crate::scope::Scoped;
-use crate::write::WriteContext;
+use crate::handler::{Erased, Handler};
+use crate::scope::Scope;
 
 /// A kind of retained node: a component the library lays out and draws.
 ///
@@ -418,60 +420,25 @@ impl fmt::Display for Key {
     }
 }
 
-/// A handler an element holds for one event, its payload's type forgotten.
-pub(crate) trait Handling<S: 'static> {
-    /// Runs the handler with `payload` where it is its event's payload, and
-    /// says whether it ran.
-    fn call(&self, context: &mut WriteContext<'_, S>, payload: &dyn Any) -> bool;
-}
-
-/// A handler of the event whose payload is `P`.
-struct Typed<F, P> {
-    handler: F,
-    payload: std::marker::PhantomData<fn(&P)>,
-}
-
-impl<S: 'static, P: 'static, F: Fn(&mut WriteContext<'_, S>, &P)> Handling<S> for Typed<F, P> {
-    fn call(&self, context: &mut WriteContext<'_, S>, payload: &dyn Any) -> bool {
-        payload.downcast_ref::<P>().is_some_and(|payload| {
-            (self.handler)(context, payload);
-            true
-        })
-    }
-}
-
-/// A handler of an element, by the event it answers.
-pub(crate) struct Handler<S: 'static> {
+/// A handler a node holds, by the event it answers.
+pub(crate) struct Held {
     /// The event.
     pub(crate) event: EventId,
-    /// What answers it.
-    pub(crate) handling: Box<dyn Handling<S>>,
-}
-
-impl<S: 'static> Handler<S> {
-    /// `handler`, answering the event `E`.
-    pub(crate) fn new<E: Event>(
-        handler: impl Fn(&mut WriteContext<'_, S>, &E::Payload) + 'static,
-    ) -> Self {
-        Self {
-            event: EventId::of::<E>(),
-            handling: Box::new(Typed {
-                handler,
-                payload: std::marker::PhantomData::<fn(&E::Payload)>,
-            }),
-        }
-    }
+    /// What answers it, its payload's type forgotten.
+    pub(crate) handler: Erased,
 }
 
 /// A node element as it is built: its kind, its properties, its handlers
 /// and its children. It becomes an [`Element`] wherever one is asked for.
 ///
-/// A node is made in one way: by its view's context,
-/// [`crate::ViewContext::node`], so that its state's type is known to every
-/// handler given to it. A builder of a part of a view takes the context:
+/// A node is one type for every app: it names no state, and its handlers
+/// are typed by what their events carry alone ([`Handler`]). So a
+/// component -- a function that builds a part of a view -- is an ordinary
+/// function, compiled once wherever it is written, and tested without an
+/// app:
 ///
 /// ```
-/// use atomos_view::{Kind, Node, Phase, Property, Runtime, ViewContext, scope};
+/// use atomos_view::{Kind, Node, Phase, Property, Runtime, StateContext};
 ///
 /// struct Row;
 /// impl Kind for Row {
@@ -488,28 +455,27 @@ impl<S: 'static> Handler<S> {
 ///     const PHASE: Phase = Phase::Layout;
 /// }
 ///
-/// /// A row of a label for each word: a part, built through the context.
-/// fn words(view: &ViewContext<'_, Vec<String>>, words: &[String]) -> Node<Vec<String>> {
+/// /// A row of a label for each word: a component, knowing no app.
+/// fn words(words: &[String]) -> Node {
 ///     words
 ///         .iter()
-///         .fold(view.node(Row), |row, word| row.child(view.node(Label).set(Text, word.clone())))
+///         .fold(Node::new(Row), |row, word| row.child(Node::new(Label).set(Text, word.clone())))
 /// }
 ///
-/// fn sentence(view: &mut ViewContext<'_, Vec<String>>) -> Node<Vec<String>> {
+/// fn sentence(view: &mut StateContext<'_, Vec<String>>) -> Node {
 ///     let said = view.select(|words: &Vec<String>| words.clone());
-///     words(view, &said)
+///     words(&said)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| vec![String::from("seven"), String::from("eight")]);
-/// runtime.mount(scope((), sentence))?;
+/// runtime.mount((), sentence)?;
 /// assert_eq!(runtime.nodes(), 3);
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
 ///
-/// There is no other way: the constructor is this crate's own, so a node
-/// made without a view's context is refused where the library is used
-/// (E0624, a private function). The same line compiles in this crate's own
-/// test, so the refusal is the constructor's privacy and nothing else:
+/// A component that names the app's state type, as one did when a node
+/// carried it, is refused: a node and an element have no state type to
+/// name (E0107, a type given an argument it does not take).
 ///
 /// ```compile_fail
 /// use atomos_view::{Kind, Node};
@@ -518,21 +484,53 @@ impl<S: 'static> Handler<S> {
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
+/// struct Counter;
 ///
-/// let node: Node<()> = Node::new(Label);
+/// fn label() -> Node<Counter> {
+///     Node::new(Label)
+/// }
 /// ```
-pub struct Node<S: 'static> {
+///
+/// Its twin, the same component naming no state, is accepted, so the
+/// refusal above is the state type's and nothing else's:
+///
+/// ```
+/// use atomos_view::{Kind, Node};
+///
+/// struct Label;
+/// impl Kind for Label {
+///     const WORD: &'static str = "label";
+/// }
+/// struct Counter;
+///
+/// fn label() -> Node {
+///     Node::new(Label)
+/// }
+/// ```
+pub struct Node {
     key: Option<Key>,
     kind: KindId,
     properties: Vec<(PropertyId, Value)>,
-    handlers: Vec<Handler<S>>,
-    children: Vec<Element<S>>,
+    handlers: Vec<Held>,
+    children: Vec<Element>,
 }
 
-impl<S: 'static> Node<S> {
-    /// A node of `kind`, without properties, handlers or children: what
-    /// [`crate::ViewContext::node`] gives, the one way a node is made.
-    pub(crate) fn new<K: Kind>(_kind: K) -> Self {
+impl Node {
+    /// A node of `kind`, without properties, handlers or children.
+    ///
+    /// ```
+    /// use atomos_view::{Element, Kind, Node};
+    ///
+    /// struct Label;
+    /// impl Kind for Label {
+    ///     const WORD: &'static str = "label";
+    /// }
+    ///
+    /// let label: Element = Node::new(Label).into();
+    /// assert_eq!(label, Node::new(Label).into());
+    /// ```
+    #[must_use]
+    pub fn new<K: Kind>(_kind: K) -> Self {
         Self {
             key: None,
             kind: KindId::of::<K>(),
@@ -546,7 +544,7 @@ impl<S: 'static> Node<S> {
     /// before.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
@@ -559,12 +557,12 @@ impl<S: 'static> Node<S> {
     ///     const PHASE: Phase = Phase::Layout;
     /// }
     ///
-    /// fn set_twice(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label).set(Text, "Six").set(Text, "Seven")
+    /// fn set_twice(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Label).set(Text, "Six").set(Text, "Seven")
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// let shown = runtime.mount(scope((), set_twice))?;
+    /// let shown = runtime.mount((), set_twice)?;
     /// // One value set: the one given last.
     /// assert!(matches!(
     ///     shown.changes.as_slice(),
@@ -584,11 +582,13 @@ impl<S: 'static> Node<S> {
     }
 
     /// The node with `handler` answering `event`, in place of a handler of
-    /// it given before. The handler gets the runtime's write context, the
-    /// only way to change state (frameworks §7 rule 3).
+    /// it given before. The handler is typed by what the event carries
+    /// alone; the app's view made it from a closure over its state
+    /// ([`crate::StateContext::handler`]), which gets the runtime's write
+    /// context, the only way to change state (frameworks §7 rule 3).
     ///
     /// ```
-    /// use atomos_view::{Change, Event, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Event, Kind, Node, Runtime, StateContext};
     ///
     /// struct Button;
     /// impl Kind for Button {
@@ -600,12 +600,12 @@ impl<S: 'static> Node<S> {
     ///     const WORD: &'static str = "activate";
     /// }
     ///
-    /// fn button(view: &mut ViewContext<'_, u32>) -> Node<u32> {
-    ///     view.node(Button).on(Activate, |clicks, ()| **clicks += 1)
+    /// fn button(view: &mut StateContext<'_, u32>) -> Node {
+    ///     Node::new(Button).on(Activate, view.handler(|clicks, ()| **clicks += 1))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| 0_u32);
-    /// let Some(Change::Root { node }) = runtime.mount(scope((), button))?.changes.last().cloned() else {
+    /// let Some(Change::Root { node }) = runtime.mount((), button)?.changes.last().cloned() else {
     ///     panic!("the first flush shows the root last");
     /// };
     /// runtime.dispatch(&node, Activate, &())?;
@@ -613,19 +613,18 @@ impl<S: 'static> Node<S> {
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn on<E: Event>(
-        mut self,
-        _event: E,
-        handler: impl Fn(&mut WriteContext<'_, S>, &E::Payload) + 'static,
-    ) -> Self {
-        let handler = Handler::new::<E>(handler);
+    pub fn on<E: Event>(mut self, _event: E, handler: Handler<E::Payload>) -> Self {
+        let held = Held {
+            event: EventId::of::<E>(),
+            handler: handler.erased(),
+        };
         match self
             .handlers
             .iter_mut()
-            .find(|held| held.event == handler.event)
+            .find(|given| given.event == held.event)
         {
-            Some(held) => *held = handler,
-            None => self.handlers.push(handler),
+            Some(given) => *given = held,
+            None => self.handlers.push(held),
         }
         self
     }
@@ -636,7 +635,7 @@ impl<S: 'static> Node<S> {
     /// [`Node::keyed`], which takes each entry's key.
     ///
     /// ```
-    /// use atomos_view::{Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Kind, Node, Runtime, StateContext};
     ///
     /// struct Column;
     /// impl Kind for Column {
@@ -647,17 +646,17 @@ impl<S: 'static> Node<S> {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn two(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Column).child(view.node(Label)).child(view.node(Label))
+    /// fn two(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Column).child(Node::new(Label)).child(Node::new(Label))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// runtime.mount(scope((), two))?;
+    /// runtime.mount((), two)?;
     /// assert_eq!(runtime.nodes(), 3);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn child(mut self, child: impl Into<Element<S>>) -> Self {
+    pub fn child(mut self, child: impl Into<Element>) -> Self {
         self.children.push(child.into());
         self
     }
@@ -667,7 +666,7 @@ impl<S: 'static> Node<S> {
     /// 7): a list's entries, which keep their nodes as the list changes.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
     ///
     /// struct Column;
     /// impl Kind for Column {
@@ -678,13 +677,13 @@ impl<S: 'static> Node<S> {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn list(view: &mut ViewContext<'_, Vec<&'static str>>) -> Node<Vec<&'static str>> {
+    /// fn list(view: &mut StateContext<'_, Vec<&'static str>>) -> Node {
     ///     let names = view.select(|names: &Vec<&'static str>| names.clone());
-    ///     view.node(Column).keyed(names.into_iter().map(|name| (name, view.node(Label))))
+    ///     Node::new(Column).keyed(names.into_iter().map(|name| (name, Node::new(Label))))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| vec!["ada", "grace", "hedy"]);
-    /// runtime.mount(scope((), list))?;
+    /// runtime.mount((), list)?;
     /// // The last entry first: one move, every node kept.
     /// runtime.handle(|names| names.rotate_right(1))?;
     /// let flushed = runtime.flush()?;
@@ -692,7 +691,7 @@ impl<S: 'static> Node<S> {
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn keyed<K: Into<Key>, C: Into<Element<S>>>(
+    pub fn keyed<K: Into<Key>, C: Into<Element>>(
         mut self,
         children: impl IntoIterator<Item = (K, C)>,
     ) -> Self {
@@ -709,20 +708,20 @@ impl<S: 'static> Node<S> {
     /// with nothing of the one before kept.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
     ///
     /// struct Editor;
     /// impl Kind for Editor {
     ///     const WORD: &'static str = "editor";
     /// }
     ///
-    /// fn editor(view: &mut ViewContext<'_, String>) -> Node<String> {
+    /// fn editor(view: &mut StateContext<'_, String>) -> Node {
     ///     let file = view.select(|file: &String| file.clone());
-    ///     view.node(Editor).key(file)
+    ///     Node::new(Editor).key(file)
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| String::from("notes.txt"));
-    /// runtime.mount(scope((), editor))?;
+    /// runtime.mount((), editor)?;
     /// // Another file: a new editor, not the old one changed.
     /// runtime.handle(|file| **file = String::from("todo.txt"))?;
     /// let flushed = runtime.flush()?;
@@ -739,7 +738,7 @@ impl<S: 'static> Node<S> {
     }
 }
 
-impl<S: 'static> fmt::Debug for Node<S> {
+impl fmt::Debug for Node {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Node")
@@ -760,28 +759,29 @@ impl<S: 'static> fmt::Debug for Node<S> {
 }
 
 /// What an element is.
-pub(crate) enum Body<S: 'static> {
+pub(crate) enum Body {
     /// A node of the retained tree.
-    Node(NodeBody<S>),
+    Node(NodeBody),
     /// A scope: a view function and its props, whose output stands in its
     /// place.
-    Scope(Box<dyn Scoped<S>>),
+    Scope(Scope),
 }
 
 /// A node element's parts, as the runtime takes them apart.
-pub(crate) struct NodeBody<S: 'static> {
+pub(crate) struct NodeBody {
     /// What the node is.
     pub(crate) kind: KindId,
     /// Its properties, each once.
     pub(crate) properties: Vec<(PropertyId, Value)>,
     /// Its handlers, each event once.
-    pub(crate) handlers: Vec<Handler<S>>,
+    pub(crate) handlers: Vec<Held>,
     /// Its children.
-    pub(crate) children: Vec<Element<S>>,
+    pub(crate) children: Vec<Element>,
 }
 
 /// What a view function returns and a node holds as its children: a node or
-/// a scope, one concrete type for every component (frameworks §7 rule 8).
+/// a scope, one concrete type for every component and every app (frameworks
+/// §7 rule 8).
 ///
 /// Two elements are equal when they show the same: the same key, kind,
 /// properties, events handled and children, or the same view function with
@@ -789,38 +789,72 @@ pub(crate) struct NodeBody<S: 'static> {
 /// what it does, which no program can compare.
 ///
 /// ```
-/// use atomos_view::{Element, Kind, Node, ViewContext, scope};
+/// use atomos_view::{Element, Kind, Node, StateContext, ViewContext, scope};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn numbered(view: &mut ViewContext<'_, (), u64>) -> Node<()> {
-///     view.node(Label).key(*view.props())
+/// fn numbered(view: &mut ViewContext<'_, u64>) -> Node {
+///     Node::new(Label).key(*view.props())
 /// }
 ///
 /// // A node and a scope are elements alike, and children of one node.
-/// fn column(view: &mut ViewContext<'_, ()>) -> Node<()> {
-///     let children: [Element<()>; 2] = [view.node(Label).into(), scope(7_u64, numbered)];
+/// fn column(_: &mut StateContext<'_, ()>) -> Node {
+///     let children: [Element; 2] = [Node::new(Label).into(), scope(7_u64, numbered)];
 ///     assert_ne!(children[0], children[1]);
-///     children.into_iter().fold(view.node(Label), |node, child| node.child(child))
+///     children.into_iter().fold(Node::new(Label), |node, child| node.child(child))
 /// }
 /// # let mut runtime = atomos_view::Runtime::new(|_| ());
-/// # runtime.mount(scope((), column))?;
+/// # runtime.mount((), column)?;
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
-pub struct Element<S: 'static> {
+///
+/// A component that names the app's state type as its element's is refused
+/// as a node's is: an element has no state type to name (E0107).
+///
+/// ```compile_fail
+/// use atomos_view::{Element, Kind, Node};
+///
+/// struct Label;
+/// impl Kind for Label {
+///     const WORD: &'static str = "label";
+/// }
+/// struct Counter;
+///
+/// fn label() -> Element<Counter> {
+///     Node::new(Label).into()
+/// }
+/// ```
+///
+/// Its twin, the same component naming no state, is accepted:
+///
+/// ```
+/// use atomos_view::{Element, Kind, Node};
+///
+/// struct Label;
+/// impl Kind for Label {
+///     const WORD: &'static str = "label";
+/// }
+/// struct Counter;
+///
+/// fn label() -> Element {
+///     Node::new(Label).into()
+/// }
+/// ```
+pub struct Element {
     key: Option<Key>,
-    body: Body<S>,
+    body: Body,
 }
 
-impl<S: 'static> Element<S> {
-    /// A scope's element, made by [`crate::scope`].
-    pub(crate) fn scope(scoped: Box<dyn Scoped<S>>) -> Self {
+impl Element {
+    /// A scope's element, made by [`crate::scope`] or
+    /// [`crate::StateContext::scope`].
+    pub(crate) fn scope(scope: Scope) -> Self {
         Self {
             key: None,
-            body: Body::Scope(scoped),
+            body: Body::Scope(scope),
         }
     }
 
@@ -829,22 +863,32 @@ impl<S: 'static> Element<S> {
     /// made, such as a scope's.
     ///
     /// ```
-    /// use atomos_view::{Element, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Element, Kind, Node, Runtime, StateContext, ViewContext, scope};
     ///
+    /// struct Column;
+    /// impl Kind for Column {
+    ///     const WORD: &'static str = "column";
+    /// }
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn file(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label)
+    /// fn file(_: &mut ViewContext<'_>) -> Node {
+    ///     Node::new(Label)
     /// }
     ///
-    /// let mut runtime = Runtime::new(|_| ());
-    /// runtime.mount(scope((), file).key("notes.txt"))?;
+    /// fn shown(view: &mut StateContext<'_, &'static str>) -> Node {
+    ///     let name = view.select(|name: &&'static str| *name);
+    ///     Node::new(Column).child(scope((), file).key(name))
+    /// }
+    ///
+    /// let mut runtime = Runtime::new(|_| "notes.txt");
+    /// runtime.mount((), shown)?;
     /// // Another key: the scope is shown anew and runs as it is mounted.
-    /// let flushed = runtime.mount(scope((), file).key("todo.txt"))?;
-    /// assert_eq!(flushed.reruns[0].cause, atomos_view::Cause::Mounted);
+    /// runtime.handle(|name| **name = "todo.txt")?;
+    /// let flushed = runtime.flush()?;
+    /// assert_eq!(flushed.reruns[1].cause, atomos_view::Cause::Mounted);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
@@ -859,23 +903,23 @@ impl<S: 'static> Element<S> {
     }
 
     /// The element `key` and `body` make.
-    pub(crate) fn from_parts(key: Option<Key>, body: Body<S>) -> Self {
+    pub(crate) fn from_parts(key: Option<Key>, body: Body) -> Self {
         Self { key, body }
     }
 
     /// The element taken apart into its key and what it is.
-    pub(crate) fn into_parts(self) -> (Option<Key>, Body<S>) {
+    pub(crate) fn into_parts(self) -> (Option<Key>, Body) {
         (self.key, self.body)
     }
 
     /// What the element is.
-    pub(crate) fn body(&self) -> &Body<S> {
+    pub(crate) fn body(&self) -> &Body {
         &self.body
     }
 }
 
-impl<S: 'static> From<Node<S>> for Element<S> {
-    fn from(node: Node<S>) -> Self {
+impl From<Node> for Element {
+    fn from(node: Node) -> Self {
         Self {
             key: node.key,
             body: Body::Node(NodeBody {
@@ -888,7 +932,7 @@ impl<S: 'static> From<Node<S>> for Element<S> {
     }
 }
 
-impl<S: 'static> PartialEq for Element<S> {
+impl PartialEq for Element {
     fn eq(&self, other: &Self) -> bool {
         self.key == other.key
             && match (&self.body, &other.body) {
@@ -902,15 +946,13 @@ impl<S: 'static> PartialEq for Element<S> {
                             .eq(right.handlers.iter().map(|held| held.event))
                         && left.children == right.children
                 }
-                (Body::Scope(left), Body::Scope(right)) => {
-                    left.same_view(right.as_ref()) && left.props_equal(right.as_ref())
-                }
+                (Body::Scope(left), Body::Scope(right)) => left.same(right),
                 _ => false,
             }
     }
 }
 
-impl<S: 'static> fmt::Debug for Element<S> {
+impl fmt::Debug for Element {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.body {
             Body::Node(node) => formatter
@@ -928,10 +970,10 @@ impl<S: 'static> fmt::Debug for Element<S> {
                 )
                 .field("children", &node.children)
                 .finish(),
-            Body::Scope(scoped) => formatter
+            Body::Scope(scope) => formatter
                 .debug_struct("Element")
                 .field("key", &self.key)
-                .field("scope", &scoped.view())
+                .field("scope", &scope.view())
                 .finish(),
         }
     }
@@ -939,13 +981,15 @@ impl<S: 'static> fmt::Debug for Element<S> {
 
 #[cfg(test)]
 mod tests {
+    use std::any::TypeId;
     use std::borrow::Cow;
+    use std::rc::Rc;
 
-    use super::{
-        Element, Event, EventId, Handler, Key, Kind, KindId, Node, Property, PropertyId, Value,
-    };
+    use super::{Element, Event, EventId, Key, Kind, KindId, Node, Property, PropertyId, Value};
     use crate::change::Phase;
-    use crate::write::WriteContext;
+    use crate::handler::{Closure, Handler, Slot};
+    use crate::model::{Identity, Models};
+    use crate::view::{Pass, Record, ViewContext};
 
     struct Label;
     impl Kind for Label {
@@ -954,16 +998,21 @@ mod tests {
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
-    fn a_node_made_without_a_context_is_refused_outside_this_crate_alone() {
-        // The line the documentation's refused example ends in, compiled
-        // here, where the constructor is the crate's own.
-        let node: Node<()> = Node::new(Label);
-        assert_eq!(node.kind, KindId::of::<Label>());
-        assert!(include_str!("element.rs").contains(concat!(
-            "/// let node: Node<()> = Node::new(Label);\n",
-            "/// ```\n",
-            "pub struct Node<S: 'static> {"
-        )));
+    fn a_component_naming_a_state_type_and_its_accepted_twin_differ_by_the_state_type_alone() {
+        let examples = crate::tests::examples(include_str!("element.rs"), "pub struct Node {");
+        assert_eq!(examples.len(), 3);
+        assert_eq!(
+            examples[1].replace("-> Node<Counter> {", "-> Node {"),
+            examples[2]
+        );
+        assert!(examples[1].contains("fn label() -> Node<Counter> {"));
+        let examples = crate::tests::examples(include_str!("element.rs"), "pub struct Element {");
+        assert_eq!(examples.len(), 3);
+        assert_eq!(
+            examples[1].replace("-> Element<Counter> {", "-> Element {"),
+            examples[2]
+        );
+        assert!(examples[1].contains("fn label() -> Element<Counter> {"));
     }
 
     struct Button;
@@ -986,6 +1035,18 @@ mod tests {
     impl Event for Activate {
         type Payload = ();
         const WORD: &'static str = "activate";
+    }
+
+    /// A handler of a state of nothing that does nothing, as a view makes
+    /// one.
+    fn handler() -> Handler<()> {
+        let nothing: Closure<(), ()> =
+            Box::new(|_: &mut crate::write::WriteContext<'_, ()>, (): &()| ());
+        Handler::new(Rc::new(Slot::new(
+            Identity::new(),
+            TypeId::of::<()>(),
+            nothing,
+        )))
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -1029,36 +1090,41 @@ mod tests {
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_property_set_again_replaces_its_value_and_a_handler_given_again_its_handler() {
-        let node: Node<()> = Node::new(Label)
+        let node = Node::new(Label)
             .set(Text, "one")
             .set(Opacity, 0.5)
             .set(Text, "two");
-        let element: Element<()> = node
-            .on(Activate, |_, ()| ())
-            .on(Activate, |_, ()| ())
+        let first = handler();
+        let element: Element = node
+            .on(Activate, handler())
+            .on(Activate, first.clone())
             .into();
-        let expected: Element<()> = Node::new(Label)
+        let expected: Element = Node::new(Label)
             .set(Text, "two")
             .set(Opacity, 0.5)
-            .on(Activate, |_, ()| ())
+            .on(Activate, handler())
             .into();
         assert_eq!(element, expected);
-        let without_handler: Element<()> =
-            Node::new(Label).set(Text, "two").set(Opacity, 0.5).into();
-        assert_ne!(element, without_handler);
+        assert!(matches!(
+            element.into_parts(),
+            (_, super::Body::Node(body))
+                if body.handlers.len() == 1 && body.handlers[0].handler == first.clone().erased()
+        ));
+        let without_handler: Element = Node::new(Label).set(Text, "two").set(Opacity, 0.5).into();
+        assert_ne!(expected, without_handler);
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn an_element_differs_by_its_key_its_kind_its_properties_or_its_children() {
-        let base = || Node::<()>::new(Label).set(Text, "one");
-        let plain: Element<()> = base().into();
+        let base = || Node::new(Label).set(Text, "one");
+        let plain: Element = base().into();
         assert_ne!(plain, base().key(1_u64).into());
         assert_ne!(plain, Node::new(Button).set(Text, "one").into());
         assert_ne!(plain, base().set(Text, "two").into());
         assert_ne!(plain, base().child(Node::new(Label)).into());
-        let keyed: Element<()> = Node::new(Label).keyed([(1_u64, Node::new(Label))]).into();
-        let keyed_again: Element<()> = Node::new(Label)
+        let keyed: Element = Node::new(Label).keyed([(1_u64, Node::new(Label))]).into();
+        let keyed_again: Element = Node::new(Label)
             .child(Element::from(Node::new(Label)).key(1_u64))
             .into();
         assert_eq!(keyed, keyed_again);
@@ -1067,20 +1133,27 @@ mod tests {
         let scoped = crate::scope::scope((), labelled);
         assert_ne!(plain, scoped);
         assert_ne!(scoped, plain);
+        let mut record = Record::default();
+        let shown = labelled(&mut ViewContext::new(
+            &Models::new(),
+            &(),
+            Pass::Tracking(&mut record),
+        ));
+        assert_eq!(Element::from(shown), Node::new(Label).into());
     }
 
     /// A scope's view: a plain label.
-    fn labelled(view: &mut crate::view::ViewContext<'_, ()>) -> Node<()> {
-        view.node(Label)
+    fn labelled(_: &mut ViewContext<'_>) -> Node {
+        Node::new(Label)
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_node_and_its_element_are_said_with_their_key_kind_properties_events_and_children() {
-        let node: Node<()> = Node::new(Label)
+        let node = Node::new(Label)
             .key(1_u64)
             .set(Text, "one")
-            .on(Activate, |_, ()| ())
+            .on(Activate, handler())
             .child(Node::new(Button));
         let said = concat!(
             "{ key: Some(Number(1)), kind: \"label\", properties: [(PropertyId { type_id: TypeId(_), ",
@@ -1097,19 +1170,5 @@ mod tests {
         assert_eq!(unhashed(format!("{node:?}")), format!("Node {said}"));
         let element = Element::from(node);
         assert_eq!(unhashed(format!("{element:?}")), format!("Element {said}"));
-    }
-
-    /// Verifies: R4.3. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_handler_runs_only_with_its_own_event_s_payload() {
-        let handler: Handler<u32> = Handler::new::<Activate>(|count, ()| **count += 1);
-        let mut state = 0_u32;
-        let mut models = crate::model::Models::new();
-        let mut written = crate::write::Written::default();
-        let mut effects = Vec::new();
-        let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
-        assert!(handler.handling.call(&mut context, &()));
-        assert!(!handler.handling.call(&mut context, &"another payload"));
-        assert_eq!((*context, handler.event), (1, EventId::of::<Activate>()));
     }
 }

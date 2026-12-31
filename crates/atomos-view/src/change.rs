@@ -56,19 +56,19 @@ impl Phase {
 /// none of this runtime's nodes.
 ///
 /// ```
-/// use atomos_view::{Change, Kind, Node, Runtime, ViewContext, scope};
+/// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn label(view: &mut ViewContext<'_, ()>) -> Node<()> {
-///     view.node(Label)
+/// fn label(_: &mut StateContext<'_, ()>) -> Node {
+///     Node::new(Label)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
-/// let shown = runtime.mount(scope((), label))?;
+/// let shown = runtime.mount((), label)?;
 /// let [Change::Create { node, .. }, Change::Root { .. }] = shown.changes.as_slice() else {
 ///     panic!("a node is made, then made the root");
 /// };
@@ -106,19 +106,19 @@ impl NodeId {
     /// removed before it.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
     ///     const WORD: &'static str = "label";
     /// }
     ///
-    /// fn nested(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label).child(view.node(Label))
+    /// fn nested(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Label).child(Node::new(Label))
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// let shown = runtime.mount(scope((), nested))?;
+    /// let shown = runtime.mount((), nested)?;
     /// let nodes: Vec<usize> = shown
     ///     .changes
     ///     .iter()
@@ -138,7 +138,7 @@ impl NodeId {
     /// How many nodes held the index before this one.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
@@ -149,12 +149,12 @@ impl NodeId {
     ///     const WORD: &'static str = "button";
     /// }
     ///
-    /// fn label(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label)
+    /// fn label(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Label)
     /// }
     ///
-    /// fn button(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Button)
+    /// fn button(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Button)
     /// }
     ///
     /// /// The index and generation of the node a flush made.
@@ -166,11 +166,11 @@ impl NodeId {
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// runtime.mount(scope((), label))?;
+    /// runtime.mount((), label)?;
     /// // Another view at the root: the label's node goes, and its index is
     /// // named again in a new generation.
-    /// assert_eq!(made(&runtime.mount(scope((), button))?.changes), Some((1, 0)));
-    /// assert_eq!(made(&runtime.mount(scope((), label))?.changes), Some((0, 1)));
+    /// assert_eq!(made(&runtime.mount((), button)?.changes), Some((1, 0)));
+    /// assert_eq!(made(&runtime.mount((), label)?.changes), Some((0, 1)));
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
@@ -200,7 +200,7 @@ impl fmt::Display for NodeId {
 /// into the one that shows the new.
 ///
 /// ```
-/// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, ViewContext, scope};
+/// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
@@ -213,12 +213,12 @@ impl fmt::Display for NodeId {
 ///     const PHASE: Phase = Phase::Layout;
 /// }
 ///
-/// fn seven(view: &mut ViewContext<'_, ()>) -> Node<()> {
-///     view.node(Label).set(Text, "Seven")
+/// fn seven(_: &mut StateContext<'_, ()>) -> Node {
+///     Node::new(Label).set(Text, "Seven")
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
-/// let shown = runtime.mount(scope((), seven))?;
+/// let shown = runtime.mount((), seven)?;
 /// assert!(matches!(
 ///     shown.changes.as_slice(),
 ///     [Change::Create { .. }, Change::Set { .. }, Change::Root { .. }]
@@ -289,7 +289,7 @@ impl Change {
     /// set or unset, the structure for everything else.
     ///
     /// ```
-    /// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, ViewContext, scope};
+    /// use atomos_view::{Change, Kind, Node, Phase, Property, Runtime, StateContext};
     ///
     /// struct Label;
     /// impl Kind for Label {
@@ -302,12 +302,12 @@ impl Change {
     ///     const PHASE: Phase = Phase::Layout;
     /// }
     ///
-    /// fn seven(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    ///     view.node(Label).set(Text, "Seven")
+    /// fn seven(_: &mut StateContext<'_, ()>) -> Node {
+    ///     Node::new(Label).set(Text, "Seven")
     /// }
     ///
     /// let mut runtime = Runtime::new(|_| ());
-    /// let shown = runtime.mount(scope((), seven))?;
+    /// let shown = runtime.mount((), seven)?;
     /// let phases: Vec<Phase> = shown.changes.iter().map(Change::phase).collect();
     /// assert_eq!(phases, [Phase::Structure, Phase::Layout, Phase::Structure]);
     /// # Ok::<(), atomos_view::Error>(())

@@ -517,26 +517,49 @@ part; R4.7 is withdrawn.)*
        handles hold, not a count of the process. Clippy holds no part of
        it: it reads one configuration, the root's.
     2. **A scope reaches state only through the runtime**: its function
-       is a non-capturing `fn`; `cx.select(|state| value)` records a value
+       is a non-capturing `fn`; a view of the state's
+       `cx.select(|state| value)` (on its `StateContext`) and any scope's
+       `cx.select_from(&model, |value| part)` record a value
        (`PartialEq`) and the scope runs again only when that value
        changes, `cx.read(&model)` depends on a whole model, and no read is
        untracked (a debug build runs every skipped scope again and asserts
-       the same output).
+       the same output). A component's `ViewContext` reads models and its
+       props alone.
     3. **A handler gets `&mut` of the state it was declared on**, and the
        runtime's context for its effects. Writes are batched into one
-       flush a turn of the loop, parents before children.
+       flush a turn of the loop, parents before children. A component
+       takes its handlers typed by what their events carry alone
+       (`Handler<P>`), never a closure over a state: the app's view makes
+       each from its typed closure at its own call site
+       (`StateContext::handler`), kept at its place in the view across its
+       runs and holding the newest closure, and the runtime takes in only
+       the handlers its own views made, refusing another's where its node
+       is shown (roadmap M22.779). A handler
+       belongs to its place, not to what its closure captured: one made in
+       a loop holds the closure of whatever row stands at its place in the
+       newest run, so it goes to that run's output alone and is never kept
+       in state or a model, to be shown or run later; the form a handler
+       made in a list finally takes is left to roadmap M22.779's
+       second **Left** point.
     4. **Elements and state are `!Send`**: no worker can hold or drop
        them (R12.5).
     5. **Work and timers are handles kept in state; dropping one cancels
        it** (R12.3).
     6. **A scope is `scope(props, fn)`**, its props compared by a derived
        `PartialEq`, a collection by the revision its model keeps; an
-       unchanged scope is skipped with its whole subtree.
+       unchanged scope is skipped with its whole subtree. `scope` makes a
+       component's, its `fn` taking a `ViewContext`; a view of the state's
+       is made by `cx.scope(props, fn)` on a `StateContext`, its `fn`
+       taking one, and the window's root by `Runtime::mount(props, fn)`.
     7. **Identity is positional within a scope and keyed in a list**, and
        the list's API takes the key in its signature.
     8. **An element is one concrete type**, its children type-erased, so
        that a screen compiles as ordinary Rust and an error names one
-       line.
+       line. It names no app's state, nor does a node or a component's
+       context (`ViewContext`): a component is one function, compiled
+       once in its own crate and tested without an app, and only a view
+       of the window's state reads it, through a context of its type
+       (`StateContext`).
     9. **The difference writes only changed properties** into the
        retained tree, each tagged with what it invalidates -- paint,
        layout or structure.
