@@ -27,7 +27,9 @@
 //!   namespace every signature over it is made in, so that a signature for
 //!   one kind is none for another -- and its [`Field`]s, each `key value`,
 //!   in the order its kind writes them. Printable ASCII alone, so that no
-//!   two spellings of one character name two statements.
+//!   two spellings of one character name two statements. A ledger whose
+//!   entries another key signs -- the drive's, its devices' -- reads them
+//!   alone ([`Statement::read`]).
 //! - **Its signatures** follow, the list the update manifest already
 //!   carries (`atomos_vault::administrator::Schemed`): each a line naming
 //!   its scheme and its armour, Ed25519 as OpenSSH signs today, the
