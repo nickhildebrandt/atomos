@@ -74,7 +74,7 @@ pub use display::Display;
 pub use dmabuf::{Dmabuf, DmabufPlane, Importer, MOST_PLANES};
 pub use error::{Error, Operation};
 pub use format::Format;
-pub use gbm::{GbmTarget, ScanoutBuffer};
+pub use gbm::{GbmTarget, ImportedBuffer, ScanoutBuffer};
 pub use geometry::{Colour, Rect, Size};
 pub use layout::{LINEAR_MODIFIER, Misplaced, PlacedPlane, check_dmabuf_layout};
 pub use readback::{FINISHED_WITHIN, Finished, Readbacks, Ticket};

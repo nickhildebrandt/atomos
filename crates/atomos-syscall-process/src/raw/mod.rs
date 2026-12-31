@@ -408,6 +408,9 @@ mod tests {
         "create_mode_blob",
         "destroy_blob",
         "atomic",
+        // a blob of rectangles, the frame's `FB_DAMAGE_CLIPS` (roadmap
+        // M22.9, rules R22.29);
+        "create_rects_blob",
         // udev's monitor group heard through a socket filter (decision
         // 0112's amendment on hot plug);
         "attach_filter",

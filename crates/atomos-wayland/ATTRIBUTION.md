@@ -361,7 +361,8 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/clients/spent.rs`
 - own -> `src/clipboard_history.rs` -- the clipboard history's stand-in for a copy whose program has closed, its role alone
 - own -> `src/commit_timing.rs`
-- own -> `src/compositor/queue.rs` -- a surface's queue of content updates, held by fifo-v1's barrier and commit-timing-v1's target time
+- own -> `src/compositor/queue.rs` -- a surface's queue of content updates, held by fifo-v1's barrier, commit-timing-v1's target time and its buffers' readiness
+- own -> `src/compositor/readiness.rs` -- the readiness of a content update's buffers, the queue's third constraint: a DMA-BUF's writers' fences, asked at the commit without a wait and waited for as a sync file, and any fence handed in
 - own -> `src/data_control.rs` -- the clipboard history's view of the seat's two selections, its role alone
 - own -> `src/descriptors.rs` -- the descriptors a client has the compositor keep, counted against one bound
 - own -> `src/fifo.rs`

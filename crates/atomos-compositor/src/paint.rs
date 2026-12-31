@@ -78,6 +78,7 @@ use atomos_wayland::output;
 use crate::cursor;
 use crate::desktop::handover::Cover;
 use crate::desktop::{Cursor, Desktop, Drawn, translucent};
+use crate::kms::scanout::Kind;
 use crate::scene::{Content, Element, Opaque};
 
 /// What shows where no window is, until the shell draws a background:
@@ -195,15 +196,51 @@ fn spanned(left: i64, top: i64, right: i64, bottom: i64) -> Rect {
 /// of it where it covers anything.
 #[must_use]
 pub fn elements<'a>(desktop: &'a Desktop, view: &View) -> Vec<Element<'a>> {
-    let mut elements = windows(desktop, view);
-    if let Some((flashed, colour)) = desktop.flash() {
-        elements.push(fill(view.region(flashed), colour, Rect::of(view.size)));
+    elements_of(desktop, view, None)
+}
+
+/// The elements of `desktop` on `view`, as [`elements`] has them, and
+/// what each is to direct scanout, in the same places
+/// ([`crate::kms::scanout::Kind`]).
+#[must_use]
+pub fn elements_and_kinds<'a>(desktop: &'a Desktop, view: &View) -> (Vec<Element<'a>>, Vec<Kind>) {
+    let mut kinds = Vec::new();
+    let elements = elements_of(desktop, view, Some(&mut kinds));
+    (elements, kinds)
+}
+
+/// The elements of `desktop` on `view`, as [`elements`] has them, each's
+/// kind pushed onto `kinds` where they are asked for.
+fn elements_of<'a>(
+    desktop: &'a Desktop,
+    view: &View,
+    mut kinds: Option<&mut Vec<Kind>>,
+) -> Vec<Element<'a>> {
+    let mut elements = Vec::new();
+    let mut push = |element: Element<'a>, kind: Kind| {
+        elements.push(element);
+        if let Some(kinds) = kinds.as_deref_mut() {
+            kinds.push(kind);
+        }
+    };
+    for drawn in desktop.visible(view.area()) {
+        push(element(&drawn, view), desktop.scanout_kind(&drawn));
     }
-    if !desktop.is_cursor_on_plane_of(view.origin) {
-        elements.extend(cursor(desktop, view));
+    if let Some((flashed, colour)) = desktop.flash() {
+        push(
+            fill(view.region(flashed), colour, Rect::of(view.size)),
+            Kind::Own,
+        );
+    }
+    if !desktop.is_cursor_on_plane_of(view.origin)
+        && let Some(pointer) = cursor(desktop, view)
+    {
+        push(pointer, Kind::Pointer);
     }
     if let Some(cover) = desktop.handover_frame() {
-        elements.extend(handover(&cover, view));
+        for covering in handover(&cover, view) {
+            push(covering, Kind::Own);
+        }
     }
     elements
 }

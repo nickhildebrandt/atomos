@@ -32,10 +32,21 @@
 //! the session away from the front -- an update whose target time has come
 //! applies when it has ([`Desktop::pacing_deadline`]): no frame is drawn for
 //! it, and none needs to be.
+//!
+//! **A buffer not ready.** An update whose buffer's writers are not done
+//! waits for their fences in its queue, shown or not
+//! (`atomos_wayland::compositor`'s readiness): each fence is kept for the
+//! session's loop to watch once ([`Desktop::take_fences`]), and as one
+//! turns readable -- or a buffer is destroyed -- what waits is released at
+//! that time ([`Desktop::release_due`]): the surface showed its last
+//! picture meanwhile, and no other surface waited.
 
+use std::os::fd::OwnedFd;
 use std::time::Duration;
 
-use atomos_wayland::compositor::{self, Pace};
+use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_BUFFER_UNREADY;
+use atomos_wayland::compositor::{self, Pace, Unready};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::Resource as _;
 
@@ -133,6 +144,40 @@ impl Desktop {
             .min()
     }
 
+    /// `fence`, which a client's commit waits for, kept for the session's
+    /// loop to watch ([`Desktop::take_fences`]).
+    pub(super) fn keep_fence(&mut self, fence: OwnedFd) {
+        self.pacing.fences.push(fence);
+    }
+
+    /// The fences the clients' commits wait for since the last call, each
+    /// to be watched once: as one turns readable, what waits is released
+    /// ([`Desktop::release_due`]).
+    pub fn take_fences(&mut self) -> Vec<OwnedFd> {
+        std::mem::take(&mut self.pacing.fences)
+    }
+
+    /// A commit applied without its buffer's writers waited for, as
+    /// `unready` says -- told once of each client
+    /// (`atomos_wayland::compositor`'s readiness) --: said.
+    pub(super) fn say_unready(&mut self, unready: Unready) {
+        let why = match unready {
+            Unready::Unexported(errno) => format!(
+                "the kernel would not say when its drawing ends: {}",
+                atomos_error::said(&errno)
+            ),
+            Unready::Failed(errno) => format!(
+                "the GPU's drawing of it failed: {}",
+                atomos_error::said(&errno)
+            ),
+        };
+        self.said.push((
+            Priority::Warning,
+            &COMPOSITOR_BUFFER_UNREADY,
+            format!("a client's buffer was shown without its drawing waited for, as {why}"),
+        ));
+    }
+
     /// How many surfaces are paced: content updates waiting, or a barrier
     /// standing.
     #[must_use]
@@ -172,6 +217,8 @@ pub(super) struct Pacing {
     latch_wanted: bool,
     /// The latest time a release judged the updates for, in microseconds.
     released_us: i64,
+    /// The fences the clients' commits wait for, not yet watched.
+    fences: Vec<OwnedFd>,
 }
 
 #[cfg(test)]

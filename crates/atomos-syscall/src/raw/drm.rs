@@ -697,6 +697,44 @@ pub(crate) fn create_mode_blob(
         .map(drop)
 }
 
+/// `struct drm_mode_rect`: a rectangle by its edges, the first two inside
+/// it and the last two past it -- a damage clip of a plane's
+/// `FB_DAMAGE_CLIPS` in a blob of them.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ModeRect {
+    pub(crate) x1: i32,
+    pub(crate) y1: i32,
+    pub(crate) x2: i32,
+    pub(crate) y2: i32,
+}
+
+/// The `struct drm_mode_create_blob` of the bytes of `rects`: the
+/// address of the first and the size of them all (SC-7).
+fn rects_blob_request(rects: &[ModeRect]) -> Result<CreateBlob, Errno> {
+    Ok(CreateBlob {
+        data: rects.as_ptr().expose_provenance() as u64,
+        length: u32::try_from(size_of_val(rects)).map_err(|_| Errno::INVAL)?,
+        blob_id: 0,
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_CREATEPROPBLOB)` of the bytes of `rects`: a blob
+/// a plane's `FB_DAMAGE_CLIPS` names, its ID written into `request`.
+pub(crate) fn create_rects_blob(
+    card: BorrowedFd<'_>,
+    rects: &[ModeRect],
+    request: &mut CreateBlob,
+) -> Result<(), Errno> {
+    *request = rects_blob_request(rects)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_create_blob`, borrowed for the
+    // call and read after it; SC-7 -- `CREATE_BLOB` is defined with it, and
+    // its data is `rects`, `struct drm_mode_rect`s borrowed for the call with
+    // their size as the length, which the kernel only reads.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), CREATE_BLOB, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
 /// `ioctl(DRM_IOCTL_MODE_DESTROYPROPBLOB)`.
 pub(crate) fn destroy_blob(card: BorrowedFd<'_>, blob: u32) -> Result<(), Errno> {
     let mut request = DestroyBlob { blob_id: blob };
@@ -887,9 +925,10 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        ModeInfo, PropertyEnum, atomic_request, blob_request, connector_request, count,
+        ModeInfo, ModeRect, PropertyEnum, atomic_request, blob_request, connector_request, count,
         mode_blob_request, object_properties_request, plane_request, plane_resources_request,
-        property_request, read_write, refuse_addresses, resources_request, takes_an_address,
+        property_request, read_write, rects_blob_request, refuse_addresses, resources_request,
+        takes_an_address,
     };
 
     /// A slice's address, as the kernel is to follow it.
@@ -1004,6 +1043,33 @@ mod tests {
         let request = mode_blob_request(&mode).expect("a request");
         assert_eq!(request.data, at(std::slice::from_ref(&mode)));
         assert_eq!(request.length, 68, "struct drm_mode_modeinfo's size");
+        assert_eq!(request.blob_id, 0);
+    }
+
+    /// A blob of damage clips carries the first rectangle's address and the
+    /// bytes of them all, 16 a rectangle as `struct drm_mode_rect` has them,
+    /// so the kernel reads every clip and none past the last.
+    ///
+    /// Verifies: SC-7
+    #[test]
+    fn a_blob_of_rectangles_carries_their_address_and_their_whole_size() {
+        let rects = [
+            ModeRect {
+                x1: 0,
+                y1: 0,
+                x2: 8,
+                y2: 8,
+            },
+            ModeRect {
+                x1: -1,
+                y1: 2,
+                x2: 3,
+                y2: 4,
+            },
+        ];
+        let request = rects_blob_request(&rects).expect("a request");
+        assert_eq!(request.data, at(&rects));
+        assert_eq!(request.length, 32, "two struct drm_mode_rect");
         assert_eq!(request.blob_id, 0);
     }
 

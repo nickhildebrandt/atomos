@@ -449,6 +449,9 @@ pub struct Shown {
     /// as its page flip's event said; none where it was shown without
     /// one.
     pub sequence: Option<u64>,
+    /// Whether it showed a client's buffer as it is, copied by nobody
+    /// (direct scanout, roadmap M22.70): FL-15's `zero_copy`.
+    pub zero_copy: bool,
 }
 
 /// The frames' records said while detail is asked for: where the
@@ -1333,6 +1336,7 @@ impl FrameRecord {
                 drawn,
                 sequence,
                 at_us: shown.at_us,
+                zero_copy: shown.zero_copy,
                 missed: drawn
                     .detail
                     .and_then(|detail| detail.target_us)

@@ -209,6 +209,9 @@ pub struct ClientAccess {
     dmabuf_refused: AtomicBool,
     /// Whether the dispatch's deadline shut its socket for reading.
     shut: AtomicBool,
+    /// Whether one of its buffers was shown without its writers waited
+    /// for ([`crate::compositor::Unready`]), said once.
+    dmabuf_unready: AtomicBool,
 }
 
 impl ClientAccess {
@@ -223,6 +226,7 @@ impl ClientAccess {
             ended: Mutex::new(None),
             dmabuf_refused: AtomicBool::new(false),
             shut: AtomicBool::new(false),
+            dmabuf_unready: AtomicBool::new(false),
         }
     }
 
@@ -349,6 +353,13 @@ impl ClientAccess {
         // the dispatch did before it took the socket as shut is seen by the
         // display that reads the end.
         self.shut.store(true, Ordering::Release);
+    }
+
+    /// Whether this is the first of the client's commits applied without
+    /// its buffer's writers waited for ([`crate::compositor::Unready`]):
+    /// said once of each client, as [`Self::first_dmabuf_refusal`] is.
+    pub fn first_unready(&self) -> bool {
+        !self.dmabuf_unready.swap(true, Ordering::Relaxed)
     }
 }
 

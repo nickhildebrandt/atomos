@@ -397,6 +397,35 @@ fn a_release_callback_is_answered_when_the_compositor_is_done_with_its_buffer() 
 }
 
 #[test]
+fn a_release_callback_waits_for_every_copy_of_its_commit_s_hold() {
+    // Requirement (M22.70): a display scanning a buffer out holds a copy of
+    // its commit's hold; the commit's release callback is answered as that
+    // copy goes, after the buffer's release, not as the commit is done with.
+    let mut world = World::new();
+    let surface = world.surface();
+    let buffer = world.buffer(4, 4);
+    surface.attach(Some(&buffer), 0, 0);
+    let callback = surface.get_release(&world.queue(), ());
+    surface.commit();
+    world.pump();
+    let attached = taken(&world, &surface);
+    let shown = attached.held().clone();
+    attached.release();
+    assert_eq!(world.heard().len(), 0, "held by the display's copy");
+    drop(shown);
+    let heard = world.heard();
+    assert!(
+        matches!(
+            heard.as_slice(),
+            [Event::Release(released), Event::Done(answered, 0)]
+                if *released == buffer.id() && *answered == callback.id()
+        ),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
 fn a_commit_superseded_answers_its_release_callbacks_and_keeps_a_buffer_still_attached() {
     let mut world = World::new();
     let surface = world.surface();

@@ -16,11 +16,14 @@ use std::os::unix::fs::FileExt as _;
 use atomos_wayland::geometry::Size;
 use atomos_wayland::linux_dmabuf::{
     DMABUF_VERSION, DMABUF_VERSION_WITHOUT_DEVICE, DmabufState, Format, FormatTable,
+    MOST_SURFACE_FEEDBACKS,
 };
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
 };
-use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1;
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1::{
+    self, Event as Told,
+};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
 use wayland_client::protocol::wl_buffer::WlBuffer;
 use wayland_client::{Proxy, WEnum};
@@ -218,6 +221,96 @@ fn a_feedback_names_the_table_the_device_and_one_tranche_of_every_row() {
             assert_eq!(*indices, [0_u16, 1, 2, 3, 4].map(u16::to_ne_bytes).concat());
         }
     }
+    world.assert_served();
+}
+
+/// The events each of `feedbacks` heard in `events`, as a list per
+/// feedback.
+fn told_each<'a>(
+    events: &'a [Event],
+    feedbacks: &[&zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1],
+) -> Vec<Vec<&'a zwp_linux_dmabuf_feedback_v1::Event>> {
+    feedbacks
+        .iter()
+        .map(|feedback| {
+            events
+                .iter()
+                .filter_map(|event| match event {
+                    Event::DmabufFeedback(id, event) if *id == feedback.id() => Some(event),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Verifies: M22.70 (the scanout tranche). Technique: state-transition,
+/// boundary. Oracle: specification (linux-dmabuf's feedback, a tranche
+/// flagged `scanout` before the default one).
+#[test]
+fn a_surface_s_feedback_is_told_its_scanout_tranche_first_and_the_default_again() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let dmabuf: ZwpLinuxDmabufV1 = world.bind(DMABUF_VERSION);
+    // One past the surface's bound: the last is never told a tranche.
+    let feedbacks: Vec<_> = (0..=MOST_SURFACE_FEEDBACKS)
+        .map(|_| dmabuf.get_surface_feedback(&surface, &world.queue(), ()))
+        .collect();
+    let default = dmabuf.get_default_feedback(&world.queue(), ());
+    let _ = world.heard();
+    let served = world
+        .on_server::<atomos_wayland_protocols::wayland::server::wl_surface::WlSurface>(&surface);
+    let id = atomos_wayland_server::Resource::id(&served);
+    let xrgb = |format: Format| format.fourcc == XR24;
+    world.server.dmabuf.tell_scanout(&id, Some(&xrgb));
+    let events = world.heard();
+    let all: Vec<_> = feedbacks.iter().chain([&default]).collect();
+    let told = told_each(&events, &all);
+    for (index, said) in told.iter().enumerate() {
+        if index >= MOST_SURFACE_FEEDBACKS {
+            assert!(said.is_empty(), "past the bound, and the default's");
+            continue;
+        }
+        let [
+            Told::FormatTable { .. },
+            Told::MainDevice { .. },
+            Told::TrancheTargetDevice { .. },
+            Told::TrancheFlags { flags: scanout },
+            Told::TrancheFormats { indices: taken },
+            Told::TrancheDone,
+            Told::TrancheTargetDevice { .. },
+            Told::TrancheFlags { flags },
+            Told::TrancheFormats { indices },
+            Told::TrancheDone,
+            Told::Done,
+        ] = said.as_slice()
+        else {
+            panic!("a feedback of two tranches, not {said:?}");
+        };
+        assert_eq!(
+            *scanout,
+            WEnum::Value(zwp_linux_dmabuf_feedback_v1::TrancheFlags::SCANOUT)
+        );
+        // XRGB's two rows, in the table's order.
+        assert_eq!(*taken, [3_u16, 4].map(u16::to_ne_bytes).concat());
+        assert_eq!(
+            *flags,
+            WEnum::Value(zwp_linux_dmabuf_feedback_v1::TrancheFlags::empty())
+        );
+        assert_eq!(*indices, [0_u16, 1, 2, 3, 4].map(u16::to_ne_bytes).concat());
+    }
+    // None, or a plane that takes none of the rows: the default alone.
+    let nothing = |_: Format| false;
+    world.server.dmabuf.tell_scanout(&id, Some(&nothing));
+    world.server.dmabuf.tell_scanout(&id, None);
+    let events = world.heard();
+    let told = told_each(&events, &all);
+    assert_eq!(
+        told[0].len(),
+        14,
+        "two feedbacks of one tranche: {:?}",
+        told[0]
+    );
     world.assert_served();
 }
 

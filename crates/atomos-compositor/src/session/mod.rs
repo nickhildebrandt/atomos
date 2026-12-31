@@ -68,6 +68,7 @@ mod heads;
 mod keys_counted;
 mod locking;
 mod questions;
+mod scanout;
 mod screen;
 mod seat;
 mod serving;
@@ -105,18 +106,17 @@ use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients, Unserved};
 use atomos_wayland::geometry::{Logical, Rectangle};
-use atomos_wayland::presentation::{self, Presented, Refresh};
+use atomos_wayland::presentation::{Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::security_context::ContextListenerSource;
 use atomos_wayland::socket::Accepted;
-use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
-    Kind, WpPresentationFeedback,
-};
+use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::Kind;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Display, Resource as _};
 
 use self::first_presentation::FirstPresentation;
+use self::scanout::Feedback;
 use crate::attribution::{Outcome, Summary};
 use crate::capture::Flash;
 use crate::compose::Check;
@@ -131,6 +131,7 @@ use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::{self, Event, Input, Request, milliseconds};
 use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
+use crate::kms::scanout::Choice;
 use crate::lock_record;
 use crate::logind::{self, Change, Logind, Pausing};
 use crate::paint::View;
@@ -203,6 +204,11 @@ pub enum Error {
     /// it said the session left the front.
     #[error("the screen is another session's now")]
     Away,
+    /// The device refused the flip of a frame held for its blank that
+    /// showed a client's buffer as it is ([`crate::kms::scanout`]): the
+    /// frame was never shown, and its head is drawn again, composited.
+    #[error("the device refused a client's buffer that a frame showed as it is")]
+    ScanoutRefused,
     /// The monotonic clock, which every frame is timed by, did not read.
     #[error("the monotonic clock could not be read")]
     Clock(#[from] atomos_syscall_process::Errno),
@@ -218,7 +224,7 @@ pub enum Error {
 struct Waiting {
     callbacks: Vec<WlCallback>,
     /// The presentation feedback of the surfaces the frame shows.
-    feedback: Vec<WpPresentationFeedback>,
+    feedback: Feedback,
     at_us: Option<i64>,
     /// The retrace counter of the flip that showed it, where a flip did:
     /// a time a flip said is the hardware's, not a prediction.
@@ -268,7 +274,7 @@ struct Waiting {
 #[derive(Debug)]
 struct Answered {
     callbacks: Vec<WlCallback>,
-    feedback: Vec<WpPresentationFeedback>,
+    feedback: Feedback,
     first_shown: Vec<FirstPresentation>,
     /// Whether the frame's latch applied a content update, which the next
     /// frame is to show.
@@ -2083,6 +2089,7 @@ impl<S: Screen> Session<S> {
             match self.screen.commit_held(index, now_us) {
                 Ok(()) => {}
                 Err(Error::Away) => self.held_dropped(index, now_us),
+                Err(Error::ScanoutRefused) => self.scanout_refused(index, now_us),
                 Err(error) => return Err(error),
             }
         }
@@ -2285,16 +2292,8 @@ impl<S: Screen> Session<S> {
                 kept.before = gone.before;
                 continue;
             }
-            for mut waiting in gone.waiting.drain(..) {
-                waiting.drew.unreported(&mut self.frames);
-                self.first_shown_presented(&waiting.first_shown, now_us);
-                let time = callback_time(now_us);
-                for callback in waiting.callbacks {
-                    callback.done(time);
-                }
-                // Its monitor went before the frame was shown.
-                presentation::discarded(waiting.feedback);
-            }
+            // Its monitor went before the frame was shown.
+            self.never_shown(gone.waiting.drain(..), now_us);
         }
         self.desktop
             .set_outputs(&self.display.handle(), outputs, now_us);
@@ -2341,17 +2340,6 @@ impl<S: Screen> Session<S> {
             feedback,
             first_shown: self.first_shown_taken(),
             applied,
-        }
-    }
-
-    /// The presentation feedback the frame of the head at `index` answers,
-    /// taken: the primary head's, which paces the clients; the others
-    /// answer none.
-    fn feedback_of(&mut self, index: usize) -> Vec<WpPresentationFeedback> {
-        if index == 0 {
-            self.desktop.take_feedback()
-        } else {
-            Vec::new()
         }
     }
 
@@ -2447,9 +2435,13 @@ impl<S: Screen> Session<S> {
         let recorded = self.frames.drawn(index, started_us, done_us, detail);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
+        let feedback = Feedback {
+            scanned_out: self.screen.scanned_out(index).is_some(),
+            ..answered.feedback
+        };
         self.heads[index].waiting.push_back(Waiting {
             callbacks: answered.callbacks,
-            feedback: answered.feedback,
+            feedback,
             at_us,
             sequence: None,
             target_us: target.presentation_time_us.filter(|_| target.is_target),
@@ -2492,15 +2484,22 @@ impl<S: Screen> Session<S> {
         // A frame of the handover frame alone hides what it covers and
         // draws little: it tells nothing of the pace. One of a part of an
         // output tells a screen too slow alone (`Pace::judged`).
-        if !neutral {
+        // A frame shown from a client's buffer as it is was not drawn: it
+        // tells nothing of the pace, nor of the drawing.
+        let scanned = matches!(painted.scanout, Choice::Scanout { .. });
+        if !neutral && !scanned {
             if painted.damaged >= output {
                 self.desktop.pace_mut().record(took_us);
             } else {
                 self.desktop.pace_mut().record_part(took_us);
             }
         }
-        self.statistics
-            .record_drawn(took_us, output, painted.damaged, painted.drawn);
+        if !scanned {
+            self.statistics
+                .record_drawn(took_us, output, painted.damaged, painted.drawn);
+        }
+        self.statistics.record_told(output, painted.told_changed);
+        self.statistics.record_scanout(painted.scanout);
         if self.desktop.take_motion_frame(view.area()) {
             self.statistics.record_motion_frame();
         }
@@ -2698,7 +2697,7 @@ impl<S: Screen> Session<S> {
         &mut self,
         index: usize,
         callbacks: Vec<WlCallback>,
-        feedback: Vec<WpPresentationFeedback>,
+        feedback: Feedback,
         first_frame: Option<i64>,
         now_us: i64,
     ) {
@@ -2709,13 +2708,13 @@ impl<S: Screen> Session<S> {
             connected.shown = false;
         }
         // Nothing of the frame is shown: its content never was.
-        atomos_wayland::presentation::discarded(feedback);
+        feedback.discarded();
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
         head.waiting.push_back(Waiting {
             callbacks,
-            feedback: Vec::new(),
+            feedback: Feedback::default(),
             at_us: None,
             sequence: None,
             target_us: None,
@@ -2780,23 +2779,22 @@ impl<S: Screen> Session<S> {
             .saturating_mul(1000);
         // Only the primary head's frames carry feedback: its output is the
         // one they were shown on.
-        presentation::presented(
-            waiting.feedback,
-            self.desktop.primary_output(),
-            &Presented {
-                time: Duration::from_micros(u64::try_from(at_us).unwrap_or(0)),
-                refresh: u32::try_from(interval_ns).map_or(Refresh::Unknown, Refresh::Fixed),
-                sequence: waiting.sequence.unwrap_or(0),
-                // A time a page flip's event said is the kernel's, taken
-                // at the retrace the flip completed in; any other is the
-                // frame clock's prediction.
-                flags: if waiting.sequence.is_some() {
-                    Kind::VSYNC | Kind::HW_CLOCK | Kind::HW_COMPLETION
-                } else {
-                    Kind::empty()
-                },
+        let presented = Presented {
+            time: Duration::from_micros(u64::try_from(at_us).unwrap_or(0)),
+            refresh: u32::try_from(interval_ns).map_or(Refresh::Unknown, Refresh::Fixed),
+            sequence: waiting.sequence.unwrap_or(0),
+            // A time a page flip's event said is the kernel's, taken at the
+            // retrace the flip completed in; any other is the frame clock's
+            // prediction.
+            flags: if waiting.sequence.is_some() {
+                Kind::VSYNC | Kind::HW_CLOCK | Kind::HW_COMPLETION
+            } else {
+                Kind::empty()
             },
-        );
+        };
+        let output = self.desktop.primary_output();
+        let scanned_out = waiting.feedback.scanned_out;
+        waiting.feedback.presented(output, &presented);
         if waiting.drew != Drew::Nothing {
             self.heads[index].shown_alone = matches!(waiting.drew, Drew::HandoverAlone(_));
             let shown = self.heads[index].serial;
@@ -2849,6 +2847,7 @@ impl<S: Screen> Session<S> {
                     at_us,
                     finished_us: waiting.ready_us.max(drawn.committed_us),
                     sequence: waiting.sequence,
+                    zero_copy: scanned_out,
                 },
                 now_us,
             );
@@ -2859,6 +2858,7 @@ impl<S: Screen> Session<S> {
                     vsync: true,
                     kms_ready_time_us: waiting.ready_us,
                     mode_set: waiting.mode_set,
+                    zero_copy: scanned_out,
                     ..Presentation::default()
                 },
                 now_us,

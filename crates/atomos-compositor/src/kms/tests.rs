@@ -215,8 +215,8 @@ pub(crate) mod card {
     };
     use atomos_monitor::Identity;
     use atomos_syscall::drm::{
-        AtomicRequest, Blank, BlobId, Buffer, Capability, Commit, CrtcId, Flip, FramebufferId,
-        Mode, PlaneId, PropertyId,
+        AtomicRequest, Blank, BlobId, Buffer, Capability, Commit, CrtcId, DamageClip, Flip,
+        FramebufferId, Mode, PlaneId, PropertyId,
     };
     use atomos_syscall_process::Errno;
     use atomos_wayland::geometry::{Physical, Point, Size as Extent, Transform};
@@ -230,7 +230,7 @@ pub(crate) mod card {
     use crate::input::keyboard::Keyboard;
     use crate::input::layout::Layout;
     use crate::kms::plan::{self, Inventory, Object};
-    use crate::kms::{Card, Kms, Objects, Running, Standing, Unreadable, cursor};
+    use crate::kms::{Card, Framed, Kms, Objects, Running, Standing, Unreadable, cursor, scanout};
     use crate::logind::DeviceNumber;
     use crate::paint::View;
     use crate::session::Head;
@@ -273,6 +273,18 @@ pub(crate) mod card {
         pub(crate) writes: usize,
         /// The page flips the next read of the card's events says.
         pub(crate) flips: Vec<Flip>,
+        /// The damage clips of each blob made of them: the first is blob
+        /// 601.
+        pub(crate) damage_blobs: Vec<Vec<DamageClip>>,
+        /// A blob of damage clips refused, by errno.
+        pub(crate) no_damage_blob: Option<Errno>,
+        /// The blobs destroyed.
+        pub(crate) destroyed_blobs: Vec<BlobId>,
+        /// The clients' buffers framebuffers were made of, by their
+        /// format, in order: the first is framebuffer 701.
+        pub(crate) client_framebuffers: Vec<u32>,
+        /// A client's buffer's framebuffer refused, by errno.
+        pub(crate) no_client_framebuffer: Option<Errno>,
     }
 
     /// The tests' card, and the GBM device of its cursor buffers.
@@ -309,7 +321,18 @@ pub(crate) mod card {
             BlobId::of(1).ok_or(Errno::INVAL)
         }
 
-        fn destroy_blob(&self, _blob: BlobId) -> Result<(), Errno> {
+        fn create_damage_blob(&self, clips: &[DamageClip]) -> Result<BlobId, Errno> {
+            let mut script = self.0.borrow_mut();
+            if let Some(errno) = script.no_damage_blob {
+                return Err(errno);
+            }
+            script.damage_blobs.push(clips.to_vec());
+            let made = u32::try_from(script.damage_blobs.len()).map_err(|_| Errno::NOSPC)?;
+            BlobId::of(u64::from(600 + made)).ok_or(Errno::INVAL)
+        }
+
+        fn destroy_blob(&self, blob: BlobId) -> Result<(), Errno> {
+            self.0.borrow_mut().destroyed_blobs.push(blob);
             Ok(())
         }
 
@@ -354,6 +377,20 @@ pub(crate) mod card {
 
         fn read_flips(&self) -> Result<Vec<Flip>, Unreadable> {
             Ok(std::mem::take(&mut self.0.borrow_mut().flips))
+        }
+
+        fn client_framebuffer(
+            &self,
+            _renderer: &Renderer,
+            (_dmabuf, fourcc): (&atomos_graphics::Dmabuf<'_>, u32),
+        ) -> Result<FramebufferId, Errno> {
+            let mut script = self.0.borrow_mut();
+            if let Some(errno) = script.no_client_framebuffer {
+                return Err(errno);
+            }
+            script.client_framebuffers.push(fourcc);
+            let made = u32::try_from(script.client_framebuffers.len()).map_err(|_| Errno::NOSPC)?;
+            Ok(FramebufferId::new(700 + made))
         }
 
         fn cursor_buffer(
@@ -483,7 +520,7 @@ pub(crate) mod card {
 
     /// Every plane property a commit of the screen sets, by the ID the
     /// card gives it: its place here, from one.
-    const PROPERTIES: [&str; 12] = [
+    const PROPERTIES: [&str; 13] = [
         "FB_ID",
         "CRTC_ID",
         "SRC_X",
@@ -496,6 +533,7 @@ pub(crate) mod card {
         "CRTC_H",
         "HOTSPOT_X",
         "HOTSPOT_Y",
+        "FB_DAMAGE_CLIPS",
     ];
 
     /// The ID the card gives the plane property `name`.
@@ -527,9 +565,8 @@ pub(crate) mod card {
         let made = Rc::new(Cell::new(0));
         let mut objects = Objects::default();
         for (head, &plane) in planes.iter().enumerate() {
-            objects
-                .crtcs
-                .push(CrtcId::new(40 + u32::try_from(head).unwrap_or(99)));
+            let crtc = 40 + u32::try_from(head).unwrap_or(99);
+            objects.crtcs.push(CrtcId::new(crtc));
             objects
                 .planes
                 .extend([plane_id(2 * head), plane_id(2 * head + 1)]);
@@ -570,22 +607,15 @@ pub(crate) mod card {
                     composer: Composer::new(HEAD),
                     plan: planned,
                     mode: Mode::default(),
-                    head: Head {
-                        name,
-                        description: String::from("Virtual display"),
-                        make: String::from("Unknown"),
-                        model: String::from("Unknown"),
-                        size_millimetres: (0, 0),
-                        size: HEAD,
-                        refresh_millihertz: 60_000,
-                        vblank_duration_us: 500,
-                        scale: Scale::ONE,
-                        serial: u64::try_from(index).unwrap_or_default() + 1,
-                        crtc: u32::try_from(index).unwrap_or_default(),
-                        device: None,
-                    },
+                    head: virtual_head(index, name),
                     renewing: false,
                     mode_set_us: None,
+                    told_changed: None,
+                    buffers: scanout::Buffers::default(),
+                    orphans: Vec::new(),
+                    choice: scanout::Choice::Composite,
+                    said_choice: None,
+                    tranche: scanout::Tranche::default(),
                 }
             })
             .collect();
@@ -614,6 +644,26 @@ pub(crate) mod card {
             clock: Rc::new(atomos_monotonic::Monotonic),
         };
         (kms, script)
+    }
+
+    /// The head the tests' screen describes at `index` of its heads,
+    /// named `name`: a virtual display of the tests' size at 60 Hz, on
+    /// CRTC `index`.
+    fn virtual_head(index: usize, name: String) -> Head {
+        Head {
+            name,
+            description: String::from("Virtual display"),
+            make: String::from("Unknown"),
+            model: String::from("Unknown"),
+            size_millimetres: (0, 0),
+            size: HEAD,
+            refresh_millihertz: 60_000,
+            vblank_duration_us: 500,
+            scale: Scale::ONE,
+            serial: u64::try_from(index).unwrap_or_default() + 1,
+            crtc: u32::try_from(index).unwrap_or_default(),
+            device: None,
+        }
     }
 
     /// `kms`'s heads set on the card, as a configuration's commit sets
@@ -679,6 +729,7 @@ pub(crate) mod card {
         (x, y): (i32, i32),
     ) -> Option<[u8; 4]> {
         let drawn = kms.draw(head, desktop, &views()[head]).expect("a frame");
+        let drawn = matches!(drawn, Framed::Drawn);
         let running = &kms.heads[head];
         let rect = Rect {
             x,
@@ -706,7 +757,7 @@ mod mode_set {
     /// A page flip event of the commit numbered `number`, shown at
     /// `seconds` and `microseconds`, as a read of the device returns
     /// it: a `struct drm_event_vblank`.
-    fn flip(number: u64, seconds: u32, microseconds: u32) -> Flip {
+    pub(super) fn flip(number: u64, seconds: u32, microseconds: u32) -> Flip {
         let mut event = Vec::new();
         event.extend(2_u32.to_ne_bytes());
         event.extend(32_u32.to_ne_bytes());
@@ -875,11 +926,7 @@ mod hold {
 
     /// A frame drawn into framebuffer `framebuffer`.
     const fn frame(framebuffer: u32) -> Scanout<()> {
-        Scanout {
-            _buffer: (),
-            framebuffer: FramebufferId::new(framebuffer),
-            fences: None,
-        }
+        Scanout::drawn((), FramebufferId::new(framebuffer), None, Vec::new())
     }
 
     /// Where the first head of `kms` holds the frame drawn at `now` for
@@ -1079,5 +1126,325 @@ mod hold {
         let running = kms.heads.remove(1);
         kms.drop_head(running);
         assert_eq!(script.borrow().removed, [900, 901].map(FramebufferId::new));
+    }
+}
+
+/// A frame's flip telling its primary plane what changed
+/// (`FB_DAMAGE_CLIPS`, rules R22.29), on the tests' card.
+mod damage {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use atomos_syscall::drm::{AtomicRequest, BlobId, Commit, DamageClip, FramebufferId};
+    use atomos_syscall_process::Errno;
+
+    use super::card::{Screen, Script, plane_id, property, screen};
+    use crate::kms::Scanout;
+    use crate::kms::plan::{Plane, PlaneKind};
+
+    /// A frame drawn into framebuffer `framebuffer`, which changed
+    /// `clips` since the one before.
+    fn frame(framebuffer: u32, clips: Vec<DamageClip>) -> Scanout<()> {
+        Scanout::drawn((), FramebufferId::new(framebuffer), None, clips)
+    }
+
+    /// The tests' screen, its primary planes with `FB_DAMAGE_CLIPS`
+    /// where `clips` says so.
+    fn with_planes(clips: bool) -> (Screen, Rc<RefCell<Script>>) {
+        let (mut kms, script) = screen([false, false]);
+        kms.inventory.planes = (0..4)
+            .map(|index| Plane {
+                kind: if index % 2 == 0 {
+                    PlaneKind::Primary
+                } else {
+                    PlaneKind::Cursor
+                },
+                crtcs: 0b11,
+                scans_renderer_format: true,
+                current: None,
+                damage_clips: clips,
+            })
+            .collect();
+        (kms, script)
+    }
+
+    /// The flip of the first head to `framebuffer`, telling `clips`.
+    fn flipped(framebuffer: u64, clips: Option<u64>) -> AtomicRequest {
+        let mut request = AtomicRequest::new();
+        request.set(plane_id(0), property("FB_ID"), framebuffer);
+        if let Some(blob) = clips {
+            request.set(plane_id(0), property("FB_DAMAGE_CLIPS"), blob);
+        }
+        request
+    }
+
+    const CLIP: DamageClip = DamageClip {
+        left: 1,
+        top: 2,
+        right: 10,
+        bottom: 20,
+    };
+
+    /// Technique: state-based, a plane with the property and one
+    /// without, clips and none, a blob the card refuses. Oracle: the
+    /// commit the card was asked, the blobs made and destroyed.
+    #[test]
+    fn a_flip_tells_its_plane_the_frame_s_clips_and_the_blob_goes_once_committed() {
+        let (mut kms, script) = with_planes(true);
+        kms.commit_scanout(0, frame(900, vec![CLIP]))
+            .expect("committed");
+        assert_eq!(script.borrow().damage_blobs, [vec![CLIP]]);
+        assert_eq!(
+            script.borrow().commits.last().cloned(),
+            Some((Commit::Flip(3), flipped(900, Some(601))))
+        );
+        assert_eq!(
+            script.borrow().destroyed_blobs,
+            [BlobId::of(601).expect("a blob")],
+            "the plane's state holds it"
+        );
+        // A frame drawn whole tells none: the property 0, no blob.
+        let (mut kms, script) = with_planes(true);
+        kms.commit_scanout(0, frame(901, Vec::new()))
+            .expect("committed");
+        assert_eq!(script.borrow().damage_blobs, Vec::<Vec<DamageClip>>::new());
+        assert_eq!(
+            script.borrow().commits.last().cloned(),
+            Some((Commit::Flip(3), flipped(901, Some(0))))
+        );
+        // A blob the card refuses: the whole, as for none, and the
+        // statistics count the whole the flip told.
+        let (mut kms, script) = with_planes(true);
+        script.borrow_mut().no_damage_blob = Some(Errno::NOMEM);
+        kms.heads[0].told_changed = Some(1);
+        kms.commit_scanout(0, frame(902, vec![CLIP]))
+            .expect("committed");
+        let size = kms.heads[0].head.size;
+        assert_eq!(
+            kms.heads[0].told_changed,
+            Some(u64::from(size.width) * u64::from(size.height))
+        );
+        assert_eq!(
+            script.borrow().commits.last().cloned(),
+            Some((Commit::Flip(3), flipped(902, Some(0))))
+        );
+        assert_eq!(script.borrow().destroyed_blobs, []);
+        // A plane without the property is told nothing of it.
+        let (mut kms, script) = with_planes(false);
+        kms.commit_scanout(0, frame(903, vec![CLIP]))
+            .expect("committed");
+        assert_eq!(script.borrow().damage_blobs, Vec::<Vec<DamageClip>>::new());
+        assert_eq!(
+            script.borrow().commits.last().cloned(),
+            Some((Commit::Flip(3), flipped(903, None)))
+        );
+    }
+
+    /// Technique: a refused flip. Oracle: the blob made for it is
+    /// destroyed all the same, and the frame let go.
+    #[test]
+    fn a_refused_flip_s_blob_is_destroyed_with_it() {
+        let (mut kms, script) = with_planes(true);
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        assert!(kms.commit_scanout(0, frame(900, vec![CLIP])).is_err());
+        assert_eq!(
+            script.borrow().destroyed_blobs,
+            [BlobId::of(601).expect("a blob")]
+        );
+        assert!(kms.heads[0].flipping.is_none());
+        assert_eq!(script.borrow().removed, [FramebufferId::new(900)]);
+    }
+}
+
+/// What the screen asks the tests' card of clients' buffers: each made a
+/// framebuffer once and tested before its first flip, a refused one let go
+/// of and not asked again, and their framebuffers let go of as their
+/// buffers go, or as the session leaves the front.
+mod direct {
+    use std::fs::File;
+    use std::os::fd::AsFd as _;
+
+    use atomos_graphics::{Dmabuf, DmabufPlane};
+    use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_BUFFER_UNREADY, COMPOSITOR_DIRECT_SCANOUT,
+    };
+    use atomos_syscall::drm::{AtomicRequest, Commit, FramebufferId};
+    use atomos_syscall_process::Errno;
+    use atomos_wayland::compositor::{CompositorHandler as _, Unready};
+    use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+    use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+    use atomos_wayland_server::{Display, ObjectId, Resource as _};
+
+    use super::card::{HEAD, desktop, frame_pixel, plane_id, property, screen};
+    use super::mode_set::flip;
+    use crate::kms::Scanout;
+    use crate::kms::scanout::{Choice, Known, Refusal};
+
+    const AR24: u32 = u32::from_le_bytes(*b"AR24");
+    const XR24: u32 = u32::from_le_bytes(*b"XR24");
+
+    /// Technique: state-based, a buffer taken, one the test refuses and
+    /// one the card cannot import. Oracle: the framebuffers the card made
+    /// and removed, and the commits it was asked.
+    #[test]
+    fn a_client_s_buffer_is_made_a_framebuffer_once_and_tested_before_its_first_flip() {
+        let (mut kms, script) = screen([false, false]);
+        let null = File::open("/dev/null").expect("the null device");
+        let planes = [DmabufPlane {
+            fd: null.as_fd(),
+            offset: 0,
+            stride: 256,
+        }];
+        let dmabuf = Dmabuf {
+            size: HEAD,
+            fourcc: AR24,
+            modifier: 0,
+            planes: &planes,
+            y_inverted: false,
+        };
+        // Inert, as a buffer its client destroyed is to the screen.
+        let display = Display::<()>::new().expect("a display");
+        let buffer =
+            WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
+        let asked = |kms: &mut super::card::Screen, id: u64| {
+            kms.client_framebuffer(0, (id, &buffer), (&dmabuf, XR24))
+        };
+        assert_eq!(asked(&mut kms, 7), Ok(FramebufferId::new(701)));
+        let mut tested = AtomicRequest::new();
+        tested.set(plane_id(0), property("FB_ID"), 701);
+        assert_eq!(script.borrow().client_framebuffers, [XR24]);
+        assert_eq!(script.borrow().commits, [(Commit::Test, tested)]);
+        assert_eq!(
+            kms.heads[0].buffers.known(7),
+            Some(Known::Taken(FramebufferId::new(701)))
+        );
+        // Taken: neither made nor tested again.
+        assert_eq!(asked(&mut kms, 7), Ok(FramebufferId::new(701)));
+        assert_eq!(script.borrow().commits.len(), 1);
+        // Refused by the test: tainted, its framebuffer let go of once no
+        // frame shows it -- here a frame of the same framebuffer waiting for
+        // its flip stands in for one, as after a flip of it refused.
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        kms.heads[0].flipping = Some((
+            3,
+            Scanout::drawn((), FramebufferId::new(702), None, Vec::new()),
+        ));
+        assert_eq!(asked(&mut kms, 8), Err(Refusal::Tested));
+        assert_eq!(script.borrow().removed, Vec::<FramebufferId>::new());
+        assert_eq!(asked(&mut kms, 8), Err(Refusal::Tainted));
+        kms.heads[0].flipping = None;
+        kms.retire(0, None);
+        assert_eq!(script.borrow().removed, [FramebufferId::new(702)]);
+        // Not imported: refused for that once, then as refused before.
+        script.borrow_mut().no_client_framebuffer = Some(Errno::INVAL);
+        assert_eq!(asked(&mut kms, 9), Err(Refusal::Imported));
+        assert_eq!(asked(&mut kms, 9), Err(Refusal::Tainted));
+        assert_eq!(script.borrow().client_framebuffers.len(), 2);
+        // The buffers are inert -- gone, to the screen --: the head's next
+        // frame lets their framebuffers go.
+        let (_display, mut desktop) = desktop(None);
+        let _pixel = frame_pixel(&mut kms, &mut desktop, 0, (0, 0));
+        assert_eq!(
+            script.borrow().removed,
+            [FramebufferId::new(702), FramebufferId::new(701)]
+        );
+        assert_eq!(kms.heads[0].buffers.known(7), None);
+        assert_eq!(kms.heads[0].choice, Choice::Composite);
+    }
+
+    #[test]
+    fn the_session_leaving_the_front_lets_go_of_every_client_s_framebuffer() {
+        let (mut kms, script) = screen([false, false]);
+        let display = Display::<()>::new().expect("a display");
+        let buffer =
+            WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
+        let taken = Known::Taken(FramebufferId::new(701));
+        assert_eq!(kms.heads[0].buffers.learn(7, buffer.clone(), taken), None);
+        kms.heads[1].orphans.push(FramebufferId::new(702));
+        let gone = Known::Taken(FramebufferId::new(703));
+        assert_eq!(kms.heads[1].buffers.learn(8, buffer, gone), None);
+        let retired = kms.heads.remove(1);
+        kms.drop_head(retired);
+        assert_eq!(
+            script.borrow().removed,
+            [FramebufferId::new(703), FramebufferId::new(702)]
+        );
+        kms.conceal();
+        assert_eq!(
+            script.borrow().removed,
+            [
+                FramebufferId::new(703),
+                FramebufferId::new(702),
+                FramebufferId::new(701)
+            ]
+        );
+    }
+
+    /// Technique: each reason a commit applies without its drawing waited
+    /// for, told to the desktop. Oracle: the desktop's lines.
+    #[test]
+    fn a_commit_applied_without_its_drawing_waited_for_is_said_with_why() {
+        let (_wayland, mut desktop) = desktop(None);
+        let _ = desktop.take_said();
+        let display = Display::<()>::new().expect("a display");
+        let surface =
+            WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
+        desktop.unready(&surface, Unready::Unexported(Errno::NOTTY));
+        desktop.unready(&surface, Unready::Failed(Errno::IO));
+        let said: Vec<String> = desktop
+            .take_said()
+            .into_iter()
+            .filter(|(_, message, _)| message.name == COMPOSITOR_BUFFER_UNREADY.name)
+            .map(|(_, _, line)| line)
+            .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            said[0].starts_with(
+                "a client's buffer was shown without its drawing waited for, as the kernel \
+                 would not say when its drawing ends: "
+            ),
+            "{said:?}"
+        );
+        assert!(
+            said[1].contains("as the GPU's drawing of it failed: "),
+            "{said:?}"
+        );
+    }
+
+    /// Technique: state transition, a choice made and its frames shown.
+    /// Oracle: the head's lines, said at the flips alone.
+    #[test]
+    fn a_head_says_once_that_it_shows_a_client_s_buffer_as_it_is() {
+        let (mut kms, _script) = screen([false, false]);
+        let scanned = Choice::Scanout {
+            element: 0,
+            fourcc: XR24,
+        };
+        kms.chose(0, scanned);
+        assert_eq!(kms.heads[0].choice, scanned);
+        assert!(kms.said.is_empty(), "nothing said before a frame is shown");
+        for number in [3, 4] {
+            let mut frame = Scanout::drawn((), FramebufferId::new(900), None, Vec::new());
+            frame.choice = Some(scanned);
+            kms.heads[0].flipping = Some((number, frame));
+            let _shown = kms.page_flipped(0, &flip(number, 10, 0));
+        }
+        let said: Vec<(Priority, &str, String)> = kms
+            .said
+            .iter()
+            .map(|(priority, message, line)| (*priority, message.name, line.clone()))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                Priority::Info,
+                COMPOSITOR_DIRECT_SCANOUT.name,
+                String::from(
+                    "Virtual-1 shows a client's buffer itself, in XR24, its frames no longer \
+                     composited"
+                )
+            )]
+        );
     }
 }

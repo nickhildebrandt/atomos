@@ -15,7 +15,9 @@ use super::{Content, Refreshed, Refused, uploaded_bytes};
 /// colour, uploaded once and drawn scaled to the surface's size -- the
 /// pixel of four bytes the renderer samples, its colour rounded to them
 /// (Mutter's and wlroots' single-pixel buffers hold the same), and without
-/// alpha where its alpha is full, so that the scene takes it for opaque.
+/// alpha where its alpha is full, so that the scene takes it for opaque;
+/// one of opaque black is marked so, as direct scanout takes it for no
+/// picture at all ([`crate::kms::scanout`]).
 /// `holding` is what its client's textures hold, kept up to date. The
 /// buffer is done with: nothing of it is sampled where it lies, and no byte
 /// of a client's memory is read, its colour told in the request.
@@ -41,6 +43,7 @@ pub(super) fn texture(
         .saturating_sub(old)
         .saturating_add(uploaded_bytes(&texture));
     content.texture = Some(Rc::new(texture));
+    content.black = colour.is_opaque() && [colour.red, colour.green, colour.blue] == [0; 3];
     Ok(Refreshed {
         sampled: false,
         read: 0,

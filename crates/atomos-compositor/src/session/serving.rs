@@ -181,6 +181,22 @@ pub fn listen_on_sandboxes<S: Screen + 'static>(
     });
 }
 
+/// Adds a source to the loop of `handle` for each fence a client's commit
+/// waits for since the last turn ([`crate::desktop::Desktop::take_fences`]):
+/// as it turns readable, what waits for it is released, and the source
+/// goes. A fence the loop refuses is left to the next release -- a frame's,
+/// or another fence's -- which finds it done.
+fn watch_fences<S: Screen + 'static>(handle: &LoopHandle<Session<S>>, session: &mut Session<S>) {
+    for fence in session.desktop.take_fences() {
+        let source = Generic::<_, Error>::new(fence);
+        let _watched = handle.insert_source(source, |_, session: &mut Session<S>| {
+            let now_us = session.now_us()?;
+            let _applied = session.desktop.release_due(now_us);
+            Ok(PostAction::Remove)
+        });
+    }
+}
+
 /// One turn of the loop: waits for a source or the session's next
 /// deadline, at most `longest`, then does what is due.
 ///
@@ -195,6 +211,7 @@ pub fn turn<S: Screen + 'static>(
     let wait = wait_of(session, session.now_us()?, longest);
     event_loop.dispatch(Some(wait), session)?;
     listen_on_sandboxes(&event_loop.handle(), session);
+    watch_fences(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
     session.read_logind(session.now_us()?)?;

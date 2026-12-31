@@ -1533,6 +1533,28 @@ messages! {
         finding: None,
     };
 
+    /// A monitor shows a client's buffer as it is, or composites again.
+    COMPOSITOR_DIRECT_SCANOUT = Message {
+        id: 0xa61d_9184_1864_4656_a4b6_213e_5085_2dc1,
+        name: "compositor-direct-scanout",
+        subject: "A monitor shows a client's buffer as it is, or composites again",
+        explanation: "A client's buffer covered a monitor whole -- a video or \
+                      a game full screen -- and the monitor shows it as it \
+                      is, scanned out with no copy and the GPU idle; or it \
+                      composites its frames again, because no client's buffer \
+                      covers it any more, or one that does is refused for the \
+                      reason the entry names: something drawn over it, the \
+                      pointer drawn in the frame, a buffer the compositor \
+                      copied, one turned, scaled or translucent, a format or \
+                      modifier the monitor's plane does not scan out, or the \
+                      GPU's refusal of the buffer. Each change is said once; \
+                      the frame statistics count every frame.",
+        remedy: "Nothing: it is a record. A video full screen that is \
+                 refused every time for its format or the GPU's refusal is \
+                 worth reporting with the monitor and its GPU.",
+        finding: None,
+    };
+
     /// No monitor can be shown.
     COMPOSITOR_NO_MONITOR_SHOWN = Message {
         id: 0x94f0_460b_e11c_47a3_a0b8_13ee_d682_43cc,
@@ -1999,6 +2021,25 @@ messages! {
                       reason.",
         remedy: "Report the entry against the program whose window shows \
                  nothing new.",
+        finding: None,
+    };
+
+    /// A client's buffer was shown without its GPU's work waited for.
+    COMPOSITOR_BUFFER_UNREADY = Message {
+        id: 0x5c0e_7d2a_93b4_4f18_8a61_d4e2_07c9_b3f5,
+        name: "compositor-buffer-unready",
+        subject: "A client's buffer was shown without its drawing waited for",
+        explanation: "A client's frame waits until the GPU has finished \
+                      drawing its buffer, so that the window keeps its last \
+                      picture meanwhile and nothing half drawn is shown. For \
+                      the client the entry names, that wait was given up for \
+                      the reason it says: the kernel would not say when the \
+                      drawing ends, or the GPU's drawing failed -- a GPU \
+                      reset among the causes. Its frame was shown as it \
+                      stood. Said once for each client.",
+        remedy: "Nothing, where it happens once. Where the GPU's drawing \
+                 failed, read the kernel's entries of the GPU before this \
+                 one, and report them with this entry.",
         finding: None,
     };
 

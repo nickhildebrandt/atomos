@@ -117,6 +117,16 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A client's buffer could not be imported on the GBM device for
+    /// scanout.
+    #[error("a client's buffer of {size} could not be imported for scanout")]
+    GbmImport {
+        /// Its size.
+        size: Size,
+        /// What GBM said.
+        #[source]
+        source: std::io::Error,
+    },
     /// The EGL surface on a GBM surface could not be made.
     #[error("the EGL surface on the GBM surface could not be made (EGL error {code:#x})")]
     Surface {
@@ -381,6 +391,10 @@ mod tests {
                 size,
                 source: std::io::Error::from_raw_os_error(12),
             },
+            Error::GbmImport {
+                size,
+                source: std::io::Error::from_raw_os_error(22),
+            },
             Error::Surface { code: 0x300b },
             Error::NoFreeBuffer,
             Error::SoftwareForEglOnly,
@@ -424,6 +438,7 @@ mod tests {
                 "the file a GBM device was to be made on is no DRM node",
                 "no GBM device could be made on the DRM node",
                 "a GBM surface of 2x3 could not be made",
+                "a client's buffer of 2x3 could not be imported for scanout",
                 "the EGL surface on the GBM surface could not be made (EGL error 0x300b)",
                 "the GBM surface has no buffer free to draw into",
                 "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers",

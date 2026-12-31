@@ -60,6 +60,7 @@ pub mod region;
 
 use atomos_graphics::{Colour, Format, Frame, Rect, Size, Texture};
 
+use crate::kms::scanout::Choice;
 use region::{Region, area, intersection};
 
 /// How many frames' changes the scene keeps: a buffer up to this many
@@ -274,6 +275,14 @@ pub struct Painted {
     pub drawn: u64,
     /// The elements drawn in part or whole.
     pub elements: usize,
+    /// The pixels the frame's update told the display changed
+    /// (`FB_DAMAGE_CLIPS`, [`crate::kms::plan::told_changed`]): the
+    /// screen's to say, none where its display is told nothing of it.
+    pub told_changed: Option<u64>,
+    /// Whether the frame was shown from a client's buffer, or why not
+    /// ([`crate::kms::scanout`]): the screen's to say, composited by
+    /// every screen that scans nothing out.
+    pub scanout: Choice,
 }
 
 /// The scene of one output: what its last frames showed, and what the
@@ -339,6 +348,17 @@ impl Scene {
     #[must_use]
     pub const fn painted(&self) -> Painted {
         self.painted
+    }
+
+    /// What the last frame drawn changed since the frame before it, once
+    /// [`Scene::prepare`] found it -- the whole output for a frame drawn
+    /// whole --: what a display that keeps the frame before is told
+    /// changed (`FB_DAMAGE_CLIPS`), where [`Scene::damage`] is what the
+    /// buffer drawn into needed repainted, the frames its age missed among
+    /// it.
+    #[must_use]
+    pub const fn changes(&self) -> &Region {
+        &self.changes
     }
 
     /// Compares `elements`, bottom to top, with the last frame's, and finds
@@ -784,7 +804,8 @@ mod tests {
 
     use super::region::Region;
     use super::{
-        Content, Element, Exposure, KEPT_FRAMES, Opaque, Painted, Scene, draw_whole, inward, mapped,
+        Choice, Content, Element, Exposure, KEPT_FRAMES, Opaque, Painted, Scene, draw_whole,
+        inward, mapped,
     };
 
     const OUTPUT: Size = Size {
@@ -1033,6 +1054,8 @@ mod tests {
                 damaged: 64 * 48,
                 drawn: 64 * 48 + 16,
                 elements: 2,
+                told_changed: None,
+                scanout: Choice::Composite,
             }
         );
         // Half transparent, the covering window hides nothing.
@@ -1082,6 +1105,8 @@ mod tests {
                 damaged: 64 * 48,
                 drawn: 64 * 48 + (64 * 48 - 44 * 28),
                 elements: 2,
+                told_changed: None,
+                scanout: Choice::Composite,
             }
         );
         // Faded, it hides nothing, whatever it says.

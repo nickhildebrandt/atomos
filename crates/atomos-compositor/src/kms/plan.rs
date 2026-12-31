@@ -22,13 +22,18 @@
 //! monitor unplugged -- stays on the screen. Variable refresh is off on
 //! every CRTC that has it: it is used on demand, for a full-screen client,
 //! never by default (desktop-quality FL-9). A flip sets one property, the
-//! primary plane's framebuffer ([`flip`]).
+//! primary plane's framebuffer ([`flip`]), and where the plane has
+//! `FB_DAMAGE_CLIPS` what of it changed ([`damage_clips`], [`damage`]).
 
 use atomos_display_scale::Scale;
+use atomos_graphics::Size;
 use atomos_journal::message::compositor::COMPOSITOR_MONITOR_SHOWN;
 use atomos_journal::{Priority, Said};
 use atomos_monitor::edid::Edid;
 use atomos_monitor::{Candidate, Identity};
+use atomos_syscall::drm::DamageClip;
+
+use crate::scene::region::Region;
 
 /// A plane's kind, as its `type` property says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +91,9 @@ pub struct Plane {
     pub scans_renderer_format: bool,
     /// The CRTC it is on now, by its place.
     pub current: Option<usize>,
+    /// Whether it has `FB_DAMAGE_CLIPS`: what of its framebuffer changed
+    /// since its last update can be told it ([`damage`]).
+    pub damage_clips: bool,
 }
 
 /// A device's CRTCs, connectors and planes, each by its place in the
@@ -392,8 +400,14 @@ pub fn modeset(inventory: &Inventory, heads: &[Head], sizes: &[(u16, u16)]) -> V
             put(object, "VRR_ENABLED", Value::Number(0));
         }
     }
-    for plane in 0..inventory.planes.len() {
+    for (plane, found) in inventory.planes.iter().enumerate() {
         let object = Object::Plane(plane);
+        // A value another master left would tell the first frame's
+        // update of a part alone (KWin d04cc48dd1): none is told, the
+        // whole is taken.
+        if found.damage_clips {
+            put(object, "FB_DAMAGE_CLIPS", Value::Number(0));
+        }
         let Some(head) = head_of(&|head| head.primary == plane) else {
             put(object, "FB_ID", Value::Number(0));
             put(object, "CRTC_ID", Value::Number(0));
@@ -429,6 +443,94 @@ pub fn flip(head: usize, primary: usize) -> Vec<Assignment> {
         property: "FB_ID",
         value: Value::Framebuffer(head),
     }]
+}
+
+/// What a `TEST_ONLY` commit asks before a client's buffer is first
+/// flipped on the primary plane at `primary`: its framebuffer,
+/// `framebuffer`, on the plane, the rest of the device as it is (wlroots
+/// 99da6ccc, Mutter's `meta_onscreen_native_direct_scanout` testing the
+/// same). The device that refuses it is asked no flip of it.
+#[must_use]
+pub fn tested(primary: usize, framebuffer: FramebufferNumber) -> Vec<Assignment> {
+    vec![Assignment {
+        object: Object::Plane(primary),
+        property: "FB_ID",
+        value: Value::Number(framebuffer),
+    }]
+}
+
+/// The damage clips of a frame whose `changed` region -- in its
+/// framebuffer's pixels, no transform between them -- is what changed
+/// since the frame before it, on a framebuffer of `size`: each rectangle
+/// cut to the framebuffer, which the kernel refuses a clip past
+/// (`drm_atomic_plane_check`; wlroots 4339c37f), those cut to nothing left
+/// out. None where nothing is left, and none where they cover the
+/// framebuffer whole: no clip tells the whole, which is the property's
+/// default, and a blob of none the kernel refuses (wlroots 83090de0). A
+/// region's rectangles never overlap and are at most
+/// [`MOST_RECTANGLES`](crate::scene::region::MOST_RECTANGLES), and so are
+/// the clips. When output transforms come, the rectangles are mapped to the
+/// framebuffer after they are cut (Mutter 73c65007d, Smithay 298ebc9a).
+#[must_use]
+pub fn damage_clips(changed: &Region, size: Size) -> Vec<DamageClip> {
+    let (width, height) = (i64::from(size.width), i64::from(size.height));
+    let narrowed = |edge: i64| i32::try_from(edge).unwrap_or(i32::MAX);
+    let mut clips: Vec<DamageClip> = changed
+        .rectangles()
+        .iter()
+        .filter_map(|rect| {
+            let (left, top) = (i64::from(rect.x).max(0), i64::from(rect.y).max(0));
+            let right = (i64::from(rect.x) + i64::from(rect.width)).min(width);
+            let bottom = (i64::from(rect.y) + i64::from(rect.height)).min(height);
+            (left < right && top < bottom).then(|| DamageClip {
+                left: narrowed(left),
+                top: narrowed(top),
+                right: narrowed(right),
+                bottom: narrowed(bottom),
+            })
+        })
+        .collect();
+    let covered: i64 = clips.iter().map(|clip| clip_area(*clip)).sum();
+    if covered >= width * height {
+        clips.clear();
+    }
+    clips
+}
+
+/// The pixels `clip` holds.
+fn clip_area(clip: DamageClip) -> i64 {
+    (i64::from(clip.right) - i64::from(clip.left)) * (i64::from(clip.bottom) - i64::from(clip.top))
+}
+
+/// The pixels a frame's update tells a display changed, on a framebuffer
+/// of `size`: its `clips`' where it has any, the whole framebuffer where it
+/// has none ([`damage_clips`]).
+#[must_use]
+pub fn told_changed(clips: &[DamageClip], size: Size) -> u64 {
+    if clips.is_empty() {
+        return u64::from(size.width) * u64::from(size.height);
+    }
+    clips
+        .iter()
+        .map(|clip| u64::try_from(clip_area(*clip)).unwrap_or_default())
+        .sum()
+}
+
+/// The property of a frame's flip that tells the plane `primary` what of
+/// its framebuffer changed: the blob `clips` of the frame's damage clips,
+/// or nought for none -- the whole changed. Set on every flip of a plane
+/// that has it ([`Plane::damage_clips`]), so that no frame's update is
+/// read with another's clips.
+#[must_use]
+pub const fn damage(primary: usize, clips: Option<u64>) -> Assignment {
+    Assignment {
+        object: Object::Plane(primary),
+        property: "FB_DAMAGE_CLIPS",
+        value: Value::Number(match clips {
+            Some(blob) => blob,
+            None => 0,
+        }),
+    }
 }
 
 /// When a frame drawn for the vertical blank whose first pixel goes out at
@@ -728,19 +830,22 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_display_scale::Scale;
+    use atomos_graphics::{Rect, Size};
     use atomos_journal::Priority;
     use atomos_monitor::Candidate;
     use atomos_monitor::edid::Edid;
+    use atomos_syscall::drm::DamageClip;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
         Assignment, Carried, Connector, Crtc, Inventory, Object, Plane, PlaneKind, Unshown, Value,
-        blank_nearest, can, carry, commit_point, describe, fit, flip, flipped, goes_next, held_due,
-        hold_point, introduction, kept, link_failed, match_crtcs, modeset, plan, recent_blank,
-        resolve, size_millimetres, unchanged,
+        blank_nearest, can, carry, commit_point, damage, damage_clips, describe, fit, flip,
+        flipped, goes_next, held_due, hold_point, introduction, kept, link_failed, match_crtcs,
+        modeset, plan, recent_blank, resolve, size_millimetres, tested, told_changed, unchanged,
     };
     use crate::frame_clock::interval_of;
     use crate::kms::cursor::plan::latch_after;
+    use crate::scene::region::{MOST_RECTANGLES, Region};
 
     #[test]
     fn a_frame_is_committed_half_a_refresh_before_its_blank_s_latch() {
@@ -953,6 +1058,7 @@ mod tests {
             crtcs,
             scans_renderer_format: true,
             current: None,
+            damage_clips: false,
         }
     }
 
@@ -1215,6 +1321,193 @@ mod tests {
     }
 
     #[test]
+    fn a_mode_set_tells_every_plane_with_damage_clips_none() {
+        let mut inventory = laptop();
+        let (heads, _) = plan(&inventory);
+        // The first CRTC's primary and the second's cursor plane have it.
+        inventory.planes[0].damage_clips = true;
+        inventory.planes[4].damage_clips = true;
+        let set = modeset(&inventory, &heads, &[(1920, 1080), (1920, 1080)]);
+        let told: Vec<(Object, Value)> = set
+            .iter()
+            .filter(|assignment| assignment.property == "FB_DAMAGE_CLIPS")
+            .map(|assignment| (assignment.object, assignment.value))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (Object::Plane(0), Value::Number(0)),
+                (Object::Plane(4), Value::Number(0)),
+            ]
+        );
+    }
+
+    /// A region of `rects`, as the scene keeps a frame's changes.
+    fn region_of(rects: &[Rect]) -> Region {
+        let mut region = Region::new();
+        for rect in rects {
+            region.add(*rect);
+        }
+        region
+    }
+
+    /// A clip of the edges `left`, `top`, `right` and `bottom`.
+    const fn clip(left: i32, top: i32, right: i32, bottom: i32) -> DamageClip {
+        DamageClip {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn a_frame_s_changes_are_its_damage_clips_cut_to_its_framebuffer() {
+        // Technique: equivalence partitions of a change against the
+        // framebuffer -- none, inside, across each edge, outside, past
+        // i32's end, the whole -- and the boundary of the whole.
+        let size = Size {
+            width: 1920,
+            height: 1080,
+        };
+        let rect = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        assert_eq!(damage_clips(&Region::new(), size), []);
+        assert_eq!(
+            damage_clips(&region_of(&[rect(10, 20, 30, 40)]), size),
+            [clip(10, 20, 40, 60)]
+        );
+        // Across the left and top edges, and the right and bottom ones.
+        assert_eq!(
+            damage_clips(&region_of(&[rect(-5, -6, 10, 10)]), size),
+            [clip(0, 0, 5, 4)]
+        );
+        assert_eq!(
+            damage_clips(&region_of(&[rect(1910, 1075, 20, 20)]), size),
+            [clip(1910, 1075, 1920, 1080)]
+        );
+        // Wholly outside: nothing is left, so no clip.
+        assert_eq!(
+            damage_clips(&region_of(&[rect(1920, 0, 5, 5), rect(-9, 0, 9, 9)]), size),
+            []
+        );
+        // Past i32's end, held to the framebuffer.
+        assert_eq!(
+            damage_clips(&region_of(&[rect(1900, 0, u32::MAX, 1)]), size),
+            [clip(1900, 0, 1920, 1)]
+        );
+        // The whole -- in one rectangle or in two -- is told by none.
+        assert_eq!(
+            damage_clips(&region_of(&[rect(0, 0, 1920, 1080)]), size),
+            []
+        );
+        assert_eq!(
+            damage_clips(
+                &region_of(&[rect(0, 0, 1920, 540), rect(0, 540, 1920, 540)]),
+                size
+            ),
+            []
+        );
+        // A pixel short of the whole is told.
+        assert_eq!(
+            damage_clips(&region_of(&[rect(0, 0, 1920, 1079)]), size),
+            [clip(0, 0, 1920, 1079)]
+        );
+    }
+
+    #[test]
+    fn a_client_s_buffer_is_tested_on_its_head_s_primary_plane_alone() {
+        assert_eq!(
+            tested(4, 701),
+            [Assignment {
+                object: Object::Plane(4),
+                property: "FB_ID",
+                value: Value::Number(701),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_flip_tells_the_clips_blob_or_none() {
+        assert_eq!(
+            damage(3, Some(77)),
+            Assignment {
+                object: Object::Plane(3),
+                property: "FB_DAMAGE_CLIPS",
+                value: Value::Number(77),
+            }
+        );
+        assert_eq!(damage(3, None).value, Value::Number(0));
+    }
+
+    #[test]
+    fn what_an_update_tells_changed_is_its_clips_or_the_whole() {
+        let size = Size {
+            width: 100,
+            height: 50,
+        };
+        assert_eq!(told_changed(&[], size), 5000);
+        assert_eq!(
+            told_changed(&[clip(0, 0, 10, 10), clip(20, 20, 30, 25)], size),
+            150
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Whatever a frame changed, its clips lie inside its framebuffer,
+        /// never overlap, and cover every changed pixel of it -- or there
+        /// are none, and the change covers it whole or not at all.
+        ///
+        /// Technique: property; oracle: the region's own rectangles.
+        #[test]
+        fn the_clips_cover_the_change_inside_the_framebuffer_and_nothing_twice(
+            rects in prop::collection::vec(
+                (-200_i32..2200, -200_i32..1300, 0_u32..3000, 0_u32..1500),
+                0..40,
+            ),
+            width in 1_u32..2000,
+            height in 1_u32..1200,
+        ) {
+            let rects: Vec<Rect> = rects
+                .into_iter()
+                .map(|(x, y, width, height)| Rect { x, y, width, height })
+                .collect();
+            let changed = region_of(&rects);
+            let size = Size { width, height };
+            let clips = damage_clips(&changed, size);
+            let mut inside = region_of(changed.rectangles());
+            inside.clip(Rect::of(size));
+            prop_assert!(clips.len() <= MOST_RECTANGLES);
+            if clips.is_empty() {
+                let area = inside.area();
+                prop_assert!(area == 0 || area == u64::from(width) * u64::from(height));
+            } else {
+                for (index, one) in clips.iter().enumerate() {
+                    prop_assert!(one.left >= 0 && one.top >= 0);
+                    prop_assert!(one.left < one.right && one.top < one.bottom);
+                    prop_assert!(i64::from(one.right) <= i64::from(width));
+                    prop_assert!(i64::from(one.bottom) <= i64::from(height));
+                    for other in &clips[index + 1..] {
+                        prop_assert!(
+                            one.right <= other.left
+                                || other.right <= one.left
+                                || one.bottom <= other.top
+                                || other.bottom <= one.top
+                        );
+                    }
+                }
+                prop_assert_eq!(told_changed(&clips, size), inside.area());
+            }
+        }
+    }
+
+    #[test]
     fn a_flip_sets_the_primary_plane_s_framebuffer_alone() {
         assert_eq!(
             flip(1, 3),
@@ -1279,6 +1572,7 @@ mod tests {
                         crtcs: mask,
                         scans_renderer_format: scans,
                         current: None,
+                        damage_clips: false,
                     })
                     .collect(),
             };

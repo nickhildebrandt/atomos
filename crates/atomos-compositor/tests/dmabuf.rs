@@ -18,20 +18,32 @@ mod common;
 use std::fs::File;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
+use std::rc::Rc;
 
-use atomos_compositor::session::Session;
+use atomos_compositor::desktop::Drawn;
+use atomos_compositor::headless::Headless;
+use atomos_compositor::kms::scanout::{Buffer, Choice, Kind};
+use atomos_compositor::paint::{self, View};
+use atomos_compositor::scene::Painted;
+use atomos_compositor::session::{Head, Rendered, Screen, Session};
+use atomos_display_scale::Scale;
+use atomos_graphics::{Colour, Size};
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_SERVED};
+use atomos_monotonic::Now;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_wayland::geometry::{Point, Rectangle};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
 };
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
+use atomos_wayland_server::ObjectId;
 use wayland_client::protocol::{wl_buffer, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
+use common::clock::Stepped;
 use common::keyboard::us;
-use common::world::{HEIGHT, WIDTH, Window, World, frames, near, stepped_headless};
+use common::world::{Feedback, HEIGHT, WIDTH, Window, World, frames, id, near, stepped_headless};
 
 /// `DRM_FORMAT_ARGB8888`.
 const AR24: u32 = u32::from_le_bytes(*b"AR24");
@@ -157,6 +169,14 @@ fn paint(pages: &File, pixel: u32) {
 /// and the client's global, bound at version 3 on a queue of its own.
 fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
     let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    served_on(screen, clock)
+}
+
+/// [`served`]'s world, on `screen`, whose clock is `clock`.
+fn served_on<S: Screen>(
+    screen: S,
+    clock: Stepped,
+) -> (World<S>, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
     let mut session = Session::new(screen, us(), None).expect("a session");
     let (priority, message, line) = session.serve_dmabuf();
     assert_eq!(
@@ -189,7 +209,7 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
 }
 
 /// The world pumped, and the client's DMA-BUF objects told what came.
-fn pump(world: &mut World, queue: &mut EventQueue<Shared>, shared: &mut Shared) {
+fn pump<S: Screen>(world: &mut World<S>, queue: &mut EventQueue<Shared>, shared: &mut Shared) {
     world.pump();
     queue.dispatch_pending(shared).expect("dispatched");
 }
@@ -560,4 +580,206 @@ fn a_dmabuf_committed_again_repaints_what_its_damage_says_and_nothing_without_it
         "{:?}",
         world.pixel(160, 120)
     );
+}
+
+/// A headless screen that says its frames show the surface `scanned` from
+/// its client's buffer as it is, as a display scanning it out does
+/// ([`Screen::scanned_out`]).
+#[derive(Debug)]
+struct Scanning {
+    inner: Headless,
+    scanned: Option<ObjectId>,
+}
+
+impl Screen for Scanning {
+    fn clock(&self) -> Rc<dyn Now> {
+        self.inner.clock()
+    }
+
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut atomos_compositor::desktop::Desktop,
+        view: &View,
+        interval_us: i64,
+        presentation_us: Option<i64>,
+    ) -> Result<Rendered, atomos_compositor::session::Error> {
+        self.inner
+            .render(head, desktop, view, interval_us, presentation_us)
+    }
+
+    fn painted(&self, head: usize) -> Painted {
+        Painted {
+            scanout: if self.scanned.is_some() {
+                Choice::Scanout {
+                    element: 0,
+                    fourcc: AR24,
+                }
+            } else {
+                Choice::Composite
+            },
+            ..self.inner.painted(head)
+        }
+    }
+
+    fn scanned_out(&self, _head: usize) -> Option<ObjectId> {
+        self.scanned.clone()
+    }
+
+    fn blank(&mut self) -> Result<(), atomos_compositor::session::Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+}
+
+/// `wp_presentation_feedback`'s `zero_copy` flag.
+const ZERO_COPY: u32 = 0x8;
+
+#[test]
+fn a_dmabuf_shown_is_described_to_the_screen_held_by_it_and_its_feedback_says_no_copy() {
+    let (inner, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    let screen = Scanning {
+        inner,
+        scanned: None,
+    };
+    let (mut world, mut queue, mut shared, dmabuf) = served_on(screen, clock);
+    let (_pages, exported) = shared_page(0xffff_0000);
+    let (_params, buffer) = buffer(&dmabuf, &queue, &exported, 128);
+    let window = world.window();
+    let show = |world: &mut World<Scanning>| {
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, SIDE, SIDE);
+        let frames = world.told.done.len();
+        let _frame = window.surface.frame(&world.handle(), ());
+        window.surface.commit();
+        world.until(|told| told.done.len() > frames, "the frame drawn");
+    };
+    show(&mut world);
+    let view = View {
+        origin: Point::new(0, 0),
+        scale: Scale::ONE,
+        size: Size {
+            width: WIDTH,
+            height: HEIGHT,
+        },
+    };
+    let kinds = |world: &World<Scanning>| {
+        let (elements, kinds) = paint::elements_and_kinds(world.session.desktop(), &view);
+        assert_eq!(elements.len(), kinds.len());
+        kinds
+    };
+    let found = kinds(&world);
+    let buffers: Vec<Buffer> = found
+        .iter()
+        .filter_map(|kind| match kind {
+            Kind::Dmabuf(buffer) => Some(*buffer),
+            _ => None,
+        })
+        .collect();
+    let [shown] = buffers.as_slice() else {
+        panic!("{found:?}");
+    };
+    assert_eq!(
+        (shown.fourcc, shown.modifier, shown.size, shown.y_inverted),
+        (
+            AR24,
+            0,
+            Size {
+                width: 32,
+                height: 32
+            },
+            false
+        )
+    );
+    let desktop = world.session.desktop();
+    let (surface, held) = desktop.showing(shown.id).expect("the window shows it");
+    assert_eq!(surface.protocol_id(), id(&window.surface));
+    assert!(desktop.showing(shown.id + 1).is_none());
+    // Told its scanout tranche and the default again: version 3 serves no
+    // feedback, so its client hears nothing of either.
+    desktop.tell_scanout(&surface, Some(&|_| true));
+    desktop.tell_scanout(&surface, None);
+    // What the compositor draws itself is its own.
+    let fill = Drawn::Fill {
+        rect: Rectangle::default(),
+        colour: Colour {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 1.0,
+        },
+    };
+    assert_eq!(desktop.scanout_kind(&fill), Kind::Own);
+    // A frame that shows it as it is: its feedback says no copy was made.
+    world.session.screen().scanned = Some(surface);
+    let _feedback = world.feedback(&window.surface);
+    show(&mut world);
+    world.until(|told| !told.feedback.is_empty(), "the frame presented");
+    let [Feedback::Presented { flags, .. }] = world.told.feedback.as_slice() else {
+        panic!("{:?}", world.told.feedback);
+    };
+    assert_eq!(flags & ZERO_COPY, ZERO_COPY, "{flags:#x}");
+    // Counted as shown from a client's buffer, not as drawn.
+    let statistics = world.session.statistics().said();
+    assert!(
+        statistics.contains(" shown from clients' buffers as they are, 0 composited instead"),
+        "{statistics}"
+    );
+    // Shared memory takes its place: copied, and the DMA-BUF buffer stays
+    // held as long as the display holds it.
+    world.session.screen().scanned = None;
+    world.show(&window.surface, SIDE, SIDE, 0xff00_00ff);
+    assert!(kinds(&world).contains(&Kind::Copied));
+    pump(&mut world, &mut queue, &mut shared);
+    assert_eq!(shared.released, 0);
+    drop(held);
+    pump(&mut world, &mut queue, &mut shared);
+    assert_eq!(shared.released, 1);
+}
+
+#[test]
+fn a_single_pixel_of_opaque_black_is_no_picture_to_the_screen_and_another_colour_is_copied() {
+    let (inner, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    let screen = Scanning {
+        inner,
+        scanned: None,
+    };
+    let (mut world, _queue, _shared, _dmabuf) = served_on(screen, clock);
+    let window = world.window();
+    let view = View {
+        origin: Point::new(0, 0),
+        scale: Scale::ONE,
+        size: Size {
+            width: WIDTH,
+            height: HEIGHT,
+        },
+    };
+    let kinds =
+        |world: &World<Scanning>| paint::elements_and_kinds(world.session.desktop(), &view).1;
+    world.single_pixel(&window.surface, (SIDE, SIDE), common::motion::BLACK);
+    let frames = world.told.done.len();
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    world.until(|told| told.done.len() > frames, "the frame drawn");
+    assert!(kinds(&world).contains(&Kind::Black), "{:?}", kinds(&world));
+    let other = world.window();
+    world.single_pixel(&other.surface, (SIDE, SIDE), common::motion::WHITE);
+    let frames = world.told.done.len();
+    let _frame = other.surface.frame(&world.handle(), ());
+    other.surface.commit();
+    world.until(|told| told.done.len() > frames, "the frame drawn");
+    let found = kinds(&world);
+    let black = found.iter().filter(|kind| **kind == Kind::Black).count();
+    assert_eq!(black, 1, "{found:?}");
 }

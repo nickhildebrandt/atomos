@@ -40,6 +40,8 @@ use std::num::NonZeroUsize;
 
 use atomos_statistics::Level;
 
+use crate::kms::scanout::{Choice, Refusal};
+
 /// The 99th percentile, which the journal's lines say beside the median.
 pub(crate) const P99: Level = Level::percent::<99>();
 
@@ -176,6 +178,17 @@ pub struct Statistics {
     /// The times the loop was woken for a motion: a change after a span it
     /// stayed in, or an end told.
     motion_wakeups: u64,
+    /// The drawn frames whose flip told the display what changed
+    /// (`FB_DAMAGE_CLIPS`), the pixels of their outputs, and the pixels
+    /// they told changed.
+    told_frames: u64,
+    told_output_pixels: u64,
+    told_pixels: u64,
+    /// The frames shown from a client's buffer as it is, and those whose
+    /// head a client's buffer covered composited instead, by the reason,
+    /// in [`Refusal::ALL`]'s order (rules R22.31).
+    scanned_out: u64,
+    refused: [u64; Refusal::ALL.len()],
 }
 
 impl Statistics {
@@ -199,6 +212,11 @@ impl Statistics {
             to_screen: Histogram::new(),
             motion_frames: 0,
             motion_wakeups: 0,
+            told_frames: 0,
+            told_output_pixels: 0,
+            told_pixels: 0,
+            scanned_out: 0,
+            refused: [0; Refusal::ALL.len()],
         }
     }
 
@@ -210,6 +228,45 @@ impl Statistics {
         self.damaged_pixels = self.damaged_pixels.saturating_add(damaged);
         self.drawn_pixels = self.drawn_pixels.saturating_add(drawn);
         self.times.record(render_us);
+    }
+
+    /// A drawn frame on an output of `output` pixels whose flip told the
+    /// display that `told` of them changed (`FB_DAMAGE_CLIPS`,
+    /// [`crate::kms::plan::told_changed`]): beside the damage, so that
+    /// what a display that updates in part -- a panel's selective update
+    /// -- was asked to fetch is seen. Nothing where the flip told the
+    /// display nothing of it (`None`): a screen without damage clips.
+    pub fn record_told(&mut self, output: u64, told: Option<u64>) {
+        let Some(told) = told else {
+            return;
+        };
+        self.told_frames += 1;
+        self.told_output_pixels = self.told_output_pixels.saturating_add(output);
+        self.told_pixels = self.told_pixels.saturating_add(told);
+    }
+
+    /// A frame made as `choice` says ([`crate::kms::scanout`]): shown from a
+    /// client's buffer as it is, or composited for a reason; a frame no
+    /// client's buffer covered is no news.
+    pub fn record_scanout(&mut self, choice: Choice) {
+        match choice {
+            Choice::Composite => {}
+            Choice::Scanout { .. } => self.scanned_out += 1,
+            Choice::Refused(refusal) => {
+                for (count, each) in self.refused.iter_mut().zip(Refusal::ALL.iter()) {
+                    if *each == refusal {
+                        *count += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The pixels the drawn frames' flips told their displays changed,
+    /// all frames together.
+    #[must_use]
+    pub const fn told_pixels(&self) -> u64 {
+        self.told_pixels
     }
 
     /// A move of the pointer shown on its cursor plane: `to_commit_us`
@@ -378,6 +435,35 @@ impl Statistics {
                 self.to_screen.said(P99),
             )
         };
+        let told = if self.told_frames == 0 {
+            String::new()
+        } else {
+            format!(
+                "; {} told their displays what changed by damage clips, {:.2} % of the output",
+                self.told_frames,
+                ratio(self.told_pixels, self.told_output_pixels.max(1)),
+            )
+        };
+        let refused: Vec<String> = Refusal::ALL
+            .iter()
+            .zip(self.refused)
+            .filter(|&(_, count)| count > 0)
+            .map(|(refusal, count)| format!("{} {count}", refusal.word()))
+            .collect();
+        let scanout = if self.scanned_out == 0 && refused.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; {} shown from clients' buffers as they are, {} composited instead{}",
+                self.scanned_out,
+                self.refused.iter().sum::<u64>(),
+                if refused.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", refused.join(", "))
+                }
+            )
+        };
         let motion = if self.motion_frames == 0 && self.motion_wakeups == 0 {
             String::new()
         } else {
@@ -390,7 +476,8 @@ impl Statistics {
             "frames: {} drawn, {} unchanged and not drawn, {} shown, {} late; \
              {} checked against them drawn whole, {} differing; \
              drawing p50 {}, p99 {}; damage {:.2} % of the output, {:.2} % drawn; \
-             {} timed by their buffers' fences, {} of them drawn by their commit{pointer}{motion}",
+             {} timed by their buffers' fences, {} of them drawn by their commit{told}{scanout}{pointer}\
+             {motion}",
             self.drawn,
             self.unchanged,
             self.presented,
@@ -437,6 +524,7 @@ mod tests {
     use proptest::prelude::{prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{BUCKETS, Histogram, P99, Statistics, bucket_of, edge_of, is_late};
+    use crate::kms::scanout::{Choice, Refusal};
 
     #[test]
     fn no_frame_has_no_percentile_and_says_so() {
@@ -486,6 +574,62 @@ mod tests {
              2 checked against them drawn whole, 1 differing; \
              drawing p50 0.13 ms, p99 5.12 ms; damage 50.50 % of the output, 51.25 % drawn; \
              2 timed by their buffers' fences, 1 of them drawn by their commit"
+        );
+    }
+
+    #[test]
+    fn the_frames_shown_from_clients_buffers_and_those_refused_are_said_by_reason() {
+        let mut statistics = Statistics::new();
+        statistics.record_scanout(Choice::Composite);
+        assert!(
+            !statistics.said().contains("clients' buffers"),
+            "{}",
+            statistics.said()
+        );
+        let scanned = Choice::Scanout {
+            element: 0,
+            fourcc: 0,
+        };
+        statistics.record_scanout(scanned);
+        assert!(
+            statistics
+                .said()
+                .ends_with("; 1 shown from clients' buffers as they are, 0 composited instead"),
+            "{}",
+            statistics.said()
+        );
+        statistics.record_scanout(scanned);
+        statistics.record_scanout(Choice::Refused(Refusal::Pointer));
+        statistics.record_scanout(Choice::Refused(Refusal::Tested));
+        statistics.record_scanout(Choice::Refused(Refusal::Pointer));
+        assert!(
+            statistics.said().ends_with(
+                "; 2 shown from clients' buffers as they are, 3 composited instead \
+                 (pointer in the frame 2, test refused 1)"
+            ),
+            "{}",
+            statistics.said()
+        );
+    }
+
+    #[test]
+    fn what_the_flips_told_changed_is_said_beside_the_damage_of_their_outputs() {
+        let mut statistics = Statistics::new();
+        statistics.record_drawn(100, 3000, 300, 300);
+        statistics.record_told(3000, Some(300));
+        statistics.record_drawn(100, 1000, 1000, 1000);
+        statistics.record_told(1000, Some(1000));
+        // A frame whose display was told nothing counts nowhere here.
+        statistics.record_drawn(100, 1000, 1000, 1000);
+        statistics.record_told(1000, None);
+        assert_eq!(statistics.told_pixels(), 1300);
+        assert!(
+            statistics.said().ends_with(
+                "0 of them drawn by their commit; 2 told their displays what changed by \
+                 damage clips, 32.50 % of the output"
+            ),
+            "{}",
+            statistics.said()
         );
     }
 

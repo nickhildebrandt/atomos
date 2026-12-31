@@ -14,6 +14,7 @@ use atomos_journal::Said;
 use atomos_monotonic::Now;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
+use atomos_wayland_server::ObjectId;
 
 use super::{Error, Session};
 use crate::compose::Check;
@@ -193,6 +194,15 @@ pub trait Screen: Debug {
     fn painted(&self, head: usize) -> Painted {
         let _ = head;
         Painted::default()
+    }
+
+    /// The surface of the client's buffer the last frame of the head at
+    /// `head` shows as it is -- scanned out, never copied --, where it
+    /// shows one: whose presentation feedback says so (`zero_copy`). None
+    /// on a screen that scans nothing out.
+    fn scanned_out(&self, head: usize) -> Option<ObjectId> {
+        let _ = head;
+        None
     }
 
     /// Whether the head at `head` cannot take a frame now: one waits for

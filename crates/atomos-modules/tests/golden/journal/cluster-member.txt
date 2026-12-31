@@ -1550,6 +1550,14 @@ A monitor whose mode the compositor set showed the first frame drawn for it: the
 
 What to do: Nothing: it is a record. A long time on a machine is worth reporting with the monitor and its GPU.
 
+-- a61d918418644656a4b6213e50852dc1
+Subject: A monitor shows a client's buffer as it is, or composites again
+Defined-By: atomos
+
+A client's buffer covered a monitor whole -- a video or a game full screen -- and the monitor shows it as it is, scanned out with no copy and the GPU idle; or it composites its frames again, because no client's buffer covers it any more, or one that does is refused for the reason the entry names: something drawn over it, the pointer drawn in the frame, a buffer the compositor copied, one turned, scaled or translucent, a format or modifier the monitor's plane does not scan out, or the GPU's refusal of the buffer. Each change is said once; the frame statistics count every frame.
+
+What to do: Nothing: it is a record. A video full screen that is refused every time for its format or the GPU's refusal is worth reporting with the monitor and its GPU.
+
 -- 94f0460be11c47a3a0b813eed68243cc
 Subject: No monitor can be shown
 Defined-By: atomos
@@ -1813,6 +1821,14 @@ Defined-By: atomos
 A client attached a buffer the compositor could not take or read -- a DMA-BUF it could not import, or a buffer it could not show -- for the reason the entry says: the surface keeps its last picture. A DMA-BUF that could not be imported is said once for its client, any other refusal once for each surface and reason.
 
 What to do: Report the entry against the program whose window shows nothing new.
+
+-- 5c0e7d2a93b44f188a61d4e207c9b3f5
+Subject: A client's buffer was shown without its drawing waited for
+Defined-By: atomos
+
+A client's frame waits until the GPU has finished drawing its buffer, so that the window keeps its last picture meanwhile and nothing half drawn is shown. For the client the entry names, that wait was given up for the reason it says: the kernel would not say when the drawing ends, or the GPU's drawing failed -- a GPU reset among the causes. Its frame was shown as it stood. Said once for each client.
+
+What to do: Nothing, where it happens once. Where the GPU's drawing failed, read the kernel's entries of the GPU before this one, and report them with this entry.
 
 -- 2382f9b5f7b94608bad62e10bff627b3
 Subject: A window is not told to the shell

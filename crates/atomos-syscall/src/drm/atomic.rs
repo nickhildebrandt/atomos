@@ -347,8 +347,10 @@ impl AtomicRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Commit {
     /// Only asked whether the kernel would take it as a commit that needs
-    /// no mode set -- a flip's, or a plane's alone -- (`TEST_ONLY`):
-    /// nothing changes.
+    /// no mode set -- a flip's, or a plane's alone -- (`TEST_ONLY |
+    /// NONBLOCK`): nothing changes. Asked as the flip it stands for would
+    /// be made, non-blocking, so that a driver checks it as such and no
+    /// test waits for the CRTC's commit on its way (wlroots 99da6ccc).
     Test,
     /// Only asked whether the kernel would take it, a mode set allowed
     /// (`TEST_ONLY | ALLOW_MODESET`): nothing changes.
@@ -368,7 +370,7 @@ impl Commit {
     /// The request's flags.
     const fn flags(self) -> u32 {
         match self {
-            Self::Test => ATOMIC_TEST_ONLY,
+            Self::Test => ATOMIC_TEST_ONLY | ATOMIC_NONBLOCK,
             Self::TestModeset => ATOMIC_TEST_ONLY | ATOMIC_ALLOW_MODESET,
             Self::Modeset => ATOMIC_ALLOW_MODESET,
             Self::Flip(_) => ATOMIC_NONBLOCK | PAGE_FLIP_EVENT,
@@ -616,6 +618,50 @@ pub fn create_mode_blob(card: impl AsFd, mode: &Mode) -> Result<BlobId, Errno> {
     created(|request| raw::drm::create_mode_blob(card, &mode.0, request))
 }
 
+/// A rectangle of a framebuffer that changed since its plane's last
+/// update, in the framebuffer's pixels by its edges: `left` and `top` are
+/// the first column and row in it, `right` and `bottom` the first past it
+/// (`struct drm_mode_rect`). A plane's `FB_DAMAGE_CLIPS` names a blob of
+/// them ([`create_damage_blob`]); the kernel refuses a commit whose clip
+/// is empty or reaches past its framebuffer (`drm_atomic_plane_check`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DamageClip {
+    /// The first column in it.
+    pub left: i32,
+    /// The first row in it.
+    pub top: i32,
+    /// The first column past it.
+    pub right: i32,
+    /// The first row past it.
+    pub bottom: i32,
+}
+
+/// `DRM_IOCTL_MODE_CREATEPROPBLOB` of `clips`: the blob a plane's
+/// `FB_DAMAGE_CLIPS` is set to for one commit, until it is destroyed
+/// ([`destroy_blob`]) or the device is closed; the plane's state holds its
+/// own reference, so a blob destroyed once its commit was made is kept as
+/// long as that state is.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for no clip -- a blob of no
+/// bytes -- among them.
+pub fn create_damage_blob(card: impl AsFd, clips: &[DamageClip]) -> Result<BlobId, Errno> {
+    let card = card.as_fd();
+    let rects: Vec<raw::drm::ModeRect> = clips.iter().map(|clip| mode_rect(*clip)).collect();
+    created(|request| raw::drm::create_rects_blob(card, &rects, request))
+}
+
+/// `clip` as the kernel reads it.
+const fn mode_rect(clip: DamageClip) -> raw::drm::ModeRect {
+    raw::drm::ModeRect {
+        x1: clip.left,
+        y1: clip.top,
+        x2: clip.right,
+        y2: clip.bottom,
+    }
+}
+
 /// The blob `make` made: the ID the kernel wrote into its request.
 fn created(
     make: impl FnOnce(&mut raw::drm::CreateBlob) -> Result<(), Errno>,
@@ -687,12 +733,13 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        AtomicRequest, Commit, Object, Plane, Property, PropertyKind, blob_of, c_name, committed,
-        created, plane_of, plane_resources_of, properties_of, property_of,
+        AtomicRequest, Commit, DamageClip, Object, Plane, Property, PropertyKind, blob_of, c_name,
+        committed, created, mode_rect, plane_of, plane_resources_of, properties_of, property_of,
     };
     use crate::drm::{
         ATTEMPTS, BlobId, ConnectorId, CrtcId, CrtcMask, FramebufferId, Mode, PlaneId, PropertyId,
     };
+    use crate::raw;
     use crate::raw::drm::PropertyEnum;
 
     /// A name as the kernel writes it into a fixed array of 32 bytes.
@@ -986,6 +1033,22 @@ mod tests {
         });
         assert_eq!(made, Ok(BlobId(41)));
         assert_eq!(created(|_| Err(Errno::NOTTY)), Err(Errno::NOTTY));
+        // A clip is handed to the kernel edge for edge.
+        let clip = DamageClip {
+            left: -3,
+            top: 5,
+            right: 7,
+            bottom: i32::MAX,
+        };
+        assert_eq!(
+            mode_rect(clip),
+            raw::drm::ModeRect {
+                x1: -3,
+                y1: 5,
+                x2: 7,
+                y2: i32::MAX,
+            }
+        );
         // A blob that shrank between two askings is asked again with
         // the room it says now, not read from the room it had.
         let mut asked = 0;
@@ -1046,8 +1109,9 @@ mod tests {
         assert_eq!(Commit::Flip(7).user_data(), 7);
         assert_eq!(Commit::Modeset.user_data(), 0);
         assert_eq!(Commit::TestModeset.user_data(), 0);
-        // A test of a commit that needs no mode set: TEST_ONLY alone.
-        assert_eq!(Commit::Test.flags(), 0x0100);
+        // A test of a commit that needs no mode set: TEST_ONLY, as the
+        // flip it stands for is made, without a wait.
+        assert_eq!(Commit::Test.flags(), 0x0100 | 0x0200);
         assert_eq!(Commit::Test.user_data(), 0);
     }
 

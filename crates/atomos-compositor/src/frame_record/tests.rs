@@ -76,6 +76,7 @@ fn show(
             at_us,
             finished_us: started_us + processor_us + gpu_us,
             sequence: None,
+            zero_copy: false,
         },
         at_us,
     );
@@ -155,6 +156,7 @@ fn slow_on(
                 at_us: at,
                 finished_us: started + processor_us + gpu_us,
                 sequence: None,
+                zero_copy: false,
             },
             at,
         );
@@ -568,6 +570,7 @@ fn a_frame_that_never_reaches_the_screen_is_found_by_the_record_s_own_deadline()
             at_us: at + I,
             finished_us: at + 3_000,
             sequence: None,
+            zero_copy: false,
         },
         at + I,
     );
@@ -774,6 +777,7 @@ fn a_monitor_gone_says_its_frames_and_one_plugged_is_watched_from_then() {
             at_us: at + I,
             finished_us: at + 1,
             sequence: None,
+            zero_copy: false,
         },
         at + I,
     );
@@ -947,6 +951,7 @@ fn a_frame_drawn_before_the_session_left_the_front_is_not_counted_as_it_comes_ba
             at_us: back,
             finished_us: at + 3_000,
             sequence: None,
+            zero_copy: false,
         },
         back,
     );
@@ -1059,6 +1064,7 @@ fn each_frame_is_said_with_its_presentation_and_whether_it_missed_its_blank() {
                 at_us,
                 finished_us: at_us,
                 sequence,
+                zero_copy: false,
             },
             at_us,
         );
@@ -1075,6 +1081,7 @@ fn each_frame_is_said_with_its_presentation_and_whether_it_missed_its_blank() {
                 drawn: drawn_of(detail),
                 sequence,
                 at_us,
+                zero_copy: false,
                 missed,
             },
         )
@@ -1154,6 +1161,7 @@ fn at_the_bound_the_frames_whose_fate_is_known_are_said_and_those_on_their_way_k
         at_us,
         finished_us: dispatched.dispatch_us + 2_100,
         sequence: Some(3),
+        zero_copy: false,
     };
     record.presented(0, &shown, at_us);
     assert_eq!(record.take_lines(false), None);
@@ -1165,6 +1173,7 @@ fn at_the_bound_the_frames_whose_fate_is_known_are_said_and_those_on_their_way_k
                 drawn: on_its_way,
                 sequence: 3,
                 at_us,
+                zero_copy: false,
                 missed: false,
             }
         ))
@@ -1192,6 +1201,7 @@ fn a_frame_whose_monitor_went_is_never_taken_for_a_later_frame_of_its_count() {
             at_us: 100_002,
             finished_us: 95_000,
             sequence: Some(3),
+            zero_copy: false,
         },
         100_002,
     );
@@ -1206,6 +1216,7 @@ fn a_frame_whose_monitor_went_is_never_taken_for_a_later_frame_of_its_count() {
                     drawn: later,
                     sequence: 3,
                     at_us: 100_002,
+                    zero_copy: false,
                     missed: false,
                 }
             ),
@@ -1781,6 +1792,7 @@ fn one_late_frame_at_a_still_picture_is_judged_at_three_deadlines() {
             at_us: flipped,
             finished_us: change + 4_000,
             sequence: None,
+            zero_copy: false,
         },
         flipped,
     );
