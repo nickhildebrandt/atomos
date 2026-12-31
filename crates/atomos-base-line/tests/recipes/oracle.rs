@@ -18,16 +18,25 @@ use super::{HERE, recipe};
 /// source, pin and key.
 #[test]
 fn the_oracle_guest_builds_the_release_the_line_pins() {
-    const GUEST: &str = "crates/atomos-testkit/data/selinux-oracle/guest.sh";
-    let root = std::path::Path::new(HERE).join("../..");
-    let page = std::fs::read_to_string(root.join("docs/build/selinux-oracle.md"))
-        .expect("the oracle's page");
-    assert!(page.contains(GUEST), "the page names the guest");
+    // The guest by one spelling: from the crate, as the test reads it, and
+    // beneath the repository's root, as the page names it.
+    const GUEST: &str = "../../crates/atomos-testkit/data/selinux-oracle/guest.sh";
+    let named: std::path::PathBuf = std::path::Path::new(GUEST)
+        .components()
+        .skip_while(|part| part == &std::path::Component::ParentDir)
+        .collect();
+    let named = named.to_str().expect("a guest named in UTF-8");
+    let page = std::fs::read_to_string(
+        std::path::Path::new(HERE).join("../../docs/build/selinux-oracle.md"),
+    )
+    .expect("the oracle's page");
+    assert!(page.contains(named), "the page names the guest");
     assert!(
         !page.contains("```"),
         "one definition of the guest, not the page's"
     );
-    let script = std::fs::read_to_string(root.join(GUEST)).expect("the guest's script");
+    let script = std::fs::read_to_string(std::path::Path::new(HERE).join(GUEST))
+        .expect("the guest's script");
     let value = |name: &str| {
         script
             .lines()
