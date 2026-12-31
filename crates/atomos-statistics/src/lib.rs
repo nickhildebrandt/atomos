@@ -47,6 +47,12 @@
 //!   it decided its point ([`BudgetSequence::of_set`], [`DECIDED`],
 //!   [`JUDGED_BY_ITS_POINT`]).
 //!
+//! - **Two coders' categories of the same items** agree as Cohen's kappa
+//!   says ([`Agreement`]): the agreement beyond chance as a share of what
+//!   lies beyond it, with its standard error -- the fault table's second
+//!   coding, read against its first ([measurement
+//!   0578](../../../docs/measurements/0578-the-fault-table-coded-twice.md)).
+//!
 //! The crate depends on nothing of this project, and of others on
 //! `thiserror`'s derive alone: it is a leaf every side of the workspace may
 //! reach.
@@ -66,6 +72,7 @@
 
 #![forbid(unsafe_code)]
 
+mod agreement;
 mod level;
 mod refused;
 mod runs;
@@ -73,6 +80,7 @@ mod sample;
 mod sequence;
 mod shift;
 
+pub use agreement::Agreement;
 pub use level::Level;
 pub use refused::Refused;
 pub use runs::{Evidence, Runs};

@@ -1,0 +1,469 @@
+hash	date	component	class	where	finder	should_have_found	escape	confidence	note
+2fe55602642	2026-12-28	testd	test	test	stage3	qemu	late	sure	F2 full look failed 22 machines: recorder counted an emptied copied-up /etc/ssh dir as a write; product right, check false-red
+10d4ba3ec11	2026-12-27	desktop	perf	product	unknown	perfgate	unclear	uncertain	follow-up of frames at rest: draw nothing at rest, attribute each frame to client/surface (M22.426); body names no finder
+9c34cf82740	2026-12-26	desktop	perf	product	laptop	perfgate	late	sure	test laptop latched 13 to 25 frames/s at rest: GTK time-0 motion faded overlay scrollbar forever
+9d04e0954b2	2026-12-27	compositor	perf	both	unknown	perfgate	unclear	uncertain	first moving frame after rest missed its refresh; overview frame judge also miscounted a drop (ESC-6, ESC-7)
+20547ee7091	2026-12-26	text-editor	perf	product	measurement	perfgate	late	uncertain	opening 10 MiB took about 4 s of main thread, up to 38 s loaded (measurement 0418)
+02359803b9d	2026-12-26	compositor	logic	product	property	property	ontime	uncertain	frame clock aimed a frame before the one in flight (older flip grid); a property fell and was split
+eaa73920468	2026-12-26	session-manager	integration	product	unknown	qemu	unclear	uncertain	session manager answered can-restart/power-off in another form than panel reads: Restart, Power Off, Log Out never offered on any image
+ca1c13295f4	2026-12-27	openssl	test	test	unknown	unit	unclear	uncertain	empty body; stat: raw/ssl/tests.rs only, tests' readers name the error their reads return
+6ceb06a14c1	2026-12-27	testd	race	test	flake	qemu	late	sure	prober removed netns before macvlan card; next client got Address already in use, 248 of 500 on a build VM (test's own ordering)
+07401a02d6b	2026-12-27	ci	ci	ci	unknown	unit	unclear	uncertain	fold row merge mixed two sides of one cell word by word and lost rows (see df8f5bba2bb)
+22a7c6a8f5b	2026-12-27	engine	env	product	measurement	faultinj	late	uncertain	build on a slow line ended by stage deadline instead of fetcher's own floor (M15.139, measurement 0452)
+a006c69381e	2026-12-27	testd	test	test	qemu	qemu	ontime	uncertain	xdp claim reused one discovery address; stale record from first asking made the gateway breaking test's claim hold wrongly
+a62a4d9ff27	2026-12-27	testd	test	test	unknown	qemu	unclear	uncertain	harness asked hardening:apparmor/nothing_denied though run left it out; daemon said no such claim, run failed as AppArmor denial
+66b4cd099d0	2026-12-27	cli	logic	product	unknown	unit	unclear	uncertain	protection show, validate and coverage show bound configuration differently, so claims/matrix could differ for same files
+6dd46a0dc76	2026-12-27	testd	resource	test	unknown	review	unclear	uncertain	dhcp-flood claim leased a fresh MAC per flood and never released it; pool could empty and turn later claims red by chance
+02b785853f8	2026-12-27	testd	test	test	qemu	qemu	ontime	sure	gateway breaking test: prober crossed private->dmz on echo port tcp/7 not 22/443 when claims left out; route claim failed every try
+d9e7f463cec	2026-12-27	ci	ci	ci	stage3	unit	late	uncertain	preflight of mechanism and flakes stages refused every plan on develop: 11 tools undeclared; path owner check kept only first package
+a79edc6eedc	2026-12-27	modules	build	docs	static	static	ontime	sure	rustdoc refused a public docs link to a private object name in the XDP ingress recipe
+697a6be690d	2026-12-27	conformance	build	docs	static	static	ontime	sure	oracles module made public; rustdoc refused its links to private rules and submodules
+dee35ba66c6	2026-12-27	ci	ci	ci	flake	perfgate	late	uncertain	commit stage read slower than its bound: whole-tree git status rehashed every file after sync; judged from gates' logs
+8a5bf1c123e	2026-12-26	ci	ci	ci	unknown	unit	unclear	uncertain	duration check compared a test against a warmer machine's runs and did not read every test file
+45de2dac4dc	2026-12-27	confinement	integration	product	unknown	qemu	unclear	uncertain	capability drop called capset with no caps; unit refusing @privileged syscalls killed the helper before its work
+a418c68efc5	2026-12-26	harness	test	test	laptop	unit	late	sure	laptop round 9 ran 15 min capture then archive refused: host name laptop occurred as a word in the harness's own sentence
+8d95bff44bd	2026-12-26	testd	integration	test	qemu	qemu	ontime	sure	read-journal synced via root-only Varlink socket; person reads failed Permission denied in 18 QEMU tests of train K
+2d9f365733b	2026-12-26	recipe	parse	product	unknown	unit	unclear	uncertain	meson run-check name read only up to first quote; names with quotes lost their run, refusal named by nothing
+30ae6378b1e	2026-12-26	testd	race	test	qemu	qemu	ontime	sure	journal read right after unit end missed last lines (plane_floor on build22); now reads after journalctl --sync
+12d5a9ebbfc	2026-12-26	testd	test	test	unknown	review	unclear	uncertain	clock_wait_unprivileged set clock by date: left clock behind, dropped kernel offset, woke cancel-on-set timers
+0dfba4234c5	2026-12-26	camera	logic	product	unknown	unit	unclear	uncertain	shown time counted dropped frames (2 s video held 0.87 s); WebM picture began up to 1 s after sound
+61ba2c640c4	2026-12-26	sound-recorder	integration	product	unknown	unit	unclear	uncertain	every FLAC said no length: encodebin's parser dropped the header the encoder rewrites at the end
+cd1dcf62a20	2026-12-26	secret-service	race	product	unknown	unit	unclear	uncertain	first call read together with auth was never answered; caller waited 30 s; same fault earlier in session manager
+b92ea17e39c	2026-12-25	testd	race	test	unknown	qemu	unclear	uncertain	a unit a breaker stopped could be restarted by another start within 40 ms; check judged an unbroken machine
+3b4a49453ba	2026-12-27	examples	integration	product	unknown	unit	unclear	uncertain	four stateless example machines left networks unbound, which validate refuses; new test validates every example
+892da5d521b	2026-12-27	fuzz	build	test	static	static	ontime	sure	clippy 1.101 lints (redundant_closure, chunks_exact_to_as_chunks) in two fuzz targets
+d84d515ce42	2026-12-27	testd	parse	test	qemu	unit	late	uncertain	multi-line why of a broken claim unescaped broke the line; red message of k3s:controllers never shown in cluster run
+02e6fb5d08e	2026-12-26	k3s	integration	product	unknown	qemu	unclear	uncertain	atomos-node wrote into systemd-owned root and workload cgroups; delegation and hugetlb handling corrected
+b39b29f31df	2026-12-27	base-line	ci	ci	unknown	unit	unclear	uncertain	bound of planned or replaced libraries was 22, should be 23 (gmp and zstd recipes ship two)
+48c7c71ac6f	2026-12-27	update	race	product	review	model	late	uncertain	publish restarted next server without quorum check; two of three servers or two shells ended etcd quorum (M5.244 defect row)
+53a5a2502c1	2026-12-27	power	race	product	unknown	qemu	unclear	uncertain	empty body; stat main.rs +6: power's line at stop lost its unit in the journal
+74d4cd267b6	2026-12-27	testd	test	test	stage3	qemu	late	sure	harness ended wait on oneshot unit's SIGTERM failure at every ordered reboot: QA's look of 35acee83df, nine reds, one cause
+a785dcd1c68	2026-12-27	testd	none	test	coverage	n/a	unclear	sure	stage 2 coverage found two unreachable lines in daemon main; binary exec via /proc/self/exe removes the branch
+14ae9b7816a	2026-12-27	testd	resource	test	qemu	qemu	ontime	sure	flagship breaking run: OOM killer killed atomos-testd, no summary, harness waited 30 min
+a948d0c0a6f	2026-12-27	ci	none	both	static	n/a	unclear	sure	train C's commits broke rules R's base added: test names, goldens, imports, row order, file length
+baeed1f0d37	2026-12-27	desktop	build	both	static	static	ontime	uncertain	train merge: C's interfaces and tests adapted to R's newer types, written in each other's form
+df8f5bba2bb	2026-12-27	deps	ci	ci	unknown	unit	unclear	uncertain	seven rows of dependency-direction.tsv garbled by fold rows word-by-word merge; data repaired
+a283ee67634	2026-12-26	compositor	logic	product	unknown	unit	unclear	uncertain	panel ended for a 250 ms hold charged for another gone client's cleanup; not reproduced in 202 ends
+19e237ac93a	2026-12-26	compositor	resource	product	measurement	qemu	late	uncertain	input read between pictures; kernel device queue overflowed and keys lost in 3 of 12 typing rounds on slow machine
+d010a92741d	2026-12-26	storage	logic	both	unknown	qemu	unclear	uncertain	home on plain pool owned by root after every start, Secret Service failed; claim encoded the defect as right
+bb721ddb36d	2026-12-26	compositor	resource	product	unknown	unit	unclear	uncertain	frame record kept counts of gone windows until a later commit; leak varied with timing (M0.438)
+092f47fabff	2026-12-25	desktop	logic	product	unknown	review	unclear	uncertain	app started over ssh said schema not installed, misleading; now says start from the session
+5f306ab261c	2026-12-25	kiosk	test	test	unknown	qemu	unclear	uncertain	drawing kiosk's devices claim asked for a console it cannot have; failed on every start
+109261714bf	2026-12-25	console	logic	product	unknown	qemu	unclear	uncertain	console holder in workload slice died with killed workload; consoles stayed on screen after session returned
+202a9d175de	2026-12-25	console	logic	product	unknown	qemu	unclear	uncertain	after logout no session came again: console holder stopped with session and bond kept session stopped
+bceb85f7326	2026-12-25	compositor	perf	product	laptop	hardware	ontime	sure	pointer plane buffer 256x256; laptop's idle lit desktop drew about 270 mW more
+4cd51cfd7aa	2026-12-25	console	build	product	unknown	qemu	unclear	uncertain	desktop image carried Console without atomos-console-host; every tab failed to start
+ec99bd75225	2026-12-25	desktop	race	product	flake	qemu	late	sure	apps started with bochs mode-set redraw; loaded red run 648 ms black, 9 of 10 green before, 10 of 10 after
+0580a114c1e	2026-12-25	console	resource	product	unknown	faultinj	unclear	uncertain	console process could be ended by OOM or a restart, losing the last way in
+c7b1da123d6	2026-12-24	network	race	both	unknown	qemu	unclear	uncertain	card used once up but before queue on; frames sent between dropped silently (browser, testkit namespaces, wires)
+89cb76870ec	2026-12-25	drivers	security	product	unknown	review	unclear	uncertain	bluetoothd had Debian's grant of every send on system bus; narrowed to BlueZ's calls
+3fb3ece8bcc	2026-12-25	compositor	logic	product	unknown	property	unclear	uncertain	after a slow frame, next frames shown before their aimed blank; half a transition in one refresh
+b59ac58946b	2026-12-25	ci	ci	ci	unknown	unit	unclear	uncertain	program ending after its deadline passed when driver looked only after the end: false green
+5e1d073e415	2026-12-25	ci	ci	ci	coverage	unit	ontime	uncertain	coverage stage reader misread desktop harness lines; Camera red under coverage kept without panic text
+e786047dfeb	2026-12-25	ci	ci	ci	stage3	unit	late	uncertain	unsteady-tests search asked for a branch the release machine lacks and ended at once every time: false green
+9cf6fc58702	2026-12-27	k3s	test	test	unknown	unit	unclear	uncertain	podresolver breaker restarts k3s without declaring it takes the voter; hand-written id list kept voter test silent
+80f8ca0cd43	2026-12-27	k3s	security	product	unknown	qemu	unclear	uncertain	k3s agent's resolver file named two public resolvers: pods' DNS left the member in the clear
+7587a13e427	2026-12-27	search	logic	product	unknown	qemu	unclear	uncertain	feed unit failed on a refused question; first start after update not counted good, machine rolled back
+867ae7aa1fa	2026-12-27	peer	parse	test	qemu	qemu	ontime	uncertain	kernel record interleaved on serial line after peak bytes; parser expected line end, two pushed tests failed
+b4cc2af5773	2026-12-27	cli	none	product	static	n/a	unclear	sure	device defined its own -n/--dry-run beside Rehearsal; rule CLI-035 one definition per long name
+4f1f4dd2175	2026-12-26	qr	logic	product	unknown	property	unclear	uncertain	large QR read and also said as an unread false symbol; side-by-side property found 9 cases in 100,000
+29fdf14ff39	2026-12-27	build	logic	product	unknown	unit	unclear	uncertain	task ceilings checked against installed memory, not MemTotal; 5 GiB desktop holds 988 tasks, not 1,123
+aef556f7500	2026-12-26	ci	parse	ci	fuzz	fuzz	ontime	sure	record time judged by length and last letter; ISO 8601 basic form with fraction misread; fuzzer found
+9a12b1e3916	2026-12-26	numerics	resource	product	unknown	property	unclear	uncertain	Calculator complex quotient etc. with far-apart operand parts gave no answer in time; now refused (M12.100)
+16109dd9c93	2026-12-25	tpm	parse	product	fuzz	fuzz	ontime	sure	.pcrsig reader skipped unknown members unchecked, accepted invalid JSON; security-adjacent; fuzz inputs now seeds
+b68918dbbc8	2026-12-25	ingress	test	test	unit	unit	ontime	uncertain	assessment tests wrote network statement via definition module that no longer writes it
+281edfdf588	2026-12-25	schema	build	docs	static	static	ontime	uncertain	train G's glossary words and rule ids not in base's generated glossary.yaml and rule table
+74bc0103852	2026-12-26	pdf	parse	product	unknown	fuzz	unclear	uncertain	object answer depended on read order; xref table trusted until first wrong entry, last page could be blank
+d3aca3df14f	2026-12-26	update	env	product	laptop	faultinj	late	uncertain	trial waited 120 s for a set clock; a laptop on a train waited 127 s, one switched off early spent a try
+d615d5a6df6	2026-12-27	build	integration	product	qemu	qemu	ontime	sure	TasksMax=1 on bluetooth.service; systemd 257 forks a setup helper; test hung 900 s on followers' line
+5fc3c62c83a	2026-12-27	layers	race	test	qemu	qemu	ontime	uncertain	V's effect: fork_bomb failed; release FIFO unlinked before 4th attack unit opened it, bombed at once; stuck note added
+12b1f8e0681	2026-12-26	testing	race	test	unknown	unit	unclear	uncertain	second attack-cleanup wait missed stopping units, timed-out claims, unitless groups; unjudged verdict added
+2a6150cc1c4	2026-12-25	media	race	product	unknown	review	unclear	uncertain	GStreamer init on worker while GTK registered types on main: two writers corrupted GLib heap
+a8c6a429e7c	2026-12-25	firewall	logic	product	unknown	qemu	unclear	uncertain	SYN proxy's own answer tracked; client reconnecting from same port refused by cookie
+d32a7a081c1	2026-12-25	net	parse	product	review	unit	late	sure	PPP credential writers could panic past 255 bytes; archreview R32-13
+a3fa3fa6d57	2026-12-25	testd	race	test	flake	qemu	late	sure	test card called ready by flag also set in unknown state; first frames dropped under load, 9 of 300 runs
+9d3233e8fc1	2026-12-25	replication	race	product	property	model	ontime	uncertain	successor took volume over on stale watched copies; old behaviour fails the model at known seeds
+d348b04a8ba	2026-12-26	reactor	security	product	unknown	unit	unclear	uncertain	peer sending half a TLS record kept a thread spinning (perf/DoS); 111 of 111 turns unwaited before
+69eec27f69e	2026-12-26	testd	race	test	stage3	qemu	late	uncertain	journald filed reader's last datagram lines under no unit; floor went unsaid on three of four looks (plane_floor)
+403dde61ab5	2026-12-26	testd	race	test	unknown	qemu	unclear	uncertain	not-said claim read only unit's lines; line sent just before exit lost its unit, claim false green
+876113687bc	2026-12-26	audio	race	product	unknown	qemu	unclear	uncertain	card set up twice (alsa-utils and atomos unit); second could reset volumes while a session played
+baf6b1fe2e4	2026-12-26	qemu	env	test	unknown	qemu	unclear	uncertain	QEMU 10.0 resets monitor connection after quit, 600 of 600 measured; harness took it as error
+e73a78e2beb	2026-12-26	dns	security	product	unknown	qemu	unclear	uncertain	router asked root servers in plain DNS beneath threat-list zones; 67 packets before, none now
+1e590e43560	2026-12-26	desktop-kit	ui	product	unknown	qemu	unclear	uncertain	context menu sized before GTK separators: Files lost Star, Move to Trash cut a pixel short
+fef85d74a19	2026-12-26	update	logic	product	unknown	qemu	unclear	uncertain	unset clock kept old minimum version silently; raise re-ran six times in 8 s on reload (measurement 0415)
+8906e9f0af1	2026-12-26	bus	race	both	unit	unit	ontime	uncertain	broker wrote a line in five pieces, interleaved; refusal at stop never told; red test also clobbered file position
+c6ffd571b8c	2026-12-26	testd	test	test	unknown	review	unclear	uncertain	claims and breakers took a cluster voter without checking the others keep quorum
+8355eb23eea	2026-12-26	prober	perf	test	qemu	perfgate	ontime	sure	fw_cfg read page per read: prober silent 77 s and 150 s; flagship 1978 s before, 1559 s after zstd
+810caf5e496	2026-12-26	ci	resource	ci	qemu	review	late	uncertain	effect stage scope landed in app.slice outside run memory bound; build23 host hung once, QA watcher stopped run
+7237d310d2d	2026-12-26	layers	test	test	qemu	qemu	ontime	sure	tasks_from_the_start relied on journal's bound; any journal restart made it fail every later round (A's effect)
+da2d046cafb	2026-12-26	testing	race	test	qemu	qemu	ontime	sure	fork_bomb cleanup waited 5 s; bombs exited 13 s later; thread_bomb: unit already loaded (QA's effect, build22)
+51554e8c552	2026-12-26	layers	resource	product	qemu	qemu	ontime	uncertain	workload slice held 80% of tasks (101,752); fork bomb left ~21,000 procs, watchdog reset; later claims failed
+1879f4bc974	2026-12-26	layers	resource	product	qemu	qemu	ontime	uncertain	workload bound ignored other slices' reservations; 1.25 GiB kiosk browser OOM-killed in 18 of 24 traced boots
+aa323fb08b8	2026-12-26	testing	resource	test	qemu	qemu	ontime	sure	fork bomb claim started nothing for 194 s; PID 1 killed 45,890 procs one by one; answer past harness 10 min
+fc5877507d4	2026-12-26	generated	build	product	static	static	ontime	uncertain	resolved-features.tsv, dependencies.md, deny.toml not regenerated over the rebased train line
+ff474dc466b	2026-12-25	testkit	test	test	flake	unit	late	uncertain	tests left processes behind and raced (windows, clocks, identity, recorder, Bluetooth); fifth flake round
+098ff4da05d	2026-12-25	pdf	resource	product	unknown	unit	unclear	uncertain	pages still referenced what the reader's budget let go, so the memory bound did not bound
+1e2235aa19b	2026-12-24	conformance	ci	ci	unknown	unit	unclear	uncertain	change rule judged commit by commit; six ways past it (false green); now whole change vs base
+39d57addbbf	2026-12-26	fetch	build	both	static	static	ontime	sure	after laying two mends: rule 35 found unlisted literals, rustdoc refused STILL's private links
+42b3211a97b	2026-12-26	test-image	race	test	qemu	qemu	ontime	sure	serial-getty hung up and flushed ~750 bytes of daemon answers on loaded host; desktop:no-kiosk answer lost
+835a21341bd	2026-12-26	engine	race	test	flake	unit	late	sure	watchdog test helper shell reaped its child, pidfd refused (ESRCH); FAILED in 16 logs of train I's tier
+5d107daa948	2026-12-26	fetch	integration	product	flake	faultinj	late	uncertain	pin stage allowed 158 s, fetcher waited 512 s per attempt; stalled host never given up; threat-feed test red twice
+a520484b98a	2026-12-26	qemu	test	test	qemu	qemu	ontime	uncertain	Ubuntu tests stale: init now needs recovery key typed back; variables changed to list form, schema-mismatch
+931e00f31a0	2026-12-26	update	integration	product	qemu	qemu	ontime	sure	after b9093ee186 no image said its floor; 8 GiB plane machine held updates:hardware (effect of 67f493f77c)
+ec7c3cdfcb3	2026-12-26	exhaustion	race	test	flake	qemu	late	uncertain	attacks waited fixed 120 s (fds 15 s); busy host attacker still advancing, claim failed with base untouched
+68ef9b62854	2026-12-26	qemu-tests	test	test	qemu	qemu	ontime	sure	Both Ubuntu tests failed at 0.0 s in the effect run: shipped() since 79c59b1a4f took no command line; tests take atomos from the effect stage's directory again
+76d36664cf1	2026-12-25	engine	logic	product	unknown	unit	unclear	uncertain	On the ELF reader's base a unit's program path round a loop of links went on where the one walk refuses it; how seen not said
+d3e1b771063	2026-12-25	ci	ci	docs	unknown	static	unclear	uncertain	Empty body; spec README row paths after a test split (fold fixup), 1 line
+53aa9b55456	2026-12-25	ci	build	ci	unknown	static	unclear	uncertain	Empty body; atomos-ci relayed text owned not borrowed, 4 lines (likely compile/lint fixup)
+d5080f3965e	2026-12-25	several	integration	both	unknown	static	unclear	uncertain	Empty body; renames made to use the one mover (rule disallows std::fs::rename) and two long tests explained; fold fixup
+a3d1eb05d95	2026-12-25	ci	build	ci	unknown	static	unclear	uncertain	Empty body; ci lists (owners, polls, durations), resolved features and manifest order after a file split
+c386429b3b9	2026-12-25	conformance	ci	ci	unknown	unit	unclear	uncertain	Empty body; the accounts rule was not registered in the conformance registry (check not run), engine row doubled
+93f62a60093	2026-12-24	authority	security	product	unknown	review	unclear	uncertain	polkit imply let a non-admin reach an unclassified action through a classified one; table counted only named actions
+977bb9a627e	2026-12-24	archive-manager	security	product	unknown	review	unclear	uncertain	Listing quadratic, looped forever on a root-path entry, not cancellable (perf/resource); added files followed links (TOCTOU)
+a06444729c3	2026-12-24	state	logic	both	unknown	review	unclear	uncertain	Warning cited wrong RFC 2131 section; leases state check did not hold each lease to its holder
+6b2cbebc06b	2026-12-24	engine	integration	product	qemu	qemu	ontime	sure	Measuring drop-in ReadWritePaths= gave testd a mount namespace hiding credentials; ssh:host_key_kept failed in every measured machine
+0a085a30e9e	2026-12-24	ci	ci	ci	unit	unit	ontime	sure	Gate's per-program user namespace: six of nine environment.rs tests failed "write to uid_map failed"; not listed beside offline/sandbox
+7099a49b23a	2026-12-24	engine	logic	product	property	property	ontime	sure	Closure chose provider by priority, essential walk by name: one laid as unneeded rest; found by the property, now 20,000 archives
+406413e24de	2026-12-24	host	security	product	unknown	review	unclear	uncertain	Ubuntu AppArmor profiles gave the user namespace to all of atomos: a preload/tracer could make a namespace and network
+107afcd68a9	2026-12-24	update	test	test	qemu	qemu	ontime	uncertain	F2 breaker QEMU test counted TPM minimum 31 days past the image version (= today): floor enforced, record lost never read
+d810d440107	2026-12-24	testkit	none	test	coverage	n/a	unclear	sure	Coverage found six then sixteen unreached lines of the test http server after the fold; dead carrier code removed
+571e4711b87	2026-12-24	hardening	integration	product	unknown	review	unclear	uncertain	udisks mount_options.conf laid on every machine and its claim asked machines without udisks; now follows udisks2 declared
+4b7757d17c6	2026-12-24	text-editor	race	both	flake	unit	late	sure	Text typed while a read found nothing was never drafted (lost on crash); popover test 7 of 120 runs red; base 2 of 480, fix 0 of 480
+a97a696d416	2026-12-24	hardening	security	product	unknown	review	unclear	uncertain	systemd took credentials from firmware tables and hypervisor device into units/files/mounts; generators masked, 13 effects checked
+4185e3753db	2026-12-25	confinement	logic	product	coverage	unit	ontime	sure	A failed syscall allow-list silently became an empty list, program died at first call with no reason; fallback line no test reached
+ea794690a0d	2026-12-25	bus	security	product	unit	unit	ontime	sure	Fold dropped generic fcntl rule: broker filter let every fcntl run; its own test said so (exit 0 after F_GETFL where SIGSYS wanted)
+b913b2a6cad	2026-12-25	compositor	none	both	coverage	n/a	unclear	sure	Coverage named an unreached arm of the manager-owner answer in starting.rs; made one tested function
+0c610add2a7	2026-12-24	bus	integration	product	unknown	unit	unclear	uncertain	Broker code set non-blocking/copied descriptors by fcntl beyond what its F_GETFD-only filter allows; moved to creation/accept4
+d354001380e	2026-12-24	picture-loader	security	product	unknown	unit	unclear	uncertain	Picture loader's seccomp filter now judges fcntl by command, ending the process on all but the one std query
+e442bf6594f	2026-12-24	testkit	race	test	flake	unit	late	sure	Test server counted a fetch only after closing the connection; a client could see count 0, as a test did under coverage
+aa35913db19	2026-12-24	install	logic	product	review	unit	late	sure	install --disk never checked the device's serial: a typo wrote another disk (archreview-r19 R19-7)
+de37feb0909	2026-12-24	cache	logic	product	unknown	property	unclear	uncertain	Hard-linked file weighed under the first name; name gone left it weightless, cap of 0 bytes left the file in cache
+9e8979776bc	2026-12-24	cache	env	product	property	property	ontime	sure	XFS reads a one-block file as two while allocating (race); collection weighed twice; property found block freed more than weighed
+826e511f7b9	2026-12-24	jinja	parse	product	unknown	fuzz	unclear	uncertain	Scoping leaks, unbounded constant folding, -x.y refused, safe mark lost, lines past 65,535 misnamed, stack overflow on long chains
+dcb9b6b9f65	2026-12-26	journal	resource	product	qemu	qemu	ontime	uncertain	On a full ZFS pool journald rotation charged 343 MB vs 295 MB left; file refused in 3 rounds of 8; 16 MiB files then 16 of 16
+a9472066df0	2026-12-25	layers	test	test	qemu	qemu	ontime	sure	Kill claim compared whole ruleset/links: k3s and flannel's own changes on a cluster node counted as the base's
+f94ce84d0b7	2026-12-25	layers	test	test	unknown	unit	unclear	uncertain	Claim read unit Result, reset to success at each start: a later killed/failed run passed (false green)
+d3bb462477f	2026-12-25	networks	race	test	qemu	qemu	ontime	sure	PPPoE claim compared two programs' journal times: false red on a correct dial; vault test read prompt before it existed
+4cdbe18b14c	2026-12-25	session-manager	race	product	unknown	unit	unclear	uncertain	Loop waited on sockets while connection held a buffered message: early calls hung 30 s; unmended 93 timeouts in 27 rounds
+de9553a4e2f	2026-12-25	layers	test	test	unknown	unit	unclear	uncertain	Base run judged kept unless systemd recorded this very run succeeded; killed/failed restarted runs stay a loss
+ba823473d52	2026-12-24	camera	logic	product	flake	unit	late	uncertain	Two memory faults ended camera tests by chance; causes in measurement 0345; pipeline fixed, tests hold both
+581d22f0878	2026-12-24	permissions	logic	product	unknown	property	unclear	uncertain	"never" for a grant nothing can name again was refused with the grant left standing
+35796ab86ee	2026-12-25	calculator	logic	product	unknown	property	unclear	uncertain	Edit weighed beforehand missed a separator outside a number after regrouping; now judged by the finished expression
+7ef7fe7a0b4	2026-12-25	node	race	product	flake	qemu	late	sure	k3s:started failed by chance on node2: datagram from an ended process lost its unit in journald; now uses the stream
+46b474647e5	2026-12-25	exhaustion	test	test	qemu	qemu	ontime	sure	Three QEMU findings: claims left stand-ins (failed 3 hardening claims), dispatcher judged lost, fork_bomb 10 s bound too short on 16 GiB
+f09d1ab3058	2026-12-25	updates	resource	test	qemu	qemu	ontime	sure	Claim's pipeline ran five tasks under TasksMax=4: "fork rejected by pids controller" in router QEMU run; held only by bash retry
+386415e7aa4	2026-12-25	networks	test	test	qemu	qemu	ontime	sure	serves_nothing/external held while broken on PPPoE link (Kea cannot serve there); found in flagship breaking run
+f41e488ab47	2026-12-25	exhaustion	race	test	qemu	qemu	ontime	sure	fork_bomb attack units ended at RuntimeMaxSec 40 s before the held-up check read refused forks from the gone cgroup (test timing)
+8853fabc309	2026-12-25	layers	test	test	qemu	qemu	ontime	sure	Kill claim restarted only units with cgroup dirs: k3s in auto-restart was cancelled, k3s:voters failed, node2 never joined
+bd2486aa9c8	2026-12-25	pppoe-simulator	test	test	qemu	qemu	ontime	sure	Provider simulator moved address on refused sessions; pairwise v5: firewall:unspoofed/lan and dyndns:kept failed
+258dafbae25	2026-12-25	network	race	product	qemu	qemu	ontime	sure	NetworkManager dialled PPPoE before vault open: v5 saw twenty sessions refused at CHAP in 1.5 s; ordering, NM 1.52.1 limit
+0e61ccfe988	2026-12-25	several	none	docs	unknown	n/a	unclear	uncertain	Docs of the grant said more than it holds; camera record order and stood_in tests added
+28db1e9f661	2026-12-25	storage	resource	product	qemu	qemu	ontime	sure	disk_fill journal red on train 3: reservation only journald's tenth; ZFS charges dirt 24x; 4 KiB file refused 9 of 10
+90f2d0a676c	2026-12-25	compositor	integration	test	unknown	unit	unclear	uncertain	Fold fixup: secondlogin session start meets the test kit's logind stand-in and golden
+f9a19367a07	2026-12-25	several	integration	both	unit	unit	ontime	sure	Train fold: many stage 2 reds on 3fbb8dfda6 and a4a0757ce7 (lists, goldens, catalogues, renames, counts) where lines met the base
+d0588d00744	2026-12-25	peer	security	product	unknown	review	unclear	uncertain	A person's scope named as Settings was served as Settings by Bluetooth and could pair; a name granted by itself
+691c58326af	2026-12-24	several	integration	test	static	static	ontime	uncertain	Fold: base's property tests lacked the testkit configuration (C-TESTCODE-5/3), goldens took new settings
+450342f95da	2026-12-24	several	integration	both	static	static	ontime	uncertain	Fold: train's lines brought four renames where the base disallows std::fs::rename
+1c17006e454	2026-12-24	several	integration	test	unknown	unit	unclear	uncertain	Fold: train's tests meet bootslower's failing waits and timers that install their service
+392a388eb90	2026-12-24	testkit	test	test	unknown	review	unclear	uncertain	Testkit waits returned silently when patience ran out or QEMU ended; now fail naming why; router test 28 to 12 min
+a90e9e33fca	2026-12-24	boot	logic	both	unknown	qemu	unclear	uncertain	Clock nothing can set waited out every bound: daemon round ended 695 s after start, test passed without the summary
+ea2cd495b6a	2026-12-24	several	integration	both	unknown	static	unclear	uncertain	Fold of P, U, O with stack 2: names, rule ids, property configs, length bound, fixtures
+79c59b1a4fd	2026-12-24	ci	ci	ci	qemu	qemu	ontime	sure	Effect stage never built the uncarried device signer: its four machines' tests found no target/release/atomos-device-signer
+172f8e8507c	2026-12-24	device-signer	security	product	unknown	review	unclear	uncertain	Signer read a request before judging the caller: unit admitted to nothing held it up to 5 s per connection (DoS, resource)
+46dc8277dfc	2026-12-23	engine	parse	product	unknown	fuzz	unclear	uncertain	Year 0000 in January/February underflowed days_since_1970; signed year in Release Date accepted
+be5eeca2a83	2026-12-24	several	integration	both	static	static	ontime	uncertain	Fold: layers' proptest blocks lacked kit config, rules lacked ids (C-TESTCODE-6, C-WAITS-1, C-ACCURACY-1)
+973d30f2aef	2026-12-24	storage	resource	product	unknown	qemu	unclear	uncertain	Places' room too small on full pool: ZFS charges writes 24x per txg; at 16 MiB clock/timer writes refused, at 64 MiB keyring
+59b1b791f15	2026-12-24	several	integration	both	unknown	static	unclear	uncertain	Fold: session and image blocks meet the layers' design (bus names, module identity, logind stand-in)
+7c31e8baf50	2026-12-23	state	integration	product	unknown	qemu	unclear	uncertain	systemd timer records not a kept place: a persistent timer's run missed while off was not made up
+8d677ffd3bf	2026-12-23	testkit	test	test	unknown	unit	unclear	uncertain	Program tests restarted their wait with every skipped line: a repeating program held the run until the step ended it as a hang
+22531f14ece	2026-12-23	image	logic	product	unknown	unit	unclear	uncertain	Slot plan used the disk's size, not the sectors the partition table allows
+91dd14c24e7	2026-12-23	system-monitor	test	both	coverage	unit	ontime	sure	Coverage of reader.rs depended on timing: closed-descriptor arm reached only by chance in one live test
+cda773eb83d	2026-12-25	compositor	logic	product	unknown	unit	unclear	uncertain	Late frame aimed at a moment gone: animation stepped back behind the frame shown (visible ui)
+abdca5e9b10	2026-12-25	desktop	integration	product	unknown	qemu	unclear	uncertain	Drawing step closed the GPU last before the compositor: kernel restored console picture, black until first frame
+e75685f298e	2026-12-25	time	race	product	flake	property	late	sure	Clock set ~100 s late in about one start of four on loaded VM: answer order (upstream ntp-proto rules); develop 116 s in 7 of 70
+8fa3181b026	2026-12-25	time	logic	product	unknown	unit	unclear	uncertain	Adopted ntp-proto filter used round trip in s as variance in s^2: sources >15 ms counted only after 8th sample (2 min)
+9a89eebabdf	2026-12-25	files	race	product	flake	unit	late	sure	File actions ran in GIO-thread check order: coverage capture handed open-folders reversed; 200 runs at 32 at once after
+a251e123a6d	2026-12-24	ci	ci	ci	coverage	faultinj	ontime	uncertain	Process killed while LLVM wrote its profile left a torn file; llvm-profdata refused it and the coverage stage stopped
+3f195ad29e5	2026-12-24	journal	perf	product	fuzz	perfgate	ontime	sure	Rust 1.101 resize in debug build: seed took ~540 ms vs ~100 ms, past fuzz stage budget 250 ms (toolchain change)
+66d37c8f849	2026-12-24	compositor	security	product	unknown	unit	unclear	uncertain	Greeter/lock old buffer (password dots) drawn on return from dark; half-typed password kept; one subcase 1 in 16 runs
+6f34058a87a	2026-12-24	compositor	integration	product	laptop	unit	late	sure	Popup grab granted only press serial; GTK menu by key release dismissed, window took no press (ESC-4, test laptop)
+7969447d6d7	2026-12-24	wayland-scanner	parse	product	unknown	fuzz	unclear	uncertain	Scanner accepted invalid protocol XML and generated wrong code for untyped new_id beside registry's and two new_ids
+78222f44685	2026-12-24	camera	logic	both	unit	unit	ontime	uncertain	Camera stall unreported; shown by the test's own pipewiresink stalling waiting for a buffer (test camera fixed too)
+0d7623d2673	2026-12-25	ci	ci	ci	unknown	unit	unclear	uncertain	Pairwise test's time judged by the previous day's variant: 312.6 s vs level 177.5 s, two runs red with every claim held
+ceea97d7a55	2026-12-25	desktop	race	product	qemu	qemu	ontime	sure	Second login: path unit watch refused (EACCES) on recreated runtime dir, apps never started; red in two effect runs, timing
+d9f9b7c3460	2026-12-24	testd	test	test	unknown	review	unclear	uncertain	A failed stat stood in as block size 0 in a pool fill, misreporting the file as larger than the bound
+ef2c9258ee8	2026-12-24	testd	env	test	qemu	qemu	ontime	sure	OpenZFS frees removed blocks only at txg sync: next fill refused at zfs create (red of mirrored.rs:279); zpool sync gave 684 MB
+ed91cff0f8a	2026-12-24	compositor	perf	product	qemu	unit	late	uncertain	Under load stop's passage concealed over 2.4 s in 4 frames, 3.2 s after stop, past bound; QA effect stage on stack 2, develop too
+7b7c25955ca	2026-12-24	console	race	product	flake	unit	late	sure	Host asked manager's owner after subscribing; manager leaving between failed it_serves_until_the_bus_ends now and then under coverage
+2dcb1febf09	2026-12-24	desktop	logic	product	unknown	review	unclear	uncertain	Calculator/converter/clocks/EGL failures unsaid or misreported (converter emptied entry before clipboard read)
+f748c3725a9	2026-12-24	sound-recorder	logic	product	unknown	review	unclear	uncertain	Damaged waveform cache not reported with reason; now said at warning and rebuilt
+75c1b32082f	2026-12-23	keyring	perf	product	unknown	review	unclear	uncertain	Keyring polled for NetworkManager again and again instead of waiting on the bus (M4.142)
+52c7fb8500e	2026-12-23	scand	race	product	unknown	unit	unclear	uncertain	Cancelled page told in two places; answer depended on which noticed first
+8a2553002d2	2026-12-24	recipe	parse	product	fuzz	fuzz	ontime	sure	AFL found read_meson_options asserting on an option with an empty name
+f10521da7d9	2026-12-24	time	logic	product	qemu	qemu	ontime	sure	First setting under 1 s floor marked clock synchronised while up to 1 s wrong; effect run line J time:nts_served red on gw-berlin
+232996092b6	2026-12-24	testd	race	test	qemu	qemu	ontime	sure	Mend ended before NetworkManager finished starting; it re-started wpa_supplicant: "Job ... canceled" in WLAN breaking run
+84032c237bf	2026-12-23	init	logic	product	unknown	qemu	unclear	uncertain	First program left the ESP mount unclean every start; kernel warned twice a boot (M7.68)
+49c54f22a7d	2026-12-23	zfs	integration	product	unknown	qemu	unclear	uncertain	zed drop-in replaced ExecStart; OpenZFS now configured with zed's run-time directory
+92d24683901	2026-12-24	compositor	race	both	flake	unit	late	sure	Overview passage test fell under coverage on loaded VMs in four lanes: late first frame jumped; frame clock gave two frames on exact blank
+d40b21f0075	2026-12-24	shell	race	product	flake	unit	late	sure	First ask's answer crossed ItemsChanged, bar rows rebuilt: swatch unmapped, 5 of 2,160 runs red; none of 960 after
+748a6995447	2026-12-23	shell	ui	product	unknown	unit	unclear	uncertain	Quick settings toggle named directly instead of labelled by its menu button
+123ee529f35	2026-12-23	scanner	ui	product	unit	unit	ontime	uncertain	Scanner page item did not notify on rotation/crop, view kept old width; found by new property-notification conformance check
+0cc9ea4e4c3	2026-12-23	sound	perf	product	unknown	review	unclear	uncertain	Microphones' provider retried every two seconds instead of starting once by its socket (M22.300)
+fef0f411bc7	2026-12-23	compositor	resource	product	unknown	unit	unclear	uncertain	One application with many windows could end the shell's panel; shell now told as it can take them
+2bb4bdf229b	2026-12-24	openpgp	logic	product	unknown	unit	unclear	uncertain	Subkeys of a pinned primary signed nothing: releases of OpenSSL, expat and pcre2 refused
+3545ec60a4c	2026-12-23	openpgp	security	product	unknown	review	unclear	uncertain	A second certificate in a pinned key file could sign a release
+20cf49be974	2026-12-24	engine	resource	product	qemu	faultinj	late	uncertain	Fetch phase 30 s limit shorter than fetcher's 71 s retry on a lost request; effect run (21 QEMU tests) ended a build; config mismatch
+082b8f16b81	2026-12-24	testkit	test	test	qemu	qemu	ontime	sure	Setup QEMU UKI fixture os-release lacked NAME after fdff7b0cd0: no @setup boot entry; real images fine
+ab3d2ec6d5e	2026-12-24	time	perf	product	static	static	ontime	uncertain	atomos-time wait polled the kernel mark every 250 ms (listed in ci/polls.tsv); now inotify and timer
+698eb21cd5e	2026-12-24	conformance	ci	ci	unit	unit	ontime	sure	C-CRYPTO-1 red on a workspace without atomos-openssl: driver's whole-tier tests ran red
+a1a98772947	2026-12-24	network	security	product	unknown	review	unclear	uncertain	PPPoE profiles did not pin CHAP; PAP/EAP/MS-CHAP not refused; per Q-547 answer, PAP only if acknowledged
+9b5ddeaf1e6	2026-12-23	https	security	product	unknown	review	unclear	uncertain	Own endpoints accepted a TLS stream ending without close_notify (truncation); decision 0261 ruling
+34dc9b327fa	2026-12-23	openssl	security	product	unknown	unit	unclear	uncertain	BIO did not report stream end: a cut-short TLS stream read as clean end, last record's bytes silently lost
+c8c8d46b0be	2026-12-23	journal	env	product	unknown	unit	unclear	uncertain	Wrong clock or failed read could remove journal files (dated by name; removal after a clock step)
+3fb90f835f0	2026-12-23	journal	env	product	unknown	qemu	unclear	uncertain	journald age limit after a forward clock jump deleted old entries incl. the jump's record (M7.56)
+7474d9b8e6a	2026-12-23	updates	security	product	qemu	qemu	ontime	uncertain	Updater's clock waits ran outside sandbox with all caps (CAP_BPF, CAP_SYS_ADMIN) up to 5 min (ingress:privilege_unheld)
+ba4cd107415	2026-12-23	time	security	product	unknown	review	unclear	uncertain	Time server chain judged at an unset clock's moment, not re-judged once set; server name rule split
+328f4fb8d52	2026-12-23	vault	logic	product	unknown	unit	unclear	uncertain	a build on another computer quietly made a second vault nothing opens; now stops before writing; finder not said
+bb82cae8b26	2026-12-23	ci	ci	ci	unknown	unit	unclear	uncertain	release lists laid by steps without one table; a step that leaves none now stops the lay (M0.236); finder not said
+247899385a2	2026-12-24	ci	env	ci	unit	unit	ontime	uncertain	13 catalogue tests need subordinate ID map; in the runner's user+net namespace uid_map refused (EPERM); reproduced on build VM
+d420cee53ec	2026-12-24	ci	ci	ci	unit	unit	ontime	uncertain	runner refusal reached the gate as said nothing of this step 171 times, traceback far above; diagnostics gap seen in stage 2
+0e90dd45276	2026-12-24	ci	integration	ci	unit	unit	ontime	sure	fold left an empty .network mark over the recorded network; test-programs.py refused every step; stage 2 affected job failed 171 steps
+e5e7360fded	2026-12-24	ci	integration	ci	static	static	ontime	uncertain	line K renamed a sleeping test; its ci/pauses.tsv row still named the old name; sleep rule
+92927918907	2026-12-23	ci	integration	ci	static	static	ontime	uncertain	fold mends on stage 1 processor time: replay test wait via named pipe, stale paid/poll rows, golden; finder implied by rules
+2f1cc5adfa6	2026-12-23	ci	integration	ci	static	static	ontime	uncertain	fold mends on cirust5c: new waits kept as listed debts, doc token fit, test copies, ledger count; rules found them
+be3f3a9a256	2026-12-23	cli	none	docs	static	n/a	unclear	sure	C-DOCS-2 example for atomos journal verify still named copy and escrowed key removed 12-22; stale doc example
+2b46914a023	2026-12-23	fuzz	build	test	fuzz	static	late	sure	fold made bless a tuple variant; command fuzz target still destructured a struct variant: fuzz targets did not build, replay stage failed
+28b2afcf069	2026-12-23	ci	env	ci	measurement	unit	late	uncertain	machine-bound tests ran outside a namespace mapping subordinate IDs; now run in the stage's namespace (measurement 0231)
+6fc4a3781bc	2026-12-23	ci	ci	ci	unknown	unit	unclear	uncertain	a breaker inherited the gate's variables so a gate setting could decide its verdict; now a closed set (M0.222)
+bed669823ca	2026-12-23	testkit	race	test	flake	unit	late	sure	test race in test: refusal count read once before receiver thread counted; failed twice with 2; forced delay 20 of 20; product was right
+f434ea4db47	2026-12-23	ci	integration	both	static	static	ontime	uncertain	fold onto final base: base's pauses refused by sleep rule, features list, supervisor test imports, unused helper
+b12a7db5617	2026-12-24	audit	logic	product	laptop	qemu	late	sure	makeshift list lacked libvdpau1 reportbug hook; examples/laptop-desktop build refused; seen on the laptop
+5fb314f1e22	2026-12-24	testd	test	test	qemu	qemu	ontime	uncertain	4 VM tests failed traffic:encrypted: way probe asked root NS over UDP; WLAN classification took AP frames as the machine's
+388fccb2a41	2026-12-24	audit	logic	product	qemu	qemu	ontime	sure	effect run found ten files (vim less.sh, wpa hooks, alsa rules) the first makeshift list missed; docbuild red on line K too
+886d1ba5d66	2026-12-24	dyndns	security	product	qemu	qemu	ontime	sure	atomos-dyndns sent SOA query and TSIG update on tcp/53 in the clear; line K's vault test (traffic:encrypted) found it
+3060d80b0d8	2026-12-24	audit	logic	both	review	review	late	uncertain	eight gaps a review found in the makeshift audit: links, unit word parsing, non-list lists, base not a commit, unaudited examples
+779ac63e662	2026-12-23	conformance	ci	ci	coverage	unit	ontime	uncertain	digests rule had two unreachable branches; inseparable source now judged whole; implied by coverage
+213c10e3268	2026-12-23	compositor	logic	product	unknown	unit	unclear	uncertain	logout concealed at once with fewer than three timed frames; now fades with bound; Camera without bus sentence
+923efb725b9	2026-12-23	testd	test	test	unknown	review	unclear	uncertain	a failed command's report cut to 60 chars, losing the deciding clause; diagnostics in harness
+7ca574f3c12	2026-12-23	build	logic	both	unit	unit	ontime	uncertain	line K exploratory stage 2: build record missed programs, name server tests lacked admin network, booted test read host hash impl
+56345535096	2026-12-23	compositor	env	both	qemu	qemu	ontime	uncertain	logout test: Camera failed without portal; 200 ms fade on CPU-drawn screen slower than a frame; test judged by 5 s wall clock
+9ac891764e6	2026-12-23	ci	security	ci	unknown	review	unclear	uncertain	rust-toolchain.toml exported unread before jobs ran by it (open item of 3235b7f29b2, M0.83); now one strict reader
+7dfe6e0b000	2026-12-23	examples	integration	product	unknown	qemu	unclear	uncertain	office router had no admin network so updates could not reach it; also laid programs, realtime ceiling, device naming (M0.274)
+91cac8f67ac	2026-12-23	testkit	test	test	unknown	unit	unclear	uncertain	test's expected display device did not follow the machine's described display
+1e61a471505	2026-12-23	conformance	ci	ci	unknown	review	unclear	uncertain	C-LISTS-2 read a change's own declaration: a list could switch its checks off (false green); three holes, found by nothing before
+22d1f91c370	2026-12-23	lint	integration	product	static	static	ontime	sure	blocks rebased onto line K broke its rules: unnamed Result errors, lint levels in roots, SC-16 unsafe notes, debt rows
+a9b47bf1a84	2026-12-23	testkit	test	test	unknown	qemu	unclear	uncertain	kiosk screen test's atomos ran alone without the desktop compositor beside it; test now names it
+da92913b380	2026-12-23	node	security	product	unknown	review	unclear	uncertain	journal shipper: entry bound not kept over both reader passes; receiver vouched by more than project root (M7.59)
+5e2e11cd40e	2026-12-23	ledger	logic	product	unknown	faultinj	unclear	uncertain	power cut between head swap and tidy left partial tiles; prune kept bytes below signed minimum; crash consistency
+dbe17a7bcfe	2026-12-23	testkit	integration	test	static	static	ontime	uncertain	line J removed Unlock import and NOT_BUILT_YET; line K tests still used them; fold compile break
+9b2d6e3abf6	2026-12-23	testd	integration	test	static	static	ontime	uncertain	reflect prober (line K) asked DHCP client for a card field line J removed; fold mismatch
+d67cef66624	2026-12-23	testkit	integration	test	static	static	ontime	sure	test mends broke line K rules: Result without named error, decision status relations, resolved features
+62aa123f19f	2026-12-23	lint	integration	both	static	static	ontime	sure	line J code met line K rules: lint levels in crate roots, [[test]] key order, Result error naming, deps order, features
+3d7fb4205f5	2026-12-23	storage	none	product	review	n/a	unclear	uncertain	policy breach: new shell scripts shipped for pool trim and room watch after the no-new-shell rule; standing review R30-2
+df4568773a8	2026-12-23	security	security	product	qemu	qemu	ontime	uncertain	systemd-ask-password-wall agent ran unprofiled in 3 passphrase tests on K's first run on machines; listed as debt rows
+5d9addeaa8d	2026-12-23	compositor	race	both	unknown	unit	unclear	uncertain	test bet 3 tries on bus answering in same read; interfaces' opening bound too short for slow bus at loaded login
+6242c9fd79c	2026-12-23	ci	integration	both	static	static	ontime	sure	fold of line K: duplicate fn flooded (rule 30), stale digests rows, missing job deps/features, fixture, catalogue digest, coverage
+49356a324e2	2026-12-23	traffic	test	test	unknown	review	unclear	uncertain	traffic check let anything to 224.0.0.251:5353 pass in clear; RFC 6762 response only from 5353; check false green on security
+6f623a46953	2026-12-23	release	build	both	stage3	static	late	sure	release lane 0 of 28 runs green: crates without licence files, mmdebstrap fd, conntrack sysctl before load, readme rows
+95f1174fc8f	2026-12-23	cache	logic	product	measurement	unit	late	sure	cache collected per machine dropped entries; warm office build ran 19 of 54 steps (measurement 0204)
+d24c6261b6e	2026-12-23	sandbox	resource	product	unknown	faultinj	unclear	uncertain	a killed build left its sandbox tree behind, blocking a later run; warden now removes it
+813402ebd8b	2026-12-23	testkit	race	both	flake	unit	late	sure	networking oracle flakes (measurement 0212): time-based waits on flood, listeners, Kea port; dyndns asked at once instead of waiting
+c0e0d430f84	2026-12-23	config	race	test	unknown	unit	unclear	uncertain	rollback floor claims timed waits in bash SECONDS: 1 s wait ended after 60 ms, chrony steps the clock; now boot clock
+fcddb4b8fc3	2026-12-23	testkit	race	test	unknown	unit	unclear	uncertain	test read a component's descriptors while its dynamic loader still opened libraries (M0.260); test's own wait
+015b17d020b	2026-12-23	testkit	race	test	unknown	unit	unclear	uncertain	refused-connection test waited 200 ms instead of the program's word (M0.214, measurement 0221); test's own wait
+31e976b6ad1	2026-12-23	testkit	race	test	unknown	unit	unclear	uncertain	picture loader tests waited fixed times and gave up on a busy machine (M0.216); test's own wait
+62177b71d99	2026-12-23	desktop-kit	ui	product	unknown	unit	unclear	uncertain	pulse jumped to its trough; GTK 8-bit opacity not modelled; skipped pulse not ending at full (M0.272)
+3235b7f29b2	2026-12-23	ci	security	ci	unknown	review	unclear	uncertain	a Cargo config change, linked file or fold could choose what deps jobs run or write outside the tree
+52b86ae994a	2026-12-23	desktop	test	test	qemu	qemu	ontime	sure	overview claim depended on prior Files claim stopping all apps: no window highlighted, accent share 1.05% missing
+909ac66cbbb	2026-12-23	desktop	race	both	flake	unit	late	sure	flake round 4 (R13-4): Camera pipeline freed while playing (SIGSEGV), Files trash test outran, reaper coverage -2 in 8 of 8
+5ed5d61ca3c	2026-12-23	fuzz	test	test	fuzz	fuzz	ontime	sure	check_conformance target admitted absent places only for docs rules; every seed failed once deps rules joined RULES
+f1397067722	2026-12-23	compositor	logic	both	unknown	unit	unclear	uncertain	activate_application with empty app_id raised a window without app_id; drive_compositor fuzz model counted an unread refusal
+fd3b9c70d33	2026-12-22	shell	ui	product	unknown	qemu	unclear	uncertain	overview passage marked damage but never asked the frame clock for a frame; passage not drawn
+786887d8f70	2026-12-23	systemd	race	product	unknown	qemu	unclear	uncertain	early services lacked Conflicts/Before shutdown.target; pool import started after /efi gone during Setup reboot (M0.257)
+7271194e593	2026-12-23	testkit	race	test	qemu	qemu	ontime	sure	logind removed user slice 10 s after last SSH login under effect load; readouts compared two slices; test's own ordering
+853a99cf127	2026-12-23	testkit	test	test	unknown	qemu	unclear	uncertain	flagship second build got only signing keys, made own vault; images differed in that file
+a505052ec80	2026-12-23	expectations	test	test	qemu	unit	late	uncertain	breaker wrote local zone to server not network view; networks:answers claim held while broken (false green)
+2e66cb38389	2026-12-23	testkit	integration	test	qemu	qemu	ontime	uncertain	after b7103bfa3 (vault by TPM) gateway test image halted at first start; admission and Setup stand-in not followed
+25506adca00	2026-12-23	testd	test	test	unknown	qemu	unclear	uncertain	empty body; prober DHCP clients used an address without probing it first (dhcp.rs rewrite)
+474758f4b8a	2026-12-23	ci	ci	ci	fuzz	fuzz	ontime	sure	parse in secret scan: splitlines vs line feed counting; key reported at line 36; scan_secrets fuzz target in QA pre-check of line I
+2cf9b944a36	2026-12-23	ci	test	test	unit	unit	ontime	sure	driver golden of each stage's checks lacked check_machine_tests; the_driver_s_jobs_run_every_check_the_shell_ran failed
+c92a09eda51	2026-12-23	portal	race	product	measurement	qemu	late	uncertain	portal judgment bounded 1 s refused calls a starved session answered late; now 12 s (measurement 0209); timing assumption
+921feb8c329	2026-12-23	testkit	test	test	qemu	unit	late	sure	emptied_within used remove_dir_all on plain files (SSH key) of a kept workspace; next QEMU run failed at once
+1c2b53fe0c6	2026-12-23	engine	build	product	unknown	qemu	unclear	uncertain	stale hicolor icon-theme.cache with equal mtimes: apps' icons drawn as missing; desktop test pictures blessed so
+349ea71bea1	2026-12-23	ci	ci	ci	stage3	static	late	sure	coverage-machines.tsv named a test moved to setup_try module; release tier coverage found it missing half an hour in
+0bfd477ad2b	2026-12-23	testkit	integration	test	qemu	qemu	ontime	uncertain	after b7103bfa3 flagship build needs project vault; test copy had none: test ended after 0.4 s
+03a9b75c09e	2026-12-23	esp	security	product	unknown	fuzz	unclear	uncertain	resource too: PID 1 read foreign ESP files by directory size up to 4 GiB, walked chain and allocated before ID compare
+aaf97c71dfc	2026-12-23	permissions	security	product	owner	review	late	uncertain	privacy: a project could set camera/mic/location/screen for persons; owner voice 12-22 says only the person decides
+ddcdfd1b9a8	2026-12-22	permissions	security	product	review	review	late	sure	transient units told by run- name, not systemd Transient property; app units spelled by crate (archreview r11 R11-2)
+ae43a282f47	2026-12-22	files	race	product	unknown	unit	unclear	uncertain	closing window during search: SendWeakRef clone dropped last ref on worker, GLib thread guard abort
+739fa3c32c7	2026-12-22	install	logic	product	review	review	late	sure	in-use/O_EXCL checks per disk in write loop; second disk refused after first overwritten (archreview-r12 R12-2)
+ea4b6993946	2026-12-22	testkit	test	test	unknown	unit	unclear	uncertain	D-Bus tests shared or depended on host buses; each now on a private bus
+93ec914ef67	2026-12-22	bus	race	product	unknown	unit	unclear	uncertain	on EPIPE the connection closed unread: dbus-send's signal lost while bus still wrote its welcome
+c8a9b884021	2026-12-22	testing	security	product	review	unit	late	sure	test fixtures dir 0775 not 0700 (umask); test image with secrets kept in cache; QA security review of M3.151
+ff5edc81733	2026-12-22	text-editor	logic	product	unknown	property	unclear	uncertain	home with trailing slash: ~/// collapsed to ~// and again changed it; not idempotent (M0.189)
+7e45caff04a	2026-12-22	syscall	build	docs	unit	unit	ontime	sure	PAM no_run doc example stopped compiling after Answer became Bytes; no stage ran doc tests until the doctests lane
+bdcce84e1c6	2026-12-22	config	test	test	qemu	qemu	ontime	sure	memory:desktop claim read user slice files present only with a session; failed with nobody signed in (QA trial effect)
+7dfd5efef80	2026-12-22	desktop	race	test	unknown	qemu	unclear	uncertain	reference pictures had two states: caret blink (50 and 17 px) and focus outline for 3 s; test's own timing
+e596247dad9	2026-12-22	testing	env	test	qemu	qemu	ontime	sure	timed boot judged on saturated host while 21 tests built images: 39.9 and 41.8 s vs 8.1 s alone
+fba2e3ecf76	2026-12-22	compositor	env	product	qemu	qemu	ontime	sure	per-dispatch budget counted 250 ms memory reclaim as client time; innocent client ended in desktop test under memory pressure
+583196046f2	2026-12-22	desktop	race	test	flake	unit	late	sure	monitor preferences picture failed 2 of 4 runs by 432 px; resize before dialog focus frame; forced 20 of 20
+097e8e5486a	2026-12-22	location	logic	product	unknown	review	unclear	uncertain	project's site and zone were geolocation sources with zero-age fallback; removed (M12.63-68)
+ca3c779b05b	2026-12-22	desktop	parse	product	unknown	property	unclear	uncertain	Calculator history folded text unlike other filters; a mark after a name broke its match (U+1E8D0)
+65255e39ef4	2026-12-22	testkit	test	test	flake	unit	late	sure	seven test defects found by other lanes' gates incl. Secret Service 1-in-256 padding case; no product change
+ba77f2b9a5b	2026-12-22	ssh	security	product	unknown	review	unclear	uncertain	removed holder did not rotate SSH host authority at once; trust overlap judged by equality, not pattern
+42fe14a69da	2026-12-22	weather	security	product	unknown	review	unclear	uncertain	forecast cache shared between persons; one person's places and fetches readable by another
+8ebbe6b37c0	2026-12-21	testkit	race	test	unknown	unit	unclear	uncertain	fake logind RequestName got 3 while a dropped fake still held the name; test's own wait
+a869e3e3bcd	2026-12-22	deps	security	product	review	review	late	sure	zeroize 1.9.0 Debug printed Zeroizing's secret; login Method::Answer derives Debug (archreview-r1 S1)
+08f41f83cf3	2026-12-22	update	logic	product	unknown	model	unclear	uncertain	velocity brake began a new epoch after restart; begin unanchored until a writer pass; now in TPM NV index
+1c9919d4fb8	2026-12-22	testkit	test	test	unknown	qemu	unclear	uncertain	empty body; router DNS answered by a DoT stand-in in acceptance tests; ci listing changes
+0a8e43357b0	2026-12-22	ci	ci	ci	unknown	unit	unclear	uncertain	host-setup.sh used unset $checkout; every setup run since c82728a81 failed after packages
+31c5db1b5b6	2026-12-22	testkit	test	test	property	property	ontime	sure	slot model of QEMU machines lacked the sound card QEMU reported (ICH9 HDA); proptest minimal case
+bd8ead6e6c8	2026-12-22	desktop	integration	product	qemu	qemu	ontime	sure	/etc/systemd/user started PipeWire for root and nobody; WirePlumber failed on /nonexistent; desktop QEMU test failed
+656a84880da	2026-12-22	location	logic	product	unknown	property	unclear	uncertain	grid and distances wrong across antimeridian and at poles; failing cases and seeds now tests
+d67fb5fe220	2026-12-22	desktop	race	product	unknown	unit	unclear	uncertain	GDBusConnection dropped or closed while async initialisation pending (M0.105)
+041628075c2	2026-12-22	cli	test	test	unknown	unit	unclear	uncertain	empty body; atomos-cli tests shared a state directory; each now has its own
+f361f6bc748	2026-12-22	ci	ci	ci	unknown	unit	unclear	uncertain	empty body; CI history not kept in own private state directory; perhaps permissions
+0349a0d184e	2026-12-22	settingsd	security	product	review	review	late	sure	lid closed before daemon start or during restart never locked; non-boolean LidClosed taken as open; second line check
+958fa68e3f0	2026-12-21	settingsd	security	product	review	review	late	sure	automated security review: lid close lock bypassed via let-go messages, lost wake, signals from any sender
+e59da04898e	2026-12-22	compositor	perf	product	laptop	hardware	ontime	sure	laptop desktop drew in software ~3 fps: no card in compositor /dev so Mesa fell to softpipe; cause config
+3f0965eb992	2026-12-22	desktop	test	test	static	review	ontime	uncertain	pick onto develop lost the hunk requiring files manual page; found by deletion check over landed picks (measurement 0177)
+484857cef08	2026-12-22	calculator	ui	product	qemu	qemu	ontime	sure	window fitted before layout: 12 px too tall first frame, stood 6 px above golden as frames fell (effectred cause G)
+8de1e40f097	2026-12-22	calculator	logic	product	fuzz	fuzz	ontime	sure	fuzz evaluate_expression found 71/0%% failing over span 5..4; postfix operand walk wrong
+daf81792bcd	2026-12-21	weather	security	product	review	review	late	sure	Held touched stranger's cell file leaking locations; limits failed open on lost state (security review of a60cf26d8)
+b653c876f99	2026-12-22	testkit	race	both	flake	unit	late	sure	flake round 3 (measurement 0170): readiness from socket file, 125 orphan test buses, wall time judged; dbus ECONNRESET in product
+dea71f082d2	2026-12-22	clocks	parse	product	fuzz	fuzz	ontime	sure	timer end beyond i64 ns read but written saturated; AFL read_clocks_records found one ending in 2926
+c82728a81bd	2026-12-21	advisory	security	ci	unknown	static	unclear	uncertain	OSV vulnerability feed frozen since 2024; now fetched current (M4.74)
+2457464bf1c	2026-12-21	testd	env	test	measurement	qemu	late	uncertain	test probes did not read the guest's virtual clock; claims judged on it (measurement 0120, Q-533)
+b4d91ad371f	2026-12-22	desktop-kit	race	product	flake	unit	late	sure	PathBar set_query: GTK's immediate empty search-changed taken as typing; Files test saw query back under coverage load
+b38da90c74e	2026-12-22	testkit	test	test	qemu	unit	late	uncertain	two QEMU tests shared workspace built-sealed; run side by side as effect runs them, one build refused the other's machines
+db57f915fdc	2026-12-21	networks	test	both	stage3	qemu	late	uncertain	stage-3 long run (measurement 0166): priority check passed on route NM restored; also router woke needlessly (perf), lived 20.0 h vs ~8 h
+cce07f95cb4	2026-12-21	search	security	product	unknown	review	unclear	uncertain	empty body; search grant gave a whole mount beyond the person's own home dataset (from subject and stat)
+826e516bd03	2026-12-22	syscall	build	ci	static	none	unclear	sure	rustix 1.1.7 upstream change made deps stage's watch fail on every tree; read, no product counterpart, only record updated
+5c1f10b826c	2026-12-21	ssh	security	product	unknown	review	unclear	uncertain	systemd-creds opened a null-key/host-secret credential planted on unsigned ESP in place of sealed host key; finder not said
+7d6bda84cdc	2026-12-21	ssh	logic	product	laptop	qemu	late	sure	machine without pool still took removed made-every-boot branch; test laptop got a new SSH host key on every boot, no warning
+49619b652bc	2026-12-21	desktop-testkit	test	test	unit	unit	ontime	uncertain	test portal thread-local state left by PipeWire test; next test connected to gone socket, SIGABRT under coverage build; 3 of 3 in one order
+f5c315f822f	2026-12-21	build	parse	product	unit	unit	ontime	sure	manifest path with unclosed quote taken as rest of line and accepted; test's last refusal case expected it refused
+91b84c73e8e	2026-12-21	desktop-testkit	race	test	flake	model	late	sure	test's own wait: picture taken after GTK dropped render node on queue_draw; 7/360 and 12/360 under load/coverage, 0/360 after
+8978a9a6da0	2026-12-21	build	build	product	stage3	unit	late	sure	programs build still listed removed forks/ by hand; guard test failed QA's feature tier; folders now derived from manifest
+9e52ecce41b	2026-12-21	files	parse	product	fuzz	fuzz	ontime	sure	fuzz target read_starred aborted on 42 inputs: zero byte in file: URI written as %00, refused on read back
+fe912297205	2026-12-21	tests	race	both	measurement	model	late	uncertain	measurement 0154: 460 binaries x 20 rounds; races (9/200, 29/80, 32/32) and env (TZ, umask) in tests, zone claim product fix
+cf5c1f5a4af	2026-12-21	desktop-testkit	env	test	coverage	static	late	uncertain	PipeWire test socket under CARGO_TARGET_TMPDIR exceeded sun_path at coverage stage depth: File name too long
+9bb08666040	2026-12-21	testd	test	test	stage3	qemu	late	uncertain	develop's QEMU red, 2nd slice: raw journalctl reads, threat-feed tests read once, wake test matched changed prose wording
+5082315ac9f	2026-12-21	desktop-kit	race	product	flake	model	late	sure	cancel sent before window close; under load default-priority future ran before idle, Engine(Cancelled) not Closed; once at load ~100
+077db6b32f4	2026-12-21	files	integration	product	unknown	review	unclear	uncertain	Files opened apps via transient units and Exec expansion instead of D-Bus activation per Desktop Entry Spec; finder not said
+f8fd6ec0971	2026-12-21	pooler	integration	product	unknown	unit	unclear	uncertain	psql in C/POSIX locale asks SQL_ASCII; pooler refused it for UTF-8 databases; finder not said
+b0951725f59	2026-12-21	image	build	product	review	qemu	late	uncertain	R-108: image lacked zpool.d scripts for zpool status -c; UDF blocklisted, now mounted read-only by person's act
+f2d9d8550ad	2026-12-21	testkit	resource	both	stage3	review	late	sure	15-min Timeout::Scenario killed 17-80 min release router runs, 14-15 tests per lane red; also product mount JobTimeoutSec fired 0.9 s in
+f7e92ee0259	2026-12-21	sandbox	test	test	flake	unit	late	sure	sandbox test scanned machine-wide processes for a fixed word; concurrent gate runs on one VM failed 19 of 20 rounds
+db630326667	2026-12-21	tests	race	both	measurement	model	late	uncertain	measurement 0163: five flakes; RLIMIT_CPU probe wrong clock, Sound Recorder cancelled-recording product race, forked child held socket
+ea67d200302	2026-12-21	tests	env	test	owner	static	late	uncertain	test started a unit via host systemctl, polkit prompted the person at the desk; check now refuses it
+81870c17e91	2026-12-21	desktop	build	product	unknown	static	unclear	uncertain	LINGUAS emptied for 3 apps (35-46 languages to none), Clocks shipped none of 83 catalogues; finder not said
+516b47189af	2026-12-21	update	env	test	coverage	static	late	uncertain	test sockets under CARGO_TARGET_TMPDIR exceeded sun_path 107 bytes in worktrees named 15+ chars after coverage moved dirs
+d81f3e0261f	2026-12-21	ci	ci	ci	review	unit	late	sure	CI review D1-D8: checks passed on real violations (dead Argon2 check, C-locale false passes, skips reported green)
+2859f69de81	2026-12-21	syscall	race	test	unknown	model	unclear	uncertain	broken-pipe test: another test's forked child held peer descriptor, send could succeed instead of EPIPE
+b5e07af3d3e	2026-12-21	image	test	test	property	property	ontime	sure	GPT round-trip property test sized empty disk with no usable sector; proptest found it
+c7b9e35af8a	2026-12-21	text-editor	env	test	coverage	unit	ontime	sure	window test reached 'today' arm only after 01:31 local time; coverage stage failed by the hour
+39d2fe39675	2026-12-20	desktop-testkit	resource	test	unknown	unit	unclear	uncertain	window tests left /tmp/atomos-display-* (1,096) via host portals' FUSE mounts from session.conf bus
+bf95f35be83	2026-12-20	telemetry	parse	product	fuzz	fuzz	ontime	uncertain	str::lines ate trailing CR, value read back shorter; fuzzed configuration editor's seven defect families fixed
+6fa85eb5c20	2026-12-20	tests	race	test	flake	model	late	sure	test waited on unpromised moment (uridecodebin3) and fixed port EADDRINUSE; 11 of 120 failed, 0 of 200 after
+159ddeefce2	2026-12-20	testd	race	both	stage3	qemu	late	uncertain	prober said probing 15.6 s before world's DNS was up; long run also found keyring cert not yet valid after clock set back
+eb12e3d3eaa	2026-12-20	write-image	env	product	unknown	qemu	unclear	uncertain	O_DIRECT writes in 512-byte units refused by devices with larger logical blocks; finder not said
+7a95933741f	2026-12-20	ingress	integration	product	unknown	faultinj	unclear	uncertain	BPF_PROG_TEST_RUN returns EINTR on pending signal; XDP loader took it as a refusal
+694efb27ea3	2026-12-20	release	env	product	measurement	property	late	uncertain	prune decided by directory listing order which differs by fs (measurement 0107); two prunes also raced on rename/store
+9e797d50b5d	2026-12-20	testkit	race	test	flake	model	late	sure	testkit listening flakes: forked child held candidate port (187 in 20000), /proc/net page reads skipped rows
+129aefe2549	2026-12-18	fetch	race	test	unknown	model	unclear	uncertain	concurrency tests counted host-seen connections, close+open counted both; forked child held client descriptors
+d6f42adc0a6	2026-12-18	readers	security	product	fuzz	fuzz	ontime	sure	four fuzz targets crashed: verdict ESC could reach admin terminal, conntrack i32::MIN overflow, sysfs leading zeros; parse
+8a838c4b04f	2026-12-18	ci	env	ci	unknown	review	unclear	uncertain	NM/nmcli oracles ran host programs; installing network-manager on Azure removes VM agent and Defender extension
+acec5a8c19a	2026-12-18	updates	logic	product	unknown	qemu	unclear	uncertain	machine where nothing can set its clock waited minutes for chrony verdict instead of closing at once
+56762424d3f	2026-12-18	ci	env	ci	flake	none	unclear	sure	Defender EDR read files, relatime changed planted atimes; sweep self-test failed 7 of 64 in sensor windows
+49d7f39c13b	2026-12-18	manual	env	test	coverage	static	late	sure	manual transcripts under CARGO_TARGET_TMPDIR: long checkout path wrapped output, failed in coverage on long-named worktrees
+4863650c1c8	2026-12-18	tests	resource	test	unknown	review	unclear	uncertain	resolvers oracle's dash trap missed background daemons; orphans outlived runs and kept the gate lock
+1482b491a01	2026-12-18	testd	test	test	unknown	qemu	unclear	uncertain	several test-side claim and breaker causes cleared (slice exemption, breakers, manifest, clock waits)
+c1521323a73	2026-12-18	init	logic	product	property	property	ontime	sure	forgotten() compared names case-sensitively; FAT same file; proptest found AT3F2A~3.efi beside AT3F2A~3.EFI
+c1daa23cf07	2026-12-18	ci	ci	ci	qemu	unit	late	uncertain	effect stage read QEMU paths from lib.rs after move; every effect run ended in 0 s, no verdict, no release
+9f0e9c886bb	2026-12-18	qemu	env	product	unknown	unit	unclear	uncertain	atomos test bound swtpm/QMP/serial sockets by absolute path; deep cache or long machine name exceeded sun_path
+4cb75f65577	2026-12-18	tests	race	test	stage3	model	late	uncertain	test processes renamed atomos copy over one another was starting; race cost 53 tests of a full run on build VM
+8562298f20b	2026-12-18	release	race	both	stage3	qemu	late	uncertain	first release blocked: program replaced on disk mid-build, fixture slept; also resealer panic on short object (12 fuzz crashes)
+1a5fd40eb2c	2026-12-18	ci	env	ci	unknown	review	unclear	uncertain	oracles not hermetic: host FUSE mounts and Defender's units in scope; steps had no deadline, hang not named
+88a4aa6c900	2026-12-18	boot	security	product	laptop	review	late	uncertain	load options could change root/hardening on kernel line; HP deletes short-form HD() boot entry at POST
+ea0d39c0bf9	2026-12-17	testkit	test	test	unknown	unit	unclear	uncertain	hand-written test manifests lacked hardware lines the installer reads; installer refused them
+02559723288	2026-12-17	tests	env	both	qemu	qemu	ontime	sure	first QEMU run on fresh build host found five defects laptop hid (shared key race, host /sys in sandbox); review found prober race
+6497e342740	2026-12-17	testkit	test	both	qemu	qemu	ontime	sure	first QEMU run on build VM: test machines booted without TPM, feeds' breakers held vacuously, report silent
+333e312bda0	2026-12-17	state	integration	product	stage3	unit	late	sure	kiosk StateDirectory in neither PLACES nor REBUILT; no kiosk image built; only stage-3 image build saw it
+43885ce06c7	2026-12-16	feeds	race	product	unknown	model	unclear	uncertain	PathChanged= unit watches nothing while running; list change dropped, router lost blocked sets up to a day
+bfa79853499	2026-12-16	sandbox	race	both	flake	model	late	sure	test lost 2-s program under load as /proc scan did not fit; product polled ready file every 5 ms, now pipe+pidfd
+a3027e9f1d1	2026-12-16	testd	perf	test	stage3	perfgate	late	sure	stage 3 ran seven hours from fixed serial waits (15 s per name claim); laptop-only refusal from host per-interface settings
+07cbdfdfc04	2026-12-15	testing	env	test	stage3	review	late	sure	stage 3: oracles inherited laptop's strict rp_filter; start limit in breaking runs; feodo claim where no feed served
+01b38ffa32e	2026-12-15	testing	integration	both	stage3	qemu	late	uncertain	stage 3: prober read three fields writer wrote four; DHCP claims held while broken; install --beside did not start
+1632d538f9f	2026-12-15	testing	test	both	stage3	qemu	late	uncertain	two flagship breakers never broke (forged addr already stripped); initrd lacked af_alg; threats IPv6 path dead
+4ddb22d9685	2026-12-15	testd	test	test	stage3	qemu	late	sure	claims failed on every network: nmap DHCPINFORM from wrong port, rebinding check SERVFAIL under validator
+70aca7a0a5a	2026-12-15	build	build	product	stage3	unit	late	sure	image file modes took builder's umask (0664 vs 0644); stage 3 found office gateway golden with 0664
+c668f206c45	2026-12-14	router	integration	both	stage3	qemu	late	uncertain	stage 3: Unbound sandbox lacked AF_NETLINK and did not start; test units broke rule; overlay on overlay; CPU-paced test
+a49d203fd36	2026-12-14	errors	logic	product	unknown	static	unclear	uncertain	reported errors dropped their cause chain (e.g. full disk lost); rule and check added
+0637d332cf6	2026-12-14	testkit	integration	test	qemu	qemu	ontime	uncertain	harness booted disks from a second start disk; updater's atomos-init refused slot; every disk image stopped on develop
+ce44c6f3308	2026-12-14	testd	race	test	stage3	unit	late	sure	settling window started before ~107 s first pass on emulated CPU; failed in all 17 long runs since 12 Dec
+c11d36221bc	2026-12-14	storage	logic	product	stage3	qemu	late	uncertain	datasets a service writes created owned by root; findings H-L (VMs, vault variants, backups) failed; root units hardened
+88c6e7ca059	2026-12-14	storage	logic	both	stage3	unit	late	sure	stage 3: harness stood in for member on disk (data:1 twice); 1 GiB journal on 1 GiB member, ZFS overhead not reckoned
+414ff78dfa3	2026-12-14	ci	resource	ci	unknown	longrun	unclear	uncertain	cargo 1.100 build-dir keeps every unit; gate target/ grew GBs a day and filled /home
+66f8c788088	2026-12-14	net	integration	product	unknown	faultinj	unclear	uncertain	socket with timeout returned EINTR on signal, rust-openssl does not retry; TLS failed mid-handshake in production and tests
+b3f8a48b6a4	2026-12-14	testing	logic	both	stage3	unit	late	sure	halted machine (FailureAction=halt) waited out 10 min patience each; 80 min of last stage-3 run
+46a2735c0ad	2026-12-14	ci	ci	ci	coverage	unit	ontime	sure	coverage read stale test programs from earlier builds (cargo 1.100 layout); functions counted uncovered at comment lines
+4c537f4242c	2026-12-14	testkit	race	test	flake	static	late	sure	tests bound port 0, closed it, handed number to server; another test took it; a TLS test flaked
+4a4ce9806ca	2026-12-14	testing	integration	both	stage3	qemu	late	uncertain	stage 3 four causes: prober used project's keys; built packages not recorded; fixtures made image keys
+0aced341da1	2026-12-14	testkit	race	test	flake	model	late	uncertain	script written via own fd then run; another thread's fork held it, ETXTBSY; QA saw 'zpool: Text file busy'
+e2909689cc6	2026-12-14	xtask	env	ci	stage3	unit	late	sure	xtask required CACHEDIR.TAG, absent in pre-existing target dirs; QA's CI tree and laptop refused manual check
+8623f06646c	2026-12-13	output	ui	product	stage3	property	late	sure	stage 3 on release laptop (M0.48): summary cells cut words; packages without a name, steps installed undeclared
+33bedf262cd	2026-12-13	updates	test	test	stage3	review	late	uncertain	updates:blessed exited 1 saying nothing, no deadline; stage 3 could not tell counted boot from missing UKI
+4cbbeacd8ea	2026-12-13	testing	security	product	unknown	review	unclear	uncertain	atomos test read the private db key though only the certificate needed; loader not held to the cert
+7d43e6f5856	2026-12-13	testing	integration	test	stage3	qemu	late	sure	updates:blessed failed in stage 3 for every disk image: test UKI at fallback path, nothing counted the boot
+f490e220334	2026-12-13	image	logic	product	stage3	unit	late	sure	ESP reader compared 8.3 short name LINUX with 'Linux'; install beside read fallback loader, UKI 'too short'
+2fa2d0b8d9d	2026-12-13	testkit	logic	test	stage3	unit	late	sure	kept part keyed by package hash only; longer file list skipped fetch; eight qemu tests failed 'NotFound'
+6ff8fc14417	2026-12-13	https	env	product	unknown	qemu	unclear	uncertain	trust store looked where OpenSSL was compiled (/usr/local/ssl); test daemon's handshake trusted machine store too
+1f0c9a63554	2026-12-13	build	logic	product	stage3	unit	late	sure	missing output directory failed after 37 of 44 steps; found by QA's release smoke
+afc70542bb0	2026-12-13	storage	integration	product	laptop	qemu	late	sure	kmod read modprobe.d backslash escapes, ARC sed empty, zfs.ko refused, no pool; make-ssl-cert needed debconf
+2b87bef4a01	2026-12-13	install	logic	both	laptop	qemu	late	uncertain	laptop's first install beside Windows: 8 faults; size read by link name, ESP via disk page cache, room counted late
+d027f1dcb71	2026-12-13	storage	race	test	flake	model	late	sure	stand-in programs written then executed; forked thread held fd, 'Text file busy' one run in many, under coverage most
+ca739b06019	2026-12-13	apt	test	test	stage3	unit	late	sure	cache claim compared mtime the pool resets on use; failed every run since 2c3a46b1, seen only in stage-3 network suites
+2f676f3fe99	2026-12-13	lock	logic	product	laptop	upgrade	late	sure	lock update refused pre-Q-375 lock list with base line it must rewrite; found by QA on test laptop's project
+9c38574b87f	2026-12-13	testd	resource	test	review	faultinj	late	uncertain	test servers spun at full CPU on failed accept (EMFILE), as the keyring had; found by analogy to 11278aa5
+11278aa5165	2026-12-13	testing	test	both	stage3	qemu	late	uncertain	release tier's first laptop runs: machine_id claim read host ID lines, fixture refused; keyring accept loop spun on EMFILE
+6d40c605cd3	2026-12-12	admin	security	product	unknown	review	unclear	uncertain	leaked expired key could sign backdated renewals; key renewable to two successors; finder not said
+4352db76a49	2026-12-12	admin	security	product	unknown	review	unclear	uncertain	vault move and admin add took recipients from unauthenticated project file unseen
+068c2dbea57	2026-12-12	packages	integration	product	unknown	unit	unclear	uncertain	postgresql-17 as plain package unbuildable: ssl-cert postinst made snakeoil key, image check refused it
+8be24fcca28	2026-12-12	fuzz	build	test	unknown	static	unclear	uncertain	keyring moved to data/; two fuzz targets still named old path and no longer built
+0c9151584a8	2026-12-12	sandbox	security	product	review	review	late	uncertain	starting process kept CAP_SYS_ADMIN; program with CAP_SYS_PTRACE could attach and borrow; cache not 0700 (R14)
+2616b09409d	2026-12-12	testd	race	test	flake	qemu	late	sure	prober's NTS world slewed 83,333 ppm into machine's first samples; time:synchronised 1 run in 2 of merge tier
+b76b332424c	2026-12-11	networks	logic	both	qemu	unit	late	uncertain	merge tier red at effect, six tests needed CA root; product: dnsmasq 'duplicate CNAME' for lease on two networks
+3f6bb6e400b	2026-12-11	firewall	security	product	review	review	late	sure	security review: ceiling counted by add @set, lapsed while sender still accepted, could go on uncounted
+27c1b879b6b	2026-12-11	firewall	integration	product	qemu	unit	late	sure	lookup in dynamic set with limit never matches in nftables; openings refused all, ten QEMU tests red in merge tier
+1d36d7c77d1	2026-12-11	firewall	security	product	review	review	late	sure	QA's point: from internet a forger fills 65535-entry set in under a second, real senders refused 10 min
+b7c6808f5d0	2026-12-11	firewall	security	product	review	review	late	sure	security review: /64 counting let one LAN client use all allowance; full set failed open (QA's point)
+e2f31700720	2026-12-11	testing	security	test	review	static	late	uncertain	QA found files handed to prober written 0644 via fs::write (keys, logins); run dir 0700 kept them private
+d408c9b7552	2026-12-10	testd	security	both	review	review	late	sure	exit-0 disjunct widened what counted as trusted cert (stand-in on PATH would pass); QA asked why it was there
+7b10712d7d8	2026-12-10	testd	security	both	review	review	late	sure	automated security review: untrusted cert whose subject says CONNECTION ESTABLISHED passed as trusted
+932f6851350	2026-12-10	config	logic	both	review	unit	late	uncertain	tls test held on CONNECTED( and Verify 0 when server closed before any cert: false pass; found beside 138c2f49
+138c2f493f2	2026-12-10	testd	race	test	flake	unit	late	sure	s_client raced chrony NTS-KE FIN, judged by exit code; merge tier failed time:nts/lab; 124 of 200 lost locally
+f9632282c19	2026-12-10	sandbox	race	product	flake	model	late	sure	CLONE_PARENT child asked identity before starter's call settled, answered as parent (0 not 44); caught once in apt suite
+ESC-2	2026-12-22	desktop-apps	perf	product	laptop	perfgate	late	sure	apps held 141-304 MB PSS against R22.9's 150 MiB; budgets never held by a test (escapes.md ESC-2)
+ESC-3	2026-12-17	init	env	product	laptop	qemu	late	sure	Secure Boot off: stub took firmware load options as cmdline, init found no verified root (escapes.md ESC-3)
+ESC-5	2026-12-26	compositor	perf	product	laptop	perfgate	late	sure	overview's first moving frame missed its blank; icons read in that frame (escapes.md ESC-5; perf commit cb6ce649135)
+R80-2	2026-12-27	https(ureq-proto)	security	product	review	fuzz	late	sure	remote expect panic on a 65,536-byte field name, fixed upstream without advisory; found by reading upstream (archreview-r80)
+R92-4	2026-12-28	compositor	security	product	review	fuzz	late	sure	null bind interface stops the session; nine structured drive_* targets (3.24 M execs) never mangled the bind; a raw-wire target found it in 15 s
+R93-3	2026-12-28	tests(two crates)	env	test	stage3	unit	late	sure	two tests passed on every gate's tmpfs and failed in every stage-3 round on XFS (rename ENOTEMPTY vs EEXIST)
+R94-5	2026-12-28	desktop-programs	env	test	stage3	unit	late	sure	three desktop programs red in stage 3 by build4's soft NOFILE 1,024 and app.slice; 62 h unsorted
+R77-3	2026-12-27	router/backup/vault	race	unknown	flake	qemu	late	uncertain	router leases failed 25 of 97 effect runs, backup hub pull 12 of 97, vault first start 27 of 92 (asserting a removed re-seal); no brief named them
+R72-7	2026-12-27	xtask	race	test	flake	model	late	sure	TERM between dash's fork and exec: 81 of 300 runs hung alone; landed as a time debt
+CH-01	2026-12-27	firewall(filtering)	race	unknown	flake	unit	late	uncertain	window-scale test chance rate 2.97 % [2.00-4.38] over 808 runs (test_chance.tsv); security test, never quarantined
+CH-02	2026-12-27	archive-reader	perf	test	flake	static	late	uncertain	listing_keeps_nine_tenths_of_the_speed_in_process 2.43 % over 661 runs: a wall-clock budget in stage 2 (test_chance.tsv)
+CH-03	2026-12-27	modules(networks)	race	unknown	flake	qemu	late	uncertain	breaker of a lease's name: 2.23 % over 808 runs; mended name still resolved (M0.108)
+CH-04	2026-12-27	config(glossary)	build	ci	flake	static	late	uncertain	generated glossary page differs 2.20 % over 424 runs: likely list drift, not chance
+CH-05	2026-12-27	calculator-model	perf	test	flake	static	late	uncertain	no_edit_passes_the_bound 2.12 % over 707 runs: time bound on a loaded VM
+CH-06	2026-12-27	testkit(heard)	race	test	flake	unit	late	uncertain	a_line_is_heard... 1.71 % over 700 runs
+CH-07	2026-12-27	compositor(windows)	race	unknown	flake	unit	late	uncertain	overview passage runs to its end with nothing else to wake: 1.64 % over 731
+CH-08	2026-12-27	firewall(filtering)	race	unknown	flake	unit	late	uncertain	forged SYN flood fills no table: 1.61 % over 808; security test
+CH-09	2026-12-27	console-host	race	unknown	flake	unit	late	uncertain	it_serves_until_the_bus_ends 1.56 % over 703
+CH-10	2026-12-27	engine(watchdog)	race	unknown	flake	unit	late	uncertain	ended-not-reaped names nothing 1.13 % over 706
+CH-11	2026-12-27	syscall(epoll)	env	test	flake	static	late	uncertain	a_timeout_is_kept_below_a_millisecond 1.00 % over 698: a wall-clock bound on a shared VM
+CH-12	2026-12-27	compositor(screen)	race	unknown	flake	unit	late	uncertain	a frame shown after its blank counted late 0.96 % over 731
+CH-13	2026-12-27	hotplug	race	unknown	flake	unit	late	uncertain	a bus gone while the run waits 1.04 % over 578
+CH-14	2026-12-27	compositor(retained)	logic	product	unit	unit	ontime	sure	retained pair failed 71 and 68 of 93 runs: a base red carried 36-45 h, not chance (landingdata 4.1)
