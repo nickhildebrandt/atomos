@@ -350,7 +350,7 @@ impl Drop for Daemon {
 /// globals come, through atomos's client of `PipeWire`'s protocol.
 fn declared_input(directory: &Path) -> Result<String, String> {
     let opened = std::fs::File::open(directory).map_err(|error| atomos_error::said(&error))?;
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     let mut connection = Connection::open(
         opened.as_fd(),
         SOCKET,
@@ -415,7 +415,7 @@ fn says(properties: &Properties, key: &str, value: &str) -> bool {
 /// again after a while.
 fn output_listed(directory: &Path, camera: &str) -> Result<(), String> {
     let opened = std::fs::File::open(directory).map_err(|error| atomos_error::said(&error))?;
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     let mut connection = Connection::open(
         opened.as_fd(),
         SOCKET,

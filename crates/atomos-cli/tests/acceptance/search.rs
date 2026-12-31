@@ -82,7 +82,7 @@ pub(crate) fn the_home_is_walked_under_the_search_unit_s_whole_baseline(desktop:
     let walked = desktop.line_of(
         &format!("{SERVICE} --since=@{since}"),
         |line| line.contains("[search-home-walked] walked: "),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let found = desktop.as_ada(&format!(
         "busctl --user --timeout={}s {CAUGHT_UP} && {SEARCHED} walked-claim-741",
@@ -178,7 +178,7 @@ pub(crate) fn the_home_is_refused_the_feed_and_followed_by_its_own_marks(desktop
     let refused = desktop.line_of(
         SERVICE,
         |line| line.contains("the home is followed by the service's own marks"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     assert!(
         refused.contains("the feed was refused")
@@ -188,7 +188,7 @@ pub(crate) fn the_home_is_refused_the_feed_and_followed_by_its_own_marks(desktop
     let walked = desktop.line_of(
         SERVICE,
         |line| line.contains("[search-home-walked] walked: "),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     // What the home lies on, read beside the walk's line, for whoever
     // reads the run.
@@ -301,7 +301,7 @@ pub(crate) fn what_anybody_sends_the_feed_ends_each_of_its_instances_successfull
         let line = desktop.line_of(
             &format!("-t atomos-search-feed -p debug..debug --since @{since} -o with-unit"),
             |line| line.contains(said),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
         );
         let unit = line
             .split_whitespace()
@@ -314,7 +314,7 @@ pub(crate) fn what_anybody_sends_the_feed_ends_each_of_its_instances_successfull
         let ended = desktop.line_of(
             &format!("_PID=1 UNIT={unit}"),
             |line| line.contains("Deactivated successfully") || line.contains("Failed with result"),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
         );
         println!("search: {line}\nsearch: {ended}");
         assert!(

@@ -606,7 +606,7 @@ impl Drop for Daemon {
     fn drop(&mut self) {
         // Bounded on the process's own time, which a loaded machine's run
         // queue does not spend (§5d rule 44), looked at after each wait.
-        let within = Within::new(Timeout::Answer.duration());
+        let within = Within::new(Timeout::Answer);
         for places in [&self.served.served, &*self.served.running] {
             while !places.emptied_within(within.bound()) {
                 if within.passed() {
