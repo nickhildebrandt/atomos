@@ -23,14 +23,14 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_image::gpt::{self, Kind};
-use atomos_init::verity::Root;
+use atomos_boot_disk::gpt::{self, Kind};
+use atomos_boot_disk::verity::Root;
 
 use crate::esp::Esp;
 use crate::machine::{SlotName, Tabled, Untabled};
 
 /// The device-mapper's name of the image an installed machine is read
-/// by: never the verified root's own ([`atomos_init::verity::NAME`]),
+/// by: never the verified root's own ([`atomos_boot_disk::verity::NAME`]),
 /// which the system reading it runs from.
 pub const MAPPED: &str = "atomos-installed";
 
@@ -279,7 +279,7 @@ pub fn good(
         )));
     }
     // A UKI that carries no command line names no system on it.
-    let cmdline = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
+    let cmdline = atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::Cmdline)
         .map_or(std::borrow::Cow::Borrowed(""), String::from_utf8_lossy);
     let root = atomos_init::verity::system(&cmdline)
         .map_err(|error| unrooted(format!("names no system: {}", atomos_error::said(&error))))?;

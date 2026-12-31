@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one PE header reader, `atomos_image::pe`, held to Microsoft's PE
+//! The one PE header reader, `atomos_boot_disk::pe`, held to Microsoft's PE
 //! format specification ("PE Format", learn.microsoft.com, the sections each
 //! test names): images laid out here at the offsets the specification gives,
 //! read back field for field; one image for each way the headers can fail
@@ -10,7 +10,7 @@
 
 mod common;
 
-use atomos_image::pe::{self, Error, Kind, Part};
+use atomos_boot_disk::pe::{self, Error, Kind, Part};
 
 use common::{put16, put32, u32_at};
 
@@ -695,7 +695,7 @@ fn agreed(text: &str, headers: &pe::Headers<'_>) {
 #[test]
 #[ignore = "an oracle: needs objdump, and the mechanism stage runs it"]
 fn objdump_and_the_pe_reader_agree_on_debian_s_stub_a_uki_and_its_signature() {
-    use atomos_image::uki::{self, Payload, Section};
+    use atomos_boot_disk::uki::{self, Payload, Section};
     let stub = std::fs::read("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
         .expect("systemd-boot-efi's stub");
     let (mut made, open) = uki::open(

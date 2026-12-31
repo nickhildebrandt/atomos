@@ -132,7 +132,7 @@ impl Request {
         }
         asked
             .split_once('.')
-            .filter(|(version, _)| atomos_init::esp::is_version(version))
+            .filter(|(version, _)| atomos_boot_disk::esp::is_version(version))
             .and_then(|(version, _)| {
                 Part::ALL
                     .into_iter()

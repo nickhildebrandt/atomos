@@ -509,7 +509,7 @@ pub(crate) fn starts_either_version_after_a_cut_in_a_push(at: &Path, moment: &Mo
     let update = updated_on(
         at,
         Update::AsBuilt,
-        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
+        (atomos_boot_disk::sector::Size::Bytes512, Laying::ByTheTest),
     );
     let Started { machine, port } = update.started(at);
     let (before, after) = (update.verified_before(), update.verified_after());

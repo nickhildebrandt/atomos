@@ -33,9 +33,10 @@ use std::io::Write as _;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_image::disk::{self, Slot};
-use atomos_image::gpt;
-use atomos_image::sector;
+use atomos_boot_disk::disk;
+use atomos_boot_disk::disk::Slot;
+use atomos_boot_disk::gpt;
+use atomos_boot_disk::sector;
 use atomos_ledger::anchor::{Anchor, Reading};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_uefi_variables::{Variable, Variables};
@@ -45,7 +46,7 @@ use crate::floor::{Lost, Proven};
 use crate::settings::Settings;
 
 /// The name the device-mapper gives the verified root, as `atomos-init`
-/// makes it (`atomos_init::verity::NAME`).
+/// makes it (`atomos_boot_disk::verity::NAME`).
 pub const VERIFIED_ROOT: &str = "root";
 
 /// Where the kernel lists its block devices.
@@ -217,7 +218,7 @@ pub enum Error {
         path: PathBuf,
         /// Why.
         #[source]
-        source: atomos_init::verity::identifier::Error,
+        source: atomos_boot_disk::verity::identifier::Error,
     },
     /// A reason of a version written whose lines are no version and
     /// deadline ([`Machine::waiting`]).
@@ -705,13 +706,13 @@ impl Machine {
     /// `IMAGE_ID` the running system's own `os-release` says
     /// ([`crate::release::FILE`]), which the build wrote and dm-verity
     /// verifies, read by the one reader of an `os-release`
-    /// ([`atomos_init::slot::field`]).
+    /// ([`atomos_boot_disk::slot::field`]).
     ///
     /// # Errors
     ///
     /// [`Error::Read`] or [`Error::Unnamed`].
     pub fn named(&self) -> Result<String, Error> {
-        atomos_init::slot::field(&self.text(crate::release::FILE)?, "IMAGE_ID")
+        atomos_boot_disk::slot::field(&self.text(crate::release::FILE)?, "IMAGE_ID")
             .map(str::to_owned)
             .ok_or(Error::Unnamed)
     }
@@ -733,7 +734,7 @@ impl Machine {
 
     /// The file systemd-boot counts this boot's try in, as the firmware's
     /// variable `LoaderBootCountPath` names it
-    /// ([`atomos_init::slot::counted_file`]): none where the boot is not
+    /// ([`atomos_boot_disk::slot::counted_file`]): none where the boot is not
     /// counted -- the variable is not there, among the firmware's variables
     /// that are. The variables not there at all are not read: no boot is
     /// taken for one not counted where nothing could say it is.
@@ -743,14 +744,14 @@ impl Machine {
     /// [`Error::Variables`] where the firmware's variables are not there,
     /// or the variable does not read, and [`Error::Uncounted`] where it
     /// names no file.
-    pub fn counted(&self) -> Result<Option<atomos_init::slot::CountedFile>, Error> {
+    pub fn counted(&self) -> Result<Option<atomos_boot_disk::slot::CountedFile>, Error> {
         let variables = self.variables();
         let variable = &Variable::LOADER_BOOT_COUNT_PATH;
         variables.names(variable.vendor())?;
         variables
             .read(variable)?
             .map(|counted| {
-                atomos_init::slot::counted_file(&counted).ok_or_else(|| Error::Uncounted {
+                atomos_boot_disk::slot::counted_file(&counted).ok_or_else(|| Error::Uncounted {
                     path: variables.file(variable),
                 })
             })
@@ -1099,7 +1100,7 @@ impl Machine {
     /// it (`dm/uuid`), which `atomos-init` made the device with from the root
     /// hash it loaded dm-verity's table with -- the root hash of the signed
     /// command line of the UKI that booted, whatever its file on the ESP is
-    /// named ([`atomos_init::verity::identifier`]): what an update's is told
+    /// named ([`atomos_boot_disk::verity::identifier`]): what an update's is told
     /// apart from, and what the report says. Read there, which every unit that sees `/sys`
     /// reads, and which the kernel keeps unchanged for the device's life;
     /// not from the table, which the kernel shows only to `CAP_SYS_ADMIN`,
@@ -1121,7 +1122,7 @@ impl Machine {
             path: path.clone(),
             source,
         })?;
-        atomos_init::verity::identifier::read(&shown)
+        atomos_boot_disk::verity::identifier::read(&shown)
             .map_err(|source| Error::Unrooted { path, source })
     }
 

@@ -36,8 +36,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::uki::{Payload, Section};
 use atomos_config::expectations::reading::LATE;
-use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
     self, Firmware, Machine, Machines, asked, booted_from, card, credential,
@@ -423,11 +423,11 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
         .started
         .as_ref()
         .map(|started| started.name.as_str());
-    let named = started.and_then(|name| atomos_init::esp::boot_count::read(name).ok());
+    let named = started.and_then(|name| atomos_boot_disk::esp::boot_count::read(name).ok());
     assert_eq!(
         named
             .as_ref()
-            .and_then(|named| atomos_image::disk::version_of(named.stem())),
+            .and_then(|named| atomos_boot_disk::disk::version_of(named.stem())),
         Some(version.as_str()),
         "the disk starts another version: {started:?}"
     );
@@ -625,13 +625,13 @@ const LAID_ESP: (u64, u64) = (1 << 20, 272 << 20);
 fn installed_for(file: &Path, machine: &str, uki: Option<&[u8]>) {
     use std::os::unix::fs::FileExt as _;
 
-    use atomos_image::gpt::{Guid, Kind, Partition, Table};
+    use atomos_boot_disk::gpt::{Guid, Kind, Partition, Table};
     let bytes: u64 = 24 << 30;
     let disk = std::fs::File::create(file).expect("a disk");
     disk.set_len(bytes).expect("sparse");
-    let sector = atomos_image::sector::Size::Bytes512;
+    let sector = atomos_boot_disk::sector::Size::Bytes512;
     let per = sector.bytes();
-    let table = atomos_image::gpt::write(&Table {
+    let table = atomos_boot_disk::gpt::write(&Table {
         guid: atomos_installer::layout::disk_guid(machine, SERIAL),
         sector,
         sectors: bytes / per,
@@ -668,10 +668,10 @@ fn installed_for(file: &Path, machine: &str, uki: Option<&[u8]>) {
         },
     ];
     // Where the build lays a version's UKI, as the one module that names
-    // it says (`atomos_image::disk::boot_image`): its name says nothing of
+    // it says (`atomos_boot_disk::disk::boot_image`): its name says nothing of
     // whose it is -- the signature does -- but where it lies is where Setup
     // reads a version, and a UKI laid elsewhere is none.
-    let boot_image = atomos_image::disk::boot_image("20261229t1000z");
+    let boot_image = atomos_boot_disk::disk::boot_image("20261229t1000z");
     if let Some(uki) = uki {
         files.push(atomos_fat::write::File {
             path: &boot_image,
@@ -701,16 +701,17 @@ fn installed_for(file: &Path, machine: &str, uki: Option<&[u8]>) {
 /// reader does.
 fn as_it_is(file: &Path) -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
     use std::os::unix::fs::FileExt as _;
-    let sector = atomos_image::sector::Size::Bytes512;
+    let sector = atomos_boot_disk::sector::Size::Bytes512;
     let disk = std::fs::File::open(file).expect("the disk");
     let mut front = vec![0; 1 << 20];
     disk.read_exact_at(&mut front, 0).expect("its front");
-    let table = atomos_image::gpt::read(&front[..atomos_image::gpt::front_bytes(sector)], sector)
-        .expect("its table");
+    let table =
+        atomos_boot_disk::gpt::read(&front[..atomos_boot_disk::gpt::front_bytes(sector)], sector)
+            .expect("its table");
     let esp = table
         .held()
         .into_iter()
-        .find(|partition| partition.kind == atomos_image::gpt::Kind::EfiSystem.guid())
+        .find(|partition| partition.kind == atomos_boot_disk::gpt::Kind::EfiSystem.guid())
         .expect("an ESP");
     let volume = atomos_fat::edit::Editor::open(
         &disk,
@@ -1505,7 +1506,7 @@ fn saying(tested: &[u8], version: &str) -> Vec<u8> {
         })
         .collect();
     atomos_engine::deliver::laid_out(
-        &atomos_image::uki::stub_of(tested).expect("the test image's stub"),
+        &atomos_boot_disk::uki::stub_of(tested).expect("the test image's stub"),
         &measured,
         (
             (carried(Section::Linux), carried(Section::Initrd)),

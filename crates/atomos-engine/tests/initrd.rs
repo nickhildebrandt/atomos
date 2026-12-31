@@ -224,10 +224,10 @@ fn every_module_atomos_init_declares_goes_into_the_initrd() {
     // boot. Technique: example-based; oracle: atomos-init's own lists.
     let made = uki(&bootable(CAPABLE), b"x", false).expect("an image");
     let entries = entries_of(initrd_of(&made));
-    for module in atomos_init::boot::MODULES
+    for module in atomos_boot_disk::boot::MODULES
         .iter()
-        .chain(atomos_init::verity::MODULES)
-        .chain([&atomos_init::esp::EFIVARS_MODULE])
+        .chain(atomos_boot_disk::verity::MODULES)
+        .chain([&atomos_boot_disk::esp::EFIVARS_MODULE])
     {
         let wanted = atomos_kernel_modules::Name::new(module);
         assert!(
@@ -385,7 +385,7 @@ fn the_processor_s_implementations_of_the_hash_go_into_the_initrd_by_the_kernel_
     // What atomos-init asks for, resolved against what the initrd carries:
     // each module named is carried, with every alias it declares.
     let mut named = Vec::new();
-    for name in atomos_init::verity::implementations(atomos_init::verity::HASH) {
+    for name in atomos_boot_disk::verity::implementations(atomos_boot_disk::verity::HASH) {
         named.extend(aliases.lines().filter_map(|line| {
             line.strip_prefix(&format!("alias {name} "))
                 .map(str::to_owned)
@@ -454,7 +454,7 @@ fn every_file_atomos_init_reads_from_the_initramfs_is_laid_by_the_image_s_own_ar
         reads.contains(&atomos_image_names::COMMAND_LINE.to_owned())
             && reads.contains(&format!(
                 "{}/modules.builtin.alias",
-                atomos_init::boot::MODULE_DIRECTORY
+                atomos_boot_disk::boot::MODULE_DIRECTORY
             )),
         "{reads:?}"
     );

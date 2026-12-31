@@ -19,11 +19,11 @@ mod tunnels;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_boot_disk::uki::{Section, carried, carried_in};
 use atomos_config::schema::vault::Unlock;
 use atomos_engine::deliver;
 use atomos_image::initramfs::Content;
 use atomos_image::pcr::unlaid;
-use atomos_image::uki::{Section, carried, carried_in};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
@@ -205,8 +205,8 @@ fn line_of(shipped: &[u8], asked: &[Fitting]) -> String {
 /// shipped image's byte for byte.
 fn holds_the_sections(shipped: &[u8], tested: &[u8], line: &str, case: &str) {
     assert_eq!(
-        atomos_image::uki::stub_of(tested).expect("its stub"),
-        atomos_image::uki::stub_of(shipped).expect("its stub"),
+        atomos_boot_disk::uki::stub_of(tested).expect("its stub"),
+        atomos_boot_disk::uki::stub_of(shipped).expect("its stub"),
         "{case}"
     );
     let left_out: Vec<Section> = ALWAYS
@@ -217,7 +217,7 @@ fn holds_the_sections(shipped: &[u8], tested: &[u8], line: &str, case: &str) {
         !left_out.is_empty(),
         "the declaration leaves the policy out"
     );
-    assert_eq!(atomos_image::uki::profiles(tested).expect("read"), 2);
+    assert_eq!(atomos_boot_disk::uki::profiles(tested).expect("read"), 2);
     for profile in 0..2 {
         for section in Section::ALL {
             let (theirs, ours) = (
@@ -236,7 +236,7 @@ fn holds_the_sections(shipped: &[u8], tested: &[u8], line: &str, case: &str) {
                 ),
                 Section::Initrd => {}
                 _ if left_out.contains(&section) => assert!(
-                    matches!(ours, Err(atomos_image::uki::Error::Missing(_))),
+                    matches!(ours, Err(atomos_boot_disk::uki::Error::Missing(_))),
                     "{case}, profile {profile}: {}",
                     section.word()
                 ),
@@ -2326,43 +2326,44 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
 /// `breakers` -- none where it is `None` -- and the others' least.
 fn partial_uki(claims: &[u8], breakers: Option<&[u8]>) -> Vec<u8> {
     let mut payloads = vec![
-        atomos_image::uki::Payload {
+        atomos_boot_disk::uki::Payload {
             section: Section::OsRelease,
             data: b"ID=atomos\n",
         },
-        atomos_image::uki::Payload {
+        atomos_boot_disk::uki::Payload {
             section: Section::Cmdline,
             data: b"atomos.upper_size=50%",
         },
-        atomos_image::uki::Payload {
+        atomos_boot_disk::uki::Payload {
             section: Section::Uname,
             data: VERSION.as_bytes(),
         },
-        atomos_image::uki::Payload {
+        atomos_boot_disk::uki::Payload {
             section: Section::Claims,
             data: claims,
         },
-        atomos_image::uki::Payload {
+        atomos_boot_disk::uki::Payload {
             section: Section::Networks,
             data: b"",
         },
-        atomos_image::uki::Payload {
+        atomos_boot_disk::uki::Payload {
             section: Section::World,
             data: b"",
         },
     ];
     if let Some(breakers) = breakers {
-        payloads.push(atomos_image::uki::Payload {
+        payloads.push(atomos_boot_disk::uki::Payload {
             section: Section::Breakers,
             data: breakers,
         });
     }
-    payloads.push(atomos_image::uki::Payload {
+    payloads.push(atomos_boot_disk::uki::Payload {
         section: Section::Linux,
         data: b"a kernel",
     });
     let (mut image, open) =
-        atomos_image::uki::open(&common::stub(), &payloads, Section::Initrd, &[]).expect("opened");
+        atomos_boot_disk::uki::open(&common::stub(), &payloads, Section::Initrd, &[])
+            .expect("opened");
     image.extend_from_slice(b"an initrd");
     open.close(image).expect("an image")
 }
@@ -2376,17 +2377,18 @@ fn partial_uki(claims: &[u8], breakers: Option<&[u8]>) -> Vec<u8> {
 fn an_image_without_a_section_it_carries_is_made_no_test_image() {
     let whole = partial_uki(b"the claims\n", Some(b""));
     for missing in deliver::SECTIONS.into_iter().chain([Section::Linux]) {
-        let kept: Vec<atomos_image::uki::Payload<'_>> = deliver::SECTIONS
+        let kept: Vec<atomos_boot_disk::uki::Payload<'_>> = deliver::SECTIONS
             .into_iter()
             .chain([Section::Linux])
             .filter(|section| *section != missing)
-            .map(|section| atomos_image::uki::Payload {
+            .map(|section| atomos_boot_disk::uki::Payload {
                 section,
                 data: carried(&whole, section).expect("carried"),
             })
             .collect();
         let (mut image, open) =
-            atomos_image::uki::open(&common::stub(), &kept, Section::Initrd, &[]).expect("opened");
+            atomos_boot_disk::uki::open(&common::stub(), &kept, Section::Initrd, &[])
+                .expect("opened");
         image.extend_from_slice(b"an initrd");
         let without = open.close(image).expect("an image");
         let refused = atomos_test_image::tested(&without, &TestFitting::alone(b"a daemon"));
@@ -2434,16 +2436,16 @@ fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     let laid = partial_uki(&[0xff, 0xfe], Some(b""));
     let refused = atomos_test_image::tested(&laid, &fitting);
     assert!(
-        matches!(&refused, Err(Error::Image(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why))))
+        matches!(&refused, Err(Error::Image(deliver::Error::Uki(atomos_boot_disk::uki::Error::Unreadable(why))))
             if why == "its .claims section is not text"),
         "{refused:?}"
     );
     let whole = partial_uki(b"the claims\n", Some(b""));
-    let stub = atomos_image::uki::stub_of(&whole).expect("its stub");
+    let stub = atomos_boot_disk::uki::stub_of(&whole).expect("its stub");
     let cut = whole.get(..=stub.len()).expect("longer than its stub");
     let refused = atomos_test_image::tested(cut, &fitting);
     assert!(
-        matches!(&refused, Err(Error::Image(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why))))
+        matches!(&refused, Err(Error::Image(deliver::Error::Uki(atomos_boot_disk::uki::Error::Unreadable(why))))
             if why.contains("past the end of the file")),
         "{refused:?}"
     );

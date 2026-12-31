@@ -18,6 +18,11 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # The decisions' names the layer is written with: the testd path, the
 # vault's places, the updater's writers and the world as the claims read it.
 atomos-config = { workspace = true }

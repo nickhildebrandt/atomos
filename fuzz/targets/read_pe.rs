@@ -2,7 +2,7 @@
 
 //! Verifies: REQ-IMAGE-323. Technique: property. Oracle: invariant.
 //!
-//! A PE image's headers as `atomos_image::pe` reads them for the UKI and
+//! A PE image's headers as `atomos_boot_disk::pe` reads them for the UKI and
 //! its Authenticode signature (§7: every parser boundary): the DOS header,
 //! the PE signature, the COFF file header, the optional header -- PE32 or
 //! PE32+ -- its data directories, and the section table with each
@@ -15,7 +15,7 @@
 //! Checksums: none: the optional header's `CheckSum` is read as a
 //! number, never checked.
 
-use atomos_image::pe;
+use atomos_boot_disk::pe;
 
 /// The little-endian 32 bits at `at`, which the headers read hold inside
 /// the input.

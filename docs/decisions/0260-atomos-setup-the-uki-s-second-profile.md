@@ -82,7 +82,7 @@ none, and was wrong: the measurement says nothing where it succeeds.)
    measured one.
 3. **`atomos-init` admits one departure** from the image's own line:
    `systemd.unit=atomos-setup.target` as the kernel's last parameter
-   (`atomos_init::boot::SETUP_PARAMETER`); anywhere else, twice, or another
+   (`atomos_boot_disk::boot::SETUP_PARAMETER`); anywhere else, twice, or another
    target is a parameter added like any other, and stops the boot. Under
    Secure Boot the stub takes no line from its load options where the UKI
    carries `.cmdline`, so the line reaches a kernel only from Setup's own

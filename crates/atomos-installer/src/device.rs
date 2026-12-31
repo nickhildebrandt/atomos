@@ -37,7 +37,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_image::sector;
+use atomos_boot_disk::sector;
 use atomos_image::sparse::Extent;
 use atomos_init::direct::{self, Alignment};
 use atomos_mounts::Mount;
@@ -1375,7 +1375,7 @@ impl Out {
 mod tests {
     use std::path::Path;
 
-    use atomos_image::sector;
+    use atomos_boot_disk::sector;
     use atomos_init::direct::Alignment;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -1915,8 +1915,8 @@ mod tests {
     fn a_layout(sector: sector::Size, whole: Option<u64>) -> atomos_image::disk::Layout<'static> {
         atomos_image::disk::Layout {
             sector,
-            guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
-            esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
+            guid: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
+            esp: atomos_boot_disk::gpt::Guid::from_bytes([2; 16]),
             uki: b"MZ",
             beside: &[],
             system: None,
@@ -1993,7 +1993,7 @@ mod tests {
         assert_eq!(said, made.display().to_string());
         assert_eq!(
             std::fs::metadata(&made).expect("there").len(),
-            atomos_image::disk::BOOT_DISK
+            atomos_boot_disk::disk::BOOT_DISK
         );
         // Made anew only: something put at the name meanwhile is refused.
         std::fs::write(&made_later, b"put there meanwhile").expect("written");
