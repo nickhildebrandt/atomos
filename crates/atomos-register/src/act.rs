@@ -33,7 +33,7 @@
 //! Every name an act carries -- its project, a machine's name, site and
 //! class, a right's machines and sites, a kind this reader does not know --
 //! follows the one grammar every name the operator gives follows
-//! (`atomos_brake::kept::is_name`), so that the register takes no name
+//! (`atomos_dns::name::is_name`), so that the register takes no name
 //! `validate` refuses.
 //!
 //! | Kind | Its fields |
@@ -53,9 +53,10 @@
 
 use std::fmt;
 
-use atomos_brake::kept::{NAME, is_name};
+use atomos_brake::kept::NAME;
 use atomos_cryptography::base64;
 use atomos_cryptography::identity::Public as Seeded;
+use atomos_dns::name::is_name;
 use atomos_statement::{Field, Malformed, Namespace, Statement, Unsigned};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{self, Day, PrivateKey, PublicKey, Schemed};
