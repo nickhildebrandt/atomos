@@ -454,7 +454,7 @@ pub(crate) mod tests {
     /// [`an_image_saying`] `cmdline`, its `.osrel` `release`: what it says
     /// it is, its version and its declaration among it.
     pub(crate) fn an_image_released(release: &str, cmdline: &str) -> Vec<u8> {
-        use atomos_image::uki::{Payload, Section, open};
+        use atomos_boot_disk::uki::{Payload, Section, open};
         let stub = a_stub();
         let payloads: Vec<Payload<'_>> = [
             (Section::OsRelease, release.as_bytes()),
@@ -538,14 +538,19 @@ pub(crate) mod tests {
         );
         // Given the run's own policy, never the machine's: its key's public
         // half, and PCR 11 as the image measures signed with it.
-        let policy =
-            atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrPublicKey)
-                .expect("a policy key");
+        let policy = atomos_boot_disk::uki::carried(
+            &signed_image,
+            atomos_boot_disk::uki::Section::PcrPublicKey,
+        )
+        .expect("a policy key");
         assert_eq!(policy, enrolled.signing.policy().expect("public").pem());
         let given = atomos_engine::deliver::with_policy(&image, &enrolled.signing).expect("given");
         assert_eq!(
-            atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrSignature)
-                .expect("signed"),
+            atomos_boot_disk::uki::carried(
+                &signed_image,
+                atomos_boot_disk::uki::Section::PcrSignature
+            )
+            .expect("signed"),
             enrolled
                 .signing
                 .pcr_signature(&given)
@@ -560,7 +565,7 @@ pub(crate) mod tests {
         // firmware of the machine the disk is in, the firmware `atomos test`
         // starts it in carries -- under the first free number, first in the
         // boot order, everything enrolled as it was.
-        use atomos_image::gpt::Guid;
+        use atomos_boot_disk::gpt::Guid;
         use atomos_image::load_option::{HardDrive, LoadOption};
         use atomos_qemu::variables::{BOOT, read};
         let keys = tempfile::Builder::new()

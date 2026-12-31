@@ -73,7 +73,7 @@ pub struct Image {
     /// The UKI's bytes.
     pub uki: u64,
     /// The least a boot disk holds without a pool: the partition table, the
-    /// ESP and both slots (`atomos_image::disk::BOOT_DISK`).
+    /// ESP and both slots (`atomos_boot_disk::disk::BOOT_DISK`).
     pub fixed: u64,
 }
 
