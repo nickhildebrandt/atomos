@@ -125,8 +125,8 @@ until one administrator who holds `full` closes it, with a signed word
 saying what was found and why; the administrator whose act it was may be
 that one. Closing ends the reminder, never the telling: every other
 administrator is told of the act, closed or not, with who closed it and
-why -- today at their next `atomos` run, and by mail and push once the
-alert bundler is built. Whoever finds a burst they did not make suspends
+why -- today at their next `atomos` run, and by mail once the alert
+bundler is built. Whoever finds a burst they did not make suspends
 the key at once, alone, as any administrator who holds `full` may. No
 command closes such an alarm yet: it comes with the removal of the
 consents that roadmap M4.56's note of 2026-12-27 names.
