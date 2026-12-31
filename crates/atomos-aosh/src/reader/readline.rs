@@ -16,11 +16,7 @@ use atomos_aosh_common::{escape, exit_without_destructors, write_loop};
 use atomos_aosh_sys::reader::set_terminal_attributes;
 use atomos_aosh_wcstringutil::count_preceding_backslashes;
 use libc::{STDIN_FILENO, STDOUT_FILENO};
-use nix::{
-    errno::Errno,
-    fcntl,
-    unistd::{self},
-};
+use nix::{errno::Errno, fcntl};
 use nix::{
     fcntl::OFlag,
     sys::{
@@ -194,7 +190,7 @@ impl Reader<'_> {
         // But do not emit a newline if the cursor has wrapped onto a new line all its own - see
         // fish-shell issue 6826.
         if !self.screen.cursor_is_wrapped_to_own_line() {
-            _ = unistd::write(std::io::stdout(), b"\n");
+            _ = write_loop(&STDOUT_FILENO, b"\n");
         }
 
         // HACK: If stdin isn't the same terminal as stdout, we just moved the cursor.
