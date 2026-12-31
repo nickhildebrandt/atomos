@@ -13,8 +13,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::plain;
 
 use super::booted::{every_claim_it_makes_about_itself, failed_as_told, tail};
 use super::pooled::{as_root, pooled_built, pooled_started_as};
@@ -90,7 +90,7 @@ pub(crate) fn makes_no_device_vault_where_its_file_went_missing(at: &Path) {
 
     let workspace = at.join("missing");
     std::fs::create_dir_all(&workspace).expect("a directory for the start");
-    let handed: Vec<_> = atomos_testkit::qemu::failing(&FAILING_WHERE_REFUSED)
+    let handed: Vec<_> = atomos_testkit_machines::qemu::failing(&FAILING_WHERE_REFUSED)
         .into_iter()
         .collect();
     let (machine, _) = pooled_started_as(at, &workspace, &own, (None, &handed));

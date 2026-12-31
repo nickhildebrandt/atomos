@@ -53,7 +53,7 @@
 //! and lasting each span or for good; every pair of faults on a coarser
 //! grid; each under both orders of the executors. **And what is drawn, by
 //! seed**
-//! ([`atomos_testkit::simulation`]): schedules of up to [`MOST_FAULTS`]
+//! ([`atomos_testkit_simulation`]): schedules of up to [`MOST_FAULTS`]
 //! faults, half of them over by [`SETTLED`].
 //!
 //! **What must hold:**
@@ -108,7 +108,7 @@ use atomos_replication::home::Home;
 use atomos_replication::moves::{
     Abandon, Answer, Fence, Move, Order, Read, Standing, Step, Taking, Target, Write,
 };
-use atomos_testkit::simulation::{self, Draws, Failure, Fault, Members, Schedule, Seed, Space};
+use atomos_testkit_simulation::{Draws, Failure, Fault, Members, Schedule, Seed, Space};
 
 /// How many ticks the model runs: a move, a bound and a way back, and
 /// more.
@@ -1084,9 +1084,12 @@ fn fault(kind: Kind, members: Members, begins: u32, span: Option<u32>) -> Fault<
 
 /// The scenarios this build explores under `mutant`, with each of `kept`:
 /// how many ticks, or the first broken property and its scenario's index.
-fn explore(mutant: Mutant, kept: &[usize]) -> Result<simulation::Explored, (Broken, usize)> {
+fn explore(
+    mutant: Mutant,
+    kept: &[usize],
+) -> Result<atomos_testkit_simulation::Explored, (Broken, usize)> {
     let scenarios = scenarios();
-    simulation::explore(&scenarios, kept, |scenario| {
+    atomos_testkit_simulation::explore(&scenarios, kept, |scenario| {
         let run = Run { mutant, scenario };
         let mut ticks = 0;
         run.run(&mut |_| ticks += 1).map(|()| ticks)
@@ -1112,7 +1115,7 @@ fn drawn(seed: Seed) -> Scenario {
 /// The scenario of each seed this build runs under `mutant`, with each of
 /// `kept`: how many ticks, or the first seed whose run broke a property.
 fn simulated(mutant: Mutant, kept: &[Seed]) -> Result<usize, Failure<Found>> {
-    simulation::simulate(SEEDS, kept, |seed| {
+    atomos_testkit_simulation::simulate(SEEDS, kept, |seed| {
         let scenario = drawn(seed);
         let run = Run {
             mutant,
@@ -1151,7 +1154,7 @@ fn the_shipped_rules_keep_every_property_through_every_fault() {
     assert_eq!(explored.of, scenarios().len(), "{explored}");
     assert_eq!(
         explored.ran,
-        simulation::explored(explored.of, &[]).len(),
+        atomos_testkit_simulation::explored(explored.of, &[]).len(),
         "{explored}"
     );
     assert!(
@@ -1166,10 +1169,10 @@ fn the_shipped_rules_keep_every_property_through_every_fault() {
 fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
     let ticks = simulated(Mutant::Shipped, &[])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
+    let seeds = if std::env::var_os(atomos_testkit_simulation::SEED_VARIABLE).is_some() {
         1
     } else {
-        let run = simulation::seeds_run(SEEDS);
+        let run = atomos_testkit_simulation::seeds_run(SEEDS);
         run.end - run.start
     };
     let seeds = usize::try_from(seeds).expect("small");

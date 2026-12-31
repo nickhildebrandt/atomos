@@ -544,7 +544,7 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_its_entries_its_default_
     // (roadmap M4.276).
     let image = vec![5; 4096];
     let written = verity::write(&image, [7; 32]).expect("held");
-    let uki = atomos_testkit::uki::of_version("20261209t0130z", "the build's");
+    let uki = atomos_testkit_machines::uki::of_version("20261209t0130z", "the build's");
     let loader = b"MZ, systemd-boot";
     let layout = Layout {
         sector: Size::Bytes512,
@@ -719,7 +719,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 
     let placed = disk::place(&two_pools(), Size::Bytes512);
     let listed = String::from_utf8(ran(
-        atomos_testkit::run::pinned("partx"),
+        atomos_testkit_oracles::oracle::pinned("partx"),
         &[
             "--show",
             "--noheadings",
@@ -772,7 +772,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 /// the version's system entry, byte for byte.
 fn mtools_reads_the_esp_s_files(esp: &str, uki: &[u8]) {
     let read = ran(
-        atomos_testkit::run::pinned("mtype"),
+        atomos_testkit_oracles::oracle::pinned("mtype"),
         &["-i", esp, "::EFI/BOOT/BOOTX64.EFI"],
     );
     assert_eq!(
@@ -780,12 +780,12 @@ fn mtools_reads_the_esp_s_files(esp: &str, uki: &[u8]) {
         "the firmware would start something else"
     );
     let read = ran(
-        atomos_testkit::run::pinned("mtype"),
+        atomos_testkit_oracles::oracle::pinned("mtype"),
         &["-i", esp, "::EFI/ATOMOS/atomos_20261209t0130z.efi"],
     );
     assert_eq!(read, uki, "systemd-boot would start something else");
     let read = ran(
-        atomos_testkit::run::pinned("mtype"),
+        atomos_testkit_oracles::oracle::pinned("mtype"),
         &["-i", esp, "::loader/entries/atomos_20261209t0130z.conf"],
     );
     let version = Version::new("20261209t0130z").expect("a moment");
@@ -997,7 +997,7 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     }
     drop(file);
     let read = |name: &str| {
-        let out = atomos_testkit::run::pinned("mtype")
+        let out = atomos_testkit_oracles::oracle::pinned("mtype")
             .args(["-i", &path.display().to_string(), name])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
@@ -1553,8 +1553,9 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     drop(file);
     let path = raw.display().to_string();
     // Debian's sfdisk and mtools, pinned (decision 0077).
-    let run =
-        |program: &str, arguments: &[&str]| ran(atomos_testkit::run::pinned(program), arguments);
+    let run = |program: &str, arguments: &[&str]| {
+        ran(atomos_testkit_oracles::oracle::pinned(program), arguments)
+    };
     run(
         "/usr/sbin/sfdisk",
         &["--sector-size", "4096", "--verify", &path],

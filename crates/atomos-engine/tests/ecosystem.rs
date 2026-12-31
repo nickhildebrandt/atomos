@@ -423,7 +423,7 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
         // arrives in as it was, which it must write to be fetched at all; a
         // fresh store holds no folder of a key's.
         let read_only = atomos_testkit::read_only::ReadOnly::of([blobs]).expect("read-only");
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let supplied = ecosystem::npm(
             &cache,
             &|url, largest| served.fetch(url, largest),
@@ -536,7 +536,7 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
             why: std::io::Error::from(std::io::ErrorKind::NotFound),
         })
     };
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let first = ecosystem::npm(
         &Cache::none(),
         &unremovable,
@@ -721,11 +721,11 @@ const NPM: &[&str] = &[
 /// with the pinned environment laid over the machine's and the environment
 /// a command's npm is given ([`ecosystem::npm_environment`]).
 fn npm(project: &Path, cache: &Path, arguments: &[&str]) -> std::process::Output {
-    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+    let environment = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT)
         .map_or_else(PathBuf::new, PathBuf::from);
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     for pinned in NPM {
         assert!(
@@ -1509,7 +1509,7 @@ const GO: &[&str] = &["/usr/bin/go"];
 /// over the machine's and the environment a command's `go` is given
 /// ([`ecosystem::go_environment`]).
 fn go(project: &Path, proxy: &Path, run: &str, arguments: &[&str]) -> std::process::Output {
-    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+    let environment = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT)
         .map_or_else(PathBuf::new, PathBuf::from);
     for pinned in GO {
         assert!(
@@ -1521,7 +1521,7 @@ fn go(project: &Path, proxy: &Path, run: &str, arguments: &[&str]) -> std::proce
     }
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     let bound = atomos_testkit::timeout::Timeout::Build
         .duration()

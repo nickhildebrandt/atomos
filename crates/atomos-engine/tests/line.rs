@@ -115,10 +115,10 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
                 .put(
                     &path,
                     Entry::file(
-                        atomos_testkit::elf::Builder::new()
+                        atomos_testkit_programs::elf::Builder::new()
                             .section(
                                 ".salt",
-                                atomos_testkit::elf::SHT_PROGBITS,
+                                atomos_testkit_programs::elf::SHT_PROGBITS,
                                 format!("{path}{salt}").as_bytes(),
                             )
                             .bytes(),
@@ -847,13 +847,13 @@ fn a_node_is_keyed_by_what_its_inputs_built() {
 /// `GNU_PROPERTY_X86_FEATURE_1_AND` of IBT and SHSTK) a link under the
 /// profile's `-fcf-protection=full` gives it.
 fn library(marked: bool) -> Vec<u8> {
-    let mut library = atomos_testkit::elf::Builder::new();
+    let mut library = atomos_testkit_programs::elf::Builder::new();
     if marked {
         let mut property = 0xc000_0002_u32.to_le_bytes().to_vec();
         property.extend_from_slice(&4_u32.to_le_bytes());
         property.extend_from_slice(&3_u32.to_le_bytes());
         property.resize(16, 0);
-        let note = atomos_testkit::elf::note(b"GNU", 5, &property, 8);
+        let note = atomos_testkit_programs::elf::note(b"GNU", 5, &property, 8);
         let at = library.blob(&note);
         library.segment(0x6474_e553, at, note.len() as u64, 8);
     }

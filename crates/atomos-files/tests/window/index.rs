@@ -15,7 +15,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Kind;
 use atomos_search_interface::find::{self, Found};
 use atomos_search_interface::{FIND, NAME};
-use atomos_testkit::bus::SESSION_BUS;
+use atomos_testkit::run::SESSION_BUS;
 use atomos_testkit::timeout::Timeout;
 
 use super::said;

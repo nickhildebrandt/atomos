@@ -109,7 +109,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{}: a command", claim.id);
         };
-        let read = atomos_testkit::run::pinned("bash")
+        let read = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-n", "-c", &argv[2]])
             .status()
             .expect("bash runs");
@@ -123,7 +123,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             continue;
         };
         for script in [breaks, mends] {
-            let read = atomos_testkit::run::pinned("bash")
+            let read = atomos_testkit_oracles::oracle::pinned("bash")
                 .args(["-n", "-c", script])
                 .status()
                 .expect("bash runs");
@@ -137,7 +137,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             .and_then(|rest| rest.split_once("' /proc/cmdline"))
             .map(|(expression, _)| expression)
             .expect("a sed expression");
-        let out = atomos_testkit::run::pinned("sed")
+        let out = atomos_testkit_oracles::oracle::pinned("sed")
             .arg(substitution)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -308,7 +308,7 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
             .replace(&journal, &format!("cat {said}"))
             .replace("/proc/cmdline", &cmdline)
             .replace("/proc/crypto", listed);
-        atomos_testkit::run::pinned("bash")
+        atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &script])
             .status()
             .expect("bash runs")
@@ -326,7 +326,7 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
         .replace("/run/atomos-broken-crypto", &broken)
         .replace("/proc/cmdline", &cmdline)
         .replace("/proc/crypto", &crypto);
-    let made = atomos_testkit::run::pinned("bash")
+    let made = atomos_testkit_oracles::oracle::pinned("bash")
         .args(["-c", &copied])
         .status()
         .expect("bash runs");

@@ -752,7 +752,7 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
 
 #[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     // Locked as trixie was; the archive's trixie is another now.
     let locking = locked(LOCKED, Mode::Kept);
     let fetch = mirror_and_snapshot(MOVED_ON, LOCKED);
@@ -1067,7 +1067,7 @@ fn a_record_s_state_snapshot_debian_org_has_not_served_yet_is_waited_for_as_a_lo
     assert!(matches!(origin, Origin::Pinned(..)), "{origin:?}");
     // Never served: refused once the patience is spent, saying how long it
     // waited and what it was still answered -- each wait said as it began.
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let asked = AtomicU32::new(0);
     let why = heard_by_record(&recorded, &mid_import(u32::MAX, &asked), briefly())
         .expect_err("never served");

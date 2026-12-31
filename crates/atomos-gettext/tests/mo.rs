@@ -428,14 +428,14 @@ const TOOLKIT_DOMAINS: [&str; 6] = [
 /// its catalogues -- each domain's German one there, or a failure that
 /// names the file missing.
 fn pinned_catalogues() -> std::path::PathBuf {
-    let root = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+    let root = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .filter(|root| root.join("usr").is_dir())
         .unwrap_or_else(|| {
             panic!(
                 "{} names no root laid out: run `cargo xtask oracles lay` and name what it \
                  answers",
-                atomos_testkit::oracle::ENVIRONMENT
+                atomos_testkit_oracles::oracle::ENVIRONMENT
             )
         });
     let locale = root.join("usr/share/locale");

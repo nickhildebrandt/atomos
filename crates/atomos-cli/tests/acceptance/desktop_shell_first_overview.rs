@@ -14,9 +14,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
     COMPOSITOR_SHELL_PART_SERVED,
 };
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::Region;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::Region;
 
 use super::super::compositor::IDENTIFIER;
 use super::super::entries;

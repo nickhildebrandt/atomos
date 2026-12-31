@@ -74,7 +74,7 @@
 //! # fn main() -> Result<(), atomos_elf::Error> {
 //! // A program for x86-64 that names its loader and needs the C library,
 //! // as a test makes one.
-//! let mut program = atomos_testkit::elf::Builder::new();
+//! let mut program = atomos_testkit_programs::elf::Builder::new();
 //! program
 //!     .file_type(2)
 //!     .interpreter("/lib64/ld-linux-x86-64.so.2")
@@ -84,10 +84,10 @@
 //! assert_eq!(object.needed, ["libc.so.6"]);
 //!
 //! // A kernel module's object, read for its `.modinfo`.
-//! let mut module = atomos_testkit::elf::Builder::relocatable();
+//! let mut module = atomos_testkit_programs::elf::Builder::relocatable();
 //! module.section(
 //!     ".modinfo",
-//!     atomos_testkit::elf::SHT_PROGBITS,
+//!     atomos_testkit_programs::elf::SHT_PROGBITS,
 //!     b"name=bridge\0depends=stp,llc\0",
 //! );
 //! let module = module.bytes();
@@ -950,7 +950,7 @@ fn views_agree(binary: &[u8], headers: &[Header], dynamic: &Dynamic<'_>) -> Resu
 
 #[cfg(test)]
 mod tests {
-    use atomos_testkit::elf::Builder;
+    use atomos_testkit_programs::elf::Builder;
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
@@ -1048,7 +1048,7 @@ mod tests {
         let mut program = Builder::new();
         program.statically_linked();
         for name in names {
-            program.section(name, atomos_testkit::elf::SHT_PROGBITS, b"");
+            program.section(name, atomos_testkit_programs::elf::SHT_PROGBITS, b"");
         }
         if extended {
             program.extended_numbering();
@@ -1145,7 +1145,7 @@ mod tests {
         program
             .interpreter("/lib64/ld-linux-x86-64.so.2")
             .named(1, "libc.so.6")
-            .section(COUNTERS, atomos_testkit::elf::SHT_PROGBITS, b"");
+            .section(COUNTERS, atomos_testkit_programs::elf::SHT_PROGBITS, b"");
         let whole = patched(program.bytes(), 0x10, &[0x02, 0x41, 0x41, 0x41]);
         let arm = |kind: u16| {
             let mut file = Builder::new();
@@ -1307,7 +1307,7 @@ mod tests {
             description.extend_from_slice(value);
             description.resize(description.len().next_multiple_of(8), 0);
         }
-        atomos_testkit::elf::note(b"GNU", 5, &description, 8)
+        atomos_testkit_programs::elf::note(b"GNU", 5, &description, 8)
     }
 
     /// The program headers' types this builds a hardened library of.
@@ -1675,7 +1675,7 @@ mod tests {
     /// A note of `owner`'s, of the type `kind`, as a segment aligned to
     /// four bytes lays it.
     fn note4(owner: &[u8], kind: u32, description: &[u8]) -> Vec<u8> {
-        atomos_testkit::elf::note(owner, kind, description, 4)
+        atomos_testkit_programs::elf::note(owner, kind, description, 4)
     }
 
     /// The type of a dlopen note.

@@ -6,7 +6,7 @@
 //! environment, which names the display it reaches in `WAYLAND_DISPLAY`
 //! -- and waited for by its pidfd: the one start of the program the
 //! window tests and the retained tests share, bare or under a launcher
-//! such as memcheck's (`atomos_testkit::retained`).
+//! such as memcheck's (`atomos_testkit_programs::retained`).
 
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
@@ -133,7 +133,7 @@ fn spawned(
 /// and the test failed where it still runs then.
 pub(crate) fn ended_within(pidfd: &OwnedFd, within: Timeout) -> ChildStatus {
     // A process's pidfd is readable once it ended (pidfd_open(2)).
-    if !atomos_testkit::peers::readable(pidfd, within) {
+    if !atomos_testkit_bus::peers::readable(pidfd, within) {
         let _ = pidfd_send_signal(pidfd, Signal::KILL);
         panic!("the component did not end within {:?}", within.duration());
     }

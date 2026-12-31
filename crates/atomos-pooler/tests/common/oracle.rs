@@ -2,7 +2,7 @@
 
 //! The engine run against a real PostgreSQL over its socket -- the
 //! harness's, PostgreSQL 17 as Debian packages it (decision 0077,
-//! `atomos_testkit::postgres`): what the oracle tests hold the pooler's
+//! `atomos_testkit_oracles::postgres`): what the oracle tests hold the pooler's
 //! queries, its replay and its reading back to.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_pgwire::frontend;
 use atomos_pgwire::startup::{CancelKey, Startup, Version};
 use atomos_pooler::engine::{Action, Engine, Limits, PoolKey, ServerId, SessionId};
-use atomos_testkit::postgres::{Connection, Postgres, SUPERUSER};
+use atomos_testkit_oracles::postgres::{Connection, Postgres, SUPERUSER};
 
 use super::{Said, messages, pool};
 

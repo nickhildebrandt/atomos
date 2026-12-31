@@ -1035,7 +1035,7 @@ mod tests {
         std::fs::create_dir_all(&kept).expect("made");
         std::fs::write(
             kept.join("system.journal"),
-            atomos_testkit::journal_files::ARCHIVED,
+            atomos_testkit_oracles::journal_files::ARCHIVED,
         )
         .expect("written");
         let listening = journal.listen();

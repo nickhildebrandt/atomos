@@ -504,7 +504,7 @@ mod tests {
                 0o644,
             )
             .expect("its table");
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let named = laid(&rootfs, b"init", (None, None), &Lists::new()).expect("laid");
         assert!(
             log.heard().iter().any(|(_, line)| line.contains(

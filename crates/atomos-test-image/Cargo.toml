@@ -73,6 +73,8 @@ atomos-modulekit = { workspace = true }
 # beside the test (§5d rule 51); and a unit's command lines, read as
 # systemd hands them on.
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `command_line` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # A test's files of any number, depth and mode (roadmap M3.151).
 proptest = { workspace = true }
 # A directory of a test's own, to hand files from.

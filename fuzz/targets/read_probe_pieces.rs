@@ -3,7 +3,7 @@
 //! Verifies: REQ-TEST-895. Technique: fuzz. Oracle: invariant.
 //!
 //! What a test machine's probe hands the test on its port, as the test
-//! harness reads it (`atomos_testkit::qemu::probe_data`, §7: every parser
+//! harness reads it (`atomos_testkit_machines::qemu::probe_data`, §7: every parser
 //! boundary): pieces one after another, each a line `<name> <length>
 //! <SHA-256>` and then its bytes, every piece taken whole, or the first
 //! that is not, refused, naming it.
@@ -17,7 +17,7 @@
 //! Checksums: the SHA-256 each piece's line says of its bytes; recomputed
 //! by `recomputed`, the input also read unchanged.
 
-use atomos_testkit::qemu::probe_data::read;
+use atomos_testkit_machines::qemu::probe_data::read;
 
 /// One run: the input read as it is and with each piece's digest made the
 /// digest of the bytes its length names.

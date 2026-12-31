@@ -29,8 +29,8 @@ use atomos_journal::message::realtime::{
     REALTIME_STARVATION,
 };
 use atomos_journal_export::Exported;
-use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{ClaimsTold, Machine, plain};
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::desktop::{DesktopMachine, a_desktop_machine};

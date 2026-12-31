@@ -22,8 +22,8 @@ use atomos_bluetooth::agent::{Answer, Question};
 use atomos_bluetooth::client::{Bluetooth, Event};
 use atomos_bluetooth::model::Adapter;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, workspace};
 
 use super::login::{a_machine_of_its_project_to_log_in_to, logged_in_as};
 use crate::common::administrator::{Acknowledged, acknowledging};

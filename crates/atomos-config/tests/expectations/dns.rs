@@ -263,7 +263,7 @@ fn a_forgery_is_refused_only_where_it_reached_the_resolver_and_its_signature_alo
             "a resolver passing on another address",
         ),
     ] {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             stand_in.join("dig"),
             format!(
                 "#!/bin/sh\ncase \"$*\" in\n  '+cd +short +time=3 +tries=1 {name}') printf \

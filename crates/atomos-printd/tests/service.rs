@@ -3,7 +3,7 @@
 //! The print service end to end (decision 0249, roadmap M12.72): a caller
 //! on the service's socket, speaking IPP over HTTP as libcups and the print
 //! dialogs' backend speak it, and the service printing onward over IPPS to
-//! the IPP Everywhere simulator (`atomos_testkit::ipp`), which a browse
+//! the IPP Everywhere simulator (`atomos_testkit_servers::ipp`), which a browse
 //! finds as a printer of the local network would be found.
 //!
 //! Each test names the requirement it verifies, its technique and its
@@ -21,8 +21,8 @@ use atomos_journal::Priority;
 use atomos_journal::message::printd::{PRINT_JOB_TAKEN, PRINT_JOB_WAITING, PRINTER_KEY_CHANGED};
 use atomos_printd::jobs::{Patience, State};
 use atomos_printd::service::Caller;
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::ipp::{self, Device, Faults};
 
 use common::{
     OFFICE, PAGE, QUICK, Served, alice, caller, ended_as, job_id, outcomes, print_job, request,
@@ -36,7 +36,7 @@ use common::{
 /// Oracle: the simulator's record of the job; the outcome's fields.
 #[test]
 fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outcome_is_said() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let answer = served.ask(&alice(), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x0000, "{}", status_message(&answer));
@@ -115,7 +115,7 @@ fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outco
 /// simulator, which no job reaches. A breaker of the security claim.
 #[test]
 fn a_caller_without_the_print_right_is_refused_and_nothing_reaches_the_printer() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let answer = served.ask(&caller(1001, "bob"), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x0401);
@@ -158,7 +158,7 @@ fn a_busy_printer_is_waited_out_and_the_job_printed_after() {
         busy_before_job: 2,
         ..Faults::default()
     };
-    let simulated = simulator::Printer::start_tls(Device::office(), faults, "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), faults, "localhost");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     let job = served.over(id, Timeout::Answer);
@@ -183,7 +183,7 @@ fn a_busy_printer_is_waited_out_and_the_job_printed_after() {
 #[test]
 fn a_stopped_printer_holds_its_job_until_the_service_s_patience_ends() {
     let device = Device::office().stopped(&["media-empty-error"]);
-    let simulated = simulator::Printer::start_tls(device, Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(device, Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     // A stopped printer is listed as it says it stands.
     let listed = served.ask(
@@ -220,7 +220,7 @@ fn a_stopped_printer_holds_its_job_until_the_service_s_patience_ends() {
 #[test]
 fn a_printer_that_takes_no_pdf_is_refused_saying_why() {
     let device = Device::office().with_formats(&["image/pwg-raster", "image/jpeg"]);
-    let simulated = simulator::Printer::start_tls(device, Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(device, Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let answer = served.ask(&alice(), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x040A);
@@ -249,7 +249,7 @@ fn a_printer_that_takes_no_pdf_is_refused_saying_why() {
 #[test]
 fn a_job_its_owner_cancels_is_cancelled_at_its_printer_and_nobody_else_s() {
     // A printer that keeps its jobs printing until they are cancelled.
-    let simulated = simulator::Printer::start_tls(
+    let simulated = ipp::Printer::start_tls(
         Device::office(),
         Faults {
             printing: true,
@@ -326,7 +326,7 @@ fn a_job_its_owner_cancels_is_cancelled_at_its_printer_and_nobody_else_s() {
 /// incoming -> queued -> completed. Oracle: the simulator's record.
 #[test]
 fn a_job_created_then_sent_its_document_is_printed_as_lp_prints() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(
         &alice(),
@@ -357,7 +357,7 @@ fn a_job_created_then_sent_its_document_is_printed_as_lp_prints() {
 /// Oracle: `client-error-document-format-not-supported`, nothing kept.
 #[test]
 fn a_document_that_is_no_pdf_is_refused_and_nothing_kept() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let jpeg = request(
         0x0002,
@@ -392,8 +392,7 @@ fn a_document_that_is_no_pdf_is_refused_and_nothing_kept() {
 /// breaker of the security claim.
 #[test]
 fn a_printer_showing_another_key_than_the_one_confirmed_is_sent_nothing() {
-    let mut simulated =
-        simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let mut simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     simulated.presenting_another();
     let presented = simulated.fingerprint().expect("a key");
@@ -425,7 +424,7 @@ fn a_printer_showing_another_key_than_the_one_confirmed_is_sent_nothing() {
 /// document names.
 #[test]
 fn libcups_lists_the_printers_it_may_print_to_and_its_default_as_cups_names_them() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let listed = served.ask(
         &alice(),
@@ -500,7 +499,7 @@ fn libcups_lists_the_printers_it_may_print_to_and_its_default_as_cups_names_them
 /// content. Oracle: the statuses RFC 9110 names.
 #[test]
 fn a_ppd_is_not_found_and_what_is_no_ipp_request_is_refused_by_http() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let (status, _) = served.http(
         &alice(),
@@ -528,7 +527,7 @@ fn a_ppd_is_not_found_and_what_is_no_ipp_request_is_refused_by_http() {
 /// waiting (unreachable) -> aborted. Oracle: the job's outcome, said.
 #[test]
 fn a_job_for_a_printer_that_does_not_answer_waits_then_is_aborted_said() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let key = simulated.fingerprint().expect("a key");
     let patience = Patience {
         busy: Duration::from_millis(300),

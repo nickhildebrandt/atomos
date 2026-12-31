@@ -24,7 +24,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::forecasts::{
     FORECASTS_FETCHED, FORECASTS_NOT_FETCHED, FORECASTS_PRODUCT_DEPRECATED,
 };
-use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
+use atomos_testkit_servers::http::{self, Asked, Cut, Origin, Server, Settings};
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 
@@ -296,7 +296,7 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     assert_eq!(error.cause(), Cause::Network);
     // As long as read, read whole -- MET's answer padded to it -- and a
     // byte longer refused for its length.
-    let read = atomos_testkit::bound::holds(
+    let read = atomos_testkit_servers::bound::holds(
         LARGEST_TRANSFER,
         |length| {
             let mut body = oslo_answer();
@@ -310,7 +310,7 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     );
     assert!(matches!(read, Fetched::Forecast { .. }), "{read:?}");
     // Nobody there.
-    let (_held, refusing) = atomos_testkit::listening::refusing();
+    let (_held, refusing) = atomos_testkit_network::listening::refusing();
     let error = fetcher(&format!("http://{refusing}{PATH}"))
         .fetch(&oslo(), None, NOW)
         .outcome

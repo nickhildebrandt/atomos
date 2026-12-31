@@ -17,7 +17,7 @@ use atomos_printer_raster::{
     Quality, RESOLUTION_LIMIT, Refused, Resolution, SheetBack, Side, Sides, Source, Space, Tone,
     When, Writer,
 };
-use atomos_testkit::printer_raster::Header;
+use atomos_testkit_servers::printer_raster::Header;
 
 /// A4 at `resolution` pixels per inch both ways, in `encoding`, every
 /// field of its header a value other than its default.

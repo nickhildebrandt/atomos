@@ -350,8 +350,8 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::specified::BUS;
     use atomos_namespace::{ReverseDomainName, Standard};
-    use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{Bus, Configuration};
 
     use super::{LOGIND, Logind, MANAGER, MANAGER_PATH, SESSION, SESSIONS};
     use crate::presence::{Latch, Session};

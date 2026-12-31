@@ -11,7 +11,7 @@
 //!
 //! What a program says on a pipe is its word on what it did: `PipeWire`'s
 //! daemon that it listens. A construction every test that starts such a program could
-//! use, in the test kit's place (`atomos_testkit::told` hears a word on a
+//! use, in the test kit's place (`atomos_testkit_programs::told` hears a word on a
 //! named pipe the program is told of; this one hears what the program
 //! writes anyway).
 

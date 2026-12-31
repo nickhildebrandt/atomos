@@ -43,7 +43,7 @@ use atomos_terminal_input::{
 };
 use atomos_terminal_text::Foreign;
 use atomos_testkit::golden;
-use atomos_testkit::terminal_peers::PASTED;
+use atomos_testkit_machines::terminal_peers::PASTED;
 
 use common::recordings::{RECORDED, ROWS};
 

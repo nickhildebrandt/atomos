@@ -148,7 +148,7 @@ fn a_signal_to_the_setup_ends_the_install_it_runs() {
     let left = fixture.directory.path().join("left");
     // The install starts a program of its own and asks the driver, its
     // parent, to end, as the terminal's Ctrl-C would.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         bin.join("cargo"),
         format!(
             "#!/bin/sh\nsleep {0} & echo $! > {1}\nkill -INT $PPID\nsleep {0}\n",

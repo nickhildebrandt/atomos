@@ -25,7 +25,7 @@ use atomos_modulekit::facility::Package;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_recipe::source::Source;
 use atomos_recipe::value::Moment;
-use atomos_testkit::heard::{Heard, Told, listen};
+use atomos_testkit_programs::heard::{Heard, Told, listen};
 
 /// OpenZFS 2.4.5's clear-signed list of checksums.
 const CHECKSUMS: &[u8] = include_bytes!("fixtures/facility/zfs-2.4.5.sha256.asc");
@@ -2291,7 +2291,7 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
             atomos_cache::places::BLOBS,
             &named,
         )]);
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         facility::keep(&cache, &[5; 32], (&result, &references));
         let heard = log.heard();
         std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))

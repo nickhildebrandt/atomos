@@ -22,8 +22,8 @@ use atomos_kubernetes::object::{Name, Namespace};
 use atomos_kubernetes::secret::{self, Applied, Key};
 use atomos_kubernetes::{Client, Error, FIELD_MANAGER, MOST_ANSWERED, MOST_WIPED};
 use atomos_pki::authority::{Cluster, ClusterFile, Issued, Root};
-use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
 /// A request as the test's server heard it: its head and its body.
 #[derive(Debug)]

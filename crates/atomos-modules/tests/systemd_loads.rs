@@ -221,7 +221,7 @@ fn systemd_loads_every_golden_unit_as_the_audit_reads_it() {
             format!("[Unit]\nWants={}\n", names.join(" ")),
         )
         .expect("the target");
-        let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+        let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
             .args([
                 "--test",
                 "--system",

@@ -189,7 +189,7 @@ pub(crate) fn resized(pixels: &Pixels, width: u32) -> Pixels {
 }
 
 /// What a QEMU test's reference picture of a screen ends in: a binary
-/// PPM, compressed by gzip (`atomos_testkit::screen::held_to`).
+/// PPM, compressed by gzip (`atomos_testkit_machines::screen::held_to`).
 pub(crate) const SCREEN: &str = ".ppm.gz";
 
 /// The most a binary PPM's header takes: `P6`, a width and a height of at

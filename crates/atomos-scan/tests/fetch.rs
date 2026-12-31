@@ -16,7 +16,7 @@ use atomos_archive_methods::Gzip;
 use atomos_cache::Store;
 use atomos_scan::feeds::{Addresses, Feed, Kept};
 use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
-use atomos_testkit::published::{Document, Heard, Published, YEARS};
+use atomos_testkit_servers::published::{Document, Heard, Published, YEARS};
 
 use common::{
     addresses, client, crates, fixture, gzipped, keeper, packages, published, sha256, tagged, usage,
@@ -760,12 +760,12 @@ fn an_nvd_meta_that_does_not_read_is_a_failed_fetch() {
 /// taken; one a byte longer is refused by the one bounded read, said with
 /// the bound and under the `.meta`'s address. Each length asked by a keeper
 /// of its own, so that nothing kept answers for the year. The oracle is the
-/// bound (`atomos_testkit::bound::holds`).
+/// bound (`atomos_testkit_servers::bound::holds`).
 #[test]
 fn an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused() {
     let published = published();
     let year = BTreeSet::from([2026]);
-    atomos_testkit::bound::holds(
+    atomos_testkit_servers::bound::holds(
         1 << 16,
         |length| {
             let mut body = fixture("nvdcve-2.0-2026.meta");
@@ -885,7 +885,7 @@ fn a_feed_that_does_not_read_is_said_to_by_its_name() {
         "osv-debian-13",
     );
     // An archive whose record is no record.
-    let broken = atomos_testkit::published::archive(&[(
+    let broken = atomos_testkit_servers::published::archive(&[(
         "broken.json".to_owned(),
         b"{\"affected\": []}".to_vec(),
     )]);

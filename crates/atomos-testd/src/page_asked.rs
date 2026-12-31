@@ -190,7 +190,7 @@ mod tests {
 
     use atomos_cryptography::tls::Server;
     use atomos_http_agent::policy::ASKED_PAGES;
-    use atomos_testkit::http::{self, Answer, Asked, Cut, Greeting, Origin, Settings};
+    use atomos_testkit_servers::http::{self, Answer, Asked, Cut, Greeting, Origin, Settings};
 
     use super::{Question, asked, ended, judged, read, verb};
 

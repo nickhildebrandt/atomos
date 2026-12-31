@@ -228,7 +228,7 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
         .expect("written");
         files.push(file);
     }
-    let argv = atomos_testkit::systemd::verify(&files);
+    let argv = atomos_testkit_oracles::systemd::verify(&files);
     let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

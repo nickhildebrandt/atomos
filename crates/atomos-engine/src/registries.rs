@@ -1128,7 +1128,7 @@ mod tests {
     use atomos_graph::{Direction, Relation, Strength};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_objects::TreePath;
-    use atomos_testkit::elf::Builder as Object;
+    use atomos_testkit_programs::elf::Builder as Object;
 
     use super::lexical;
     use crate::edges::{Owner, Undrawn, draw};

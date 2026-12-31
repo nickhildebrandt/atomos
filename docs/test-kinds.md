@@ -18,8 +18,8 @@ a comment or a string is no test:
 - **Property**: a `proptest!` invocation, or `proptest::proptest!`, in any
   Rust file of the crate.
 - **Fuzz**: a target directly under `fuzz/targets/` that names the crate's
-  library by a path -- `atomos_x::..`, `use atomos_x` -- the name whole:
-  a target of `atomos_x_model` fuzzes the model, not `atomos-x`.
+  library by a path -- `<library>::..`, `use <library>` -- the name whole:
+  a target of `<library>_model` fuzzes the model, not `<library>`'s crate.
 
 The kinds of a module -- its golden cases, its oracle, its claims and their
 breakers, its scenario and its fault injections -- are each module's row in
@@ -249,6 +249,13 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-text | yes | yes | no -- proptest would bring regex-syntax's tables of Unicode 16 into the text stack, which C-UNICODE-2 refuses (decision 0397): its tests compare every code point of the whole code space and every case of Unicode's conformance files, and hold the segmentation's properties over every text of two characters of a character of each value of Line_Break, Grapheme_Cluster_Break, Word_Break and Sentence_Break and of each script the dictionaries read, and of up to three of a smaller pool of the classes that meet most in the rules, and over any input in the fuzz target `segment_text` | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
+| atomos-testkit-bus | yes | yes | no -- its bus and logind are driven through scenarios and held to dbus-daemon and systemd's logind as oracles; what it reads on the bus is atomos-dbus's reader, held by that crate's property tests | no -- it reads no format of its own: a message on the bus is atomos-dbus's to read, which is fuzzed |
+| atomos-testkit-machines | yes | yes | yes | yes |
+| atomos-testkit-network | yes | yes | yes | no -- it reads no format of its own: the kernel's socket diagnostics and route messages are atomos-netlink's to read, which read_socket_diagnostics and the netlink targets fuzz |
+| atomos-testkit-oracles | yes | yes | yes | yes |
+| atomos-testkit-programs | yes | yes | yes | yes |
+| atomos-testkit-servers | yes | no -- each server is stood up by the tests of the crates it serves, and held by its own unit tests | no -- a request is read by HTTP/1.1's one reader, atomos-http, held by that crate's property tests | yes |
+| atomos-testkit-simulation | yes | yes | yes | no -- it reads no input: a schedule is drawn from a seed, and its property tests draw the seeds |
 | atomos-uefi-variables | yes | no -- its five calls are held by its unit tests on its stand-in, which holds a write to the kernel's rules of efivarfs, and on a directory of the test's own; and through its callers' integration tests -- the installer's boot entries, Setup's one-shot entry, the updater's -- and the QEMU tests, which write the boot entries through a real efivarfs | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-firewall | yes | yes | yes | yes |

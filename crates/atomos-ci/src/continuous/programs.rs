@@ -468,7 +468,7 @@ esac
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::copy(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
         let cargo = directory.path().join("cargo");
-        atomos_testkit::executable::write(&cargo, CARGO, 0o755);
+        atomos_testkit_programs::executable::write(&cargo, CARGO, 0o755);
         (directory, root, cargo)
     }
 
@@ -499,7 +499,7 @@ esac
         let (directory, root, cargo) = checkout();
         let programs = directory.path().join("programs");
         std::fs::create_dir_all(&programs).expect("made");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             programs.join("target"),
             "#!/bin/sh\n\
              input=$(cat)\n\
@@ -649,7 +649,7 @@ esac
             .contains("fuzz/corpus/target could not be read or written")
         );
         std::fs::remove_file(root.join("fuzz/corpus/target")).expect("removed");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             "#!/bin/sh\necho 'showmap: no' >&2\nexit 1\n",
             0o755,
@@ -678,7 +678,7 @@ esac
     #[test]
     fn the_targets_are_built_as_the_fuzz_stage_builds_them() {
         let (directory, root, cargo) = checkout();
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             "#!/bin/sh\n[ \"$1 $2 $3 $RUSTFLAGS\" = 'afl build --locked -C target-cpu=x86-64-v4' ] \
              || exit 9\necho 'error: nothing to build' >&2\nexit 1\n",
@@ -710,7 +710,7 @@ esac
         .expect("written");
         let error = Programs::built(&root, cargo.as_os_str(), within).expect_err("failed");
         assert!(atomos_error::said(&error).ends_with("failed: error: nothing to build"));
-        atomos_testkit::executable::write(&cargo, CARGO, 0o755);
+        atomos_testkit_programs::executable::write(&cargo, CARGO, 0o755);
         let programs = Programs::built(&root, cargo.as_os_str(), within).expect("built");
         assert_eq!(programs.directory, root.join("fuzz/target-afl/debug"));
         assert_eq!(programs.ceiling, RUN_CEILING);

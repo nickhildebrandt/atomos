@@ -71,7 +71,7 @@ fn every_schedule_of_times_is_a_calendar_systemd_starts_every_so_many_hours() {
         let calendar = Schedule::Every { hours }
             .calendar()
             .expect("a schedule of times");
-        let said = atomos_testkit::run::pinned("systemd-analyze")
+        let said = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
             .args(["calendar", "--iterations=2", &calendar])
             .env("TZ", "UTC")
             .env("LC_ALL", "C")
@@ -1035,7 +1035,7 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
     let root = directory.path().to_owned();
     let cargo = root.join("cargo");
     let ending = |status: u8| {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             format!("#!/bin/sh\necho \"$* in $PWD\" > asked\nexit {status}\n"),
             0o755,
@@ -1143,7 +1143,7 @@ fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
     std::fs::write(components.join("components"), "rustc\n").expect("written");
     let program = root.join("task");
     let task = |status: u8| {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             format!(
                 "#!/bin/sh\necho \"$* under $RUSTUP_TOOLCHAIN ${{RUSTUP_AUTO_INSTALL}} in $PWD\" > ran\nexit {status}\n"

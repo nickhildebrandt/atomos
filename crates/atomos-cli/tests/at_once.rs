@@ -17,7 +17,7 @@
 //! ended -- the second starts: at once, or once the first has come that
 //! far, an event the test hears, never a pause (CONTRIBUTING §5d rule 44).
 //! A failing round names its seed, and `ATOMOS_SIMULATION_SEED` runs it
-//! alone again ([`atomos_testkit::simulation::simulate`]).
+//! alone again ([`atomos_testkit_simulation::simulate`]).
 
 #[expect(
     dead_code,
@@ -31,8 +31,8 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{self, RecvTimeoutError};
 
 use atomos_testkit::run::ceiling;
-use atomos_testkit::simulation::{Draws, Seed};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_simulation::{Draws, Seed};
 use atomos_vault::administrator::{PrivateKey, PublicKey};
 
 use Shared::{
@@ -1366,7 +1366,7 @@ mod rounds {
 
     use std::convert::Infallible;
 
-    use atomos_testkit::simulation::{Seed, simulate};
+    use atomos_testkit_simulation::{Seed, simulate};
 
     use super::{pairs, recipes, rounds_of, staggered_round};
 

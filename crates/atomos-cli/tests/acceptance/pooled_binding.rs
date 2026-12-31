@@ -9,8 +9,8 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{Bus, Disk, Written};
-use atomos_testkit::qemu::{beside, serial_number};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{beside, serial_number};
 
 use super::super::booted::nothing_failed_to_start;
 use super::super::kept::vault_secret;

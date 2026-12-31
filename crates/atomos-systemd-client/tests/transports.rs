@@ -33,8 +33,8 @@ use atomos_systemd_client::manager::{self, JobRemoved, Mode};
 use atomos_systemd_client::service::{self, MainEnded};
 use atomos_systemd_client::unit::{self, ActiveState, Listed, LoadState, UnitPath};
 use atomos_systemd_client::{Call, Error, timer};
-use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 
 /// The manager's name, as the specification gives it: the test's own
 /// oracle, not the client's constant.

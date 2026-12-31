@@ -220,7 +220,7 @@ pub fn work(invocation: &Invocation) -> Option<Work> {
 /// invocation the tests of each command's work run.
 #[cfg(test)]
 pub(crate) fn invoked(words: &[&str]) -> Invocation {
-    atomos_testkit::command_line::started(&COMMAND_LINE, words)
+    atomos_testkit_programs::command_line::started(&COMMAND_LINE, words)
         .unwrap_or_else(|why| panic!("{why}"))
 }
 
@@ -229,7 +229,7 @@ mod tests {
     use std::ffi::OsString;
 
     use atomos_arguments::{Invocation, faults};
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{COMMAND_LINE, Work, work};
 

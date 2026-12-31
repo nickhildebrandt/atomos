@@ -31,9 +31,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_POINTER_PLANES, COMPOSITOR_POINTER_PLANES_GIVEN_UP,
 };
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
+use atomos_testkit_machines::screen::Picture;
 
 use super::booted::tail;
 use super::compositor;
@@ -99,7 +99,7 @@ fn bare_around(picture: &Picture, (x, y): (u32, u32)) -> bool {
 /// (measurement 0187) -- is on it.
 fn moved_through(machine: &Machine, mut seen: impl FnMut((u32, u32), Picture)) {
     for point in POINTS {
-        atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), point, SCREEN)
+        atomos_testkit_machines::screen::point(&mut machine.monitor().expect("QMP"), point, SCREEN)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         #[expect(
             clippy::disallowed_methods,

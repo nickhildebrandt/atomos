@@ -35,7 +35,7 @@ static ROOT: Command = Command {
 #[cfg(test)]
 mod tests {
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::COMMAND_LINE;
 

@@ -2061,7 +2061,7 @@ pub(crate) mod tests {
     /// writes what it is asked to `<path>.asked` and fails, saying so.
     fn cargo_at(path: &Path, once: bool) -> crate::process::Program {
         let removed = if once { "rm -- \"$0\"; " } else { "" };
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             path,
             format!(
                 "#!/bin/sh\ncase \"$1\" in\n-vV) echo 'host: x86_64-unknown-linux-gnu'; \
@@ -2569,7 +2569,7 @@ pub(crate) mod tests {
             let path = root
                 .join("bin")
                 .join(format!("{package}-{}", target.replace('/', "-")));
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &path,
                 format!(
                     "#!/bin/sh\n[ \"$*\" = '--list --ignored --format terse' ] || exit 9\n\
@@ -2603,7 +2603,7 @@ pub(crate) mod tests {
         /// with `status`.
         fn cargo(root: &Path, said: &str, status: i32) -> Program {
             let path = root.join(format!("cargo-{status}"));
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &path,
                 format!("#!/bin/sh\necho '{said}'\necho 'error: no lay' >&2\nexit {status}\n"),
                 0o755,
@@ -2868,7 +2868,7 @@ pub(crate) mod tests {
             );
             let mut failing = listing(root, "g", "atomos-g", "lib/atomos_h", "");
             let fails = root.join("bin/fails");
-            atomos_testkit::executable::write(&fails, "#!/bin/sh\nexit 9\n", 0o755);
+            atomos_testkit_programs::executable::write(&fails, "#!/bin/sh\nexit 9\n", 0o755);
             failing.program = fails.display().to_string();
             assert!(
                 atomos_error::said(&oracles::ignored_of(&failing).expect_err("refused"))
@@ -2937,13 +2937,13 @@ pub(crate) mod tests {
             // own build -- never `cargo xtask` (the review of 6b, finding 5).
             let tasks = root.join("built/atomos-manual-build");
             std::fs::create_dir_all(root.join("built")).expect("made");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &tasks,
                 format!("#!/bin/sh\n[ \"$*\" = 'oracles lay' ] || exit 9\necho '{named}'\n"),
                 0o755,
             );
             let cargo_runs = root.join("cargo-runs");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &cargo_runs,
                 format!(
                     "#!/bin/sh\n[ \"$*\" = 'run --quiet --package atomos-manual-build -- oracles lay' ] \

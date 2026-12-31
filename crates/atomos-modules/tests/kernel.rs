@@ -12,7 +12,7 @@ use atomos_archive_methods::{Check, Xz};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
-use atomos_testkit::kernel_module::object;
+use atomos_testkit_programs::kernel_module::object;
 
 use common::build;
 

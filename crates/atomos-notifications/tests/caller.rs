@@ -14,8 +14,8 @@ use atomos_dbus::connection::{Connection, Credentials};
 use atomos_dbus::message::{Kind, Message};
 use atomos_error::said;
 use atomos_notifications::caller::{self, Caller, Error};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 /// How long the bus is waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();

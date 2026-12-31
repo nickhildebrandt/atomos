@@ -21,7 +21,7 @@ use atomos_journal::entry::Entry;
 use atomos_journal::message::files::FILES_INDEX_NOT_ASKED;
 use atomos_journal::{Journal, Priority};
 use atomos_search::serving;
-use atomos_testkit::bus::Bus;
+use atomos_testkit_bus::bus::Bus;
 
 use common::{serving_on, walked_index};
 

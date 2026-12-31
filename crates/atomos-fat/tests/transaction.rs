@@ -485,7 +485,7 @@ fn a_transaction_goes_on_from_any_cut_state_after_the_firmware_renamed_and_wrote
 
 /// What a pinned oracle wrote, and whether it ended well.
 fn oracle(program: &str, arguments: &[&str]) -> (bool, Vec<u8>, String) {
-    let produced = atomos_testkit::run::pinned(program)
+    let produced = atomos_testkit_oracles::oracle::pinned(program)
         .args(arguments)
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()

@@ -4,7 +4,7 @@
 //! atomos's greeting (roadmap M18.55, Q-099): a person's and root's.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::login::{a_machine_of_its_project_to_log_in_to, greeted};
 

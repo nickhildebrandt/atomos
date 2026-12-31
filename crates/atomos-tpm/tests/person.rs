@@ -11,7 +11,7 @@
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tpm::{self, Device, Sealing, Tpm, Trial};
 use atomos_secret::{KEY, SecretBox};
-use atomos_testkit::tpm::{Emulator, PARENTS};
+use atomos_testkit_machines::tpm::{Emulator, PARENTS};
 use atomos_tpm::Error;
 use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::person::{self, Kept, Names};

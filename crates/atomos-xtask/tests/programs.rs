@@ -242,7 +242,7 @@ fn steps_ran_within(
 
 /// The ID a planted program wrote to the named pipe `pipe`.
 fn told(pipe: &Path) -> u32 {
-    atomos_testkit::told::told("a planted program's ID", pipe, Timeout::Start)
+    atomos_testkit_programs::told::told("a planted program's ID", pipe, Timeout::Start)
         .trim()
         .parse()
         .expect("an ID")
@@ -1075,7 +1075,7 @@ fn a_history_that_cannot_be_written_fails_no_step_and_is_said() {
 fn a_runner_killed_outright_leaves_no_program_running() {
     let root = directory();
     let pipe = root.path().join("alive");
-    atomos_testkit::told::pipe(&pipe);
+    atomos_testkit_programs::told::pipe(&pipe);
     for network in ["own", "machine"] {
         let lone = plant(
             root.path(),
@@ -1133,7 +1133,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
 fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     let root = directory();
     let pipe = root.path().join("orphan");
-    atomos_testkit::told::pipe(&pipe);
+    atomos_testkit_programs::told::pipe(&pipe);
     let sleeping = plant(
         root.path(),
         "sleeping",
@@ -1247,7 +1247,7 @@ fn each_program_runs_in_a_network_of_its_own_but_what_needs_the_machine() {
         .to_string();
     // A test program of its own, as cargo names one: `probe-<hash>`.
     let file = root.path().join("probe-0123abcd");
-    atomos_testkit::executable::write(&file, format!("#!/bin/sh\n{PROBE}\n"), 0o755);
+    atomos_testkit_programs::executable::write(&file, format!("#!/bin/sh\n{PROBE}\n"), 0o755);
     let probe = |name: &str, arguments: &[&str]| -> PathBuf {
         let words: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
         let mut environment = environment(name);
@@ -2325,7 +2325,7 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
 
     let root = directory();
     let pipe = root.path().join("started");
-    atomos_testkit::told::pipe(&pipe);
+    atomos_testkit_programs::told::pipe(&pipe);
     // Asked to end while it waits: it says so, waits for its `sleep`, which
     // the group's signal ended, and passes. What it started says the
     // program is ready itself, once `SIGTERM` has its default disposition

@@ -59,7 +59,7 @@ fn place() -> tempfile::TempDir {
 /// libtiff's `tiffcp`, Debian's pinned (decision 0077), run in `place`
 /// with `arguments`: whether it copied, and what it said.
 fn tiffcp(place: &Path, arguments: &[&str]) -> (bool, String) {
-    let words = atomos_testkit::oracle::words("tiffcp");
+    let words = atomos_testkit_oracles::oracle::words("tiffcp");
     let output = Run::new(&words[0])
         .args(&words[1..])
         .args(arguments)

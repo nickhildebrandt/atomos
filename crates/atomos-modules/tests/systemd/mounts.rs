@@ -124,7 +124,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         .expect("a directory of the test's own");
     let at = temporary.path();
     for path in AWKWARD_PATHS {
-        let escaped = atomos_testkit::run::pinned("systemd-escape")
+        let escaped = atomos_testkit_oracles::oracle::pinned("systemd-escape")
             .args(["--path", "--suffix=mount", "--", path])
             .output()
             .expect("unshare runs");
@@ -151,7 +151,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
                 .expect("the unit"),
         )
         .expect("written");
-        let argv = atomos_testkit::systemd::verify(&[&file]);
+        let argv = atomos_testkit_oracles::systemd::verify(&[&file]);
         let verified = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
@@ -178,7 +178,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             .expect("the unit"),
     )
     .expect("written");
-    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let argv = atomos_testkit_oracles::systemd::verify(&[&file]);
     let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
@@ -275,7 +275,7 @@ fn systemd_verifies_a_unit_a_person_answers_at_the_console() {
     let directory = tempfile::tempdir().expect("a directory");
     let file = directory.path().join("atomos-asking.service");
     std::fs::write(&file, asking_unit(Input::Console)).expect("written");
-    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let argv = atomos_testkit_oracles::systemd::verify(&[&file]);
     let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

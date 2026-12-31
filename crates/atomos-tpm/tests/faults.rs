@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::kept::ESP_STAGING;
 use atomos_syscall_process::replacement::{Step, injected};
-use atomos_testkit::faults::{Placed, Tree, cores_refused, placed};
 use atomos_testkit::read_only::ReadOnly;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::faults::{Placed, Tree, cores_refused, placed};
 use atomos_tpm::vault::{self, Lack};
 
 /// A seal's bytes as an ESP keeps them: two marshalled halves, their
