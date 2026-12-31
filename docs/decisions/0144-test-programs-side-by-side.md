@@ -279,7 +279,20 @@ a test step's five minutes and half an hour would have ended 17 healthy
 stage runs. `ci/test-programs.py`'s copy for each program
 (`Measured.deadline`, whose bound of the never measured and whose ceiling
 differ) is deleted when the runner moves to Rust in CI-6 (roadmap M0.87),
-which calls the same function: its bounds carry the two apart.
+which calls the same function: its bounds carry the two apart. *Amended
+2026-12-31* (the coordinator's ruling of 2026-12-26 on the review of
+roadmap M0.465, its decision 3): no copy of the rule is kept beside it.
+The review asked the copy gone before CI-6: the runner needed the driver
+anyway, for the record of a program its deadline cuts, and the copy had
+grown a branch of its own and repeated every text a `DEADLINE` line
+shows, held equal to the Rust by two hand-kept tables, so that an edited
+text would have drifted with nothing red. CI-6's first piece had taken
+the copy away already (the amendment of 2026-12-24 below): the runner is
+the driver's own, `atomos_ci::programs`, and draws every program's
+deadline by `atomos_ci::deadline::of_program` itself, from the histories
+it reads once for the run (`kept::Measured::deadline`,
+`kept::elsewhere`). It asks no other program for them, and the batch
+task the ruling named (`cargo xtask deadlines --programs`) is not built.
 
 *Amended 2026-12-23* (roadmap M0.232, [measurement
 0133](../measurements/0133-where-stage-2-s-time-goes.md)'s addendum of that
