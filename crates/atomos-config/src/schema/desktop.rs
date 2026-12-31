@@ -41,8 +41,9 @@
 //! as every value of the file is, `text_editor`; what an application needs
 //! comes with it by its need edges and is never named.
 //!
-//! Until the login screen exists (M22.17) the session opens at boot, for
-//! the block's **one** person.
+//! Until the login screen exists (M22.17) the session opens at boot; until
+//! the walls between persons stand (REQ-LOGIN-175) it is for the block's
+//! **one** person.
 
 use atomos_programs::Program;
 use atomos_yaml::Spanned;
@@ -274,8 +275,9 @@ const PART: &str = "# The atomos Desktop";
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
     /// The people who sit at the machine: persons' accounts `users`
-    /// declares, each once -- one, until the login screen exists. Required:
-    /// a desktop session is for the people it names.
+    /// declares, each once -- one, until the walls between persons stand
+    /// (REQ-LOGIN-175). Required: a desktop session is for the people it
+    /// names.
     pub users: Vec<Spanned<String>>,
 
     /// The applications the desktop takes, these alone, each once: `[]` for
@@ -429,8 +431,8 @@ impl Described for Desktop {
                             guessed to, and a session for nobody is refused",
                     ),
                     "The people who sit at the machine: persons' accounts `users` declares, each \
-                        once -- one, until the login screen exists. Required: a desktop session \
-                        is for the people it names.",
+                        once -- one, until the walls between persons stand (REQ-LOGIN-175). \
+                        Required: a desktop session is for the people it names.",
                 ),
                 Field::of(
                     applications,

@@ -148,11 +148,12 @@
 //! - **The login** (M22.16, M22.17: the login daemon and the greeter):
 //!   there is no login screen yet, so the session opens at boot for the
 //!   machine's **one** person, with nothing asked -- an automatic login.
-//!   The check step refuses a desktop for more than one person until the
-//!   greeter exists. Whoever reaches the machine's keyboard is that person.
-//!   A session that opens at boot with nothing asked is decided to be a
-//!   finding on every machine (D-20261230-0028-4), read from no physical
-//!   fact: atomos keeps none (decision 0080, amended 2026-12-30).
+//!   The check step refuses a second person until the walls between persons
+//!   stand (REQ-LOGIN-175), the greeter alone lifting nothing. Whoever
+//!   reaches the machine's keyboard is that person. A session that opens at
+//!   boot with nothing asked is decided to be a finding on every machine
+//!   (D-20261230-0028-4), read from no physical fact: atomos keeps none
+//!   (decision 0080, amended 2026-12-30).
 //! - **Apps started on use** (M22.430, rulebook R22.63): no app starts
 //!   at login. The dock, a file opened in an app, or another program starts
 //!   an app by D-Bus activation, its unit running it as a `GApplication`
@@ -648,7 +649,7 @@ impl Legacy for Desktop {
         let programs = atomos_config::schema::desktop::carried(config)
             .map_or_default(|carried| carried.programs());
         // The one person the session opens for: the check step refused a
-        // desktop for more than one until the login screen exists.
+        // second until the walls between persons stand (REQ-LOGIN-175).
         let shares = Shares::of(config);
         // The system bus's policy the grant's step writes, compiled here by
         // the bus's own compiler wherever a desktop is planned -- its text is
