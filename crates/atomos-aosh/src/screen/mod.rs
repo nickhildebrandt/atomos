@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/screen.rs`; split by concern into the drawing,
 //! the layout and the prompt's measure; its names by atomos's rules, its long
 //! functions split, the WSL check cut and its drawing tested.
@@ -18,7 +18,6 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::io::Write as _;
 use std::num::NonZeroU16;
 use std::ops::Range;
 use std::os::fd::RawFd;
@@ -905,7 +904,7 @@ impl Screen {
     /// the screen's last write: the cursor is taken to be still on its
     /// line, and everything is drawn again.
     fn check_status(&mut self) {
-        flush_standard_streams();
+        crate::common::flush_standard_streams();
         if self.watched_mtimes != modification_times(self.watched_fds) {
             let previous_line = self.actual.cursor.y;
             self.reset_line(true);
@@ -1537,17 +1536,6 @@ fn abandon_line_string(screen_width: Option<usize>, omitted_newline: &str) -> Ve
     abandon_line_string.push(b'\r');
     abandon_line_string.write_command(ClearToEndOfLine);
     abandon_line_string.take_contents()
-}
-
-/// Writes out what Rust's standard streams keep, so that it is on the
-/// terminal before the modification times are compared.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the Shell's own terminal streams: what a builtin printed through them must reach the terminal before the screen draws"
-)]
-fn flush_standard_streams() {
-    _ = std::io::stdout().flush();
-    _ = std::io::stderr().flush();
 }
 
 /// The modification times of `fds`, none where there is none.
