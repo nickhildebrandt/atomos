@@ -95,7 +95,7 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
     let mut said = [0_u8; 4096];
     loop {
         assert!(
-            atomos_testkit::peers::readable(&notify, Timeout::Start),
+            atomos_testkit_bus::peers::readable(&notify, Timeout::Start),
             "journald did not say it was ready within {:?}",
             Timeout::Start.duration()
         );

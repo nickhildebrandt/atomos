@@ -827,7 +827,7 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
     let driver = place.path().join("driver");
     let store = place.path().join("store");
     std::fs::create_dir(&store).expect("made");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &driver,
         format!(
             "#!/bin/sh\n\
@@ -910,7 +910,7 @@ fn the_target_directory_is_read_in_one_place_that_fails_where_cargo_cannot_say_i
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
     let answer = place.path().join("answer");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         place.path().join("cargo"),
         format!("#!/bin/sh\ncat '{}'\n", answer.display()),
         0o755,

@@ -131,7 +131,7 @@ mod tests {
     use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType};
     use atomos_syscall::process;
     use atomos_testkit::timeout::Timeout;
-    use atomos_testkit::udev::event;
+    use atomos_testkit_network::udev::event;
 
     use super::{DRM, Refusals, hot_plugged, is_hot_plug_of, open, says_hot_plug};
 

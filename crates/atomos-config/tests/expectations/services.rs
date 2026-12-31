@@ -360,8 +360,8 @@ fn every_unit_of(config: &atomos_config::schema::Config, machine: &Machine<'_>) 
     } else {
         "#!/bin/sh\nexit 1\n".to_owned()
     };
-    atomos_testkit::executable::write(at.join("systemctl"), systemctl, 0o755);
-    atomos_testkit::executable::write(at.join("systemd-analyze"), scorer(machine), 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), systemctl, 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemd-analyze"), scorer(machine), 0o755);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..3])
         .arg(&units)
@@ -820,7 +820,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
         );
     }
     fake.push_str("  *) echo ;;\nesac\n");
-    atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), fake, 0o755);
     // The paths it asks after, under the test's root rather than the
     // machine's: the build machine's own are not the image's.
     let script = argv[2].replace("test ! -e /", &format!("test ! -e {}/", root.display()));

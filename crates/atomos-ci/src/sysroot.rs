@@ -414,7 +414,11 @@ mod tests {
         let mark = scratch.path().join("laid");
         let program = |name: &str, script: &str| {
             let path = scratch.path().join(name);
-            atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{script}"), 0o755);
+            atomos_testkit_programs::executable::write(
+                &path,
+                format!("#!/bin/sh\n{script}"),
+                0o755,
+            );
             Program::new(path)
         };
         let laying = program("laying", &format!("echo laid >>'{}'\n", mark.display()));

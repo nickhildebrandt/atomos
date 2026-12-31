@@ -383,7 +383,7 @@ disallowed-methods = [
     # A port drawn at random is no port of the test's own: another test of the
     # binary may draw it, a program it starts bind it. It is drawn for a server
     # proven to hold it, or for code that binds by number and is asked again.
-    { path = "atomos_testkit::listening::candidate", reason = "a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37)", allow-invalid = true },
+    { path = "atomos_testkit_network::listening::candidate", reason = "a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37)", allow-invalid = true },
     # Who runs a program in the build sandbox (§3, §15.5, §15.11, §15.18): the
     # dpkg step is the package module's, a package atomos built is installed by
     # the module that built it, each recipe of the facility's closed list is
@@ -411,13 +411,13 @@ disallowed-methods = [
     # The build side's events (decision 0023 as amended 2026-12-28): a
     # person's display, atomos-output, listens for a command's process through
     # the command line's binding of the two (atomos_cli::events), and a test
-    # hears its own code through its one capture, atomos_testkit::heard
+    # hears its own code through its one capture, atomos_testkit_programs::heard
     # (CONTRIBUTING.md §5d rule 43), and through nothing else; the binding's
     # own test hears on its thread as a process does; the event module hands a
     # thread its starter's listener; and only the capture asks a thread's
     # listener for itself, which it could tell an entry no event says.
     { path = "atomos_journal::event::listen", reason = "the process's listener is the display's, which every tool shows what it does through (CONTRIBUTING.md §6b; decision 0023 as amended 2026-12-28)", allow-invalid = true },
-    { path = "atomos_journal::event::listen_here", reason = "a test hears what its code says through atomos_testkit::heard alone (CONTRIBUTING.md §5d rule 43), the binding of the display through the display", allow-invalid = true },
+    { path = "atomos_journal::event::listen_here", reason = "a test hears what its code says through atomos_testkit_programs::heard alone (CONTRIBUTING.md §5d rule 43), the binding of the display through the display", allow-invalid = true },
     { path = "atomos_journal::event::here", reason = "a capture asks the thread's listener to hear for it besides itself; told an entry by hand, a listener hears what no event says, a warning among it (REQ-OBSERVE-379)", allow-invalid = true },
     # A memory file holding given bytes, sealed against every change, is made
     # by atomos_syscall::fs::memfd_sealed alone (archreview-r113 R113-8): made

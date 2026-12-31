@@ -75,7 +75,7 @@ fn a_lay_s_notes_reach_the_job_s_errors_and_its_place_alone_is_answered() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let target = directory.path().join("target");
     let cargo = directory.path().join("cargo");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &cargo,
         format!(
             "#!/bin/sh\n\

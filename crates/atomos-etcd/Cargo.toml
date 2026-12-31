@@ -47,9 +47,13 @@ thiserror = { workspace = true }
 # world signs one for an address, and the cluster's authority.
 atomos-engine = { workspace = true }
 # A member of etcd's stood in for over mutual TLS on the loopback
-# (`atomos_testkit::http`), and the configuration every property test runs
+# (`atomos_testkit_servers::http`), and the configuration every property test runs
 # by (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The servers a test stands up on the loopback: `http` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
+# The deterministic simulation of atomos's distributed parts (§5d rule 3).
+atomos-testkit-simulation = { workspace = true }
 # etcd's own authority, issuing the client's certificate as k3s's does.
 atomos-vault = { workspace = true }
 # Any answer read without a panic (§7); the afl target is

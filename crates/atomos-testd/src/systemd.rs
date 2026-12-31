@@ -216,7 +216,7 @@ pub(crate) mod tests {
             directory.path().join("systemctl"),
             directory.path().join("log"),
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemctl,
             format!(
                 "#!/bin/sh\necho \"$*\" >> {log}\n[ \"$3\" = readings.service ] || {{ echo \
@@ -273,7 +273,7 @@ pub(crate) mod tests {
         }
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let systemctl = directory.path().join("systemctl");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemctl,
             "#!/bin/sh
 exit 0

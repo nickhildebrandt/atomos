@@ -1,7 +1,7 @@
 # Specification: deterministic simulation
 
 The requirements of the deterministic simulation that tests atomos's own
-distributed protocol logic (`atomos_testkit::simulation`; decision 0259,
+distributed protocol logic (`atomos_testkit_simulation`; decision 0259,
 roadmap M0.139), each once, with a stable identifier that is never reused
 (decision 0259: the test strategy's specification, a page per area). A
 test names the requirement it verifies in the first line of its doc

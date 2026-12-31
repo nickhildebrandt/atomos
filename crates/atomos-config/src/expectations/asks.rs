@@ -403,7 +403,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let place = temporary.path();
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             place.join("openssl"),
             "#!/bin/sh\nprintf '%s' \"$SAID\"\nexit \"$ENDS\"\n",
             0o755,

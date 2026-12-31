@@ -409,7 +409,7 @@ fn systemd_analyze_scores_an_engine_under_its_ceiling_and_one_given_a_capability
 /// (decision 0077) -- each with what it holds: calls, and the groups it
 /// includes.
 fn groups() -> BTreeMap<String, Vec<String>> {
-    let out = atomos_testkit::run::pinned("systemd-analyze")
+    let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
         .args(["syscall-filter", "--no-pager"])
         .env("LANG", "C")
         .output()

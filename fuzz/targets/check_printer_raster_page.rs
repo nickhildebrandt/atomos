@@ -20,7 +20,7 @@ use atomos_printer_raster::{
     Edge, Encoding, Format, Halftone, ImageBox, MEDIA_LIMIT, Media, Orientation, Page, Quality,
     RESOLUTION_LIMIT, Refused, Resolution, SheetBack, Side, Sides, Source, Tone, When, Writer,
 };
-use atomos_testkit::printer_raster::{Header, read};
+use atomos_testkit_servers::printer_raster::{Header, read};
 
 /// The input, taken a few bytes at a time; zeros once it is spent.
 struct Input<'a>(&'a [u8]);

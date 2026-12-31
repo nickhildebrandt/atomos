@@ -7,7 +7,7 @@
 //! time -- grows with what runs beside it on a shared machine, by a fifth to
 //! nearly a half, which no count of the kernel's says (flakemends,
 //! 2026-12-25). So every such budget is judged through the one judgement,
-//! `atomos_testkit::budget::Absolute`, on the runs that had their core to
+//! `atomos_testkit_programs::budget::Absolute`, on the runs that had their core to
 //! themselves; over its limit it is not judged on a shared machine, as
 //! other cores' work slows even those (measurement 0427).
 //! This stage is where it is judged strictly: the last of stage 3, run
@@ -55,7 +55,7 @@ use crate::task::Within;
 pub const LIST: &str = table::LIST;
 
 /// The variable that tells a test the machine is reserved for it: the one
-/// `atomos_testkit::budget::RESERVED_MACHINE` reads.
+/// `atomos_testkit_programs::budget::RESERVED_MACHINE` reads.
 pub const RESERVED_MACHINE: &str = "ATOMOS_RESERVED_MACHINE";
 
 /// The step's length at the most: its waits, its build -- warm, after the
@@ -477,7 +477,7 @@ mod tests {
         format!(
             "{id}\tthe work's processor time\tprocessor-seconds\t{scope}\tcpu-gate\t<= 0.01\t\
              the runs alone on their core\t{instrument}\t0427\tSTD-PERF-03\t\
-             crates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n"
+             crates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n"
         )
     }
 
@@ -750,7 +750,10 @@ mod tests {
     /// [`RESERVED_MACHINE`] is the variable the judgement reads.
     #[test]
     fn a_budget_the_stage_runs_is_told_the_machine_is_reserved() {
-        assert_eq!(RESERVED_MACHINE, atomos_testkit::budget::RESERVED_MACHINE);
+        assert_eq!(
+            RESERVED_MACHINE,
+            atomos_testkit_programs::budget::RESERVED_MACHINE
+        );
         let said = std::env::var_os(RESERVED_MACHINE);
         println!("{RESERVED_MACHINE} said {said:?}");
     }

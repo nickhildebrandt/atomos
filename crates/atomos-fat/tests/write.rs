@@ -51,7 +51,7 @@ fn image_file(name: &str, image: &[u8]) -> Written {
 /// The pinned mtools program `arguments[0]`, asked with the rest: what it
 /// said, on either stream, where it succeeded.
 fn mtools(arguments: &[&str]) -> String {
-    let produced = atomos_testkit::run::pinned(arguments[0])
+    let produced = atomos_testkit_oracles::oracle::pinned(arguments[0])
         .args(&arguments[1..])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -476,7 +476,7 @@ fn mtools_reads_long_names_beside_their_aliases() {
         ("atomos_20261209t0130z.efi", &first),
         ("atomos_20261210t0800z+3-0.efi", &second),
     ] {
-        let produced = atomos_testkit::run::pinned("mtype")
+        let produced = atomos_testkit_oracles::oracle::pinned("mtype")
             .args(["-i", &path, &format!("::/EFI/Linux/{name}")])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
@@ -576,7 +576,7 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
     );
 
     // And the file itself, byte for byte, read back by somebody else's code.
-    let produced = atomos_testkit::run::pinned("mtype")
+    let produced = atomos_testkit_oracles::oracle::pinned("mtype")
         .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -660,7 +660,7 @@ fn mtools_walks_a_tree_this_writer_made() {
         );
     }
 
-    let produced = atomos_testkit::run::pinned("mtype")
+    let produced = atomos_testkit_oracles::oracle::pinned("mtype")
         .args(["-i", &path, "::/EFI/ATOMOS/TARGET"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -668,7 +668,7 @@ fn mtools_walks_a_tree_this_writer_made() {
     assert_eq!(produced.stdout, b"vm\n");
 
     // And the file whose chain crosses a cluster boundary, byte for byte.
-    let produced = atomos_testkit::run::pinned("mtype")
+    let produced = atomos_testkit_oracles::oracle::pinned("mtype")
         .args(["-i", &path, "::/README.TXT"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -1209,7 +1209,7 @@ fn mtools_reads_a_volume_of_4096_byte_sectors() {
     assert!(information.contains("sector size: 4096"), "{information}");
     let listing = mtools(&["mdir", "-i", &path, "::/EFI/BOOT"]);
     assert!(listing.contains("BOOTX64  EFI"), "{listing}");
-    let produced = atomos_testkit::run::pinned("mtype")
+    let produced = atomos_testkit_oracles::oracle::pinned("mtype")
         .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -1244,7 +1244,7 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
         // Judged as written: its label in the boot sector and in the root's
         // first entry, where fsck.fat looks for it too.
         let at = image_file("fsck", &image);
-        let checked = atomos_testkit::run::pinned("/usr/sbin/fsck.fat")
+        let checked = atomos_testkit_oracles::oracle::pinned("/usr/sbin/fsck.fat")
             .args(["-n", "-v"])
             .arg(&*at)
             .output()

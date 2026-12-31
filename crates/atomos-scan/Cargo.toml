@@ -90,6 +90,11 @@ atomos-archive = { workspace = true }
 # The publisher of the feeds the tests fetch from, on the loopback over TLS
 # 1.3: the harness's (§7).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `published` (§5d rule
+# 3).
+atomos-testkit-servers = { workspace = true }
 # Property tests of the readers (§7: every parser boundary).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

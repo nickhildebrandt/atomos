@@ -14,8 +14,8 @@
 //! unit started, closing the open tile and taking away what is past the
 //! period. Each boots a machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::{Machine, Said, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said, Transcript, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{

@@ -23,7 +23,7 @@ use atomos_init::sealed_key::{Refusal, Sealing};
 use atomos_init::sealing::{
     Failure, Kept, Lost, Places, Step, Unsealable, allowed, keep, proven, swept,
 };
-use atomos_testkit::credentials::{NULL, POLICY_KEY, SEALED};
+use atomos_testkit_oracles::credentials::{NULL, POLICY_KEY, SEALED};
 use proptest::prelude::*;
 
 /// The key sealed on the ESP before this start: any bytes, as the act

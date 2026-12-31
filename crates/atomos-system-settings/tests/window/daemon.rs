@@ -18,7 +18,7 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_pulseaudio::{self as pulse, DESCRIPTOR, Direction, Packet, Request};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_system_settings::settings::SCHEMA;
-use atomos_testkit::bus::{CLOSED, SESSION_BUS};
+use atomos_testkit::run::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 
 /// The sink's name.

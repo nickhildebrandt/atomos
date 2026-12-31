@@ -26,11 +26,11 @@ use atomos_journal::message::compositor::{
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     ClaimsTold, Machine, PoweredOn, Watched, asked, booted_from, card, described, plain,
 };
-use atomos_testkit::screen::{Picture, Recent};
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::screen::{Picture, Recent};
 
 use super::booted::tail;
 use super::building::{
@@ -104,7 +104,7 @@ pub(crate) fn a_desktop_machine(at: &Path) -> PoweredOn<DesktopMachine> {
 /// so that no variable of the run, `ATOMOS_BLESS` among them, reaches the
 /// machine or what it draws.
 pub(crate) fn the_machine_has_nothing_of_the_test_s_environment(machine: Watched<'_>) {
-    use atomos_testkit::bus::{CLOSED, SESSION_BUS, SYSTEM_BUS};
+    use atomos_testkit::run::{CLOSED, SESSION_BUS, SYSTEM_BUS};
     use atomos_testkit::run::{NO_STATE, STATE_HOME};
     let file = format!("/proc/{}/environ", machine.pid());
     let environment = std::fs::read(&file)
@@ -154,7 +154,7 @@ pub(crate) fn a_desktop_started_attacked(
         workspace,
         (
             machine::Display::Vga,
-            vec![atomos_testkit::qemu::attacked()],
+            vec![atomos_testkit_machines::qemu::attacked()],
         ),
         None,
         (key.to_owned(), PROCESSORS),
@@ -368,7 +368,7 @@ pub(crate) fn a_desktop_started_read_as_root(
     attacked: bool,
 ) -> (PoweredOn<DesktopMachine>, KernelFiles) {
     let handed = if attacked {
-        vec![atomos_testkit::qemu::attacked()]
+        vec![atomos_testkit_machines::qemu::attacked()]
     } else {
         Vec::new()
     };
@@ -624,7 +624,7 @@ pub(crate) fn the_session_revealed(
     machine: Watched<'_>,
     powered_on: Instant,
 ) -> (Duration, Duration) {
-    let revealed = atomos_testkit::timed::reached(
+    let revealed = atomos_testkit_machines::timed::reached(
         || machine.said().console().to_owned(),
         SCREEN_REVEALED,
         Timeout::Boot,
@@ -879,7 +879,7 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
                     kernel: said
                         .lines()
                         .rev()
-                        .find_map(atomos_testkit::timed::kernel_time),
+                        .find_map(atomos_testkit_machines::timed::kernel_time),
                     black,
                     cells: differing_cells(first, &picture),
                     between: if revealing {
@@ -932,8 +932,8 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
                 taken,
                 last: picture,
                 said,
-                black: atomos_testkit::vbe::black_of_the_last_mode_set(
-                    &atomos_testkit::vbe::writes(&writes),
+                black: atomos_testkit_machines::vbe::black_of_the_last_mode_set(
+                    &atomos_testkit_machines::vbe::writes(&writes),
                 ),
             };
         }
@@ -971,7 +971,7 @@ fn logo_place(line: &str) -> Option<(usize, usize, usize, usize)> {
 pub(crate) fn said_at(said: &str, marker: &str) -> Option<Duration> {
     said.lines()
         .find(|line| line.contains(marker))
-        .and_then(atomos_testkit::timed::kernel_time)
+        .and_then(atomos_testkit_machines::timed::kernel_time)
 }
 
 /// That the cells the logo covers, where `logo_line` says the compositor
@@ -1847,7 +1847,7 @@ pub(crate) fn every_app_draws(
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
         let kept = kept_picture(app.name, &drawn);
-        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
+        let held = atomos_testkit_machines::screen::held_to(&drawn, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         screens_kept(screens, app.name, &drawn, &reference);
         // How long it took to be still, for the record: a caret blinking
@@ -1965,7 +1965,8 @@ fn screens_kept(screens: &Path, name: &str, drawn: &Picture, reference: &Path) {
         });
     };
     written(format!("{name}.drawn.ppm"), drawn);
-    if let Ok(reference) = atomos_testkit::screen::reference(reference, "ATOMOS_BLESS=1 writes it")
+    if let Ok(reference) =
+        atomos_testkit_machines::screen::reference(reference, "ATOMOS_BLESS=1 writes it")
     {
         written(format!("{name}.reference.ppm"), &reference);
     }
@@ -2095,7 +2096,7 @@ pub(crate) fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
         }
         let shown = unmeasured(settled(machine, name), name);
         let kept = kept_picture(name, &shown);
-        let held = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
+        let held = atomos_testkit_machines::screen::held_to(&shown, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         println!("{name}: {held}");
         if held.holds() {
@@ -2250,7 +2251,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     // The pointer parked off the window first: the Calculator comes back
     // where it was closed (decision 0361), maybe under the pointer, and no
     // pointer or tooltip is part of the dimming judged.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+    atomos_testkit_machines::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let empty = every_app_stopped(machine, port, key);
     opened(port, key, &["de.ts13.atomos.Calculator"]);
@@ -2512,8 +2513,13 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         };
         // QMP takes one client at a time: asked anew for each, as each
         // picture of the screen is.
-        atomos_testkit::screen::drag(&mut machine.monitor().expect("QMP"), from, to, SCREEN)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        atomos_testkit_machines::screen::drag(
+            &mut machine.monitor().expect("QMP"),
+            from,
+            to,
+            SCREEN,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let moved = settled(machine, identifier);
         // Compared by count, so that a failure names no million pixels.
         assert_ne!(
@@ -2526,12 +2532,12 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
     machine
         .press(&["6", "kp_multiply", "7", "kp_enter"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+    atomos_testkit_machines::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let arranged = unmeasured(settled(machine, "the two apps"), "arranged");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
     let kept = kept_picture("arranged", &arranged);
-    let held = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
+    let held = atomos_testkit_machines::screen::held_to(&arranged, &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     println!("the two apps arranged: {held}");
     assert!(

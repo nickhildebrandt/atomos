@@ -155,6 +155,8 @@ atomos-desktop-testkit = { workspace = true }
 # How long a test waits for the main loop: the categories every test of
 # atomos waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
 # The operations model's and the pie's properties, over every fraction
 # (§5d's property tests).
 proptest = { workspace = true }

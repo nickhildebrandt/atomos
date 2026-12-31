@@ -190,7 +190,7 @@ records["DLA-4000-1.json"] = {
 # The records alone, each a file as OSV's archive holds it: the test
 # publisher writes them into OSV's archive of Debian, `Debian/all.zip`, as of
 # the moment it publishes it, beside the record OSV made last
-# (atomos_testkit::published).
+# (atomos_testkit_servers::published).
 os.makedirs("osv-debian", exist_ok=True)
 for name, record in sorted(records.items()):
     write(os.path.join("osv-debian", name), json.dumps(record, sort_keys=True).encode() + b"\n")

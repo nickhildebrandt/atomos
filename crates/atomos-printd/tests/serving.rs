@@ -24,8 +24,8 @@ use atomos_printd::serving::{self, CONNECTIONS_A_USER, Ended};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::ipp::{self, Device, Faults};
 
 use common::{
     PAGE, QUICK, Served, alice, answered, answered_unread, job_id, on_a_socket, posted, print_job,
@@ -51,7 +51,7 @@ fn end_of(
 /// and whether it ended while a job was left.
 #[test]
 fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let directory = tempfile::tempdir().expect("a directory");
     let (socket, serving) = on_a_socket(&served, directory.path(), true, IDLE);
@@ -93,7 +93,7 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
 /// partitioning of callers. Oracle: IPP's client-error-forbidden.
 #[test]
 fn a_caller_that_is_no_account_of_the_machine_is_refused() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let directory = tempfile::tempdir().expect("a directory");
     let (socket, _serving) = on_a_socket(
@@ -121,7 +121,7 @@ fn a_caller_that_is_no_account_of_the_machine_is_refused() {
 /// boundary value analysis. Oracle: RFC 9110's 503, and the line said.
 #[test]
 fn a_connection_past_a_user_s_bound_is_answered_503() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let directory = tempfile::tempdir().expect("a directory");
     let (socket, _serving) = on_a_socket(
@@ -164,7 +164,7 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
 /// closed its end.
 #[test]
 fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let directory = tempfile::tempdir().expect("a directory");
     let (socket, _serving) = on_a_socket(
@@ -203,7 +203,7 @@ fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
 /// the interim answer, the final answer, and the connection's end.
 #[test]
 fn a_body_announced_with_expect_is_asked_for_and_a_caller_gone_ends_the_connection() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let bytes = print_job("office", PAGE).bytes().expect("a request");
     let head = format!(
@@ -284,7 +284,7 @@ fn a_head_said_a_byte_at_a_time_ends_its_connection_after_one_quiet_span() {
 /// reached the printer whole.
 #[test]
 fn a_document_that_streams_slowly_is_printed_whole() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let attributes = print_job("office", b"").bytes().expect("a request");
     let head = format!(

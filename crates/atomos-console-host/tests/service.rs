@@ -25,8 +25,8 @@ use atomos_journal::message::console_host::{
     CONSOLE_HOST_SHELL_STATE_UNKNOWN,
 };
 use atomos_systemd_client::unit::UnitPath;
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use common::systemd::{Fault, State, Systemd, Unit};
 use common::world::{
@@ -425,7 +425,7 @@ fn a_caller_in_no_unit_of_the_person_s_manager_is_refused() {
 #[test]
 fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
     let mut world = World::new("console-unloaded", Making::default());
-    atomos_testkit::peers::placed(
+    atomos_testkit_bus::peers::placed(
         &world.kernel.path().join("proc"),
         std::process::id(),
         &in_the_manager("app-de.ts13.atomos.Console@9.service"),
@@ -454,7 +454,7 @@ fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
 fn a_caller_in_a_group_of_the_console_s_name_elsewhere_is_refused() {
     let mut world = World::new("console-elsewhere", Making::default());
     let uid = uid();
-    atomos_testkit::peers::placed(
+    atomos_testkit_bus::peers::placed(
         &world.kernel.path().join("proc"),
         std::process::id(),
         &format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/made.slice/{CONSOLE}"),
@@ -522,7 +522,7 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         .spawn()
         .expect("the caller ran");
     let pid = caller.id();
-    atomos_testkit::peers::placed(
+    atomos_testkit_bus::peers::placed(
         &world.kernel.path().join("proc"),
         pid,
         &in_the_manager(CONSOLE),

@@ -5,7 +5,7 @@
 //! operator tests it, every claim about its screen held -- as the
 //! acceptance tests start a kiosk, with a VGA card.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
 use crate::acceptance::vm::changed_in_its_project;

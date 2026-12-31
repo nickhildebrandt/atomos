@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The capture against the kernel, in a network of the test process's own
-//! (`atomos_testkit::network_namespace::administered`): a wire `a0` to
+//! (`atomos_testkit_network::network_namespace::administered`): a wire `a0` to
 //! `a1`, a packet socket on `a1` made, joined to its fanout group and
 //! handed by the test as the reconciler hands it, and the engine -- this
 //! program run again with [`ENGINE`] set, single-threaded as its
@@ -56,10 +56,10 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::netdevice::{
     InterfaceFlags, interface_flags, name_to_index, set_interface_flags,
 };
-use atomos_testkit::card;
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::processes::ended_within;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::card;
+use atomos_testkit_network::namespaces::Test;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 
@@ -119,7 +119,7 @@ fn main() -> ExitCode {
     if let Ok(socket) = std::env::var(ENGINE) {
         return engine_program(&socket);
     }
-    atomos_testkit::network_namespace::administered(&[
+    atomos_testkit_network::network_namespace::administered(&[
         Test {
             name: "a_client_s_traffic_is_read_whole_and_counted_and_none_is_lost",
             body: a_client_s_traffic_is_read_whole_and_counted_and_none_is_lost,

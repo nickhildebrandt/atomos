@@ -119,7 +119,7 @@ pub(crate) fn qemu_img(arguments: &[&str]) -> (bool, String) {
 /// mtools told not to second-guess the geometry of a volume it is pointed
 /// into; the test fails, saying what it said, where it refused. The machine's
 /// program (`atomos_testkit::run::command`) or the pinned one
-/// (`atomos_testkit::run::pinned`, decision 0077), as the caller asks.
+/// (`atomos_testkit_oracles::oracle::pinned`, decision 0077), as the caller asks.
 pub(crate) fn ran(mut command: std::process::Command, arguments: &[&str]) -> Vec<u8> {
     let produced = command
         .args(arguments)

@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Said, plain};
+use atomos_testkit_machines::qemu::{Said, plain};
 
 use super::super::booted::{claim_held, tail};
 use super::super::login::logged_in_as;

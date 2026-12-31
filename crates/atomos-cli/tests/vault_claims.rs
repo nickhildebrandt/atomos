@@ -31,7 +31,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
             "/run/atomos-vault.kept",
             &at.join("kept").display().to_string(),
         );
-    atomos_testkit::run::pinned("sh")
+    atomos_testkit_oracles::oracle::pinned("sh")
         .args(["-c", &script])
         .status()
         .expect("sh runs")

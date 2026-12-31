@@ -546,7 +546,7 @@ mod tests {
         // A port nobody answers on is said not to be there at once, by the
         // kernel's own answer: the server is gone, not slow. The port is
         // held meanwhile, and no other test's.
-        let (_held, gone) = atomos_testkit::listening::refusing_datagrams();
+        let (_held, gone) = atomos_testkit_network::listening::refusing_datagrams();
         let Err(Error::Unanswered { server: said, why }) =
             asked(gone, &named("c2.example.net"), Kind::A, PATIENCE)
         else {

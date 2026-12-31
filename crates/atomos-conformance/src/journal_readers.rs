@@ -476,7 +476,7 @@ impl<'t> Resolver<'t> {
     }
 
     /// The value of the constant a full path names -- `crate::a::B`,
-    /// `atomos_alpha::a::B`, `super::B` -- seen from the file at `from`.
+    /// `<crate>::a::B`, `super::B` -- seen from the file at `from`.
     fn full(&self, from: &str, segments: &[String]) -> Option<String> {
         let (name, modules) = segments.split_last()?;
         let (first, rest) = modules.split_first()?;

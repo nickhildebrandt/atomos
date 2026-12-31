@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, Said, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said, booted_from, described, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{around_with, output, signed_test_image, with_secure_boot_off};

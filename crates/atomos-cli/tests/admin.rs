@@ -184,7 +184,7 @@ fn admitted_in(at: &Path) -> Vec<Administrator> {
 /// `ssh-keygen` it signs with is the image's, Debian's, pinned and laid over
 /// the machine's own (decision 0077).
 fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let out = atomos_testkit::run::pinned("env")
+    let out = atomos_testkit_oracles::oracle::pinned("env")
         .arg("git")
         .args(arguments)
         .current_dir(at)
@@ -279,7 +279,7 @@ fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("askpass"),
         format!("#!/bin/sh\necho '{PHRASE}'\n"),
         0o700,
@@ -816,7 +816,7 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("askpass"),
         format!("#!/bin/sh\necho '{PHRASE}'\n"),
         0o700,
@@ -871,7 +871,7 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     std::fs::write(at.join("renewal.sig"), armoured).expect("written");
     std::fs::write(at.join("statement"), after[0].statement()).expect("written");
     let check = |namespace: &str| {
-        let out = atomos_testkit::run::pinned("ssh-keygen")
+        let out = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args([
                 "-Y",
                 "check-novalidate",

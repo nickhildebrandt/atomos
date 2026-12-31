@@ -5,7 +5,7 @@
 //! (CONTRIBUTING.md §8, decision 0087 as amended 2026-12-28).
 //!
 //! A transcript is written in trycmd's notation, which the tests hold to
-//! what each command printed (`atomos_testkit::transcript`, decision 0072):
+//! what each command printed (`atomos_testkit_programs::transcript`, decision 0072):
 //! [`PROMPT`] before each command; [`STATUS`] and its status on the line
 //! after a command that does not succeed; then what it prints, standard
 //! error included, every line whole and in order, [`LINES_LEFT_OUT`] on a

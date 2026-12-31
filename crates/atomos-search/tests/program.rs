@@ -18,9 +18,10 @@ use atomos_dbus::message::Message;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::interface::{NAME, PATH};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::bus::{Bus, SESSION_BUS};
+use atomos_testkit::run::SESSION_BUS;
 use atomos_testkit::run::{Run, command, ended};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use common::strings;
 

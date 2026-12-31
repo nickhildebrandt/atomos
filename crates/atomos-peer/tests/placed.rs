@@ -16,9 +16,9 @@ use atomos_peer::Refusal;
 use atomos_peer::unit::{Placement, holder, placed, system};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::peers::own_uid;
 use atomos_testkit::run::{ended, test_started};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::own_uid;
 
 /// The variable the child runs with: it runs the test that tells this
 /// process, which ends at once.

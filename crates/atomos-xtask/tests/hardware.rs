@@ -145,7 +145,7 @@ impl Case {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let case = Self { directory };
         std::fs::create_dir_all(case.path("bin")).expect("made");
-        atomos_testkit::executable::write(case.path("bin/ssh"), SSH, 0o755);
+        atomos_testkit_programs::executable::write(case.path("bin/ssh"), SSH, 0o755);
         case.set("boots", boots);
         case.set("states", "exited");
         case.set("program", "the harness");

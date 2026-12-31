@@ -1188,7 +1188,7 @@ fn unread_settings(units: &[(String, String)]) -> Vec<String> {
             path
         })
         .collect();
-    let argv = atomos_testkit::systemd::verify(&paths);
+    let argv = atomos_testkit_oracles::systemd::verify(&paths);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
@@ -1298,7 +1298,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
         .map(|name| {
             let unit = directory.join(name);
             std::fs::copy(
-                std::path::Path::new(atomos_testkit::systemd::VENDOR_UNITS).join(name),
+                std::path::Path::new(atomos_testkit_oracles::systemd::VENDOR_UNITS).join(name),
                 &unit,
             )
             .expect("Debian's unit");
@@ -1309,7 +1309,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
         })
         .collect();
     let verified = |units: &[std::path::PathBuf]| {
-        let argv = atomos_testkit::systemd::verify(units);
+        let argv = atomos_testkit_oracles::systemd::verify(units);
         let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()

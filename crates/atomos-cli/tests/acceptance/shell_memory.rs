@@ -31,8 +31,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::{Button, Picture};
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::{Button, Picture};
 
 use super::desktop::{SCREEN, Setting, as_ada, her_setting};
 use super::pooled::as_root;
@@ -536,7 +536,7 @@ fn the_openings(
         let before = (step <= TIMED).then(|| screen(machine));
         let began = Instant::now();
         let mut qmp = machine.monitor().expect("QMP");
-        atomos_testkit::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
+        atomos_testkit_machines::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         drop(qmp);
         if let Some(before) = before {

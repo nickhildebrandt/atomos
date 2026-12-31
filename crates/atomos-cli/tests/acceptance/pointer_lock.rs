@@ -17,7 +17,7 @@
 //! is moved far off too: a lock keeps the pointer where it was, so the
 //! first motion after Escape is heard where the lock began.
 
-use atomos_testkit::screen::{Button, click, point};
+use atomos_testkit_machines::screen::{Button, click, point};
 
 use super::desktop::{CENTRE, SCREEN};
 use super::gestures::the_harness_ran;

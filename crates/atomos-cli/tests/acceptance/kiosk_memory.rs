@@ -36,9 +36,9 @@
 use std::time::{Duration, Instant};
 
 use atomos_config::schema::kiosk::STATE;
-use atomos_testkit::qemu::{Workspace, plain};
-use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Workspace, plain};
+use atomos_testkit_servers::served::Served;
 
 use super::booted::tail;
 use super::desktop_memory::{

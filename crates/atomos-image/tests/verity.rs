@@ -34,7 +34,7 @@ fn superblock_uuid(root: &str) -> String {
 fn veritysetup(arguments: &[&str]) -> (bool, String) {
     // cryptsetup's, as libcryptsetup opens an image's slots: Debian's,
     // pinned (decision 0077).
-    let found = atomos_testkit::run::pinned(VERITYSETUP)
+    let found = atomos_testkit_oracles::oracle::pinned(VERITYSETUP)
         .args(arguments)
         // What it says, in the words the assertions look for.
         .env("LC_ALL", "C")

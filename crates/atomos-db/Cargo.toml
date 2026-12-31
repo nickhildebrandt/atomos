@@ -42,6 +42,8 @@ atomos-error = { workspace = true }
 # The oracles' PostgreSQL and its connection, and the properties'
 # configuration (§5d rules 30 and 33).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `postgres` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # A document's binary form bound and read as a backend does, which only
 # the feature for a third party's backend opens.
 diesel = { features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"], workspace = true }

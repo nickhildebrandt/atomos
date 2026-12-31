@@ -273,6 +273,19 @@ atomos-test-image = { workspace = true }
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
 # and a server an oracle starts, on a port proven its own.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `card`, `listening`,
+# `network_namespace`, `prefaced` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `held_journald`, `oracle` (§5d
+# rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `executable`, `linked` (§5d
+# rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `http` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # The oracle of the daemon's own NTS client (src/nts.rs): the time
 # service's server itself, `atomos-time serve`'s function handed its
 # sockets and key directly -- the program takes both from systemd alone

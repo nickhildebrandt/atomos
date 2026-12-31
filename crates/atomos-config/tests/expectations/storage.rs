@@ -843,7 +843,7 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
         .expect("a directory of the call's own");
     let directory = temporary.path();
     for (tool, script) in tools {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             directory.join(tool),
             format!("#!/bin/sh\n{script}\n"),
             0o755,

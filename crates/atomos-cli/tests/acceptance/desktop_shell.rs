@@ -37,9 +37,9 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::message::session_manager::SESSION_END_ALLOWANCE_UNKNOWN;
 use atomos_journal::message::shell::{SHELL_POWER_MENU_ENTRIES, SHELL_SETTINGS_NOT_OWN};
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::{Button, Picture};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::{Button, Picture};
 
 use super::compositor::{self, IDENTIFIER};
 use super::desktop::SCREEN;
@@ -417,7 +417,7 @@ pub(crate) fn bar_drawn(machine: &Machine, what: &str) -> Picture {
 /// screen on which the menu covers its part of the screen.
 pub(crate) fn quick_settings_opened(machine: &Machine, desktop: &Picture) -> Picture {
     let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
+    atomos_testkit_machines::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     // The menu covers its part of the screen: most of it differs.
@@ -455,8 +455,12 @@ pub(crate) fn the_bar_is_drawn_and_its_quick_settings_open_and_close(machine: &M
         .press(&["esc"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The pointer away from the bar, where it hovers over nothing.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (640, 700), SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit_machines::screen::point(
+        &mut machine.monitor().expect("QMP"),
+        (640, 700),
+        SCREEN,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // What was behind the menu is shown again: little of it differs.
     let closed = super::desktop::first_screen_that(machine, "the quick settings closed", |now| {
         let (differ, all) = differing_in(&desktop, now, MENU);

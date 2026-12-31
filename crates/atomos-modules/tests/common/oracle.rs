@@ -33,7 +33,7 @@ pub(crate) fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path
             )
             .expect("its mode");
         } else {
-            atomos_testkit::executable::write(&at, contents, mode);
+            atomos_testkit_programs::executable::write(&at, contents, mode);
         }
         written += 1;
     }
@@ -107,7 +107,7 @@ fn contained_as(mapped: &[&str], layers: &[&std::path::Path], script: &str) -> (
         ])
         .arg(format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; {NAMESPACED}\n{script}",
-            atomos_testkit::oracle::laid_over_with(layers)
+            atomos_testkit_oracles::oracle::laid_over_with(layers)
         ))
         .output()
         .expect("unshare runs");
@@ -140,7 +140,7 @@ pub(crate) fn exposure(
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
         std::fs::write(&at, b"").expect("the program");
     }
-    let out = atomos_testkit::run::pinned("systemd-analyze")
+    let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
@@ -169,7 +169,7 @@ pub(crate) fn exposure(
 pub(crate) fn laid_over_then_script() -> String {
     format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; {NAMESPACED}\n. \"$0\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     )
 }
 

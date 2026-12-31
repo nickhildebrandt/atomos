@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A session laid out for the session manager: its two buses, atomos's own
-//! broker hosted by atomos-testkit (CONTRIBUTING.md §7) -- the system bus,
+//! broker hosted by atomos-testkit-bus (CONTRIBUTING.md §7) -- the system bus,
 //! where the test plays logind and its name alone may be owned, and the
 //! person's session bus, where apps call the service and the test may play
 //! the shell's end-session dialog -- and the service itself on a thread,
@@ -14,7 +14,7 @@
 //! hears its peer hang up.
 //!
 //! Nothing here waits by the clock. The played services are the test kit's
-//! stand-ins (`atomos_testkit::bus::Service`), and they and the journal
+//! stand-ins (`atomos_testkit_bus::bus::Service`), and they and the journal
 //! tell one [`Changed`] of the session's each time they did something,
 //! which a test's wait looks at again; the played systemd, a [`Told`], is
 //! waited on as it is told; an inhibitor let go is waited for as its kept
@@ -51,9 +51,9 @@ use atomos_session_manager::program::{Error, Places, Service};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_testkit::bus::{self, Bus, Configuration};
-use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{self, Bus, Configuration};
+use atomos_testkit_bus::changed::Changed;
 
 /// The person the session is.
 pub(crate) const UID: u32 = 1000;
@@ -63,14 +63,14 @@ pub(crate) const UID: u32 = 1000;
 /// the machine's suspend, power-off and restart.
 pub(crate) fn panel() -> String {
     atomos_peer::unit::session_group(
-        atomos_testkit::peers::own_uid(),
+        atomos_testkit_bus::peers::own_uid(),
         &atomos_session_manager::caller::panel_unit(),
     )
 }
 
 /// Where an app of the test's own user's runs: its group.
 pub(crate) fn app() -> String {
-    let uid = atomos_testkit::peers::own_uid();
+    let uid = atomos_testkit_bus::peers::own_uid();
     format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-org.x.service")
 }
 
@@ -570,8 +570,8 @@ pub(crate) fn placed(directory: &std::path::Path, group: &str) {
     if groups.exists() {
         std::fs::remove_dir_all(&groups).expect("the groups taken away");
     }
-    atomos_testkit::peers::listed(
-        &atomos_testkit::peers::Written {
+    atomos_testkit_bus::peers::listed(
+        &atomos_testkit_bus::peers::Written {
             groups,
             users: directory.join("users"),
             sessions: directory.join("sessions"),

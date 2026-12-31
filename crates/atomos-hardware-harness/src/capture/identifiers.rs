@@ -870,8 +870,8 @@ mod tests {
     use atomos_dbus::specified::FAILED;
     use atomos_dbus::value::{Array, Value as BusValue};
     use atomos_namespace::{ReverseDomainName, Standard};
-    use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::Bus;
 
     use super::{
         BUS, SUPPLICANT, eui64, gathered, gathered_within, identifier, interface_identifier,

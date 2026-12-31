@@ -506,7 +506,7 @@ mod tests {
                 .expect("there"),
         )
         .expect("written");
-        let argv = atomos_testkit::systemd::verify(&[path]);
+        let argv = atomos_testkit_oracles::systemd::verify(&[path]);
         let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()

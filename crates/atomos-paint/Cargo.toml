@@ -46,6 +46,8 @@ atomos-syscall-process = { workspace = true }
 # The tests' floats drawn within their bounds (§5d rule 34), and the
 # golden pictures of the imaging model's cases held to their references.
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `screen` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
 # The profiles of the tests' ICC-based colours, written by the ICC engine
 # itself, beside the one reader (`tests:` of ci/formats.tsv).
 moxcms = { workspace = true }

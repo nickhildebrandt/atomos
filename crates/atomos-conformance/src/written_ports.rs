@@ -11,8 +11,8 @@
 //! at the same moment: a test of atomos-testd's reflector bound one so and
 //! failed with `EADDRINUSE` (2026-12-26). A test takes the port the kernel
 //! gives (port 0, read back), and where a protocol fixes the port, it runs
-//! in a network of its own (`atomos_testkit::network_namespace::isolated`).
-//! A port drawn by `atomos_testkit::listening::candidate` is refused by
+//! in a network of its own (`atomos_testkit_network::network_namespace::isolated`).
+//! A port drawn by `atomos_testkit_network::listening::candidate` is refused by
 //! Clippy where `ci/owners.tsv` does not grant it (§7a rule 17); this rule
 //! holds the ports written.
 //!
@@ -80,7 +80,7 @@ const DATA: &[&str] = &["tests/fixtures/", "tests/golden/"];
 const FOUND: &str = "a socket bound at a port written in a test, which another test of the \
                      binary or a program in its network may hold at once; take the port the \
                      kernel gives (port 0, read back), or run the test in a network of its own \
-                     (atomos_testkit::network_namespace::isolated) where a protocol fixes the port";
+                     (atomos_testkit_network::network_namespace::isolated) where a protocol fixes the port";
 
 /// What a finding of a file [`RUN_AGAIN`] names says, where it no longer
 /// runs its binary again.
@@ -785,7 +785,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
             (
                 "crates/atomos-alpha/tests/resolving.rs",
-                "fn main() -> ExitCode { atomos_testkit::network_namespace::run(&[], TESTS) }\n\
+                "fn main() -> ExitCode { atomos_testkit_network::network_namespace::run(&[], TESTS) }\n\
                  fn asks() { TcpListener::bind((RESOLVER, 53)); }",
             ),
             (
@@ -823,7 +823,7 @@ mod tests {
                 "crates/atomos-alpha/tests/wire.rs:3:18: a socket bound at a port written in a \
                  test, which another test of the binary or a program in its network may hold at \
                  once; take the port the kernel gives (port 0, read back), or run the test in a \
-                 network of its own (atomos_testkit::network_namespace::isolated) where a \
+                 network of its own (atomos_testkit_network::network_namespace::isolated) where a \
                  protocol fixes the port (C-PORTS-1, \u{a7}5d rule 37 written ports)"
             )
         );

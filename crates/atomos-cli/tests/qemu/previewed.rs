@@ -13,7 +13,7 @@
 //! on the kernel's announcement of it. The service runs under its
 //! `AppArmor` profile, enforced, through all of it, and is refused nothing.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::{
     FIREWALL_ANSWERS, PASSPHRASE, PREVIEWED, atomos_test_told, the_prober_held_its_own_claims,

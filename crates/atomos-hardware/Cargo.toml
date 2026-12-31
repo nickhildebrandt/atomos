@@ -48,6 +48,8 @@ atomos-statistics = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `disks` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 

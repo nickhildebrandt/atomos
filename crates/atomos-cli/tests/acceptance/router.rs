@@ -9,10 +9,10 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Network};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, asked, booted_from, card, credential, described, failing, plain,
 };
-use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported};
 use super::building::{
@@ -56,7 +56,7 @@ pub(crate) const WORLD_CARD: &str = "52:54:00:00:01:04";
 
 /// What the router's daemon says once its round waits for its line
 /// (docs/boot/testd.md, "Asked on its line"): handed `atomos.deferred`
-/// ([`atomos_testkit::qemu::deferred`]), the router of a test with the
+/// ([`atomos_testkit_machines::qemu::deferred`]), the router of a test with the
 /// client on its bond is asked once the client stands, which agrees on the
 /// bond with it.
 pub(crate) const DEFERRING: &str = "TESTD deferred until asked";
@@ -299,7 +299,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
 /// up, every claim holds, the bond's agreement with it among them; with the
 /// cables out, the network over them is down; put back, and after a reset,
 /// every claim holds again -- the router started with its round deferred
-/// ([`atomos_testkit::qemu::deferred`]), as it is again after the reset,
+/// ([`atomos_testkit_machines::qemu::deferred`]), as it is again after the reset,
 /// whose round is asked once its daemon waits.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     let settled = router.ask_again(Timeout::Scenario.duration());

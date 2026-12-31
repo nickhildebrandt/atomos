@@ -24,8 +24,8 @@
 //! - **property**: an invocation of `proptest!`, by that path or by
 //!   `proptest::proptest!`, in any Rust file of the crate;
 //! - **fuzz**: a target, a Rust file directly under `fuzz/targets/`, that
-//!   names the crate's library by a path -- `atomos_x::..`, `use atomos_x`,
-//!   `extern crate atomos_x` -- the identifier whole.
+//!   names the crate's library by a path -- `<library>::..`, `use <library>`,
+//!   `extern crate <library>` -- the identifier whole.
 //!
 //! A Rust file that holds no `test` in its text is not lexed: no test's
 //! attribute and no `proptest!` can be written without it.

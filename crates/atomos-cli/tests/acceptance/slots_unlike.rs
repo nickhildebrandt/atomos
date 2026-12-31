@@ -39,7 +39,7 @@ pub(super) fn published_foreign(image: &Path, tested: &[u8], second: &Path) {
     let own = std::fs::read_to_string(&certificates).expect("the project's certificate");
     std::fs::write(
         &certificates,
-        own + &atomos_testkit::secure_boot::ANOTHER.pem(),
+        own + &atomos_testkit_machines::secure_boot::ANOTHER.pem(),
     )
     .expect("the other project's certificate beside it");
 }
@@ -64,7 +64,7 @@ fn signed_again_by_another(signed: &[u8]) -> Vec<u8> {
     let entry = optional + 112 + 4 * 8;
     let mut unsigned = signed[..word(entry)].to_vec();
     unsigned[entry..entry + 8].fill(0);
-    let another = &*atomos_testkit::secure_boot::ANOTHER;
+    let another = &*atomos_testkit_machines::secure_boot::ANOTHER;
     atomos_image::signed_data::Signatory::of(&another.certificate)
         .and_then(|signatory| signatory.signed(unsigned, &another.key))
         .unwrap_or_else(|why| panic!("the UKI signed by another project: {why}"))

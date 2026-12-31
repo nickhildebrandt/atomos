@@ -61,6 +61,7 @@ const READER: &str = "crates/atomos-testkit/src/golden.rs";
 /// the compare-or-bless.
 const HARNESSES: &[&str] = &[
     "crates/atomos-testkit/src/",
+    "crates/atomos-testkit-machines/src/",
     "crates/atomos-desktop-testkit/src/",
 ];
 
@@ -612,7 +613,7 @@ pub(crate) const RULE: Rule = Rule {
                 "fn f() { compared(Mode::asked(), path, &made, judged); }",
             ),
             (
-                "crates/atomos-testkit/src/screen.rs",
+                "crates/atomos-testkit-machines/src/screen.rs",
                 "fn f() { crate::golden::compared(golden::Mode::asked(), file, &made, judged); }",
             ),
             (

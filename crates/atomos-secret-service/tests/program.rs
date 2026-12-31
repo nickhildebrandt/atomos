@@ -51,7 +51,7 @@ use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
-use atomos_testkit::peers::own_uid;
+use atomos_testkit_bus::peers::own_uid;
 
 use common::{
     Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, connected, item_properties, object_paths,

@@ -29,11 +29,11 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{Credential, Format, Written};
-use atomos_testkit::qemu::{
-    Firmware, Machine, NETWORK_CARD, card, described, plain, user_network, workspace,
-};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    Firmware, Machine, NETWORK_CARD, card, described, plain, user_network, workspace,
+};
 
 use crate::ubuntu::{
     MICROSOFT_UEFI_CA_2011, MICROSOFT_UEFI_CA_2023, Pinned, credential, disk, downloaded,
@@ -314,7 +314,7 @@ fn recording_units(at: &Path) -> Vec<Credential> {
         "[Unit]\nWants=atomos-debian-done.service\n",
     ));
     // The printk rate limit off, as the kit's own machines have it on their
-    // command line (`atomos_testkit::qemu::refusals::FITTING`), which
+    // command line (`atomos_testkit_machines::qemu::refusals::FITTING`), which
     // Debian's own boot loader does not take from a test: with no audit
     // daemon, past ten records in five seconds the kernel drops the rest
     // from the console, which the check of every machine's console refuses

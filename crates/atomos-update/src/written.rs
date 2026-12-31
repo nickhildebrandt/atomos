@@ -1603,7 +1603,7 @@ mod tests {
     /// Whether systemd-boot starts the version pushed first, beside the
     /// UKIs of the version that runs on the ESP: `ranked_first`.
     mod ranked {
-        use atomos_testkit::uki::profiled;
+        use atomos_testkit_machines::uki::profiled;
 
         use super::super::{Error, ranked_first};
         use crate::esp::Esp;

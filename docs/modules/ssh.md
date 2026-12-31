@@ -418,7 +418,7 @@ and nothing is made in its place: a file planted there, or one damaged, is
 what an attack and a fault look like, and the start offers no SSH rather
 than another identity. The reader is fuzzed (`check_sealed_key`) and held
 to credentials systemd 257.13 sealed itself, every way it seals one
-(`crates/atomos-testkit/data/credentials/`).
+(`crates/atomos-testkit-oracles/data/credentials/`).
 
 What no reading of a header stops: a credential sealed exactly so by someone
 who can seal to this machine's TPM opens as the machine's own does. That is

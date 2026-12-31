@@ -404,7 +404,7 @@ fn a_rebuild_lays_its_checkout_s_sysroot_first_and_fails_where_it_cannot() {
     fixture.git(&["commit", "--quiet", "--message", "a sysroot"]);
     let commit = fixture.git(&["rev-parse", "HEAD"]);
     let (cargo, asked) = (fixture.path("cargo"), fixture.path("asked"));
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &cargo,
         "#!/bin/sh\necho \"$* in=$PWD target=$CARGO_TARGET_DIR sysroot=${ATOMOS_SYSROOT:-none}\" >> \"$FIXTURE_ASKED\"\nexit \"$FIXTURE_ANSWER\"\n",
         0o755,
@@ -598,7 +598,7 @@ fn diffoscope_s_report_on_the_first_difference_is_kept_or_its_absence_said() {
             "no report of diffoscope's: diffoscope ended with status 2: it broke".to_owned(),
         ),
     ] {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             tools.join("diffoscope"),
             format!(
                 "#!/bin/bash\n[ \"$1 $2 $3\" = '--max-report-size 16777216 --text' ] || exit 9\nprintf 'compared %s with %s\\n' \"$5\" \"$6\" > \"$4\"\necho it broke >&2\nexit {status}\n"

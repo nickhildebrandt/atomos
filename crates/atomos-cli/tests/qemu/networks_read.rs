@@ -15,7 +15,7 @@
 //! `stable-id` naming the boot -- but that unconfined it would turn IPv6
 //! on for the loopback, which the drop-in keeps off.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::pooled::{as_root, booted_on_its_pool};
 

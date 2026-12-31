@@ -206,7 +206,7 @@ esac
     fn project(root: &Path, rounds: &[&str]) -> (PathBuf, PathBuf) {
         std::fs::create_dir_all(root).expect("made");
         let atomos = root.join("atomos");
-        atomos_testkit::executable::write(&atomos, PLANTED, 0o755);
+        atomos_testkit_programs::executable::write(&atomos, PLANTED, 0o755);
         let project = root.join("project");
         std::fs::create_dir_all(&project).expect("made");
         std::fs::write(project.join("gw.atomos.yaml"), "networks: []\n").expect("written");

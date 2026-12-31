@@ -11,8 +11,8 @@ use std::sync::atomic::Ordering;
 
 use atomos_hotplug::presence::logind::{LOGIND, Logind, told};
 use atomos_hotplug::presence::{Heard, Latch};
-use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 
 use common::logind::{self as played, SESSION, Seat, hint, lock, sleep};
 

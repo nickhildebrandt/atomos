@@ -19,9 +19,11 @@ use atomos_node::otlp::Value;
 use atomos_node::otlp::metrics::{self, Data, Number, Request};
 use atomos_node::sources::{NODE, SERVICE};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
-use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    Machine, booted_from, credential, described, plain, workspace,
+};
+use atomos_testkit_servers::received::Received;
 
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,

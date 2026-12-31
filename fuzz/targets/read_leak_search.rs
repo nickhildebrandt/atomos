@@ -3,7 +3,7 @@
 //! What the test harness reads of a leak search memcheck answers through
 //! `vgdb` (§7: every parser boundary): each loss record's figures, the
 //! kind of its blocks and the frames of its stack, and the summary's
-//! figures added up, by which `atomos_testkit::retained` judges what a
+//! figures added up, by which `atomos_testkit_programs::retained` judges what a
 //! program keeps of work it repeats.
 //!
 //! The input is the text, as `vgdb` hands it over. Nothing panics. A text
@@ -14,7 +14,7 @@
 //!
 //! Checksums: none.
 
-use atomos_testkit::retained::read;
+use atomos_testkit_programs::retained::read;
 
 /// One run: read the input as a leak search, and again as the same search
 /// said around and by another process.

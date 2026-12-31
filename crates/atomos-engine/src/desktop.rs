@@ -569,7 +569,7 @@ pub(crate) mod tests {
     /// ELF files makes one -- as the build's own tests hand its other
     /// programs.
     pub(crate) fn program() -> Vec<u8> {
-        atomos_testkit::elf::Builder::new()
+        atomos_testkit_programs::elf::Builder::new()
             .statically_linked()
             .bytes()
     }

@@ -6,7 +6,7 @@
 //! a dataset of their own on the pool, through an update the atomos way
 //! (decisions 0094, 0098).
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::natives::{
     keeps_what_it_wrote_through_an_update, opens_its_devices_alone_and_writes_its_own_places_alone,

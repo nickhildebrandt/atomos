@@ -521,7 +521,7 @@ mod tests {
             // arrives in as it was, which it must write to be fetched at
             // all; a fresh store holds no folder of a key's.
             let read_only = atomos_testkit::read_only::ReadOnly::of([blobs]).expect("read-only");
-            let log = atomos_testkit::heard::listen();
+            let log = atomos_testkit_programs::heard::listen();
             assert!(
                 held(&cache, &download, "https://c/crate", &sha256, 64).is_ok(),
                 "not kept is no failure"

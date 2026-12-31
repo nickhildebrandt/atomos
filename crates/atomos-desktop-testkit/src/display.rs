@@ -3,7 +3,7 @@
 //! The headless display a test of a window draws on: Weston's headless
 //! backend, a Wayland compositor that shows nothing and needs no GPU, in a
 //! runtime directory that is the test's alone, and a session bus of its own
-//! beside it -- atomos's own broker (`atomos_testkit::bus`), the bus the
+//! beside it -- atomos's own broker (`atomos_testkit_bus::bus`), the bus the
 //! atomos Desktop runs on, a thread of the harness's process.
 //!
 //! The display owns that directory and takes it away whole when it ends --
@@ -25,7 +25,7 @@
 //! build machine's `/tmp` out of inodes). Every connection may watch it
 //! (`BecomeMonitor`), as on a test image's buses: a test of what an app
 //! sends watches the bus. The system bus a process on the display is given
-//! is the testkit's closed address ([`atomos_testkit::bus::CLOSED`]), so
+//! is the testkit's closed address ([`atomos_testkit::run::CLOSED`]), so
 //! that whatever it asks of the system bus -- GIO, libdbus, sd-bus -- is
 //! refused at once, never reaching the machine's systemd, polkit or another
 //! of its services (CONTRIBUTING §7).
@@ -39,7 +39,7 @@
 //!
 //! The harness is the one crate of the atomos Desktop that starts programs,
 //! the compositor at the path Debian installs it, with an argument list and
-//! an environment written whole -- as `atomos-testkit` starts QEMU (§3). It
+//! an environment written whole -- as `atomos-testkit-machines` starts QEMU (§3). It
 //! is started under util-linux's `setpriv --pdeathsig KILL`, so that a
 //! harness killed past its deadline leaves no compositor running behind it,
 //! and is killed when the harness lets go of it in any other way.
@@ -54,9 +54,9 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_testkit::bus::{self, Bus, Configuration};
-use atomos_testkit::run::orphanless;
+use atomos_testkit::run::{self, orphanless};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 use tempfile::TempDir;
 
 use crate::reference::{Profile, Renderer};
@@ -253,8 +253,8 @@ impl Display {
                 .env_clear()
                 // Its environment written whole, both buses named again:
                 // the closed address, as for every program of a test's.
-                .env(bus::SYSTEM_BUS, bus::CLOSED)
-                .env(bus::SESSION_BUS, bus::CLOSED)
+                .env(run::SYSTEM_BUS, run::CLOSED)
+                .env(run::SESSION_BUS, run::CLOSED)
                 .env("XDG_RUNTIME_DIR", runtime.path())
                 .envs(software_drawn(&profile)),
             &runtime.path().join("weston.log"),
@@ -309,12 +309,12 @@ impl Display {
         [
             ("XDG_RUNTIME_DIR", runtime.as_os_str().to_owned()),
             ("WAYLAND_DISPLAY", SOCKET.into()),
-            (bus::SESSION_BUS, self.bus.address().into()),
-            (bus::SYSTEM_BUS, bus::CLOSED.into()),
+            (run::SESSION_BUS, self.bus.address().into()),
+            (run::SYSTEM_BUS, run::CLOSED.into()),
             // Both buses the testkit's: a program the test starts through
             // it is given them in turn -- a second instance of the app the
             // display's bus.
-            (bus::GIVEN, "1".into()),
+            (run::GIVEN, "1".into()),
             ("GDK_BACKEND", "wayland".into()),
             // GTK's Cairo renderer draws the same pixels on every machine;
             // the GL and Vulkan ones depend on the GPU and its driver.
@@ -465,7 +465,7 @@ fn tail(log: &Path) -> String {
 /// Waits until a program listens on its socket, or it ends, or the
 /// deadline passes. Listening, not only bound: the socket's file is there
 /// from `bind(2)`, and a client that connects before `listen(2)` is
-/// refused (`atomos_testkit::accepting`).
+/// refused (`atomos_testkit_network::accepting`).
 fn listening(
     program: &'static str,
     child: &mut Child,
@@ -475,7 +475,7 @@ fn listening(
 ) -> Result<(), Error> {
     let began = Instant::now();
     loop {
-        if atomos_testkit::accepting::accepts(socket) {
+        if atomos_testkit_network::accepting::accepts(socket) {
             return Ok(());
         }
         if let Some(status) = child.try_wait().map_err(Error::Wait)? {

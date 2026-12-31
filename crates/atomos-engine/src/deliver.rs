@@ -1686,7 +1686,7 @@ mod tests {
     /// `_dl_get_origin`.
     #[test]
     fn a_program_s_origin_is_where_it_really_is() {
-        use atomos_testkit::elf::Builder;
+        use atomos_testkit_programs::elf::Builder;
 
         let mut program = Builder::new();
         program
@@ -2080,8 +2080,10 @@ mod tests {
     /// read by the one model of its menu.
     fn ranked_by(release: &[u8]) -> Option<String> {
         let release = [release, b"NAME=atomos\n"].concat();
-        let uki =
-            atomos_testkit::uki::with_release(std::str::from_utf8(&release).expect("text"), "");
+        let uki = atomos_testkit_machines::uki::with_release(
+            std::str::from_utf8(&release).expect("text"),
+            "",
+        );
         atomos_image::boot_entries::of_uki("atomos_1.efi", &uki)
             .into_iter()
             .next()

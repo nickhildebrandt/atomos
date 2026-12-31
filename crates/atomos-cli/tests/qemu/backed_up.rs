@@ -22,8 +22,8 @@ use atomos_config::schema::storage::key_unit;
 use atomos_journal::message::pools::POOL_ACT_FAILED;
 use atomos_modules::backup::programs::{CHECK_PROGRAM, MARKED, RESTORE_PROGRAM, UNLOADED_FIRST};
 use atomos_test_world::answer::Said;
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::booted::tail;

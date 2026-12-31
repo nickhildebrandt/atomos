@@ -2425,7 +2425,7 @@ mod tests {
         surveyed.found
     }
 
-    /// What the record of `crates/atomos-lib` maps of `lib`: `src/a.rs` to
+    /// What the record of `crates/<lib>` maps of `lib`: `src/a.rs` to
     /// its `src/a.rs`, `a` renamed `read_a`, and `b` kept.
     fn lib_mapped() -> Mapped {
         let mut mapped = Mapped::default();

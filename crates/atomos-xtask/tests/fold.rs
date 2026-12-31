@@ -110,7 +110,7 @@ impl Repository {
             .expect("a directory of the test's own");
         let fixture = Self { directory };
         std::fs::create_dir_all(fixture.root()).expect("made");
-        atomos_testkit::executable::write(fixture.cargo(), CARGO, 0o755);
+        atomos_testkit_programs::executable::write(fixture.cargo(), CARGO, 0o755);
         atomos_testkit::repository::made(&fixture.root(), &["-b", "main"]);
         fixture.write(".gitattributes", ATTRIBUTES);
         fixture.commit(files, "the base");

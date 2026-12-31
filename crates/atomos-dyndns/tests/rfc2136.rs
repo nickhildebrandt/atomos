@@ -100,7 +100,7 @@ fn accepting() -> (u16, JoinHandle<TcpStream>) {
         // Accepted once a connection waits on the listener: its readiness,
         // within the bound, an event of the kernel's.
         assert!(
-            atomos_testkit::peers::readable(&listener, Timeout::Answer),
+            atomos_testkit_bus::peers::readable(&listener, Timeout::Answer),
             "nobody connected"
         );
         let (stream, _) = listener
@@ -724,7 +724,7 @@ fn a_primary_whose_certificate_does_not_prove_its_name_is_told_nothing() {
 #[test]
 fn a_primary_with_nothing_on_its_port_is_said_to_need_dns_over_tls() {
     // Bound and never listening, held to the test's end.
-    let (_held, at) = atomos_testkit::listening::refusing();
+    let (_held, at) = atomos_testkit_network::listening::refusing();
     let port = at.port();
     let server = Server {
         host: HOST.to_owned(),

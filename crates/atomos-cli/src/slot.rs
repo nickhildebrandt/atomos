@@ -226,12 +226,12 @@ pub(crate) mod tests {
         assert_eq!(as_given("\0"), "");
     }
 
-    /// A UKI of the one test maker's ([`atomos_testkit::uki::sectioned`]):
+    /// A UKI of the one test maker's ([`atomos_testkit_machines::uki::sectioned`]):
     /// an `.osrel` saying atomos and a version, as every image's does and
     /// systemd-boot makes an entry of, and `last`, a section saying `said`.
     pub(crate) fn a_uki_of(last: Section, said: &str) -> Vec<u8> {
-        atomos_testkit::uki::sectioned(
-            &atomos_testkit::uki::release_of("20261222t0304z"),
+        atomos_testkit_machines::uki::sectioned(
+            &atomos_testkit_machines::uki::release_of("20261222t0304z"),
             &[],
             (last, said.as_bytes()),
         )

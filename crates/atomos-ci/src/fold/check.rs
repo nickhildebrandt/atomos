@@ -1054,12 +1054,12 @@ mod tests {
     fn a_line_both_deleted_in_one_file_and_ours_wrote_anew_elsewhere_counts_once() {
         // Both deleted the call from a.rs; ours wrote two of its own in
         // b.rs, between other lines than it had: no move.
-        let call = "atomos_testkit::executable::write(";
+        let call = "atomos_testkit_programs::executable::write(";
         let both = files(&[
             (
                 "a.rs",
                 [
-                    Some("fn old() {\n    atomos_testkit::executable::write(\n}\n"),
+                    Some("fn old() {\n    atomos_testkit_programs::executable::write(\n}\n"),
                     Some(""),
                     Some(""),
                     Some(""),
@@ -1070,11 +1070,11 @@ mod tests {
                 [
                     Some("fn b() {}\n"),
                     Some(
-                        "fn b() {\n    atomos_testkit::executable::write(\n    one,\n    atomos_testkit::executable::write(\n    two,\n}\n",
+                        "fn b() {\n    atomos_testkit_programs::executable::write(\n    one,\n    atomos_testkit_programs::executable::write(\n    two,\n}\n",
                     ),
                     Some("fn b() {}\n"),
                     Some(
-                        "fn b() {\n    atomos_testkit::executable::write(\n    one,\n    atomos_testkit::executable::write(\n    two,\n}\n",
+                        "fn b() {\n    atomos_testkit_programs::executable::write(\n    one,\n    atomos_testkit_programs::executable::write(\n    two,\n}\n",
                     ),
                 ],
             ),

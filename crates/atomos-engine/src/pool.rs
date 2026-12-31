@@ -551,7 +551,7 @@ mod tests {
 
     #[test]
     fn a_steps_packages_are_fetched_at_once_by_the_scheduler_and_each_handed_over() {
-        use atomos_testkit::hosted::{Fault, Hosted};
+        use atomos_testkit_servers::hosted::{Fault, Hosted};
 
         let temporary = directory("several");
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));

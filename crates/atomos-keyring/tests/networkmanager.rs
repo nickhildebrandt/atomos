@@ -58,8 +58,8 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_serving::Backoff;
-use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Configuration;
 use atomos_vault::Vault;
 
 use common::Bus;
@@ -1736,7 +1736,7 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
     let socket = at.join("give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let processes = at.join("proc");
-    atomos_testkit::peers::placed(
+    atomos_testkit_bus::peers::placed(
         &processes,
         std::process::id(),
         &format!("/system.slice/{GIVEN_UNIT}"),

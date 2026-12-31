@@ -5,7 +5,7 @@
 //! how it ends (decision 0284).
 //!
 //! Every test runs in a network of its own
-//! (`atomos_testkit::network_namespace::isolated`), the loopback alone, on
+//! (`atomos_testkit_network::network_namespace::isolated`), the loopback alone, on
 //! the protocols' own ports and the search port a machine's table names:
 //! the reflector binds its group's address and every address with
 //! `SO_REUSEADDR`, which another test's reflector -- or a responder of the
@@ -40,8 +40,8 @@ use atomos_reflect::serving::{
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_syscall_process::Errno;
-use atomos_testkit::network_namespace::isolated;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::network_namespace::isolated;
 
 use common::{SEARCH_PORT, record};
 

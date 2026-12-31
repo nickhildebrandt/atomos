@@ -5,7 +5,7 @@
 //! Two things stand in for the world a build reaches: Debian's archive, as the
 //! test archive in `tests/fixtures/archive/` (made by its `make-fixtures.sh`,
 //! signed by a key of its own) served over HTTP on the loopback by the
-//! testkit's server of a directory, `atomos_testkit::served::Served`, from
+//! testkit's server of a directory, `atomos_testkit_servers::served::Served`, from
 //! [`fixtures`]; and the
 //! package module, as a module that lays a root from the archive's essential
 //! and required packages and installs what its step names, each chosen and

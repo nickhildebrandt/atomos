@@ -9,7 +9,7 @@
 use std::os::unix::net::UnixStream;
 
 use atomos_peer::{Caller, User};
-use atomos_testkit::peers::{own_uid, placed};
+use atomos_testkit_bus::peers::{own_uid, placed};
 
 /// The descriptors this process holds open.
 fn open() -> usize {

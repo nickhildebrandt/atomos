@@ -18,8 +18,8 @@ use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::said_lines;
 
 #[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {

@@ -39,8 +39,8 @@ use std::path::Path;
 use atomos_hardware_harness::claims::gestures::CLAIM as GESTURES;
 use atomos_hardware_harness::record::{Record, Verdict};
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::point;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::point;
 
 use super::desktop::{CENTRE, SCREEN, as_ada, every_app_stopped, settled};
 use super::desktop_apps::activations;
@@ -148,7 +148,7 @@ pub(crate) const ENTERED: &str = "wl_pointer#[0-9]*\\.enter(";
 /// a measured run -- put on the machine reached through `port` by root's
 /// `root` key.
 fn the_harness_put_on(port: u16, root: &Path) {
-    let built = atomos_testkit::measured::program("atomos-hardware-harness");
+    let built = atomos_testkit_machines::measured::program("atomos-hardware-harness");
     let program = std::fs::read(&built).unwrap_or_else(|error| {
         panic!(
             "{} cannot be read: {}",

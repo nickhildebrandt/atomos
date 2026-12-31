@@ -17,8 +17,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
 
 use super::booted::tail;
 use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, settled};
@@ -158,9 +158,12 @@ pub(crate) fn the_settings_show_the_sound_card(
          launch's command line was not handed over"
     );
     let kept = kept_picture("sound", &shown);
-    let held =
-        atomos_testkit::screen::held_to(&super::desktop::timeless(&shown), &reference, SLACK)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let held = atomos_testkit_machines::screen::held_to(
+        &super::desktop::timeless(&shown),
+        &reference,
+        SLACK,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     println!("the Sound page: {held}");
     assert!(
         held.holds(),

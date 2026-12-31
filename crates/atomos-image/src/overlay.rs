@@ -187,7 +187,7 @@ pub fn esp<'a>(esp: &'a Esp, started: Started<'a>) -> Result<Vec<(&'a str, &'a [
 
 #[cfg(test)]
 mod tests {
-    use atomos_testkit::uki::of_version;
+    use atomos_testkit_machines::uki::of_version;
 
     use super::{Error, Started, esp, written};
     use crate::read::{Esp, Format};

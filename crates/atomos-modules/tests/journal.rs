@@ -299,7 +299,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
                  tmpfs atomos /etc/systemd && mkdir /etc/systemd/journald.conf.d && cp \
                  \"$1\"/*.conf /etc/systemd/journald.conf.d/ && {{ \
                  /usr/lib/systemd/systemd-journald 2>&1 & sleep 2; kill $!; wait; }}",
-                atomos_testkit::oracle::laid_over()
+                atomos_testkit_oracles::oracle::laid_over()
             ))
             .arg("sh")
             .arg(directory)

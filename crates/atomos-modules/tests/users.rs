@@ -288,7 +288,7 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
                 &format!(
                     "{}; /usr/sbin/pwck -r -q -R \"$1\" > /dev/null; echo \"pwck $?\"; \
                      /usr/sbin/grpck -r -R \"$1\" > /dev/null; echo \"grpck $?\"",
-                    atomos_testkit::oracle::laid_over()
+                    atomos_testkit_oracles::oracle::laid_over()
                 ),
                 "sh",
             ])

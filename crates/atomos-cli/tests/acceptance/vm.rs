@@ -13,8 +13,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
-use atomos_testkit::qemu::{Machine, Transcript, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Transcript, booted_from, described, failing, plain};
 
 use super::atomos_test::broke_as_it_should_on;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};

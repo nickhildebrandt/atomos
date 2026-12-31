@@ -247,7 +247,7 @@ fn a_refusal_from_every_resolver_is_said_and_an_empty_answer_too() {
 /// Verifies: REQ-TIME-172. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_next_resolver_is_asked_where_one_refuses_the_datagram() {
-    let (_held, refused) = atomos_testkit::listening::refusing_datagrams();
+    let (_held, refused) = atomos_testkit_network::listening::refusing_datagrams();
     let given = [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5))];
     let (address, answering) = resolver(2, move |asked| vec![answer(asked, [0x81, 0x80], &given)]);
     let found = addresses(

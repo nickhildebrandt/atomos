@@ -352,7 +352,7 @@ proptest! {
     /// Verifies: REQ-NETLINK-9. Technique: property. Oracle: the rule
     /// as REQ-NETLINK-9 states it, restated here: whether a kind keeps
     /// the unknown state is the kind table's, held to real links by
-    /// atomos-testkit's `tests/card.rs`, not this property's.
+    /// atomos-testkit-network's `tests/card.rs`, not this property's.
     /// Property: over every kind, state, carrier and flag, a link
     /// transmits exactly where the rule says -- up, its carrier on, its
     /// state `IF_OPER_UP`, or `IF_OPER_UNKNOWN` on a kind that keeps it

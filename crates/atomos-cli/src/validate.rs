@@ -702,7 +702,7 @@ mod tests {
                 .tempdir()
                 .expect("a directory of the test's own");
             example_copied_into(Path::new("../../examples/office"), directory.path());
-            let heard = atomos_testkit::heard::listen();
+            let heard = atomos_testkit_programs::heard::listen();
             super::super::every(
                 Some(directory.path()),
                 (false, true),

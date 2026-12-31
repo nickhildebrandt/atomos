@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::{derive, traffic, wire};
 use atomos_qemu::machine::{self, Capture};
-use atomos_testkit::qemu::{Machine, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, enclosing, workspace};
 
 use crate::acceptance::booted::{left_out_of, tail};
 use crate::acceptance::building::{built, enrolled_firmware, output};

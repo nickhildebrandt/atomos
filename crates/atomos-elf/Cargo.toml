@@ -33,6 +33,8 @@ atomos-hexadecimal = { workspace = true }
 # program, `readelf` and the loader among them, which the oracles hold the
 # reader to (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `elf` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # What the reader reads of what the writer wrote, over any names and bytes
 # (§7).
 proptest = { workspace = true }

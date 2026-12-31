@@ -23,7 +23,7 @@ use atomos_scan::report::{self, Assessed, Report};
 use atomos_scan::scanning::{self, ECOSYSTEM, Error, Scanned};
 use atomos_scan::step;
 use atomos_scan::verdict::{self, Verdict};
-use atomos_testkit::published::Published;
+use atomos_testkit_servers::published::Published;
 
 use common::{fixture, fixtures, keeper, published};
 
@@ -679,11 +679,11 @@ fn a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins() {
 /// own -- user, mount, network and process -- with the pinned environment
 /// laid over the machine's.
 fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
-    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+    let environment = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT)
         .map_or_default(std::path::PathBuf::from);
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     assert!(
         environment.join("usr/bin/dpkg").is_file(),

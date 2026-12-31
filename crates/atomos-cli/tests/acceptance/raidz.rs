@@ -37,8 +37,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::plain;
 
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
 use super::building::{Starting, around, built_answering, output, signing_keys};

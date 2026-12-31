@@ -779,7 +779,7 @@ mod tests {
 
         use atomos_cryptography::tls;
         use atomos_http::Request;
-        use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
+        use atomos_testkit_servers::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
         use crate::client::{Client, Error, MANIFEST_LIMIT, render};
         use crate::digest::Digest;
@@ -1156,13 +1156,13 @@ mod tests {
             })
         }
 
-        /// Boundary: the limit, and a byte past it ([`atomos_testkit::bound`]).
+        /// Boundary: the limit, and a byte past it ([`atomos_testkit_servers::bound`]).
         /// Larger than any manifest is, and still one: read whole; a byte
         /// longer refused while it comes, for its length.
         #[test]
         fn a_manifest_is_read_up_to_four_mebibytes_and_not_past() {
             assert_eq!(MANIFEST_LIMIT, 4 << 20);
-            let (document, _, body) = atomos_testkit::bound::holds(
+            let (document, _, body) = atomos_testkit_servers::bound::holds(
                 MANIFEST_LIMIT,
                 |length| {
                     asked(&Registry::start(padded(
@@ -1198,7 +1198,7 @@ mod tests {
 
         /// Boundary: a blob as long as its manifest declares is read whole,
         /// and one a byte longer is refused while it comes, for its length --
-        /// before its digest is reckoned ([`atomos_testkit::bound`]).
+        /// before its digest is reckoned ([`atomos_testkit_servers::bound`]).
         #[test]
         fn a_blob_is_read_up_to_its_declared_size_and_not_past() {
             const SIZE: u64 = 1000;
@@ -1207,7 +1207,7 @@ mod tests {
                 &layer(SIZE),
             )))
             .expect("a digest");
-            let blob = atomos_testkit::bound::holds(
+            let blob = atomos_testkit_servers::bound::holds(
                 SIZE,
                 |length| {
                     Registry::start(sized(length))
@@ -1231,7 +1231,7 @@ mod tests {
                 "https://localhost:{}/v2/library/x/manifests/latest",
                 registry.port()
             );
-            let log = atomos_testkit::heard::listen();
+            let log = atomos_testkit_programs::heard::listen();
             let mut client = registry.client();
             client
                 .document(&Version::Tag("latest".to_owned()))

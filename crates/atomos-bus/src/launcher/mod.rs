@@ -1044,7 +1044,7 @@ mod tests {
     };
     use atomos_journal::notify::Systemd;
     use atomos_serving::Service;
-    use atomos_testkit::bus::Scripted;
+    use atomos_testkit_bus::bus::Scripted;
 
     use super::activation::tests::reached;
     use super::{
@@ -1311,7 +1311,7 @@ mod tests {
         let (mut launcher, broker) = supervised(&mut journal);
         // A start that fails at once: its outcome waits, and is told a
         // broker gone.
-        launcher.activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
+        launcher.activator = Activator::new(atomos_testkit::run::CLOSED.to_owned());
         launcher.activator.start("org.example.A", "a@1000.service");
         assert_eq!(launcher.longest(), Some(Duration::ZERO));
         drop(broker);

@@ -157,6 +157,14 @@ atomos-archive-read = { workspace = true }
 # The program run to its end, and what it is linked against (decision
 # 0039).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The machines a test boots under QEMU: `uki` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# Debian's programs a test asks as its oracles: `journal_files` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # A capture's recording read as `libinput replay` reads it, by the
 # workspace's one reader of YAML (decision 0126).
 atomos-yaml = { workspace = true }

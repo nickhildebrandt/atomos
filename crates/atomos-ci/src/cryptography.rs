@@ -302,7 +302,7 @@ mod tests {
     }
 
     /// `cargo metadata`'s document of a workspace under `root`: a member
-    /// `atomos-x` in `crates/atomos-x` that depends on `openssl`, which is
+    /// `atomos-x`, in its directory under `crates/`, that depends on `openssl`, which is
     /// a cryptography crate; in `fuzz/`, the fuzzer, which depends on
     /// nothing.
     fn document(root: &Path, fuzz: bool) -> String {
@@ -332,7 +332,7 @@ mod tests {
         let directory = path.parent().expect("a directory");
         std::fs::write(directory.join("main.json"), main).expect("written");
         std::fs::write(directory.join("fuzz.json"), fuzz).expect("written");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             path,
             format!(
                 "#!/bin/sh\n[ \"$*\" = 'metadata --format-version 1 --all-features --locked --offline' ] || exit 9\n\
@@ -465,7 +465,7 @@ mod tests {
         repository(&root, ROWS);
         cargo(&program, "{}", "", 101);
         std::fs::write(directory.path().join("error"), "").expect("written");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             "#!/bin/sh\necho 'error: no matching package' >&2\nexit 101\n",
             0o755,
@@ -548,7 +548,7 @@ mod tests {
         std::fs::create_dir(&root).expect("made");
         repository(&root, ROWS);
         let program = directory.path().join("cargo");
-        atomos_testkit::executable::write(&program, "#!/bin/sh\nexec sleep 60\n", 0o755);
+        atomos_testkit_programs::executable::write(&program, "#!/bin/sh\nexec sleep 60\n", 0o755);
         let began = std::time::Instant::now();
         let (lines, outcome) = audited(
             &root,

@@ -442,7 +442,11 @@ fn mended_on(
         ("mv", String::new()),
         ("sleep", String::new()),
     ] {
-        atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
+        atomos_testkit_programs::executable::write(
+            at.join(program),
+            format!("#!/bin/sh\n{body}"),
+            0o755,
+        );
     }
     let held = atomos_testkit::run::command("sh")
         .args(["-c", mends])
@@ -532,7 +536,11 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
         ("cp", String::new()),
         ("sleep", String::new()),
     ] {
-        atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
+        atomos_testkit_programs::executable::write(
+            at.join(program),
+            format!("#!/bin/sh\n{body}"),
+            0o755,
+        );
     }
     let ran = atomos_testkit::run::command("sh")
         .args(["-c", breaks])

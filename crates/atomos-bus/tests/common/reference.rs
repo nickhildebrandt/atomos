@@ -18,7 +18,8 @@
 //!
 //! **Debian's, pinned.** The daemon is Debian's, pinned and laid over the
 //! machine's own in a namespace of its own (decision 0077), never the
-//! machine's. It is a [`Kept`] program ([`Kept::pinned`]), under the
+//! machine's. It is a [`Kept`] program ([`Kept::of`] the pinned
+//! one, [`atomos_testkit_oracles::oracle::pinned_orphanless`]), under the
 //! environment's `setpriv --pdeathsig KILL`: the kernel kills it when the
 //! thread that started it ends, however the test ends.
 
@@ -102,7 +103,7 @@ impl Reference {
     /// started in the test's own user namespace -- in a mount namespace of
     /// its own, the environment and then `accounts`, a directory holding an
     /// `etc` of the test's users and groups, laid over the machine's
-    /// ([`atomos_testkit::oracle::laid_over_with`]) -- rather than in one
+    /// ([`atomos_testkit_oracles::oracle::laid_over_with`]) -- rather than in one
     /// beneath it that maps the test's user alone: the kernel tells it each
     /// connection's user and groups as the test's process sees them, and it
     /// finds them in `accounts`' files. For a test that runs as root of a
@@ -115,11 +116,11 @@ impl Reference {
         let configuration = directory.path().join("bus.conf");
         std::fs::write(&configuration, &text).expect("its configuration, written");
         // The environment's, never the machine's: refused where it holds none.
-        let program = atomos_testkit::oracle::path(PROGRAM);
+        let program = atomos_testkit_oracles::oracle::path(PROGRAM);
         assert!(program.is_file(), "{}", program.display());
         let script = format!(
             "{}; exec \"$@\"",
-            atomos_testkit::oracle::laid_over_with(&[accounts])
+            atomos_testkit_oracles::oracle::laid_over_with(&[accounts])
         );
         let daemon = Kept::started(
             "unshare",
@@ -149,8 +150,8 @@ impl Reference {
             atomos_testkit::shallow::directory("bus-reference").expect("a directory of its own");
         let configuration = directory.path().join("bus.conf");
         std::fs::write(&configuration, text).expect("its configuration, written");
-        let daemon = Kept::pinned(
-            DAEMON,
+        let daemon = Kept::of(
+            atomos_testkit_oracles::oracle::pinned_orphanless(DAEMON),
             [
                 format!("--config-file={}", configuration.display()),
                 "--nofork".to_owned(),

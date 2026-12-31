@@ -22,7 +22,7 @@
 //! counter taken away stays missing, said (decision 0094, amended
 //! 2026-12-23 and 2026-12-26). Each boots a machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::booted::failed_as_told;
 use crate::acceptance::slots::{

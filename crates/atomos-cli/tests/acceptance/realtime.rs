@@ -25,9 +25,9 @@ use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_STARVATION,
 };
-use atomos_testkit::held_journald::{exported, field};
-use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{ClaimsTold, Machine, plain};
+use atomos_testkit_oracles::held_journald::{exported, field};
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::desktop::{DesktopMachine, a_desktop_machine};

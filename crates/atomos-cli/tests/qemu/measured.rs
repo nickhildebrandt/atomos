@@ -10,8 +10,8 @@
 
 use atomos_code_coverage::lcov;
 use atomos_config::coverage::record::{self, Outcome, Share};
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::atomos_test_told;
 use crate::acceptance::vm::changed_in_its_project;

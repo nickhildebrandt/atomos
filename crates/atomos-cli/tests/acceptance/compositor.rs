@@ -22,7 +22,7 @@ use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::FIELDS;
 use atomos_json::Value;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit_machines::qemu::{Machine, plain};
 use serde::Deserialize;
 
 use super::login::logged_in_as;
@@ -132,7 +132,7 @@ impl CompositorEntry {
     }
 
     /// The time since the boot it was written at, as the console's stamp
-    /// says one ([`atomos_testkit::timed::kernel_time`]).
+    /// says one ([`atomos_testkit_machines::timed::kernel_time`]).
     #[must_use]
     pub(crate) fn at(&self) -> Option<Duration> {
         self.monotonic.parse().ok().map(Duration::from_micros)

@@ -34,7 +34,7 @@ use atomos_journal::message::settingsd::SETTINGSD_SOUND_CHANGE_REFUSED;
 use atomos_pulseaudio::Direction;
 use atomos_settingsd::sound::Change;
 use atomos_settingsd::sound::connection::Connection;
-use atomos_testkit::bus::{CLOSED, SESSION_BUS};
+use atomos_testkit::run::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 
 use common::Journal;

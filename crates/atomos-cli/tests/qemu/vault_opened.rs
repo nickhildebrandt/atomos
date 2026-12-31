@@ -23,11 +23,11 @@ use atomos_pppoe::redial::REFUSED_FIRST;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     self, Machine, Transcript, booted_from, credential, described, plain, workspace,
 };
-use atomos_testkit::timed::{POWERING_OFF, stopped_within};
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::timed::{POWERING_OFF, stopped_within};
 
 use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{

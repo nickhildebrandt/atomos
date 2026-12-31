@@ -101,7 +101,7 @@ fn scratch(name: &str) -> tempfile::TempDir {
 /// What `command` wrote to its standard output, run with `args`; the test
 /// fails, saying what it said, where it refused. The machine's program
 /// (`atomos_testkit::run::command`) or the pinned one
-/// (`atomos_testkit::run::pinned`), as the caller asks.
+/// (`atomos_testkit_oracles::oracle::pinned`), as the caller asks.
 fn run(mut command: std::process::Command, args: &[&str]) -> String {
     let out = command
         .args(args)
@@ -286,7 +286,10 @@ fn reference(case: &Case, at: &Path) -> Reference {
         "--mount".to_owned(),
         "sh".to_owned(),
         "-c".to_owned(),
-        format!("{}; exec \"$@\"", atomos_testkit::oracle::laid_over()),
+        format!(
+            "{}; exec \"$@\"",
+            atomos_testkit_oracles::oracle::laid_over()
+        ),
         "sh".to_owned(),
         "/usr/sbin/mkfs.btrfs".to_owned(),
         "-q".to_owned(),
@@ -306,11 +309,11 @@ fn reference(case: &Case, at: &Path) -> Reference {
     Reference {
         order,
         superblock: run(
-            atomos_testkit::run::pinned("btrfs"),
+            atomos_testkit_oracles::oracle::pinned("btrfs"),
             &["inspect-internal", "dump-super", "-f", text],
         ),
         trees: run(
-            atomos_testkit::run::pinned("btrfs"),
+            atomos_testkit_oracles::oracle::pinned("btrfs"),
             &["inspect-internal", "dump-tree", text],
         ),
         image,
@@ -392,7 +395,7 @@ fn compare(case: &Case, at: &Path) {
     let reference = reference(case, at);
     let (written, path) = our_filesystem(case, &reference, at);
     let ours_text = path.to_str().expect("text");
-    let checked = atomos_testkit::run::pinned("btrfs")
+    let checked = atomos_testkit_oracles::oracle::pinned("btrfs")
         .args(["check", "--readonly", ours_text])
         .output()
         .expect("unshare runs");
@@ -406,7 +409,7 @@ fn compare(case: &Case, at: &Path) {
         (
             &reference.superblock,
             run(
-                atomos_testkit::run::pinned("btrfs"),
+                atomos_testkit_oracles::oracle::pinned("btrfs"),
                 &["inspect-internal", "dump-super", "-f", ours_text],
             ),
             "dump-super",
@@ -414,7 +417,7 @@ fn compare(case: &Case, at: &Path) {
         (
             &reference.trees,
             run(
-                atomos_testkit::run::pinned("btrfs"),
+                atomos_testkit_oracles::oracle::pinned("btrfs"),
                 &["inspect-internal", "dump-tree", ours_text],
             ),
             "dump-tree",

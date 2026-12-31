@@ -68,6 +68,10 @@ atomos-statistics = { workspace = true }
 # configuration every property test runs by, its failing cases kept beside
 # the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # Property tests over the index, its file and a result's identifier (§7:
 # every parser boundary); the afl targets are fuzz/targets/
 # read_search_names.rs and read_result_id.rs.

@@ -2,7 +2,7 @@
 
 //! The kernel itself as the oracle of the `linux` policy: the same
 //! fragments, made by the test, put on a wire `k0` to `k1` in a network of
-//! the test process's own (`atomos_testkit::network_namespace::administered`)
+//! the test process's own (`atomos_testkit_network::network_namespace::administered`)
 //! and handed to the engine as frames. Linux joins them for a UDP socket of
 //! the test's on `k1`'s address, or discards them; the engine joins them
 //! into the same datagram, or discards them as Linux does.
@@ -39,9 +39,9 @@ use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::netdevice::name_to_index;
-use atomos_testkit::card;
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::card;
+use atomos_testkit_network::namespaces::Test;
 
 /// The address of `k1`, which Linux joins the datagrams for, and of the
 /// sender, in each version.
@@ -51,7 +51,7 @@ const RECEIVER_V6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
 const SENDER_V6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2);
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::administered(&[Test {
+    atomos_testkit_network::network_namespace::administered(&[Test {
         name: "linux_and_the_engine_join_or_discard_the_same_fragments_alike",
         body: linux_and_the_engine_join_or_discard_the_same_fragments_alike,
     }])

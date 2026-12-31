@@ -5,7 +5,7 @@
 //! on which work, the folders it is handed and keeps in the service
 //! manager's store, its start over the journals another run left -- the
 //! owner's Q-629 table, case by case, with the notification that asks the
-//! person -- and, on a bus of the test's own (`atomos_testkit::bus`), who
+//! person -- and, on a bus of the test's own (`atomos_testkit_bus::bus`), who
 //! it answers, what it tells those that watch, and that work goes on when
 //! the app that asked for it is gone.
 //!
@@ -54,9 +54,9 @@ use atomos_operations::storage::{Anchored, Copied, Entry, Rename, Storage};
 use atomos_operations::work::{Conflict, Work};
 use atomos_syscall::net::RecvFlags;
 use atomos_systemd_client::unit::UnitPath;
-use atomos_testkit::bus::{Bus, Service as StandIn};
-use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Service as StandIn};
+use atomos_testkit_bus::changed::Changed;
 use tempfile::TempDir;
 
 use common::places::{directory, opened, proven};

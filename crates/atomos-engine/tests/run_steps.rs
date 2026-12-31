@@ -723,7 +723,7 @@ fn a_build_holds_its_step_until_it_holds_the_next() {
 
     let run = Run::new("hand-over-hand");
     let gate = std::sync::Arc::new(Gate::default());
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let report = std::thread::scope(|scope| {
         let build = std::thread::Builder::new()
             .name("leader".to_owned())
@@ -778,7 +778,7 @@ fn a_build_behind_one_that_ran_a_package_step_waits_at_each_step_and_is_served_i
     let gated = || gated_planned(&gate, &["fetched"]);
     let run = Run::new("gated-run");
     let until = || std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let (leader, follower) = std::thread::scope(|scope| {
         // Each build's modules made on its own thread, as a build's are.
         let gated = &gated;

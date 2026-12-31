@@ -1109,7 +1109,7 @@ mod tests {
         listener: &std::os::unix::net::UnixListener,
     ) -> std::os::unix::net::UnixStream {
         assert!(
-            atomos_testkit::peers::readable(listener, Timeout::Answer),
+            atomos_testkit_bus::peers::readable(listener, Timeout::Answer),
             "no connection came to the played manager"
         );
         atomos_serving::accepting::Listener::accept_stream(listener)

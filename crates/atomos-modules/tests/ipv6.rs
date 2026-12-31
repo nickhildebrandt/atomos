@@ -479,7 +479,7 @@ const PRIVATE_V4: (Ipv4Addr, Ipv4Addr) =
 /// network and a mount namespace of its own ([`asked_in_the_namespace`]),
 /// where the environment's programs and accounts -- the resolver's, which
 /// the ruleset names by `meta skuid` -- are laid over the machine's
-/// ([`atomos_testkit::oracle::laid_over`]).
+/// ([`atomos_testkit_oracles::oracle::laid_over`]).
 fn asked_in_a_namespace(test: &str, ruleset: &str, what: &str) -> String {
     let file = tempfile::Builder::new()
         .suffix(".conf")
@@ -499,7 +499,7 @@ fn asked_in_a_namespace(test: &str, ruleset: &str, what: &str) -> String {
         ])
         .arg(format!(
             "{}\nexec \"$0\" \"$@\"",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         ))
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args([

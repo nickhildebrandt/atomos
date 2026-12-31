@@ -33,7 +33,7 @@
 //!   a string or before a `json!`'s colon anywhere else, is a record written
 //!   by hand, which stage 3 at 0dd5b3f5 found saying nothing of what its
 //!   image needs.
-//! - [`VERIFIER`], §7: systemd's verifier is asked through atomos-testkit's
+//! - [`VERIFIER`], §7: systemd's verifier is asked through atomos-testkit-oracles'
 //!   `systemd::verify`, which looks units up where an image has them and
 //!   never in the machine's own configuration, whose foreign units --
 //!   Defender's socket on the build VMs -- failed three oracle tests
@@ -172,7 +172,7 @@ const RECORD_KEYS: &[&str] = &[
 ];
 
 /// The one place that starts systemd's verifier.
-const UNIT_VERIFIER: &str = "crates/atomos-testkit/src/systemd.rs";
+const UNIT_VERIFIER: &str = "crates/atomos-testkit-oracles/src/systemd.rs";
 
 /// The verifier's program.
 const ANALYSER: &str = "systemd-analyze";
@@ -1008,7 +1008,7 @@ fn verifier(tree: &Tree) -> Vec<Finding> {
                     VERIFIER_ID,
                     format!(
                         "starts {ANALYSER} verify itself, which reads the machine's own units: \
-                         start the command line atomos_testkit::systemd::verify makes -- the \
+                         start the command line atomos_testkit_oracles::systemd::verify makes -- the \
                          units looked up where an image has them"
                     ),
                 ));
@@ -1329,7 +1329,7 @@ pub(crate) const RECORD: Rule = Rule {
 pub(crate) const VERIFIER: Rule = Rule {
     id: VERIFIER_ID,
     paragraph: "\u{a7}7 unit verifier",
-    holds: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
+    holds: "systemd's verifier is started through atomos_testkit_oracles::systemd::verify alone",
     // A construction (decision 0279): the testkit's systemd::verify is the
     // one way, and this holds every other source to it. Measurement 0182:
     // "systemd::verify in the testkit"; the program is named by a string,
@@ -1380,7 +1380,7 @@ pub(crate) const VERIFIER: Rule = Rule {
         name: "the testkit's verify, other statements and verbs, and a name held first",
         files: &[
             (
-                "crates/atomos-testkit/src/systemd.rs",
+                "crates/atomos-testkit-oracles/src/systemd.rs",
                 "fn verify() { command(\"systemd-analyze\").arg(\"verify\"); }\n",
             ),
             (
@@ -1675,7 +1675,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:12: starts systemd-analyze verify itself, \
                  which reads the machine's own units: start the command line \
-                 atomos_testkit::systemd::verify makes -- the units looked up where an image \
+                 atomos_testkit_oracles::systemd::verify makes -- the units looked up where an image \
                  has them (C-HELPERS-5, \u{a7}7 unit verifier)"
             ]
         );

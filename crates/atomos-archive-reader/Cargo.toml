@@ -92,6 +92,10 @@ atomos-test-harness = { workspace = true }
 # with its golden files or blesses them, the one reading of `ATOMOS_BLESS`
 # (§5d rule 32).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `budget` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

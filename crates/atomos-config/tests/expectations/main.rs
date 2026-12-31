@@ -128,7 +128,7 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the call's own");
     let directory = temporary.path();
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         directory.join(tool),
         "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n",
         0o755,

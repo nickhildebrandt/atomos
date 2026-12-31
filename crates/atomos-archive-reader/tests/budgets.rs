@@ -99,10 +99,10 @@ use atomos_archive_reader::decoding;
 use atomos_statistics::{BudgetSequence, Level, MOST_RUNS, Sample, Standing};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::budget::held::{self, Count, processors_of, this_processor};
-use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::budget::held::{self, Count, processors_of, this_processor};
+use atomos_testkit_programs::budget::{Absolute, Statistic};
 
 use common::{created, said, scratch};
 
@@ -110,7 +110,7 @@ use common::{created, said, scratch};
 const FIRST_ENTRY: Duration = Duration::from_millis(10);
 
 /// The first entry's absolute budget, judged as every absolute budget is
-/// (`atomos_testkit::budget`, §5d rule 45): its 95th percentile of forty
+/// (`atomos_testkit_programs::budget`, §5d rule 45): its 95th percentile of forty
 /// opens alone on their core, of 120 at the most, and strictly on a machine
 /// reserved for the budgets.
 const FIRST_ENTRY_BUDGET: Absolute = Absolute {
@@ -154,7 +154,7 @@ fn the_first_entry_comes_within_its_budget() {
     let since = held::counts();
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     // Each open apart, held to one processor with the reader it starts
-    // (atomos_testkit::budget::held), its archive made there, and counted
+    // (atomos_testkit_programs::budget::held), its archive made there, and counted
     // in both processes' processor time.
     let runs = FIRST_ENTRY_BUDGET.runs(
         since,
@@ -730,7 +730,7 @@ fn compared(
 /// alone, from a thread held to the processor the test's thread is on,
 /// with [`HELD_TO`] naming it. The process's threads, the one every reader
 /// is started from among them, and each reader inherit the hold
-/// (`atomos_testkit::budget::held`); no other test of this process does. Run so,
+/// (`atomos_testkit_programs::budget::held`); no other test of this process does. Run so,
 /// the test finds the variable set, asserts the hold, and does its work --
 /// an ignored test too, as the run that started it asked for it. What the
 /// process said is said with this test; its failure is this test's, with

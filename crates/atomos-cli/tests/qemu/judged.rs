@@ -7,7 +7,7 @@
 //! bit or the kernel's own lines of the processor's flaws -- so a guest
 //! that runs the image says it.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::booted::{claim_held, reported, tail};
 use crate::acceptance::pooled::started_on_its_pool;

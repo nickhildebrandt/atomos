@@ -74,6 +74,16 @@ thiserror = { workspace = true }
 # What the program is linked against, how long a test waits, and the
 # loopback server a test's lookup service is.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `http` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Its readers and its decisions held to any input (§7); the afl targets
 # are fuzz/targets/read_location_*.rs.
 proptest = { workspace = true }

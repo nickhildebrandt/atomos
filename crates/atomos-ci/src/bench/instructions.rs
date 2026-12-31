@@ -153,7 +153,7 @@ mod tests {
     /// and its directory beside itself, and exits `status`.
     fn valgrind(root: &Path, said: &str, status: u8) -> PathBuf {
         let path = root.join(format!("valgrind-{status}"));
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &path,
             format!(
                 "#!/bin/sh\n\

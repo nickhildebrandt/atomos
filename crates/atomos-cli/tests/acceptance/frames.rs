@@ -37,8 +37,8 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_FRAME_STATISTICS,
     FRAME_RATE_FELL, FRAMES_PRESENTED,
 };
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::compositor::{self, CompositorEntry};
 use super::desktop::{app_identifiers, until_logged_in};

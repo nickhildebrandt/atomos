@@ -296,7 +296,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
         }
         std::fs::write(root.join("etc/passwd"), accounts).expect("written");
         std::fs::write(root.join("etc/group"), groups).expect("written");
-        atomos_testkit::run::pinned("systemd-tmpfiles")
+        atomos_testkit_oracles::oracle::pinned("systemd-tmpfiles")
             .arg(format!("--root={}", root.display()))
             .args(["--dry-run", "--create"])
             .arg(&name)
@@ -365,7 +365,7 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     std::fs::write(&file, rules.replace(":ada", &format!(":{uid}"))).expect("written");
     std::fs::create_dir_all(root.join("home/ada")).expect("made");
     let applied = || {
-        atomos_testkit::run::pinned("systemd-tmpfiles")
+        atomos_testkit_oracles::oracle::pinned("systemd-tmpfiles")
             .arg(format!("--root={}", root.display()))
             .args(as_her_unit_runs_it(&image, &file))
             .output()

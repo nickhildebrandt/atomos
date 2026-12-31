@@ -173,7 +173,7 @@ fn kfence() -> [Expectation; 2] {
 /// Verifies: STD-SEC-37, class P. That the running line is the image's own,
 /// whole, is `atomos-init`'s to hold, which stops a boot whose line departs
 /// from the copy the signed UKI carries (decision 0102), and the QEMU tests'
-/// of `atomos-testkit` that boot a UKI under Secure Boot and read the line
+/// of `atomos-testkit-machines` that boot a UKI under Secure Boot and read the line
 /// back.
 fn the_line_as_a_whole() -> Expectation {
     Expectation {

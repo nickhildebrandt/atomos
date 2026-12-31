@@ -19,7 +19,7 @@ use atomos_dbus::names::BusName;
 use atomos_dbus::owner::{Followed, Heard, NAME_OWNER_CHANGED};
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_namespace::{ReverseDomainName, name};
-use atomos_testkit::bus::{Client, Scripted};
+use atomos_testkit_bus::bus::{Client, Scripted};
 
 use common::bus::{Bus, PATIENCE, connected};
 

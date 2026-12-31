@@ -650,7 +650,7 @@ mod tests {
         let socket = directory.path().join("give");
         let processes = directory.path().join("proc");
         let pid = std::process::id();
-        atomos_testkit::peers::placed(&processes, pid, "/system.slice");
+        atomos_testkit_bus::peers::placed(&processes, pid, "/system.slice");
         let listener = UnixListener::bind(&socket).expect("bound");
         let giving = Giving {
             key: None,
@@ -662,7 +662,11 @@ mod tests {
         let served = std::thread::spawn(move || serve(&listener, giving, until, &mut journal));
         // A process in no unit is given nothing: the unit's loop runs.
         assert!(fetch(&socket).is_none());
-        atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
+        atomos_testkit_bus::peers::placed(
+            &processes,
+            pid,
+            &format!("/system.slice/{KEYRING_UNIT}"),
+        );
         // The keyring's one descriptor kept free while every other is held.
         let room = File::open("/dev/null").expect("/dev/null");
         let full = Full::held();
@@ -740,7 +744,7 @@ mod tests {
     fn what_is_given_ends_for_its_asker_though_another_descriptor_holds_the_connection() {
         use std::io::Read as _;
         let processes = tempfile::tempdir().expect("a directory");
-        atomos_testkit::peers::placed(
+        atomos_testkit_bus::peers::placed(
             processes.path(),
             std::process::id(),
             &format!("/system.slice/{KEYRING_UNIT}"),

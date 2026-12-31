@@ -284,7 +284,7 @@ fn a_huge_declared_size_is_refused_before_its_pixels_are_allocated_and_one_at_th
 /// `body`, written by a process of its own (§5d rule 36).
 fn script(directory: &TempDir, body: &str) -> PathBuf {
     let path = directory.path().join("helper");
-    atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
+    atomos_testkit_programs::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
     path
 }
 
@@ -334,7 +334,7 @@ fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
 fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
     let directory = directory();
     let started = directory.path().join("started");
-    atomos_testkit::told::pipe(&started);
+    atomos_testkit_programs::told::pipe(&started);
     let helper = script(
         &directory,
         &format!(
@@ -350,7 +350,7 @@ fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
     let call =
         std::thread::spawn(move || make(&helper, &image, 256, Timeout::Answer.duration(), &asker));
     assert_eq!(
-        atomos_testkit::told::told("the helper's start", &started, Timeout::Answer),
+        atomos_testkit_programs::told::told("the helper's start", &started, Timeout::Answer),
         "started\n"
     );
     stop.stop();

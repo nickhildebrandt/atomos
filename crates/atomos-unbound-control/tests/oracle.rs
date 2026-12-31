@@ -97,7 +97,7 @@ fn contained(at: &Path, script: &str) -> (Child, ChildStdin, BufReader<ChildStdo
          {{ echo 'no control socket within {start} s'; exit 1; }}; sleep 0.05; done\n\
          echo ready\nread go\n{script}\
          unbound-control -c \"$at/unbound.conf\" stop > /dev/null\nwait\n",
-        atomos_testkit::oracle::laid_over(),
+        atomos_testkit_oracles::oracle::laid_over(),
         at.display(),
         start = Timeout::Start.duration().as_secs()
     );

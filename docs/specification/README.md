@@ -99,7 +99,7 @@ status, quality, level and verification beside them.
 | FILE | A file's content replaced and a name moved, the one way, and a program's temporary directory | `REQ-FILE-<n>` | [files.md](files.md) | `crates/atomos-syscall-process/src/replacement/mod.rs`, `crates/atomos-syscall-process/src/temporary.rs` |
 | WATCH | The file system watched: a directory's names, a file through its directory, and the mount table, as sources of the event loop | `REQ-WATCH-<n>` | [watch.md](watch.md) | `crates/atomos-event-loop/src/watch/` |
 | TEST | The test tooling | `REQ-TEST-<n>` | [test-tooling.md](test-tooling.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace`, `atomos-test-harness` |
-| SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
+| SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit-simulation/src/lib.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | [containers.md](containers.md) | `atomos-oci` |
 | DISPLAY | The displays: which set of monitors a machine has, the configuration each set is shown in -- each person's own, the machine keeping the last used -- and what a switch of person costs each monitor, how a change of the set is settled, where the windows go, how a change by hand is confirmed, and the scale each monitor is drawn at | `REQ-DISPLAY-<n>` | [displays.md](displays.md) | `atomos-monitor`, `atomos-display-scale` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
@@ -2924,94 +2924,105 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/wireguard/ | major | REQ-TEST-875; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers what a WireGuard tunnel holds of the kernel and breaks it, so an error passes a tunnel that listens elsewhere, holds no key or lets the wrong peer in |
 | crates/atomos-testd/src/woken.rs | major | Q-230; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/written.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-testkit-bus/ | minor | CONTRIBUTING §7 | the harness's buses: a D-Bus bus of a test's own, logind of a test's own, a change a stand-in tells |
+| crates/atomos-testkit-bus/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
+| crates/atomos-testkit-bus/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
+| crates/atomos-testkit-bus/src/logind/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); M0.248 | logind of a test's own, held to systemd's interface by an oracle test; test plumbing |
+| crates/atomos-testkit-bus/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | the files a peer test stands the machine in by, and the control group namespace a test's process is told as the host in |
+| crates/atomos-testkit-machines/ | minor | CONTRIBUTING §7 | the harness's machines: an image booted under QEMU and what it said, its screen, its TPM, its evidence and its claims |
+| crates/atomos-testkit-machines/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said, kept in its record within its bounds and redacted, passed or failed |
+| crates/atomos-testkit-machines/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
+| crates/atomos-testkit-machines/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
+| crates/atomos-testkit-machines/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
+| crates/atomos-testkit-machines/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
+| crates/atomos-testkit-machines/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236) |
+| crates/atomos-testkit-machines/src/programs.rs | minor | M3.41 | a directory of atomos's programs a test hands `--programs` |
+| crates/atomos-testkit-machines/src/qemu/ | critical | CONTRIBUTING §7; REQ-VM-2 | boots a machine and keeps what it said; it asserts nothing; it implements critical requirements |
+| crates/atomos-testkit-machines/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
+| crates/atomos-testkit-machines/src/secure_boot.rs | minor | M8.51 | the db keys a test signs UKIs with, a project's, its next and another project's |
+| crates/atomos-testkit-machines/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |
+| crates/atomos-testkit-machines/src/steps_of_the_run.rs | minor | REQ-TEST-225 | which of a run's directories of image steps the test harness names to a test's cache; a fault shares nothing, or fails the test that reads both |
+| crates/atomos-testkit-machines/src/terminal_peers/ | minor | CONTRIBUTING §7a rule 18 | the real peers' bytes recorded in a Debian machine of the test's own |
+| crates/atomos-testkit-machines/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |
+| crates/atomos-testkit-machines/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
+| crates/atomos-testkit-machines/src/uki.rs | minor | M9.84 | the one maker of the UKIs an ESP's tests lay, entries systemd-boot makes of them |
+| crates/atomos-testkit-machines/src/variants.rs | major | CONTRIBUTING §7a; REQ-TEST-236, REQ-TEST-623 | the configuration's pairwise variants, which the acceptance tests build and boot (REQ-TEST-236) |
+| crates/atomos-testkit-machines/src/vbe.rs | major | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | the black of a mode set as QEMU's trace of its VGA card's registers times it, which the desktop test's handover is judged by: a test kit's verdict, major by 0259 section 6 as amended 2026-12-23 |
+| crates/atomos-testkit-network/ | minor | CONTRIBUTING §7 | the harness's networks: a network of a test's own, a server proven listening, a line to it |
+| crates/atomos-testkit-network/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
+| crates/atomos-testkit-network/src/card.rs | minor | CONTRIBUTING §5d | the cards of a test's own network, waited for until they transmit |
+| crates/atomos-testkit-network/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
+| crates/atomos-testkit-network/src/line.rs | minor | CONTRIBUTING §7 | a metered line to a server, cut where a test asks |
+| crates/atomos-testkit-network/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
+| crates/atomos-testkit-network/src/namespaces.rs | minor | CONTRIBUTING §7; CONTRIBUTING §10 | a test process's namespaces of its own, entered before its first thread, and the harness after them |
+| crates/atomos-testkit-network/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
+| crates/atomos-testkit-network/src/prefaced.rs | minor | CONTRIBUTING §7 | a relay that says a preface |
+| crates/atomos-testkit-network/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
+| crates/atomos-testkit-network/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
+| crates/atomos-testkit-oracles/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | the harness's oracles: Debian's pinned programs a test asks, and what they wrote and answered, recorded |
+| crates/atomos-testkit-oracles/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
+| crates/atomos-testkit-oracles/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
+| crates/atomos-testkit-oracles/src/held_journald.rs | minor | CONTRIBUTING §7; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | Debian's journald held while a sender ends: the oracle of testd's journal claims, of the retention's record reader and of journald's attribution of a stream and a datagram; code only those oracles reach, measured under them (`COVERAGE_ORACLES`) |
+| crates/atomos-testkit-oracles/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
+| crates/atomos-testkit-oracles/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
+| crates/atomos-testkit-oracles/src/postgres.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); [0158](../decisions/0158-the-postgresql-pooler.md) | the PostgreSQL the pooler's and atomos-db's oracle tests share, and its connection |
+| crates/atomos-testkit-oracles/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
+| crates/atomos-testkit-oracles/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
+| crates/atomos-testkit-oracles/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
+| crates/atomos-testkit-programs/ | minor | CONTRIBUTING §7 | the harness's programs: an executable a test puts in place, the ELF objects it writes and reads, what a program says |
+| crates/atomos-testkit-programs/src/address_space.rs | minor | CONTRIBUTING §5d; M12.112 | a test's work in a process of its own, its address space bounded |
+| crates/atomos-testkit-programs/src/budget/ | major | CONTRIBUTING §5d; REQ-CI-6086 | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage, and the one judgement of an absolute budget: its runs apart, each held to one processor, and whether each had its core to itself |
+| crates/atomos-testkit-programs/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
+| crates/atomos-testkit-programs/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
+| crates/atomos-testkit-programs/src/heard.rs | major | REQ-OBSERVE-380 | the capture a test hears what its code says through, asked by the catalogue's message; a fault loses a line, or hands a test another's, visibly |
+| crates/atomos-testkit-programs/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
+| crates/atomos-testkit-programs/src/kernel_user.rs | major | CONTRIBUTING §7; R22.64 | a test run again as a kernel user of its own, one at a time, for what the kernel counts per user, and descriptors it holds in flight |
+| crates/atomos-testkit-programs/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
+| crates/atomos-testkit-programs/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
+| crates/atomos-testkit-programs/src/machine_code.rs | minor | CONTRIBUTING §7 | programs of a few instructions that make one system call, for a filter's breakers |
+| crates/atomos-testkit-programs/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
+| crates/atomos-testkit-programs/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
+| crates/atomos-testkit-programs/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
+| crates/atomos-testkit-programs/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
+| crates/atomos-testkit-programs/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
+| crates/atomos-testkit-servers/ | minor | CONTRIBUTING §7 | the harness's servers on the loopback a test stands up |
+| crates/atomos-testkit-servers/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
+| crates/atomos-testkit-servers/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
+| crates/atomos-testkit-servers/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
+| crates/atomos-testkit-servers/src/http.rs | minor | [0336](../decisions/0336-one-reader-of-http-heads.md); CONTRIBUTING §7 | the harness's one HTTP/1.1 server on the loopback, of which every server of a test's is a configuration |
+| crates/atomos-testkit-servers/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
+| crates/atomos-testkit-servers/src/printer_raster.rs | minor | CONTRIBUTING §7 | a printer's reading of raster in a test's process |
+| crates/atomos-testkit-servers/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
+| crates/atomos-testkit-servers/src/received.rs | minor | M7.5 | a test's OTLP receiver |
+| crates/atomos-testkit-servers/src/served.rs | minor | Q-113 | a directory served to a machine |
+| crates/atomos-testkit-simulation/ | minor | CONTRIBUTING §7 | the deterministic simulation's crate; its one module is levelled by its own row |
+| crates/atomos-testkit-simulation/src/lib.rs | critical | M0.139; M0.637; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7; REQ-SIMULATION-9 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
-| crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
-| crates/atomos-testkit/src/address_space.rs | minor | CONTRIBUTING §5d; M12.112 | a test's work in a process of its own, its address space bounded |
 | crates/atomos-testkit/src/blocked.rs | minor | CONTRIBUTING §5d rule 44 | the system call a thread sleeps in, as the kernel says it, looked at until it says what a test waits for |
-| crates/atomos-testkit/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
-| crates/atomos-testkit/src/budget/ | major | CONTRIBUTING §5d; REQ-CI-6086 | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage, and the one judgement of an absolute budget: its runs apart, each held to one processor, and whether each had its core to itself |
-| crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
-| crates/atomos-testkit/src/card.rs | minor | CONTRIBUTING §5d | the cards of a test's own network, waited for until they transmit |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
-| crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
-| crates/atomos-testkit/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said, kept in its record within its bounds and redacted, passed or failed |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
-| crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
-| crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/decision_table.rs | critical | REQ-TEST-883; REQ-TEST-884 | the one judge of a decision table enumerated whole: a wrong comparison passes a security verdict that should fail |
 | crates/atomos-testkit/src/descriptors.rs | minor | CONTRIBUTING §7, §5d rule 44 | room for a test's open descriptors: the soft limit raised to the hard one, whatever limit the test was started with; and the process's table of descriptors held full in a test's child, one freed when the test says |
-| crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
-| crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
-| crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
-| crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/driver_run.rs | minor | CONTRIBUTING §5d; [0318](../decisions/0318-one-build-for-every-image.md) | the directory of the CI driver's run a test is part of, by the one name the driver tells it |
-| crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | critical | CONTRIBUTING §5d; REQ-CI-757 | a float drawn from a range in a property test, an integer scaled onto it; it implements critical requirements |
 | crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS` and the one compare-or-bless of every golden file; a misread or a wrong comparison blesses a golden where a test must compare, and the test passes what it should fail |
-| crates/atomos-testkit/src/heard.rs | major | REQ-OBSERVE-380 | the capture a test hears what its code says through, asked by the catalogue's message; a fault loses a line, or hands a test another's, visibly |
-| crates/atomos-testkit/src/held_journald.rs | minor | CONTRIBUTING §7; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | Debian's journald held while a sender ends: the oracle of testd's journal claims, of the retention's record reader and of journald's attribution of a stream and a datagram; code only those oracles reach, measured under them (`COVERAGE_ORACLES`) |
-| crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
-| crates/atomos-testkit/src/http.rs | minor | [0336](../decisions/0336-one-reader-of-http-heads.md); CONTRIBUTING §7 | the harness's one HTTP/1.1 server on the loopback, of which every server of a test's is a configuration |
-| crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
-| crates/atomos-testkit/src/printer_raster.rs | minor | CONTRIBUTING §7 | a printer's reading of raster in a test's process |
-| crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
-| crates/atomos-testkit/src/kernel_user.rs | major | CONTRIBUTING §7; R22.64 | a test run again as a kernel user of its own, one at a time, for what the kernel counts per user, and descriptors it holds in flight |
-| crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
-| crates/atomos-testkit/src/line.rs | minor | CONTRIBUTING §7 | a metered line to a server, cut where a test asks |
-| crates/atomos-testkit/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
 | crates/atomos-testkit/src/links.rs | minor | CONTRIBUTING §5d rule 52 | a second name a test gives a file, the kit's one place that links |
-| crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
-| crates/atomos-testkit/src/logind/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); M0.248 | logind of a test's own, held to systemd's interface by an oracle test; test plumbing |
-| crates/atomos-testkit/src/machine_code.rs | minor | CONTRIBUTING §7 | programs of a few instructions that make one system call, for a filter's breakers |
-| crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
-| crates/atomos-testkit/src/namespaces.rs | minor | CONTRIBUTING §7; CONTRIBUTING §10 | a test process's namespaces of its own, entered before its first thread, and the harness after them |
-| crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
-| crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
+| crates/atomos-testkit/src/observed.rs | minor | CONTRIBUTING §7; M0.268 | what is told of the programs a test runs to the record a job of the harness keeps |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
-| crates/atomos-testkit/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236) |
-| crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | the files a peer test stands the machine in by, and the control group namespace a test's process is told as the host in |
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
-| crates/atomos-testkit/src/postgres.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); [0158](../decisions/0158-the-postgresql-pooler.md) | the PostgreSQL the pooler's and atomos-db's oracle tests share, and its connection |
-| crates/atomos-testkit/src/prefaced.rs | minor | CONTRIBUTING §7 | a relay that says a preface |
 | crates/atomos-testkit/src/probe.rs | major | REQ-TEST-887; [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | a binding's header probe compiled, run and held to the Rust side; a false pass lets a hand-written item of a binding differ from its header unseen |
 | crates/atomos-testkit/src/processes.rs | minor | CONTRIBUTING §7 | a process's children |
-| crates/atomos-testkit/src/programs.rs | minor | M3.41 | a directory of atomos's programs a test hands `--programs` |
 | crates/atomos-testkit/src/properties.rs | minor | CONTRIBUTING §5d | the configuration every property test runs by, its cases kept beside the test |
-| crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
-| crates/atomos-testkit/src/qemu/ | critical | CONTRIBUTING §7; REQ-VM-2 | boots a machine and keeps what it said; it asserts nothing; it implements critical requirements |
 | crates/atomos-testkit/src/read_only.rs | minor | M0.505; CONTRIBUTING §7 | a tree of directories a test makes read-only, every one of them, and gives its modes back |
-| crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
 | crates/atomos-testkit/src/repository.rs | minor | CONTRIBUTING §5d rule 50 | the one way a test makes a Git repository, its housekeeping off |
-| crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
 | crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
 | crates/atomos-testkit/src/run_waits.rs | minor | CONTRIBUTING §7 | what a bound takes away from the clock: its threads' waits and its groups' throttled time |
-| crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
-| crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
-| crates/atomos-testkit/src/secure_boot.rs | minor | M8.51 | the db keys a test signs UKIs with, a project's, its next and another project's |
-| crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
 | crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
-| crates/atomos-testkit/src/simulation.rs | critical | M0.139; M0.637; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7; REQ-SIMULATION-9 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
-| crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
-| crates/atomos-testkit/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |
-| crates/atomos-testkit/src/steps_of_the_run.rs | minor | REQ-TEST-225 | which of a run's directories of image steps the test harness names to a test's cache; a fault shares nothing, or fails the test that reads both |
-| crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
-| crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
-| crates/atomos-testkit/src/terminal_peers/ | minor | CONTRIBUTING §7a rule 18 | the real peers' bytes recorded in a Debian machine of the test's own |
-| crates/atomos-testkit/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |
 | crates/atomos-testkit/src/timeout.rs | minor | CONTRIBUTING §5d | a test's timeouts by category |
-| crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
-| crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
-| crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
-| crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
-| crates/atomos-testkit/src/uki.rs | minor | M9.84 | the one maker of the UKIs an ESP's tests lay, entries systemd-boot makes of them |
-| crates/atomos-testkit/src/variants.rs | major | CONTRIBUTING §7a; REQ-TEST-236, REQ-TEST-623 | the configuration's pairwise variants, which the acceptance tests build and boot (REQ-TEST-236) |
-| crates/atomos-testkit/src/vbe.rs | major | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | the black of a mode set as QEMU's trace of its VGA card's registers times it, which the desktop test's handover is judged by: a test kit's verdict, major by 0259 section 6 as amended 2026-12-23 |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/withheld.rs | minor | CONTRIBUTING §6 | the one oracle of what a refusal withholds: a secret seeded where a refusal follows, and a part of it or a run of the input found said |
-| crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
 | crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7 | the workspace's crates a test of the repository itself finds, wherever they lie |
-| crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
 | crates/atomos-text-editor-model/ | major | M22.3 | the Text Editor's model; its session and drafts are critical and named below |
 | crates/atomos-text-editor-model/src/arguments.rs | major | M22.3 | the command line's files |
 | crates/atomos-text-editor-model/src/defaults.rs | major | M22.3 | a language's default settings |

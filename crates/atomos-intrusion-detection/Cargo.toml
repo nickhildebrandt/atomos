@@ -70,6 +70,11 @@ thiserror = { workspace = true }
 # The configuration every property test runs by, the test's network
 # namespace and its cards (section 5d rule 51).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `card`, `namespaces`,
+# `network_namespace` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `budget` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # Any frame decodes or is refused, never panics; reassembly equals its
 # policy's definition (section 7).
 proptest = { workspace = true }

@@ -14,7 +14,7 @@
 //!
 //! Two sides start a machine on it and they do not know each other:
 //! `atomos test`, under the ninth granted exception (§15.9), and the
-//! acceptance tests' harness, `atomos-testkit`. The product may not link the
+//! acceptance tests' harness, `atomos-testkit-machines`. The product may not link the
 //! harness (§5d rule 3), so what both need is the product's, here, and the
 //! harness uses it. It depends on nothing of this project.
 //!

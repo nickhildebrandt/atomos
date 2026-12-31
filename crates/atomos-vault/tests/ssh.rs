@@ -26,7 +26,7 @@ const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 /// A host key made by the pinned `ssh-keygen` at `at/name`: its private file, and its
 /// public half as atomos reads it.
 fn host_key(at: &Path, name: &str) -> PublicKey {
-    let made = atomos_testkit::run::pinned("ssh-keygen")
+    let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(at.join(name))
         .output()
@@ -98,7 +98,7 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     let key = host_key(at, "host");
     let issued = certified(&authority, &key, at, "host");
 
-    let listed = atomos_testkit::run::pinned("ssh-keygen")
+    let listed = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .arg("-L")
         .arg("-f")
         .arg(at.join("host-cert.pub"))
@@ -129,13 +129,13 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
 
     // And one `ssh-keygen -s` issued, read as OpenSSH wrote it.
     let signer = at.join("ca");
-    let made = atomos_testkit::run::pinned("ssh-keygen")
+    let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&signer)
         .output()
         .expect("unshare runs");
     assert!(made.status.success(), "{made:?}");
-    let issued_by_openssh = atomos_testkit::run::pinned("ssh-keygen")
+    let issued_by_openssh = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-q", "-s"])
         .arg(&signer)
         .args(["-h", "-I", "files", "-n", "files,files.lan", "-z", "7"])
@@ -171,7 +171,7 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     )
     .expect("written");
     let queried = |file: &str| {
-        atomos_testkit::run::pinned("ssh-keygen")
+        atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args(["-Q", "-f"])
             .arg(at.join("revoked.krl"))
             .arg(at.join(file))
@@ -198,7 +198,7 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
 /// where named, its certificate `certificate`, as atomos's fragment names
 /// both: the server and its port.
 fn serving(at: &Path, (key, certificate): (&str, Option<&str>)) -> (Child, u16) {
-    use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit_network::listening::{self, Transport};
     let file = at.join("sshd_config");
     let log = at.join("sshd.log");
     let sshd = listening::started(
@@ -217,7 +217,7 @@ fn serving(at: &Path, (key, certificate): (&str, Option<&str>)) -> (Child, u16) 
                     ))
                 ),
             )?;
-            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
+            atomos_testkit_oracles::oracle::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)
@@ -257,7 +257,7 @@ fn ended(mut sshd: Child, within: Duration) -> Vec<(u32, Followed)> {
 /// client's end the connection's.
 fn connected(at: &Path, host: (&str, Option<&str>), revoked: Option<&Path>) -> String {
     let (sshd, port) = serving(at, host);
-    let mut ssh = atomos_testkit::run::pinned("ssh");
+    let mut ssh = atomos_testkit_oracles::oracle::pinned("ssh");
     ssh.args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
             "-o",

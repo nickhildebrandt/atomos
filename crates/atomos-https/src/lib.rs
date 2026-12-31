@@ -133,8 +133,8 @@ mod tests {
     use atomos_http_agent::policy::{self, Policy};
     use atomos_http_agent::{Bound, Failure, Step, Unread};
     use atomos_testkit::decision_table::{Condition, judge};
-    use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_servers::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
     use crate::network::{Network, OFFERED, Trust};
     use crate::resolver::{Addressing, Resolve};
@@ -1719,7 +1719,7 @@ mod tests {
             proxy,
             "Name or service not known",
         );
-        let (_held, closed) = atomos_testkit::listening::refusing();
+        let (_held, closed) = atomos_testkit_network::listening::refusing();
         let proxy = format!("http://proxy.test:{}", closed.port());
         let refused = asked(Box::new(Loopback), &proxy);
         assert!(

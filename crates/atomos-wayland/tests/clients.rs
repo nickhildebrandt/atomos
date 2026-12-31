@@ -25,7 +25,7 @@ use atomos_syscall::time::{self, ClockId};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::wire;
+use atomos_testkit_programs::wire;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::account::Costs;
 use atomos_wayland::clients::machine::Machine;

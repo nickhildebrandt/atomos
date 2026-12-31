@@ -300,7 +300,7 @@ fn with_the_time_service(
     let program = at.join("atomos-time");
     let printed = at.join("status.said");
     std::fs::write(&printed, status.unwrap_or_default()).expect("written");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &program,
         match status {
             Some(_) => format!(
@@ -317,8 +317,8 @@ fn with_the_time_service(
         let _ = writeln!(answers, "'{property} {unit}') echo '{value}';;");
     }
     answers.push_str("'MainPID '*) echo 1;;\n*) exit 3;;\nesac\n");
-    atomos_testkit::executable::write(at.join("systemctl"), answers, 0o755);
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(at.join("systemctl"), answers, 0o755);
+    atomos_testkit_programs::executable::write(
         at.join("systemd-detect-virt"),
         format!("#!/bin/sh\necho {virtualisation}\n"),
         0o755,
@@ -714,7 +714,7 @@ fn mended_after(waited: &str, (reached, queued, ran): (u32, u32, u32)) -> (bool,
     let seconds = at.join("seconds");
     std::fs::write(&seconds, "0").expect("written");
     let now = format!("t=$(cat '{}')", seconds.display());
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         format!(
             "#!/bin/sh\n{now}\n[ \"$1 $2\" = 'show -P' ] || exit 2\ncase \"$3 $4\" in\n\
@@ -731,7 +731,7 @@ fn mended_after(waited: &str, (reached, queued, ran): (u32, u32, u32)) -> (bool,
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("sleep"),
         format!(
             "#!/bin/sh\n{now}\necho $((t + 1)) > '{}'\n",

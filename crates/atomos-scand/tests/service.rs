@@ -766,7 +766,7 @@ fn a_scanner_that_moved_is_found_again_by_a_browse_before_its_call_is_refused() 
     // and the journal says where it was found; gone from the network, the
     // call is refused as unreachable. Where it was, nobody answers: a port
     // held, refusing, which no other test's scanner is given.
-    let (_left, before) = atomos_testkit::listening::refusing();
+    let (_left, before) = atomos_testkit_network::listening::refusing();
     let before = instance_at(before.port(), true, SECURE);
     let page = b"a page scanned where the scanner is now".to_vec();
     let after = Scanner::start_tls(
@@ -900,7 +900,7 @@ fn a_scanner_not_found_or_gone_is_said_so() {
     // refusing, for as long as the test asks: a scanner's port given back
     // could be given to another test's scanner meanwhile, which answers
     // with a key nobody confirmed (5 of 735 runs, 2026-12-26).
-    let (_held, gone) = atomos_testkit::listening::refusing();
+    let (_held, gone) = atomos_testkit_network::listening::refusing();
     let served = service_of(vec![instance_at(gone.port(), true, SECURE)]);
     let mut client = served.connect();
     let answer = ask(
@@ -1619,7 +1619,7 @@ impl Discovery for Counted {
 fn a_scanner_a_call_s_own_browse_found_is_not_browsed_for_again() {
     // Where the browse finds it, nobody answers: a port held, refusing,
     // which no other test's scanner is given.
-    let (_held, gone) = atomos_testkit::listening::refusing();
+    let (_held, gone) = atomos_testkit_network::listening::refusing();
     let gone = instance_at(gone.port(), true, SECURE);
     let browses = Arc::new(AtomicUsize::new(0));
     let served = service_with(
@@ -1679,14 +1679,14 @@ fn an_app_that_takes_no_reply_within_the_service_s_patience_is_let_go() {
 }
 
 /// The variable that makes this test binary a run that connects to the
-/// service and hands its connection over (`atomos_testkit::peers`).
+/// service and hands its connection over (`atomos_testkit_bus::peers`).
 const HANDING: &str = "ATOMOS_SCAND_TEST_HANDING";
 
 /// The run's part: connect as its variable says, hand the connection over,
 /// and end.
 #[test]
 fn a_run_hands_its_connection_over_where_its_variable_says() {
-    atomos_testkit::peers::hand_over_where_asked(HANDING);
+    atomos_testkit_bus::peers::hand_over_where_asked(HANDING);
 }
 
 // Requirement: an app's connection is counted and answered as its user's
@@ -1701,7 +1701,7 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_answered_as_its_user_
     let at = atomos_testkit::shallow::directory("scand").expect("a directory");
     let path = at.path().join("s");
     let listener = UnixListener::bind(&path).expect("a socket");
-    let (stream, _) = atomos_testkit::peers::handed_over(
+    let (stream, _) = atomos_testkit_bus::peers::handed_over(
         (
             "a_run_hands_its_connection_over_where_its_variable_says",
             HANDING,

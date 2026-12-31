@@ -922,7 +922,7 @@ mod tests {
 
     use atomos_error::said;
     use atomos_syscall_process::Errno;
-    use atomos_testkit::peers::written;
+    use atomos_testkit_bus::peers::written;
 
     use super::{
         Caller, InSession, Refusal, Roots, Rule, SessionKind, User, UserUnit, absent, group_of,

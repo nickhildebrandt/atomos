@@ -420,7 +420,7 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
         (UNPRIVILEGED, "echo", ("/usr/bin/socat", "/usr/bin/env")),
     ] {
         let (_directory, file) = unit_file(&common::built_case(source), name, Some(program));
-        let argv = atomos_testkit::systemd::verify(&[&file]);
+        let argv = atomos_testkit_oracles::systemd::verify(&[&file]);
         let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
@@ -448,7 +448,7 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
             .replace("ExecStart=/usr/bin/socat ", "ExecStart=/usr/bin/env "),
     )
     .expect("the unit");
-    let argv = atomos_testkit::systemd::verify(&[&sensors, &store]);
+    let argv = atomos_testkit_oracles::systemd::verify(&[&sensors, &store]);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

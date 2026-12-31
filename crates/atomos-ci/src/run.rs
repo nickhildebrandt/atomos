@@ -81,12 +81,12 @@ pub const KEPT_RUNS: usize = 50;
 
 /// What a run's directory keeps the records of its QEMU tests in: each
 /// test's timeline of its phases and its machines' consoles, written by the
-/// test harness (atomos-testkit's evidence, roadmap M0.268), up to 16 MiB a
+/// test harness (atomos-testkit-machines' evidence, roadmap M0.268), up to 16 MiB a
 /// test.
 pub const RECORDS: &str = "qemu";
 
 /// What names the directory of a run's records to its stages and the test
-/// harness beneath them (atomos-testkit's `evidence::RECORDS`, held equal to
+/// harness beneath them (atomos-testkit-machines' `evidence::RECORDS`, held equal to
 /// this one by a test): the run's directory and [`RECORDS`] in it, so that
 /// the layout is said here alone.
 pub const RECORDS_VARIABLE: &str = "ATOMOS_CI_RECORDS";
@@ -2775,8 +2775,14 @@ mod tests {
     // harness's own constants, and the script's line, read from it.
     #[test]
     fn the_records_are_where_the_harness_writes_them_and_the_stage_looks() {
-        assert_eq!(super::RECORDS_VARIABLE, atomos_testkit::evidence::RECORDS);
-        assert_eq!(crate::task::RECORDED, atomos_testkit::evidence::TIMELINE);
+        assert_eq!(
+            super::RECORDS_VARIABLE,
+            atomos_testkit_machines::evidence::RECORDS
+        );
+        assert_eq!(
+            crate::task::RECORDED,
+            atomos_testkit_machines::evidence::TIMELINE
+        );
         let script =
             std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
                 .expect("the script read");

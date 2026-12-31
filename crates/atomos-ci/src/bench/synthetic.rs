@@ -242,7 +242,7 @@ mod tests {
              echo $((n + 1)) > ../waver ;; esac\n\
              printf '\\342\\224\\202 Build steps   %s \\342\\224\\202\\n' $((n * 10))\n"
         );
-        atomos_testkit::executable::write(&path, script, 0o755);
+        atomos_testkit_programs::executable::write(&path, script, 0o755);
         path
     }
 

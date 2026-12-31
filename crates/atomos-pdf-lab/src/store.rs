@@ -705,8 +705,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_oci::fetch::Scheduler;
-    use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_servers::hosted::{Fault, Hosted};
 
     use super::{Error, Filled, Notes, Progress, Store, ended};
     use crate::manifest::{Digest, Entry, Gate};

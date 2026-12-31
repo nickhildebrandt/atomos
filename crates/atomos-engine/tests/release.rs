@@ -1115,7 +1115,7 @@ fn laid_by_gnu_tar(tar: &[u8]) -> Vec<Laid> {
     std::fs::write(place.path().join("release.tar"), tar).expect("written");
     let out = place.path().join("out");
     std::fs::create_dir(&out).expect("made");
-    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+    let environment = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT)
         .map_or_default(std::path::PathBuf::from);
     assert!(
         environment.join("usr/bin/tar").is_file(),
@@ -1124,7 +1124,7 @@ fn laid_by_gnu_tar(tar: &[u8]) -> Vec<Laid> {
     );
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     let bound = atomos_testkit::timeout::Timeout::Start
         .duration()

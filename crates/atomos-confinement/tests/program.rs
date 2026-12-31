@@ -8,7 +8,7 @@
 //! `access` and `calls`, or `all` -- with the places it may write, does
 //! what it is told, and ends with what came of it as its status: nought,
 //! an error's number, or `128` and a signal's. What it is told to run is a
-//! program of a few instructions ([`atomos_testkit::machine_code`]) that
+//! program of a few instructions ([`atomos_testkit_programs::machine_code`]) that
 //! makes one system call and ends with its answer. Each breaker runs an
 //! attack under every layer and, as its control, under every other layer
 //! but the one that refuses it, where the attack is not refused so: the
@@ -30,12 +30,12 @@ use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::limit::Resource;
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::machine_code::{
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::machine_code::{
     EXIT_OF_32_BITS, EXIT_OF_64_BITS, GETPID_OF_X32, UNSUPPORTED, calling, pausing,
     program_of_32_bits, program_of_64_bits,
 };
-use atomos_testkit::run::Run;
-use atomos_testkit::timeout::Timeout;
 
 use common::this_binary;
 
@@ -311,7 +311,7 @@ impl Places {
     /// A program of `contents` in the programs' place, by its path.
     fn program(&self, name: &str, contents: Vec<u8>) -> PathBuf {
         let path = self.programs.join(name);
-        atomos_testkit::executable::write(&path, contents, 0o755);
+        atomos_testkit_programs::executable::write(&path, contents, 0o755);
         path
     }
 

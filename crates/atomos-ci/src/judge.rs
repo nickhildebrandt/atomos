@@ -62,7 +62,7 @@
 //!
 //! **Where the time went** (roadmap M0.268). A test whose run is judged
 //! `slow`, `slow-again`, `high` or `moved` is said with the phase of it
-//! that grew the most: its record (atomos-testkit's evidence: its own timeline, each span
+//! that grew the most: its record (atomos-testkit-machines' evidence: its own timeline, each span
 //! of its time a complete event of a phase) summed by phase, each phase held
 //! to its own level -- the median of its last passing runs, as the test's
 //! is -- in a history of phases kept beside the test's (`<test>/<phase>`
@@ -1491,7 +1491,7 @@ mod tests {
     fn a_test_s_phases_are_its_own_track_s_summed_by_phase() {
         // Technique: partition of a record's events: the test's own steps,
         // a program's step on a track of its own, the test whole. Oracle:
-        // the record's form (atomos-testkit's evidence) -- the test's spans
+        // the record's form (atomos-testkit-machines' evidence) -- the test's spans
         // carry the test as their route.
         let event = |route: &str, phase: &str, took: f64| crate::bench::timeline::Timed {
             route: route.to_owned(),

@@ -1321,7 +1321,7 @@ mod tests {
         let list = root.join("ci/oracles-asked.tsv");
         std::fs::create_dir_all(root.join("crates/atomos-testkit/src")).expect("made");
         std::fs::write(
-            root.join("crates/atomos-testkit/src/oracle.rs"),
+            root.join("crates/atomos-testkit-oracles/src/oracle.rs"),
             "pub const ENVIRONMENT: &str = \"ATOMOS_ORACLES\";\n",
         )
         .expect("written");
@@ -1336,7 +1336,7 @@ mod tests {
         std::fs::write(
             root.join("crates/atomos-a/tests/asks.rs"),
             "#[test]\nfn the_environment_is_named() {\n    \
-             let _ = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT);\n}\n",
+             let _ = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT);\n}\n",
         )
         .expect("written");
         assert!(!oracles_asked(root, false).expect("compared"));

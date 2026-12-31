@@ -1987,7 +1987,7 @@ pub(crate) mod tests {
         taken_out(&disk, &esp);
         let path = esp.to_string_lossy().into_owned();
         let ran = |program: &str, arguments: &[&str]| {
-            let produced = atomos_testkit::run::pinned(program)
+            let produced = atomos_testkit_oracles::oracle::pinned(program)
                 .args(arguments)
                 .env("MTOOLS_SKIP_CHECK", "1")
                 .output()
@@ -2482,7 +2482,7 @@ pub(crate) mod tests {
         let ready = prepared_here(&place, &settings, &disk);
         let carrying = directory.path().join("carrying.efi");
         let (mut uki, opened) = open(
-            &atomos_testkit::uki::stub(),
+            &atomos_testkit_machines::uki::stub(),
             &[] as &[atomos_image::uki::Payload<'_>],
             Section::Cmdline,
             &[],

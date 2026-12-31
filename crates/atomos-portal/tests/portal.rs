@@ -514,7 +514,7 @@ fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
     // eight times what the portal keeps, a quarter of it twice that.
     let mut bus = Bus::configured(
         "portal-flood",
-        atomos_testkit::bus::Configuration::session().outbox_budget(8 * QUEUED_BYTES),
+        atomos_testkit_bus::bus::Configuration::session().outbox_budget(8 * QUEUED_BYTES),
     );
     let home = directory();
     let places = places(home.path());
@@ -1181,7 +1181,7 @@ fn every_key_reads_as_gsettings_reads_it() {
         }
     }
     let mut theirs = BTreeMap::new();
-    let gsettings = atomos_testkit::oracle::words("gsettings");
+    let gsettings = atomos_testkit_oracles::oracle::words("gsettings");
     for (schema, key) in ours.keys() {
         let out = Run::new(&gsettings[0])
             .args(&gsettings[1..])

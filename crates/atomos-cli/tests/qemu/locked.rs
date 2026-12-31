@@ -6,8 +6,8 @@
 //! where it was locked, and Escape letting it go
 //! (`acceptance::pointer_lock` says how each is read).
 
-use atomos_testkit::qemu::workspace;
-use atomos_testkit::served::Served;
+use atomos_testkit_machines::qemu::workspace;
+use atomos_testkit_servers::served::Served;
 
 use crate::acceptance::gestures::a_kiosk_of_the_page;
 use crate::acceptance::kiosk_session::{a_kiosk_of, reachable};

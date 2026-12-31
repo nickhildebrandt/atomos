@@ -82,7 +82,7 @@ fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
         "[Unit]\nWants=run-atomos\\x2dingress-bpf.mount\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

@@ -16,10 +16,10 @@ use atomos_journal::message::build::{
     TRANSFER_ASKED_AGAIN, TRANSFER_DONE, TRANSFER_TOO_SLOW,
 };
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::heard::listen;
-use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::own_time::own_time;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::heard::listen;
+use atomos_testkit_servers::hosted::{Fault, Hosted};
 
 use super::controller::Ending;
 use super::files::{self, Hashed, Identity};
@@ -920,7 +920,7 @@ fn a_transfer_of_a_cut_superseded_in_flight_stops_and_takes_its_partial_file_awa
                 clippy::disallowed_methods,
                 reason = "debt (ci/pauses.tsv): the host's first connection is looked for each \
                           millisecond; the event it should wait on instead: the host's accept, told \
-                          by atomos_testkit::hosted to a waiter"
+                          by atomos_testkit_servers::hosted to a waiter"
             )]
             std::thread::sleep(Duration::from_millis(1));
         }

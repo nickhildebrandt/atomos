@@ -21,9 +21,9 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use super::atomos_test::shared_with_every_test;
 use super::building::shipped;
@@ -168,7 +168,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
     }
     // Written by a process of its own: the reader starts it, and a fork on
     // another thread must not hold it open for writing then (§5d rule 36).
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         installed.join("atomos"),
         std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
         0o755,

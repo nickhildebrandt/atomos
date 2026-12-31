@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
 };
-use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::screen::{Button, click, drag, hold_button, point};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
+use atomos_testkit_machines::screen::{Button, click, drag, hold_button, point};
 
 use super::booted::tail;
 use super::compositor;

@@ -254,7 +254,7 @@ lost.
 `atomos test` hands the machine it tests the credential, so that its
 whole run asks the attacks it does not leave out, after the other claims
 and before the breaking run; an acceptance test hands it to the one machine
-it asks them of (`atomos_testkit::qemu::attacked`) -- a router's, a
+it asks them of (`atomos_testkit_machines::qemu::attacked`) -- a router's, a
 server's and a desktop's.
 
 **A voter is taken only while the others keep the quorum** (decision

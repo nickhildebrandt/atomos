@@ -11,10 +11,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, plain,
 };
-use atomos_testkit::timeout::Timeout;
 
 use super::said::the_entry_started;
 use super::{A_WAIT_ENDED, COUNTED, ITS_CARD, ITS_OWN_CARD, RAISE_RAN, THE_MINIMUM_S_CHECK};

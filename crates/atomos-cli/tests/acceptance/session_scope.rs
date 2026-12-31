@@ -24,9 +24,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{ClaimsTold, Machine, Workspace, plain};
-use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{ClaimsTold, Machine, Workspace, plain};
+use atomos_testkit_servers::served::Served;
 
 use super::booted::{it_handed_over, tail};
 use super::building::{Starting, around, built_for, output};

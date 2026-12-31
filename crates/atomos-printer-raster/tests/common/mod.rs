@@ -12,7 +12,7 @@ pub(crate) mod cases;
 use std::num::NonZeroU32;
 
 use atomos_printer_raster::{Encoding, Format, Media, Page, Resolution, Source, Writer};
-use atomos_testkit::printer_raster::{self, Stream};
+use atomos_testkit_servers::printer_raster::{self, Stream};
 
 /// The resolution a test page is drawn at: 254 pixels per inch, ten
 /// hundredths of a millimetre a pixel, so that a sheet's size in pixels

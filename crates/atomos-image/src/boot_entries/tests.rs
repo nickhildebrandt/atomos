@@ -9,7 +9,7 @@
 
 use std::cmp::Ordering;
 
-use atomos_testkit::uki::{of_version, profiled, release_of, said, with_release};
+use atomos_testkit_machines::uki::{of_version, profiled, release_of, said, with_release};
 
 use super::{
     Entry, Error, Kind, Picked, Tries, assignments, compare, described, of_conf, of_uki, ranked,
@@ -639,14 +639,14 @@ fn a_file_systemd_boot_passes_over_is_no_entry() {
         ("no optional header of PE32 or PE32+", no_optional),
         ("pointing into the DOS header", points_in),
         ("cut short in its table", cut),
-        ("no sections", atomos_testkit::uki::stub()),
+        ("no sections", atomos_testkit_machines::uki::stub()),
         ("not PE", b"MZ, the UKI the build wrote".to_vec()),
     ] {
         assert_eq!(of_uki("atomos_1.efi", &file), [], "{why}");
     }
     // A UKI with a command line and no `.osrel`.
     let (mut lined, open) = crate::uki::open(
-        &atomos_testkit::uki::stub(),
+        &atomos_testkit_machines::uki::stub(),
         &[],
         crate::uki::Section::Cmdline,
         &[],

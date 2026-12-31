@@ -1610,7 +1610,7 @@ fn scored(image: &Rootfs, units: &[String]) -> BTreeMap<String, Scored> {
         }
     }
     let analyse = |json: bool| {
-        let mut command = atomos_testkit::run::pinned("systemd-analyze");
+        let mut command = atomos_testkit_oracles::oracle::pinned("systemd-analyze");
         command
             .args(["security", "--offline=true", "--no-pager"])
             .arg(format!("--root={}", root.display()))

@@ -31,7 +31,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::packages::Variant;
 use atomos_test_harness::Threads;
-use atomos_testkit::served::Served;
+use atomos_testkit_servers::served::Served;
 
 use common::offline::{GREETING, Installs, LIMIT, ROOM, ROOT, Seen, fixtures};
 

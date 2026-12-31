@@ -1530,7 +1530,7 @@ fn stopped_before_its_namespace(work: &Path) {
     let helper = |name: &str, script: &str| {
         let path = work.join(name);
         let warden = std::env::current_exe().expect("this binary");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &path,
             format!(
                 "#!{SHELL} sh\n[ \"$3\" = ward ] && exec {} {SENTINEL} \"$2\" ward\n{script}\n",
@@ -1543,7 +1543,11 @@ fn stopped_before_its_namespace(work: &Path) {
     // And a warden as `script` makes it.
     let warden = |name: &str, script: &str| {
         let path = work.join(name);
-        atomos_testkit::executable::write(&path, format!("#!{SHELL} sh\n{script}\n"), 0o755);
+        atomos_testkit_programs::executable::write(
+            &path,
+            format!("#!{SHELL} sh\n{script}\n"),
+            0o755,
+        );
         path
     };
     for (helper, expected) in [
@@ -2471,7 +2475,7 @@ fn set_mode(path: &Path, mode: u32) {
 fn replace_this_program() {
     let program = std::env::current_exe().expect("this program's path");
     let another = program.with_extension("another");
-    atomos_testkit::executable::write(&another, ANOTHER_PROGRAM, 0o755);
+    atomos_testkit_programs::executable::write(&another, ANOTHER_PROGRAM, 0o755);
     moved(
         Name::path(&another),
         Name::path(&program),
@@ -2488,7 +2492,7 @@ fn replace_this_program() {
 /// `<path> (deleted)`.
 fn replaced_while_it_runs(work: &Path) {
     let program = work.join("program");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &program,
         std::fs::read(std::env::current_exe().expect("this binary")).expect("this binary, read"),
         0o755,
@@ -2566,7 +2570,7 @@ fn built_replaced(work: &Path) -> ExitCode {
 /// program now, or, as the process's own link reads it, `<path> (deleted)`.
 fn replaced_before_the_sandbox(work: &Path) {
     let program = work.join("program");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &program,
         std::fs::read(std::env::current_exe().expect("this binary")).expect("this binary, read"),
         0o755,
@@ -2737,7 +2741,7 @@ fn killed_leaves_nothing(work: &Path) {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn killed_build(beside: &Path) -> ExitCode {
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let sandbox = sandbox_in(beside);
     let mut image = with_a_shell();
     if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM)) {
@@ -2880,7 +2884,7 @@ fn a_first_process_left_runs_nothing(work: &Path) {
 /// takes it away, the tree of the range's ids in it, through a warden of
 /// its own.
 fn its_warden_killed(work: &Path) {
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let beside = work.join("sandboxes");
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();

@@ -68,6 +68,15 @@ atomos-http = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # the loopback server a test's provider is.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `dyndns2`, `http`
+# (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Property tests over what a server answers (§7: every parser boundary); the
 # afl targets are fuzz/targets/read_dns_answer.rs and read_dyndns_answer.rs.
 proptest = { workspace = true }

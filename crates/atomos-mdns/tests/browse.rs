@@ -22,9 +22,9 @@ use atomos_mdns::browse::{
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
-use atomos_testkit::listening::Transport;
-use atomos_testkit::sockets;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::listening::Transport;
+use atomos_testkit_network::sockets;
 
 use common::{
     Responder, complete, instance, name, question, record, reply, responding, sent, uscan,

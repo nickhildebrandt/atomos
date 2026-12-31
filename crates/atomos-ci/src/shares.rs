@@ -5,7 +5,7 @@
 //! xtask shares`, which the coverage stage's machines start.
 //!
 //! Each measured machine counts onto a share of its own, an ext4 file
-//! system in a file (`<shares>/<name>.ext4`, `atomos_testkit::measured`).
+//! system in a file (`<shares>/<name>.ext4`, `atomos_testkit_machines::measured`).
 //! `debugfs` reads it as the machine left it -- no kernel here mounts it,
 //! and there is no journal to replay -- and each record is copied into the
 //! run as `machine-<name>-<record>`, beside the host's, where
@@ -228,7 +228,7 @@ mod tests {
     /// write is passed over, as `debugfs` passes it over.
     fn fake_debugfs(directory: &Path) -> std::path::PathBuf {
         let program = directory.join("debugfs");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             "#!/bin/sh\n\
              if [ \"$1\" = -R ]; then\n\

@@ -1477,24 +1477,24 @@ crates/atomos-testd/src/tls.rs	replace audit -> ExitCode with Default::default()
 crates/atomos-testd/src/tls.rs	replace match guard bits >= 256 with true in strength	1	486:19	2026-12-13	a3c6499e
 crates/atomos-testd/src/tls.rs	replace match guard bits >= 3072 with false in strength	1	487:20	2026-12-13	a3c6499e
 crates/atomos-testd/src/way.rs	replace tell with ()	1	31:5	2026-12-13	a3c6499e
-crates/atomos-testkit/src/served.rs	replace <impl Drop for Served>::drop with ()	1	104:9	2026-12-13	669a2bc2
-crates/atomos-testkit/src/served.rs	replace == with != in Served::fetched	1	92:63	2026-12-13	669a2bc2
-crates/atomos-testkit/src/served.rs	replace == with != in answer	1	149:43	2026-12-13	669a2bc2
-crates/atomos-testkit/src/served.rs	replace Served::fetched -> usize with 1	1	90:9	2026-12-13	669a2bc2
-crates/atomos-testkit/src/served.rs	replace || with && in named	1	117:69	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	delete ! in Draft::written	8	138:48 145:38 154:38 160:23 175:30 196:12 202:12 208:12	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace && with || in Draft::written	5	145:35 160:20 167:36 171:19 175:27	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace < with <= in apart_by_index	1	685:43	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace < with == in apart_by_index	1	685:43	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace < with > in apart_by_index	1	685:43	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace == with != in level_of	1	676:37	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace apart -> Vec<Refusal> with vec![]	1	63:5	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace apart_by_index -> bool with false	1	683:5	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace level_of -> (usize, usize) with (0, 0)	1	669:5	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace level_of -> (usize, usize) with (0, 1)	1	669:5	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace level_of -> (usize, usize) with (1, 0)	1	669:5	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace level_of -> (usize, usize) with (1, 1)	1	669:5	2026-12-13	669a2bc2
-crates/atomos-testkit/src/variants.rs	replace || with && in Draft::written	2	167:25 167:63	2026-12-13	669a2bc2
+crates/atomos-testkit-servers/src/served.rs	replace <impl Drop for Served>::drop with ()	1	104:9	2026-12-13	669a2bc2
+crates/atomos-testkit-servers/src/served.rs	replace == with != in Served::fetched	1	92:63	2026-12-13	669a2bc2
+crates/atomos-testkit-servers/src/served.rs	replace == with != in answer	1	149:43	2026-12-13	669a2bc2
+crates/atomos-testkit-servers/src/served.rs	replace Served::fetched -> usize with 1	1	90:9	2026-12-13	669a2bc2
+crates/atomos-testkit-servers/src/served.rs	replace || with && in named	1	117:69	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	delete ! in Draft::written	8	138:48 145:38 154:38 160:23 175:30 196:12 202:12 208:12	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace && with || in Draft::written	5	145:35 160:20 167:36 171:19 175:27	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace < with <= in apart_by_index	1	685:43	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace < with == in apart_by_index	1	685:43	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace < with > in apart_by_index	1	685:43	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace == with != in level_of	1	676:37	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace apart -> Vec<Refusal> with vec![]	1	63:5	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace apart_by_index -> bool with false	1	683:5	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace level_of -> (usize, usize) with (0, 0)	1	669:5	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace level_of -> (usize, usize) with (0, 1)	1	669:5	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace level_of -> (usize, usize) with (1, 0)	1	669:5	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace level_of -> (usize, usize) with (1, 1)	1	669:5	2026-12-13	669a2bc2
+crates/atomos-testkit-machines/src/variants.rs	replace || with && in Draft::written	2	167:25 167:63	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	delete ! in confirm	1	117:8	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace && with || in attended	1	74:36	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace == with != in confirm	1	123:31	2026-12-13	669a2bc2

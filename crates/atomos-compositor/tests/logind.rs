@@ -157,7 +157,7 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
     );
     assert!(said.contains("No session '99' known"), "{said}");
     let refused =
-        Logind::connect_to_session(Some(atomos_testkit::bus::CLOSED), None).expect_err("no bus");
+        Logind::connect_to_session(Some(atomos_testkit::run::CLOSED), None).expect_err("no bus");
     assert!(matches!(refused, Error::Connect(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the system bus could not be reached");
 }
@@ -794,7 +794,7 @@ fn a_bus_gone_is_said_when_the_changes_are_read() {
     // process until its exec (CONTRIBUTING.md §5d rule 36), so the hang-up
     // is waited for, an event, before the changes are read.
     assert!(
-        atomos_testkit::peers::readable(&watched, Timeout::Answer),
+        atomos_testkit_bus::peers::readable(&watched, Timeout::Answer),
         "the bus's hang-up came"
     );
     let refused = logind.changes().expect_err("the bus gone");

@@ -952,7 +952,7 @@ fn nmcli_reads_every_profile_as_written() {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; mount -t tmpfs tmpfs /run || exit 1; exec nmcli \
          --offline connection modify connection.zone ''",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     // A program the test starts runs through within its category's bound,
     // the namespaces' first process ended with it.

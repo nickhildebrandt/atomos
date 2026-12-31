@@ -8,7 +8,7 @@
 //! ([`Transcript`]): never the console, on which the kernel printed into
 //! a summary once (`0 unjudged[   32.244018] clocksource: ...`, 2026-12-29).
 
-use atomos_testkit::qemu::{Said, Transcript};
+use atomos_testkit_machines::qemu::{Said, Transcript};
 
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel; in a measured run it mounts the machine's share first and
@@ -16,7 +16,7 @@ use atomos_testkit::qemu::{Said, Transcript};
 /// mounted would count nothing of this machine, and fails here rather than
 /// as a gap.
 pub(crate) fn it_handed_over(said: &str) {
-    if atomos_testkit::measured::measurement().is_some() {
+    if atomos_testkit_machines::measured::measurement().is_some() {
         assert!(
             said.contains(atomos_init::measurement::KEPT),
             "the measured machine kept no counters:\n{}",
@@ -94,7 +94,7 @@ fn the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host() {
     let model = atomos_hardware::level::BASELINE.oldest_model();
     let described = atomos_qemu::machine::Machine {
         processor: atomos_qemu::machine::Processor::Model(model),
-        ..atomos_testkit::qemu::described(std::path::Path::new("/nonexistent"))
+        ..atomos_testkit_machines::qemu::described(std::path::Path::new("/nonexistent"))
     };
     assert_eq!(the_best_sha256_of(&the_flags_of(&described)), "sha256-avx2");
 }
@@ -263,7 +263,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
 
 /// The attack round was made on the start that `said` it (decision 0152):
 /// an attack of the catalogue answered, and no claim said to be the round's
-/// -- a start asked for it with [`atomos_testkit::qemu::attacked`]. Whether
+/// -- a start asked for it with [`atomos_testkit_machines::qemu::attacked`]. Whether
 /// each held is [`every_claim_it_makes_about_itself`]'s.
 pub(crate) fn every_attack_made(said: &impl AsRef<Transcript>) {
     let said = said.as_ref();
@@ -736,14 +736,18 @@ pub(crate) fn beside_its_own(
     disk: &std::path::Path,
     (members, physical): (&[std::path::PathBuf], u32),
 ) -> Vec<atomos_qemu::machine::Disk> {
-    std::iter::once(atomos_testkit::qemu::booted_from(disk))
+    std::iter::once(atomos_testkit_machines::qemu::booted_from(disk))
         .chain(
             members
                 .iter()
                 .enumerate()
                 .map(|(n, member)| atomos_qemu::machine::Disk {
                     physical,
-                    ..atomos_testkit::qemu::beside(member, atomos_qemu::machine::Bus::Virtio, n)
+                    ..atomos_testkit_machines::qemu::beside(
+                        member,
+                        atomos_qemu::machine::Bus::Virtio,
+                        n,
+                    )
                 }),
         )
         .collect()
@@ -898,13 +902,16 @@ pub(crate) fn tail(said: &str) -> String {
 /// what it said: its stop held up by nothing it started, never by a limit
 /// of systemd's left to run out for a signal it could not deliver
 /// (measurement 0358).
-pub(crate) fn powered_off_at_once(machine: &mut atomos_testkit::qemu::Machine) -> String {
-    let said = atomos_testkit::qemu::plain(
+pub(crate) fn powered_off_at_once(machine: &mut atomos_testkit_machines::qemu::Machine) -> String {
+    let said = atomos_testkit_machines::qemu::plain(
         &machine
             .power_off(atomos_testkit::timeout::Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}")),
     );
-    atomos_testkit::timed::stopped_within(&said, atomos_testkit::timed::POWERING_OFF)
-        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
+    atomos_testkit_machines::timed::stopped_within(
+        &said,
+        atomos_testkit_machines::timed::POWERING_OFF,
+    )
+    .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
     said
 }

@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
 use atomos_qemu::variables::{BOOT, LOADER};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, booted_from, described, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{around_with, enrolled_firmware, output, signed_test_image};

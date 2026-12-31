@@ -279,14 +279,14 @@ crates/atomos-testd/src/probe/mod.rs	Duration::from_millis(2030)	how long asking
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
 crates/atomos-testd/src/probe/ssh.rs	Duration::from_millis(200)	the patience a login that shows nothing is read for, whose end is asked: it is then told `exit`
-crates/atomos-testkit/src/budget/held.rs	Duration::from_millis(50)	the processor time a measured run works for, five of the ticks /proc/stat counts in, so that a sibling busy throughout the run is charged some of them meanwhile: work done, never a bound on the clock; the verdict is which runs were alone
+crates/atomos-testkit-programs/src/budget/held.rs	Duration::from_millis(50)	the processor time a measured run works for, five of the ticks /proc/stat counts in, so that a sibling busy throughout the run is charged some of them meanwhile: work done, never a bound on the clock; the verdict is which runs were alone
 crates/atomos-testd/src/probe/standing.rs	Duration::from_secs(15)	how long one exchange of the prober's lease takes on the test's own clock: busybox's five tries, three seconds apart
 crates/atomos-testd/src/probe/standing.rs	Duration::from_secs(16)	how long one exchange of the prober's lease takes on the test's own clock where the eleventh ends 4 s short of the 180 s the machine has to arrive, and one more is asked
-crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
-crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
+crates/atomos-testkit-servers/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
+crates/atomos-testkit-machines/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
-crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(2)	a load's length where ATOMOS_OPENZFS_DEFECTS_FOR says nothing, the control's; the verdict is the content read back, never the clock
-crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(4)	a round of random writes, as long as the upstream reproducer's fio writes; the verdict is the content read back, never the clock
+crates/atomos-testkit-oracles/tests/openzfs_defects.rs	Duration::from_secs(2)	a load's length where ATOMOS_OPENZFS_DEFECTS_FOR says nothing, the control's; the verdict is the content read back, never the clock
+crates/atomos-testkit-oracles/tests/openzfs_defects.rs	Duration::from_secs(4)	a round of random writes, as long as the upstream reproducer's fio writes; the verdict is the content read back, never the clock
 crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 12)	a moment the day of which is the claim: noon of 2026-12-12
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
 crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a vault too costly to open is refused within it
@@ -489,17 +489,17 @@ crates/atomos-replication/tests/model.rs	Duration::from_secs(3)	the time a drain
 crates/atomos-replication/tests/model.rs	Duration::from_secs(6)	the model timing's Lease duration
 crates/atomos-replication/tests/model.rs	Duration::from_secs(100)	the machines' uptime at the model's first tick
 crates/atomos-replication/tests/model.rs	Duration::from_secs(4)	how far the wall-clock mutant's clock is stepped, ahead or back
-crates/atomos-testkit/src/simulation.rs	Duration::from_secs(100)	a simulated clock's start, the reading at tick nought
-crates/atomos-testkit/src/simulation.rs	Duration::from_millis(500)	a simulated clock's tick
-crates/atomos-testkit/src/simulation.rs	Duration::from_millis(101_500)	a simulated clock's real time at its third tick, expected
-crates/atomos-testkit/src/simulation.rs	Duration::from_millis(106_575)	the reading expected of a clock 5 % fast at the third tick
-crates/atomos-testkit/src/simulation.rs	Duration::from_millis(96_425)	the reading expected of a clock 5 % slow at the third tick
-crates/atomos-testkit/src/simulation.rs	Duration::from_nanos(101_500)	the reading expected of a clock a millionth of real time's rate
-crates/atomos-testkit/src/simulation.rs	Duration::from_secs(1)	a tick of a clock that starts at the end of time
-crates/atomos-testkit/src/simulation.rs	Duration::from_secs(4)	how far a simulated clock is stepped, ahead or back
-crates/atomos-testkit/src/simulation.rs	Duration::from_millis(110_575)	the reading expected of a clock 5 % fast at the third tick, stepped 4 s ahead
-crates/atomos-testkit/src/simulation.rs	Duration::from_millis(102_575)	the reading expected of a clock 5 % fast at the third tick, stepped 4 s back
-crates/atomos-testkit/src/simulation.rs	Duration::from_nanos(1)	a step a nanosecond past the start or the end of time
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_secs(100)	a simulated clock's start, the reading at tick nought
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_millis(500)	a simulated clock's tick
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_millis(101_500)	a simulated clock's real time at its third tick, expected
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_millis(106_575)	the reading expected of a clock 5 % fast at the third tick
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_millis(96_425)	the reading expected of a clock 5 % slow at the third tick
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_nanos(101_500)	the reading expected of a clock a millionth of real time's rate
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_secs(1)	a tick of a clock that starts at the end of time
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_secs(4)	how far a simulated clock is stepped, ahead or back
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_millis(110_575)	the reading expected of a clock 5 % fast at the third tick, stepped 4 s ahead
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_millis(102_575)	the reading expected of a clock 5 % fast at the third tick, stepped 4 s back
+crates/atomos-testkit-simulation/src/lib.rs	Duration::from_nanos(1)	a step a nanosecond past the start or the end of time
 crates/atomos-replication/src/timing.rs	Duration::from_millis(6_985)	the standard timing's tolerated outage, expected
 crates/atomos-replication/src/timing.rs	Duration::from_secs(98)	a moment on the boot clock the holder last holds at, a watchdog's time before its belief ends
 crates/atomos-replication/src/timing.rs	Duration::from_millis(98_001)	a moment a nanosecond's worth past the last a holder holds at, on the boot clock
@@ -545,17 +545,17 @@ crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	until: 2027-01-31	row: M
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-testkit/src/run.rs	Duration::from_millis(100)	the bound handed to the watchdog under test, which a child that never stops is to pass, and the least the wait then lasted
-crates/atomos-testkit/src/said_lines.rs	Duration::from_millis(100)	the deadline of the search under test, which lines that keep coming and do not match are not to stretch; its verdict is only that the search ended while the sender still sent
-crates/atomos-testkit/src/changed.rs	Duration::from_millis(100)	the deadline of the wait under test, which no change is told within; its verdict is only that the wait ended there and said what it waited for
+crates/atomos-testkit-programs/src/said_lines.rs	Duration::from_millis(100)	the deadline of the search under test, which lines that keep coming and do not match are not to stretch; its verdict is only that the search ended while the sender still sent
+crates/atomos-testkit-bus/src/changed.rs	Duration::from_millis(100)	the deadline of the wait under test, which no change is told within; its verdict is only that the wait ended there and said what it waited for
 crates/atomos-testkit/src/run.rs	Duration::from_millis(1250)	a thread's time on a processor, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(3000)	the bound of its own time a program asleep on its starved band is to meet, which its clock passes by the band's wait and its own
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2000)	how long the starved band waits for its processor, counted by its own schedstat: the case's subject, less than the bound so that the band ends before a look of the bound's whole length
 crates/atomos-testkit/src/run.rs	Duration::from_secs(1)	the bound handed to the code under test at set moments, the clock set at its ceiling
 crates/atomos-testkit/src/run.rs	Duration::from_millis(1100)	the program's own wait on a timer once its band ended: the case's subject, which with the band's takes the clock past the bound
 crates/atomos-testkit/src/own_time.rs	Duration::from_millis(1)	the unit the tests' spans are made of: values handed to the code, and a pause
-crates/atomos-testkit/tests/scripted.rs	Duration::from_millis(200)	the deadline under test, which a scripted bus that never answers the client outlasts, and the error to name
-crates/atomos-testkit/tests/service.rs	Duration::from_millis(100)	the deadline under test, which a call the stand-in never answers outlasts, and the error to name
-crates/atomos-testkit/tests/service.rs	Duration::from_millis(200)	how long a call is given whose answerer fails: its answer never comes, and the failure, not the wait, is under test
+crates/atomos-testkit-bus/tests/scripted.rs	Duration::from_millis(200)	the deadline under test, which a scripted bus that never answers the client outlasts, and the error to name
+crates/atomos-testkit-bus/tests/service.rs	Duration::from_millis(100)	the deadline under test, which a call the stand-in never answers outlasts, and the error to name
+crates/atomos-testkit-bus/tests/service.rs	Duration::from_millis(200)	how long a call is given whose answerer fails: its answer never comes, and the failure, not the wait, is under test
 crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did
 crates/atomos-dhcp/tests/server.rs	Duration::from_mins(1)	the boot clock at the tests' start: a time the server's boot clock reads, which every decision is made by (decision 0292)
 crates/atomos-dhcp/tests/server.rs	Duration::from_secs(1_798_588_822)	the wall clock at the tests' start, 2026-12-30 00:00:22 UTC: what kept records and served leases are written in, off a day's boundary
@@ -818,15 +818,15 @@ crates/atomos-ci/src/times.rs	Duration::from_mins(3)	how long an overrun job ran
 crates/atomos-ci/src/times.rs	Duration::from_mins(9)	the oracle: the deadline a stage's kept runs draw
 crates/atomos-ci/src/times.rs	Duration::from_millis(65_100)	how long a run took on the clock, which the note of the run's own time says
 crates/atomos-ci/src/times.rs	Duration::from_secs(12)	how long a run took on the clock, which the note of the run's own time says
-crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
-crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
-crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read
-crates/atomos-testkit/src/timed.rs	Duration::from_micros(8_296_287 - 6_720_765)	a stop's length, the mended halt's: its last word's kernel stamp less its reason's (measurement 0358)
-crates/atomos-testkit/src/timed.rs	Duration::from_millis(1500)	a stop's length, between two console lines' kernel stamps
-crates/atomos-testkit/src/timed.rs	Duration::from_secs(1)	a stop's length, from its reason's kernel stamp to the last word's, a line of systemd's before the reason passed over
-crates/atomos-testkit/src/timed.rs	Duration::from_secs(2)	a stop's length between kernel stamps: from the first stamped line after an unstamped reason, from the first of two lines holding it, or held by what systemd said
-crates/atomos-testkit/src/timed.rs	Duration::from_micros(30_000_001)	a stop's length, a microsecond past its bound
-crates/atomos-testkit/src/timed.rs	Duration::from_micros(130_974_608 - 8_936_086)	a stop's length, the held halt's: its last word's kernel stamp less its reason's (measurement 0358)
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_micros(8_296_287 - 6_720_765)	a stop's length, the mended halt's: its last word's kernel stamp less its reason's (measurement 0358)
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_millis(1500)	a stop's length, between two console lines' kernel stamps
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_secs(1)	a stop's length, from its reason's kernel stamp to the last word's, a line of systemd's before the reason passed over
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_secs(2)	a stop's length between kernel stamps: from the first stamped line after an unstamped reason, from the first of two lines holding it, or held by what systemd said
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_micros(30_000_001)	a stop's length, a microsecond past its bound
+crates/atomos-testkit-machines/src/timed.rs	Duration::from_micros(130_974_608 - 8_936_086)	a stop's length, the held halt's: its last word's kernel stamp less its reason's (measurement 0358)
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(100)	the claim: ITU-T Y.1541 class 0's mean transfer delay, which the delay profile's mean is
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(50)	the claim: ITU-T Y.1541 class 0's delay variation, which the delay profile's spread is
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(125)	the claim: the longest the delay profile holds a frame, which a latency bound is weighed against
@@ -1009,8 +1009,8 @@ crates/atomos-recovery/tests/engine.rs	Duration::from_secs(20)	a moment on the c
 crates/atomos-recovery/tests/engine.rs	Duration::from_secs(40)	a moment on the ceremony's clock, handed to the code under test: the confirmation typed 40 s after the words were shown
 crates/atomos-vault/src/administrator/recovery.rs	Duration::from_secs(1)	a moment on the ceremony's clock, handed to the code under test: the words said written a second after they were shown
 crates/atomos-vault/src/administrator/recovery.rs	Duration::from_secs(2)	a moment on the ceremony's clock, handed to the code under test: the words typed back two seconds after they were shown
-crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience a waiting is tested to end at, the subject of the test: its end is what the test asserts, never its failure
-crates/atomos-testkit/src/qemu/tests.rs	Duration::from_secs(1)	the span the line asks for, which the test reads back on the line told
+crates/atomos-testkit-machines/src/qemu/tests.rs	Duration::from_millis(500)	the patience a waiting is tested to end at, the subject of the test: its end is what the test asserts, never its failure
+crates/atomos-testkit-machines/src/qemu/tests.rs	Duration::from_secs(1)	the span the line asks for, which the test reads back on the line told
 crates/atomos-cli/tests/acceptance/boot_checks.rs	Duration::from_secs(30)	how long a udev rule holds the TPM's device back on a version on trial, the half-minute the rule sleeps, which the test holds the device's arrival to
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
@@ -1058,8 +1058,8 @@ crates/atomos-engine/src/sandbox/probe.rs	Duration::from_nanos(1)	the change tim
 crates/atomos-engine/src/sandbox/probe.rs	Duration::from_secs(1)	the change times' unit of a file system that keeps whole seconds
 crates/atomos-engine/src/sandbox/steps.rs	Duration::from_nanos(1)	the least past the guard's bound a unit of change times can be
 crates/atomos-ci/src/budgets/quiet.rs	Duration::from_millis(20)	the window measured on this machine's own counts, short so that the test stays quick: its length is the measurement's, no bound
-crates/atomos-testkit/src/budget/mod.rs	Duration::from_nanos(100)	an absolute budget's limit, the subject the made-up runs are judged against
-crates/atomos-testkit/src/budget/mod.rs	Duration::from_millis(3)	a percentile budget's limit, the subject the made-up runs are judged against
+crates/atomos-testkit-programs/src/budget/mod.rs	Duration::from_nanos(100)	an absolute budget's limit, the subject the made-up runs are judged against
+crates/atomos-testkit-programs/src/budget/mod.rs	Duration::from_millis(3)	a percentile budget's limit, the subject the made-up runs are judged against
 crates/atomos-calculator-answers/tests/confined.rs	Duration::from_millis(250)	the deadline under test, the Calculator's own wait, which a silent helper outlasts: its running out the test's subject
 crates/atomos-calculator/tests/window/provider.rs	Duration::from_secs(1)	the shell's deadline for a provider's answer (decision 0262 point 6), which the provider's own wait is held under; nothing waits for it
 crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(4)	a stamp: when a unit run once became inactive, which its time is read from
@@ -1071,14 +1071,14 @@ crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(400)	a p
 crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(1150)	a phase: the kernel's and atomos-init's, to systemd's start
 crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_millis(5400)	a phase: systemd's start to the session's
 crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(1)	a stamp: a session's start before systemd's, which splits into no phases
-crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(271_500)	a time read: the seconds a TPM's log says swtpm_setup took
-crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read: the seconds a TPM's log says a later run of swtpm_setup took
+crates/atomos-testkit-machines/src/qemu/tests.rs	Duration::from_micros(271_500)	a time read: the seconds a TPM's log says swtpm_setup took
+crates/atomos-testkit-machines/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read: the seconds a TPM's log says a later run of swtpm_setup took
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a nanosecond inside the five seconds a source waits for an answer, at which it takes one
 crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
 crates/atomos-intrusion-detection/tests/capture.rs	Duration::from_millis(250)	the pace of a client's frames while the engine's end is awaited by its pidfd: one each quarter of its second's turn, so that the counts of each turn differ and are answered; the verdict waits on the bound of an answer, never on it
-crates/atomos-testkit/src/hosted.rs	Duration::from_millis(200)	the deadline handed to the exchange under test, which a peer that never closes outlasts whatever the clock does, and which has passed where the exchange was asked that long ago; at whichever step it passes the error said is one, the verdict never the time
+crates/atomos-testkit-servers/src/hosted.rs	Duration::from_millis(200)	the deadline handed to the exchange under test, which a peer that never closes outlasts whatever the clock does, and which has passed where the exchange was asked that long ago; at whichever step it passes the error said is one, the verdict never the time
 crates/atomos-frametrace/src/suites.rs	Duration::from_millis(500)	the processor time a run measured, handed to the host-load guard under test
 crates/atomos-monotonic/src/lib.rs	Duration::from_millis(5)	a pause handed to the machine's own clock, and the claim: the clock moves by at least it
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(15)	a pause handed to a moved clock, the subject: the clock moves by it exactly

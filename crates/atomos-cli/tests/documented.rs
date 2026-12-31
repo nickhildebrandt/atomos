@@ -6,7 +6,7 @@
 //! start page plays -- or of an example project's README, `examples/`, that
 //! begins with `$ atomos `, read by the reader of the
 //! manual's transcripts, `common::transcript`, and held by the one rule of
-//! `atomos_testkit::transcript` -- each `[..]` one field of its line, `...`
+//! `atomos_testkit_programs::transcript` -- each `[..]` one field of its line, `...`
 //! on a line of its own lines left out, every other line whole and in
 //! order. The manual's own are run by `tests/manual.rs`.
 //!
@@ -24,7 +24,7 @@
 //!   writes a key or asks a person. Each is named in this test's output, so
 //!   that what is not run here is never a silent count.
 //! - **The network it runs in:** one of its own
-//!   (`atomos_testkit::network_namespace`), entered by `main` before any
+//!   (`atomos_testkit_network::network_namespace`), entered by `main` before any
 //!   thread is made. `atomos validate` asks every resolver a configuration
 //!   names whether it answers; there the examples' resolvers are stand-ins
 //!   of the test's own that answer (`common::RESOLVERS`), and nothing beyond the
@@ -51,15 +51,15 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::namespaces::Test;
 
 use common::command_lines::{atomos_words, commands_of, lines_run, refused, shown_in};
 use common::manual::{Block, blocks_of, reader};
 use common::transcript::{Shown, held};
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+    atomos_testkit_network::network_namespace::run(&common::RESOLVERS, TESTS)
 }
 
 /// This target's tests, each named as its function is.

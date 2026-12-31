@@ -14,14 +14,14 @@ use atomos_location::program::{Running, hour_of, serve};
 use atomos_location::service::Service;
 use atomos_location::settings::{Caller, Method};
 use atomos_peer::{Roots, UserUnit, group_of};
-use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::{own_uid, written};
 
 /// The image's `varlinkctl` with `arguments`: whether it succeeded, and
 /// what it printed and said.
 fn varlinkctl(arguments: &[&str]) -> (bool, String) {
-    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let pinned = atomos_testkit_oracles::oracle::words("varlinkctl");
     let output = Run::new(&pinned[0])
         .args(&pinned[1..])
         .args(arguments)

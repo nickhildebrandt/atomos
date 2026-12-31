@@ -5,7 +5,7 @@
 //! bus is not named or not there, or its name is another's; and serves its
 //! name until the bus closes the connection -- or ends saying so where the
 //! bus breaks the protocol. Its buses are scripted ones of the test's own
-//! (`atomos_testkit::bus::Scripted`), which answer the program's questions
+//! (`atomos_testkit_bus::bus::Scripted`), which answer the program's questions
 //! as the test's script says.
 
 use std::num::NonZeroU32;
@@ -16,8 +16,8 @@ use atomos_dbus::value::Value;
 use atomos_journal::message::Message as Catalogued;
 use atomos_journal::message::portal::{PORTAL_ENDED, PORTAL_MESSAGES_LET_GO};
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{Client, Scripted};
 use atomos_testkit::run::Run;
+use atomos_testkit_bus::bus::{Client, Scripted};
 
 /// A bus the test scripts, the one connection it accepts authenticated,
 /// passing descriptors, and its `Hello` answered before `script` goes on.
@@ -126,7 +126,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 #[test]
 fn the_program_without_a_home_says_so_and_ends() {
     for home in [None, Some("relative")] {
-        let run = program(atomos_testkit::bus::CLOSED).env_remove("XDG_DATA_HOME");
+        let run = program(atomos_testkit::run::CLOSED).env_remove("XDG_DATA_HOME");
         let run = match home {
             Some(home) => run.env("HOME", home),
             None => run.env_remove("HOME"),
@@ -157,7 +157,7 @@ fn the_program_without_a_session_bus_says_so_and_ends() {
         ),
         "{said}"
     );
-    let (code, said) = ended(program(atomos_testkit::bus::CLOSED));
+    let (code, said) = ended(program(atomos_testkit::run::CLOSED));
     assert_eq!(code, Some(1));
     assert!(
         entry(
@@ -166,7 +166,7 @@ fn the_program_without_a_session_bus_says_so_and_ends() {
             3,
             &format!(
                 "the bus at {} could not be connected to",
-                atomos_testkit::bus::CLOSED
+                atomos_testkit::run::CLOSED
             )
         ),
         "{said}"

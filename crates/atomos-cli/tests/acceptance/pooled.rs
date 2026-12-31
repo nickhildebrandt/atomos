@@ -14,11 +14,11 @@ use atomos_config::requirements::{
 };
 use atomos_qemu::machine;
 use atomos_qemu::machine::{Bus, Disk};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Said, asked, beside, booted_from, card, credential, described, enclosing, plain,
     serial_number,
 };
-use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
     claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over,
@@ -109,7 +109,7 @@ pub(crate) fn withstands_the_attack_round(at: &Path) {
         at,
         &own,
         ORDINARY,
-        (None, &[atomos_testkit::qemu::attacked()]),
+        (None, &[atomos_testkit_machines::qemu::attacked()]),
         &[],
     );
     every_claim_it_makes_about_itself(&said, &[], 20);
@@ -348,7 +348,7 @@ struct Handed {
 
 /// The test program `name` of `package`, of the target cargo's `target`
 /// words name (`--lib`, `--test <name>`), built for the host by cargo and
-/// not run -- in a measured run (`atomos_testkit::measured`) for measuring,
+/// not run -- in a measured run (`atomos_testkit_machines::measured`) for measuring,
 /// in the measurement's own build and environment, which the coverage stage
 /// wrote there, and its cargo messages left there for the stage to read its
 /// counters by; beneath `at` in any other.
@@ -360,7 +360,7 @@ fn handed_tests(at: &Path, package: &str, target: &[&str], name: &str) -> Handed
         .args(target)
         .args(["--no-run", "--message-format=json"])
         .current_dir(env!("CARGO_MANIFEST_DIR"));
-    let measurement = atomos_testkit::measured::measurement();
+    let measurement = atomos_testkit_machines::measured::measurement();
     let environment = if let Some(measured) = &measurement {
         let written = std::fs::read(measured.join("environment"))
             .expect("the measurement's environment, which the coverage stage writes");
@@ -1474,7 +1474,7 @@ pub(crate) fn a_move_s_place_taken_between_is_refused_on_openzfs(at: &Path) {
 }
 
 /// Q-454's differential oracle on OpenZFS: each kind of call the backup's
-/// programs make of `zfs` (`atomos_testkit::zfs_answers`), made by root of
+/// programs make of `zfs` (`atomos_testkit_oracles::zfs_answers`), made by root of
 /// the pooled machine's OpenZFS -- the package and the module a backup
 /// hub's is, its pool made by the same unit with the same properties -- in
 /// one sequence below a fresh dataset of their own beneath the pool's
@@ -1490,7 +1490,7 @@ pub(crate) fn a_move_s_place_taken_between_is_refused_on_openzfs(at: &Path) {
 pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
     let tests = handed_tests(
         at,
-        "atomos-testkit",
+        "atomos-testkit-oracles",
         &["--test", "zfs_answers"],
         "zfs_answers",
     );
@@ -1748,7 +1748,7 @@ const LOAD_SECONDS: &str = "ATOMOS_OPENZFS_DEFECTS_FOR";
 pub(crate) fn openzfs_defects_measured(at: &Path) {
     let program = handed_tests(
         at,
-        "atomos-testkit",
+        "atomos-testkit-oracles",
         &["--test", "openzfs_defects"],
         "openzfs_defects",
     )

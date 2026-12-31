@@ -1257,7 +1257,7 @@ check_one_hypervisor_command_line() {
 
 check_executables_written_apart() {
     # §5d rule 36: a file a test starts, or has a program start, is written
-    # by a process of its own -- atomos_testkit::executable::write -- never
+    # by a process of its own -- atomos_testkit_programs::executable::write -- never
     # through a descriptor of the test process. Every program another test
     # thread starts is a fork that carries a copy of that descriptor until
     # it executes, and a file held open for writing cannot be executed:
@@ -1289,7 +1289,7 @@ check_executables_written_apart() {
 import hashlib, os, re, sys
 
 root, paths = sys.argv[1], sys.argv[2:]
-writer = "crates/atomos-testkit/src/executable.rs"
+writer = "crates/atomos-testkit-programs/src/executable.rs"
 token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
                    r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
 function = re.compile(r"\bfn\s+\w+")
@@ -1355,7 +1355,7 @@ for source in paths:
     text = open(source, encoding="utf-8").read()
     # Test code only: the tests/ of a crate, the testkit, and the test
     # module that ends a file of src/ (§5d rule 25).
-    whole = "/tests/" in where or where.startswith("crates/atomos-testkit/")
+    whole = "/tests/" in where or where.startswith("crates/atomos-testkit")
     if not whole:
         found = test_module.search(masked(text, False))
         if not found:
@@ -1460,7 +1460,7 @@ print(inspected)
         [ -n "$what" ] || continue
         written=$((written + 1))
         fail "$where: $what by this process, which a fork on another thread can hold open for writing when it is started (§5d rule 36)"
-        action "write it with atomos_testkit::executable::write, by a process of its own"
+        action "write it with atomos_testkit_programs::executable::write, by a process of its own"
     done <<<"$found"
     note "$count source(s) of tests: $written executable(s) written by the test process"
 }
@@ -1472,7 +1472,7 @@ check_released_ports() {
     # it, and a client then asks somebody else's server. A server a test
     # starts binds port 0 itself and says the port it got (openssl
     # s_server's ACCEPT line), runs in a network namespace of its own on a
-    # port of its own, or goes through atomos_testkit::listening::started,
+    # port of its own, or goes through atomos_testkit_network::listening::started,
     # which proves the port the server's own on a candidate drawn without a
     # socket; no port is given up anywhere. ci/released-ports.py reads the three forms the socket is
     # given up in -- a temporary, dropped before its port is used, or ended
@@ -1498,7 +1498,7 @@ check_released_ports() {
         fi
         refused=$((refused + 1))
         fail "$where: a port found free and given up, free only while it is read (§5d rule 37)"
-        action "a server another process is: atomos_testkit::listening::started; a port that is to refuse: listening::refusing (a datagram: listening::refusing_datagrams); code in this process that binds by number: listening::candidate"
+        action "a server another process is: atomos_testkit_network::listening::started; a port that is to refuse: listening::refusing (a datagram: listening::refusing_datagrams); code in this process that binds by number: listening::candidate"
     done <<<"$found"
     note "$count Rust source(s): $refused port(s) found free and given up"
 }
@@ -1947,9 +1947,9 @@ stage_clippy() {
     # No unwrap and no expect outside the tests (CONTRIBUTING.md §6): a
     # crate root sets no lint level but §3's (C-FORM-2, decision 0286), so
     # one more pass over the product's code alone denies both -- every
-    # library and program, compiled without its tests, the two test kits
-    # excepted (the desktop's depends on the other, which a dependency's
-    # pass would lint). The lint stage's rule of §6 refuses a lift of
+    # library and program, compiled without its tests, the test kits
+    # excepted (its jobs' crates and the desktop's depend on atomos-testkit,
+    # which a dependency's pass would lint). The lint stage's rule of §6 refuses a lift of
     # either, which would outrank this command line. Its lints are its own,
     # which clippy writes into every crate's fingerprint: in a directory of
     # its own, so that neither pass checks every crate again after the
@@ -1957,7 +1957,7 @@ stage_clippy() {
     # (atomos_ci::plan::CLIPPY_PRODUCT).
     cargo_step "cargo clippy, the product's code" cargo \
         cargo clippy --keep-going --locked --workspace --lib --bins --all-features \
-        --exclude atomos-testkit --exclude atomos-desktop-testkit \
+        --exclude 'atomos-testkit*' --exclude atomos-desktop-testkit \
         --target-dir "$REPO_ROOT/target/clippy-product" \
         -- -D clippy::unwrap_used -D clippy::expect_used || status=1
     # fuzz/ is no member of the workspace, and its targets are held to the
@@ -2140,7 +2140,7 @@ adopted_findings() {
     fi
 }
 
-# The adopted-code breakers' tree: crates/atomos-a adopting src/a.rs of a
+# The adopted-code breakers' tree: its crate atomos-a adopting src/a.rs of a
 # crate named upstream, at 1.0.0, declared in its manifest, with <rows> as
 # ci/adopted-advisories.tsv's lines, and the run's advisory snapshot a
 # directory of the tree's own, holding <advisory>'s text as
@@ -2389,7 +2389,7 @@ check_manual_in_a_browser() {
 # atomos-cli's tests/documented.rs runs them: each transcript of a page
 # outside manual/ whose commands read nothing but files, read by the reader of
 # the manual's transcripts and held by the one rule both follow,
-# atomos_testkit::transcript (decision 0087). One that builds, boots or
+# atomos_testkit_programs::transcript (decision 0087). One that builds, boots or
 # writes is named in its output, never a silent count; one that is to be run
 # and cannot be -- a file it names is nowhere -- fails.
 check_documented_transcripts() {
@@ -4623,12 +4623,12 @@ stage_outstanding() {
 stage_mechanism() {
     # What the unit tests start of this machine's: swtpm, the TPM of every
     # machine a test starts (decision 0063), and swtpm_setup, which
-    # manufactures it, which atomos-testkit's and atomos test's own unit
+    # manufactures it, which atomos-testkit-machines' and atomos test's own unit
     # tests start. Required, not skipped: ci/host-setup.sh installs them.
     local program
     for program in /usr/bin/swtpm /usr/bin/swtpm_setup; do
         if [ ! -x "$program" ]; then
-            fail "L1-L2 tests: $program is not installed, and the unit tests of atomos-testkit and atomos test start it: run ci/host-setup.sh"
+            fail "L1-L2 tests: $program is not installed, and the unit tests of atomos-testkit-machines and atomos test start it: run ci/host-setup.sh"
             return 1
         fi
     done
@@ -4676,7 +4676,7 @@ COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 # tests' -- never listed as gaps. A crate's general group alone, as the
 # mechanism stage runs it (oracle_group_resolved). And atomos-journal's
 # (the coordinator's ruling of 2026-12-26 on journalreaders' review): the
-# test kit's held journald (crates/atomos-testkit/src/held_journald.rs) is
+# test kit's held journald (crates/atomos-testkit-oracles/src/held_journald.rs) is
 # code only the oracles that hold Debian's journald reach, the TPM crates'
 # case -- measured under ended_sender's assertions, not excused as a gap.
 COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-journal atomos-keyring atomos-test-setup atomos-update)
@@ -5259,7 +5259,7 @@ coverage_breaker_source() {
 # without the release's remapping of source paths, which would name every
 # line where no checkout is. Under the build directory's release/, beside
 # the atomos Manual, they are what the tests take a program from
-# (atomos_testkit::measured::programs, ATOMOS_MEASUREMENT/programs), and
+# (atomos_testkit_machines::measured::programs, ATOMOS_MEASUREMENT/programs), and
 # what the report reads each program's lines from. The build's own
 # processes -- build scripts, and the gathering of the Desktop's tree --
 # count apart, where no report reads them, as coverage_measure's do. The
@@ -5270,7 +5270,7 @@ coverage_breaker_source() {
 # In each machine every program counts into a share of its own: a file on
 # the host made an ext4 file system without a journal, given to the machine
 # as persistent memory and mounted there to be written directly
-# (atomos_testkit::measured, atomos_engine::measured). Read back with
+# (atomos_testkit_machines::measured, atomos_engine::measured). Read back with
 # debugfs, each record named for its share: the counters are exact however
 # the machine ends, a test's SIGKILL included.
 coverage_machines() {
@@ -5490,7 +5490,7 @@ coverage_machines() {
 }
 
 # Every record of LLVM's on the shares under $1 -- a machine's each, as
-# atomos_testkit::measured makes them -- copied into the run's directory $2,
+# atomos_testkit_machines::measured makes them -- copied into the run's directory $2,
 # named for its share, and the shares removed (`cargo xtask shares`,
 # atomos_ci::shares): each read whole, of the length its share states, one
 # of no bytes too, which a process ended before its runtime's first write
@@ -5597,7 +5597,7 @@ stage_coverage() {
     # is the lines they reach, and the build's counters, which every thread
     # adds to, make each thread more a cost than a help (measurement 0537).
     # Every other stage of tests runs every case.
-    note "a model check runs a drawn share of its cases here, on one thread, the first case each planted fault fails kept (atomos_testkit::simulation, COVERAGE_SHARE); every other stage of tests runs every case"
+    note "a model check runs a drawn share of its cases here, on one thread, the first case each planted fault fails kept (atomos_testkit_simulation, COVERAGE_SHARE); every other stage of tests runs every case"
 
     # One build and one run of the fixed tests, its lines exported. A test
     # that fails fails the measurement, and is said by name rather than as a
@@ -5974,7 +5974,7 @@ machine_host_ready() {
     # the acceptance tests, and saying which one is missing is the difference
     # between a skip and a puzzle. Not the kernel, its modules, busybox or
     # systemd's stub: the image takes its stub from its own packages, and
-    # atomos-testkit's tests boot trixie's, fetched by hash.
+    # atomos-testkit-machines' tests boot trixie's, fetched by hash.
     local needs=(
         # The VM's disks: filesystems somebody else made for it to mount, and
         # the pool it leaves behind, read back off the qcow2.
@@ -6094,7 +6094,7 @@ stage_effect() {
     # a release ships keep the features cargo unified for them, and their
     # bytes; the release step never asks for these, and no package carries
     # them. A test takes one only through the table
-    # (atomos_testkit::measured::program), which names one built for no test.
+    # (atomos_testkit_machines::measured::program), which names one built for no test.
     if ! cargo_step "the programs no image carries and the tools that a machine's test runs, as they would ship" cargo \
          "$ATOMOS_CI_DRIVER" release programs --tested --target-dir "$REPO_ROOT/target"; then
         return
@@ -6152,7 +6152,7 @@ stage_effect() {
     fi
 
     # Debian's programs a guest of an acceptance test asks -- iw, on the
-    # kernel's simulated radios (decision 0360, atomos-testkit's
+    # kernel's simulated radios (decision 0360, atomos-testkit-machines'
     # tests/qemu/radios.rs), and AppArmor's parser with Debian's profiles,
     # in a router's guest (roadmap M4.9, atomos-cli's tests/qemu/apparmor.rs)
     # -- pinned and laid out as
@@ -6172,10 +6172,10 @@ stage_effect() {
             skip "L3-L4: $crate/$name builds an image, and deb.debian.org is not reachable"
             continue
         fi
-        # atomos-testkit's boot trixie's own kernel, busybox and stub, fetched
+        # atomos-testkit-machines' boot trixie's own kernel, busybox and stub, fetched
         # once and kept under the target directory: without the archive they
         # run from what is kept, and with nothing kept they cannot run.
-        if [ "$crate" = "atomos-testkit" ] && [ "$archive_reachable" -eq 0 ] \
+        if [ "$crate" = "atomos-testkit-machines" ] && [ "$archive_reachable" -eq 0 ] \
            && ! compgen -G "$REPO_ROOT/target/tmp/debian-parts/*/*" >/dev/null; then
             skip "L3-L4: $crate/$name boots Debian's kernel, deb.debian.org is not reachable, and none is kept"
             continue
@@ -6307,7 +6307,7 @@ user_scope_bound() {
 # units, and its tree laid there by the driver, which asks the manager for
 # the scope and runs the tests in it (`cargo xtask control-groups scope`,
 # atomos_ci::control_groups): every test, with the machines
-# it boots itself through atomos-testkit, in a group of its own under
+# it boots itself through atomos-testkit-machines, in a group of its own under
 # tests/, born there, and the programs it runs to their end -- its image
 # builds, and `atomos test` with the machines that boots, which belong under
 # tests/ and are not yet there (roadmap M0.410) -- in one under builds/, at
@@ -6455,7 +6455,7 @@ acceptance_tests() {
     # Built with the features its gate names, $3 (`cargo xtask suites
     # effect`): `qemu`, so that the mechanism stage does not try to boot
     # anything, and `network` too where the tests fetch what they boot from
-    # Debian's archive (atomos-testkit, trixie's own kernel, busybox and
+    # Debian's archive (atomos-testkit-machines, trixie's own kernel, busybox and
     # stub).
     local built binary features="$3"
     built="$(mktemp)"
@@ -6633,7 +6633,7 @@ acceptance_tests() {
     # where it is so again (acceptance_again); above its level, or with its
     # level moved, it is said (decision 0358) -- each with the phase of it
     # that grew the most: each test's record in the run's evidence
-    # (atomos-testkit's evidence module) held to the history of its phases,
+    # (atomos-testkit-machines' evidence module) held to the history of its phases,
     # which the judge keeps (roadmap M0.268).
     # The records are where the test harness puts them in a run: in the
     # directory the driver names its run's records (ATOMOS_CI_RECORDS).

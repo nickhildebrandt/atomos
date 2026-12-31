@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::{Said, workspace};
+use atomos_testkit_machines::qemu::{Said, workspace};
 
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
@@ -328,7 +328,9 @@ fn started_and_asked(
                 cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                 tpm: Some(atomos_qemu::tpm::Tpm::named(tpm, "tpm").expect("a name")),
                 directory: tpm.to_path_buf(),
-                credentials: atomos_testkit::qemu::failing(failing).into_iter().collect(),
+                credentials: atomos_testkit_machines::qemu::failing(failing)
+                    .into_iter()
+                    .collect(),
                 ..described(&workspace)
             },
         )

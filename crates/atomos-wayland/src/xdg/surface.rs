@@ -83,7 +83,7 @@ where
         // the surface, the shell object and the window's state they hold --
         // once the compositor's handles of the window are gone. Left full,
         // every window a client ever made stayed in memory after it
-        // (atomos_testkit::retained found it, 2026-12-24).
+        // (atomos_testkit_programs::retained found it, 2026-12-24).
         locked(&data.role).take();
     }
 }

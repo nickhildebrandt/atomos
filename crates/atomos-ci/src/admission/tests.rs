@@ -111,7 +111,7 @@ fn named(name: &str) -> Test {
 /// control-groups exec` does, writing `<test>.born` where it does.
 fn driver_in(here: &Path) -> PathBuf {
     let driver = here.join("driver");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &driver,
         "#!/bin/sh\n[ \"$1 $2 $5\" = 'control-groups exec --' ] || exit 9\n\
          printf '%s\\n' \"$4\" >\"$4.born\"\nshift 5\nexec \"$@\"\n",
@@ -195,9 +195,9 @@ fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
     let placed = |variable: &dyn Fn(&str) -> Option<OsString>| {
         placed(here, &[], variable).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
-    assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
+    assert_eq!(PLACED[1], atomos_testkit_machines::evidence::RECORDS);
     assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
-    assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
+    assert_eq!(MEASUREMENT, atomos_testkit_machines::measured::VARIABLE);
     let environment = |empty: &'static str, unset: &'static str| {
         move |name: &str| match name {
             _ if name == unset => None,
@@ -538,7 +538,7 @@ fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
     let here = directory.path();
     let driver = driver_in(here);
     let binary = here.join("program");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &binary,
         "#!/bin/sh\necho \"$@\"\n[ \"$2\" != killed ]\n",
         0o755,
@@ -644,7 +644,7 @@ fn a_kill_in_the_run_s_own_group_while_a_test_ran_keeps_none_of_its_peak() {
     let driver = driver_in(here);
     let binary = here.join("program");
     let events = here.join("groups/run.scope/memory.events");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &binary,
         format!(
             "#!/bin/sh\necho \"$@\"\ncase \"$2\" in\n\
@@ -724,7 +724,7 @@ fn a_kill_that_cannot_be_said_after_what_the_test_said_fails_the_run() {
     let here = directory.path();
     let driver = driver_in(here);
     let binary = here.join("program");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &binary,
         format!("#!/bin/sh\nrm '{}'/\"$2.log\"\n", here.display()),
         0o755,
@@ -794,11 +794,11 @@ fn a_test_s_processes_are_its_groups_or_else_its_first_and_their_descendants() {
 #[test]
 fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
     assert_eq!(super::CASE, atomos_testkit::case::VARIABLE);
-    assert_eq!(super::ORACLES, atomos_testkit::oracle::ENVIRONMENT);
+    assert_eq!(super::ORACLES, atomos_testkit_oracles::oracle::ENVIRONMENT);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let here = directory.path();
     let binary = here.join("qemu-0123");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &binary,
         format!(
             "#!/bin/sh\nprintf '%s\\n' \"${}\" \"${}\" \"${}\" \"${}\" \"${}\" \"${}\" >\"$2.told\"\n\

@@ -917,7 +917,7 @@ fn a_device_the_kernel_shows_another_serial_of_is_refused_before_its_admission()
         "hostname: box\npools:\n  - pool: data\n    disks: [DISK-A, DISK-B]\n",
     )
     .expect("settings");
-    let device = atomos_testkit::disks::a_disk_of_this_machine()
+    let device = atomos_testkit_machines::disks::a_disk_of_this_machine()
         .expect("a block device of this machine, which every test machine has");
     let crate::admission::Identity::Device(numbers) = crate::admission::Found::at(&device)
         .expect("found")

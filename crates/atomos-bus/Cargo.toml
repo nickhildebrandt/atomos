@@ -106,6 +106,14 @@ atomos-hexadecimal = { workspace = true }
 atomos-test-harness = { workspace = true }
 # The timeouts a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `executable` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The deterministic simulation of atomos's distributed parts (§5d rule 3).
+atomos-testkit-simulation = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

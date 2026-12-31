@@ -16,7 +16,7 @@ kind = "own"
 
 # The admission's word on the machine's own addresses, run in a network of
 # its own whose addresses the test names: its `main` enters the network
-# before any thread is made (atomos_testkit::network_namespace).
+# before any thread is made (atomos_testkit_network::network_namespace).
 [[test]]
 harness = false
 name = "admission"
@@ -55,6 +55,9 @@ atomos-error = { workspace = true }
 # How long a test waits before it fails (§5d rule 35), and the cards of a
 # network of a test's own it makes and brings up (`tests/coming.rs`).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `card`, `listening`, `namespaces`,
+# `network_namespace`, `sockets` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The reader held to any datagram, and a message written read back as itself
 # (§7: every parser boundary); the afl target is
 # fuzz/targets/read_mdns_message.rs.

@@ -46,7 +46,7 @@
 //!
 //! The tests lay that directory's `usr` and `etc` over the machine's in a
 //! user namespace of their own, and its accounts after the machine's, and
-//! run the programs there (`atomos_testkit::oracle`).
+//! run the programs there (`atomos_testkit_oracles::oracle`).
 //!
 //! [decision 0077]: ../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
 
@@ -97,7 +97,7 @@ pub(crate) const ALTERNATIVES: &[(&str, &str, &str)] =
 /// them, for an overlay lays a file over the machine's whole -- an
 /// `/etc/passwd` of the environment's would take the person who runs the
 /// tests out of it -- and the tests add them to the machine's instead
-/// (`atomos_testkit::oracle::ACCOUNTS`).
+/// (`atomos_testkit_oracles::oracle::ACCOUNTS`).
 pub(crate) const ACCOUNTS: &str = "/accounts";
 
 /// The group of a package's account that has none of its own:
@@ -1543,7 +1543,7 @@ pub(crate) mod tests {
         // Where the tests add them from.
         assert_eq!(
             ACCOUNTS.trim_start_matches('/'),
-            atomos_testkit::oracle::ACCOUNTS
+            atomos_testkit_oracles::oracle::ACCOUNTS
         );
 
         // Where the tree holds a directory at the file's name: refused.

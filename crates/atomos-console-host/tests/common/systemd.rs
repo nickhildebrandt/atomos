@@ -420,7 +420,7 @@ fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message
         )
         .expect("the caller ended");
         assert!(
-            atomos_testkit::peers::readable(&process, Timeout::Answer),
+            atomos_testkit_bus::peers::readable(&process, Timeout::Answer),
             "the caller ends"
         );
     }

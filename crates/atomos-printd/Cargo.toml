@@ -64,6 +64,10 @@ atomos-ip-address = { workspace = true }
 # How long a test waits before it fails (§5d rule 35); the IPP Everywhere
 # printer a test stands up; and systemd-analyze asked of the units.
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `systemd` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The servers a test stands up on the loopback: `ipp` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # The readers of a request and of the directory held to any input (§7);
 # the afl target is fuzz/targets/read_print_request.rs.
 proptest = { workspace = true }

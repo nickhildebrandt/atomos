@@ -5,7 +5,7 @@
 //! These run the built binary rather than calling the library, because the
 //! thing being tested is what a person sees: the exit code and the text.
 //!
-//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! Its network is one of its own (`atomos_testkit_network::network_namespace`,
 //! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
 //! the resolvers the fixtures, the examples and the reference project name,
 //! which `validate` asks, are stand-ins of the target's own there
@@ -13,9 +13,9 @@
 
 use std::process::ExitCode;
 
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::namespaces::Test;
 
 #[expect(
     dead_code,
@@ -2689,7 +2689,7 @@ fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
 }
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+    atomos_testkit_network::network_namespace::run(&common::RESOLVERS, TESTS)
 }
 
 /// This target's tests, each named as its function is.

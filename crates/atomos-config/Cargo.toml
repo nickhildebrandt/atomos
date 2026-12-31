@@ -269,6 +269,11 @@ atomos-syscall-process = { workspace = true }
 # golden files or blesses them, the one reading of `ATOMOS_BLESS` (§5d rule
 # 32).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle`, `zfs_answers` (§5d
+# rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `executable` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 indoc = { workspace = true }
 # The one calendar (decision 0107): Debian's dates and a debt row's last
 # day counted as days and seconds since 1970.

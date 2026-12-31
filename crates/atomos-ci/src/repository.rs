@@ -1772,7 +1772,7 @@ mod tests {
         let root = directory.path().join("repository");
         std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
         std::fs::write(root.join("crates/a/Cargo.toml"), "[package]").expect("written");
-        atomos_testkit::executable::write(root.join("crates/a/src/run.sh"), "true", 0o755);
+        atomos_testkit_programs::executable::write(root.join("crates/a/src/run.sh"), "true", 0o755);
         git(&root, &["init", "-q"]);
         git(&root, &["add", "."]);
         let scratch = directory.path().join("scratch");

@@ -1001,10 +1001,11 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
 /// Authenticode as the build signs.
 #[test]
 fn a_uki_the_running_image_does_not_admit_is_refused_before_anything_is_written() {
-    use atomos_testkit::secure_boot::{ANOTHER, NEXT, PROJECT};
+    use atomos_testkit_machines::secure_boot::{ANOTHER, NEXT, PROJECT};
     // The update's UKI made anew of its own sections: signed by `key`, by
     // none, or changed after it was signed.
-    let made = |key: Option<&'static atomos_testkit::secure_boot::DbKey>, changed: bool| {
+    let made = |key: Option<&'static atomos_testkit_machines::secure_boot::DbKey>,
+                changed: bool| {
         move |machine: &Machine| {
             let mut update = Update::of(NEWER, &machine.key);
             let release = common::osrel(NEWER, &update.manifest.declared);

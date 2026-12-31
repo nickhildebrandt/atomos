@@ -639,7 +639,9 @@ mod tests {
         let (_temporary, run) = crate::directory::tests::deep();
         let deep = run.join("beside");
         let tpm = Tpm::named(&deep, &format!("{}.tpm", "m".repeat(63))).expect("a name");
-        assert!(tpm.socket().as_os_str().len() > crate::directory::ADDRESS_LENGTH);
+        assert!(
+            tpm.socket().as_os_str().len() > atomos_syscall::net::SocketAddrUnix::ADDRESS_LENGTH
+        );
         tpm.readied().expect("readied");
         let listening = tpm.listening().expect("listening");
         assert!(tpm.socket().exists(), "bound where its directory is");

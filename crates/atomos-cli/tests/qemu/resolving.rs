@@ -3,7 +3,7 @@
 //! Where a machine asks about names, one derived answer (roadmap M3.188),
 //! on a running machine: a server behind somebody else's router.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::atomos_test_told;
 use crate::acceptance::projects::{RESOLVING, with_its_vault};

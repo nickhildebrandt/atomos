@@ -34,7 +34,7 @@ impl SysrootStandIn {
         let fixture = Fixture::new(TOOLS);
         let cargo = fixture.directory.path().join("cargo");
         let asked = fixture.directory.path().join("asked");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             "#!/bin/sh\ncase \"$*\" in\n\
              metadata*) echo '{\"packages\":[],\"workspace_members\":[],\"resolve\":{\"nodes\":[]}}'; \

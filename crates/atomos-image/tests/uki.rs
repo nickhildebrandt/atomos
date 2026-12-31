@@ -1995,7 +1995,7 @@ fn what_the_menu_reads_of_a_uki_alone_makes_the_entries_the_whole_uki_makes() {
     // menu without being held whole -- their headers, section tables,
     // `.osrel`s and `.profile`s alone -- and make the same entries.
     use atomos_image::boot_entries::of_uki;
-    use atomos_testkit::uki::{profiled, release_of, sectioned};
+    use atomos_testkit_machines::uki::{profiled, release_of, sectioned};
     let release = release_of("20261227t0800z");
     let kernel = vec![7u8; 1 << 20];
     let linux = [Payload {

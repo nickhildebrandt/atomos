@@ -15,8 +15,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
 

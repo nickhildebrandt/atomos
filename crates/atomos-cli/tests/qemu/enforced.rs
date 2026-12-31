@@ -24,8 +24,8 @@
 
 use atomos_program_manifest::facts::{PARSER, POLICY_PROFILES, PROFILES};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{plain, workspace};
 
 use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
 use crate::acceptance::booted::tail;

@@ -18,7 +18,7 @@ use super::{HERE, recipe};
 /// source, pin and key.
 #[test]
 fn the_oracle_guest_builds_the_release_the_line_pins() {
-    const GUEST: &str = "crates/atomos-testkit/data/selinux-oracle/guest.sh";
+    const GUEST: &str = "crates/atomos-testkit-oracles/data/selinux-oracle/guest.sh";
     let root = std::path::Path::new(HERE).join("../..");
     let page = std::fs::read_to_string(root.join("docs/build/selinux-oracle.md"))
         .expect("the oracle's page");

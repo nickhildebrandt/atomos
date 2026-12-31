@@ -910,8 +910,8 @@ fn every_configuration_a_booting_test_builds_is_a_file_the_check_reads() {
         "atomos-cli/tests/qemu.rs",
         "atomos-cli/tests/acceptance/vm.rs",
         "atomos-cli/tests/qemu/floor.rs",
-        "atomos-testkit/tests/qemu.rs",
-        "atomos-testkit/tests/qemu/installer.rs",
+        "atomos-testkit-machines/tests/qemu.rs",
+        "atomos-testkit-machines/tests/qemu/installer.rs",
     ] {
         assert!(
             read.iter().any(|path| path.ends_with(file)),

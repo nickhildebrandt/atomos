@@ -65,6 +65,10 @@ atomos-syscall-process = { workspace = true }
 # over the machine's in a namespace of the oracle test's own (decision
 # 0077).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `executable` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

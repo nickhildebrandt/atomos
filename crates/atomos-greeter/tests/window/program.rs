@@ -322,7 +322,7 @@ fn started(path: &Path, said: BorrowedFd<'_>) -> OwnedFd {
 /// standard error, read from `reader`.
 fn ended(process: &OwnedFd, mut reader: PipeReader) -> (ChildStatus, String) {
     // A process's pidfd is readable once it ended (pidfd_open(2)).
-    if !atomos_testkit::peers::readable(process, Timeout::Start) {
+    if !atomos_testkit_bus::peers::readable(process, Timeout::Start) {
         let _ = pidfd_send_signal(process, Signal::KILL);
         panic!("the greeter did not end in time");
     }
@@ -447,7 +447,7 @@ fn the_built_program_connects_to_the_socket_named() {
     // A connection waiting makes the listener readable (poll(2)). Its peer
     // is read before the program is reaped, while its process ID is still
     // its own.
-    let peer = atomos_testkit::peers::readable(&listener, Timeout::Start).then(|| {
+    let peer = atomos_testkit_bus::peers::readable(&listener, Timeout::Start).then(|| {
         let (accepted, _) = listener.accept().unwrap_or_else(|error| failed(&error));
         socket_peercred(accepted).unwrap_or_else(|error| failed(&error))
     });

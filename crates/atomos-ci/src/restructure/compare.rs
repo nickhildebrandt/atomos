@@ -877,7 +877,7 @@ mod tests {
             let path = directories.path().join(directory);
             std::fs::create_dir_all(&path).expect("made");
             for (name, bytes) in files {
-                atomos_testkit::executable::write(path.join(name), bytes, 0o755);
+                atomos_testkit_programs::executable::write(path.join(name), bytes, 0o755);
             }
             std::fs::write(path.join("listing.d"), "not a program").expect("written");
             path
@@ -1130,8 +1130,8 @@ mod tests {
         let directories = tempfile::tempdir().expect("a directory");
         let release = directories.path().join("release");
         std::fs::create_dir_all(&release).expect("made");
-        atomos_testkit::executable::write(release.join("listed"), b"p", 0o755);
-        atomos_testkit::executable::write(release.join("unlisted"), b"p", 0o755);
+        atomos_testkit_programs::executable::write(release.join("listed"), b"p", 0o755);
+        atomos_testkit_programs::executable::write(release.join("unlisted"), b"p", 0o755);
         std::fs::write(
             release.join("listed.d"),
             format!("x: {}/crates/a/build.rs\n", directories.path().display()),
@@ -1245,7 +1245,7 @@ mod tests {
         let directories = tempfile::tempdir().expect("a directory");
         let release = directories.path().join("release");
         std::fs::create_dir_all(&release).expect("made");
-        atomos_testkit::executable::write(release.join("program"), b"p", 0o755);
+        atomos_testkit_programs::executable::write(release.join("program"), b"p", 0o755);
         std::fs::write(release.join("program.d"), "not a program").expect("written");
         let kept = directories.path().join("kept");
         copied(&release, &kept).expect("kept");
