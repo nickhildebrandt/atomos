@@ -220,6 +220,7 @@ impl World {
     fn client(&self) -> NtsClient {
         NtsClient::trusting_only(
             self.certificate.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client")

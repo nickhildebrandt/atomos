@@ -1100,6 +1100,7 @@ pub(crate) mod tests {
             authority.as_bytes(),
             &certified,
             &Exceptions::default(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client")
@@ -1495,6 +1496,7 @@ pub(crate) mod tests {
         assert_eq!(paused, [10, 20, 10]);
         let mut client = atomos_cryptography::tls::Client::trusting_only(
             server.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client")
@@ -1592,6 +1594,7 @@ pub(crate) mod tests {
         let client = || {
             atomos_cryptography::tls::Client::trusting_only(
                 certificate.as_bytes(),
+                atomos_cryptography::tls::revocation::Authority::Project,
                 Checked::Not(Unchecked::TestAuthority),
             )
             .expect("a client")

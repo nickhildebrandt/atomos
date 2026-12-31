@@ -320,8 +320,12 @@ fn round(served: &dyn Served, root: &str) -> Figures {
         .filter(|&processor| processor >= 4)
         .collect();
     let client = Arc::new(
-        Client::trusting_only(root.as_bytes(), Checked::Not(Unchecked::TestAuthority))
-            .expect("a client"),
+        Client::trusting_only(
+            root.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client"),
     );
     let answered = Arc::new(AtomicU64::new(0));
     let seconds_before = threads_seconds(served.threads());

@@ -118,6 +118,7 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
         atomos_https::Client::trusting_only(
             atomos_http_agent::policy::FORECASTS,
             published.pem(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             unchecked(),
         )
         .expect("a client")

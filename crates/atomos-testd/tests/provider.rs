@@ -250,6 +250,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         atomos_engine::world::authority()
             .expect("the world's authority")
             .as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -347,6 +348,7 @@ fn the_provider_takes_the_update_the_program_sends_over_its_https() {
         &authority,
         &certified,
         &atomos_cryptography::tls::Exceptions::default(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("the world's authority trusted")
