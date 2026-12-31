@@ -269,7 +269,7 @@ fn entry(identifier: &str) -> Entry {
         file: identifier.to_owned(),
         kind: Kind::Unified,
         identifier: identifier.to_owned(),
-        identifier_without_profile: None,
+        file_identifier: None,
         sort_key: Some("atomos".to_owned()),
         machine_id: None,
         version: Some("1".to_owned()),
@@ -351,12 +351,12 @@ fn steps() -> Vec<(&'static str, Entry, Entry)> {
         (
             "of one UKI, the lower profile first",
             Entry {
-                identifier_without_profile: Some("u.efi".to_owned()),
+                file_identifier: Some("u.efi".to_owned()),
                 profile: 1,
                 ..entry("a")
             },
             Entry {
-                identifier_without_profile: Some("u.efi".to_owned()),
+                file_identifier: Some("u.efi".to_owned()),
                 profile: 2,
                 ..entry("a")
             },
@@ -539,7 +539,7 @@ fn every_profile_is_an_entry_of_its_own_titled_and_compared_as_systemd_boot_does
                 entry.profile,
                 entry.title.clone().unwrap_or_default(),
                 entry.identifier.clone(),
-                entry.identifier_without_profile.clone(),
+                entry.file_identifier.clone(),
                 entry.sort_key.clone(),
             )
         })
@@ -674,7 +674,7 @@ fn a_described_entry_is_read_as_systemd_boot_reads_a_conf() {
             file: "gw.conf".to_owned(),
             kind: Kind::Described,
             identifier: "gw.conf".to_owned(),
-            identifier_without_profile: None,
+            file_identifier: None,
             sort_key: Some("atomos-001".to_owned()),
             machine_id: Some("8f3a2c1d5e6b7a90".to_owned()),
             version: Some("20261209t0130z".to_owned()),

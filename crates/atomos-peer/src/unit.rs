@@ -1297,109 +1297,160 @@ mod tests {
         text.parse().expect("an app's ID")
     }
 
-    /// Verifies: R22.35. Technique: syntax. Oracle: reference -- systemd
-    /// v263's own cases of `unit_name_to_app_id` (src/test/test-unit-name.c,
-    /// `TEST(unit_name_to_app_id)`), every one, with the app ID systemd reads
-    /// or its refusal.
+    /// Verifies: R22.35. Technique: syntax. Oracle: specification --
+    /// systemd's convention (`docs/DESKTOP_ENVIRONMENTS.md`),
+    /// systemd.unit(5)'s unit names and systemd-escape(1): each form of an
+    /// app's service and scope, with and without a launcher, an instance
+    /// and escapes, and each mutated once.
     #[test]
-    fn a_unit_s_name_names_the_app_systemd_reads_it_as() {
-        for (unit, expected) in [
-            ("app-org.gnome.Terminal.service", Some("org.gnome.Terminal")),
+    fn an_app_s_unit_s_name_names_the_app_by_the_convention() {
+        for (unit, app) in [
+            // A service, without and with a launcher, and with an
+            // instance.
+            ("app-org.example.Editor.service", "org.example.Editor"),
+            ("app-dock-org.example.Editor.service", "org.example.Editor"),
             (
-                "app-gnome-org.gnome.Terminal.service",
-                Some("org.gnome.Terminal"),
+                "app-net.example.Viewer@3f2a9c.service",
+                "net.example.Viewer",
             ),
             (
-                "app-org.gnome.Terminal@1234.service",
-                Some("org.gnome.Terminal"),
+                "app-runner-net.example.Viewer@1.service",
+                "net.example.Viewer",
+            ),
+            // A scope, without and with a launcher.
+            ("app-com.example.Tracker-8812.scope", "com.example.Tracker"),
+            (
+                "app-dock-com.example.Tracker-ab12.scope",
+                "com.example.Tracker",
+            ),
+            // A `-` of the app ID escaped, as the convention asks, once
+            // and twice.
+            (
+                "app-org.example.Note\\x2dpad.service",
+                "org.example.Note-pad",
             ),
             (
-                "app-gnome-org.gnome.Terminal@1234.service",
-                Some("org.gnome.Terminal"),
+                "app-dock-org.example.Note\\x2dpad-77.scope",
+                "org.example.Note-pad",
             ),
             (
-                "app-org.example.App\\x2dname.service",
-                Some("org.example.App-name"),
+                "app-net.example.my\\x2dnote\\x2dpad@x.service",
+                "net.example.my-note-pad",
             ),
-            ("org.gnome.Terminal.service", None),
-            ("gnome-org.gnome.Terminal.service", None),
-            ("app-org-gnome-Terminal.service", None),
-            ("app--.service", None),
-            ("app-launcher-.service", None),
-            ("app--com.example.App.service", None),
-            (
-                "app-org.gnome.Terminal-1234.scope",
-                Some("org.gnome.Terminal"),
-            ),
-            (
-                "app-gnome-org.gnome.Terminal-1234.scope",
-                Some("org.gnome.Terminal"),
-            ),
-            (
-                "app-launcher-org.example.App\\x2dname-1234.scope",
-                Some("org.example.App-name"),
-            ),
-            ("app-org.gnome.Terminal@1234.scope", None),
-            ("app-org.gnome.Terminal.scope", None),
-            ("app-org.gnome.Terminal-.scope", None),
-            ("app-launcher-org-gnome-Terminal-1234.scope", None),
-            ("app--1234.scope", None),
-            ("app-org.gnome.Terminal.slice", None),
-            ("app-launcher-org.example..App-1234.scope", None),
-            ("app-launcher-org.example.App\\x00name-1234.scope", None),
-            ("app-launcher-org.example.App\\x10name-1234.scope", None),
+            // Escapes no escaping writes, of characters an app ID holds
+            // anyway, undone all the same.
+            ("app-org\\x2eexample.Editor.service", "org.example.Editor"),
+            ("app-org.example.Edit\\x5for.service", "org.example.Edit_or"),
+            // An executable's name, with no `.`, is an app ID too.
+            ("app-editor.service", "editor"),
+            ("app-dock-editor-9.scope", "editor"),
         ] {
-            assert_eq!(app_named(unit).as_deref(), expected, "{unit}");
+            assert_eq!(app_named(unit).as_deref(), Some(app), "{unit}");
+        }
+        for unit in [
+            // No `app-` prefix.
+            "org.example.Editor.service",
+            "apps-org.example.Editor.service",
+            "App-org.example.Editor.service",
+            // Another kind of unit.
+            "app-org.example.Editor.slice",
+            "app-org.example.Editor.socket",
+            "app-org.example.Editor-5.timer",
+            // An empty launcher.
+            "app--org.example.Editor.service",
+            "app--org.example.Editor-5.scope",
+            // An empty app ID.
+            "app-.service",
+            "app-dock-.service",
+            "app--5.scope",
+            "app-dock--5.scope",
+            // A scope with an empty random part, or none.
+            "app-org.example.Editor-.scope",
+            "app-org.example.Editor.scope",
+            // A raw `-` in the app ID.
+            "app-dock-org.example.Note-pad.service",
+            "app-dock-org.example.Note-pad-5.scope",
+            // An `@` in a scope.
+            "app-org.example.Editor@a-5.scope",
+            // An app ID that is none: an empty element, an element
+            // beginning with a digit, a trailing `.`.
+            "app-org.example..Editor.service",
+            "app-dock-org.2example.Editor-5.scope",
+            "app-org.example.Editor..service",
+            // An escape of the zero byte or of a control byte.
+            "app-org.example.Edit\\x00or.service",
+            "app-org.example.Edit\\x0aor.service",
+            "app-org.example.Edit\\x7for.service",
+            // Escapes as systemd-escape writes them of characters no app
+            // ID holds: a space, a `+`, a leading `.`.
+            "app-org.example.Edit\\x20or.service",
+            "app-org.example.Edit\\x2bor.service",
+            "app-\\x2eorg.example.Editor.service",
+            // A template, without and with a launcher.
+            "app-org.example.Editor@.service",
+            "app-dock-org.example.Editor@.service",
+        ] {
+            assert_eq!(app_named(unit), None, "{unit}");
         }
     }
 
-    /// Verifies: R22.35. Technique: partition. Oracle: reference -- systemd
-    /// v263's own cases of `xdg_app_id_is_valid` (src/test/test-unit-name.c,
-    /// `TEST(xdg_app_id_is_valid)`), every one.
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// the Desktop Entry Specification's "File naming", as systemd's
+    /// convention (`docs/DESKTOP_ENVIRONMENTS.md`) applies it to an app ID:
+    /// one representative of each valid and each invalid class.
     #[test]
-    fn an_app_id_is_one_systemd_takes() {
-        for valid in [
-            "com.example.App",
-            "com.example._1App",
-            "com.example.App-Name",
-            "com.example.App_Name",
-            "org.example.domain.App",
-            "org.example.sub.domain.corp.App",
-            "app",
-            "some-app",
-            "some.app",
-            "0ad",
-            "7-zip",
-            "7zip",
+    fn an_app_id_is_dotted_elements_of_letters_digits_and_few_marks() {
+        for id in [
+            // Two elements, and more.
+            "example.Tool",
+            "org.example.Editor",
+            "org.example.suite.part.Tool",
+            // `_` and `-` in an element, also at its start.
+            "net.example.Image_Viewer",
+            "com.example.note-pad",
+            "org._example.Tool",
+            "org.example.-Editor",
+            // Digits in an element, not at its start.
+            "org.example2.Editor3",
+            // A name with no `.`: an executable's, which may begin with a
+            // digit.
+            "editor",
+            "3quill",
+            "my-editor_2",
         ] {
-            assert!(is_xdg_app_id(valid), "{valid}");
+            assert!(is_xdg_app_id(id), "{id:?}");
         }
-        for invalid in [
+        for id in [
+            // Empty, and only a `.`.
             "",
             ".",
-            "..",
-            "com..example.App",
-            ".com.example.App",
-            "com.example.App.",
-            "com.example.1App",
-            "org.1example.App",
-            "1com.example.App",
-            "a.1",
-            "com.ex ample.App",
-            "com.example.App@Name",
-            "com.example.App/Name",
-            "com.example.App~",
-            "com.example.App+Name",
-            "com.example.App\nName",
+            // An empty element, at the start, between, at the end.
+            ".org.example.Editor",
+            "org.example..Editor",
+            "org.example.Editor.",
+            // An element beginning with a digit, first, between, last.
+            "2org.example.Editor",
+            "org.2example.Editor",
+            "org.example.9",
+            // A character no app ID holds: a space, a `/`, an `@`, a `:`,
+            // a `+`, a `\`, a control byte, a letter beyond ASCII.
+            "org.example.Edi tor",
+            "org.example/Editor",
+            "org.example.Editor@1",
+            "org.example.Ed:itor",
+            "org.example.Editor+",
+            "org.example.Ed\\itor",
+            "org.example.Ed\titor",
+            "org.example.\u{c9}diteur",
         ] {
-            assert!(!is_xdg_app_id(invalid), "{invalid:?}");
+            assert!(!is_xdg_app_id(id), "{id:?}");
         }
     }
 
     /// Verifies: R22.35. Technique: syntax. Oracle: specification --
     /// systemd's convention (`docs/DESKTOP_ENVIRONMENTS.md`, v263) and
-    /// systemd.unit(5)'s unit names: the boundaries the reference's own
-    /// cases leave out.
+    /// systemd.unit(5)'s unit names: the boundaries of a name's length,
+    /// of its kind and of its escapes.
     #[test]
     fn a_name_outside_the_convention_or_a_unit_s_names_no_app() {
         let longest = format!("app-o.{}.service", "x".repeat(255 - "app-o..service".len()));
