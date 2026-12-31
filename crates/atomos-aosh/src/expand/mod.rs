@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/expand.rs`; the message catalogue's look-up cut,
 //! its long functions split into helpers, its items documented and its tests
 //! moved to `tests.rs`.
@@ -41,8 +41,11 @@ use crate::{
     env::{EnvVar, Environment},
     exec::exec_subshell_for_expand,
     history::{History, history_id},
-    operation_context::OperationContext,
-    parse_constants::{ParseError, ParseErrorCode, ParseErrorList, SOURCE_LOCATION_UNKNOWN},
+    operation_context::{EXPANSION_LIMIT_DEFAULT, OperationContext},
+    parse_constants::{
+        ParseError, ParseErrorCode, ParseErrorList, SOURCE_LOCATION_UNKNOWN,
+        parse_error_offset_source_start,
+    },
     parse_util::{expand_variable_error, locate_cmdsubst_range},
     path::path_apply_working_directory,
     prelude::*,
@@ -118,6 +121,10 @@ pub struct ExpandFlags {
     pub skip_variables: bool,
     /// Skip wildcard expansion.
     pub skip_wildcards: bool,
+    /// Skip brace expansion, the braces kept as they were written: for a
+    /// syntax check, which asks of a command's name only what it is, not
+    /// every word its braces make (security review S2's S2-03).
+    pub skip_braces: bool,
 
     /// Which files a path expansion offers, where not every file.
     pub path_filter: Option<PathFilter>,
@@ -153,6 +160,7 @@ impl ExpandFlags {
         cmdsubst: CmdsubstMode::Expand,
         skip_variables: false,
         skip_wildcards: false,
+        skip_braces: false,
         for_completions: false,
         gen_descriptions: false,
         preserve_home_tildes: false,
@@ -297,17 +305,11 @@ pub fn expand_to_command_and_args(
     instr: &wstr,
     ctx: &mut OperationContext<'_>,
     out_cmd: &mut WString,
-    mut out_args: Option<&mut Vec<WString>>,
+    out_args: Option<&mut Vec<WString>>,
     errors: Option<&mut ParseErrorList>,
     skip_cmdsubs: bool,
     skip_wildcards: bool,
 ) -> ExpandResult {
-    // Fast path.
-    if expand_is_clean(instr) {
-        *out_cmd = instr.to_owned();
-        return ExpandResult::ok();
-    }
-
     let eflags = ExpandFlags {
         cmdsubst: CmdsubstMode::DollarOnly {
             skip_expansion: skip_cmdsubs,
@@ -315,6 +317,48 @@ pub fn expand_to_command_and_args(
         skip_wildcards,
         ..Default::default()
     };
+    expand_command_with(instr, eflags, ctx, out_cmd, out_args, errors)
+}
+
+/// The command a syntax check sees in `instr`, as
+/// [`expand_to_command_and_args`] expands it but running no command
+/// substitution and expanding no wildcard and no brace: the check asks of
+/// the name only what it is (`break`, `continue`, a command that may not be
+/// piped), and a brace's every alternative is the run's work, not the
+/// check's (security review S2's S2-03: 26 `{a,b}` in a command's name
+/// cost gigabytes in a check that runs nothing).
+pub fn expand_command_name_for_check(
+    instr: &wstr,
+    ctx: &mut OperationContext<'_>,
+    out_cmd: &mut WString,
+    errors: Option<&mut ParseErrorList>,
+) -> ExpandResult {
+    let eflags = ExpandFlags {
+        cmdsubst: CmdsubstMode::DollarOnly {
+            skip_expansion: true,
+        },
+        skip_wildcards: true,
+        skip_braces: true,
+        ..Default::default()
+    };
+    expand_command_with(instr, eflags, ctx, out_cmd, None, errors)
+}
+
+/// [`expand_to_command_and_args`] with the flags `eflags`: the first word
+/// is the command, the others its arguments.
+fn expand_command_with(
+    instr: &wstr,
+    eflags: ExpandFlags,
+    ctx: &mut OperationContext<'_>,
+    out_cmd: &mut WString,
+    mut out_args: Option<&mut Vec<WString>>,
+    errors: Option<&mut ParseErrorList>,
+) -> ExpandResult {
+    // Fast path.
+    if expand_is_clean(instr) {
+        *out_cmd = instr.to_owned();
+        return ExpandResult::ok();
+    }
 
     let mut completions = CompletionList::new();
     let expand_result = expand_string(instr.to_owned(), &mut completions, eflags, ctx, errors);
@@ -473,6 +517,11 @@ fn append_overflow_error(
 ) -> ExpandResult {
     if let Some(errors) = errors {
         errors.push(ParseError {
+            // An error's unknown place is `SOURCE_LOCATION_UNKNOWN`, the
+            // sentinel of a `ParseError`'s `usize` start, which every reader
+            // of errors tests for. `SOURCE_OFFSET_INVALID` is another thing:
+            // a token or a node of the syntax tree with no source, in the
+            // tree's narrower `u32` offsets, the tree's and not an error's.
             source_start: source_start.unwrap_or(SOURCE_LOCATION_UNKNOWN),
             source_length: 0,
             code: ParseErrorCode::Generic,
@@ -530,11 +579,37 @@ fn read_slice_index(input: &wstr, pos: usize) -> Result<(i64, usize), MalformedS
     Ok((index, end))
 }
 
+/// Why a slice was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SliceRefusal {
+    /// An index at this position of the slice is malformed.
+    Malformed(usize, MalformedSlice),
+    /// The slice selects more elements than the expansion has room for.
+    TooMany,
+}
+
+/// Appends the `count` indices of `selected` to `indices`, or refuses
+/// where they would be more than `limit` in all.
+fn push_indices(
+    indices: &mut Vec<i64>,
+    selected: impl Iterator<Item = i64>,
+    count: usize,
+    limit: usize,
+) -> Result<(), SliceRefusal> {
+    if count > limit.saturating_sub(indices.len()) {
+        return Err(SliceRefusal::TooMany);
+    }
+    indices.extend(selected);
+    Ok(())
+}
+
 /// Parse an array slicing specification, appending each index it selects to
-/// `indices` (1-based, negative ones counted back from `array_size`). Return
-/// the length of the specification read, or the position of the bad index
-/// and why it is bad. Note that 0 can never be a bad position because the
-/// string always starts with `[`.
+/// `indices` (1-based, negative ones counted back from `array_size`), a
+/// range's only where they lie in the list, and no more than `limit` in
+/// all. Return the length of the specification read, or why it was
+/// refused: the position of a bad index and why it is bad (0 can never be
+/// a bad position because the string always starts with `[`), or that it
+/// selects too many.
 /// Internal separators are dropped like in a regular argument, so adjacent expansions combine into
 /// one index instead of separating indices (fish-shell issue 12892).
 fn parse_slice(
@@ -542,7 +617,8 @@ fn parse_slice(
     indices: &mut Vec<i64>,
     array_size: usize,
     unescaped: bool,
-) -> Result<usize, (usize, MalformedSlice)> {
+    limit: usize,
+) -> Result<usize, SliceRefusal> {
     let source_len = input.len();
     let (input, source_positions): (WString, Vec<usize>) = input
         .chars()
@@ -555,6 +631,7 @@ fn parse_slice(
     let size = i64::try_from(array_size).unwrap_or(i64::MAX);
     let mut pos = 1; // skip past the opening square bracket
     let end_char = if unescaped { SLICE_END } else { ']' };
+    let mut first_expression = true;
 
     loop {
         while input.char_at(pos).is_whitespace() {
@@ -565,19 +642,19 @@ fn parse_slice(
             break;
         }
 
-        let first =
-            if indices.is_empty() && input.char_at(pos) == '.' && input.char_at(pos + 1) == '.' {
-                // If we are at the first index expression, a missing start-index means the range starts
-                // at the first item.
-                1 // first index
-            } else {
-                let (index, end) =
-                    read_slice_index(&input, pos).map_err(|why| (source_position(pos), why))?;
-                pos = end;
-                index
-            };
+        let at_first = std::mem::replace(&mut first_expression, false);
+        let first = if at_first && input.char_at(pos) == '.' && input.char_at(pos + 1) == '.' {
+            // If we are at the first index expression, a missing start-index means the range starts
+            // at the first item.
+            1 // first index
+        } else {
+            let (index, end) = read_slice_index(&input, pos)
+                .map_err(|why| SliceRefusal::Malformed(source_position(pos), why))?;
+            pos = end;
+            index
+        };
 
-        let mut i1 = if first > -1 { first } else { size + first + 1 };
+        let i1 = if first > -1 { first } else { size + first + 1 };
         if input.char_at(pos) == '.' && input.char_at(pos + 1) == '.' {
             pos += 2;
             while input.char_at(pos).is_whitespace() {
@@ -589,60 +666,70 @@ fn parse_slice(
             let last = if input.char_at(pos) == end_char {
                 -1 // last index
             } else {
-                let (index, end) =
-                    read_slice_index(&input, pos).map_err(|why| (source_position(pos), why))?;
+                let (index, end) = read_slice_index(&input, pos)
+                    .map_err(|why| SliceRefusal::Malformed(source_position(pos), why))?;
                 pos = end;
                 index
             };
 
-            let mut i2 = if last > -1 { last } else { size + last + 1 };
-            // Skip sequences that are entirely outside.
-            // This means "17..18" expands to nothing if there are less than 17 elements.
-            if i1 > size && i2 > size {
-                continue;
-            }
-            let mut direction = if i2 < i1 { -1 } else { 1 };
+            let i2 = if last > -1 { last } else { size + last + 1 };
             // If only the beginning is negative, always go reverse.
             // If only the end, always go forward.
             // Prevents `[x..-1]` from going reverse if less than x elements are there.
-            if (last > -1) == (first > -1) {
-                // Clamp to array size when not forcing direction
-                // - otherwise "2..-1" clamps both to 1 and then becomes "1..1".
-                i1 = i1.min(size);
-                i2 = i2.min(size);
+            let forward = if (last > -1) == (first > -1) {
+                i1 <= i2
             } else {
-                direction = if last > -1 { -1 } else { 1 };
-            }
-            let mut index = i1;
-            while index * direction <= i2 * direction {
-                indices.push(index);
-                index += direction;
+                last <= -1
+            };
+            // Only the indices of the list are pushed: the range's ends are
+            // clamped to it first, so that a range reaching far past the
+            // list -- `-3000000000..-1`, taken from a value -- costs no more
+            // than the list (security review S2's S2-04: fish pushed every
+            // index of it before any limit). An index past the list selects
+            // nothing, so what is selected is the same.
+            let (from, to) = if forward {
+                (i1.max(1), i2.min(size))
+            } else {
+                (i1.min(size), i2.max(1))
+            };
+            // Both ends lie in 1..=size where the range is not empty, so
+            // their distance is a count of the list's elements.
+            let count = |low: i64, high: i64| usize::try_from(high - low + 1).unwrap_or(usize::MAX);
+            if forward && from <= to {
+                push_indices(indices, from..=to, count(from, to), limit)?;
+            } else if !forward && from >= to {
+                push_indices(indices, (to..=from).rev(), count(to, from), limit)?;
             }
             continue;
         }
 
-        indices.push(i1);
+        push_indices(indices, std::iter::once(i1), 1, limit)?;
     }
 
     Ok(source_positions[pos - 1] + 1)
 }
 
 /// Read the slice at the start of `input`, as [`parse_slice`] does, and
-/// report its error at `slice_start` plus the bad position.
+/// report its error at `slice_start` plus the bad position, or, where it
+/// selects more than `limit` elements (the documented limit of an
+/// expansion's results, `EXPANSION_LIMIT_DEFAULT`, for every slice), the
+/// expansion's overflow at `slice_start`.
 fn read_slice(
     input: &wstr,
     slice_start: usize,
     array_size: usize,
     unescaped: bool,
+    limit: usize,
     errors: &mut Option<&mut ParseErrorList>,
 ) -> Result<(Vec<i64>, usize), ExpandResult> {
     let mut indices = vec![];
-    match parse_slice(input, &mut indices, array_size, unescaped) {
+    match parse_slice(input, &mut indices, array_size, unescaped, limit) {
         Ok(length) => Ok((indices, length)),
-        Err((bad_pos, why)) => {
+        Err(SliceRefusal::Malformed(bad_pos, why)) => {
             append_syntax_error(errors, slice_start + bad_pos, why.text());
             Err(ExpandResult::make_error(STATUS_EXPAND_ERROR))
         }
+        Err(SliceRefusal::TooMany) => Err(append_overflow_error(errors, Some(slice_start))),
     }
 }
 
@@ -811,7 +898,14 @@ fn expand_variables(
         // If a variable is missing, behave as though we have one value, so that $var[1] always
         // works.
         let value_count = source.as_ref().map_or(1, VariableSource::len);
-        match read_slice(&instr[name_end..], name_end, value_count, true, errors) {
+        match read_slice(
+            &instr[name_end..],
+            name_end,
+            value_count,
+            true,
+            EXPANSION_LIMIT_DEFAULT,
+            errors,
+        ) {
             Ok((indices, length)) => {
                 name_and_slice_end = name_end + length;
                 slice = Some(indices);
@@ -978,9 +1072,17 @@ impl BraceScan {
 }
 
 /// Perform brace expansion, placing the expanded strings into `out`.
+///
+/// The first item that fails -- past the result limit, or with a syntax
+/// error -- ends the expansion with its result, and a cancellation is
+/// answered before each item: the work stops where the results would
+/// (security review S2's S2-03; fish went on through every alternative and
+/// dropped their results, so that past the limit an argument was cut short
+/// with status 0 while its work grew exponentially).
 fn expand_braces(
     input: WString,
     flags: ExpandFlags,
+    ctx: &OperationContext<'_>,
     out: &mut CompletionReceiver,
     errors: &mut Option<&mut ParseErrorList>,
 ) -> ExpandResult {
@@ -1001,7 +1103,7 @@ fn expand_braces(
             }
             synth.push(BRACE_END);
 
-            return expand_braces(synth, ExpandFlags::FAIL_ON_CMDSUBST, out, errors);
+            return expand_braces(synth, ExpandFlags::FAIL_ON_CMDSUBST, ctx, out, errors);
         }
         syntax_error = true;
     }
@@ -1023,20 +1125,20 @@ fn expand_braces(
         return add_expanded(out, input, errors);
     };
 
-    expand_brace_items(&input, brace_begin, brace_end, flags, out, errors);
-    ExpandResult::ok()
+    expand_brace_items(&input, (brace_begin, brace_end), flags, ctx, out, errors)
 }
 
-/// Expand each item of the brace pair from `brace_begin` to `brace_end`, with
-/// the text before and after the pair.
+/// Expand each item of the brace pair at `(brace_begin, brace_end)`, with
+/// the text before and after the pair; the first item's failure or a
+/// cancellation ends it, as [`expand_braces`] says.
 fn expand_brace_items(
     input: &wstr,
-    brace_begin: usize,
-    brace_end: usize,
+    (brace_begin, brace_end): (usize, usize),
     flags: ExpandFlags,
+    ctx: &OperationContext<'_>,
     out: &mut CompletionReceiver,
     errors: &mut Option<&mut ParseErrorList>,
-) {
+) -> ExpandResult {
     let length_preceding_braces = brace_begin;
     let length_following_braces = input.len() - brace_end - 1;
     let tot_len = length_preceding_braces + length_following_braces;
@@ -1058,7 +1160,13 @@ fn expand_brace_items(
             whole_item.push_utfstr(&input[..length_preceding_braces]);
             whole_item.push_utfstr(&item);
             whole_item.push_utfstr(&input[brace_end + 1..]);
-            _ = expand_braces(whole_item, flags, out, errors);
+            if ctx.check_cancel() {
+                return ExpandResult::new(ExpandResultCode::Cancel);
+            }
+            let result = expand_braces(whole_item, flags, ctx, out, errors);
+            if result.failed() || result == ExpandResultCode::Cancel {
+                return result;
+            }
 
             item_begin = pos + 1;
             if pos == brace_end {
@@ -1074,6 +1182,7 @@ fn expand_brace_items(
             depth -= 1;
         }
     }
+    ExpandResult::ok()
 }
 
 /// The text a failed command substitution's exit status stands for.
@@ -1168,6 +1277,7 @@ pub fn expand_cmdsubst(
             tail_begin,
             sub_res.len(),
             false,
+            EXPANSION_LIMIT_DEFAULT,
             errors,
         ) {
             Ok(slice) => slice,
@@ -1192,7 +1302,18 @@ pub fn expand_cmdsubst(
         tail.insert(0, '"');
     }
 
-    _ = expand_cmdsubst(tail, ctx, &mut tail_expand_recv, errors); // TODO: offset error locations
+    // The tail's failure is the word's, as the head's is (security review
+    // S2's S2-08: fish dropped it, and the word expanded to nothing with
+    // status 0). Its errors' places are the tail's, moved to the input's:
+    // the tail begins at `tail_begin`, after the quote put back in front.
+    let mut tail_errors = errors.as_ref().map(|_| ParseErrorList::new());
+    let tail_result = expand_cmdsubst(tail, ctx, &mut tail_expand_recv, &mut tail_errors.as_mut());
+    if let (Some(errors), Some(tail_errors)) = (errors.as_mut(), tail_errors) {
+        append_tail_errors(errors, tail_errors, tail_begin - usize::from(is_quoted));
+    }
+    if tail_result.failed() || tail_result == ExpandResultCode::Cancel {
+        return tail_result;
+    }
     let tail_expand = tail_expand_recv.take();
 
     // Combine the result of the current command substitution with the result of the recursive tail
@@ -1229,6 +1350,24 @@ pub fn expand_cmdsubst(
     }
 
     ExpandResult::ok()
+}
+
+/// Appends to `errors` the errors of a word's tail, which begins at `tail_start` of the word:
+/// their places moved from the tail's to the word's, and a substitution's error recorded
+/// once, as `append_cmdsub_error` records it.
+fn append_tail_errors(
+    errors: &mut ParseErrorList,
+    mut tail_errors: ParseErrorList,
+    tail_start: usize,
+) {
+    parse_error_offset_source_start(&mut tail_errors, tail_start);
+    for error in tail_errors {
+        if error.code != ParseErrorCode::CmdSubst
+            || !errors.iter().any(|recorded| recorded.text == error.text)
+        {
+            errors.push(error);
+        }
+    }
 }
 
 /// The output of a quoted command substitution as one string: its lines
@@ -1541,9 +1680,22 @@ impl<'a, 'b, 'c> Expander<'a, 'b, 'c> {
         }
     }
 
-    /// The stage of braces.
-    fn stage_braces(&mut self, input: WString, out: &mut CompletionReceiver) -> ExpandResult {
-        expand_braces(input, self.flags, out, self.errors)
+    /// The stage of braces: expand them, or turn their characters back
+    /// where braces are skipped.
+    fn stage_braces(&mut self, mut input: WString, out: &mut CompletionReceiver) -> ExpandResult {
+        if self.flags.skip_braces {
+            for c in input.as_char_slice_mut() {
+                *c = match *c {
+                    BRACE_BEGIN => '{',
+                    BRACE_END => '}',
+                    BRACE_SEP => ',',
+                    BRACE_SPACE => ' ',
+                    other => other,
+                };
+            }
+            return add_expanded(out, input, self.errors);
+        }
+        expand_braces(input, self.flags, self.ctx, out, self.errors)
     }
 
     /// The stage of the home directory and `%self`, after the internal separators are removed.

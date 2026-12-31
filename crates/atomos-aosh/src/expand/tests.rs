@@ -106,13 +106,18 @@ fn parser_with(variables: &[(&str, &[&str])]) -> TestParser {
 }
 
 mod braces {
+    use std::rc::Rc;
+
     use rand::RngExt as _;
 
     use super::{
-        ExpandFlags, ExpandResultCode, SmallRng, UnescapeFlags, UnescapeStringStyle, expand_braces,
-        property, unescape_string, wide, words_alone,
+        Cell, ExpandFlags, ExpandResultCode, SmallRng, UnescapeFlags, UnescapeStringStyle,
+        expand_braces, property, unescape_string, wide, words_alone,
     };
-    use crate::{complete::CompletionReceiver, parse_constants::ParseErrorList, prelude::*};
+    use crate::{
+        builtins::STATUS_EXPAND_ERROR, complete::CompletionReceiver,
+        operation_context::OperationContext, parse_constants::ParseErrorList, prelude::*,
+    };
 
     /// Verifies: REQ-SHELL-47. Technique: partition. Oracle: reference.
     ///
@@ -180,6 +185,7 @@ mod braces {
             let result = expand_braces(
                 unescaped(input),
                 ExpandFlags::default(),
+                &OperationContext::empty(),
                 &mut output,
                 &mut Some(&mut list),
             );
@@ -206,6 +212,7 @@ mod braces {
                     for_completions: true,
                     ..ExpandFlags::default()
                 },
+                &OperationContext::empty(),
                 &mut output,
                 &mut None,
             );
@@ -213,6 +220,78 @@ mod braces {
             let words: Vec<WString> = output.take().into_iter().map(|c| c.completion).collect();
             assert_eq!(words, wide(&[expected]), "{input}");
         }
+    }
+
+    /// `groups` brace lists of two elements in a row after an `x`, unescaped:
+    /// a word of 2 to the power of `groups` words.
+    fn doubling(groups: usize) -> WString {
+        unescaped(&format!("x{}", "{a,b}".repeat(groups)))
+    }
+
+    /// A context of no variables whose cancellation is asked through
+    /// `polls`, counting each question, and is answered yes from the
+    /// `cancel_from`th on.
+    fn polled(polls: &Rc<Cell<usize>>, cancel_from: usize) -> OperationContext<'static> {
+        let mut ctx = OperationContext::empty();
+        let polls = Rc::clone(polls);
+        ctx.cancel_checker = Box::new(move || {
+            polls.set(polls.get() + 1);
+            polls.get() >= cancel_from
+        });
+        ctx
+    }
+
+    /// Verifies: REQ-SHELL-500 (S2-03; aoshf1's fuzz finding). Technique:
+    /// boundary (30 lists, 2^30 words, against a bound of 1,024).
+    /// Oracle: specification (`doc_src/language.rst`: an expansion past
+    /// the limit is refused, "Expansion produced too many results"); the
+    /// work done is counted by the cancellation's polls, one per element.
+    #[test]
+    fn braces_past_the_limit_are_refused_once_and_their_work_ends_there() {
+        let polls = Rc::new(Cell::new(0));
+        let ctx = polled(&polls, usize::MAX);
+        let mut output = CompletionReceiver::new(EXPANSION_LIMIT);
+        let mut list = ParseErrorList::new();
+        let result = expand_braces(
+            doubling(30),
+            ExpandFlags::default(),
+            &ctx,
+            &mut output,
+            &mut Some(&mut list),
+        );
+        assert_eq!(result.result, ExpandResultCode::Error);
+        assert_eq!(result.status, STATUS_EXPAND_ERROR);
+        let texts: Vec<WString> = list.into_iter().map(|error| error.text).collect();
+        assert_eq!(texts, wide(&["Expansion produced too many results"]));
+        // A depth-first walk to the limit's next word visits each of the
+        // words before it and the lists above them: at most twice the
+        // words, and the 30 lists of the way down.
+        let bound = 2 * (EXPANSION_LIMIT + 1) + 2 * 30;
+        assert!(
+            (EXPANSION_LIMIT..=bound).contains(&polls.get()),
+            "{} polls",
+            polls.get()
+        );
+    }
+
+    /// Verifies: REQ-SHELL-500 (S2-03). Technique: state-transition
+    /// (cancelled at the 100th element). Oracle: specification (a
+    /// cancelled expansion ends, `ExpandResultCode::Cancel`).
+    #[test]
+    fn a_cancelled_brace_expansion_ends_at_once() {
+        let polls = Rc::new(Cell::new(0));
+        let ctx = polled(&polls, 100);
+        let mut output = CompletionReceiver::new(EXPANSION_LIMIT);
+        let result = expand_braces(
+            doubling(30),
+            ExpandFlags::default(),
+            &ctx,
+            &mut output,
+            &mut None,
+        );
+        assert_eq!(result.result, ExpandResultCode::Cancel);
+        assert_eq!(polls.get(), 100);
+        assert!(output.take().len() < 100);
     }
 
     /// The receiver's bound in these tests: far above what they expand to.
@@ -452,8 +531,10 @@ mod wildcards {
     ///
     /// fish 4.10.0's `tests/checks/glob.fish`: hidden names only by a dot,
     /// a trailing slash only directories, `**` at any depth (and a literal
-    /// `**/` in the same directory too, fish-shell issue 7222), a symbolic
-    /// link descended as a directory of its own, a link loop only once.
+    /// `**/` in the same directory too, fish-shell issue 7222), a link loop
+    /// only once. A symbolic link to a directory, which fish descended as a
+    /// directory of its own, is not descended into under `**`
+    /// (REQ-SHELL-503, S2-05: the coordinator's answer to S2's Q1).
     #[test]
     fn fish_s_glob_checks_hold() {
         let _serial = serial();
@@ -471,7 +552,7 @@ mod wildcards {
         std::os::unix::fs::symlink("../dir1/child1", tree.root.path().join("dir2/link2")).unwrap();
         assert_eq!(
             tree.expand_here("**/anyfile"),
-            names(&["dir1/child1/anyfile", "dir2/link2/anyfile"])
+            names(&["dir1/child1/anyfile"])
         );
 
         let tree = Tree::of(&["dir1/child2/grandchild1/differentfile"]);
@@ -777,7 +858,9 @@ mod wildcards {
 }
 
 mod variables {
-    use super::{ExpandFlags, ExpandResultCode, expand_in, parser_with, wide, words};
+    use rand::RngExt as _;
+
+    use super::{ExpandFlags, ExpandResultCode, SmallRng, expand_in, parser_with, wide, words};
     use crate::{
         history::{History, HistoryId, MemoryHistoryId},
         prelude::*,
@@ -1060,6 +1143,154 @@ mod variables {
         }
     }
 
+    /// The elements of a list of `size` a slice `[first..last]` selects,
+    /// by their positions, read off the language's rules rather than
+    /// computed as the expander does: a negative index counts from the
+    /// list's end (`doc_src/language.rst`, Slices); a range runs from its
+    /// first end to its last, backwards where only its first end is
+    /// negative or both are of one sign and the first is the greater, and
+    /// selects those of the list's positions it passes (none where it is
+    /// forced to run away from its last end).
+    fn selected_positions(size: i64, first: i64, last: i64) -> Vec<i64> {
+        let position = |index: i64| {
+            if index > 0 {
+                i128::from(index)
+            } else {
+                i128::from(size) + i128::from(index) + 1
+            }
+        };
+        let (from, to) = (position(first), position(last));
+        let backwards = if (first > 0) == (last > 0) {
+            from > to
+        } else {
+            first < 0
+        };
+        // A range forced the other way than its ends lie passes nothing.
+        let passed = |k: i64| {
+            let k = i128::from(k);
+            if backwards {
+                to <= k && k <= from
+            } else {
+                from <= k && k <= to
+            }
+        };
+        let mut positions: Vec<i64> = (1..=size).filter(|&k| passed(k)).collect();
+        if backwards {
+            positions.reverse();
+        }
+        positions
+    }
+
+    /// Verifies: REQ-SHELL-501 (S2-04). Technique: boundary (each end at
+    /// `i64::MIN`, past the start, -1, 1, the last, past the end and
+    /// `i64::MAX`, in both directions). Oracle: specification
+    /// (`selected_positions`: the positions a range passes, of the list's).
+    #[test]
+    fn a_range_s_ends_anywhere_select_only_the_list_s_elements() {
+        let _serial = serial();
+        test_init();
+        let letters = ["a", "b", "c"];
+        let mut parser = parser_with(&[("abc", &letters)]);
+        let ends = [i64::MIN, -4, -1, 1, 3, 4, i64::MAX];
+        for first in ends {
+            for last in ends {
+                let expected: Vec<&str> = selected_positions(3, first, last)
+                    .into_iter()
+                    .map(|k| letters[usize::try_from(k - 1).unwrap()])
+                    .collect();
+                let input = format!("$abc[{first}..{last}]");
+                assert_eq!(words(&mut parser, &input), wide(&expected), "{input}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-SHELL-501 (S2-04). Technique: property (lists of 0 to
+    /// 6 elements, ends from -9 to 9). Oracle: specification
+    /// (`selected_positions`).
+    #[test]
+    fn generated_ranges_select_as_the_language_s_rules_say() {
+        let _serial = serial();
+        test_init();
+        let values = ["1", "2", "3", "4", "5", "6"];
+        property(
+            "generated_ranges_select_as_the_language_s_rules_say",
+            |rng| {
+                let end = |rng: &mut SmallRng| {
+                    let index: i64 = rng.random_range(1..=9);
+                    if rng.random_bool(0.5) { -index } else { index }
+                };
+                (rng.random_range(0..=6_usize), end(rng), end(rng))
+            },
+            |&(size, first, last)| {
+                let mut parser = parser_with(&[("list", &values[..size])]);
+                let input = format!("$list[{first}..{last}]");
+                let expected: Vec<String> =
+                    selected_positions(i64::try_from(size).unwrap_or(0), first, last)
+                        .iter()
+                        .map(i64::to_string)
+                        .collect();
+                let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+                let actual = words(&mut parser, &input);
+                if actual == wide(&expected) {
+                    Ok(())
+                } else {
+                    Err(format!("{input} of {size}: {actual:?}, not {expected:?}"))
+                }
+            },
+        );
+    }
+
+    /// Verifies: REQ-SHELL-501 (S2-04, its reproduction: probe 4, E-F1).
+    /// Technique: boundary. Oracle: specification (an index past the list
+    /// selects nothing; a missing variable slices as one value).
+    #[test]
+    fn a_range_of_billions_taken_from_a_value_selects_the_list_alone() {
+        let _serial = serial();
+        test_init();
+        let mut parser = parser_with(&[("a", &["x"]), ("n", &["-3000000000..-1"])]);
+        assert_eq!(words(&mut parser, "$a[$n]"), wide(&["x"]));
+        assert_eq!(words(&mut parser, "\"$a[$n]\""), wide(&["x"]));
+        assert_eq!(words(&mut parser, "$nosuch[-1..-3000000000]"), wide(&[]));
+    }
+
+    /// Verifies: REQ-SHELL-501 (S2-04). Technique: boundary (a slice of
+    /// 524,288 elements, and of one more). Oracle: specification
+    /// (`doc_src/language.rst`: an expansion past its limit of 524,288
+    /// results is refused, "Expansion produced too many results").
+    #[test]
+    fn a_slice_selecting_past_the_expansion_limit_is_refused() {
+        let _serial = serial();
+        test_init();
+        let values: Vec<String> = (1..=1024).map(|i| i.to_string()).collect();
+        let values: Vec<&str> = values.iter().map(String::as_str).collect();
+        // `$IFS` as the Shell starts with it, which splits a substitution's
+        // output into lines.
+        let mut parser = parser_with(&[("list", &values), ("IFS", &["\n \t"])]);
+        // 512 whole ranges of 1,024 are the limit, quoted (one word) or not.
+        let at_limit = "1..-1 ".repeat(512);
+        let (result, words, _) = expand_in(
+            &mut parser,
+            &format!("\"$list[{at_limit}]\""),
+            ExpandFlags::default(),
+        );
+        assert_eq!(result, ExpandResultCode::Ok);
+        assert_eq!(words.len(), 1);
+        for input in [
+            format!("$list[{at_limit} 1]"),
+            format!("\"$list[{at_limit} 1]\""),
+            format!("(printf '%s\\n' $list)[{at_limit} 1]"),
+        ] {
+            let (result, words, errors) = expand_in(&mut parser, &input, ExpandFlags::default());
+            assert_eq!(result, ExpandResultCode::Error, "{input}");
+            assert!(words.is_empty(), "{input}");
+            assert_eq!(
+                errors,
+                wide(&["Expansion produced too many results"]),
+                "{input}"
+            );
+        }
+    }
+
     /// Verifies: REQ-SHELL-49. Technique: partition. Oracle: reference.
     ///
     /// fish 4.10.0's `tests/checks/expansion.fish` and `slices.fish`: the
@@ -1143,11 +1374,12 @@ mod substitutions {
     use std::sync::atomic::Ordering;
 
     use super::{
-        ExpandFlags, ExpandResultCode, expand_in, expand_one, expand_to_command_and_args,
-        expand_to_receiver, parser_with, wide, words,
+        ExpandFlags, ExpandResultCode, expand_in, expand_one, expand_string,
+        expand_to_command_and_args, expand_to_receiver, parser_with, wide, words,
     };
     use crate::{
-        complete::CompletionReceiver,
+        builtins::STATUS_READ_TOO_MUCH,
+        complete::{CompletionList, CompletionReceiver},
         env::READ_BYTE_LIMIT,
         operation_context::{EXPANSION_LIMIT_DEFAULT, OperationContext, no_cancel},
         parse_constants::ParseErrorList,
@@ -1410,6 +1642,58 @@ mod substitutions {
             assert_eq!(errors, wide(&[*text]), "{input}");
         }
     }
+
+    /// Verifies: REQ-SHELL-502 (S2-08, its reproduction: probe 4, E-F4).
+    /// Technique: partition (the failing substitution second in a word,
+    /// unquoted and quoted). Oracle: reference (fish 4.10.0's
+    /// `tests/checks/cmdsub-limit.fish`: output beyond `fish_read_limit`
+    /// fails the substitution with its text) and specification (a word
+    /// fails where a substitution in it fails, wherever it stands; the
+    /// error names the failing substitution's place).
+    #[test]
+    fn a_failing_second_substitution_fails_its_word_at_its_place() {
+        let _serial = serial();
+        test_init();
+        let mut parser = parser_with(&[("IFS", &[IFS])]);
+        let before = READ_BYTE_LIMIT.swap(4, Ordering::Relaxed);
+        let cases = [
+            ("(echo ok)(printf '%s' abcdefgh)", 9),
+            ("\"$(echo ok)$(printf '%s' abcdefgh)\"", 12),
+            ("a(echo ok)b(echo ok)c(printf '%s' abcdefgh)", 21),
+        ];
+        let mut outcomes = Vec::new();
+        for (input, _) in cases {
+            let mut output = CompletionList::new();
+            let mut errors = ParseErrorList::new();
+            let ctx = &mut OperationContext::foreground(
+                &mut parser,
+                Box::new(no_cancel),
+                EXPANSION_LIMIT_DEFAULT,
+            );
+            let result = expand_string(
+                WString::from(input),
+                &mut output,
+                ExpandFlags::default(),
+                ctx,
+                Some(&mut errors),
+            );
+            outcomes.push((result, output, errors));
+        }
+        READ_BYTE_LIMIT.store(before, Ordering::Relaxed);
+        for ((input, place), (result, output, errors)) in cases.iter().zip(outcomes) {
+            assert_eq!(result.result, ExpandResultCode::Error, "{input}");
+            assert_eq!(result.status, STATUS_READ_TOO_MUCH, "{input}");
+            assert!(output.is_empty(), "{input}");
+            let found: Vec<(WString, usize)> = errors
+                .into_iter()
+                .map(|error| (error.text, error.source_start))
+                .collect();
+            assert_eq!(found, [(WString::from(TOO_MUCH), *place)], "{input}");
+        }
+    }
+
+    /// The text of a substitution whose output passed `fish_read_limit`.
+    const TOO_MUCH: &str = "Too much data emitted by command substitution so it was discarded";
 
     /// Verifies: REQ-SHELL-50. Technique: boundary. Oracle: specification.
     ///
@@ -2051,6 +2335,40 @@ fn an_expansion_past_its_limit_is_refused() {
         Some(&mut errors),
     );
     assert_eq!(res, ExpandResultCode::Error);
+    let texts: Vec<WString> = errors.into_iter().map(|error| error.text).collect();
+    assert_eq!(texts, wide(&["Expansion produced too many results"]));
+}
+
+/// Verifies: REQ-SHELL-500 (S2-03, its reproduction: probe 4, `count`
+/// of 20 lists printed 524,288 with status 0). Technique: boundary (2^19
+/// words, within the limit; 2^20, past it). Oracle: specification
+/// (`doc_src/language.rst`: an expansion past its limit of 524,288 results
+/// is refused, "Expansion produced too many results", status 121).
+#[test]
+fn twenty_brace_lists_are_refused_past_the_documented_limit() {
+    let _serial = serial();
+    test_init();
+    let mut parser = TestParser::new();
+    let (result, words, _) = expand_in(&mut parser, &"{a,b}".repeat(19), ExpandFlags::default());
+    assert_eq!(result, ExpandResultCode::Ok);
+    assert_eq!(words.len(), 1 << 19);
+    let mut output = CompletionList::new();
+    let mut errors = ParseErrorList::new();
+    let ctx = &mut OperationContext::foreground(
+        &mut parser,
+        Box::new(no_cancel),
+        EXPANSION_LIMIT_DEFAULT,
+    );
+    let result = expand_string(
+        WString::from("{a,b}".repeat(20).as_str()),
+        &mut output,
+        ExpandFlags::default(),
+        ctx,
+        Some(&mut errors),
+    );
+    assert_eq!(result.result, ExpandResultCode::Error);
+    assert_eq!(result.status, crate::builtins::STATUS_EXPAND_ERROR);
+    assert_eq!(output.len(), 0);
     let texts: Vec<WString> = errors.into_iter().map(|error| error.text).collect();
     assert_eq!(texts, wide(&["Expansion produced too many results"]));
 }

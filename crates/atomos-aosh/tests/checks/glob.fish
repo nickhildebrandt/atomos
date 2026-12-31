@@ -1,4 +1,7 @@
 # RUN: %fish %s
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: `**` no
+# longer descends into symbolically linked directories, REQ-SHELL-503
+# (GPLv2 2(a) notice).
 
 set -l oldpwd $PWD
 cd (mktemp -d)
@@ -22,15 +25,18 @@ string join \n */ | sort
 # CHECK: abc2/
 rm -Rf *
 
-# Symlinks are descended into independently.
+# A symlinked directory is listed by its name but not descended into by
+# `**` (REQ-SHELL-503); a link the pattern names is followed.
 # Here dir2/link2 is symlinked to dir1/child1.
-# The contents of dir2 will be explored twice.
 mkdir -p dir1/child1
 touch dir1/child1/anyfile
 mkdir dir2
 ln -s ../dir1/child1 dir2/link2
 string join \n **/anyfile | sort
 # CHECK: dir1/child1/anyfile
+string join \n dir2/** | sort
+# CHECK: dir2/link2
+string join \n dir2/link2/** | sort
 # CHECK: dir2/link2/anyfile
 
 # But symlink loops only get explored once.
