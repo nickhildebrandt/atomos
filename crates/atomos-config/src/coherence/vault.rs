@@ -6,15 +6,83 @@
 
 use super::Anchor;
 use crate::error::{Contradiction, Error};
+use crate::schema::networks::Served;
 use crate::schema::vault::Unlock;
 use crate::schema::{Config, Target, at as location};
 
 /// Every check about the `vault` block.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
+    // First: a vault written for the front alone would be refused below as
+    // opened for nothing, which sends the reader to the wrong line.
+    dns_over_tls_is_served_where_the_intermediate_is_carried(path, config)?;
     what_needs_a_vault_says_how_it_opens(path, config)?;
     a_vault_opens_for_something(path, config)?;
     the_way_it_opens_is_the_targets(path, config)?;
     Ok(())
+}
+
+/// The resolver's front serves DNS over TLS only on a machine that carries
+/// its issuing intermediate for its clock already (decision 0392 point 2,
+/// as amended 2027-01-01; REQ-VAULT-365): the front's certificate is issued
+/// from that intermediate, and no machine is issued one for the front
+/// alone. A machine that serves the DNS of a network under the instance's
+/// domain and the time of none -- its networks' `without` leaving `ntp`
+/// out -- would serve DNS over TLS with nothing to issue its certificate
+/// from: the keyring would give the front nothing, and the front would
+/// stop at every start.
+fn dns_over_tls_is_served_where_the_intermediate_is_carried(
+    path: &str,
+    config: &Config,
+) -> Result<(), Error> {
+    if crate::schema::vault::carries_issuing(config)
+        || crate::schema::dns::served_names(config).is_none()
+    {
+        return Ok(());
+    }
+    // Every network that serves DNS here leaves the clock out: a network
+    // this machine provides serves time unless its `without` names it.
+    let Some((network, left_out)) = config
+        .networks
+        .iter()
+        .filter(|network| network.serves(Served::Dns))
+        .find_map(|network| {
+            let left_out = network
+                .without
+                .iter()
+                .find(|without| without.value == Served::Ntp)?;
+            Some((network, left_out))
+        })
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is served DNS over TLS, and this machine carries no issuing intermediate to \
+             issue its certificate from: it serves the time of no network",
+            network.name.value
+        ),
+        primary: Anchor {
+            file: None,
+            location: location(left_out),
+            field: "networks.without".to_owned(),
+            note: "ntp: the clock left out, and with it the intermediate".to_owned(),
+        },
+        related: vec![Anchor {
+            file: None,
+            location: location(&network.role),
+            field: "networks.role".to_owned(),
+            note: "this machine serves DNS, and over TLS, on this network".to_owned(),
+        }],
+        remedy: format!(
+            "serve the clock on {:?} too, taking `ntp` out of its `without`: the certificate of \
+             DNS over TLS is issued from the intermediate a machine carries for its clock, and \
+             none is carried for DNS over TLS alone (decision 0392 point 2) -- or leave its DNS \
+             out as well, `without: [dns, ntp]`",
+            network.name.value
+        ),
+    }
+    .at())
 }
 
 /// What needs a vault, and where it is written: the first secret
