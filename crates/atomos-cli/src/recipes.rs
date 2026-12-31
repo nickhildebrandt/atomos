@@ -15,7 +15,13 @@
 //! one every build of the same inputs finds, whatever it signs with. No
 //! image, no record and no key is written. Two runs that ask for one recipe
 //! at once build it once: the second waits for the first's result
-//! ([`atomos_engine::store::Cache::recipe_making`]).
+//! ([`atomos_engine::store::Cache::recipe_making`]). A machine of a project
+//! is planned on the project's lock list as its build takes it -- the state
+//! of Debian's archive the list names, and the packages it pins -- read and
+//! never written back: the packages of a recipe's environment are those the
+//! project's build resolves, so that the recipes laid are the ones its build
+//! asks for, not the archive's as it is now (row 4d541fe593 of the open
+//! reds).
 
 use std::path::{Path, PathBuf};
 
@@ -82,6 +88,9 @@ fn made(
     (registry, opening): (&Registry, Opening<'_>),
     route: &Route,
 ) -> Result<(String, Prebuilt), Error> {
+    // The project's lock list, as its build takes it by default; nothing
+    // here writes it back, as no image is made.
+    let taking = crate::lock::taken(place, crate::lock::Taken::Kept, false)?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // Bound as a build binds it, from beside the project; a public half the
@@ -124,7 +133,10 @@ fn made(
             (config, registry, &sources),
             (sandbox.as_ref(), &signer),
             &store,
-            prepared,
+            prepared.locked(crate::lock::locking(
+                taking.as_ref(),
+                &config.name.value.to_string(),
+            )),
             &atomos_engine::progress::Silent,
         )
         .with_context(|| format!("{display}: building its recipes"))
@@ -391,6 +403,59 @@ mod tests {
         assert!(
             why.contains(": working out what to build") && why.contains("planning: no plan"),
             "{why}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-710. Technique: error guessing -- a machine of a
+    /// project whose lock list is no lock list. Oracle: decision 0082 -- a
+    /// build of a project's machine takes its lock list, and one that does
+    /// not read is refused, named, before anything runs; the recipes take
+    /// it as the build does, and never write it. That a list that reads is
+    /// what the recipes are planned on asks the archive, and is the QEMU
+    /// test `reproduced`'s, served-only: red without it.
+    #[test]
+    fn a_project_s_lock_list_that_does_not_read_refuses_its_recipes_and_stays_as_it_was() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-recipes-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = directory.path().join("atomos.project.yaml");
+        let file = directory.path().join("gw.atomos.yaml");
+        std::fs::write(&project, atomos_config::recommended::project_of("")).expect("the project");
+        std::fs::write(&file, "target: vm\n").expect("the machine");
+        atomos_config::recommended::write(directory.path()).expect("its choices written");
+        let lock = directory.path().join("atomos.project.lock");
+        std::fs::write(&lock, "no lock list\n").expect("written");
+        let place = Place::Machine {
+            project: crate::reading::resolution(&project).expect("the project reads"),
+            name: "gw".to_owned(),
+            file,
+            whole: false,
+        };
+        let registry = atomos_modulekit::registry::Registry::new(compiling(false), |_| {
+            atomos_modulekit::registry::Derived::new([1; 32], false)
+        })
+        .expect("registers");
+        let opening = |_: &std::path::Path| -> Result<
+            Box<dyn atomos_modulekit::sandbox::Sandbox>,
+            anyhow::Error,
+        > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
+        let route = atomos_output::Output::new(false).route("Recipes of gw");
+        let cache = directory.path().join("cache");
+        let why = made(&place, (Some(&cache), false), (&registry, &opening), &route)
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(error.as_ref()))
+            .expect_err("no lock list");
+        assert!(
+            why.contains(&format!("reading the lock list {}", lock.display()))
+                && why.contains("it is not as this atomos writes one"),
+            "{why}"
+        );
+        assert!(!cache.exists(), "nothing run before it");
+        // Read, never written back.
+        assert_eq!(
+            std::fs::read_to_string(&lock).expect("the list"),
+            "no lock list\n"
         );
     }
 
