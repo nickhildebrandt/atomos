@@ -251,8 +251,11 @@ request's `Proxy:` header, the attack known as *httpoxy*. An `https://`
 address is asked through a `CONNECT` tunnel (RFC 9110, section 9.3.6),
 with TLS to the host itself inside it: the proxy sees the host's name and
 nothing of what is said, and the host's certificate is verified as
-without a proxy. A plain `http://` address is asked of the proxy in
-absolute form (RFC 9112, section 3.2.2), `GET http://deb.debian.org/...`,
+without a proxy. Any success the proxy answers the `CONNECT` with opens
+the tunnel, whatever `Content-Length` or `Transfer-Encoding` it names:
+such an answer has no content, and what follows it is the tunnel's. A
+plain `http://` address is asked of the proxy in absolute form (RFC 9112,
+section 3.2.2), `GET http://deb.debian.org/...`,
 as apt and curl ask, so a proxy that admits tunnels to port 443 alone
 still serves Debian's archive. The proxy is chosen for each request by
 its own scheme, a redirect's included. The build machine never looks up a

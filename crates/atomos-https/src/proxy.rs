@@ -539,24 +539,22 @@ impl Proxy {
     }
 
     /// What this proxy answered a `CONNECT` with, its head read whole:
-    /// whether the tunnel is open -- a `2xx` that frames no content -- or
-    /// why not.
+    /// whether the tunnel is open -- any `2xx` -- or why not.
+    ///
+    /// A `2xx` to `CONNECT` has no content, and its `Content-Length` and
+    /// `Transfer-Encoding` are ignored, as a client must (RFC 9110 section
+    /// 9.3.6, RFC 9112 section 6.3 rule 2; decision 0405 point 8 as
+    /// amended 2026-12-31): whatever the proxy sends after the head is the
+    /// tunnel's, handed to TLS as it came, which refuses what is no
+    /// server's handshake.
     ///
     /// # Errors
     ///
-    /// [`Untunnelled`]: a status that is not `2xx`, or a `2xx` that frames
-    /// content ([`Untunnelled::Framed`]).
+    /// [`Untunnelled`]: a status that is not `2xx`.
     pub fn opened(&self, answer: &Response) -> Result<(), Untunnelled> {
         let proxy = self.to_string();
         let line = answer.line().to_string();
         match answer.status() {
-            200..=299
-                if ["Content-Length", "Transfer-Encoding"]
-                    .iter()
-                    .any(|name| answer.fields().get(name).is_some()) =>
-            {
-                Err(Untunnelled::Framed { proxy, line })
-            }
             200..=299 => Ok(()),
             407 => Err(Untunnelled::Unauthorised { proxy, line }),
             status => Err(Untunnelled::Refused {
@@ -702,17 +700,6 @@ pub enum Untunnelled {
         /// Why what it sent does not read.
         why: atomos_http::Error,
     },
-    /// A `2xx` that frames content -- `Content-Length` or
-    /// `Transfer-Encoding` -- which an answer that opens a tunnel has none
-    /// of (RFC 9110 section 9.3.6): the bytes after its head would be read
-    /// as the tunnel's, or the tunnel's as its content.
-    #[error("the proxy {proxy} answered its tunnel with content: {line}")]
-    Framed {
-        /// The proxy.
-        proxy: String,
-        /// Its status line.
-        line: String,
-    },
     /// An answer whose head reads but which is no HTTP/1.1 answer the
     /// client's machine takes: two framings, a switch, too many interim
     /// answers.
@@ -749,10 +736,7 @@ impl Untunnelled {
     #[must_use]
     pub fn lasting(&self) -> bool {
         match self {
-            Self::Unauthorised { .. }
-            | Self::Statusless { .. }
-            | Self::Unanswered { .. }
-            | Self::Framed { .. } => true,
+            Self::Unauthorised { .. } | Self::Statusless { .. } | Self::Unanswered { .. } => true,
             Self::Refused { status, .. } => (400..=499).contains(status),
             Self::Closed { .. } | Self::Unreached { .. } => false,
         }
@@ -1240,6 +1224,12 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-289. Technique: partition. Oracle: specification.
+    ///
+    /// A `2xx` to `CONNECT` opens the tunnel whatever framing fields it
+    /// carries, in either case, alone and together, which a client ignores
+    /// (RFC 9110 section 9.3.6, RFC 9112 section 6.3 rule 2); any other
+    /// status is refused in the proxy's words.
     #[test]
     fn a_tunnel_is_open_on_a_success_and_refused_with_the_proxys_words() {
         let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
@@ -1247,22 +1237,12 @@ mod tests {
             &b"HTTP/1.1 200 Connection established\r\n\r\n"[..],
             b"HTTP/1.1 204\r\n\r\n",
             b"HTTP/1.1 299 \r\n\r\n",
-        ] {
-            assert_eq!(proxy.opened(&answer(head)), Ok(()), "{head:?}");
-        }
-        // The breaker of a proxy's answer with a body: a `2xx` that frames
-        // content opens no tunnel, whichever field frames it, and is the
-        // proxy's own refusal.
-        for head in [
-            &b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n"[..],
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n",
             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
             b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n",
         ] {
-            let framed = proxy.opened(&answer(head)).expect_err("framed");
-            assert!(matches!(framed, Untunnelled::Framed { .. }), "{head:?}");
-            assert!(framed.lasting());
-            let said = atomos_error::said(&framed);
-            assert!(!said.contains("secret"), "{said}");
+            assert_eq!(proxy.opened(&answer(head)), Ok(()), "{head:?}");
         }
         let refused = proxy
             .opened(&answer(b"HTTP/1.1 403 Forbidden\r\n\r\n"))
@@ -1418,14 +1398,18 @@ mod tests {
             prop_assert!(!proxy.sparing("*").expect("reads").takes(&host, port));
         }
 
+        /// Verifies: REQ-CRYPTO-289. Technique: property. Oracle: specification.
+        ///
         /// A status line of `HTTP/1.1` and three digits opens a tunnel
-        /// for a `2xx` alone, and is refused with its status otherwise.
+        /// for a `2xx` alone, whatever framing fields follow it, and is
+        /// refused with its status otherwise.
         #[test]
         fn a_status_line_opens_a_tunnel_for_a_success_alone(
             code in 100_u16..=599,
             reason in "[ -~]{0,20}",
+            framing in "([Cc]ontent-[Ll]ength: [0-9]{1,6}\r\n)?([Tt]ransfer-[Ee]ncoding: (chunked|gzip, chunked|identity)\r\n)?",
         ) {
-            let head = format!("HTTP/1.1 {code} {reason}\r\n\r\n");
+            let head = format!("HTTP/1.1 {code} {reason}\r\n{framing}\r\n");
             let answer = answer(head.as_bytes());
             prop_assert_eq!(answer.status(), code);
             let proxy = Proxy::read("proxy:3128").expect("reads");
@@ -1445,15 +1429,20 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-CRYPTO-289. Technique: property. Oracle: specification.
+        ///
         /// Whatever a proxy answers, the answer is judged and nothing
-        /// panics; a tunnel opens only where the line says `2xx`.
+        /// panics; a tunnel opens exactly where the line says `2xx`.
         #[test]
         fn any_answer_is_judged(head in proptest::collection::vec(any::<u8>(), 0..64)) {
             let proxy = Proxy::read("proxy:3128").expect("reads");
-            if let Ok(Some(whole)) = Response::read(&head, &Proxy::ANSWER)
-                && proxy.opened(&whole.head).is_ok()
-            {
-                prop_assert!(head.starts_with(b"HTTP/1.1 2"));
+            if let Ok(Some(whole)) = Response::read(&head, &Proxy::ANSWER) {
+                prop_assert_eq!(
+                    proxy.opened(&whole.head).is_ok(),
+                    head.starts_with(b"HTTP/1.1 2"),
+                    "{:?}",
+                    head
+                );
             }
         }
 
