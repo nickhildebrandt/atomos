@@ -312,8 +312,11 @@ opens, and **the browser** it opens in, offline.
   (`atomos_program_manifest::SessionEnvironment`, the desktop module's
   `session_environment`): the socket (`WAYLAND_DISPLAY`), the session's
   type, the kit's schemas (`GSETTINGS_SCHEMA_DIR`) and the decoders' ranks
-  (`GST_PLUGIN_FEATURE_RANK`, the [media module](media.md)'s); no file in
-  `/etc/environment.d` carries it.
+  (`GST_PLUGIN_FEATURE_RANK`, the [media module](media.md)'s). While a
+  part of the session -- its apps, its bus, the Console's tabs -- still
+  runs under the person's own manager, that manager is told the same list
+  by one file, `/etc/environment.d/60-atomos-desktop.conf`, rendered from
+  it: an app a person starts from the Console finds its settings.
   An app started without that environment -- from a login by ssh -- says
   in one line that it is started from the person's session, and ends
   with 1.
