@@ -37,12 +37,20 @@
 //! (`atomos_engine::miss::Miss`). Which part of an epoch moved is said by
 //! the build that ran under it, from the record of the one before
 //! (REQ-ENGINE-11): only two builds by two atomos have two epochs.
+//!
+//! Neither side runs a command a variable names (R139-7): each is said
+//! as a command's value not run here, and its declaration compared across
+//! the two sides. What such a value feeds is found by reading each side
+//! with the one stand-in and with the other ([`compared::compared_apart`]):
+//! a part one pairing of the readings changes and another does not
+//! depends on the value, and is said so -- neither changed nor unchanged.
 
 mod compared;
 
 use std::path::Path;
 
 use anyhow::{Context as _, Error};
+use atomos_engine::variables::{Commands, StandIn};
 use atomos_modulekit::proofs::Kept;
 use atomos_output::envelope::{self, Finding};
 use atomos_output::{Output, Summary};
@@ -73,11 +81,35 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         whole(project)?;
     }
     whole(baseline)?;
-    let now = reading::located(project.as_deref())?;
-    let was = reading::located_without_reminders(baseline)
-        .with_context(|| format!("the baseline, {}", baseline.display()))?;
+    // A side whose project's own file waits for the build has no machine to
+    // compare here: said, as what waits is (R139-7), and nothing compared.
+    let of_the_baseline = || format!("the baseline, {}", baseline.display());
+    let sides = reading::located(project.as_deref()).and_then(|now| {
+        reading::located_without_reminders(baseline, StandIn::First)
+            .with_context(of_the_baseline)
+            .map(|was| (now, was))
+    });
+    let (now, was) = match sides {
+        Err(error) if error.is::<reading::Waits>() => return waits_whole(&error, *json, output),
+        sides => sides?,
+    };
+    // Each side read again with the other stand-in, the first time a
+    // machine of either holds a command's value not run.
+    let again = std::cell::OnceCell::new();
+    // What waits in them is what waits in the sides as read first: kept
+    // from them alone ([`reading::unkept`]).
+    let read_again = || -> Result<(reading::Located, reading::Located), Error> {
+        reading::unkept(|| {
+            Ok((
+                reading::located_without_reminders(baseline, StandIn::Second)
+                    .with_context(of_the_baseline)?,
+                reading::located_with(project.as_deref(), Commands::NotRun(StandIn::Second))?,
+            ))
+        })
+    };
     let mut answered = Machines {
         machines: Vec::new(),
+        waits: None,
     };
     // The command's own: a ruleset both sides write alike, with all it is
     // proved with, is proved once (D-20261230-0330).
@@ -91,10 +123,26 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
             image(&machine, after, &keys, (output, &proofs)),
         );
         let member = match sides {
+            (Ok(before), Ok(after)) if before.waiting || after.waiting => {
+                let (was_again, now_again) = if let Some(read) = again.get() {
+                    read
+                } else {
+                    let read = read_again()?;
+                    again.get_or_init(|| read)
+                };
+                reading::unkept(|| {
+                    apart(
+                        (&machine, &keys),
+                        [&before, &after],
+                        [&was_again.places, &now_again.places],
+                        (output, &proofs),
+                    )
+                })
+            }
             (Ok(before), Ok(after)) => {
                 Member::Compared(Box::new(compared::compared(&machine, &before, &after)))
             }
-            (before, after) => Member::Refused(Refused::of(&machine, (before.err(), after.err()))),
+            (before, after) => not_compared(&machine, (before.err(), after.err())),
         };
         if !json {
             output.summary(&member.summary());
@@ -102,18 +150,22 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         answered.machines.push(member);
     }
     if *json {
+        // Each waiting refusal is in its machine's member: none is said
+        // beside the answer.
+        let _ = reading::waiting();
         atomos_output::answer(
             &envelope::written(&answered, &found(&now.reminders))
                 .context("writing the answer as JSON")?,
         );
     } else {
+        reading::said_waiting(output, None);
         reading::remind(output, &now.reminders);
     }
     let refused: Vec<&str> = answered
         .machines
         .iter()
         .filter_map(|member| match member {
-            Member::Compared(_) => None,
+            Member::Compared(_) | Member::Waits(_) => None,
             Member::Refused(refused) => Some(refused.machine.as_str()),
         })
         .collect();
@@ -123,6 +175,63 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         refused.join(", ")
     );
     Ok(())
+}
+
+/// What is said where a side's project file waits for the build,
+/// `error`: no machine is compared (R139-7), said in the summary or as
+/// the answer `--json` gives, and nothing failed.
+///
+/// # Errors
+///
+/// The answer cannot be written.
+fn waits_whole(error: &Error, json: bool, output: &Output) -> Result<(), Error> {
+    let waits = atomos_error::said(error.as_ref());
+    // Each refusal is in the text the answer gives: none is said again.
+    let _ = reading::waiting();
+    if json {
+        atomos_output::answer(
+            &envelope::written(
+                &Machines {
+                    machines: Vec::new(),
+                    waits: Some(waits),
+                },
+                &[],
+            )
+            .context("writing the answer as JSON")?,
+        );
+    } else {
+        let mut summary = Summary::new("Changes not compared");
+        summary.row(["Waits", &waits]);
+        output.summary(&summary);
+        reading::said_waiting(output, None);
+    }
+    Ok(())
+}
+
+/// The machine `machine`, `sides` its images, a side or both of which
+/// hold a command's value not run, compared apart
+/// ([`compared::compared_apart`]): each such side planned again from its
+/// place among `again`, the sides read with the other stand-in, each
+/// proof of a firewall's ruleset kept in `proofs`, the command's.
+fn apart(
+    (machine, keys): (&str, &Keys),
+    [before, after]: [&Image; 2],
+    [was_again, now_again]: [&[Place]; 2],
+    (output, proofs): (&Output, &Kept),
+) -> Member {
+    let side_again = |image: &Image, places: &[Place]| -> Result<Image, Error> {
+        if !image.waiting {
+            return Ok(image.clone());
+        }
+        let place = places.iter().find(|place| place.name() == Some(machine));
+        self::image(machine, place, keys, (output, proofs))
+    };
+    match (side_again(before, was_again), side_again(after, now_again)) {
+        (Ok(before_again), Ok(after_again)) => Member::Compared(Box::new(
+            compared::compared_apart(machine, [before, &before_again], [after, &after_again]),
+        )),
+        (before, after) => not_compared(machine, (before.err(), after.err())),
+    }
 }
 
 /// That `named` names a project, by its directory or its file: what is
@@ -164,14 +273,22 @@ fn found(reminders: &[atomos_config::warnings::Warning]) -> Vec<Finding<'_>> {
 struct Machines {
     /// In the project's order, then the machines only the baseline has.
     machines: Vec<Member>,
+    /// Where a side's project file waits for the build, what waits: no
+    /// machine is compared.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waits: Option<String>,
 }
 
-/// One machine, compared or refused: the answer's member of it.
+/// One machine, compared, waiting for the build or refused: the answer's
+/// member of it.
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Member {
     /// Both its sides read and planned.
     Compared(Box<Changes>),
+    /// A side's checks wait for the build, which runs a command whose
+    /// value it holds, and no side is refused (R139-7).
+    Waits(Waits),
     /// A side refused.
     Refused(Refused),
 }
@@ -181,8 +298,88 @@ impl Member {
     fn summary(&self) -> Summary {
         match self {
             Self::Compared(changes) => summary(changes),
+            Self::Waits(waits) => waits.summary(),
             Self::Refused(refused) => refused.summary(),
         }
+    }
+}
+
+/// The machine `machine`, a side or both of which did not read, `sides`:
+/// waiting for the build where each side that did not read waits
+/// ([`reading::Waits`]), refused otherwise.
+fn not_compared(machine: &str, sides: (Option<Error>, Option<Error>)) -> Member {
+    let waited = |side: &Option<Error>| {
+        side.as_ref().map(|error| {
+            error.downcast_ref::<reading::Waits>().map(|waits| Waited {
+                said: waits.named(),
+                variables: waits.variables(),
+                refusals: waits.waiting.iter().map(reading::Waiting::said).collect(),
+            })
+        })
+    };
+    match (waited(&sides.0), waited(&sides.1)) {
+        (Some(None), _) | (_, Some(None)) => Member::Refused(Refused::of(machine, sides)),
+        (baseline, project) => Member::Waits(Waits {
+            machine: machine.to_owned(),
+            waits: WaitingSides {
+                baseline: baseline.flatten(),
+                project: project.flatten(),
+            },
+        }),
+    }
+}
+
+/// A machine a side or both of which wait for the build: what waits of
+/// each -- a check of a value only its build has, never a refusal.
+#[derive(Debug, Serialize)]
+struct Waits {
+    /// The machine's name.
+    machine: String,
+    /// What waits, by its side.
+    waits: WaitingSides,
+}
+
+/// What waits of each side of a machine, where it waits.
+#[derive(Debug, Serialize)]
+struct WaitingSides {
+    /// The baseline's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline: Option<Waited>,
+    /// The project's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<Waited>,
+}
+
+/// What a side's reading waits for ([`reading::Waits`]): the commands, by
+/// their variables, and each refusal that waits, whole.
+#[derive(Debug, Serialize)]
+struct Waited {
+    /// What a person is told of it, beside each refusal said apart.
+    #[serde(skip)]
+    said: String,
+    /// The variables whose commands it waits for, each `${name}`.
+    variables: Vec<String>,
+    /// Each refusal that waits, as the catalogue's note says it.
+    refusals: Vec<String>,
+}
+
+impl Waits {
+    /// What it says to a person: each side that waits, and for what -- each
+    /// refusal said after, as the catalogue's note.
+    fn summary(&self) -> Summary {
+        let mut summary = Summary::new(format!("Changes to {}", self.machine));
+        let WaitingSides { baseline, project } = &self.waits;
+        for (side, waits) in [("Baseline", baseline), ("Project", project)] {
+            if let Some(waits) = waits {
+                summary.row([side.to_owned(), format!("waits for {}", waits.said)]);
+            }
+        }
+        summary.row([
+            "Changes",
+            "not compared here: what it holds depends on a command's value, not run here -- its \
+             build runs the command",
+        ]);
+        summary
     }
 }
 
@@ -253,12 +450,15 @@ fn image(
     };
     let route = output.route(format!("Plan {machine} from {}", place.file().display()));
     let planned = crate::validate::read_and_planned(place, (keys, None), &route, proofs)?;
-    Ok(Image::of(
+    let mut image = Image::of(
         &planned.display,
-        &planned.read.config,
+        (&planned.read.config, &planned.read.variables),
         &planned.plan,
         &planned.read.warnings(),
-    ))
+    );
+    // What it is told of the other machines may hold another's stand-in.
+    image.waiting |= place.waiting();
+    Ok(image)
 }
 
 /// A machine by its name, and its place in the baseline and in the
@@ -380,7 +580,35 @@ fn summary(changes: &Changes) -> Summary {
     }
     claimed(&mut summary, changes);
     reached(&mut summary, changes);
+    not_run(&mut summary, changes);
     summary
+}
+
+/// The summary's sections of the commands its variables name, which
+/// neither side runs (R139-7): each declared otherwise, and each part of
+/// the image a value not run feeds.
+fn not_run(summary: &mut Summary, changes: &Changes) {
+    if !changes.commands.is_empty() {
+        summary.section("Commands of variables");
+        let mut table = summary.table(["Variable", "Command", "Before"]);
+        for command in &changes.commands {
+            table.row([
+                command.name.clone(),
+                command.now.clone().unwrap_or_else(|| "gone".to_owned()),
+                command.was.clone().unwrap_or_else(|| "new".to_owned()),
+            ]);
+        }
+    }
+    if !changes.depending.is_empty() {
+        summary.section(format!(
+            "Depending on {}",
+            atomos_engine::variables::NOT_RUN
+        ));
+        let mut table = summary.table(["Part", "Which"]);
+        for depending in &changes.depending {
+            table.row([depending.part.to_owned(), depending.what.clone()]);
+        }
+    }
 }
 
 /// The summary's section of who reaches what: each claim of it the
@@ -599,6 +827,55 @@ mod tests {
         );
         super::whole(std::path::Path::new("atomos.project.yaml")).expect("a project's file");
         super::whole(std::path::Path::new(".")).expect("a directory");
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: partition over what each side
+    /// that did not read ended with -- a wait for the build alone, a wait
+    /// and a refusal, a refusal alone. Oracle: R139-7's rule, by hand -- a
+    /// check that waits is no refusal: a machine whose every side that did
+    /// not read waits is said as waiting, in the summary and as the
+    /// answer's member `{"machine", "waits"}`, and is not among the refused,
+    /// while one refusal beside a wait refuses it.
+    #[test]
+    fn a_machine_that_waits_for_its_build_is_neither_compared_nor_refused() {
+        let waits = || {
+            anyhow::anyhow!(crate::reading::Waits {
+                waiting: vec![crate::reading::Waiting {
+                    names: vec!["port".to_owned()],
+                    refusal: "gw.atomos.yaml:3:9: not a port".to_owned(),
+                    place: None,
+                }],
+            })
+        };
+        let member = super::not_compared("gw", (None, Some(waits())));
+        assert!(matches!(member, super::Member::Waits(_)));
+        // Each refusal whole in the answer, with the command it waits for:
+        // nothing of it said elsewhere.
+        assert_eq!(
+            atomos_json::to_value(&member).expect("JSON"),
+            atomos_json::json!({
+                "machine": "gw",
+                "waits": {"project": {
+                    "variables": ["`${port}`"],
+                    "refusals": ["a value holds `${port}`, a command's value, not run here: what \
+                        it is checked by waits for the build, which runs the command -- \
+                        gw.atomos.yaml:3:9: not a port"],
+                }},
+            })
+        );
+        let summary = member.summary();
+        assert!(
+            format!("{summary:?}").contains("not compared here"),
+            "{summary:?}"
+        );
+        assert!(matches!(
+            super::not_compared("gw", (Some(waits()), Some(anyhow::anyhow!("unreadable")))),
+            super::Member::Refused(_)
+        ));
+        assert!(matches!(
+            super::not_compared("gw", (Some(anyhow::anyhow!("unreadable")), None)),
+            super::Member::Refused(_)
+        ));
     }
 
     /// Verifies: REQ-BUILD-16. Technique: partition -- the baseline's side refused, then the
