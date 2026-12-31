@@ -9,9 +9,9 @@ use atomos_modulekit::module::Error;
 use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
 use super::{
-    BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, clipboard_history_unit,
-    entry_of, greeter_session, persons_steps, scans_step, session_manager, shell_units, unit,
-    units,
+    BUS, BUS_ADDRESS, ENVIRONMENT, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
+    clipboard_history_unit, entry_of, files, greeter_session, persons_steps, scans_step,
+    session_manager, shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -670,5 +670,44 @@ fn the_session_manager_holds_its_name_before_the_session_starts_in_the_person_s_
     assert_eq!(
         service.program.start,
         [atomos_programs::SESSION_MANAGER.path]
+    );
+}
+
+/// Verifies: decision 0219, point 3 (the person's apps, units of their own
+/// service manager), as long as a part of the session runs under that
+/// manager. Technique: specification-based, the file as the image is given
+/// it. Oracle: the one list every unit of the session is told,
+/// `session_environment`, variable by variable -- the media's ranks among
+/// it, which no file of the media module's says beside it.
+#[test]
+fn the_person_s_manager_is_told_the_session_s_environment_and_nothing_else() {
+    let laid = files(&[]);
+    let file = laid
+        .iter()
+        .find(|file| file.path == ENVIRONMENT)
+        .expect("the manager's environment laid");
+    let read: Vec<(String, String)> = file
+        .contents
+        .lines()
+        .map(|line| {
+            let (name, value) = line.split_once('=').expect("a variable and its value");
+            (name.to_owned(), value.to_owned())
+        })
+        .collect();
+    let told: Vec<(String, String)> = super::session_environment()
+        .variables()
+        .into_iter()
+        .map(|(variable, value)| (variable.word().to_owned(), value))
+        .collect();
+    assert_eq!(read, told);
+    assert!(
+        told.iter()
+            .any(|(name, _)| name == "GST_PLUGIN_FEATURE_RANK"),
+        "the media's ranks among it: {told:?}"
+    );
+    assert!(
+        laid.iter()
+            .all(|file| !file.path.starts_with("/etc/environment.d/") || file.path == ENVIRONMENT),
+        "one file of the manager's environment"
     );
 }
