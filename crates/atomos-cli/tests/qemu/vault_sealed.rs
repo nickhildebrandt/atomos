@@ -486,7 +486,7 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
             said.transcript().contains("TESTD summary")
         })
         .plain();
-    keyring_order::ordered(&machine, "the TPM's keyring, the bus held back");
+    keyring_order::ordered(&at, "the TPM's keyring, the bus held back");
     assert!(said.contains(&starting(&version)), "{}", tail(&said));
     opened_from_the_seal(&said, "the start with the bus held back");
     let at_line = |line: &str| {
