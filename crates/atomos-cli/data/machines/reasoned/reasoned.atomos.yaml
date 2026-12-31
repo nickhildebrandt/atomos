@@ -11,6 +11,7 @@ target: vm
 files:
   - from: ./motd
     to: /etc/motd
+    replaces_atomos: true  # the machine's own greeting, the file its build copies
 
 users:
   - name: ada
