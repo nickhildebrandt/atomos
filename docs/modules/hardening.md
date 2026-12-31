@@ -885,9 +885,12 @@ on its screen as a failure halts the machine, `atomos-consoles-halted`
 (decision 0269 point 3; block unitwalls2): it opens the first framebuffer
 to write and maps the consoles to it, and its trace is what it did as a
 desktop halted with its profile in complain mode. It runs only as the
-machine halts, and so does its loader, which the shutdown waits for as it
-waits for the unit (decision 0152 point 2 as amended 2026-12-30): a
-loader the shutdown stopped would stop the unit with it. No running
+machine halts; the one loader loads its profile at the start, beside the
+other enforced profiles, or, where no other enforced unit started the
+loader before, as the halt starts the unit, and the shutdown waits for
+the loader as it waits for the unit (decision 0152 point 2 as amended
+2026-12-31): a loader whose start the shutdown cancelled would leave the
+unit's profile unloaded, and systemd would refuse the unit. No running
 machine's claim asks its profile loaded -- broken there, the unit started
 again would put the consoles on a person's screen --; the halting
 desktop's QEMU claim runs it under its profile, enforced, with nothing
@@ -918,10 +921,15 @@ Its one command is `apparmor_parser --replace --skip-cache --` and every
 enforced profile's file, in the order of their names; it runs once as root
 with `CAP_MAC_ADMIN` alone and the baseline's walls, reading the profiles
 and the ABI they name and writing the kernel's policy alone
-(`Root::Policy`, `Capability::LoadConfinement`), early, in the base's own
-slice -- the kernel's confinement is the boot's trust, below storage and
-below every service it loads for (decision 0152 point 1) -- ordered before
-each service by the service's own `After=` alone, within 30 s. The
+(`Root::Policy`, `Capability::LoadConfinement`), early, weighed to the
+kernel's killer as the clock's layer, the lowest of the base, ordered
+before each service by the service's own `After=` alone, within 30 s. A
+shutdown waits for it (`AtShutdown::Awaited`): in systemd's own
+`system.slice`, beside no layer, ordered before `shutdown.target` and in
+conflict with nothing, so that a halt never stops it ahead of the start
+of `atomos-consoles-halted.service` it has queued, whose profile it loads
+on a desktop (decision 0152 point 2 as amended 2026-12-31, the
+coordinator's ruling of 2026-12-30 14:45). The
 profiles are compiled at boot by the image's own parser for the image's
 own kernel -- never on a host, nor at build (the ruling of 09:55). A
 profile the parser refuses is not loaded and fails the loader; the parser
@@ -945,10 +953,12 @@ A unit that joins `ENFORCED` is loaded by the one loader by that alone and
 brings no loader of its own, which the build would refuse as a second one.
 D-20261230-1133, as amended on 2026-12-30, let three named units join
 ahead of the one loader with a loader each: routeleak's
-`atomos-node-overlap`, folded into the one loader by this block, which
-landed after it; and podtasks' `atomos-pod-tasks` and netimage's
-`atomos-network-manager`, each of which, landing after this block, folds
-into it in the same way. A test holds that every name of the list an
+`atomos-node-overlap` and netimage's `atomos-network-manager`, both
+folded into the one loader by this block, which landed after them; and
+podtasks' `atomos-pod-tasks`, which, landing after this block, folds into
+it in the same way. unitwalls2's `atomos-consoles-halted`, let in with a
+loader of its own by the coordinator's ruling of 2026-12-30 14:45, is
+folded too, its loader's place at a shutdown taken by the one loader's. A test holds that every name of the list an
 image lays is one the image's configuration enforces, so that its profile
 is loaded: `enforced_on` is written by hand, unit by unit, and the
 observer was once missed by it.

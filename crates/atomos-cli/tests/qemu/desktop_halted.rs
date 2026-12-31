@@ -39,14 +39,16 @@ fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops(
     // start and halts it (Q-399, `FailureAction=halt`), and the consoles,
     // their text on them, take the screen from the firmware's logo before
     // the kernel says it halted -- the consoles' unit under its `AppArmor`
-    // profile, enforced, loaded by its own loader as the halt waits for
-    // both (roadmap M4.9), and nothing refused: any refusal fails the
-    // machine. Then the breakers: the same machine, every start of the
-    // consoles' unit skipped by a drop-in over it, halts with the logo on
-    // the screen; and so does the machine whose profile of that unit lacks
-    // the one rule of the framebuffer, the kernel refusing it -- the
-    // refusal the test provokes, wanted. Which unit starts the consoles the
-    // unit builder's tests hold, and every example's units with them.
+    // profile, enforced, loaded by the one loader of the enforced profiles
+    // before it, as the halt waits for both (roadmap M4.9, the
+    // coordinator's ruling of 2026-12-30 14:45), and nothing refused: any
+    // refusal fails the machine. Then the breakers: the same machine,
+    // every start of the consoles' unit skipped by a drop-in over it, halts
+    // with the logo on the screen; and so does the machine whose profile of
+    // that unit lacks the one rule of the framebuffer, the kernel refusing
+    // it -- the refusal the test provokes, wanted. Which unit starts the
+    // consoles the unit builder's tests hold, and every example's units
+    // with them.
     use crate::acceptance::halted::{
         a_desktop_on_an_encrypted_pool, consoles_profile, halted_by_its_early_key,
         without_the_consoles, without_the_screen_in_its_profile,
