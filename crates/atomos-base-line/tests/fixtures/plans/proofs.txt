@@ -170,7 +170,7 @@ write /build/formatting.c:
         printf("atomos proof glibc: formatted output and input, %d cases, %d failed\n", cases, failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/formatting-c /build/formatting.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/formatting-c /build/formatting.c
 write /build/conversion.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -351,7 +351,7 @@ write /build/conversion.c:
         printf("atomos proof glibc: numbers read and printed, %d cases, %d failed\n", cases, failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/conversion-c /build/conversion.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/conversion-c /build/conversion.c
 write /build/memory.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -681,7 +681,7 @@ write /build/memory.c:
                failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/memory-c /build/memory.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/memory-c /build/memory.c
 write /build/locale.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -835,7 +835,7 @@ write /build/locale.c:
         printf("atomos proof glibc: locales and conversion, %d cases, %d failed\n", cases, failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/locale-c /build/locale.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/locale-c /build/locale.c
 write /build/threads.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -1194,7 +1194,7 @@ write /build/threads.c:
                failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/threads-c /build/threads.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/threads-c /build/threads.c
 write /build/loader.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -1374,7 +1374,7 @@ write /build/loader.c:
         printf("atomos proof glibc: the loader, %d cases, %d failed\n", cases, failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/loader-c /build/loader.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/loader-c /build/loader.c
 effective switches: no record is read
 -- run, in the system
 run in /build: /programs/formatting-c
@@ -1574,7 +1574,7 @@ write /build/format.c:
         mpfr_free_cache();
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/format-c /build/format.c -lmpfr -lgmp
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/format-c /build/format.c -lmpfr -lgmp
 write /build/rounding.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -1864,7 +1864,7 @@ write /build/rounding.c:
         mpfr_free_cache();
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/rounding-c /build/rounding.c -lmpfr -lgmp
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/rounding-c /build/rounding.c -lmpfr -lgmp
 effective switches: no record is read
 -- run, in the system
 run in /build: /programs/format-c
@@ -2826,7 +2826,7 @@ write /build/algorithms.c:
         OSSL_PROVIDER_unload(standard);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/algorithms-c /build/algorithms.c -lcrypto
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/algorithms-c /build/algorithms.c -lcrypto
 write /build/handshake.c:
     /* SPDX-License-Identifier: Apache-2.0 */
     
@@ -3028,7 +3028,7 @@ write /build/handshake.c:
         EVP_PKEY_free(key);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/handshake-c /build/handshake.c -lssl -lcrypto
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/handshake-c /build/handshake.c -lssl -lcrypto
 effective switches: no record is read
 -- run, in the system
 run in /build: /programs/algorithms-c
@@ -3117,7 +3117,7 @@ write /build/handed.c:
         printf("atomos proof clang: arguments handed on, %d cases, %d failed\n", cases, failed);
         return failed == 0 ? 0 : 1;
     }
-run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/handed-c /build/handed.c
+run in /build: clang --target=x86_64-pc-linux-gnu --sysroot=/system -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/system/usr/lib/clang/23 --unwindlib=libgcc -pthread -o /destination/handed-c /build/handed.c
 effective switches: no record is read
 -- run, in the system
 run in /build: /programs/handed-c

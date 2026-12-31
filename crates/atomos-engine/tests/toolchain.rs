@@ -446,3 +446,27 @@ proptest! {
         prop_assert_eq!(contaminations(&file.bytes(), &own), expected);
     }
 }
+
+/// Requirement: the files whose symbol table the debug step keeps --
+/// REQ-BUILD-210's one exception -- are the C library's loader and the C
+/// library as glibc's recipe ships them (the coordinator, 2026-12-31), so
+/// that a path of glibc's moved is a red here, not a stripped loader.
+/// Technique: the line's own data. Oracle: glibc's runtime outputs as
+/// written.
+#[test]
+fn the_symbols_kept_are_glibc_s_loader_and_c_library() {
+    let recipes = atomos_base_line::toolchain_recipes().expect("its recipes");
+    let glibc = recipes
+        .iter()
+        .find(|recipe| recipe.name.as_str() == "glibc")
+        .expect("glibc");
+    for kept in atomos_recipe_runner::debug::SYMBOLS_KEPT {
+        assert!(
+            glibc.outputs.runtime.iter().any(|output| {
+                output.path.as_str().strip_prefix('/') == Some(kept)
+                    && matches!(output.kind, atomos_recipe::outputs::Kind::File { .. })
+            }),
+            "{kept}"
+        );
+    }
+}
