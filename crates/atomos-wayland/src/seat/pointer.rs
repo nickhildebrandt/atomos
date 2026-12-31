@@ -20,6 +20,7 @@ use super::{Inner, SeatHandler, SeatState, constraints, of_client};
 use crate::compositor::{Role, give_role};
 use crate::geometry::{Logical, Point};
 use crate::locking::locked;
+use crate::selection::Act;
 use crate::serial::{Serial, SerialCounter};
 
 /// What a client asked the pointer to show over its surfaces.
@@ -225,10 +226,12 @@ impl SeatState {
 
     /// The button `button` -- the kernel's code, `BTN_LEFT` and the rest --
     /// pressed or released at `time`. Returns its serial, where a client was
-    /// told.
+    /// told. A press told on a pointer of the client's is an act of the
+    /// person's in it, which a selection marked sensitive is served after
+    /// ([`crate::selection`]).
     #[must_use = "the serial is what a popup's grab and a move are asked for with"]
     pub fn pointer_button(&self, time: u32, button: u32, pressed: bool) -> Option<Serial> {
-        let inner = locked(&self.inner);
+        let mut inner = locked(&self.inner);
         let client = pointer_client(&inner)?;
         let serial = self.next_serial();
         let state = if pressed {
@@ -236,9 +239,14 @@ impl SeatState {
         } else {
             ButtonState::Released
         };
+        let mut told = false;
         for pointer in of_client(&inner.pointers, &client) {
             pointer.button(serial.into(), time, button, state);
             frame(pointer);
+            told = true;
+        }
+        if pressed && told {
+            inner.selections.acted(&client, Act::Button);
         }
         Some(serial)
     }

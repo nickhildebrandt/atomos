@@ -88,6 +88,12 @@ impl SelectionHandler for Typist {
     fn stands_in_for(&self, _client: &Client) -> bool {
         false
     }
+
+    fn monotonic_us(&self) -> i64 {
+        0
+    }
+
+    fn secret_withheld(&mut self, _client: &Client) {}
 }
 
 impl DataDeviceHandler for Typist {
