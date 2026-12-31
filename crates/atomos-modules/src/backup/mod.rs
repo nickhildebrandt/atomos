@@ -72,23 +72,24 @@ pub mod programs;
 
 use std::fmt::Write as _;
 
-use atomos_backup_moment::keeping::{DATASETS, EVERY, SETTINGS};
+use atomos_backup_moment::keeping::{
+    ALLOWED_SIGNERS, DATASETS, EVERY, MARKED, NAMESPACE, ORDERS, SETTINGS,
+};
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::schedule::Schedule;
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS, Order,
-    PORT, RESTORE_ACCOUNT, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit,
-    host_entry, mark_unit, marker_directory, order_check_unit, order_checked_target,
-    order_fetch_unit, order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry,
-    restore_unit, signer_entry, snapshot_unit,
+    DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Order, PORT, RESTORE_ACCOUNT,
+    SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit, host_entry, mark_unit,
+    marker_directory, order_check_unit, order_checked_target, order_fetch_unit, order_restart_unit,
+    pull_entry, pull_unit, release_unit, restore_entry, restore_unit, signer_entry, snapshot_unit,
 };
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::GIVE;
 use atomos_cryptography::policy::SSH;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Kind, Mounting, Network, ProgramManifest, Restart, Root, Succeeding,
@@ -97,9 +98,9 @@ use atomos_program_manifest::{
 use atomos_vault::CREDENTIAL_TABLES;
 
 use self::programs::{
-    CHECK_PROGRAM, DELEGATION_PROGRAM, ENDPOINT_PROGRAM, FETCH_PROGRAM, HOST, KEY, KNOWN_HOSTS,
-    MARK_PROGRAM, MARKED, PROGRAMS, PULL_PROGRAM, RELEASE_PROGRAM, RESTORE_PROGRAM,
-    SNAPSHOT_PROGRAM, SOURCES, THIN_PROGRAM, program,
+    DELEGATION_PROGRAM, ENDPOINT_PROGRAM, FETCH_PROGRAM, HOST, KEY, KNOWN_HOSTS, PROGRAMS,
+    PULL_PROGRAM, RELEASE_PROGRAM, RESTORE_PROGRAM, SNAPSHOT_PROGRAM, SOURCES, THIN_PROGRAM,
+    program,
 };
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -145,6 +146,24 @@ impl Module for Backup {
 
     fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    /// `atomos-backup`, root's and the snapshots' account's to run: the
+    /// check of what a restore fetched, and the moment markers'
+    /// directories.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::BACKUP,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine backed up to a hub, which marks its moments and
+    /// checks what it fetches back.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config
+            .backup_carried()
+            .is_some_and(|backup| backup.to.is_some())
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -881,7 +900,13 @@ fn snapshotted(
     program.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
     program.devices = vec![Device::Zfs];
     program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
-    program.writable = marked.iter().map(|path| marker_directory(path)).collect();
+    // Each with systemd's `-`: a directory the mark could not make -- its
+    // dataset full -- leaves the unit to start and that dataset alone
+    // unmarked, never the pool unsnapshotted.
+    program.writable = marked
+        .iter()
+        .map(|path| format!("-{}", marker_directory(path)))
+        .collect();
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked;
     service.requires = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
@@ -900,22 +925,25 @@ fn snapshotted(
 }
 
 /// The unit that makes the directories of a pool's moment markers, where
-/// each of `marked` is mounted, as its snapshot unit starts: as the
-/// snapshots' account, so that what it makes is that account's, with no
-/// network and no device, writing where those datasets are mounted alone --
-/// past their roots' permissions, which are their services' (`CAP_DAC_OVERRIDE`
-/// alone, never root's: no owner to change, and nothing of ZFS's).
+/// each of `marked` is mounted, as its snapshot unit starts
+/// (`atomos-backup mark`): as the snapshots' account, so that the marker
+/// in each is that account's, with no network and no device, writing where
+/// those datasets are mounted alone -- past their roots' permissions, which
+/// are their services' (`CAP_DAC_OVERRIDE`), and making each directory
+/// immutable (`CAP_LINUX_IMMUTABLE`), so that the service whose dataset it
+/// is can neither rename, replace nor fill it; never root's: no owner to
+/// change, and nothing of ZFS's.
 fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), Error> {
     let unit = mark_unit(pool);
     let mut program = ProgramManifest::new(
         unit.trim_end_matches(".service"),
         format!("Make the directories of the pool {pool}'s moment markers the snapshots' own"),
     )
-    .running(&[MARK_PROGRAM, pool]);
+    .program(&atomos_programs::BACKUP, &["mark", pool]);
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
     program.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
-    program.capabilities = vec![Capability::OverridePermissions];
+    program.capabilities = vec![Capability::OverridePermissions, Capability::SetImmutable];
     program.writable = marked.to_vec();
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked.to_vec();
@@ -946,12 +974,14 @@ fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
     service
 }
 
-/// A check of what a fetch received (Q-454): as root -- it loads the pool's
-/// key, which the keyring gives it, and mounts what it reads, in a mount
-/// namespace of its own -- with no network. The program alone: what runs
-/// after what is its unit's, said where it is declared.
-fn checking(name: &str, description: String, argv: &[&str]) -> ProgramManifest {
-    let mut program = ProgramManifest::new(name, description).running(argv);
+/// A check of what a fetch received (Q-454, `atomos-backup check`): as
+/// root -- it loads the pool's key, which the keyring gives it, and mounts
+/// what it reads, in a mount namespace of its own -- with no network. The
+/// program alone: what runs after what is its unit's, said where it is
+/// declared.
+fn checking(name: &str, description: String, arguments: &[&str]) -> ProgramManifest {
+    let mut program =
+        ProgramManifest::new(name, description).program(&atomos_programs::BACKUP, arguments);
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
     program.user = User::Root(Root::Storage);
@@ -992,7 +1022,7 @@ fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Err
     let mut program = checking(
         checked.trim_end_matches(".service"),
         format!("Check what the pool {pool}'s restore order fetched, and mark it for it"),
-        &[CHECK_PROGRAM, pool, "ordered"],
+        &["check", pool, "ordered"],
     );
     // Standing, so that its word to the restart lasts while it does.
     program.kind = Kind::Standing;
@@ -1080,7 +1110,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     let mut service = Service::declared(checking(
         check.trim_end_matches(".service"),
         format!("Check that the pool {pool}'s backups fetched are its own, and read them whole"),
-        &[CHECK_PROGRAM, pool, "asked"],
+        &["check", pool, "asked"],
     ))
     .in_layer(Layer::Storage);
     service.after = vec![fetch];
@@ -1345,7 +1375,8 @@ mod tests {
     /// each kind of order, the moment named and the newest.
     #[test]
     fn the_key_reads_the_restore_order_by_the_backup_s_names_and_form() {
-        use atomos_config::schema::backup::{ORDERED, ORDERS, Order, REPLACED, RESTORED};
+        use atomos_backup_moment::keeping::{ORDERED, ORDERS, RESTORED};
+        use atomos_config::schema::backup::{Order, REPLACED};
         use atomos_pools_model::restoring::{self, Carried};
         assert_eq!(restoring::ORDERS, ORDERS);
         assert_eq!(restoring::ORDERED, ORDERED);

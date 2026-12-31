@@ -299,6 +299,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-backup"
+version = "0.1.0"
+dependencies = [
+ "atomos-backup-moment",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-vault",
+ "atomos-version",
+ "atomos-zfs",
+ "atomos-zfs-model",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-backup-moment"
 version = "0.1.0"
 dependencies = [

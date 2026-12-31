@@ -40,6 +40,7 @@ use std::num::NonZeroU64;
 use std::str::FromStr;
 
 use atomos_backup_moment::Moment;
+use atomos_backup_moment::keeping::{MARKER_DIRECTORY, NAMESPACE};
 use atomos_brake::kept::{NAME, is_name};
 use atomos_replication::copies::{self, Refusal};
 use atomos_replication::generation::{self, Generation};
@@ -74,6 +75,16 @@ pub const KEEP_DAYS: u64 = 90;
 /// retention duty commercial law commonly sets.
 pub const LONGEST_KEEP_DAYS: u64 = 3650;
 
+/// The bytes a machine's pool keeps free when the service of one dataset
+/// backed up fills it to its quota (restorecheckshape's review, finding 1):
+/// room for the snapshot of every dataset and the other datasets' moment
+/// markers. Measured on real ZFS (2026-12-30): with seven datasets listed,
+/// ZFS refused their snapshot with 1.98 MB free and took it with 4.14 MB;
+/// with 47, at 3.84 MB and 8.39 MB. The room grows by about 0.1 MB a
+/// dataset, and a marker writes up to 135 KB more: 64 MiB holds a pool of
+/// some 250 datasets backed up.
+pub const HEADROOM: u64 = 64 * 1024 * 1024;
+
 /// How long a machine keeps the bookmark of each of its snapshots, in days:
 /// as long as a hub keeps a backup at the most, so that a hub that was away
 /// for that long still continues its chain incrementally. A bookmark is a
@@ -85,11 +96,6 @@ pub const BOOKMARK_DAYS: u64 = LONGEST_KEEP_DAYS;
 /// generation named for the snapshot it began with. Never mounted, and
 /// read-only: what lies below it is ciphertext the hub cannot open.
 pub const RECEIVED: &str = "atomos-backups";
-
-/// The dataset of a machine's pool a restore receives its pool's backups
-/// into, before they take the place of the live ones:
-/// `<pool>/atomos-restore/<dataset>`.
-pub const STAGING: &str = "atomos-restore";
 
 /// The dataset of a machine's pool a restore moves the live datasets it
 /// replaces into, `<pool>/atomos-replaced/<dataset>`: kept, never mounted,
@@ -155,6 +161,8 @@ pub const SENDS: Permissions = Permissions::of(&[
 /// snapshot, its bookmark, its signature ([`SIGNED`]), and destroying what
 /// is past keeping. `mount`, which ZFS asks beside `snapshot` and `destroy`,
 /// mounts nothing on Linux, where only root mounts.
+///
+/// [`SIGNED`]: atomos_backup_moment::keeping::SIGNED
 pub const SNAPSHOTS: Permissions = Permissions::of(&[
     Permission::Bookmark,
     Permission::Destroy,
@@ -185,12 +193,16 @@ pub const RECEIVES: Permissions = Permissions::of(&[
 /// that copy. The coordinator accepted the power on 2026-12-27, as
 /// `destroy`, which the thinning needs for its work, already lets it do
 /// worse: destroy the copy itself.
+///
+/// [`SIGNED`]: atomos_backup_moment::keeping::SIGNED
 pub const THINS: Permissions =
     Permissions::of(&[Permission::Destroy, Permission::Mount, Permission::UserProp]);
 
 /// The powers the restore's account holds below [`STAGING`]: receiving a
 /// pool's backups there, saying which moment they are of, and taking them
 /// away again. No key: the check that opens them is root's.
+///
+/// [`STAGING`]: atomos_backup_moment::keeping::STAGING
 pub const RESTORES: Permissions = Permissions::of(&[
     Permission::Create,
     Permission::Destroy,
@@ -199,52 +211,18 @@ pub const RESTORES: Permissions = Permissions::of(&[
     Permission::UserProp,
 ]);
 
-/// Where an image carries the restore order of each pool it was built with
-/// ([`Order`]), a file a pool named for it.
-pub const ORDERS: &str = "/etc/atomos/backup/restore";
-
-/// Whose signature a snapshot's is, as `ssh-keygen -Y verify` reads it: the
-/// machine's own key ([`signer_entry`]), for the namespace [`NAMESPACE`].
-pub const ALLOWED_SIGNERS: &str = "/etc/atomos/backup/allowed_signers";
-
-/// The namespace of every signature of the backup's (SSHSIG), and the first
-/// word of what it signs: `atomos-backup <machine> <pool>/<dataset>@<snapshot>
-/// <guid>`.
-pub const NAMESPACE: &str = "atomos-backup";
-
 /// The first word of the text a replicated volume's snapshot is signed by
 /// ([`Listed::signed`]), where a dataset's begins with [`NAMESPACE`]: the
 /// two texts kept apart by construction, not by today's grammar of names.
 pub const REPLICATED: &str = "atomos-replication";
 
-/// The directory of the moment marker ([`MOMENT_MARKER`]) below where each
-/// dataset of a pool's key is mounted: the snapshots' account's own, made
-/// right before each snapshot ([`mark_unit`]).
-pub const MARKER_DIRECTORY: &str = ".atomos-backup";
-
-/// The moment marker: the file each dataset of a pool's key holds, below
-/// where it is mounted, written as the snapshot is taken --
-/// `atomos-backup <machine> <pool>/<dataset>@<snapshot>`, the line a
-/// signature covers but for the GUID. Inside the encrypted dataset, it is
-/// covered by ZFS's MACs with the data, which a hub without the key can
-/// neither forge nor alter: a snapshot sent back under another's name or
-/// GUID names its own moment, which the check holds to the moment asked.
-pub const MOMENT_MARKER: &str = ".atomos-backup/moment";
-
 /// The directory of the [`MOMENT_MARKER`] of the dataset mounted at `path`.
+///
+/// [`MOMENT_MARKER`]: atomos_backup_moment::keeping::MOMENT_MARKER
 #[must_use]
 pub fn marker_directory(path: &str) -> String {
     format!("{}/{MARKER_DIRECTORY}", path.trim_end_matches('/'))
 }
-
-/// What the check says of a dataset whose moment marker names the moment
-/// asked: the words a claim finds in the journal.
-pub const MARKED_MOMENT: &str = "its moment marker names it";
-
-/// The user property each snapshot of the backup's carries its signature
-/// in, one line of base64: set by the machine as it takes it, and by the
-/// hub as it receives it, from the machine's list.
-pub const SIGNED: &str = "atomos:backup-signed";
 
 /// The user property a hub keeps on each snapshot it received: when, by the
 /// time its time service trusts (decision 0207), in seconds since the epoch
@@ -276,23 +254,6 @@ pub const NAME_UNJUDGED: &str = "atomos:backup-name-unjudged";
 /// stale (the coordinator, 2026-12-30, on the review of backedupset).
 pub const DATASETS_SENT: &str = "atomos:backup-datasets";
 
-/// The user property of a pool's [`STAGING`] that says which moment what it
-/// holds is of.
-pub const MOMENT: &str = "atomos:restore-moment";
-
-/// The user property of a pool's own dataset that says which restore order
-/// what its [`STAGING`] holds was fetched and checked for -- the order, the
-/// moment and the GUID of each dataset read whole, set by root alone, never
-/// below the staging, where the account that fetched may set one -- taken
-/// away once the order is recorded carried out ([`RESTORED`]), or left,
-/// naming an order carried out, where a stop came between; and of its
-/// [`REPLACED`], which restore moved what it holds there.
-pub const ORDERED: &str = "atomos:restore-order";
-
-/// The user property of a pool that says the restore order it carried out
-/// last.
-pub const RESTORED: &str = "atomos:restored";
-
 /// The user property of a pool that says the restore whose replaced datasets
 /// were destroyed last, as confirmed.
 pub const CONFIRMED: &str = "atomos:restore-confirmed";
@@ -308,9 +269,6 @@ pub const PULLED: &str = "is backed up as of";
 /// dataset of the pool yet -- nothing to fetch, which a later pull changes:
 /// `EX_TEMPFAIL` of `sysexits.h`, apart from a fetch refused, which ends 1.
 pub const NOTHING_TO_FETCH: u8 = 75;
-
-/// What a check says of each dataset it read whole.
-pub const READ_WHOLE: &str = "files read whole";
 
 /// The unit that makes the directories of the moment markers of the pool
 /// `pool`, which its snapshot unit starts first.
@@ -352,6 +310,8 @@ pub const THIN_UNIT: &str = "atomos-backup-thin.service";
 
 /// The unit that fetches the pool `pool`'s newest backups from the hub
 /// into [`STAGING`], for a check.
+///
+/// [`STAGING`]: atomos_backup_moment::keeping::STAGING
 #[must_use]
 pub fn fetch_unit(pool: &str) -> String {
     format!("atomos-restore-fetch-{pool}.service")
@@ -366,6 +326,8 @@ pub fn check_unit(pool: &str) -> String {
 
 /// The unit that takes away what a fetch left in [`STAGING`], after a check
 /// and as the machine starts.
+///
+/// [`STAGING`]: atomos_backup_moment::keeping::STAGING
 #[must_use]
 pub fn release_unit(pool: &str) -> String {
     format!("atomos-restore-release-{pool}.service")
@@ -452,6 +414,8 @@ pub const ORDER_FILE: &str = "restore.order";
 /// The longest value a user property of ZFS's holds, in bytes: OpenZFS
 /// refuses one of `ZAP_MAXVALUELEN` (8192) bytes or more (`E2BIG`), and a
 /// snapshot's signature is kept in one ([`SIGNED`]).
+///
+/// [`SIGNED`]: atomos_backup_moment::keeping::SIGNED
 pub const LONGEST_PROPERTY: usize = 8191;
 
 /// Whether `text` has the shape of a pool's name: the one grammar of names
@@ -554,6 +518,8 @@ impl fmt::Display for Guid {
 /// written again, and short enough for a user property
 /// ([`LONGEST_PROPERTY`]). Whether it is the machine's is the check's to
 /// verify; the list only carries it.
+///
+/// [`SIGNED`]: atomos_backup_moment::keeping::SIGNED
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Signature(String);
 
@@ -1514,6 +1480,8 @@ impl Order {
     /// The order's line, without the pool, as the image carries it in the
     /// pool's file below [`ORDERS`]: `restore <order> <moment|newest>` or
     /// `confirm <order>`.
+    ///
+    /// [`ORDERS`]: atomos_backup_moment::keeping::ORDERS
     #[must_use]
     pub fn carried(&self) -> String {
         match self {

@@ -40,11 +40,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
-use atomos_backup_moment::keeping::SETTINGS;
+use atomos_backup_moment::keeping::{
+    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, PLACED, REFUSED, RESTORED, SETTINGS, SIGNED,
+    STAGING,
+};
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, REPLACED, RESTORED, SIGNED, STAGING, check_unit,
-    fetch_unit, order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim, release_unit,
-    restore_unit,
+    REPLACED, check_unit, fetch_unit, order_check_unit, order_fetch_unit, order_restart_unit,
+    pulled_claim, release_unit, restore_unit,
 };
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
@@ -868,18 +870,19 @@ impl Site {
     /// What the order's check marked last on [`POOL`] itself -- its order,
     /// its moment and each GUID it read whole -- as ZFS's own history of the
     /// pool records the property the check set ([`ORDERED`]): what the
-    /// restore takes away once the order is in place.
+    /// restore takes away once the order is in place. The check sets it
+    /// through libzfs, never by `zfs`, so the history records no command:
+    /// the kernel's own record of the set is read (`zpool history -i`,
+    /// `<date> [txg:<n>] set <dataset> (<id>) <property>=<value>`).
     pub(crate) fn marked(&self) -> String {
-        let history = self.root(&format!("zpool history {POOL}"));
-        let set = format!("zfs set {ORDERED}=");
-        let on_the_pool = format!(" {POOL}");
+        let history = self.root(&format!("zpool history -i {POOL}"));
+        let on_the_pool = format!("] set {POOL} (");
+        let set = format!(") {ORDERED}=");
         history
             .lines()
             .rev()
-            .find_map(|line| {
-                line.split_once(&set)
-                    .and_then(|(_, value)| value.strip_suffix(&on_the_pool))
-            })
+            .filter(|line| line.contains(&on_the_pool))
+            .find_map(|line| line.split_once(&set).map(|(_, value)| value))
             .unwrap_or_else(|| panic!("the pool's history records no mark of a check:\n{history}"))
             .to_owned()
     }
@@ -1131,22 +1134,25 @@ pub(crate) enum Stop {
     AfterTheRecord,
     /// Right before the record, in place.
     BeforeTheRecord,
-    /// Right before the record, the record moved after the two lines that
-    /// take the check's mark ([`ORDERED`]) and the fetch's moment
-    /// ([`MOMENT`]) away: the order of the records until 2026-12-26, the
+    /// Right before the record, the record moved after the lines that take
+    /// the check's mark ([`ORDERED`]), the fetch's moment ([`MOMENT`]) and
+    /// the records of what is in place ([`PLACED`]) and what was refused
+    /// ([`REFUSED`]) away: the order of the records until 2026-12-26, the
     /// breaker.
     BeforeTheRecordRecordedLast,
 }
 
 impl Stop {
     /// `program` with this stop written into it. The program holds its
-    /// record and the two lines that take away once each, in whatever
+    /// record and the four lines that take away once each, in whatever
     /// order.
     pub(crate) fn written_into(self, program: &str) -> String {
         let killed = "kill -KILL $$\n";
         let recorded = format!("zfs set \"{RESTORED}=$order\" \"$pool\"\n");
-        let taken_away =
-            format!("zfs inherit {ORDERED} \"$pool\"\nzfs inherit {MOMENT} \"$staged\"\n");
+        let taken_away = format!(
+            "zfs inherit {ORDERED} \"$pool\"\nzfs inherit {MOMENT} \"$staged\"\n\
+             zfs inherit {PLACED} \"$pool\"\nzfs inherit {REFUSED} \"$pool\"\n"
+        );
         assert_eq!(program.matches(&recorded).count(), 1, "{program}");
         assert_eq!(program.matches(&taken_away).count(), 1, "{program}");
         match self {

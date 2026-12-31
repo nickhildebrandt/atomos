@@ -1,0 +1,24 @@
+#!/bin/sh
+# A stand-in for `atomos-backup` in the tests of the backup's programs,
+# asked `moment <pool> <snapshot>` alone: each dataset of the pool's key in
+# "$S/etc/datasets/<pool>" given its moment marker below where it is
+# mounted, the line the program writes, into the backup's directory and
+# never through a link; one it cannot write said as the program says it,
+# and the run ending 1. The program itself -- the directory held to being
+# the snapshots' account's and immutable -- is atomos-backup's own tests'.
+[ "$#" = 3 ] && [ "$1" = moment ] || { echo "usage: atomos-backup moment <pool> <snapshot>" >&2; exit 2; }
+pool=$2 snapshot=$3
+. "$S/etc/settings"
+failed=0
+while read -r dataset path key; do
+    case $dataset in '#'*|'') continue ;; esac
+    [ "$key" = pool ] || continue
+    directory="$path/.atomos-backup"
+    if [ -d "$directory" ] && [ ! -L "$directory" ] && [ ! -L "$directory/moment" ] &&
+        printf 'atomos-backup %s %s\n' "$machine" "$pool/$dataset@$snapshot" > "$directory/moment" 2>/dev/null; then
+        continue
+    fi
+    echo "<3>the moment marker of $pool/$dataset cannot be written in $path: its snapshot carries none, and a restore refuses it alone"
+    failed=1
+done < "$S/etc/datasets/$pool"
+exit "$failed"
