@@ -41,6 +41,11 @@ atomos release (D-20261222-2140).
 - **A defect of an upstream found by us**: proven three times to be the
   upstream's, unreported, unmended in every newer version, with a mend
   (D-20261227-1526-35).
+- **A fix without an advisory** in a library a shipped program links:
+  a fix merged upstream since the locked version -- a panic, a bound, a
+  parser's change -- that neither a release nor an advisory names
+  (CONTRIBUTING C-UPKEEP-1; archreview-r80 R80-2): read by nothing today;
+  roadmap M0.705 (the block fixesread) makes them items.
 
 ## Roles
 
@@ -69,7 +74,12 @@ atomos release (D-20261222-2140).
    `released`, `source` (its `url`, `sha256`, `size` and `signature` with
    its pinned key's `sha256`), `watch` and `limited_by`; a lock's entry.
 3. Read what the upstream says of the release: its notes or changelog,
-   its advisories, and its difference from what is followed.
+   its advisories, and its difference from what is followed; for a
+   library a shipped program links, also its fixes merged since the
+   locked version -- a panic, a bound, a parser's change -- read in its
+   history, since the `deps` stage knows a defect of a locked version only
+   by its advisory, and a remote panic so found is a proven security
+   defect once a run shows it (CONTRIBUTING C-UPKEEP-1).
 4. Search every decision on the part before choosing (D-20261227-1526-7):
    [the records](../decisions/README.md), [the settled
    questions](../QUESTIONS.md), CONTRIBUTING §4 and §5d rule 47.
