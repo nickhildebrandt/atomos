@@ -3,6 +3,9 @@
 **Date:** 2026-12-28 · **Status:** proposed by the block uilinebreak
 (roadmap M22.480), a detail of means within 0393 and 0397; its question
 of the dictionary of Chinese and Japanese is the owner's (below) ·
+**Overtaken in part by:** the owner's D-20261227-1953 (2026-12-27 19:53):
+`icu_segmenter` is not taken for good; it stands, as ICU4X's other crates
+do, until 03-owntexttables (M22.767, by 2027-03-26) ·
 **Builds on:**
 [0397](0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md)
 (point 4: `icu_segmenter` taken in on `icu_properties`' terms, its data in
