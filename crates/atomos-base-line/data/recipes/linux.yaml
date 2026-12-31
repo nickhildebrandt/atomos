@@ -4,12 +4,14 @@
 # never a patch of atomos's (decision 0300). Its user-space interface is
 # the linux-headers recipe's, of the same release.
 #
-# Configured as a distribution configures a kernel for the hardware people
-# plug in: from Debian's configuration of its 6.12.122 kernel, taken once
-# as data (debianexit strand k, section 3.1; Q-064), then atomos's
-# switches after it, each with its reason, and every symbol neither names
-# at Linux 7.3.10's default (`make olddefconfig`). Built by the official
-# Clang (LLVM=1) for the line's processor level (KCFLAGS, decision 0301).
+# Configured by atomos's own fragments (roadmap M24.106): the platform, the
+# features and the drivers, each line a departure from Linux's default with
+# its group's reason, made once by `make savedefconfig` from the
+# configuration the line built until then (Q-064's drivers, which 03-kernelcut
+# cuts); then the switches below, each with its reason; every symbol none
+# names at Linux 7.3.10's default (`make olddefconfig`). Built by the
+# official Clang (LLVM=1) for the line's processor level (KCFLAGS, decision
+# 0301).
 name: linux
 version: 7.3.10
 tag: v7.3.10
@@ -36,10 +38,14 @@ watch:
   limited_by: openzfs
 build:
   kernel:
-    configuration:
-      file: debian-6.12.122-1-amd64.config
-      sha256: 16df549cbe0ee7192599493a86ca7606994888e5c10f71285ad2def4d744c6f8
-      from: "/boot/config-6.12.122+deb13-amd64 of Debian's linux-image-6.12.122+deb13-amd64 6.12.122-1 (source linux-signed-amd64 6.12.122+1), trixie"
+    # Written into `.config` in this order, the switches after them.
+    fragments:
+      - file: platform.config
+        sha256: 9774554794395133ff58d4cedec59d9046858aef8dbdda86f239131e61c5d97e
+      - file: features.config
+        sha256: bc02ba3c92c6de90aa43c86822c7d09cafdc6eb5dcb889b9f548ec581e38fe22
+      - file: drivers.config
+        sha256: a9d8421c4eb7ad454c1468c3b417dd19b69247a212d0e230a7db2a2fc76dc80a
     # The modules only the tests load (the switches at the end, roadmap
     # M24.16), below the tree's `kernel` directory: moved apart after the
     # install and the tree's indexes made again without them.
@@ -113,6 +119,14 @@ build:
       - disable: SECURITY_SELINUX_AVC_STATS
         verified_in: [security/selinux/Kconfig:40]
         reason: {decision: D-20261229-2247}
+      # AppArmor stays Kconfig's legacy choice of the first exclusive module
+      # as well, which turns to SELinux by default once SELinux is built
+      # (`security/Kconfig:236@v7.3.10`). The choice only shapes `LSM`'s
+      # default, which the switch above sets; said so that the configuration
+      # gives one answer of which module comes first.
+      - enable: DEFAULT_SECURITY_APPARMOR
+        verified_in: [security/Kconfig:260]
+        reason: {decision: "0300"}
 
       # No other security module is built: each would be code in the kernel that
       # no machine starts.
@@ -415,6 +429,173 @@ build:
         verified_in: [lib/Kconfig.debug:398]
         reason: {row: M24.13}
 
+      # Debian's answers judged as atomos's own (roadmap M24.106, brief
+      # kernelownconfig item 3; D-20261229-0227: nothing kept because Debian
+      # chose it). Partition tables: a PC's two, MBR and GPT, whose parsers
+      # are on by default once the advanced list is off
+      # (`block/partitions/Kconfig:121-123,250-252@v7.3.10`).
+      - disable: PARTITION_ADVANCED
+        verified_in: [block/partitions/Kconfig:7]
+        reason: {row: M24.106}
+      # A panic before systemd-sysctl sets `kernel.panic` -- in atomos-init,
+      # at the verity or the pool's import -- restarts the machine after ten
+      # seconds into the boot count's fallback (Q-296, decision 0067);
+      # `kernel.panic` stays its claim once the system runs.
+      - set: PANIC_TIMEOUT
+        value: "10"
+        verified_in: [lib/Kconfig.debug:1066]
+        reason: {row: M24.106}
+      # Xen's emulation in KVM and SGX are out (the coordinator's ruling of
+      # 2026-12-29, acts-r7 item 3: "the 14 foreign partition readers, SGX,
+      # Xen's emulation out"); modules are checked by their signature alone,
+      # of the same build, not by symbol versions (decision 0054).
+      - disable: KVM_XEN
+        verified_in: [arch/x86/kvm/Kconfig:208]
+        reason: {row: M24.106}
+      - disable: X86_SGX
+        verified_in: [arch/x86/Kconfig:1831]
+        reason: {row: M24.106}
+      - disable: X86_SGX_KVM
+        verified_in: [arch/x86/kvm/Kconfig:122]
+        reason: {row: M24.106}
+      - disable: MODVERSIONS
+        verified_in: [kernel/module/Kconfig:161]
+        reason: {row: M24.106}
+      # IMA is out: it extended PCR 10 with its boot aggregate at every
+      # start, and under Secure Boot its architecture policy
+      # (IMA_ARCH_POLICY) measured every module loaded, but no decision in
+      # force names a reader of those measurements (the coordinator's ruling
+      # of 2026-12-29, acts-r7 item 3: "IMA out unless a decision in force
+      # names a reader of it"; the attestation rows judge PCR 7 and 11, and
+      # systemd is built `-Dima=false`). EVM guards what IMA measures and
+      # goes with it. The TPM's drivers stay built in, as IMA's `select`
+      # held them: the initramfs unseals with them before any module is
+      # read.
+      - disable: IMA
+        verified_in: [security/integrity/ima/Kconfig:4]
+        reason: {row: M24.106}
+      - disable: IMA_ARCH_POLICY
+        verified_in: [security/integrity/ima/Kconfig:162]
+        reason: {row: M24.106}
+      - disable: EVM
+        verified_in: [security/integrity/evm/Kconfig:2]
+        reason: {row: M24.106}
+      - enable: TCG_TPM
+        verified_in: [drivers/char/tpm/Kconfig:6]
+        reason: {row: M24.106}
+      - enable: TCG_TIS
+        verified_in: [drivers/char/tpm/Kconfig:62]
+        reason: {row: M24.106}
+      - enable: TCG_CRB
+        verified_in: [drivers/char/tpm/Kconfig:213]
+        reason: {row: M24.106}
+      # The initramfs is laid uncompressed (measurement 0007), so no
+      # decompressor of an initial RAM disk is built.
+      - disable: RD_GZIP
+        verified_in: [usr/Kconfig:55]
+        reason: {row: M24.106}
+      - disable: RD_BZIP2
+        verified_in: [usr/Kconfig:63]
+        reason: {row: M24.106}
+      - disable: RD_LZMA
+        verified_in: [usr/Kconfig:71]
+        reason: {row: M24.106}
+      - disable: RD_XZ
+        verified_in: [usr/Kconfig:79]
+        reason: {row: M24.106}
+      - disable: RD_LZO
+        verified_in: [usr/Kconfig:87]
+        reason: {row: M24.106}
+      - disable: RD_LZ4
+        verified_in: [usr/Kconfig:95]
+        reason: {row: M24.106}
+      - disable: RD_ZSTD
+        verified_in: [usr/Kconfig:103]
+        reason: {row: M24.106}
+      # Firmware read compressed by zstd alone, the line's one compressor
+      # for modules and the system; the kernel's debug information, which
+      # pahole reads for BTF, compressed by it too.
+      - enable: FW_LOADER_COMPRESS
+        verified_in: [drivers/base/firmware_loader/Kconfig:182]
+        reason: {row: M24.106}
+      - disable: FW_LOADER_COMPRESS_XZ
+        verified_in: [drivers/base/firmware_loader/Kconfig:194]
+        reason: {row: M24.106}
+      - enable: FW_LOADER_COMPRESS_ZSTD
+        verified_in: [drivers/base/firmware_loader/Kconfig:204]
+        reason: {row: M24.106}
+      - enable: DEBUG_INFO_COMPRESSED_ZSTD
+        verified_in: [lib/Kconfig.debug:366]
+        reason: {row: M24.106}
+      # The choice's other answer, said: no uncompressed debug information.
+      - disable: DEBUG_INFO_COMPRESSED_NONE
+        verified_in: [lib/Kconfig.debug:347]
+        reason: {row: M24.106}
+      # No compressed cache before a swap device: zram is the one way the
+      # line swaps. Two old system calls no program of the line makes.
+      - disable: ZSWAP
+        verified_in: [mm/Kconfig:22]
+        reason: {row: M24.106}
+      - disable: SGETMASK_SYSCALL
+        verified_in: [init/Kconfig:1784]
+        reason: {row: M24.106}
+      - disable: SYSFS_SYSCALL
+        verified_in: [init/Kconfig:1740]
+        reason: {row: M24.106}
+      # Named as atomos's own: no vsyscall page (the command line's
+      # `vsyscall=none` built in), no mapping below 64 KiB, and then no
+      # vsyscall emulation at all.
+      - enable: LEGACY_VSYSCALL_NONE
+        verified_in: [arch/x86/Kconfig:2227]
+        reason: {row: M24.106}
+      - set: DEFAULT_MMAP_MIN_ADDR
+        value: "65536"
+        verified_in: [mm/Kconfig:743]
+        reason: {row: M24.106}
+      - disable: X86_VSYSCALL_EMULATION
+        verified_in: [arch/x86/Kconfig:1249]
+        reason: {row: M24.106}
+      # A laptop's and a desktop's scheduling: lazy RCU callbacks for
+      # battery, fq_codel as every interface's queue, pressure stall
+      # information (systemd-oomd reads it, decision 0354), a session's tasks grouped,
+      # and the multi-generational LRU on.
+      - enable: RCU_LAZY
+        verified_in: [kernel/rcu/Kconfig:338]
+        reason: {row: M24.106}
+      - enable: NET_SCH_DEFAULT
+        verified_in: [net/sched/Kconfig:430]
+        reason: {row: M24.106}
+      - enable: DEFAULT_FQ_CODEL
+        verified_in: [net/sched/Kconfig:456]
+        reason: {row: M24.106}
+      - enable: PSI
+        verified_in: [init/Kconfig:729]
+        reason: {row: M24.106}
+      - enable: SCHED_AUTOGROUP
+        verified_in: [init/Kconfig:1497]
+        reason: {row: M24.106}
+      - enable: LRU_GEN_ENABLED
+        verified_in: [mm/Kconfig:1413]
+        reason: {row: M24.106}
+      # Up to 512 processors, the most a PC or server of the line carries,
+      # without MAXSMP's off-stack masks for thousands.
+      - disable: MAXSMP
+        verified_in: [arch/x86/Kconfig:986]
+        reason: {row: M24.106}
+      - set: NR_CPUS
+        value: "512"
+        verified_in: [arch/x86/Kconfig:1040]
+        reason: {row: M24.106}
+      # No debugfs unless the command line asks it: test images ask with
+      # `debugfs=on`, no image people run does.
+      - enable: DEBUG_FS_ALLOW_NONE
+        verified_in: [lib/Kconfig.debug:721]
+        reason: {row: M24.106}
+      # The choice's other answer, said: debugfs not open to all.
+      - disable: DEBUG_FS_ALLOW_ALL
+        verified_in: [lib/Kconfig.debug:715]
+        reason: {row: M24.106}
+
       # What a development environment needs, on any image (D-20261223-0652): the
       # namespaces, FUSE, TUN, KVM and the hypervisor's sockets.
       - enable: USER_NS
@@ -455,7 +636,8 @@ build:
 
       # Checkpoint/restore is off: no program atomos ships or a development
       # environment names restores a process (PR_SET_MM's map changes, map_files
-      # and the soft-dirty bits go with it; kcmp stays, Debian's own switch); the
+      # and the soft-dirty bits go with it; kcmp stays, as Kconfig takes it
+      # without checkpoint/restore and no fragment departs from it); the
       # list of a task's children it brought stays, by its own switch
       # (archreview-r57). The system mappings are not
       # sealed: rr, which Q-577 keeps working in a person's session, does not

@@ -49,13 +49,12 @@ fn recipe(name: &str) -> Recipe {
 /// Requirement: the base line is exactly its data files, each a recipe
 /// named by its file -- an image's or the toolchain's, every one read in
 /// the one form of the format (the coordinator's ruling on recipekinds2,
-/// 2026-12-25) -- whose keys, tag objects and kernel configurations the
-/// line carries, a configuration as data read at build time, each named
-/// by a recipe (brief: "Port three recipes"; M24.18's core libraries
-/// since; kernelline: the configuration taken once as data). Technique:
-/// reading the repository's own data.
-/// Oracle: the directory listing, and each configuration's SHA-256 as its
-/// recipe pins it.
+/// 2026-12-25) -- whose keys, tag objects and kernel configurations'
+/// fragments the line carries, a fragment as data read at build time, each
+/// named by a recipe (brief: "Port three recipes"; M24.18's core libraries
+/// since; kernelownconfig: the configuration atomos's own fragments).
+/// Technique: reading the repository's own data. Oracle: the directory
+/// listing, and each fragment's SHA-256 as its recipe pins it.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     let data = std::path::Path::new(HERE).join("data");
@@ -106,11 +105,12 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
                 tag.file
             );
         }
-        // A kernel's configuration is carried with the SHA-256 it pins.
+        // A kernel's fragments are carried with the SHA-256 each pins.
         if let atomos_recipe::system::Build::Kernel(kernel) = &recipe.build {
-            atomos_base_line::configuration(&data, recipe)
+            atomos_base_line::fragments(&data, recipe)
                 .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
-            configurations.push(kernel.configuration().file.to_string());
+            configurations
+                .extend((kernel.fragments().iter()).map(|fragment| fragment.file.to_string()));
         }
     }
     configurations.sort();
@@ -1135,7 +1135,7 @@ fn util_linux_as(kind: &str) -> String {
     }
     let header = if kind == "kernel" {
         format!(
-            "  kernel:\n    configuration:\n      file: a.config\n      sha256: {}\n      from: a\n",
+            "  kernel:\n    fragments:\n      - file: a.config\n        sha256: {}\n",
             "0".repeat(64)
         )
     } else {
@@ -1194,7 +1194,7 @@ fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
 }
 
 /// Requirement: the kernel is built by its own configuration: the
-/// configuration the line carries written first into `.config` and its
+/// fragments the line carries written first into `.config` and its
 /// switches after it, each as Kconfig spells it -- a string quoted --, and
 /// its modules and image installed under the layout's prefix (brief
 /// kernelline: "Debian's config imported once as data and cut by
@@ -1215,7 +1215,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     assert_eq!(path, "/source/.config");
     assert!(
         steps[0].to_string().starts_with(&format!(
-            "write /source/.config: the line's configuration a.config (sha256 {}), then:\n    \
+            "write /source/.config: the line's fragments a.config (sha256 {}), then:\n    \
              CONFIG_LSM=\"landlock",
             "0".repeat(64)
         )),
@@ -1501,8 +1501,8 @@ fn refused_at(refused: &Refused, says: &str) -> u64 {
         | Refused::Toolchain(_)
         | Refused::Unlined(_)
         | Refused::Cyclic(_)
-        | Refused::Configuration { .. }
-        | Refused::ConfigurationUnread { .. }
+        | Refused::Fragment { .. }
+        | Refused::FragmentUnread { .. }
         | Refused::Unlisted { .. }
         | Refused::ComponentList(_)
         | Refused::Components { .. } => 0,

@@ -3011,6 +3011,7 @@ switch CONFIG_SECURITY_SELINUX=y -- security/selinux/Kconfig:2@v7.3.10 -- decisi
 switch # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set -- security/selinux/Kconfig:12@v7.3.10 -- decision D-20261229-2247 -- held: # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
 switch # CONFIG_SECURITY_SELINUX_DEVELOP is not set -- security/selinux/Kconfig:26@v7.3.10 -- decision D-20261229-2247 -- held: # CONFIG_SECURITY_SELINUX_DEVELOP is not set
 switch # CONFIG_SECURITY_SELINUX_AVC_STATS is not set -- security/selinux/Kconfig:40@v7.3.10 -- decision D-20261229-2247 -- held: # CONFIG_SECURITY_SELINUX_AVC_STATS is not set
+switch CONFIG_DEFAULT_SECURITY_APPARMOR=y -- security/Kconfig:260@v7.3.10 -- decision 0300 -- held: CONFIG_DEFAULT_SECURITY_APPARMOR=y
 switch # CONFIG_SECURITY_TOMOYO is not set -- security/tomoyo/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_TOMOYO is not set
 switch # CONFIG_SECURITY_SMACK is not set -- security/smack/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SMACK is not set
 switch # CONFIG_SECURITY_LOADPIN is not set -- security/loadpin/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_LOADPIN is not set
@@ -3094,6 +3095,46 @@ switch # CONFIG_SECONDARY_TRUSTED_KEYRING is not set -- certs/Kconfig:120@v7.3.1
 switch # CONFIG_MODULE_COMPRESS_XZ is not set -- kernel/module/Kconfig:368@v7.3.10 -- row M24.13 -- held: # CONFIG_MODULE_COMPRESS_XZ is not set
 switch CONFIG_MODULE_COMPRESS_ZSTD=y -- kernel/module/Kconfig:374@v7.3.10 -- row M24.13 -- held: CONFIG_MODULE_COMPRESS_ZSTD=y
 switch CONFIG_DEBUG_INFO_BTF=y -- lib/Kconfig.debug:398@v7.3.10 -- row M24.13 -- held: CONFIG_DEBUG_INFO_BTF=y
+switch # CONFIG_PARTITION_ADVANCED is not set -- block/partitions/Kconfig:7@v7.3.10 -- row M24.106 -- held: # CONFIG_PARTITION_ADVANCED is not set
+switch CONFIG_PANIC_TIMEOUT=10 -- lib/Kconfig.debug:1066@v7.3.10 -- row M24.106 -- held: CONFIG_PANIC_TIMEOUT=10
+switch # CONFIG_KVM_XEN is not set -- arch/x86/kvm/Kconfig:208@v7.3.10 -- row M24.106 -- held: # CONFIG_KVM_XEN is not set
+switch # CONFIG_X86_SGX is not set -- arch/x86/Kconfig:1831@v7.3.10 -- row M24.106 -- held: # CONFIG_X86_SGX is not set
+switch # CONFIG_X86_SGX_KVM is not set -- arch/x86/kvm/Kconfig:122@v7.3.10 -- row M24.106 -- held: # CONFIG_X86_SGX_KVM is not set
+switch # CONFIG_MODVERSIONS is not set -- kernel/module/Kconfig:161@v7.3.10 -- row M24.106 -- held: # CONFIG_MODVERSIONS is not set
+switch # CONFIG_IMA is not set -- security/integrity/ima/Kconfig:4@v7.3.10 -- row M24.106 -- held: # CONFIG_IMA is not set
+switch # CONFIG_IMA_ARCH_POLICY is not set -- security/integrity/ima/Kconfig:162@v7.3.10 -- row M24.106 -- held: # CONFIG_IMA_ARCH_POLICY is not set
+switch # CONFIG_EVM is not set -- security/integrity/evm/Kconfig:2@v7.3.10 -- row M24.106 -- held: # CONFIG_EVM is not set
+switch CONFIG_TCG_TPM=y -- drivers/char/tpm/Kconfig:6@v7.3.10 -- row M24.106 -- held: CONFIG_TCG_TPM=y
+switch CONFIG_TCG_TIS=y -- drivers/char/tpm/Kconfig:62@v7.3.10 -- row M24.106 -- held: CONFIG_TCG_TIS=y
+switch CONFIG_TCG_CRB=y -- drivers/char/tpm/Kconfig:213@v7.3.10 -- row M24.106 -- held: CONFIG_TCG_CRB=y
+switch # CONFIG_RD_GZIP is not set -- usr/Kconfig:55@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_GZIP is not set
+switch # CONFIG_RD_BZIP2 is not set -- usr/Kconfig:63@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_BZIP2 is not set
+switch # CONFIG_RD_LZMA is not set -- usr/Kconfig:71@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_LZMA is not set
+switch # CONFIG_RD_XZ is not set -- usr/Kconfig:79@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_XZ is not set
+switch # CONFIG_RD_LZO is not set -- usr/Kconfig:87@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_LZO is not set
+switch # CONFIG_RD_LZ4 is not set -- usr/Kconfig:95@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_LZ4 is not set
+switch # CONFIG_RD_ZSTD is not set -- usr/Kconfig:103@v7.3.10 -- row M24.106 -- held: # CONFIG_RD_ZSTD is not set
+switch CONFIG_FW_LOADER_COMPRESS=y -- drivers/base/firmware_loader/Kconfig:182@v7.3.10 -- row M24.106 -- held: CONFIG_FW_LOADER_COMPRESS=y
+switch # CONFIG_FW_LOADER_COMPRESS_XZ is not set -- drivers/base/firmware_loader/Kconfig:194@v7.3.10 -- row M24.106 -- held: # CONFIG_FW_LOADER_COMPRESS_XZ is not set
+switch CONFIG_FW_LOADER_COMPRESS_ZSTD=y -- drivers/base/firmware_loader/Kconfig:204@v7.3.10 -- row M24.106 -- held: CONFIG_FW_LOADER_COMPRESS_ZSTD=y
+switch CONFIG_DEBUG_INFO_COMPRESSED_ZSTD=y -- lib/Kconfig.debug:366@v7.3.10 -- row M24.106 -- held: CONFIG_DEBUG_INFO_COMPRESSED_ZSTD=y
+switch # CONFIG_DEBUG_INFO_COMPRESSED_NONE is not set -- lib/Kconfig.debug:347@v7.3.10 -- row M24.106 -- held: # CONFIG_DEBUG_INFO_COMPRESSED_NONE is not set
+switch # CONFIG_ZSWAP is not set -- mm/Kconfig:22@v7.3.10 -- row M24.106 -- held: # CONFIG_ZSWAP is not set
+switch # CONFIG_SGETMASK_SYSCALL is not set -- init/Kconfig:1784@v7.3.10 -- row M24.106 -- held: # CONFIG_SGETMASK_SYSCALL is not set
+switch # CONFIG_SYSFS_SYSCALL is not set -- init/Kconfig:1740@v7.3.10 -- row M24.106 -- held: # CONFIG_SYSFS_SYSCALL is not set
+switch CONFIG_LEGACY_VSYSCALL_NONE=y -- arch/x86/Kconfig:2227@v7.3.10 -- row M24.106 -- held: CONFIG_LEGACY_VSYSCALL_NONE=y
+switch CONFIG_DEFAULT_MMAP_MIN_ADDR=65536 -- mm/Kconfig:743@v7.3.10 -- row M24.106 -- held: CONFIG_DEFAULT_MMAP_MIN_ADDR=65536
+switch # CONFIG_X86_VSYSCALL_EMULATION is not set -- arch/x86/Kconfig:1249@v7.3.10 -- row M24.106 -- held: # CONFIG_X86_VSYSCALL_EMULATION is not set
+switch CONFIG_RCU_LAZY=y -- kernel/rcu/Kconfig:338@v7.3.10 -- row M24.106 -- held: CONFIG_RCU_LAZY=y
+switch CONFIG_NET_SCH_DEFAULT=y -- net/sched/Kconfig:430@v7.3.10 -- row M24.106 -- held: CONFIG_NET_SCH_DEFAULT=y
+switch CONFIG_DEFAULT_FQ_CODEL=y -- net/sched/Kconfig:456@v7.3.10 -- row M24.106 -- held: CONFIG_DEFAULT_FQ_CODEL=y
+switch CONFIG_PSI=y -- init/Kconfig:729@v7.3.10 -- row M24.106 -- held: CONFIG_PSI=y
+switch CONFIG_SCHED_AUTOGROUP=y -- init/Kconfig:1497@v7.3.10 -- row M24.106 -- held: CONFIG_SCHED_AUTOGROUP=y
+switch CONFIG_LRU_GEN_ENABLED=y -- mm/Kconfig:1413@v7.3.10 -- row M24.106 -- held: CONFIG_LRU_GEN_ENABLED=y
+switch # CONFIG_MAXSMP is not set -- arch/x86/Kconfig:986@v7.3.10 -- row M24.106 -- held: # CONFIG_MAXSMP is not set
+switch CONFIG_NR_CPUS=512 -- arch/x86/Kconfig:1040@v7.3.10 -- row M24.106 -- held: CONFIG_NR_CPUS=512
+switch CONFIG_DEBUG_FS_ALLOW_NONE=y -- lib/Kconfig.debug:721@v7.3.10 -- row M24.106 -- held: CONFIG_DEBUG_FS_ALLOW_NONE=y
+switch # CONFIG_DEBUG_FS_ALLOW_ALL is not set -- lib/Kconfig.debug:715@v7.3.10 -- row M24.106 -- held: # CONFIG_DEBUG_FS_ALLOW_ALL is not set
 switch CONFIG_USER_NS=y -- init/Kconfig:1451@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_USER_NS=y
 switch CONFIG_PID_NS=y -- init/Kconfig:1465@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_PID_NS=y
 switch CONFIG_IPC_NS=y -- init/Kconfig:1443@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_IPC_NS=y
@@ -3207,7 +3248,7 @@ environment KBUILD_BUILD_TIMESTAMP=2026-12-19T12:52:41Z
 environment KBUILD_BUILD_USER=atomos
 environment KBUILD_BUILD_HOST=atomos
 lay the module certificate the key was given as /source/certs/atomos-release-modules.pem
-write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (sha256 16df549cbe0ee7192599493a86ca7606994888e5c10f71285ad2def4d744c6f8), then:
+write /source/.config: the line's fragments platform.config (sha256 9774554794395133ff58d4cedec59d9046858aef8dbdda86f239131e61c5d97e), features.config (sha256 bc02ba3c92c6de90aa43c86822c7d09cafdc6eb5dcb889b9f548ec581e38fe22), drivers.config (sha256 a9d8421c4eb7ad454c1468c3b417dd19b69247a212d0e230a7db2a2fc76dc80a), then:
     CONFIG_SECURITY=y
     CONFIG_SECURITYFS=y
     CONFIG_SECURITY_LANDLOCK=y
@@ -3223,6 +3264,7 @@ write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (
     # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
     # CONFIG_SECURITY_SELINUX_DEVELOP is not set
     # CONFIG_SECURITY_SELINUX_AVC_STATS is not set
+    CONFIG_DEFAULT_SECURITY_APPARMOR=y
     # CONFIG_SECURITY_TOMOYO is not set
     # CONFIG_SECURITY_SMACK is not set
     # CONFIG_SECURITY_LOADPIN is not set
@@ -3306,6 +3348,46 @@ write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (
     # CONFIG_MODULE_COMPRESS_XZ is not set
     CONFIG_MODULE_COMPRESS_ZSTD=y
     CONFIG_DEBUG_INFO_BTF=y
+    # CONFIG_PARTITION_ADVANCED is not set
+    CONFIG_PANIC_TIMEOUT=10
+    # CONFIG_KVM_XEN is not set
+    # CONFIG_X86_SGX is not set
+    # CONFIG_X86_SGX_KVM is not set
+    # CONFIG_MODVERSIONS is not set
+    # CONFIG_IMA is not set
+    # CONFIG_IMA_ARCH_POLICY is not set
+    # CONFIG_EVM is not set
+    CONFIG_TCG_TPM=y
+    CONFIG_TCG_TIS=y
+    CONFIG_TCG_CRB=y
+    # CONFIG_RD_GZIP is not set
+    # CONFIG_RD_BZIP2 is not set
+    # CONFIG_RD_LZMA is not set
+    # CONFIG_RD_XZ is not set
+    # CONFIG_RD_LZO is not set
+    # CONFIG_RD_LZ4 is not set
+    # CONFIG_RD_ZSTD is not set
+    CONFIG_FW_LOADER_COMPRESS=y
+    # CONFIG_FW_LOADER_COMPRESS_XZ is not set
+    CONFIG_FW_LOADER_COMPRESS_ZSTD=y
+    CONFIG_DEBUG_INFO_COMPRESSED_ZSTD=y
+    # CONFIG_DEBUG_INFO_COMPRESSED_NONE is not set
+    # CONFIG_ZSWAP is not set
+    # CONFIG_SGETMASK_SYSCALL is not set
+    # CONFIG_SYSFS_SYSCALL is not set
+    CONFIG_LEGACY_VSYSCALL_NONE=y
+    CONFIG_DEFAULT_MMAP_MIN_ADDR=65536
+    # CONFIG_X86_VSYSCALL_EMULATION is not set
+    CONFIG_RCU_LAZY=y
+    CONFIG_NET_SCH_DEFAULT=y
+    CONFIG_DEFAULT_FQ_CODEL=y
+    CONFIG_PSI=y
+    CONFIG_SCHED_AUTOGROUP=y
+    CONFIG_LRU_GEN_ENABLED=y
+    # CONFIG_MAXSMP is not set
+    CONFIG_NR_CPUS=512
+    CONFIG_DEBUG_FS_ALLOW_NONE=y
+    # CONFIG_DEBUG_FS_ALLOW_ALL is not set
     CONFIG_USER_NS=y
     CONFIG_PID_NS=y
     CONFIG_IPC_NS=y
@@ -3428,6 +3510,7 @@ hold /source/.config, the kernel's .config, to the switches asked, and keep what
     # CONFIG_SECURITY_SELINUX_BOOTPARAM is not set
     # CONFIG_SECURITY_SELINUX_DEVELOP is not set
     # CONFIG_SECURITY_SELINUX_AVC_STATS is not set
+    CONFIG_DEFAULT_SECURITY_APPARMOR=y
     # CONFIG_SECURITY_TOMOYO is not set
     # CONFIG_SECURITY_SMACK is not set
     # CONFIG_SECURITY_LOADPIN is not set
@@ -3511,6 +3594,46 @@ hold /source/.config, the kernel's .config, to the switches asked, and keep what
     # CONFIG_MODULE_COMPRESS_XZ is not set
     CONFIG_MODULE_COMPRESS_ZSTD=y
     CONFIG_DEBUG_INFO_BTF=y
+    # CONFIG_PARTITION_ADVANCED is not set
+    CONFIG_PANIC_TIMEOUT=10
+    # CONFIG_KVM_XEN is not set
+    # CONFIG_X86_SGX is not set
+    # CONFIG_X86_SGX_KVM is not set
+    # CONFIG_MODVERSIONS is not set
+    # CONFIG_IMA is not set
+    # CONFIG_IMA_ARCH_POLICY is not set
+    # CONFIG_EVM is not set
+    CONFIG_TCG_TPM=y
+    CONFIG_TCG_TIS=y
+    CONFIG_TCG_CRB=y
+    # CONFIG_RD_GZIP is not set
+    # CONFIG_RD_BZIP2 is not set
+    # CONFIG_RD_LZMA is not set
+    # CONFIG_RD_XZ is not set
+    # CONFIG_RD_LZO is not set
+    # CONFIG_RD_LZ4 is not set
+    # CONFIG_RD_ZSTD is not set
+    CONFIG_FW_LOADER_COMPRESS=y
+    # CONFIG_FW_LOADER_COMPRESS_XZ is not set
+    CONFIG_FW_LOADER_COMPRESS_ZSTD=y
+    CONFIG_DEBUG_INFO_COMPRESSED_ZSTD=y
+    # CONFIG_DEBUG_INFO_COMPRESSED_NONE is not set
+    # CONFIG_ZSWAP is not set
+    # CONFIG_SGETMASK_SYSCALL is not set
+    # CONFIG_SYSFS_SYSCALL is not set
+    CONFIG_LEGACY_VSYSCALL_NONE=y
+    CONFIG_DEFAULT_MMAP_MIN_ADDR=65536
+    # CONFIG_X86_VSYSCALL_EMULATION is not set
+    CONFIG_RCU_LAZY=y
+    CONFIG_NET_SCH_DEFAULT=y
+    CONFIG_DEFAULT_FQ_CODEL=y
+    CONFIG_PSI=y
+    CONFIG_SCHED_AUTOGROUP=y
+    CONFIG_LRU_GEN_ENABLED=y
+    # CONFIG_MAXSMP is not set
+    CONFIG_NR_CPUS=512
+    CONFIG_DEBUG_FS_ALLOW_NONE=y
+    # CONFIG_DEBUG_FS_ALLOW_ALL is not set
     CONFIG_USER_NS=y
     CONFIG_PID_NS=y
     CONFIG_IPC_NS=y
