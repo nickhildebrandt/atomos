@@ -945,8 +945,26 @@ fn both_ends_of_a_backup_are_configured_with_the_public_halves_written_beside_th
     ] {
         std::fs::write(keys.join(file), format!("{key} {file}\n")).expect("written");
     }
+    // The project's backup key, in none of the places: no command makes it
+    // anew in its place, and where it is put back from is said.
+    let said = format!("{:#}", backed("files").expect_err("not there"));
+    assert!(
+        said.contains("public half of backup_key")
+            && said.contains("backup-key.pub is put back from the project's repository")
+            && said.contains("(Q-397; record 0096)")
+            && !said.contains("atomos key rotate"),
+        "{said}"
+    );
+    std::fs::write(keys.join("backup-key.pub"), "not a key\n").expect("written");
+    let said = format!("{:#}", backed("files").expect_err("no key"));
+    assert!(
+        said.contains("is not the one public SSH key the build writes: backup-key.pub is put back"),
+        "{said}"
+    );
+    std::fs::write(keys.join("backup-key.pub"), format!("{key}\n")).expect("written");
     let sent = backed("files").expect("read").expect("pulled");
     assert_eq!(sent.signer.as_deref(), Some(key));
+    assert_eq!(sent.deposit.as_deref(), Some(key));
     let hub = sent.to.expect("a hub");
     assert_eq!(
         (hub.key.as_deref(), hub.host_key.as_deref()),

@@ -20,16 +20,16 @@ clear). Every vault opens at boot, the TPM's too
 **A backup opens with the keys of the installation that made it.** However
 the vault opens -- by the TPM, by a passphrase or by the hypervisor -- the
 pools' keys are derived from the key atomos Setup makes for that one
-installation (D-20261224-0120): a raw send keeps them, and nothing escrows
-them with the backup until the escrow of every key is built (roadmap
-M10.16, the block 47-keyescrow; atomos 1.0 is not released without it).
-Until then a restore works on the installation that made the backup, or
-after its key is recovered from the escrow on its disk with the project's
-recovery key. **A machine installed anew does not open its backups from
-before, and the backups of a machine that is lost -- its disk gone or
-installed again -- cannot be opened until the escrow is built**; every
-command that reads it says so
-([`unbuilt-key-escrow`](../warnings/unbuilt-key-escrow.md), operational).
+installation (D-20261224-0120), and a raw send keeps them. A restore works
+on the installation that made the backup, or after its key is recovered
+from the escrow on its disk with the project's recovery key. **A machine
+installed anew does not open its backups from before, and the backups of a
+machine that is lost -- its disk gone or installed again -- open with
+nothing**: the manual's backups page says which key opens a backup and
+where it lies (*Which key opens a backup*), and no notice stands for the
+deposit with the backups that ends it (D-20261229-1348-3: no notice for a
+part not built). That deposit is roadmap M10.16's and M10.46's, and atomos
+1.0 is not released without it (*The deposits*).
 Ordered such a backup, a machine installed anew fetches it and its check
 refuses it before anything is marked: it starts once, and nothing it holds
 is replaced or kept aside. The refusal is ZFS's own words for now
@@ -231,10 +231,20 @@ one writer in Rust (`atomos_config::schema::backup`), fuzzed
 it was written as: the request, `list` or
 `send <pool>/<dataset> atomos-<moment> [<guid>]`, one space between its
 words; and the list, a line each, each ended by a line feed --
-`<pool>/<dataset>@atomos-<moment> <guid> <signature|->` for a snapshot and,
-from a machine alone, `<pool>/<dataset>#atomos-<moment> <guid>` for a
-bookmark. A dataset is a pool's name and a name right below its root, each
-by the one grammar of names (a pool's 32 characters at most, a dataset's
+`<pool>/<dataset>@atomos-<moment> <guid> <signature|->` for a snapshot,
+from a machine alone `<pool>/<dataset>#atomos-<moment> <guid>` for a
+bookmark, and
+`deposit <pool>[/<dataset>] SHA256:<fingerprint> <share> <key> <signature>`
+for a **deposit**: a pool's key, or the key of a dataset with one of its
+own, wrapped to the project's backup public key (`atomos_vault::deposit`,
+Q-397, roadmap M10.16) -- the fingerprint that public key's, the share and
+the key wrapped the unpadded base64 of 32 and 48 bytes, the signature the
+machine's, as a snapshot's is and never `-`, a list holding one deposit of
+each pool and of each dataset at most. It travels in the list beside the
+snapshots, since a raw stream carries no property of a user's, and is
+opened only on an administrator's computer, held to the machine's
+signature over it (below, *The deposits*). A dataset is a pool's name and
+a name right below its root, each by the one grammar of names (a pool's 32 characters at most, a dataset's
 63); a moment is `YYYYMMDDTHHMMSSZ`, a second of the calendar in UTC from 1970; a GUID a whole number of 64
 bits from 1, without a leading zero, as `zfs get -p guid` says it; a
 signature the SSHSIG's standard base64, padded, shorter than the 8192 bytes
@@ -311,6 +321,81 @@ a file beside the project's keys (`backup-host-<machine>.pub`, ...), which
 the build reads into the other end's files. The keyring gives each to the
 one unit that uses it; the pool's key, to the check alone. The hub holds no
 key of the data it keeps.
+
+### The deposits
+
+**One backup key pair for the project** (Q-397 as amended by [decision
+0096](../decisions/0096-the-administrators-rights.md); roadmap M10.16): an
+Ed25519 pair the first build of a machine a hub backs up makes, its private
+half the vault's entry `backup_key` -- opened by every recipient of the
+project's vault, the administrators holding `full` and the recovery key, and
+never put on a machine -- and its public half `backup-key.pub` beside the
+project's keys, for the image of every machine a hub backs up -- not of
+every machine of the project, as Q-397 says it, and for the list's writer
+of roadmap M10.46 to deposit to (below): a key carried where nothing is
+ever deposited serves nothing, and 47-movablevolumes carries it to every
+machine whose movable volume deposits its key (roadmap M10.16, the
+coordinator's ruling of 2026-12-30). `atomos key
+rotate` makes no pair anew in its place: a new pair opens nothing deposited
+to the old one.
+
+**A deposit is one key of a machine's, wrapped to that public half** by the
+vault's one wrapping to a key (age's `ssh-ed25519` construction, decision
+0060: X25519, HKDF-SHA-256 and ChaCha20-Poly1305) under the label
+`atomos backup deposit ssh-ed25519 <machine> <what it opens>`, so that a
+deposit put under another machine's or another key's name opens nothing.
+A key is taken by what it opens: a pool's key once for the pool, the key of
+a dataset with one of its own once for that dataset. The public half is
+public, so anyone can wrap a key of their own to it: the machine signs each
+deposit as it signs its snapshots, with its own key `backup_signer_<machine>`
+in the namespace `atomos-backup`, over
+`atomos-backup <machine> deposit <opens> <fingerprint> <share> <key>` and a
+line feed, and the opener (`atomos_vault::deposit::Deposit::opened`) refuses
+a deposit another key signed -- of an intruder's, or of another machine's --
+or one moved to another machine's or another pool's line, before it reads
+anything in it, checking the signature against every public half that key
+has had, since `atomos key rotate backup` replaces it (REQ-BACKUP-205). That
+holds against the hub, which never holds a machine's signing key, and still
+holds once the machine is lost, as the public halves are the project's; it
+does not hold against root on the machine, which signs with that key, as it
+could sign snapshots it forged. The opener runs on an administrator's
+computer, with the project's vault opened by an administrator's key or the
+recovery key, and never on a machine.
+
+**What is built, and what waits.** The pair, the deposit's wrap, line and
+signed text, the list's reader and writer of the line, and the opener are
+built. No
+machine deposits a key yet, and nothing of a pool ever keeps a deposit --
+no property or other value of the pool, which a stolen disk carries
+unencrypted: every recipient of the project's vault, a holder of `full`
+who has since left among them, would open the pool with it for the pool's
+life (the coordinator's ruling of 2026-12-30 on simpler-r16's finding 3).
+The deposit is made where the machine's list is written, travels in that
+list and is kept by the hub beside the backups it lists back -- the
+endpoint's and the pull's, which are shell until their port to Rust
+(roadmap M10.46), since a line of the list is written by its Rust writer
+alone. Nor is a home dataset deposited while a person's home is under its
+pool's key, before persons' keys of their own (39-personkeys): a deposit
+of it would open a person's files to the administrators (D-20261225-0846).
+Until then the summary's paragraph on a backup that opens with its
+installation's keys alone holds for every machine.
+
+**A holder of `full` leaving rotates the pair** (decision 0057: "leaving
+rotates what the leaver could read"): one removed keeps the old private half
+in their copy of the vault from before, so every key wrapped later to the
+same public half would open for them. The act that removes them, or that
+replaces the recovery key, is to make a new pair as it seals the vault anew
+(`BackupKeys::rotated`); it makes none yet, and one removed opens what is
+deposited after too, until roadmap M18.23 wires the call into that act
+(REQ-BACKUP-206). With it, deposits written after it are wrapped to the
+new public half, which reaches the machines as their images are built again, and every older private half
+stays in the entry to open what was deposited to it, and nothing is wrapped
+to it again. **The bound:** the new pair protects the keys deposited after
+it, not the data. A raw send carries each dataset's master key wrapped under
+its wrapping key, so a pool whose deposit the one who left could open stays
+readable to them in every later backup, on every hub and every copy, until
+it has a new encryption root: new pools, filled by a restore (roadmap
+M4.48).
 
 ### A restore
 
@@ -472,11 +557,15 @@ key, which is derived from the vault's unlock key and kept nowhere (decision
 0258, as amended 2026-12-23).
 
 A pool lost with its disks is made anew by the installer
-([`atomos install`](../../manual/src/concepts/how-a-machine-is-installed.md#installing-onto-known-disks)) and
-restored by the same order: no bookmark of it is left, and the signature
-holds each dataset to this machine's key. `atomos restore` takes the first
-pool -- the system's own -- as any other: the restore runs before the pool's
-key is loaded, and nothing of the pool is mounted yet.
+([`atomos install`](../../manual/src/concepts/how-a-machine-is-installed.md#installing-onto-known-disks)),
+under the keys of a new installation, so the same order fetches its backup
+and the check refuses it, as the head of this page says, until the hub
+keeps each machine's deposits beside its backups (*The deposits* above;
+roadmap M10.16); from then on it is restored by that order, no bookmark of
+it left, and the signature holds each dataset to this machine's key.
+`atomos restore` takes the first pool -- the system's own -- as any other:
+the restore runs before the pool's key is loaded, and nothing of the pool
+is mounted yet.
 
 ### What is sent, and what never is
 
@@ -860,6 +949,9 @@ the next start says the order is in place (REQ-OBSERVE-391):
   cannot load its key with the new installation's and fails, the restart's
   condition is checked and not met, the machine starts once, the witness is
   none and nothing is kept aside (D-20261224-0120, until 47-keyescrow).
+  Before it, the image carries the backup key's public half and no
+  property set on a file system of the pool keeps a deposit, by its name or
+  by its value read as a deposit's words (*The deposits*).
 - `a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then`:
   the order published and put in place across two starts as above; then
   root lays again the state the restore is in once its last dataset is in

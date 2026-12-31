@@ -498,6 +498,7 @@ pub(crate) fn as_built(mut config: atomos_config::schema::Config) -> atomos_conf
             hub.key = Some(BESIDE_THE_PROJECT.to_owned());
             hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
             backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
+            backup.deposit = Some(BESIDE_THE_PROJECT.to_owned());
         }
         if let Some(holding) = backup.holding.as_mut() {
             for source in &mut holding.sources {

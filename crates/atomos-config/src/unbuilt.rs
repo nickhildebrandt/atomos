@@ -83,17 +83,6 @@ pub const JOURNAL_SEALING: Part = Part {
     granted: None,
 };
 
-/// The escrow of the keys a backed-up machine's backups open with, where
-/// its vault opens at boot, which nothing carries with them until the
-/// escrow of every key is built (M10.16). It stands by the owner's grant,
-/// Q-719 (D-20261227-2253-13).
-pub const KEY_ESCROW: Part = Part {
-    entry: &warnings::UNBUILT_KEY_ESCROW,
-    until: "2027-03-22",
-    row: "M10.16",
-    granted: Some("Q-719"),
-};
-
 /// The journal shipped to the project's receiver, which waits for the key
 /// a machine's TPM makes for it (M18.10).
 pub const TELEMETRY: Part = Part {
@@ -161,7 +150,6 @@ pub const PARTS: &[&Part] = &[
     &TPM_STAGING,
     &RECEIVER,
     &JOURNAL_SEALING,
-    &KEY_ESCROW,
     &TELEMETRY,
     &PASSWORD_POLICY,
     &WORKLOADS,
@@ -257,7 +245,6 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     }
     out.extend(receiver(config));
     out.extend(journal_seal(config));
-    out.extend(key_escrow(config));
     out.extend(telemetry(config));
     out.extend(passwords(config));
     out.extend(roles(config));
@@ -355,53 +342,6 @@ pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
         },
     })
 }
-
-/// The escrow of a backed-up machine's keys, where its vault opens at boot
-/// -- by its TPM, or by a passphrase: its pools' keys are derived from its
-/// installation's own key on every way (D-20261224-0120), and nothing
-/// carries them with its backups until the escrow of every key is built
-/// (roadmap M10.16) -- as every command says it, so that a backup is never
-/// taken for one a new installation opens. None where no hub backs the
-/// machine up -- a hub's own data never goes to itself -- or where it has
-/// no vault, whose pools no key of it opens.
-#[must_use]
-pub fn key_escrow(config: &Config) -> Option<Unbuilt> {
-    let backed_up = config
-        .backup
-        .as_ref()
-        .is_some_and(|backup| backup.to.is_some());
-    (config.vault.is_some() && backed_up).then_some(Unbuilt {
-        at: None,
-        part: &KEY_ESCROW,
-        said_alone: false,
-        about: "the escrow of the keys a backup opens with",
-        instead: if config.recovery.is_some() {
-            ESCROWED_ON_ITS_DISK
-        } else {
-            ESCROWED_NOWHERE
-        },
-    })
-}
-
-/// Why a backup opens with its installation's key alone, where the project
-/// has a recovery key, which the escrow on the machine's disk is wrapped to.
-const ESCROWED_ON_ITS_DISK: &str = "each installation's pools are encrypted with keys of its own \
-                                    (D-20261224-0120), and nothing escrows them with its backups \
-                                    until the escrow of every key is built (M10.16) -- until then \
-                                    a backup opens on the installation that made it, or with that \
-                                    installation's key recovered by the project's recovery key \
-                                    from the escrow on its disk; a machine installed anew, or one \
-                                    lost with its disk, leaves backups that open with nothing";
-
-/// The same, where the project has no recovery key: nothing recovers the
-/// installation's key (`unlock-key-without-escrow`).
-const ESCROWED_NOWHERE: &str = "each installation's pools are encrypted with keys of its own \
-                                (D-20261224-0120), and nothing escrows them with its backups \
-                                until the escrow of every key is built (M10.16) -- until then a \
-                                backup opens on the installation that made it alone, as the \
-                                project has no recovery key to recover that installation's key \
-                                by; a machine installed anew, or one lost with its disk or its \
-                                TPM, leaves backups that open with nothing";
 
 /// Why a journal kept on a pool is not tamper-evident, where the machine
 /// ships it to the project's receiver -- the words of

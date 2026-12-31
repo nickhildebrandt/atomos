@@ -556,6 +556,7 @@ fn a_kind_made_anew_later_names_the_roadmap_row_that_brings_it() {
             KeyKind::ClusterAuthority,
             KeyKind::ClusterServiceAccount,
             KeyKind::ClusterToken,
+            KeyKind::BackupKey,
             KeyKind::SecureBootDb,
             KeyKind::PcrPolicy,
             KeyKind::SecretService
