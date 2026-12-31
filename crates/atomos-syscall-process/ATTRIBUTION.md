@@ -278,7 +278,7 @@ None.
 - own -> `src/meminfo.rs` -- the kernel's `/proc/meminfo`, read by its one parser; rustix reads no such file
 - own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, read from `/proc` as proc(5) gives it; the standard library's reads
 - own -> `src/processor_time.rs` -- the processors' time of `/proc/stat` and a process's of `/proc/<pid>/stat`, as proc(5) gives them; the standard library's parsing, moved from the CI's driver
-- own -> `src/raw/mapping.rs` -- `mmap(2)` and `munmap(2)`, written from their manual pages (Linux 6.12, glibc 2.41), the reads and writes of what they map, and the slice of what nothing can change (SC-19 to SC-21)
+- own -> `src/raw/mapping.rs` -- `mmap(2)`, `munmap(2)`, `mlock(2)` and `mincore(2)`, written from their manual pages (Linux 6.12, glibc 2.41), the reads and writes of what they map, what is asked of a mapping's own range -- its pages locked, and which of them are in memory --, and the slice of what nothing can change (SC-19 to SC-21)
 - own -> `src/raw/memory.rs` -- `memfd_secret(2)`, the advice on its mapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
 - own -> `src/processor_ticks.rs` -- the processors' ticks of the kernel's `/proc/stat`, read by its one parser; rustix reads no such file
 - own -> `src/processor_time.rs` -- a process's processor time of `/proc/<pid>/stat`, as proc(5) gives it; the standard library's parsing, moved from the CI's driver

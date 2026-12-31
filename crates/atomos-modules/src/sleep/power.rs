@@ -61,16 +61,18 @@ pub(super) fn laid(build: &mut Build<'_>) -> Result<(), Error> {
 
 /// The step that lays the power service: its unit and its socket's. Not
 /// a field, and not conditional (§11b): a machine whose battery empties
-/// with nothing to power it off loses what it was doing.
+/// with nothing to power it off loses what it was doing. Of the image it
+/// reads the preset alone, which it adds its line to (Q-106): what it
+/// writes is the service's own, and no other step's file goes into it.
 pub(super) fn step() -> Step {
     systemd::written_by(&power())
         .into_iter()
         .fold(
-            Step::new(
+            systemd::presets::deciding(Step::new(
                 super::ID,
                 "Install the power service: the power profiles and the empty battery's power-off",
                 crate::limits::WRITES,
-            ),
+            )),
             Step::writes,
         )
         .with(PART.0, PART.1)
