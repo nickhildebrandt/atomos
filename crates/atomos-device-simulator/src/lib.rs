@@ -34,13 +34,15 @@
 //! of heads (decision 0336): a request it refuses -- naming no host or two
 //! (RFC 9112 section 3.2), of HTTP/1.0 (`505`), whose head, framing or body
 //! does not read -- is answered so by the server itself, before any device
-//! sees it, and the connection closed. A request's body is read by its
+//! sees it, and the connection closed; so is one a test picked to be lost
+//! while its body comes ([`Cut`]), unanswered. A request's body is read by its
 //! length or in chunks (RFC 9112 section 7.1); an answer's is sent once the
 //! time the device takes for it passed, outside the lock, so that its wait
 //! holds no other request -- by its length or in chunks as the device is
 //! set to, by the machine's writer of contents, cut off where the
-//! answer says, held in flight until the client goes or the device ends the
-//! connection, or withheld until the test lets it go
+//! answer says, dropped unsent with its connection, held in flight until
+//! the client goes or the device ends the connection, or withheld until
+//! the test lets it go
 //! ([`DeviceServer::let_go`]). TLS is atomos-cryptography's [`Server`],
 //! which the device may change for another's while it runs. A silent
 //! device takes each connection and never says a word. Each socket is read
@@ -114,6 +116,7 @@ impl<S> DeviceState<S> {
                 connections: 0,
                 let_go: false,
                 dropped: false,
+                cut: None,
             },
         }
     }
@@ -140,9 +143,40 @@ pub struct ServerState {
     connections: u64,
     let_go: bool,
     dropped: bool,
+    cut: Option<Cut>,
+}
+
+/// A request a device loses while its body still comes: the first whose
+/// body holds `bytes` at `at` is read until `after` bytes of its body came,
+/// then its connection is closed unanswered -- the device never hears it,
+/// and a client still writing it fails to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cut {
+    /// Where in a body the bytes that pick the request stand.
+    pub at: usize,
+    /// The bytes that pick it.
+    pub bytes: Vec<u8>,
+    /// How much of its body is read before its connection is closed.
+    pub after: usize,
+}
+
+impl Cut {
+    /// Whether `body`, the part of a request's body come so far, is of the
+    /// request picked and as long as it is read.
+    fn cuts(&self, body: &[u8]) -> bool {
+        body.len() >= self.after
+            && body.get(self.at..self.at.saturating_add(self.bytes.len()))
+                == Some(self.bytes.as_slice())
+    }
 }
 
 impl ServerState {
+    /// The next request `cut` picks lost while its body comes: read `cut`'s
+    /// far, then its connection closed unanswered.
+    pub fn cutting(&mut self, cut: Cut) {
+        self.cut = Some(cut);
+    }
+
     /// The exchange numbered `number` ended, whatever it was doing: an
     /// answer held in flight on it let go -- its connection shut down, or
     /// over IPP over USB the rest of the answer sent.
@@ -219,6 +253,10 @@ pub struct Answer {
     /// After how many bytes of its body it is cut off, its connection
     /// closed.
     pub cut: Option<usize>,
+    /// Whether nothing of it is sent, not even its head: the connection
+    /// closed in its place, as by a device that lost its power or its
+    /// link before it answered.
+    pub dropped: bool,
     /// Whether it is held in flight after its cut: the rest never sent,
     /// the connection kept until the client goes or the device ends it.
     pub paused: bool,
@@ -948,7 +986,21 @@ fn exchanged<S>(
     let mut connection = Connection::new(stream);
     let mut receiving = machine::Receiving::new(LIMITS, Scheme::Http);
     loop {
-        let (request, to_answer) = match connection.request(receiving) {
+        // A request picked to be lost while its body comes is read so far,
+        // then its connection closed: the device never hears it.
+        let cut = locked(shared).server.cut.clone();
+        let fired = std::cell::Cell::new(false);
+        let came = connection.request_until(receiving, |body| {
+            let cuts = cut.as_ref().is_some_and(|cut| cut.cuts(body));
+            fired.set(cuts);
+            cuts
+        });
+        if fired.get() {
+            locked(shared).server.cut = None;
+            changed.notify_all();
+            return;
+        }
+        let (request, to_answer) = match came {
             Came::Arrived(arrived) => {
                 let Arrived {
                     request,
@@ -995,6 +1047,9 @@ fn exchanged<S>(
             let _ = changed
                 .wait_timeout_while(locked(shared), PATIENCE, |held| !held.server.let_go)
                 .unwrap_or_else(PoisonError::into_inner);
+        }
+        if answer.dropped {
+            return;
         }
         let Some(sent) = Sent::of(to_answer, &answer, chunked) else {
             return;
@@ -1094,7 +1149,18 @@ impl<T: Read + Write> Connection<T> {
     /// machine from `receiving` on: its head, and its body after its
     /// length or in its chunks -- `100 Continue` sent first where it
     /// expects one.
-    pub fn request(&mut self, mut receiving: machine::Receiving) -> Came {
+    pub fn request(&mut self, receiving: machine::Receiving) -> Came {
+        self.request_until(receiving, |_| false)
+    }
+
+    /// The request the stream brings next, as [`Connection::request`]
+    /// reads it -- or [`Came::Ended`], nothing more read, once `cut` says
+    /// of the part of its body come so far that it is lost there.
+    pub fn request_until(
+        &mut self,
+        mut receiving: machine::Receiving,
+        cut: impl Fn(&[u8]) -> bool,
+    ) -> Came {
         let arrival = loop {
             match receiving.read(&self.input) {
                 Err(refused) => return Came::Refused(refused),
@@ -1133,6 +1199,9 @@ impl<T: Read + Write> Connection<T> {
                 Ok(piece) => {
                     body.extend_from_slice(&self.input[piece.content.clone()]);
                     self.input.drain(..piece.taken);
+                    if cut(&body) {
+                        return Came::Ended;
+                    }
                     if piece.taken == 0 && !content.ended() && !self.filled() {
                         return Came::Ended;
                     }
@@ -1249,9 +1318,9 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
 
     use super::{
-        Answer, Bound, Came, Connection, DeviceServer, DeviceState, LIMITS, LONGEST_BODY, LOOPBACK,
-        Manner, PATIENCE, Request, Scheme, Sent, Unheard, Unstarted, accepting, authority, machine,
-        passing, usb,
+        Answer, Bound, Came, Connection, Cut, DeviceServer, DeviceState, LIMITS, LONGEST_BODY,
+        LOOPBACK, Manner, PATIENCE, Request, Scheme, Sent, Unheard, Unstarted, accepting,
+        authority, machine, passing, usb,
     };
 
     /// A device that answers every request with its path, as text.
@@ -1440,11 +1509,11 @@ mod tests {
     }
 
     // Requirement: an answer the server's machine does not write -- an
-    // interim status, or none a status line holds -- is never sent: the
-    // connection closes unanswered, and the device stays up for the next.
-    // Technique: partition -- interim, out of range, final. Oracle: RFC
-    // 9110 section 15: a final status is three digits, 200 to 599, after a
-    // request read whole.
+    // interim status, or none a status line holds -- is never sent, nor one
+    // the device drops: the connection closes unanswered, and the device
+    // stays up for the next. Technique: partition -- interim, out of range,
+    // dropped, final. Oracle: RFC 9110 section 15: a final status is three
+    // digits, 200 to 599, after a request read whole.
     #[test]
     fn an_answer_the_machine_writes_not_closes_its_connection_unanswered() {
         let device =
@@ -1456,6 +1525,10 @@ mod tests {
                 |_, request, _| match request.path.as_str() {
                     "/interim" => Answer::bare(101),
                     "/unheard-of" => Answer::bare(1000),
+                    "/dropped" => Answer {
+                        dropped: true,
+                        ..Answer::bare(200)
+                    },
                     _ => Answer::bare(200),
                 },
             )
@@ -1476,8 +1549,58 @@ mod tests {
         };
         assert_eq!(asked("/interim"), b"");
         assert_eq!(asked("/unheard-of"), b"");
+        assert_eq!(asked("/dropped"), b"");
         assert!(asked("/final").starts_with(b"HTTP/1.1 200 Said\r\n"));
-        assert_eq!(device.requests().len(), 3);
+        assert_eq!(device.requests().len(), 4);
+    }
+
+    // Requirement: a request picked to be lost while its body comes is read
+    // so far, then its connection closed unanswered: the device never hears
+    // it, a client still writing it fails to, and the next is answered.
+    // Technique: fault injection -- a request not picked, one picked whole
+    // within the bound, one picked far longer than the bound, the next.
+    // Oracle: what the client read and wrote, and the requests heard.
+    #[test]
+    fn a_request_cut_while_its_body_comes_is_never_heard() {
+        let device = DeviceServer::start(LOOPBACK, (), None, Manner::default(), |_, _, _| {
+            Answer::bare(200)
+        })
+        .expect("a device");
+        let address = device.address().expect("an address");
+        let cut = || Cut {
+            at: 1,
+            bytes: b"ut".to_vec(),
+            after: 4,
+        };
+        device.locked().server.cutting(cut());
+        let posted = |body: &[u8]| {
+            let stream = TcpStream::connect(address).expect("a connection");
+            let mut stream = Uninterrupted::new(stream, PATIENCE);
+            let head = format!(
+                "POST / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+                 Content-Length: {}\r\n\r\n",
+                body.len()
+            );
+            let written = stream
+                .write_all(head.as_bytes())
+                .and_then(|()| stream.write_all(body));
+            let mut answer = Vec::new();
+            let _ = stream.read_to_end(&mut answer);
+            (written.is_ok(), answer)
+        };
+        let (_, kept) = posted(b"keep me");
+        assert!(kept.starts_with(b"HTTP/1.1 200 Said\r\n"));
+        assert_eq!(posted(b"cut me off"), (true, Vec::new()));
+        assert_eq!(device.requests().len(), 1);
+        // Lost once: the next is answered.
+        let (_, next) = posted(b"cut me off");
+        assert!(next.starts_with(b"HTTP/1.1 200 Said\r\n"));
+        // Far longer than the bound: the client fails as it writes.
+        device.locked().server.cutting(cut());
+        let mut long = b"cut ".to_vec();
+        long.resize(32 * 1024 * 1024, b'.');
+        assert_eq!(posted(&long), (false, Vec::new()));
+        assert_eq!(device.requests().len(), 2);
     }
 
     // Requirement: a body too long, or whose chunks do not read, is no

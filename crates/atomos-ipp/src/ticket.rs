@@ -136,15 +136,28 @@ impl Ticket {
     }
 
     /// The request's operation attributes after the printer's address and
-    /// the person: the job's name and the document's format.
+    /// the person: the job's name and the document's format -- Print-Job's
+    /// and Validate-Job's.
     pub(crate) fn operation_attributes(&self) -> Vec<Attribute> {
-        vec![
-            Attribute::new("job-name", vec![Value::name(&self.name)]),
-            Attribute::new(
-                "document-format",
-                vec![Value::MimeMediaType(self.format.clone())],
-            ),
-        ]
+        let mut attributes = self.creation_attributes();
+        attributes.extend(self.document_attributes());
+        attributes
+    }
+
+    /// Create-Job's operation attributes after the printer's address and
+    /// the person: the job's name alone, its document's format being Send-Document's (RFC 8011
+    /// section 4.2.4).
+    pub(crate) fn creation_attributes(&self) -> Vec<Attribute> {
+        vec![Attribute::new("job-name", vec![Value::name(&self.name)])]
+    }
+
+    /// Send-Document's operation attributes after the job's number and the
+    /// person: the document's format.
+    pub(crate) fn document_attributes(&self) -> Vec<Attribute> {
+        vec![Attribute::new(
+            "document-format",
+            vec![Value::MimeMediaType(self.format.clone())],
+        )]
     }
 
     /// The request's job attributes: those the ticket names.

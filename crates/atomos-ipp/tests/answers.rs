@@ -199,6 +199,18 @@ fn a_job_is_read_with_what_the_printer_ignored_of_it() {
     assert_eq!(read.impressions, None);
     assert_eq!(read.ignored, ["sides", "media"]);
     assert_eq!(read.status, Status(0x0001));
+    // Whether it began, as time-at-processing says (RFC 8011 section
+    // 5.3.14.2): a time, no-value, unknown, or nothing said.
+    assert_eq!(read.began, None);
+    for (value, began) in [
+        (Value::Integer(4), Some(true)),
+        (Value::OutOfBand(OutOfBand::NoValue), Some(false)),
+        (Value::OutOfBand(OutOfBand::Unknown), None),
+    ] {
+        let said = with(taken(), "time-at-processing", vec![value]);
+        let read = job::read(&answer(0, Tag::Job, said, &[])).expect("a job");
+        assert_eq!(read.began, began);
+    }
     for (number, state, word, over) in [
         (3, JobState::Pending, "pending", false),
         (4, JobState::Held, "pending-held", false),
@@ -252,6 +264,12 @@ fn a_job_lacking_its_number_or_state_or_with_one_out_of_range_is_refused() {
             with(taken(), "job-impressions-completed", keywords(&["one"])),
             Unusable::Invalid {
                 attribute: "job-impressions-completed",
+            },
+        ),
+        (
+            with(taken(), "time-at-processing", keywords(&["soon"])),
+            Unusable::Invalid {
+                attribute: "time-at-processing",
             },
         ),
     ];

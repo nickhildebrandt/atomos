@@ -12,21 +12,30 @@ pub enum Operation {
     PrintJob,
     /// Validate-Job: whether a job of these attributes would be taken.
     ValidateJob,
+    /// Create-Job: a job whose document follows, by Send-Document.
+    CreateJob,
+    /// Send-Document: the document of a job Create-Job made.
+    SendDocument,
     /// Cancel-Job.
     CancelJob,
     /// Get-Job-Attributes: a job's state.
     GetJobAttributes,
+    /// Get-Jobs: the jobs of the printer, or a person's.
+    GetJobs,
     /// Get-Printer-Attributes: what the printer says of itself.
     GetPrinterAttributes,
 }
 
 impl Operation {
     /// Every operation, in the order of their codes.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 8] = [
         Self::PrintJob,
         Self::ValidateJob,
+        Self::CreateJob,
+        Self::SendDocument,
         Self::CancelJob,
         Self::GetJobAttributes,
+        Self::GetJobs,
         Self::GetPrinterAttributes,
     ];
 
@@ -36,8 +45,11 @@ impl Operation {
         match self {
             Self::PrintJob => 0x0002,
             Self::ValidateJob => 0x0004,
+            Self::CreateJob => 0x0005,
+            Self::SendDocument => 0x0006,
             Self::CancelJob => 0x0008,
             Self::GetJobAttributes => 0x0009,
+            Self::GetJobs => 0x000A,
             Self::GetPrinterAttributes => 0x000B,
         }
     }
@@ -56,8 +68,11 @@ impl Operation {
         match self {
             Self::PrintJob => "Print-Job",
             Self::ValidateJob => "Validate-Job",
+            Self::CreateJob => "Create-Job",
+            Self::SendDocument => "Send-Document",
             Self::CancelJob => "Cancel-Job",
             Self::GetJobAttributes => "Get-Job-Attributes",
+            Self::GetJobs => "Get-Jobs",
             Self::GetPrinterAttributes => "Get-Printer-Attributes",
         }
     }
@@ -79,7 +94,13 @@ mod tests {
             assert_eq!(Operation::of(operation.code()), Some(operation));
             assert_eq!(operation.to_string(), operation.word());
         }
-        assert_eq!(Operation::of(0x0005), None);
+        assert_eq!(Operation::of(0x0003), None);
+        assert_eq!(Operation::of(0x000D), None);
+        let codes: Vec<u16> = Operation::ALL
+            .iter()
+            .map(|operation| operation.code())
+            .collect();
+        assert!(codes.is_sorted(), "{codes:?}");
         assert_eq!(Operation::PrintJob.word(), "Print-Job");
         assert_eq!(Operation::GetPrinterAttributes.code(), 0x000B);
     }
