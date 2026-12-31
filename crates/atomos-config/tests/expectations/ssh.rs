@@ -1404,6 +1404,100 @@ fn the_withheld_claim_is_broken_by_giving_sshd_a_credential_until_the_boot_ends(
     );
 }
 
+#[test]
+fn the_host_key_s_maker_is_claimed_apart_and_shown_the_keep_socket_alone() {
+    // sshd-keygen's two walls of its own, as systemd took them in -- which
+    // it says of a unit that ran and ended as of one running: its own PID
+    // namespace, and a /run of its own that shows nothing of the machine's
+    // but the keyring's socket it hands the key to. Each broken by a
+    // drop-in under /run that lifts it.
+    let drop_in = "'/run/systemd/system/sshd-keygen.service.d/atomos-broken.conf'";
+    let broken = |lines: &str| Breaker::Commands {
+        breaks: format!(
+            "mkdir -p '/run/systemd/system/sshd-keygen.service.d' && \
+             printf %s '[Service]\n{lines}' > {drop_in} && systemctl daemon-reload"
+        ),
+        mends: format!("rm {drop_in} && systemctl daemon-reload"),
+    };
+    // What systemd's manager says over the bus of each of the three lists:
+    // the type, the number of entries, each entry's fields.
+    let keep = "a(ssbt) 1 \"/run/atomos-keyring/keep\" \"/run/atomos-keyring/keep\" false 16384";
+    let said = |run: &str, binds: &str, read_only: &str| {
+        format!(
+            "test \"$2\" = org.freedesktop.systemd1 && test \"$3\" = \
+             /org/freedesktop/systemd1/unit/sshd_2dkeygen_2eservice || exit 9\n\
+             case \"$5\" in TemporaryFileSystem) echo '{run}' ;; BindPaths) echo '{binds}' ;; \
+             BindReadOnlyPaths) echo '{read_only}' ;; *) exit 1 ;; esac"
+        )
+    };
+    let none = "a(ssbt) 0";
+    let own_run = "a(ss) 2 \"/run\" \"\" \"/dev/shm\" \"mode=1777\"";
+    // The keep socket shown where the machine keeps its key, and nothing
+    // where it does not.
+    for (machine, kept) in [(letting_ada_in(""), false), (letting_ada_in(KEEPING), true)] {
+        let expectations = derive(&machine);
+        let apart = claim(&expectations, "ssh:host_key_made_apart");
+        assert_eq!(apart.level, Level::Three);
+        assert_eq!(
+            apart.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=PrivatePIDs",
+                    "sshd-keygen.service"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: "PrivatePIDs=yes".to_owned(),
+            }
+        );
+        assert_eq!(apart.breaker, broken("PrivatePIDs=no\n"));
+        let run = claim(&expectations, "ssh:host_key_maker_run");
+        assert_eq!(run.level, Level::Three);
+        assert_eq!(run.breaker, broken("TemporaryFileSystem=\n"));
+        let decided = |busctl: &str| {
+            case(
+                &machine,
+                "ssh:host_key_maker_run",
+                &nothing,
+                &[("busctl", busctl)],
+            )
+        };
+        // Its own /run, the keep socket shown in it where the machine keeps
+        // its key, nothing where it does not.
+        let (held, unheld) = if kept { (keep, none) } else { (none, keep) };
+        assert_eq!(decided(&said(own_run, none, held)), (true, String::new()));
+        // The machine's /run, a tree of the machine's bound writable, a
+        // socket beside the keyring's shown, the keep socket missing where
+        // the key is kept -- the bind a reset took away (QEMU 2026-12-30) --
+        // or shown where it is not: each said, with what systemd says of the
+        // three.
+        let shm = "a(ss) 1 \"/dev/shm\" \"mode=1777\"";
+        let srv = "a(ssbt) 1 \"/srv\" \"/srv\" false 16384";
+        let dbus = "a(ssbt) 1 \"/run/dbus\" \"/run/dbus\" false 16384";
+        let beside = "a(ssbt) 2 \"/run/atomos-keyring/keep\" \"/run/atomos-keyring/keep\" \
+                      false 16384 \"/run/systemd/private\" \"/run/systemd/private\" false 16384";
+        for (run, binds, read_only) in [
+            (shm, none, held),
+            (own_run, srv, held),
+            (own_run, none, dbus),
+            (own_run, none, beside),
+            (own_run, none, unheld),
+        ] {
+            let (held, told) = decided(&said(run, binds, read_only));
+            assert!(!held, "{run} {binds} {read_only}");
+            assert_eq!(
+                told,
+                format!(
+                    "sshd-keygen.service's /run is not its manifest's: TemporaryFileSystem {run}; \
+                     BindPaths {binds}; BindReadOnlyPaths {read_only}\n"
+                )
+            );
+        }
+    }
+}
+
 /// The authority's public half, and a key the project revoked: each a real
 /// Ed25519 public key.
 const AUTHORITY: &str =

@@ -23,7 +23,15 @@ use super::sayable::{is_condition, not_by_its_path, sayable_value};
 use super::{DIRECTORY, ID, PACKAGED, doing, text_or_refusal};
 use crate::systemfile::SystemFile;
 
-/// A daemon a package ships, and what it can live with (Q-091).
+/// A daemon a package ships that is on its way out of atomos, and what it
+/// can live with (Q-091): NetworkManager (12-netswitch), `wpa_supplicant`
+/// (the M21 switch), smartd (41-smartdout) and BlueZ (bluetoothout,
+/// D-20261227-1045), each described here until the block named takes it
+/// out, and this form with the last of them. Every daemon that stays is
+/// described by its manifest ([`super::Packaged`]), whose walls the one
+/// compiler writes; this form's own vocabulary -- a list of families, of
+/// device lines, a lifted directive, a configuration directory's mode -- is
+/// what those four say that no manifest does.
 ///
 /// Every unit this project **writes** carries the baseline. One a package
 /// ships is the package's, and stays as it is (§12a) -- so the baseline is laid
@@ -210,7 +218,7 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
 /// `packaged`, with its ceiling: derived from the two, as systemd reads
 /// them. A text that cannot be said is refused where it is written, and
 /// says no ceiling.
-fn with_ceiling(part: &mut Part, packaged: &str) {
+pub(super) fn with_ceiling(part: &mut Part, packaged: &str) {
     if let Ok(said) = super::unit_of([part.clone()]).text() {
         part.directive(
             atomos_config::expectations::CEILING,
@@ -448,7 +456,7 @@ impl Prerequisite {
 
 /// The value of the last directive `key` in `part`, as the drop-in says it
 /// so far: none where nothing in it sets it.
-fn last<'a>(part: &'a Part, key: &str) -> Option<&'a str> {
+pub(super) fn last<'a>(part: &'a Part, key: &str) -> Option<&'a str> {
     part.lines().iter().rev().find_map(|line| match line {
         Line::Directive { name, value } if name == key => Some(value.as_str()),
         Line::Directive { .. } | Line::Comment(_) | Line::Blank => None,

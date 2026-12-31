@@ -264,18 +264,41 @@ ExecStartPost=/usr/lib/atomos/atomos-keyring keep ssh_host_ed25519_key /run/atom
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 == /etc/systemd/system/sshd-keygen.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of sshd-keygen.service (Q-091).
+# Written by atomos: the hardening of sshd-keygen.service, from its manifest (Q-091, decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
 [Service]
 # sshd-keygen makes this machine's host key on a boot that has none,
 # as root, in a directory of root's alone under /run, and -- where the
 # machine keeps it -- hands it to the keyring over its socket. Nothing
-# else, and no capability.
+# else: no capability, no network but local sockets, no device, and of
+# /run its own directory and the keyring's one socket.
 #
-# The unit is not atomos's -- a package's, or a generator's; this is the baseline
-# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+# The unit is not atomos's but its package's (§12a): this drop-in says what the
+# daemon's manifest grants it, as a unit of atomos's own says it (decision 0323).
 Slice=base-agent.slice
 OOMScoreAdjust=-999
+KillSignal=SIGKILL
+# As root (§12b): this unit makes the machine's SSH host key in a directory of root's alone under /run, which is root's, as sshd, which reads it, is.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+RuntimeDirectory=
+RuntimeDirectory=atomos-ssh-host-key
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+TemporaryFileSystem=/run
+BindReadOnlyPaths=
+BindReadOnlyPaths=/run/atomos-keyring/keep
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=
+PrivateDevices=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -302,18 +325,20 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX
-CapabilityBoundingSet=
-CapabilityBoundingSet=
-# As root (§12b): this daemon makes the machine's SSH host key in /etc/ssh, which is root's, as sshd, which reads it, is.
-ReadWritePaths=
+
+# What its package's unit grants beside the manifest, taken back.
+AmbientCapabilities=
 DeviceAllow=
-PrivateDevices=yes
-RuntimeDirectory=atomos-ssh-host-key
-RuntimeDirectoryPreserve=yes
-RuntimeDirectoryMode=0700
-X-AtomosExposure=1.6
+SupplementaryGroups=
+ReadWritePaths=
+ExecPaths=
+IPAddressAllow=
+SocketBindAllow=
+StateDirectory=
+ConfigurationDirectory=
+CacheDirectory=
+LogsDirectory=
+X-AtomosExposure=0.8
 == /etc/systemd/system/sshd.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/sshd.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/sshd@.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
