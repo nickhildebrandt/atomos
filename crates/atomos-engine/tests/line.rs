@@ -1389,7 +1389,7 @@ fn part_of_the_line(
             jobs: 16,
         },
         cache,
-        &|_| Ok(Vec::new()),
+        &|_| Ok(releasing(Vec::new())),
         &|realisation: &Realisation<'_>| builder.realise(realisation),
     )
 }
@@ -1497,6 +1497,7 @@ fn a_file_two_recipes_of_a_part_lay_is_refused_and_a_shared_directory_is_one() {
                 effective: None,
                 carried: BTreeMap::new(),
             }),
+            tagged: String::new(),
         }
     };
     let mut built = line::Built::from([

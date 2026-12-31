@@ -1632,6 +1632,7 @@ mod tests {
                 effective: None,
                 carried: BTreeMap::new(),
             }),
+            tagged: String::new(),
         }
     }
 
