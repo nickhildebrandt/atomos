@@ -58,6 +58,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     let server = Server::self_certified("localhost")?;
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )?;
     let started = Instant::now();

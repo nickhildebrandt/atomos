@@ -185,10 +185,12 @@ impl Client {
     /// A client of the API server at `server` (`https://<host>:<port>`),
     /// asking by `policy` -- its program's, which takes HTTPS alone and
     /// follows no redirect -- trusting the servers' authority `authority`
-    /// (PEM) alone and presenting `certified`, each server's chain judged
-    /// as `checked` says -- the machine's revocation source, made once in
-    /// the program's `main`: a chain under the cluster's own authority is
-    /// named by no list, and its keys are asked of the register. Each
+    /// (PEM) alone and presenting `certified`, each server's chain taken
+    /// by the cluster's own authority
+    /// ([`Authority::Cluster`](atomos_cryptography::tls::revocation::Authority::Cluster)):
+    /// the chain, the name and the term are judged, and no list names it;
+    /// the register is not asked of it yet (03-clientstanding brings that),
+    /// and the connection's verdict says so. Each
     /// request is answered whole within the policy's deadline, or not at
     /// all; the answer's body is at most [`MOST_ANSWERED`] bytes.
     ///
@@ -210,10 +212,15 @@ impl Client {
             });
         }
         let server = server.trim_end_matches('/').to_owned();
-        let https =
-            atomos_https::Client::trusting_only_presenting(policy, authority, certified, checked)
-                .map_err(Error::Unagented)?
-                .reaching(&server);
+        let https = atomos_https::Client::trusting_only_presenting(
+            policy,
+            authority,
+            certified,
+            atomos_cryptography::tls::revocation::Authority::Cluster,
+            checked,
+        )
+        .map_err(Error::Unagented)?
+        .reaching(&server);
         Ok(Self {
             https,
             server,

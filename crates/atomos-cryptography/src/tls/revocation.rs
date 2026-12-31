@@ -133,6 +133,41 @@ pub enum Reason {
     /// -- the system's answer, said by the source --, so that it answered
     /// nothing.
     Unreadable,
+    /// The chain ends at a cluster's own authority, the vault's, which
+    /// k3s's and etcd's certificates end at: the register is not asked of
+    /// it yet (03-clientstanding brings that), and no list names it.
+    ClusterAuthority,
+    /// The chain ends at a private authority, named: a server's own or one
+    /// the project names for it, which no list names and the register
+    /// does not hold -- not checked for withdrawal.
+    PrivateAuthority {
+        /// Whose authority it is.
+        name: &'static str,
+    },
+}
+
+impl Reason {
+    /// Why not known, as a connection's verdict says it.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::NoTimestamp => "the certificate carries no Certificate Transparency timestamp",
+            Self::NotCovered => {
+                "the certificate is newer than the list, or of a log it does not read"
+            }
+            Self::NotEnrolled => "the certificate's issuer is in no filter of the list",
+            Self::PrivateAnchor => {
+                "the chain ends at an organisation's root, whose revocation lists are not configured"
+            }
+            Self::NoList => "the list or the table of standing is not on the machine",
+            Self::Unreadable => "the list could not be read where it lies",
+            Self::ClusterAuthority => {
+                "a cluster's own authority: its chain, name and term are judged, the register is \
+                 not asked yet (03-clientstanding)"
+            }
+            Self::PrivateAuthority { .. } => "a private authority, not checked for withdrawal",
+        }
+    }
 }
 
 /// What a chain is, by its certificates' revocation.
@@ -441,6 +476,61 @@ impl Checked {
             Self::Not(_) => None,
         }
     }
+
+    /// What a client that takes its servers by `authority` asks: the
+    /// source itself for the project's authority, which tells the
+    /// project's root apart; for a cluster's or a private authority, an
+    /// answer that says which it is, never one of the public web's lists,
+    /// which name neither. Nothing checked stays nothing checked.
+    pub(crate) fn for_authority(self, authority: Authority) -> Self {
+        let reason = match (&self, authority) {
+            (Self::Not(_), _) | (_, Authority::Public | Authority::Project) => return self,
+            (Self::By(_), Authority::Cluster) => Reason::ClusterAuthority,
+            (Self::By(_), Authority::Named(name)) => Reason::PrivateAuthority { name },
+        };
+        Self::By(Arc::new(Unasked(reason)))
+    }
+}
+
+/// Whose authority a client that trusts only the roots it is handed takes
+/// its servers' chains by: stated once, at the client's constructor, and
+/// never left out -- what decides what a chain is asked of. A client of
+/// the machine's store takes the public web's roots and asks their lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Authority {
+    /// An authority that may be a root of the public web's -- the one the
+    /// project names for a receiver outside its domain: a chain is asked
+    /// of the source as a client of the machine's store asks it, by the
+    /// public web's lists for a public root.
+    Public,
+    /// The project's own authority, by its root: a chain to it is asked of
+    /// the register's standing.
+    Project,
+    /// A cluster's own authority, the vault's (k3s's servers, etcd's
+    /// members and peers): answered [`Reason::ClusterAuthority`] until the
+    /// register is asked of it (03-clientstanding).
+    Cluster,
+    /// A private authority, named: a server's own, one the project names
+    /// for it, or a world a test stands up -- answered
+    /// [`Reason::PrivateAuthority`], not checked for withdrawal.
+    Named(&'static str),
+}
+
+/// The answer for a chain no source is asked of: not known, for its
+/// reason.
+struct Unasked(Reason);
+
+impl Revocation for Unasked {
+    fn judge(&self, _: &Description, _: SystemTime) -> Judgement {
+        self.standing_of(&[0; 32], SystemTime::now())
+    }
+
+    fn standing_of(&self, _: &Digest, _: SystemTime) -> Judgement {
+        Judgement {
+            verdict: Verdict::Unknown { reason: self.0 },
+            late: None,
+        }
+    }
 }
 
 /// Why nothing can be checked where a peer is verified: a closed list,
@@ -723,8 +813,8 @@ pub(crate) mod tests {
     use atomos_openssl::x509::{X509, X509Extension, X509NameBuilder, X509VerifyResult};
 
     use super::{
-        Checked, Description, Digest, Found, Judged, Judgement, Kept, Late, Moment, Reason,
-        Revocation, Roots, Slot, Source, Unchecked, Verdict, judged_outcome, key_of,
+        Authority, Checked, Description, Digest, Found, Judged, Judgement, Kept, Late, Moment,
+        Reason, Revocation, Roots, Slot, Source, Unchecked, Verdict, judged_outcome, key_of,
     };
     use crate::tls::{Client, Error, Server};
 
@@ -1003,9 +1093,21 @@ pub(crate) mod tests {
             server: &Minted,
             checked: Checked,
         ) -> (Result<Option<Judgement>, Error>, Result<(), Error>) {
+            self.handshake_as(server, Authority::Project, checked)
+        }
+
+        /// [`World::handshake`], by a client that takes the world's root
+        /// as `authority`.
+        pub(crate) fn handshake_as(
+            &self,
+            server: &Minted,
+            authority: Authority,
+            checked: Checked,
+        ) -> (Result<Option<Judgement>, Error>, Result<(), Error>) {
             let serving =
                 Server::presenting(&self.chain(server), &server.key_pem()).expect("a server");
-            let client = Client::trusting_only(&self.root.pem(), checked).expect("a client");
+            let client =
+                Client::trusting_only(&self.root.pem(), authority, checked).expect("a client");
             let (near, far) = UnixStream::pair().expect("a pair");
             let accepted = std::thread::spawn(move || serving.accept(far).map(|_| ()));
             let connected = client
@@ -1070,6 +1172,68 @@ pub(crate) mod tests {
         assert_eq!(standing.crlite_key(), &crlite_key(&world, &[4]));
     }
 
+    /// Verifies: REQ-REVOCATION-32. Technique: partition. Oracle: specification.
+    ///
+    /// Its classes are the four authorities a client that trusts only its
+    /// roots takes them as (the coordinator's ruling of 2026-12-31 on
+    /// foldtrainb28-3): the project's, and one that may be public, ask the
+    /// source, which refuses the revoked server; a cluster's own and a private one ask it nothing and
+    /// take the same server, its verdict not known for its reason, said as
+    /// such. The breaker: a cluster's or a private authority's chain asked
+    /// of the source -- the public web's lists, which name neither -- is
+    /// refused here, or answered by another reason.
+    #[test]
+    fn a_client_s_authority_decides_what_its_chain_is_asked_of_and_says_why_not() {
+        let world = World::new();
+        let source = Fake::new(None, &[crlite_key(&world, &[3])]);
+        for authority in [Authority::Project, Authority::Public] {
+            let (refused, _) = world.handshake_as(&world.revoked, authority, source.checked());
+            assert!(
+                matches!(refused, Err(Error::Revoked { .. })),
+                "{authority:?} asks the source: {refused:?}"
+            );
+        }
+        let asked = source.asked().len();
+        for (authority, reason, said) in [
+            (
+                Authority::Cluster,
+                Reason::ClusterAuthority,
+                "a cluster's own authority: its chain, name and term are judged, the register is \
+                 not asked yet (03-clientstanding)",
+            ),
+            (
+                Authority::Named("a world this test stands up"),
+                Reason::PrivateAuthority {
+                    name: "a world this test stands up",
+                },
+                "a private authority, not checked for withdrawal",
+            ),
+        ] {
+            let (client, server) = world.handshake_as(&world.revoked, authority, source.checked());
+            server.expect("the server's handshake");
+            assert_eq!(
+                client.expect("taken"),
+                Some(Judgement {
+                    verdict: Verdict::Unknown { reason },
+                    late: None
+                }),
+                "{authority:?}"
+            );
+            assert_eq!(reason.said(), said);
+        }
+        assert_eq!(source.asked().len(), asked, "neither asked the source");
+        let (client, _) = world.handshake_as(
+            &world.revoked,
+            Authority::Cluster,
+            Checked::Not(Unchecked::TestAuthority),
+        );
+        assert_eq!(
+            client.expect("taken"),
+            None,
+            "nothing checked stays nothing checked"
+        );
+    }
+
     /// Verifies: REQ-REVOCATION-20. Technique: partition. Oracle: specification.
     ///
     /// By the coordinator's ruling of 2026-12-30 (no default): a client
@@ -1102,7 +1266,8 @@ pub(crate) mod tests {
         let source = Fake::new(None, &[]);
         let serving = Server::presenting(&world.chain(&world.standing), &world.standing.key_pem())
             .expect("a server");
-        let client = Client::trusting_only(&world.root.pem(), source.checked()).expect("a client");
+        let client = Client::trusting_only(&world.root.pem(), Authority::Project, source.checked())
+            .expect("a client");
         let (near, far) = UnixStream::pair().expect("a pair");
         let accepted = std::thread::spawn(move || serving.accept(far).map(|_| ()));
         let mut open = client.connect(HOST, near).expect("connected");
@@ -1138,9 +1303,13 @@ pub(crate) mod tests {
             let key = client.key_pem();
             let certified = Certified::read(&world.chain(client), &atomos_secret::bytes(&key))
                 .expect("certified");
-            let presenting =
-                Client::trusting_only_presenting(&world.root.pem(), &certified, unchecked())
-                    .expect("a client");
+            let presenting = Client::trusting_only_presenting(
+                &world.root.pem(),
+                &certified,
+                Authority::Project,
+                unchecked(),
+            )
+            .expect("a client");
             let (near, far) = UnixStream::pair().expect("a pair");
             let accepted = std::thread::spawn(move || {
                 serving
@@ -1358,7 +1527,8 @@ pub(crate) mod tests {
         let exchange = |server: &Minted, unsynchronised: bool, checked: Checked| {
             let serving =
                 NtsServer::presenting(&world.chain(server), &server.key_pem()).expect("a server");
-            let client = NtsClient::trusting_only(&world.root.pem(), checked).expect("a client");
+            let client = NtsClient::trusting_only(&world.root.pem(), Authority::Project, checked)
+                .expect("a client");
             let (near, far) = UnixStream::pair().expect("a pair");
             let accepted = std::thread::spawn(move || serving.accept(far).map(|_| ()));
             let dates = Dates {
@@ -1449,7 +1619,8 @@ pub(crate) mod tests {
         let session = |server: &Minted, checked: Checked| {
             let acceptor = Acceptor::presenting(&world.chain(server), &server.key_pem(), &[])
                 .expect("an acceptor");
-            let client = Client::trusting_only(&world.root.pem(), checked).expect("a client");
+            let client = Client::trusting_only(&world.root.pem(), Authority::Project, checked)
+                .expect("a client");
             let (near, far) = UnixStream::pair().expect("a pair");
             for end in [&near, &far] {
                 end.set_nonblocking(true).expect("not waiting");
