@@ -255,8 +255,8 @@ pub fn enable(
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "the {module} module runs {unit}, and the image has no unit file {file}: its \
-                 package did not install it"
+                "the {module} module runs {unit}, and the image has no unit file {file} that \
+                 systemd loads: its package did not install it, or it is masked"
             ),
         });
     }
@@ -757,6 +757,34 @@ mod tests {
                  smartmontools.service"
             ),
             "{said}"
+        );
+        // Masked before the package's file: systemd loads no file of it.
+        image
+            .write(
+                "/usr/lib/systemd/system/chrony.service",
+                b"[Service]\nExecStart=/usr/sbin/chronyd\n\n[Install]\nWantedBy=multi-user.target\n",
+                0o644,
+            )
+            .expect("written");
+        image
+            .link("/etc/systemd/system/chrony.service", "/dev/null")
+            .expect("masked");
+        let said = enable(
+            &mut image,
+            ModuleId::new("time"),
+            "chrony.service",
+            "it keeps the clock",
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(
+            said.contains("has no unit file chrony.service that systemd loads"),
+            "{said}"
+        );
+        assert!(
+            image
+                .entry("/etc/systemd/system/multi-user.target.wants/chrony.service")
+                .is_none()
         );
     }
 

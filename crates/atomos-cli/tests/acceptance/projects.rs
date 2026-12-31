@@ -36,6 +36,11 @@ pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
 /// machine alone, the prober standing for the hub.
 pub(crate) const BACKED_UP: &str = "data/machines/backup";
 
+/// A site's backup hub and the router it stands behind, which it pulls: the
+/// router's encrypted pool holds the early key's datasets alone, and no
+/// unit loads a key of the pool's own (assurance-r14-1).
+pub(crate) const BACKED_UP_ROUTER: &str = "data/machines/backup-router";
+
 /// A machine whose own test imports the files it places on a pool's dataset
 /// (roadmap M3.151, decision 0277 section 4), each read from the project.
 pub(crate) const PLACED: &str = "data/machines/placed";
