@@ -1315,6 +1315,8 @@ fn count_unaccepted(accepted: bool) {
 mod tests {
     use std::cell::Cell;
 
+    use atomos_syscall_process::random::Seeded;
+
     use super::estimate::Samples;
     use super::fits::{
         draw_arc, hairline_bound, hull_bound, one_point, overshoot, small_piece_bound,
@@ -1330,29 +1332,11 @@ mod tests {
         pub(super) static OUT_OF_DEPTH: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// A small random number generator of its own, so that each test's
-    /// curves are the same on every run (kurbo's).
-    pub(super) struct Rng(pub(super) u64);
-
-    impl Rng {
-        /// A value in `[0, 1)`.
-        pub(super) fn next(&mut self) -> f64 {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "53 bits, which an f64 holds exactly"
-            )]
-            let value = (self.0 >> 11) as f64 / (1_u64 << 53) as f64;
-            value
-        }
-
-        /// A cubic of four points in a square of 100.
-        pub(super) fn cubic(&mut self) -> CubicBez {
-            let mut point = || Point::new(self.next() * 100.0, self.next() * 100.0);
-            CubicBez::new(point(), point(), point(), point())
-        }
+    /// A cubic of four points in a square of 100, drawn from the
+    /// workspace's one seeded stream.
+    pub(super) fn cubic(seeded: &mut Seeded) -> CubicBez {
+        let mut point = || Point::new(seeded.unit() * 100.0, seeded.unit() * 100.0);
+        CubicBez::new(point(), point(), point(), point())
     }
 
     /// `i / n` as a parameter.
@@ -1420,9 +1404,9 @@ mod tests {
 
     /// Visits pieces of random cubics at several offset distances.
     fn for_each_piece(mut f: impl FnMut(CubicBez, f64)) {
-        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        let mut rng = Seeded::new(0x2545_f491_4f6c_dd1d);
         for _ in 0..40 {
-            let c = rng.cubic();
+            let c = cubic(&mut rng);
             for n in [2, 4, 8, 16] {
                 for i in 0..n {
                     let piece = c.subsegment(fraction(i, n)..fraction(i + 1, n));
@@ -1598,20 +1582,20 @@ mod tests {
     /// `(t - t_cusp)(a + b t)` with `3 gap` added in a random direction, so
     /// that its least speed is about `3 gap`; a cusp at `t = 1/2` would
     /// favour splits at the midpoint unduly.
-    fn near_cusp(rng: &mut Rng, gap: f64) -> CubicBez {
-        let t_cusp = 0.15 + 0.7 * rng.next();
+    fn near_cusp(rng: &mut Seeded, gap: f64) -> CubicBez {
+        let t_cusp = 0.15 + 0.7 * rng.unit();
         let mut random_vector =
-            || Vec2::new(rng.next() * 300.0 - 150.0, rng.next() * 300.0 - 150.0);
+            || Vec2::new(rng.unit() * 300.0 - 150.0, rng.unit() * 300.0 - 150.0);
         let a = random_vector();
         let b = random_vector();
-        let dir = Vec2::new(rng.next() - 0.5, rng.next() - 0.5).normalise();
+        let dir = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5).normalise();
         // The hodograph in the power basis, then its control points, then
         // the curve's.
         let (pow2, pow1, pow0) = (b, a - b * t_cusp, 3.0 * gap * dir - a * t_cusp);
         let q0 = pow0;
         let q1 = pow0 + 0.5 * pow1;
         let q2 = pow0 + pow1 + pow2;
-        let p0 = Point::new(rng.next() * 100.0, rng.next() * 100.0);
+        let p0 = Point::new(rng.unit() * 100.0, rng.unit() * 100.0);
         let p1 = p0 + q0 / 3.0;
         let p2 = p1 + q1 / 3.0;
         CubicBez::new(p0, p1, p2, p2 + q2 / 3.0)
@@ -1663,14 +1647,14 @@ mod tests {
     /// Verifies: REQ-GEOMETRY-5. Technique: property (pieces about the least speed of hairpins). Oracle: invariant (the small piece bound is at least the one-sided distance from the fit to the offset, kurbo's measure without its Frechet oracle).
     #[test]
     fn small_piece_bound_is_strict() {
-        let mut rng = Rng(4242);
+        let mut rng = Seeded::new(4242);
         let mut n_checked = 0;
         for _ in 0..200 {
             // A hairpin: the inner control points lie beyond the endpoints.
-            let p0 = Point::new(rng.next() * 10.0, rng.next() * 10.0);
-            let p3 = p0 + Vec2::new(rng.next() * 2.0 - 1.0, rng.next() * 2.0 - 1.0);
-            let far = Vec2::new(40.0 + rng.next() * 40.0, rng.next() * 20.0);
-            let spread = Vec2::new(rng.next() - 0.5, rng.next() - 0.5) * 0.2;
+            let p0 = Point::new(rng.unit() * 10.0, rng.unit() * 10.0);
+            let p3 = p0 + Vec2::new(rng.unit() * 2.0 - 1.0, rng.unit() * 2.0 - 1.0);
+            let far = Vec2::new(40.0 + rng.unit() * 40.0, rng.unit() * 20.0);
+            let spread = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * 0.2;
             let c = CubicBez::new(p0, p3 + far + spread, p0 + far - spread, p3);
             let q = c.deriv();
             let mut t_slow = 0.5;
@@ -1681,7 +1665,7 @@ mod tests {
                 }
             }
             for width in [1e-2, 3e-3, 1e-3] {
-                let t0 = (t_slow - width * rng.next()).max(0.0);
+                let t0 = (t_slow - width * rng.unit()).max(0.0);
                 let t1 = (t0 + width).min(1.0);
                 let piece = c.subsegment(t0..t1);
                 for d in [1.0, -1.0, 5.0, -5.0] {
@@ -1710,10 +1694,10 @@ mod tests {
     /// Verifies: REQ-GEOMETRY-5. Technique: property (random tangents). Oracle: specification (the handle of the standard arc approximation, 4/3 tan(theta / 4), in its trigonometric form).
     #[test]
     fn draw_arc_matches_its_trigonometric_form() {
-        let mut rng = Rng(12345);
+        let mut rng = Seeded::new(12345);
         for _ in 0..100 {
-            let utan0 = unit_at(rng.next() * 6.0);
-            let utan1 = unit_at(rng.next() * 6.0);
+            let utan0 = unit_at(rng.unit() * 6.0);
+            let utan1 = unit_at(rng.unit() * 6.0);
             let th = utan1.cross(utan0).atan2(utan1.dot(utan0));
             let expected = (2. / 3.) / (1.0 + (0.5 * th).cos()) * 2.0 * (0.5 * th).sin();
             let (a, b) = draw_arc(utan0, utan1);
@@ -1800,7 +1784,7 @@ mod tests {
     /// Verifies: REQ-GEOMETRY-5. Technique: property (near-cusps of three gaps, three distances, three tolerances). Oracle: specification (no piece at the maximum depth unaccepted, and within 1.1 times the tolerance).
     #[test]
     fn results_with_tips_are_within_the_tolerance() {
-        let mut rng = Rng(2026);
+        let mut rng = Seeded::new(2026);
         for gap in [1e-2, 1e-5, 0.0] {
             for _ in 0..6 {
                 let c = near_cusp(&mut rng, gap);
@@ -1876,7 +1860,7 @@ mod tests {
     /// Verifies: REQ-GEOMETRY-5, REQ-GEOMETRY-8. Technique: property (near-cusps of gaps 1e-6 and nought). Oracle: invariant (no more than 5 pieces at the maximum depth unaccepted, and fewer than 3500 segments in all).
     #[test]
     fn tips_do_not_exhaust_the_depth() {
-        let mut rng = Rng(7);
+        let mut rng = Seeded::new(7);
         for gap in [1e-6, 0.0] {
             let mut n_out_of_depth = 0;
             let mut n_segments = 0;
@@ -1993,10 +1977,10 @@ mod tests {
     /// Verifies: REQ-GEOMETRY-5. Technique: property (pieces of random cubics moved 1e6 and 1e9 off the origin). Oracle: invariant (the hull bound with its allowance of ulps is at least the one-sided distance of the fit, measured back at the origin, where the subtraction is exact).
     #[test]
     fn the_rounding_allowance_covers_large_coordinates() {
-        let mut rng = Rng(31337);
+        let mut rng = Seeded::new(31337);
         let mut n_checked = 0;
         for _ in 0..20 {
-            let c = rng.cubic();
+            let c = cubic(&mut rng);
             for i in 0..32 {
                 let piece = c.subsegment(fraction(i, 32)..fraction(i + 1, 32));
                 for shift in [1e6, 1e9] {
@@ -2063,9 +2047,9 @@ mod tests {
     /// Verifies: REQ-GEOMETRY-8. Technique: partition (repeated, collinear and coincident control points, tiny curves, distances far beyond the curve). Oracle: invariant (finite, and at most `4 << MAX_DEPTH` elements).
     #[test]
     fn degenerate_input_is_survived() {
-        let mut rng = Rng(99);
+        let mut rng = Seeded::new(99);
         for i in 0..2000 {
-            let mut c = rng.cubic();
+            let mut c = cubic(&mut rng);
             match i % 8 {
                 0 => c.p1 = c.p0,
                 1 => c.p2 = c.p3,
@@ -2074,8 +2058,8 @@ mod tests {
                     c.p2 = c.p3;
                 }
                 3 => {
-                    c.p1 = c.p0.lerp(c.p3, rng.next() * 2.0 - 0.5);
-                    c.p2 = c.p0.lerp(c.p3, rng.next() * 2.0 - 0.5);
+                    c.p1 = c.p0.lerp(c.p3, rng.unit() * 2.0 - 0.5);
+                    c.p2 = c.p0.lerp(c.p3, rng.unit() * 2.0 - 0.5);
                 }
                 4 => c.p2 = c.p1,
                 5 => c.p3 = c.p0,
