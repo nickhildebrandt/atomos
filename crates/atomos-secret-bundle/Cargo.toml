@@ -15,15 +15,17 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The one grammar of every name the operator gives, which the bundle's
-# project and machine follow as the register's acts do; and the velocity
-# brake's limits a register's writer logs a test's act by.
+# The longest name a project or machine takes, and the velocity brake's
+# limits a register's writer logs a test's act by.
 atomos-brake = { workspace = true }
 # The bundle's key wrapped to each administrator by the policy's one
 # key-wrapping suite, HPKE (roadmap M4.92), and its contents sealed under
 # that key by atomos's one seal; the bundle's key drawn from the machine's
 # randomness (decision 0074).
 atomos-cryptography = { workspace = true }
+# The one grammar of every name the operator gives, which the bundle's
+# project and machine follow as the register's acts do (decision 0271).
+atomos-dns = { workspace = true }
 # A refusal of the register's said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The register's acts and checkpoint the bundle carries, and its rule, by

@@ -18,7 +18,10 @@ use atomos_config::expectations::traffic::{
 };
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
 use atomos_config::schema::firewall::{Port, Protocol};
-use atomos_dns::message::{Data, Flag, Flags, Message, Question, Record};
+use atomos_dns::edns::Edns;
+use atomos_dns::message::{
+    CLASS_IN, Data, Flag, Flags, HEADER, Message, Question, Record, TYPE_A, TYPE_PTR,
+};
 use atomos_dns::name::Name;
 use atomos_packet::capture;
 use proptest::collection::vec;
@@ -29,6 +32,10 @@ const CLIENT: [u8; 6] = [0x52, 0x54, 0x00, 0xa1, 0x00, 0x00];
 const OFFICE: [u8; 4] = [192, 168, 10, 1];
 const LAPTOP: [u8; 4] = [192, 168, 10, 131];
 const UPLINK: [u8; 4] = [198, 18, 0, 10];
+/// Multicast DNS's group and port (RFC 6762 section 3), as atomos-mdns has
+/// them.
+const GROUP: [u8; 4] = atomos_mdns::browse::GROUP.octets();
+const MDNS_PORT: u16 = atomos_mdns::browse::PORT;
 const WORLD: [u8; 4] = [203, 0, 113, 80];
 /// The router of the machine's own project on the uplink, which runs that
 /// network and answers names there.
@@ -197,7 +204,7 @@ fn declared_router(names: NamesAsked) -> Declared {
             (Port::tcp(5201), Speaks::Service),
             (Port::udp(51820), Speaks::WireGuard),
             (Port::udp(1900), Speaks::Discovery),
-            (Port::udp(5353), Speaks::Discovery),
+            (Port::udp(MDNS_PORT), Speaks::Discovery),
             (Port::udp(61_900), Speaks::Discovery),
         ],
         names,
@@ -311,72 +318,82 @@ fn ntp(field: Option<u16>) -> Vec<u8> {
     out
 }
 
-/// A domain name as RFC 1035 section 3.1 lays it out: each label after its
-/// length, then the root's zero.
-fn wire_name(name: &str) -> Vec<u8> {
-    let mut out = Vec::new();
-    for label in name.split('.').filter(|label| !label.is_empty()) {
-        out.push(u8::try_from(label.len()).expect("a label"));
-        out.extend(label.as_bytes());
-    }
-    out.push(0);
-    out
+/// The domain name `text` writes.
+fn domain_name(text: &str) -> Name {
+    text.parse().expect("a name")
 }
 
-/// A DNS message (RFC 1035 section 4.1) of the id 0 and the header's
-/// `flags`, asking `questions` -- each a name and a type, of class IN --
-/// and answering `answers` -- each a name, a type and its data, of class
-/// IN, kept two minutes; the header counting as many as it holds.
-fn dns(flags: u16, questions: &[(&str, u16)], answers: &[(&str, u16, &[u8])]) -> Vec<u8> {
-    let mut out = vec![0, 0];
-    out.extend(flags.to_be_bytes());
-    for count in [questions.len(), answers.len(), 0, 0] {
-        out.extend(u16::try_from(count).expect("a few").to_be_bytes());
+/// A DNS message (RFC 1035 section 4.1) of the id 0 and `flags`, asking
+/// `questions` -- each a name and a type, of class IN -- and answering
+/// `answers` -- each a name and what it says, of class IN, kept two
+/// minutes.
+fn message(flags: Flags, questions: &[(&str, u16)], answers: &[(&str, Data)]) -> Message {
+    Message {
+        flags,
+        questions: questions
+            .iter()
+            .map(|(name, kind)| Question {
+                name: domain_name(name),
+                kind: *kind,
+                class: CLASS_IN,
+            })
+            .collect(),
+        answers: answers
+            .iter()
+            .map(|(name, data)| Record {
+                name: domain_name(name),
+                class: CLASS_IN,
+                ttl: 120,
+                data: data.clone(),
+            })
+            .collect(),
+        ..Message::default()
     }
-    for (name, kind) in questions {
-        out.extend(wire_name(name));
-        out.extend(kind.to_be_bytes());
-        out.extend(1_u16.to_be_bytes());
-    }
-    for (name, kind, data) in answers {
-        out.extend(wire_name(name));
-        out.extend(kind.to_be_bytes());
-        out.extend(1_u16.to_be_bytes());
-        out.extend(120_u32.to_be_bytes());
-        out.extend(u16::try_from(data.len()).expect("short").to_be_bytes());
-        out.extend(*data);
-    }
-    out
+}
+
+/// [`message`] on the wire.
+fn dns(flags: Flags, questions: &[(&str, u16)], answers: &[(&str, Data)]) -> Vec<u8> {
+    message(flags, questions, answers)
+        .bytes()
+        .expect("a message")
 }
 
 /// A standard query's flags: none (RFC 1035 section 4.1.1).
-const QUERY: u16 = 0x0000;
+const QUERY: Flags = Flags::from_bits(0);
 /// A response's, with authority, as multicast DNS answers (RFC 6762 section
 /// 18.4).
-const RESPONSE: u16 = 0x8400;
-/// A record's type: an IPv4 address.
-const A: u16 = 1;
-/// A record's type: a pointer.
-const PTR: u16 = 12;
+const RESPONSE: Flags = QUERY
+    .with(Flag::Response, true)
+    .with(Flag::Authoritative, true);
+
+/// What the printer's name says: its address.
+fn printer() -> Data {
+    Data::Address4(Ipv4Addr::new(192, 168, 10, 7))
+}
 
 /// A printer's announcement of its address, `printer.local`.
 fn announcement() -> Vec<u8> {
-    dns(RESPONSE, &[], &[("printer.local", A, &[192, 168, 10, 7])])
+    dns(RESPONSE, &[], &[("printer.local", printer())])
 }
 
 /// A query for the printers on the link, `_ipp._tcp.local`.
 fn browse() -> Vec<u8> {
-    dns(QUERY, &[("_ipp._tcp.local", PTR)], &[])
+    dns(QUERY, &[("_ipp._tcp.local", TYPE_PTR)], &[])
 }
 
 /// A legacy question for `printer.local`'s address answered, the question
 /// repeated (RFC 6762 section 6.7).
 fn legacy_answer() -> Vec<u8> {
-    dns(
-        RESPONSE,
-        &[("printer.local", A)],
-        &[("printer.local", A, &[192, 168, 10, 7])],
-    )
+    let asked = message(QUERY, &[("printer.local", TYPE_A)], &[]);
+    let mut answer = Message::reply_to(&asked);
+    answer.flags = answer.flags.with(Flag::Authoritative, true);
+    answer.answers.push(Record {
+        name: domain_name("printer.local"),
+        class: CLASS_IN,
+        ttl: 120,
+        data: printer(),
+    });
+    answer.bytes().expect("a message")
 }
 
 /// An IPv6 packet (RFC 8200 section 3) from `card`, from `from` to `to`, its
@@ -632,7 +649,7 @@ fn what_the_machine_asks_is_encrypted_or_its_declared_way_of_asking_names() {
         "a machine that runs its own resolver asks nobody in the clear"
     );
     assert_eq!(
-        asked(Protocol::Udp, 5353, b"\x00\x00\x84\x00", over),
+        asked(Protocol::Udp, MDNS_PORT, b"\x00\x00\x84\x00", over),
         ["udp/5353 at 203.0.113.80 asked in the clear: ...."],
         "multicast DNS beyond its group is none of the link's"
     );
@@ -898,29 +915,34 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_
     // case, a name that ends in its last label alone, the root -- over UDP
     // and TCP, and a question too short to read (oracle: RFC 1035's
     // question section, and its message length over TCP).
-    let question_for = |name: &[u8], protocol: Protocol| {
-        let mut message = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
-        message.extend(name);
-        message.extend([0, 1, 0, 1]);
+    // A query for `name`'s address, recursion desired, as a resolver asks.
+    let query = |name: &str| {
+        let mut asked = message(
+            Flags::default().with(Flag::RecursionDesired, true),
+            &[(name, TYPE_A)],
+            &[],
+        );
+        asked.id = 0x1234;
+        asked.bytes().expect("a message")
+    };
+    // Over TCP after its length (RFC 1035 section 4.2.2).
+    let carried = |said: &[u8], protocol: Protocol| {
         if protocol == Protocol::Tcp {
-            let mut framed = u16::try_from(message.len())
-                .expect("short")
-                .to_be_bytes()
-                .to_vec();
-            framed.extend(message);
+            let mut framed = Vec::new();
+            atomos_dns::tcp::write(&mut framed, said).expect("framed");
             framed
         } else {
-            message
+            said.to_vec()
         }
     };
-    let asked_for = |name: &[u8], protocol: Protocol| {
+    let asked_for = |said: &[u8], protocol: Protocol| {
         let mut all = vec![arp(MACHINE, OFFICE), arp(MACHINE, UPLINK)];
         all.push(frame(
             MACHINE,
             protocol,
             ((UPLINK, 41000), (PROJECT_ROUTER, 53)),
             true,
-            &question_for(name, protocol),
+            &carried(said, protocol),
         ));
         classified(
             &read(&capture(&all)).expect("read"),
@@ -931,26 +953,26 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_
         .filter(|verdict| !matches!(verdict, Verdict::Clear(Clear::Arp)))
         .collect::<Vec<_>>()
     };
+    // A question too short to read: the header, and its name cut within its
+    // first label.
+    let cut = query("office")[..HEADER + 3].to_vec();
     for protocol in [Protocol::Udp, Protocol::Tcp] {
-        for within in [
-            &b"\x06office\x07example\x03com\x00"[..],
-            b"\x04desk\x06OFFICE\x07Example\x03COM\x00",
-        ] {
+        for within in ["office.example.com", "desk.OFFICE.Example.COM"] {
             assert_eq!(
-                asked_for(within, protocol),
+                asked_for(&query(within), protocol),
                 [Verdict::Clear(Clear::DnsProject)],
                 "{protocol:?} {within:?}"
             );
         }
         for beyond in [
-            &b"\x07example\x03com\x00"[..],
-            b"\x0abackoffice\x07example\x03com\x00",
-            b"\x00",
-            b"\x06office",
+            query("example.com"),
+            query("backoffice.example.com"),
+            query("."),
+            cut.clone(),
         ] {
             assert!(
                 matches!(
-                    asked_for(beyond, protocol).as_slice(),
+                    asked_for(&beyond, protocol).as_slice(),
                     [Verdict::Finding(why)] if why.contains(" at 198.18.0.1 asked in the clear: ")
                 ),
                 "{protocol:?} {beyond:?}"
@@ -1036,7 +1058,7 @@ fn of_every_row() -> Vec<Vec<u8>> {
         frame(
             MACHINE,
             Protocol::Udp,
-            ((OFFICE, 5353), ([224, 0, 0, 251], 5353)),
+            ((OFFICE, MDNS_PORT), (GROUP, MDNS_PORT)),
             false,
             &announcement(),
         ),
@@ -1045,7 +1067,7 @@ fn of_every_row() -> Vec<Vec<u8>> {
         frame(
             MACHINE,
             Protocol::Udp,
-            ((OFFICE, 5353), (LAPTOP, 41000)),
+            ((OFFICE, MDNS_PORT), (LAPTOP, 41000)),
             false,
             &legacy_answer(),
         ),
@@ -1291,7 +1313,6 @@ fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
     // 5353, and any other ignored), sections 18.3 and 18.11 (an operation
     // other than a query, a response code, ignored); RFC 1035 section 4.1
     // (the header counts its sections).
-    const GROUP: [u8; 4] = [224, 0, 0, 251];
     let mut quiet = declared_router(NamesAsked::OverTls);
     quiet
         .answers
@@ -1313,28 +1334,36 @@ fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
             "udp/5353 at 224.0.0.251 is no multicast DNS: {why}"
         )]
     };
-    assert_eq!(sent(5353, 5353, &announcement()), NONE, "an announcement");
-    assert_eq!(sent(5353, 5353, &browse()), NONE, "a querier's query");
-    assert_eq!(sent(41000, 5353, &browse()), NONE, "a one-shot query");
     assert_eq!(
-        sent(41000, 5353, &announcement()),
+        sent(MDNS_PORT, MDNS_PORT, &announcement()),
+        NONE,
+        "an announcement"
+    );
+    assert_eq!(
+        sent(MDNS_PORT, MDNS_PORT, &browse()),
+        NONE,
+        "a querier's query"
+    );
+    assert_eq!(sent(41000, MDNS_PORT, &browse()), NONE, "a one-shot query");
+    assert_eq!(
+        sent(41000, MDNS_PORT, &announcement()),
         not("a response from port 41000, which every receiver ignores (RFC 6762, section 6)"),
         "a response from another port, which every receiver ignores"
     );
     assert_eq!(
-        sent(5353, 5354, b"\x00\x00\x84\x00"),
+        sent(MDNS_PORT, 5354, b"\x00\x00\x84\x00"),
         ["udp/5354 at 224.0.0.251 asked in the clear: ...."],
         "another port of the group's address: no multicast DNS at all"
     );
     assert_eq!(
-        sent(5353, 5353, b"\x00\x00"),
+        sent(MDNS_PORT, MDNS_PORT, b"\x00\x00"),
         not("no DNS message: a message shorter than its header at byte 0"),
         "too short to be a message"
     );
     let plain: &[u8] = b"GET / HTTP/1.1\r\n";
     assert_eq!(plain[2] & 0x80, 0, "a query's bit");
     assert_eq!(
-        sent(41000, 5353, plain),
+        sent(41000, MDNS_PORT, plain),
         not(&format!("no DNS message: {}", unread(plain))),
         "plaintext whose third byte reads as a query's: the bit once judged by alone"
     );
@@ -1345,7 +1374,7 @@ fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
         format!("a name that runs past the end at byte {}", more.len())
     );
     assert_eq!(
-        sent(5353, 5353, &more),
+        sent(MDNS_PORT, MDNS_PORT, &more),
         not(&format!("no DNS message: {}", unread(&more))),
         "a header that counts an answer more than the message holds"
     );
@@ -1353,14 +1382,14 @@ fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
     fewer[7] = 0;
     assert_eq!(unread(&fewer), "bytes after the last record at byte 12");
     assert_eq!(
-        sent(5353, 5353, &fewer),
+        sent(MDNS_PORT, MDNS_PORT, &fewer),
         not(&format!("no DNS message: {}", unread(&fewer))),
         "a header that counts an answer less: what follows is no part of it"
     );
     let mut update = browse();
     update[2] = 5 << 3;
     assert_eq!(
-        sent(5353, 5353, &update),
+        sent(MDNS_PORT, MDNS_PORT, &update),
         not("the operation 5, which every receiver ignores (RFC 6762, section 18.3)")
     );
 }
@@ -1377,12 +1406,11 @@ fn a_message_to_the_group_holds_to_the_header_rfc_6762_gives_it() {
     // response to the group says the identifier nought; a query's is its
     // own), sections 18.3 and 18.11 (an operation other than a query, a
     // response code, ignored).
-    const GROUP: [u8; 4] = [224, 0, 0, 251];
     let sent = |from: u16, said: &[u8]| {
         found(&[frame(
             MACHINE,
             Protocol::Udp,
-            ((UPLINK, from), (GROUP, 5353)),
+            ((UPLINK, from), (GROUP, MDNS_PORT)),
             false,
             said,
         )])
@@ -1392,14 +1420,11 @@ fn a_message_to_the_group_holds_to_the_header_rfc_6762_gives_it() {
             "udp/5353 at 224.0.0.251 is no multicast DNS: {why}"
         )]
     };
-    let mut asking = announcement();
-    asking.splice(4..6, [0, 1]);
-    asking.splice(
-        12..12,
-        [wire_name("printer.local"), vec![0, 1, 0, 1]].concat(),
-    );
+    // The announcement with a question before it: a legacy answer, sent to
+    // the group.
+    let asking = legacy_answer();
     assert_eq!(
-        sent(5353, &asking),
+        sent(MDNS_PORT, &asking),
         not(
             "a response that holds questions, which only a legacy answer holds (RFC 6762, section 6)"
         )
@@ -1407,7 +1432,7 @@ fn a_message_to_the_group_holds_to_the_header_rfc_6762_gives_it() {
     let mut identified = announcement();
     identified[1] = 7;
     assert_eq!(
-        sent(5353, &identified),
+        sent(MDNS_PORT, &identified),
         not(
             "a response to the group of the identifier 7, which is nought on every response to \
              it (RFC 6762, section 18.1)"
@@ -1419,7 +1444,7 @@ fn a_message_to_the_group_holds_to_the_header_rfc_6762_gives_it() {
     let mut refused = announcement();
     refused[3] = 0x05;
     assert_eq!(
-        sent(5353, &refused),
+        sent(MDNS_PORT, &refused),
         not("the response code 5, which every receiver ignores (RFC 6762, section 18.11)")
     );
 }
@@ -1437,12 +1462,11 @@ fn multicast_dns_speaks_of_the_link_s_own_names_alone() {
     // name stands in. Oracle: RFC 6762 section 3 (`local.`), section 4 (the
     // link-local reverse zones; a responder publishes its own address's
     // reverse name), RFC 1035 section 3.5 (an address's reverse name).
-    const GROUP: [u8; 4] = [224, 0, 0, 251];
     let sent = |said: &[u8]| {
         found(&[frame(
             MACHINE,
             Protocol::Udp,
-            ((OFFICE, 5353), (GROUP, 5353)),
+            ((OFFICE, MDNS_PORT), (GROUP, MDNS_PORT)),
             false,
             said,
         )])
@@ -1453,7 +1477,7 @@ fn multicast_dns_speaks_of_the_link_s_own_names_alone() {
              zones (RFC 6762, sections 3 and 4)"
         )]
     };
-    let host = wire_name("printer.local");
+    let host = Data::Pointer(domain_name("printer.local"));
     for name in [
         "_ipp._tcp.local",
         "Printer.LOCAL",
@@ -1467,9 +1491,9 @@ fn multicast_dns_speaks_of_the_link_s_own_names_alone() {
         // A device on the office's network, which the machine provides.
         "7.10.168.192.in-addr.arpa",
     ] {
-        assert_eq!(sent(&dns(QUERY, &[(name, PTR)], &[])), NONE, "{name}");
+        assert_eq!(sent(&dns(QUERY, &[(name, TYPE_PTR)], &[])), NONE, "{name}");
         assert_eq!(
-            sent(&dns(RESPONSE, &[], &[(name, PTR, &host)])),
+            sent(&dns(RESPONSE, &[], &[(name, host.clone())])),
             NONE,
             "{name}"
         );
@@ -1488,23 +1512,42 @@ fn multicast_dns_speaks_of_the_link_s_own_names_alone() {
         (".", "."),
     ] {
         assert_eq!(
-            sent(&dns(QUERY, &[(name, PTR)], &[])),
+            sent(&dns(QUERY, &[(name, TYPE_PTR)], &[])),
             beyond(shown),
             "{name}"
         );
         assert_eq!(
-            sent(&dns(RESPONSE, &[], &[(name, PTR, &host)])),
+            sent(&dns(RESPONSE, &[], &[(name, host.clone())])),
             beyond(shown),
             "{name}"
         );
     }
     // In the authority and the additional sections as well: EDNS's
     // pseudo-record, whose owner is the root, among them.
-    for section in [8, 10] {
-        let mut beside = announcement();
-        beside[section + 1] = 1;
-        beside.extend([0, 0, 41, 0x05, 0xa0, 0, 0, 0, 0, 0, 0]);
-        assert_eq!(sent(&beside), beyond("."), "section at {section}");
+    let opt = Edns {
+        payload: 1440,
+        extended_rcode: 0,
+        version: 0,
+        dnssec_ok: false,
+        attributes: Vec::new(),
+    }
+    .record()
+    .expect("an OPT");
+    let announced = message(RESPONSE, &[], &[("printer.local", printer())]);
+    let in_authority = Message {
+        authorities: vec![opt.clone()],
+        ..announced.clone()
+    };
+    let in_additional = Message {
+        additionals: vec![opt],
+        ..announced
+    };
+    for (section, beside) in [("authority", in_authority), ("additional", in_additional)] {
+        assert_eq!(
+            sent(&beside.bytes().expect("a message")),
+            beyond("."),
+            "the {section} section"
+        );
     }
 }
 
@@ -1535,7 +1578,13 @@ fn multicast_dns_by_unicast_goes_from_its_port_to_a_peer_on_a_link_the_machine_p
                 &read(&capture(&[
                     arp(MACHINE, OFFICE),
                     arp(MACHINE, UPLINK),
-                    frame(MACHINE, Protocol::Udp, ((OFFICE, 5353), to), false, said),
+                    frame(
+                        MACHINE,
+                        Protocol::Udp,
+                        ((OFFICE, MDNS_PORT), to),
+                        false,
+                        said,
+                    ),
                 ]))
                 .expect("read"),
                 &[Card(MACHINE)],
@@ -1548,11 +1597,15 @@ fn multicast_dns_by_unicast_goes_from_its_port_to_a_peer_on_a_link_the_machine_p
         ];
         assert_eq!(sent((LAPTOP, 41000), &legacy), unicast, "a legacy answer");
         assert_eq!(
-            sent((LAPTOP, 5353), &announcement()),
+            sent((LAPTOP, MDNS_PORT), &announcement()),
             unicast,
             "a QU answer"
         );
-        assert_eq!(sent((LAPTOP, 5353), &browse()), unicast, "a host asked");
+        assert_eq!(
+            sent((LAPTOP, MDNS_PORT), &browse()),
+            unicast,
+            "a host asked"
+        );
         let finding = |verdicts: Vec<Verdict>| {
             verdicts
                 .into_iter()
@@ -1576,7 +1629,7 @@ fn multicast_dns_by_unicast_goes_from_its_port_to_a_peer_on_a_link_the_machine_p
             "anything else from the port, to a peer it once passed as SSDP's"
         );
         assert_eq!(
-            finding(sent((LAPTOP, 5353), &legacy)),
+            finding(sent((LAPTOP, MDNS_PORT), &legacy)),
             [
                 "udp/5353 at 192.168.10.131 is no multicast DNS: a response that holds \
                  questions, which only a legacy answer holds (RFC 6762, section 6)"
@@ -1608,12 +1661,11 @@ fn multicast_dns_is_judged_datagram_by_datagram() {
     // the same ports, an announcement first, then what follows it. Oracle:
     // RFC 6762 section 18, each datagram a message of its own: no first
     // message vouches for the next.
-    const GROUP: [u8; 4] = [224, 0, 0, 251];
     let to_the_group = |said: &[u8]| {
         frame(
             MACHINE,
             Protocol::Udp,
-            ((OFFICE, 5353), (GROUP, 5353)),
+            ((OFFICE, MDNS_PORT), (GROUP, MDNS_PORT)),
             false,
             said,
         )
@@ -1644,12 +1696,11 @@ fn a_message_the_capture_cut_is_judged_as_far_as_it_was_kept() {
     // Oracle: pcap's record header (`incl_len` beside `orig_len`), RFC 1035
     // section 4.1: what was kept is read record by record, and a header's
     // counts are held to the message only where all of it was kept.
-    const GROUP: [u8; 4] = [224, 0, 0, 251];
     let names: Vec<String> = (0..40)
         .map(|index| format!("printer-{index}.local"))
         .collect();
     let answering = |odd: Option<usize>| {
-        let records: Vec<(&str, u16, &[u8])> = names
+        let records: Vec<(&str, Data)> = names
             .iter()
             .enumerate()
             .map(|(index, name)| {
@@ -1658,13 +1709,13 @@ fn a_message_the_capture_cut_is_judged_as_far_as_it_was_kept() {
                 } else {
                     name.as_str()
                 };
-                (name, A, &[192, 168, 10, 7][..])
+                (name, printer())
             })
             .collect();
         frame(
             MACHINE,
             Protocol::Udp,
-            ((OFFICE, 5353), (GROUP, 5353)),
+            ((OFFICE, MDNS_PORT), (GROUP, MDNS_PORT)),
             false,
             &dns(RESPONSE, &[], &records),
         )
@@ -1708,11 +1759,11 @@ fn a_message_the_capture_cut_is_judged_as_far_as_it_was_kept() {
     );
     // A whole message, then plaintext, the capture cut where the message
     // ends: what crossed after it is no part of it.
-    let message = dns(RESPONSE, &[], &[("printer.local", A, &[192, 168, 10, 7])]);
+    let message = announcement();
     let followed = frame(
         MACHINE,
         Protocol::Udp,
-        ((OFFICE, 5353), (GROUP, 5353)),
+        ((OFFICE, MDNS_PORT), (GROUP, MDNS_PORT)),
         false,
         &[&message[..], b"PASSWORD=hunter2"].concat(),
     );
@@ -1756,15 +1807,19 @@ fn multicast_dns_over_ipv6_is_held_to_the_same_rules_and_the_rest_of_ipv6_to_non
     let sent =
         |from: (&str, u16), to: (&str, u16), said: &[u8]| found(&[udp6(MACHINE, (from, to), said)]);
     assert_eq!(
-        sent(("fe80::1", 5353), ("ff02::fb", 5353), &announcement()),
+        sent(
+            ("fe80::1", MDNS_PORT),
+            ("ff02::fb", MDNS_PORT),
+            &announcement()
+        ),
         NONE
     );
     assert_eq!(
-        sent(("fe80::1", 41000), ("ff02::fb", 5353), &browse()),
+        sent(("fe80::1", 41000), ("ff02::fb", MDNS_PORT), &browse()),
         NONE
     );
     assert_eq!(
-        sent(("fe80::1", 41000), ("ff02::fb", 5353), &announcement()),
+        sent(("fe80::1", 41000), ("ff02::fb", MDNS_PORT), &announcement()),
         [
             "udp/5353 at ff02::fb is no multicast DNS: a response from port 41000, which every \
              receiver ignores (RFC 6762, section 6)"
@@ -1772,16 +1827,16 @@ fn multicast_dns_over_ipv6_is_held_to_the_same_rules_and_the_rest_of_ipv6_to_non
     );
     assert_eq!(
         sent(
-            ("fe80::1", 5353),
-            ("ff02::fb", 5353),
-            &dns(QUERY, &[("printer.example.com", A)], &[])
+            ("fe80::1", MDNS_PORT),
+            ("ff02::fb", MDNS_PORT),
+            &dns(QUERY, &[("printer.example.com", TYPE_A)], &[])
         ),
         [
             "udp/5353 at ff02::fb is no multicast DNS: the name printer.example.com, beyond the \
              link's zones (RFC 6762, sections 3 and 4)"
         ]
     );
-    let answered = sent(("fe80::1", 5353), ("fe80::2", 41000), &announcement());
+    let answered = sent(("fe80::1", MDNS_PORT), ("fe80::2", 41000), &announcement());
     assert!(
         answered.len() == 1
             && answered[0].starts_with("udp/41000 at fe80::2 over IPv6, which no row names: "),
@@ -1825,16 +1880,15 @@ fn a_datagram_in_fragments_is_judged_by_its_first_and_a_fragment_alone_is_a_find
     // (a later fragment carries no header of its datagram's protocol; its
     // offset and the identification say where it belongs) and RFC 6762
     // section 17 (a message of up to 9,000 bytes, which IP fragments).
-    const GROUP: [u8; 4] = [224, 0, 0, 251];
     let names: Vec<String> = (0..60)
         .map(|index| format!("printer-{index}.local"))
         .collect();
-    let records: Vec<(&str, u16, &[u8])> = names
+    let records: Vec<(&str, Data)> = names
         .iter()
-        .map(|name| (name.as_str(), A, &[192, 168, 10, 7][..]))
+        .map(|name| (name.as_str(), printer()))
         .collect();
     let message = dns(RESPONSE, &[], &records);
-    let mut datagram = segment(Protocol::Udp, 5353, 5353, false, &message);
+    let mut datagram = segment(Protocol::Udp, MDNS_PORT, MDNS_PORT, false, &message);
     // The first fragment: 1,480 bytes of the datagram, its UDP header
     // among them; the rest at offset 185 blocks.
     let rest = datagram.split_off(1_480);
@@ -1868,7 +1922,7 @@ fn a_datagram_in_fragments_is_judged_by_its_first_and_a_fragment_alone_is_a_find
     // A first fragment whose message ends within it, then plaintext that
     // goes on in the next: no message of multicast DNS's.
     let short = dns(RESPONSE, &[], &records[..2]);
-    let mut leading = segment(Protocol::Udp, 5353, 5353, false, &short);
+    let mut leading = segment(Protocol::Udp, MDNS_PORT, MDNS_PORT, false, &short);
     leading.extend(b"PASSWORD=hunter2");
     let found_first = found(&[fragment(MACHINE, (OFFICE, GROUP), (12, true, 0), &leading)]);
     assert_eq!(
@@ -1894,7 +1948,6 @@ fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
     // 2026-12-22 beside it (decision 0284): discovery has no encrypted form,
     // and is exempt only toward the protocol's group or a peer on a link the
     // machine provides.
-    const MDNS_GROUP: [u8; 4] = [224, 0, 0, 251];
     const SSDP: [u8; 4] = [239, 255, 255, 250];
     const BEYOND: [u8; 4] = [192, 0, 2, 7];
     const UPSTREAM: [u8; 4] = [198, 18, 0, 20];
@@ -1912,13 +1965,13 @@ fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
     let (announced, answered) = (announcement(), legacy_answer());
     let held: [Case<'_>; 6] = [
         (
-            5353,
-            (MDNS_GROUP, 5353),
+            MDNS_PORT,
+            (GROUP, MDNS_PORT),
             &announced,
             "an announcement passed on",
         ),
         (
-            5353,
+            MDNS_PORT,
             (LAPTOP, 41000),
             &answered,
             "a legacy question answered",
@@ -1953,14 +2006,14 @@ fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
     }
     let judged: [Case<'_>; 6] = [
         (
-            5353,
+            MDNS_PORT,
             (SSDP, 1900),
             b"\x00\x00\x84\x00",
             "udp/1900 at 239.255.255.250 asked in the clear: ....",
         ),
         (
-            5353,
-            (BEYOND, 5353),
+            MDNS_PORT,
+            (BEYOND, MDNS_PORT),
             b"\x00\x00\x84\x00",
             "udp/5353 at 192.0.2.7 asked in the clear: ....",
         ),
@@ -2078,14 +2131,14 @@ fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
     let asked = frame(
         CLIENT,
         Protocol::Udp,
-        ((WORLD, 41000), (UPLINK, 5353)),
+        ((WORLD, 41000), (UPLINK, MDNS_PORT)),
         false,
         b"\x12\x34\x00\x00",
     );
     let answered = frame(
         MACHINE,
         Protocol::Udp,
-        ((UPLINK, 5353), (WORLD, 41000)),
+        ((UPLINK, MDNS_PORT), (WORLD, 41000)),
         false,
         b"\x00\x00\x84\x00",
     );
@@ -2700,7 +2753,7 @@ proptest! {
     #[test]
     fn a_payload_to_the_group_is_a_finding_unless_it_reads_as_a_message_of_the_link(
         payload in a_payload(),
-        from in prop_oneof![Just(5353_u16), Just(41000)],
+        from in prop_oneof![Just(MDNS_PORT), Just(41000)],
     ) {
         // Verifies: STD-SEC-59
         // Class: P.
@@ -2716,7 +2769,7 @@ proptest! {
                 frame(
                     MACHINE,
                     Protocol::Udp,
-                    ((OFFICE, from), ([224, 0, 0, 251], 5353)),
+                    ((OFFICE, from), (GROUP, MDNS_PORT)),
                     false,
                     &payload,
                 ),
@@ -2765,7 +2818,7 @@ proptest! {
                 let spoken = message.flags.opcode() == 0
                     && message.flags.rcode() == 0
                     && (!message.flags.has(Flag::Response)
-                        || (from == 5353 && message.id == 0 && message.questions.is_empty()));
+                        || (from == MDNS_PORT && message.id == 0 && message.questions.is_empty()));
                 if cleared {
                     prop_assert!(spoken, "{:?}", message.flags);
                     prop_assert!(

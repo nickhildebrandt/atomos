@@ -6,7 +6,8 @@
 //! runs over a checkpoint anyone brings it, before any signature is
 //! checked: strict, bounded, and written back as it was read.
 
-use atomos_brake::kept::{NAME, is_name};
+use atomos_brake::kept::NAME;
+use atomos_dns::name::is_name;
 use atomos_ledger::checkpoint::{self, Checkpoint};
 use atomos_ledger::key::Verifier;
 use atomos_ledger::note::{self, Note};

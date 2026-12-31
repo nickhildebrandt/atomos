@@ -17,12 +17,14 @@ kind = "own"
 [dependencies]
 # The velocity brake's catalogue of classes and its limits, which the
 # register's writer judges each act against before it logs it (decision
-# 0097 as 0379 amends it), and the one grammar of every name the operator
-# gives, which every name an act carries follows.
+# 0097 as 0379 amends it), and the longest name it keeps.
 atomos-brake = { workspace = true }
 # An identity id's SHA-256, an identity's base64 and an act id's
 # randomness: the policy's (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# The one grammar of every name the operator gives, which every name an
+# act carries follows (decision 0271).
+atomos-dns = { workspace = true }
 # An id written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The register's log: its entries, its tiles, its checkpoint (decision

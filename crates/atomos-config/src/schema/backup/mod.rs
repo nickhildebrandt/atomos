@@ -43,7 +43,8 @@ use std::str::FromStr;
 
 use atomos_backup_moment::Moment;
 use atomos_backup_moment::keeping::{MARKER_DIRECTORY, NAMESPACE};
-use atomos_brake::kept::{NAME, is_name};
+use atomos_brake::kept::NAME;
+use atomos_dns::name::is_name;
 use atomos_replication::copies::{self, Refusal};
 use atomos_replication::generation::{self, Generation};
 use atomos_replication::interval;
