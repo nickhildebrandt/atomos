@@ -1077,6 +1077,45 @@ messages! {
         finding: None,
     };
 
+    /// A program's mark of its surface as left out of captures was refused.
+    COMPOSITOR_PROTECTION_REFUSED = Message {
+        id: 0xb949_4960_158b_4e11_8305_21bb_18e2_db1a,
+        name: "compositor-protection-refused",
+        subject: "A surface was not left out of captures",
+        explanation: "A program asked the compositor to leave one of its \
+                      surfaces out of every screenshot and screen cast, and \
+                      had no reason to: no password or PIN field of its own \
+                      had the keyboard there, and it plays none of the \
+                      desktop's security roles. The surface is captured as \
+                      before, and the program was told so. Said once of \
+                      each connection of the program, whatever it asks \
+                      after.",
+        remedy: "Nothing, where the program has no secret to show. Where it \
+                 showed a password a screenshot or a screen cast then held, \
+                 report the entry against the program.",
+        finding: None,
+    };
+
+    /// A program's mark of its surface as left out of captures was granted.
+    COMPOSITOR_PROTECTION_GRANTED = Message {
+        id: 0xb245_e949_d0e8_4ebb_a16c_f90e_ef46_cae7,
+        name: "compositor-protection-granted",
+        subject: "A surface is left out of captures",
+        explanation: "A program asked the compositor to leave one of its \
+                      surfaces out of every screenshot and screen cast, and \
+                      had a reason to, which the entry names: a password or \
+                      PIN field of its own had the keyboard there, or it \
+                      plays one of the desktop's security roles. Captures \
+                      show what lies beneath the surface until the program \
+                      clears the mark, or the surface leaves the tree of \
+                      surfaces it was marked in. Said once of each \
+                      connection of the program, whatever it marks after.",
+        remedy: "Nothing, where the program shows a secret. Where a \
+                 program hides from captures what is no secret, report \
+                 the entry against the program.",
+        finding: None,
+    };
+
     /// A call to the privileged interfaces was refused.
     COMPOSITOR_CALL_REFUSED = Message {
         id: 0x4698_58e3_cdf7_4f41_98c2_1f06_6538_f532,

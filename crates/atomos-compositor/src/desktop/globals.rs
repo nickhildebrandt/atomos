@@ -20,6 +20,7 @@ use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::motion::MotionState;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
+use atomos_wayland::protected_surface::ProtectedSurfaceState;
 use atomos_wayland::seat::{
     PointerConstraintsState, PointerGesturesState, RelativePointerState, SeatState,
 };
@@ -116,13 +117,18 @@ impl Desktop {
         );
         input_method
     }
-    /// A layer of one colour, the factor a surface is drawn at, and the
-    /// desktop's motions run on an app's layers while it sleeps: public
-    /// globals the atomos user interface library uses (decision 0393), made
-    /// on `display` in this order, and the motions' state.
+    /// A layer of one colour, the factor a surface is drawn at, the
+    /// desktop's motions run on an app's layers while it sleeps, and a
+    /// surface marked protected, left out of every capture: public globals
+    /// the atomos user interface library uses (decision 0393), made on
+    /// `display` in this order, and the motions' state. Who may mark a
+    /// surface is asked of each mark, not of the global
+    /// (`atomos_wayland::protected_surface::ground`).
     pub(super) fn library_globals(display: &DisplayHandle) -> MotionState {
         let _single_pixel_buffer = SinglePixelBufferState::new::<Self>(display).global();
         let _alpha_modifier = AlphaModifierState::new::<Self>(display).global();
-        MotionState::new::<Self>(display)
+        let motion = MotionState::new::<Self>(display);
+        let _protected_surface = ProtectedSurfaceState::new::<Self>(display);
+        motion
     }
 }

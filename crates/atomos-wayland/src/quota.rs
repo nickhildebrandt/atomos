@@ -481,12 +481,12 @@ pub const DESCRIPTOR_LIMIT: usize = HELD_DESCRIPTORS + OWN_DESCRIPTORS;
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::{
-        alpha_modifier, atomos_clipboard_history, atomos_keys, atomos_motion, commit_timing,
-        desktop_shell, ext_data_control, ext_idle_notify, ext_session_lock, fifo, fractional_scale,
-        input_method, linux_dmabuf, pointer_constraints, pointer_gestures, presentation_time,
-        primary_selection, relative_pointer, security_context, single_pixel_buffer,
-        tearing_control, text_input, viewporter, virtual_keyboard, wayland, xdg_activation,
-        xdg_session_management, xdg_shell, xdg_toplevel_tag,
+        alpha_modifier, atomos_clipboard_history, atomos_keys, atomos_motion,
+        atomos_protected_surface, commit_timing, desktop_shell, ext_data_control, ext_idle_notify,
+        ext_session_lock, fifo, fractional_scale, input_method, linux_dmabuf, pointer_constraints,
+        pointer_gestures, presentation_time, primary_selection, relative_pointer, security_context,
+        single_pixel_buffer, tearing_control, text_input, viewporter, virtual_keyboard, wayland,
+        xdg_activation, xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
@@ -499,7 +499,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 90] = [
+    const INTERFACES: [&Interface; 92] = [
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
@@ -507,6 +507,8 @@ mod tests {
         &atomos_keys::interfaces::ATOMOS_KEYBOARD_V1_INTERFACE,
         &atomos_motion::interfaces::ATOMOS_MOTION_MANAGER_V1_INTERFACE,
         &atomos_motion::interfaces::ATOMOS_MOTION_V1_INTERFACE,
+        &atomos_protected_surface::interfaces::ATOMOS_PROTECTED_SURFACE_MANAGER_V1_INTERFACE,
+        &atomos_protected_surface::interfaces::ATOMOS_PROTECTED_SURFACE_V1_INTERFACE,
         &commit_timing::interfaces::WP_COMMIT_TIMING_MANAGER_V1_INTERFACE,
         &commit_timing::interfaces::WP_COMMIT_TIMER_V1_INTERFACE,
         &desktop_shell::interfaces::ATOMOS_DESKTOP_SHELL_V1_INTERFACE,

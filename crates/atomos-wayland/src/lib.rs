@@ -39,7 +39,9 @@
 //! compositor keeps, [`single_pixel_buffer`] a buffer of one colour,
 //! [`alpha_modifier`] the factor a surface is drawn at, [`motion`] the
 //! desktop's motions an app's layers run in the compositor
-//! (`atomos_motion_v1`, atomos's own), and [`security_context`] the
+//! (`atomos_motion_v1`, atomos's own), [`protected_surface`] a surface
+//! its client marks left out of every capture of the screen
+//! (`atomos_protected_surface_v1`, atomos's own), and [`security_context`] the
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
@@ -92,6 +94,7 @@ pub mod naming;
 pub mod output;
 pub mod presentation;
 pub mod primary_selection;
+pub mod protected_surface;
 pub mod quota;
 pub mod retained;
 pub mod seat;

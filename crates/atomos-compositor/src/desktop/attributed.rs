@@ -109,13 +109,10 @@ impl Desktop {
     /// claims (the window its tree's root is), or else another window of
     /// its client --; the surface by its role and its protocol object.
     /// Never a title.
-    fn attributed(&self, surface: &WlSurface) -> Surface {
+    pub(super) fn attributed(&self, surface: &WlSurface) -> Surface {
         let client = surface.client();
         let access = client.as_ref().map_or(Access::Public, access::access_of);
-        let mut root = surface.clone();
-        while let Some(parent) = compositor::parent(&root) {
-            root = parent;
-        }
+        let root = compositor::root_of(surface);
         let claimed = self
             .window_of(&root)
             .and_then(|index| self.windows[index].toplevel.app_id().map(String::from))

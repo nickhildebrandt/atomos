@@ -2271,6 +2271,10 @@ name = "drive_motion"
 path = "targets/drive_motion.rs"
 
 [[bin]]
+name = "drive_protected_surface"
+path = "targets/drive_protected_surface.rs"
+
+[[bin]]
 name = "check_motion_request"
 path = "targets/check_motion_request.rs"
 

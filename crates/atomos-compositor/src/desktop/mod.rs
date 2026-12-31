@@ -61,6 +61,7 @@ mod chrome;
 mod copies;
 pub(crate) mod direct;
 mod dock;
+mod drawn;
 mod expose;
 mod focus;
 mod globals;
@@ -77,6 +78,7 @@ pub mod place;
 mod pointer;
 mod popup;
 mod prompt;
+mod protected;
 mod reads;
 mod ready;
 pub mod responsiveness;
@@ -103,7 +105,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_IMAGE_NOT_DRAWN,
 };
 use atomos_journal::{Priority, Said};
-use atomos_wayland::access::{self, ClientAccess};
+use atomos_wayland::access::{self, ClientAccess, SaidOnce};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::alpha_modifier;
 use atomos_wayland::clients::connections::Holder;
@@ -157,7 +159,8 @@ use crate::input::composition::TextComposer;
 use crate::input::keyboard::TypedBack;
 use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
-use overview::{between, close_place, miniature, scaled};
+use drawn::TreeDrawn;
+use overview::{between, close_place, miniature};
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
@@ -1811,13 +1814,11 @@ impl Desktop {
         self.drawn_of(self.placed(), area, every_surface)
     }
 
-    /// What `placed` draws on `area`, as [`Desktop::visible`] draws what a
-    /// frame shows, of the surfaces' trees whose root `kept` keeps -- a
-    /// window's, a popup's, a lock surface's and a drag's icon's -- alone,
-    /// with what is drawn for a window kept -- its dimming, its close
-    /// button: nothing else of a window is drawn, and what lies beneath it
-    /// shows in its place (what a capture leaves out,
-    /// [`crate::capture::elements`]).
+    /// What `placed` draws on `area`, as [`Desktop::visible`] draws a frame,
+    /// of the surfaces `kept` keeps alone -- each surface of a tree asked --
+    /// with what is drawn for a window whose root it keeps: its dimming,
+    /// close button and caption. Where a surface is left out, what lies
+    /// beneath it shows ([`crate::capture::elements`]).
     pub(crate) fn drawn_of(
         &self,
         placed: Vec<Placed>,
@@ -1828,7 +1829,7 @@ impl Desktop {
         placed
             .into_iter()
             .filter(move |placed| match placed {
-                Placed::Surface { root, .. } => kept(root),
+                Placed::Surface { root, .. } => kept(root) && self.captioned(root).is_none_or(kept),
                 Placed::Shade { of, .. } | Placed::Close { of, .. } => kept(of),
                 Placed::Fill { .. } => true,
             })
@@ -1868,12 +1869,19 @@ impl Desktop {
                         into,
                         opacity,
                     } => {
-                        let shown = match into {
+                        let clip = match into {
                             None if shadow => clip.map(|clip| grown(clip, SHADOW)),
                             None => clip,
                             Some(into) => clip.or(Some(into)),
                         };
-                        self.drawn_tree(&root, at, shown, into, output, alpha(opacity))
+                        let alpha = alpha(opacity);
+                        let drawn = TreeDrawn {
+                            clip,
+                            into,
+                            output,
+                            alpha,
+                        };
+                        self.drawn_tree(&root, at, drawn, kept)
                     }
                 }
             })
@@ -1885,62 +1893,9 @@ impl Desktop {
                     .filter(|(icon, _)| !self.guards_pointer() && kept(icon))
                     .into_iter()
                     .flat_map(move |(icon, at)| {
-                        self.drawn_tree(&icon, at, None, None, output, alpha(1.0))
+                        self.drawn_tree(&icon, at, TreeDrawn::whole(output), kept)
                     }),
             )
-    }
-
-    /// The textures of `root`'s tree, its window geometry's corner at `at`,
-    /// shown inside `clip` on `output`, scaled so that the window geometry
-    /// fills `into` where there is one, drawn at `alpha`.
-    fn drawn_tree(
-        &self,
-        root: &WlSurface,
-        at: Point<Logical>,
-        clip: Option<Rectangle<Logical>>,
-        into: Option<Rectangle<Logical>>,
-        output: Rectangle<Logical>,
-        alpha: f32,
-    ) -> Vec<Drawn<'_>> {
-        // A clip off the output shows nothing: drawn into no room.
-        let shown = clip
-            .map_or(Some(output), |clip| clip.intersection(output))
-            .unwrap_or_default();
-        let geometry = self.geometry(root);
-        let origin = Point::<Logical>::new(
-            at.x.saturating_sub(geometry.location.x),
-            at.y.saturating_sub(geometry.location.y),
-        );
-        let window = Rectangle::new(at, geometry.size);
-        surface_tree(root)
-            .into_iter()
-            .filter_map(|(surface, offset)| {
-                let (texture, size) = self.drawn(&surface)?;
-                // Its motion and those of the layers above it, at the frame's
-                // time, and the factor its client set (`alpha_modifier`).
-                let moved = self.motion_effect(&surface);
-                let multiplier = with_state(&surface, |state| state.alpha_multiplier)
-                    .unwrap_or(alpha_modifier::OPAQUE);
-                let natural = Rectangle::new(origin.offset(offset).offset(moved.offset), size);
-                // A window in the overview is drawn scaled into its slot,
-                // each of its surfaces resampled anyway: placed as a region,
-                // its edges where its slot's outline has them.
-                let (anchor, place) = into.map_or((Some(origin), natural), |into| {
-                    (None, scaled(natural, window, into))
-                });
-                let factor = moved.factor(multiplier);
-                Some(Drawn::Texture {
-                    texture,
-                    source: self.source_of(&surface, texture),
-                    anchor,
-                    place,
-                    shown,
-                    alpha: alpha * factor,
-                    opaque: self.opaque_of(&surface, size),
-                    surface: Some(surface.id()),
-                })
-            })
-            .collect()
     }
 
     /// What the pointer shows on an output of `scale`, where it shows
@@ -2026,52 +1981,6 @@ impl Desktop {
         .flatten()
         .unwrap_or_default();
         Some((texture, logical))
-    }
-
-    /// What of `surface`, drawn at `size`, its client said is opaque.
-    fn opaque_of(&self, surface: &WlSurface, size: Size<Logical>) -> Opaque<'_> {
-        let length = |value: i32| u32::try_from(value).unwrap_or_default();
-        self.contents
-            .get(&surface.id())
-            .map_or(Opaque::NONE, |content| Opaque {
-                region: &content.opaque,
-                size: atomos_graphics::Size {
-                    width: length(size.width),
-                    height: length(size.height),
-                },
-            })
-    }
-
-    /// The part of `surface`'s texture shown, in its pixels: the viewport's
-    /// source, at the buffer's scale, where the client cropped it; all of
-    /// it otherwise.
-    fn source_of(&self, surface: &WlSurface, texture: &Texture) -> Rect {
-        let whole = Rect::of(texture.size());
-        let scale = self
-            .contents
-            .get(&surface.id())
-            .map_or(1, |content| i64::from(content.scale.max(1)));
-        let Some(source) = with_state(surface, |state| state.viewport.source).flatten() else {
-            return whole;
-        };
-        let one = i64::from(viewporter::FIXED_ONE);
-        let pixels = |value: i32| i64::from(value) * scale;
-        let x = pixels(source.x) / one;
-        let y = pixels(source.y) / one;
-        // A source's numbers are never negative (wp_viewport.bad_value):
-        // its far edges rounded up, its near ones down.
-        let ceiling = |value: i64| (value + one - 1) / one;
-        let right = ceiling(pixels(source.x) + pixels(source.width));
-        let bottom = ceiling(pixels(source.y) + pixels(source.height));
-        let clamp =
-            |value: i64, most: u32| u32::try_from(value.clamp(0, i64::from(most))).unwrap_or(0);
-        let (x, y) = (clamp(x, whole.width), clamp(y, whole.height));
-        Rect {
-            x: i32::try_from(x).unwrap_or(0),
-            y: i32::try_from(y).unwrap_or(0),
-            width: clamp(right, whole.width).saturating_sub(x),
-            height: clamp(bottom, whole.height).saturating_sub(y),
-        }
     }
 
     /// The window geometry of `surface`: what the client set, held to its
@@ -2864,7 +2773,7 @@ impl DmabufHandler for Desktop {
                 // a client chooses never floods the journal.
                 if client
                     .get_data::<ClientAccess>()
-                    .is_some_and(ClientAccess::first_dmabuf_refusal)
+                    .is_some_and(|access| access.first_said(SaidOnce::Dmabuf))
                 {
                     self.said.push((
                         Priority::Warning,
