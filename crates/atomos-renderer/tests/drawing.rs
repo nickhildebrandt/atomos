@@ -11,13 +11,13 @@ use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Size};
 use atomos_renderer::{Error, Kind};
 use atomos_scene::{
-    Affine, Border, Clip, ClipShape, Colour, Item, Layer, Mask, MaskKind, MaskRun, Node, Opacity,
-    Outline, Radii, Rectangle, RoundedRectangle, Scene, Shadow, Texture, TextureHandle,
+    Affine, Border, Clip, ClipShape, Colour, Fragment, Item, Layer, Mask, MaskKind, MaskRun, Node,
+    Opacity, Outline, Radii, Rectangle, RoundedRectangle, Scene, Shadow, Texture, TextureHandle,
     TextureKind, Transform, Widths,
 };
 use atomos_testkit::golden;
 
-use common::{area, list, opaque, picture, pixel, pixels, renderer, scene, target};
+use common::{area, list, opaque, picture, pixel, pixels, reaching_past, renderer, scene, target};
 
 /// A rounded rectangle's outline over `left`, `top` to `right`, `bottom`,
 /// every corner `radius` pixels round.
@@ -533,6 +533,125 @@ fn a_transform_places_every_quad() {
     assert_eq!(pixel(&pixels, 10, 7, 4), [0; 4]);
 }
 
+/// A fragment in its node's own coordinates, placed by the references
+/// that draw it -- a card at 3, 5 of the window and a bar at 2, 1 of the
+/// card; a bar at 3, 2 of a group scaled by two and moved a pixel, its
+/// origin scaled with it -- is drawn pixel for pixel as the same drawing
+/// in the window's coordinates.
+///
+/// Verifies: REQ-RENDERER-7. Technique: differential. Oracle: reference (the window's coordinates).
+#[test]
+fn a_fragment_placed_by_its_reference_is_drawn_where_the_window_puts_it() {
+    let card = |area| {
+        Item::RoundedRectangle(RoundedRectangle {
+            outline: Outline::new(area, Radii::uniform(3 * 64)),
+            colour: opaque(0x35, 0x84, 0xe4),
+        })
+    };
+    let bar = |area| {
+        Item::Rectangle(Rectangle {
+            area,
+            colour: Colour::straight(0xff, 0xff, 0xff, 0xc0),
+        })
+    };
+    let whole = area(0, 0, 20, 16);
+    let window = scene(whole, vec![card(area(3, 5, 17, 13)), bar(area(5, 6, 9, 8))]);
+    let mut local = Scene::new(Scale::ONE, Node(0));
+    local
+        .insert(
+            Node(2),
+            Fragment::new(area(0, 0, 4, 2), vec![bar(area(0, 0, 4, 2))]).expect("the bar"),
+        )
+        .expect("the bar inserted");
+    local
+        .insert(
+            Node(1),
+            Fragment::new(
+                area(0, 0, 14, 8),
+                vec![card(area(0, 0, 14, 8)), Item::Node(Node(2).at(2, 1))],
+            )
+            .expect("the card"),
+        )
+        .expect("the card inserted");
+    local
+        .insert(
+            Node(0),
+            Fragment::new(whole, vec![Item::Node(Node(1).at(3, 5))]).expect("the window"),
+        )
+        .expect("the window inserted");
+    let drawn = |scene: &Scene| {
+        let mut renderer = renderer();
+        let mut target = target(&mut renderer, 20, 16);
+        renderer.draw(scene, &mut target).expect("the scene drawn");
+        pixels(&mut renderer, &target)
+    };
+    let by_reference = drawn(&local);
+    assert_eq!(pixel(&by_reference, 20, 10, 10), [0x35, 0x84, 0xe4, 255]);
+    assert_ne!(pixel(&by_reference, 20, 6, 6), [0x35, 0x84, 0xe4, 255]);
+    assert_eq!(pixel(&by_reference, 20, 2, 10), [0; 4]);
+    assert_eq!(by_reference, drawn(&window));
+    let scaled = |items| {
+        Item::Transform(Transform {
+            affine: Affine {
+                xx: 2 << 16,
+                yx: 0,
+                xy: 0,
+                yy: 2 << 16,
+                x: 64,
+                y: 0,
+            },
+            items,
+        })
+    };
+    let window = scene(whole, vec![scaled(vec![bar(area(3, 2, 7, 4))])]);
+    let mut local = Scene::new(Scale::ONE, Node(0));
+    local
+        .insert(
+            Node(2),
+            Fragment::new(area(0, 0, 4, 2), vec![bar(area(0, 0, 4, 2))]).expect("the bar"),
+        )
+        .expect("the bar inserted");
+    local
+        .insert(
+            Node(0),
+            Fragment::new(whole, vec![scaled(vec![Item::Node(Node(2).at(3, 2))])])
+                .expect("the window"),
+        )
+        .expect("the window inserted");
+    let by_reference = drawn(&local);
+    // The bar's origin is scaled with it: 3, 2 lands on 7, 4.
+    assert_eq!(pixel(&by_reference, 20, 7, 4), [0xc0; 4]);
+    assert_eq!(pixel(&by_reference, 20, 6, 4), [0; 4]);
+    assert_eq!(by_reference, drawn(&window));
+}
+
+/// A child's fragment that reaches past the bounds of the fragment that
+/// draws it is cut at them, as damage cuts it: a fragment draws nothing
+/// past its bounds, its children included.
+///
+/// Verifies: REQ-RENDERER-6. Technique: partition, boundary. Oracle: specification.
+#[test]
+fn a_child_reaching_past_its_parent_s_bounds_is_cut_at_them() {
+    let mut renderer = renderer();
+    let mut target = target(&mut renderer, 20, 8);
+    renderer
+        .draw(&reaching_past(opaque(255, 0, 0)), &mut target)
+        .expect("drawn");
+    let pixels = pixels(&mut renderer, &target);
+    assert_eq!(pixel(&pixels, 20, 6, 2), [255, 0, 0, 255]);
+    assert_eq!(pixel(&pixels, 20, 9, 5), [255, 0, 0, 255]);
+    assert_eq!(
+        pixel(&pixels, 20, 10, 2),
+        [0; 4],
+        "past the parent's bounds"
+    );
+    assert_eq!(
+        pixel(&pixels, 20, 13, 5),
+        [0; 4],
+        "past the parent's bounds"
+    );
+}
+
 /// A card taller than 4,096 pixels: its corners, top and bottom, are a
 /// short card's, pixel for pixel. A distance computed from the
 /// card's centre in `mediump`, as llvmpipe lowers it to 16 bits, moves in
@@ -649,6 +768,11 @@ fn nothing_outside_what_is_drawn_costs_a_quad() {
             items: vec![red(0, 0, 4, 4)],
         }),
         flattened,
+        // Beside a rounded clip whose corners leave it no interior.
+        Item::Clip(Clip {
+            shape: ClipShape::RoundedRectangle(outline(0, 0, 4, 4, 2)),
+            items: vec![red(8, 0, 12, 4)],
+        }),
         Item::Opacity(Opacity {
             alpha: 128,
             items: vec![masks],
