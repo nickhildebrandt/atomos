@@ -8,7 +8,7 @@ atomos install  exits 0 1 2
     MACHINE (machine)
     -s, --settings=FILE (path)
     --format=FORMAT (text|json,javascript)
-    --cache-size=SIZE (number)  variable ATOMOS_CACHE_SIZE  default 4096
+    --cache-size=SIZE  variable ATOMOS_CACHE_SIZE  default 80GiB
     --programs=DIRECTORY (path)  development
     --beside
     --disk=DISK (path)

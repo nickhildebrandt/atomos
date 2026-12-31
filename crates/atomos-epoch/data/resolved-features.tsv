@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	d98fc19df3f8cadb
+inputs	1b0f6f388d4fe255
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -268,6 +268,7 @@ workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
+workspace	atomos-quantity-notation 0.1.0	-
 workspace	atomos-quic 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
@@ -970,6 +971,7 @@ workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
+workspace-tests	atomos-quantity-notation 0.1.0	-
 workspace-tests	atomos-quic 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
@@ -1074,7 +1076,7 @@ workspace-tests	atomos-view 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
 workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-watch 0.1.0	-
-workspace-tests	atomos-wayland 0.1.0	harness
+workspace-tests	atomos-wayland 0.1.0	reference
 workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
 workspace-tests	atomos-wayland-server 0.1.0	-
@@ -1204,6 +1206,7 @@ workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_
 workspace-tests	guillotiere 0.7.0	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	harfrust 0.16.2	default,std
+workspace-tests	hashbrown 0.17.2	-
 workspace-tests	hashbrown 0.17.2	default-hasher
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
@@ -1603,6 +1606,7 @@ release	atomos-provider-simulator 0.1.0	-
 release	atomos-publicsuffix 0.1.0	-
 release	atomos-pulseaudio 0.1.0	-
 release	atomos-qemu 0.1.0	-
+release	atomos-quantity-notation 0.1.0	-
 release	atomos-realtime 0.1.0	-
 release	atomos-recipe 0.1.0	-
 release	atomos-recipe-runner 0.1.0	-
@@ -2075,6 +2079,7 @@ atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
+atomos-cli	atomos-quantity-notation 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
 atomos-cli	atomos-recipe-runner 0.1.0	-
@@ -2355,6 +2360,7 @@ atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
+atomos-manual-build	atomos-quantity-notation 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
 atomos-manual-build	atomos-recipe-runner 0.1.0	-
