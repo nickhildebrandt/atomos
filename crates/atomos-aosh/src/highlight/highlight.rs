@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/highlight/highlight.rs`; its names by atomos's
 //! rules, its string colouring split into methods and its tests split by
 //! concern.
@@ -37,7 +37,9 @@ use crate::{
     parse_constants::{
         ParseKeyword, ParseTokenType, ParseTreeFlags, SourceRange, StatementDecoration,
     },
-    parse_util::{get_process_first_token_offset, locate_cmdsubst_range, slice_length},
+    parse_util::{
+        NESTING_DEPTH_LIMIT, get_process_first_token_offset, locate_cmdsubst_range, slice_length,
+    },
     path::{path_as_implicit_cd, path_get_cdpath, path_get_path, paths_are_same_file},
     terminal::Outputter,
     text_face::{ResettableStyle, SpecifiedTextFace, TextFace, UnderlineStyle, parse_text_face},
@@ -721,6 +723,11 @@ struct Highlighter<'src, 'wd, 'ctx> {
     /// The variables the line itself is likely to define as it runs (by `set`, `for` or an
     /// override): a redirection to one of them is taken as valid, not as an error.
     pending_variables: Vec<&'src wstr>,
+    /// How many command substitutions deep the line lies in the line highlighted.
+    substitutions: usize,
+    /// How deep the walk stands: the command substitutions around the line and the blocks,
+    /// `if`s, `switch`es and `not`s around the node visited, each a recursion on the stack.
+    depth: usize,
 }
 
 impl<'src, 'wd, 'ctx> Highlighter<'src, 'wd, 'ctx> {
@@ -741,6 +748,8 @@ impl<'src, 'wd, 'ctx> Highlighter<'src, 'wd, 'ctx> {
             file_tester: FileTester::new(working_directory, ctx),
             colours: vec![HighlightSpec::default(); buff.len()],
             pending_variables: vec![],
+            substitutions: 0,
+            depth: 0,
         }
     }
 
@@ -851,15 +860,30 @@ impl<'src, 'wd, 'ctx> Highlighter<'src, 'wd, 'ctx> {
             let substitution_cursor = self.cursor.map(|cursor| {
                 cursor.wrapping_sub(argument_start + substitution.opening_paren_offset())
             });
+            // A substitution deeper than the nesting bound, which the check refuses, is
+            // coloured as the error it is, not highlighted level by level: each level is a
+            // recursion on a thread of a 2 MiB stack (security review S2's S2-02). One within
+            // it but below as many blocks and substitutions together, which the check takes,
+            // keeps its argument's colours: the blocks within each level add to the stack.
+            if self.substitutions >= NESTING_DEPTH_LIMIT {
+                self.colours[argument_start..][substitution.command_range()]
+                    .fill(HighlightSpec::with_fg(HighlightRole::Error));
+                continue;
+            }
+            if self.depth >= NESTING_DEPTH_LIMIT {
+                continue;
+            }
             let contents = &argument[substitution.command_range()];
-            let substitution_colours = Highlighter::new(
+            let mut nested = Highlighter::new(
                 contents,
                 substitution_cursor,
                 self.file_tester.ctx,
                 self.working_directory,
                 self.io_still_ok(),
-            )
-            .highlight();
+            );
+            nested.substitutions = self.substitutions + 1;
+            nested.depth = self.depth + 1;
+            let substitution_colours = nested.highlight();
             self.colours[argument_start..][substitution.command_range()]
                 .copy_from_slice(&substitution_colours);
         }
@@ -1196,6 +1220,15 @@ impl<'a> NodeVisitor<'a> for Highlighter<'_, '_, '_> {
             }
             return;
         }
+        let nests = matches!(
+            node.kind(),
+            Kind::BlockStatement(_)
+                | Kind::BraceStatement(_)
+                | Kind::IfStatement(_)
+                | Kind::SwitchStatement(_)
+                | Kind::NotStatement(_)
+        );
+        self.depth += usize::from(nests);
         match node.kind() {
             Kind::Argument(node) => self.visit_argument(node, false, true),
             Kind::Redirection(node) => self.visit_redirection(node),
@@ -1211,6 +1244,7 @@ impl<'a> NodeVisitor<'a> for Highlighter<'_, '_, '_> {
             Kind::BraceStatement(node) => self.visit_brace_statement(node),
             _ => self.visit_children(node),
         }
+        self.depth -= usize::from(nests);
     }
 }
 
