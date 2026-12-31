@@ -50,7 +50,7 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// that atomos's one FAT spelling writes that name alone, no long name
 /// beside an alias; FAT finds a name in whichever case. In [`DIRECTORY`],
 /// spelt as it spells it.
-pub const ID_FILE: &str = "EFI/ATOMOS/MACHINE.ID";
+pub const ID_FILE: &str = atomos_image_names::ESP_MACHINE_ID;
 
 /// [`ID_FILE`]'s name in [`DIRECTORY`], as the running machine reaches it
 /// through its kept place's handle.
@@ -297,6 +297,112 @@ pub fn partition_number(entries: &[u8], size: u32, wanted: [u8; 16]) -> Option<u
         .chunks_exact(size)
         .position(|entry| entry.get(16..32) == Some(&wanted[..]))
         .and_then(|index| u32::try_from(index + 1).ok())
+}
+
+/// The partitions carrying the GUID the firmware names
+/// ([`LOADER_DEVICE_PART_UUID`]) on a machine's disks, each as `P` -- its
+/// device, or its disk and number -- and the one of them the running
+/// machine uses as its ESP ([`carried`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried<P> {
+    /// The ESP the machine runs with; nothing where no carrier is the
+    /// machine's.
+    pub own: Option<P>,
+    /// Every other partition carrying the GUID, in the order its disk was
+    /// given: on another disk -- a copy of the disk, or one made to pass for
+    /// it, the GUID being no secret -- and never mounted, read or written.
+    pub others: Vec<P>,
+}
+
+/// Of `carriers` -- each partition carrying the GUID the firmware names,
+/// with its disk, in whatever order the kernel lists the disks -- which is
+/// the machine's ESP: the one on `started`, the disk of the slot whose root
+/// hash was verified at this start (decision 0067, amended 2026-12-31),
+/// whatever another disk carries and wherever the kernel lists it. A USB
+/// stick (`sdb`) or an SD card (`mmcblk0`) lists before a SATA or USB disk
+/// (`sda`) or a virtual one (`vda`), by the hash of the names, so the first
+/// carrier listed is no answer.
+pub fn carried<D: PartialEq, P>(
+    started: &D,
+    carriers: impl IntoIterator<Item = (D, P)>,
+) -> Carried<P> {
+    let mut carriers: Vec<(D, P)> = carriers.into_iter().collect();
+    let own = carriers
+        .iter()
+        .position(|(disk, _)| disk == started)
+        .map(|at| carriers.remove(at).1);
+    Carried {
+        own,
+        others: carriers.into_iter().map(|(_, carrier)| carrier).collect(),
+    }
+}
+
+/// What the search for the system's slot saw, by the time a start stopped,
+/// of the partitions carrying the GUID the firmware names, each as `P`:
+/// what the trial of a start that failed reads the ESP's names by
+/// ([`Seen::for_the_trial`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Seen<P> {
+    /// The start stopped before any disk was looked at.
+    #[default]
+    Unlooked,
+    /// The search stopped before its patience was spent: the carriers its
+    /// last look showed. A disk still to show itself could carry the GUID
+    /// too.
+    Looking(Vec<P>),
+    /// The patience was spent and no slot verified: the carriers every disk
+    /// that showed itself by then carries.
+    Spent(Vec<P>),
+    /// A slot was verified: the carriers as [`carried`] tells them apart.
+    Verified(Carried<P>),
+}
+
+/// Why the trial of a start that failed reads no ESP ([`Seen::for_the_trial`]).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unread<'seen, P> {
+    /// The start stopped before any disk was looked at.
+    Unlooked,
+    /// The search for the slot stopped before its patience was spent, so
+    /// which disk the machine started from is not known: the carriers it
+    /// had seen, none read.
+    Looking(&'seen [P]),
+    /// No disk showed a carrier within the patience.
+    NoneShown,
+    /// More than one disk carries the GUID and no slot was verified to tell
+    /// which the machine started from: none of them is read.
+    Several(&'seen [P]),
+    /// The disk of the verified slot carries no partition with the GUID:
+    /// the carriers on other disks, none read.
+    NotOnTheStartedDisk(&'seen [P]),
+}
+
+impl<P> Seen<P> {
+    /// The ESP whose names the trial of a start that failed reads: the one
+    /// on the disk of the slot verified at this start, or -- none verified
+    /// once the patience was spent, every disk there by then -- the one
+    /// carrier where a single disk carries the GUID. Never one seen before
+    /// the patience was spent, where a disk still to show itself could
+    /// carry the GUID too, nor one of two: a GUID found on a disk is no
+    /// answer to which disk the machine started from (decision 0067,
+    /// amended 2026-12-31).
+    ///
+    /// # Errors
+    ///
+    /// Why none is read, with the carriers left unread.
+    pub fn for_the_trial(&self) -> Result<&P, Unread<'_, P>> {
+        match self {
+            Self::Unlooked => Err(Unread::Unlooked),
+            Self::Looking(carriers) => Err(Unread::Looking(carriers)),
+            Self::Spent(carriers) => match carriers.as_slice() {
+                [] => Err(Unread::NoneShown),
+                [alone] => Ok(alone),
+                several => Err(Unread::Several(several)),
+            },
+            Self::Verified(Carried { own, others }) => {
+                own.as_ref().ok_or(Unread::NotOnTheStartedDisk(others))
+            }
+        }
+    }
 }
 
 /// A machine ID as `machine-id(5)` writes one -- 32 lowercase hexadecimal
@@ -651,9 +757,9 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Entries, Started, a_try_left, alias_of_atomos_s, entries, forgotten, fresh_machine_id,
-        guid, holds_storage, is_version, machine_id, partition_guid, partition_number, staged,
-        staged_entry, staged_in_entries, staged_version, stray,
+        Carried, Entries, Seen, Started, Unread, a_try_left, alias_of_atomos_s, carried, entries,
+        forgotten, fresh_machine_id, guid, holds_storage, is_version, machine_id, partition_guid,
+        partition_number, staged, staged_entry, staged_in_entries, staged_version, stray,
     };
 
     /// Verifies: an entry's write cut short is known in `loader/entries/`
@@ -1115,6 +1221,28 @@ mod tests {
         ]
     }
 
+    /// Disks a machine shows, in an order the kernel could list them in:
+    /// their names, the number of the partition each carrying the GUID the
+    /// firmware names has -- none for one that carries none -- and the
+    /// place in the order of the disk the verified slot is on.
+    fn disks_shown()
+    -> impl proptest::strategy::Strategy<Value = (Vec<&'static str>, Vec<Option<usize>>, usize)>
+    {
+        use proptest::strategy::Strategy as _;
+        proptest::sample::subsequence(
+            &["sda", "sdb", "sdc", "mmcblk0", "nvme0n1", "nvme1n1", "vda"][..],
+            1..=7,
+        )
+        .prop_flat_map(|disks| {
+            let count = disks.len();
+            (
+                proptest::strategy::Just(disks).prop_shuffle(),
+                proptest::collection::vec(proptest::option::of(1..=4_usize), count),
+                0..count,
+            )
+        })
+    }
+
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -1153,6 +1281,41 @@ mod tests {
             let _ = entries(&bytes, 512);
             let _ = partition_number(&bytes, 128, [0; 16]);
             let _ = machine_id(&bytes);
+        }
+
+        /// Verifies: REQ-BOOT-268. Technique: property, over the disks a
+        /// machine shows -- which carry the GUID, which holds the verified
+        /// slot -- in every order the kernel could list them. Oracle:
+        /// decision 0067 as amended 2026-12-31.
+        #[test]
+        fn the_esp_is_the_started_disk_s_carrier_in_every_order_of_the_disks(
+            disks in disks_shown(),
+        ) {
+            let (order, carrying, started) = disks;
+            let started = order[started];
+            let tables: Vec<(&str, Vec<u8>, u32)> = order
+                .iter()
+                .zip(&carrying)
+                .map(|(disk, carrying)| (*disk, table_of(4, *carrying), 128))
+                .collect();
+            let found = carried(&started, numbered(tables));
+            let numbered = |disk: &&str| {
+                order
+                    .iter()
+                    .position(|listed| listed == disk)
+                    .and_then(|at| carrying[at])
+                    .and_then(|number| u32::try_from(number).ok())
+            };
+            proptest::prop_assert_eq!(
+                found.own,
+                numbered(&started).map(|number| (started, number))
+            );
+            let others: Vec<(&str, u32)> = order
+                .iter()
+                .filter(|disk| **disk != started)
+                .filter_map(|disk| numbered(disk).map(|number| (*disk, number)))
+                .collect();
+            proptest::prop_assert_eq!(found.others, others);
         }
 
         #[test]
@@ -1290,6 +1453,161 @@ mod tests {
         let mut typed = vec![0u8; 128];
         typed[..16].copy_from_slice(&ESP_BYTES);
         assert_eq!(partition_number(&typed, 128, ESP_BYTES), None);
+    }
+
+    /// The GUID the firmware names, as a disk's table stores it.
+    const NAMED: [u8; 16] = [0x16; 16];
+
+    /// A disk's table of `entries` of 128 bytes, its partition numbered
+    /// `carrying` holding [`NAMED`] where one does.
+    fn table_of(entries: usize, carrying: Option<usize>) -> Vec<u8> {
+        let mut table = vec![0u8; entries * 128];
+        for (index, entry) in table.as_chunks_mut::<128>().0.iter_mut().enumerate() {
+            entry[16..32].copy_from_slice(&[u8::try_from(index).expect("few"); 16]);
+            if carrying == Some(index + 1) {
+                entry[16..32].copy_from_slice(&NAMED);
+            }
+        }
+        table
+    }
+
+    /// Verifies: REQ-BOOT-268. Technique: example, of the orders the kernel
+    /// lists disks in. Oracle: decision 0067 as amended 2026-12-31, and the
+    /// kernel's order of `/sys/block` by the hash of the names
+    /// (fs/kernfs/dir.c, `kernfs_name_hash`: nvme0n1, sdb, mmcblk0, sdc,
+    /// nvme1n1, sda, vda), in which attack-r42's stick on `sdb` was taken
+    /// for the ESP of a machine started from `sda`.
+    #[test]
+    fn the_esp_is_the_carrier_on_the_started_disk_wherever_the_kernel_lists_another() {
+        let disks = |order: &[(&'static str, Option<usize>)]| {
+            order
+                .iter()
+                .map(|(disk, carrying)| (*disk, table_of(4, *carrying), 128))
+                .collect::<Vec<_>>()
+        };
+        // The stick before the machine's own disk, as the kernel lists them.
+        for (order, started, own, others) in [
+            (
+                vec![("sdb", Some(1)), ("sda", Some(1))],
+                "sda",
+                ("sda", 1),
+                vec![("sdb", 1)],
+            ),
+            (
+                vec![("mmcblk0", Some(2)), ("sda", Some(1)), ("vda", None)],
+                "sda",
+                ("sda", 1),
+                vec![("mmcblk0", 2)],
+            ),
+            (
+                vec![("sdb", Some(3)), ("mmcblk0", Some(1)), ("vda", Some(1))],
+                "vda",
+                ("vda", 1),
+                vec![("sdb", 3), ("mmcblk0", 1)],
+            ),
+            // The started disk first, the stick after it.
+            (
+                vec![("nvme0n1", Some(1)), ("sdb", Some(1))],
+                "nvme0n1",
+                ("nvme0n1", 1),
+                vec![("sdb", 1)],
+            ),
+            // No second carrier.
+            (
+                vec![("sdc", None), ("sda", Some(1))],
+                "sda",
+                ("sda", 1),
+                vec![],
+            ),
+        ] {
+            assert_eq!(
+                carried(&started, numbered(disks(&order))),
+                Carried {
+                    own: Some(own),
+                    others: others.clone()
+                },
+                "{order:?}"
+            );
+        }
+        // The started disk carrying none is no ESP, whatever another
+        // carries.
+        assert_eq!(
+            carried(&"sda", numbered(disks(&[("sdb", Some(1)), ("sda", None)]))),
+            Carried {
+                own: None,
+                others: vec![("sdb", 1)]
+            }
+        );
+    }
+
+    /// Verifies: REQ-BOOT-268. Technique: equivalence partitioning of what
+    /// the search for the slot saw when a start stopped -- no look, a look
+    /// before the patience was spent, the patience spent, a slot verified --
+    /// and of how many disks carry the GUID. Oracle: the rule a carrier is
+    /// read for the trial only where which disk the machine started from is
+    /// known, by the verified slot or by the one carrier once every disk had
+    /// the patience to show itself (decision 0067 as amended 2026-12-31).
+    #[test]
+    fn a_failed_start_s_trial_reads_an_esp_only_once_the_disk_it_started_from_is_known() {
+        // A slot verified: its disk's carrier, whatever another carries.
+        let verified = Seen::Verified(Carried {
+            own: Some("/dev/sda1"),
+            others: vec!["/dev/sdb1"],
+        });
+        assert_eq!(verified.for_the_trial(), Ok(&"/dev/sda1"));
+        let elsewhere = Seen::Verified(Carried {
+            own: None,
+            others: vec!["/dev/sdb1"],
+        });
+        assert_eq!(
+            elsewhere.for_the_trial(),
+            Err(Unread::NotOnTheStartedDisk(&["/dev/sdb1"][..]))
+        );
+        // No slot verified, the patience spent: one carrier alone is read,
+        // of two none, and none shown is none.
+        assert_eq!(
+            Seen::Spent(vec!["/dev/sda1"]).for_the_trial(),
+            Ok(&"/dev/sda1")
+        );
+        let several = Seen::Spent(vec!["/dev/sdb1", "/dev/sda1"]);
+        assert_eq!(
+            several.for_the_trial(),
+            Err(Unread::Several(&["/dev/sdb1", "/dev/sda1"][..]))
+        );
+        assert_eq!(
+            Seen::<&str>::Spent(vec![]).for_the_trial(),
+            Err(Unread::NoneShown)
+        );
+        // Before the patience was spent, a lone carrier is not read: the
+        // stick seen first, the machine's own disk still to show itself
+        // (attack-r42-1).
+        let early = Seen::Looking(vec!["/dev/sdb1"]);
+        assert_eq!(
+            early.for_the_trial(),
+            Err(Unread::Looking(&["/dev/sdb1"][..]))
+        );
+        assert_eq!(
+            Seen::<&str>::Looking(vec![]).for_the_trial(),
+            Err(Unread::Looking(&[][..]))
+        );
+        assert_eq!(
+            Seen::<&str>::default().for_the_trial(),
+            Err(Unread::Unlooked)
+        );
+    }
+
+    /// Each disk of `tables` carrying [`NAMED`] with its carrier, as its
+    /// disk and the number of its partition, as the search for the slot
+    /// gives them to [`carried`].
+    fn numbered(
+        tables: Vec<(&'static str, Vec<u8>, u32)>,
+    ) -> Vec<(&'static str, (&'static str, u32))> {
+        tables
+            .into_iter()
+            .filter_map(|(disk, entries, size)| {
+                partition_number(&entries, size, NAMED).map(|number| (disk, (disk, number)))
+            })
+            .collect()
     }
 
     #[test]

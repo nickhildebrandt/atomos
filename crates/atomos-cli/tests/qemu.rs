@@ -358,6 +358,11 @@ mod judged;
 // (Q-125, amended 2026-12-24).
 #[path = "qemu/ids_kept.rs"]
 mod ids_kept;
+// A machine started from USB beside a disk carrying its ESP's GUID: its own
+// ESP at /efi, its own ID, SSH offered, every claim held (attack-r42-1;
+// decision 0067, amended 2026-12-31).
+#[path = "qemu/esp_carried.rs"]
+mod esp_carried;
 // The desktop's start suites: each app's start held to its processor
 // time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
 #[path = "qemu/started.rs"]

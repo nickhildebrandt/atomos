@@ -2223,6 +2223,204 @@ fn the_machine_id_is_kept_where_atomos_init_said_it_kept_it_and_nowhere_else() {
     assert!(why.contains("said nothing"), "{why}");
 }
 
+/// The ID a machine of [`a_started_machine`] runs with.
+const STARTED_ID: &str = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
+
+/// A machine laid out under a directory, as `atomos_hardware::esp`
+/// reads one: started from `sda`, its ESP `sda1` -- the device the
+/// directory's own file system is, mounted at `/efi` -- holding
+/// [`STARTED_ID`], its root read from `sda5`.
+fn a_started_machine() -> tempfile::TempDir {
+    a_machine_started_from(None)
+}
+
+/// [`a_started_machine`], its ESP `sda1` the device numbered `esp` where it
+/// is given: another device than the one mounted at `/efi`.
+fn a_machine_started_from(esp: Option<&str>) -> tempfile::TempDir {
+    use std::os::unix::fs::MetadataExt as _;
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    let put = |relative: &str, contents: &[u8]| {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, contents).expect("written");
+    };
+    let link = |relative: &str, target: &str| {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::os::unix::fs::symlink(target, path).expect("linked");
+    };
+    let status = std::fs::metadata(root).expect("there");
+    let here = esp.map_or_else(
+        || {
+            format!(
+                "{}:{}",
+                atomos_syscall::fs::major(status.dev()),
+                atomos_syscall::fs::minor(status.dev())
+            )
+        },
+        str::to_owned,
+    );
+    let mut variable = vec![6, 0, 0, 0];
+    variable.extend(
+        "3B599EEF-711F-4E85-848C-AEAF99AFC259"
+            .encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes),
+    );
+    put(atomos_hardware::esp::LOADER_DEVICE_PART_UUID, &variable);
+    for (name, numbers) in [("sda1", here.as_str()), ("sda5", "8:5")] {
+        let kept = format!("devices/pci0000:00/usb4/host0/block/sda/{name}");
+        put(&format!("sys/{kept}/partition"), b"1\n");
+        link(&format!("sys/class/block/{name}"), &format!("../../{kept}"));
+        link(
+            &format!("sys/dev/block/{numbers}"),
+            &format!("../../{kept}"),
+        );
+    }
+    put(
+        &format!("run/udev/data/b{here}"),
+        b"E:ID_PART_ENTRY_UUID=3b599eef-711f-4e85-848c-aeaf99afc259\n",
+    );
+    put("sys/block/dm-0/dm/name", b"root\n");
+    put("sys/block/dm-0/slaves/sda5", b"");
+    put(
+        &format!("efi/{}", atomos_image_names::ESP_MACHINE_ID),
+        format!("{STARTED_ID}\n").as_bytes(),
+    );
+    directory
+}
+
+/// Verifies: REQ-BOOT-269. Technique: example, alone and with a stick
+/// beside it carrying the GUID too. Oracle: the requirement: the claim
+/// judges by the disk the machine started from, never by what atomos-init
+/// said of it, and fails nothing for a carrier atomos never mounts.
+#[test]
+fn the_machine_id_is_kept_on_the_esp_of_the_disk_the_root_is_read_from() {
+    use super::kept_on_the_started_disk;
+    let machine = a_started_machine();
+    let root = machine.path();
+    let held = "the ID the machine runs with is the one kept on sda1, at /efi, the ESP of sda, \
+                the disk the running root is read from";
+    assert_eq!(
+        kept_on_the_started_disk(root, STARTED_ID),
+        Answer::Ok(value(held))
+    );
+    // A stick beside it carrying the GUID too: named, never failed for.
+    std::fs::write(
+        root.join("run/udev/data/b8:17"),
+        b"E:ID_PART_ENTRY_UUID=3B599EEF-711F-4E85-848C-AEAF99AFC259\n",
+    )
+    .expect("written");
+    std::fs::create_dir_all(root.join("sys/devices/usb5/block/sdb/sdb1")).expect("made");
+    std::fs::write(
+        root.join("sys/devices/usb5/block/sdb/sdb1/partition"),
+        b"1\n",
+    )
+    .expect("written");
+    for place in ["sys/class/block/sdb1", "sys/dev/block/8:17"] {
+        std::os::unix::fs::symlink("../../devices/usb5/block/sdb/sdb1", root.join(place))
+            .expect("linked");
+    }
+    assert_eq!(
+        kept_on_the_started_disk(root, STARTED_ID),
+        Answer::Ok(value(format!(
+            "{held}; sdb1 on another disk carries its GUID too, and is not mounted"
+        )))
+    );
+}
+
+/// Verifies: REQ-BOOT-269, Q-149. Technique: state transition, the claim
+/// whole: what atomos-init said of the ID, then the disk it is kept on.
+/// Oracle: the requirement -- both hold, or the claim fails at the first
+/// that does not.
+#[test]
+fn the_claim_of_the_id_holds_where_atomos_init_kept_it_on_the_started_disk_s_esp() {
+    use super::id_kept_under;
+    let machine = a_started_machine();
+    let root = machine.path();
+    std::fs::create_dir_all(root.join("etc")).expect("made");
+    std::fs::write(root.join("etc/machine-id"), format!("{STARTED_ID}\n")).expect("written");
+    let kept = format!("the machine ID is {STARTED_ID}, kept on sda1\n");
+    assert_eq!(
+        id_kept_under(root, &kept),
+        Answer::Ok(value(
+            "the ID the machine runs with is the one kept on sda1, at /efi, the ESP of sda, the \
+             disk the running root is read from"
+        ))
+    );
+    // Said made for this boot: failed before any disk is looked at.
+    let Answer::Failed(why) = id_kept_under(
+        root,
+        "the machine ID is made for this boot, because it could not be kept on the ESP: no \
+         partition\n",
+    ) else {
+        panic!("an ID made for this boot passed");
+    };
+    assert!(why.contains("could not be kept"), "{why}");
+    std::fs::remove_file(root.join("etc/machine-id")).expect("removed");
+    let Answer::Failed(why) = id_kept_under(root, &kept) else {
+        panic!("no /etc/machine-id passed");
+    };
+    assert!(
+        why.starts_with("/etc/machine-id could not be read"),
+        "{why}"
+    );
+}
+
+/// Verifies: REQ-BOOT-269. Technique: the negative counterparts of
+/// [`the_machine_id_is_kept_on_the_esp_of_the_disk_the_root_is_read_from`]:
+/// another device at `/efi` than the ESP of the root's disk --
+/// attack-r42's stick taken for it -- another ID there, none there, no
+/// `/efi`, the ESP not known. Oracle: the requirement.
+#[test]
+fn a_machine_id_kept_on_another_esp_than_the_started_disk_s_fails_the_claim() {
+    use super::kept_on_the_started_disk;
+    let machine = a_started_machine();
+    let Answer::Failed(why) =
+        kept_on_the_started_disk(machine.path(), "0123456789abcdef0123456789abcdef")
+    else {
+        panic!("another ID passed");
+    };
+    assert!(why.contains("holds another ID"), "{why}");
+    let other = a_machine_started_from(Some("8:1"));
+    let Answer::Failed(why) = kept_on_the_started_disk(other.path(), STARTED_ID) else {
+        panic!("another device at /efi passed");
+    };
+    assert!(
+        why.starts_with("/efi is the device ") && why.contains(", not sda1, the ESP on sda"),
+        "{why}"
+    );
+    let gone = a_started_machine();
+    std::fs::remove_file(
+        gone.path()
+            .join("efi")
+            .join(atomos_image_names::ESP_MACHINE_ID),
+    )
+    .expect("removed");
+    let Answer::Failed(why) = kept_on_the_started_disk(gone.path(), STARTED_ID) else {
+        panic!("no ID file passed");
+    };
+    assert!(why.contains("could not be read"), "{why}");
+    let unmounted = a_started_machine();
+    std::fs::remove_dir_all(unmounted.path().join("efi")).expect("removed");
+    let Answer::Failed(why) = kept_on_the_started_disk(unmounted.path(), STARTED_ID) else {
+        panic!("no /efi passed");
+    };
+    assert!(why.starts_with("/efi could not be read"), "{why}");
+    let unknown = a_started_machine();
+    std::fs::remove_dir_all(unknown.path().join("sys/block/dm-0")).expect("removed");
+    let Answer::Failed(why) = kept_on_the_started_disk(unknown.path(), STARTED_ID) else {
+        panic!("an unknown ESP passed");
+    };
+    assert!(
+        why.starts_with(
+            "the ESP the machine started from is not known: the boot loader's ESP is on sda"
+        ),
+        "{why}"
+    );
+}
+
 #[test]
 fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
     use super::kept_as_said;

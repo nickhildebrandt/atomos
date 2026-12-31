@@ -63,12 +63,16 @@ fn a_usb_stick_s_drivers_are_carried_with_what_they_need_and_the_devices_they_ar
 /// machine -- that holds `text`, by the stamp the kernel gives each line:
 /// `[    2.345678] `.
 fn logged_at(said: &str, text: &str) -> f64 {
+    stamped_at(said, text).unwrap_or_else(|| panic!("no stamped line holds {text:?}:\n{said}"))
+}
+
+/// [`logged_at`], or none where no stamped line holds `text`.
+pub(super) fn stamped_at(said: &str, text: &str) -> Option<f64> {
     said.lines()
         .find(|line| line.contains(text))
         .and_then(|line| line.trim_start().strip_prefix('['))
         .and_then(|line| line.split_once(']'))
         .and_then(|(stamp, _)| stamp.trim().parse().ok())
-        .unwrap_or_else(|| panic!("no stamped line holds {text:?}:\n{said}"))
 }
 
 #[test]

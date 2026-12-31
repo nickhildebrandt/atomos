@@ -648,7 +648,6 @@ crates/atomos-init/src/machine_id.rs	delete ! in named	1	220:8	2026-12-12	65f946
 crates/atomos-init/src/machine_id.rs	replace + with - in find	1	394:35	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace == with != in Modules::load	1	525:44	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace == with != in booted_from	1	384:36	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace == with != in partition_with	1	456:57	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace == with != in read_or_make	1	331:36	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace > with < in find	1	412:27	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace > with == in find	1	412:27	2026-12-12	65f9463f
@@ -675,8 +674,6 @@ crates/atomos-init/src/machine_id.rs	replace name with ()	1	188:5	2026-12-12	65f
 crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(None)	1	207:5	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(Some("xyzzy".into()))	1	207:5	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(Some(String::new()))	1	207:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace partition_with -> Option<PathBuf> with None	1	437:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace partition_with -> Option<PathBuf> with Some(Default::default())	1	437:5	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok(("xyzzy".into(), false))	1	325:5	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok(("xyzzy".into(), true))	1	325:5	2026-12-12	65f9463f
 crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok((String::new(), false))	1	325:5	2026-12-12	65f9463f

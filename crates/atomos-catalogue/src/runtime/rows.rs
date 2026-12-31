@@ -329,6 +329,37 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
     readers: &[],
 };
 
+/// How many partitions on other disks than the machine's own carried the
+/// GUID of its ESP at this start.
+pub static ESP_OTHER_CARRIERS: Threshold = Threshold {
+    name: "esp-other-carriers",
+    quantity: "the partitions on other disks than the one the machine started from that carry \
+               the GUID of its ESP, as atomos-init names them at the start (the journal's \
+               `esp-guid-on-another-disk`)",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: Some(Bound {
+        at: Exact::whole(1),
+        remedy: Action::said(
+            "Find the disk the journal's entry names and take it away, or find out who put it \
+             there: a copy of the machine's disk left at its ports, or a disk made to be taken \
+             for its own. The machine ran with its own ESP, and never mounted, read or wrote \
+             the other.",
+        ),
+    }),
+    fault: None,
+    window: "the count at this start",
+    source: "decision 0067 as amended 2026-12-31 (attack-r42-1): the GUID is no secret, and a \
+             machine has one ESP, so one other carrier is a disk to be looked at",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Warning),
+        (Exact::whole(3), Warning),
+    ],
+    readers: &[],
+};
+
 /// Every row, in the order of their page.
 pub static THRESHOLDS: &[&Threshold] = &[
     &POOL_ROOM_USED,
@@ -340,6 +371,7 @@ pub static THRESHOLDS: &[&Threshold] = &[
     &IO_STALL_SHARE,
     &BATTERY_CHARGE,
     &UNIT_RESTARTS,
+    &ESP_OTHER_CARRIERS,
 ];
 
 /// The row named `name`.

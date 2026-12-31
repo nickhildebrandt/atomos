@@ -416,8 +416,8 @@ atomos-init: the image's signed PCR policy is handed to systemd
 
 ## The wait for the disk
 
-The disk PID 1 needs -- the slot's, and the ESP's it started from -- may
-not be there when it looks first: an `NVMe` controller counts its
+The disk PID 1 needs -- the slot's, which holds the ESP it started from --
+may not be there when it looks first: an `NVMe` controller counts its
 namespaces after its driver has loaded, and a USB stick is counted only
 after its controller's, USB's and SCSI's drivers have each found it, a
 second and more. The wait stays in PID 1, as it comes before the root; it
@@ -488,15 +488,53 @@ every disk's ESP (V4).
    from in an EFI variable, `LoaderDevicePartUUID`, by its GUID in the GPT.
    `efivarfs` is loaded from the image's modules and mounted for the moment it
    takes to read it.
-2. **Which disk.** There is no udev in the initramfs. The drivers for whatever
-   can store data are loaded from the image's own modules — a device's
-   `modalias` matched against the aliases its kernel's modules declare, and
-   only for what stores data or hangs it off: a PCI mass-storage, USB or SD
-   controller, a virtio disk, a USB stick, a SCSI disk, an MMC card — until a
-   disk whose GPT holds that GUID is there, or fifteen seconds have passed,
-   which a USB stick needs to be counted, looked for again only as the
-   kernel announces a device ([The wait for the disk](#the-wait-for-the-disk)).
-   Each disk's GPT is read off the disk.
+2. **Which disk.** The disk of the slot whose root hash was verified at this
+   start ([The system from its slot](#the-system-from-its-slot-through-dm-verity),
+   step 2), which is the disk holding the ESP the firmware names: the
+   partition carrying that GUID in that disk's own GPT, read off the disk,
+   is the machine's ESP (decision 0067, amended 2026-12-31; REQ-BOOT-268).
+   Its drivers are loaded and the disk is there already, as the slot was
+   found on it, so nothing is waited for. The GUID is no secret -- the
+   firmware's variable is anyone's to read, `/dev/disk/by-partuuid` lists it,
+   and the installer derives it from the host name and the disk's serial --
+   so another disk may carry it too: a copy of the disk, or a stick made to
+   pass for it. The kernel lists its disks by the hash of their names
+   (`nvme0n1`, `sdb`, `mmcblk0`, `sdc`, `nvme1n1`, `sda`, `vda`), so a stick
+   at the next USB port or an SD card lists before a SATA, USB or virtual
+   disk, and the first carrier listed is no answer. A partition on another
+   disk that carries the GUID is never mounted, read or written. Every
+   disk's table is read once, by the look of the search for the slot
+   ([The wait for the disk](#the-wait-for-the-disk)): the carriers that
+   look found -- the machine's ESP among them -- go with the slot, and no
+   table is read again. PID 1 names each other carrier beside the
+   machine's ESP, at `warning`, where it was there at that look, as the
+   journal's catalogued message `esp-guid-on-another-disk`, whose name
+   heads the text so that the journal finds the message by it (decision
+   0256 as amended 2026-12-27); the runtime catalogue's
+   [`esp-carried-twice`](../warnings/runtime/esp-carried-twice.md) judges
+   the machine's root by it:
+
+   ```
+   atomos-init: [esp-guid-on-another-disk] /dev/sdb1 on another disk carries the GUID of the machine's ESP, /dev/sda1, on the disk of the slot verified at this start, too: it is never mounted, read or written -- a copy of the disk, or a disk made to pass for it
+   ```
+
+   A start that stops reads, for its trial
+   ([If it fails](#if-it-fails-one-sentence-says-why-and-what-comes-next)),
+   only an ESP whose disk is known: the one on the disk of the slot
+   verified at this start, or, where the search for the slot waited out its
+   fifteen seconds and found none, the one partition carrying the GUID
+   where a single disk carries it then -- every disk had the time to show
+   itself. A start that stops before that -- before any look, or while the
+   search still waited -- reads none, nor one of two carriers: a GUID found
+   on a disk is no answer to which disk the machine started from, and a
+   stick seen first could be read where the machine's own disk is still to
+   come. It is taken to have a try left, as an ESP that does not read is,
+   and says why, on the console at once, naming each carrier it did not
+   read:
+
+   ```
+   atomos-init: the search for the system's slot stopped before its 15 s were spent, so which disk the machine started from is not known: /dev/sdb1 carries the GUID of its ESP and is not read, the machine's own disk perhaps still to show itself, and the version is taken to have a try left
+   ```
 3. **The ID.** The partition is mounted as FAT, its drivers again the
    image's, once and where the running machine finds it: at `/efi` in the new
    root, root's alone (`umask=0077`, no setuid, no devices, nothing to
@@ -547,8 +585,14 @@ the firmware may boot any of them; it is not built yet.
 **Claimed** (Q-149): a machine runs with the ID `atomos-init`
 kept — `boot:machine_id_kept`, asked by the test daemon of that line in the
 journal against `/etc/machine-id`; a line that says the ID was made for this
-boot alone fails it. That it is the same at every boot is the acceptance test's,
-which boots a machine twice.
+boot alone fails it. And judged by the disk the machine started from, never
+by the word of the program judged (REQ-BOOT-269): the device mounted at
+`/efi` is the one partition udev knows by the firmware's GUID on a disk the
+running root is read from, and the ID's file there holds the ID the machine
+runs with (`atomos_hardware::esp`, the one judgement the hardware harness's
+rollback trial holds a machine to too). A partition on another disk carrying
+the GUID is named in the answer and fails nothing. That it is the same at
+every boot is the acceptance test's, which boots a machine twice.
 
 Everything `atomos-init` says on the way to a boot goes into the kernel's log
 with its priority — what it did at `info`, what did not work and the boot goes

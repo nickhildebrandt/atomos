@@ -110,6 +110,12 @@ pub const ESP: &str = "/efi";
 /// byte.
 pub const ESP_DIRECTORY: &str = "EFI/ATOMOS";
 
+/// Where on the ESP the machine's ID is kept, from the ESP's root, in
+/// [`ESP_DIRECTORY`] (Q-130): its one spelling, which
+/// `atomos_init::esp::ID_FILE` is and the test daemon's claim of the
+/// machine's ID reads it by.
+pub const ESP_MACHINE_ID: &str = "EFI/ATOMOS/MACHINE.ID";
+
 /// The kernel parameter that asks for the breaking run (Q-230): the test
 /// daemon breaks what it asked, once it has, and asks again.
 pub const BREAK: &str = "atomos.break";

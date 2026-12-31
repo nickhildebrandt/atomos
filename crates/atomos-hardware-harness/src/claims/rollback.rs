@@ -134,9 +134,6 @@ const GLOBAL: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
 /// The firmware's Secure Boot state.
 const SECURE_BOOT: &str = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
-/// Where udev records what it knows of each block device, `b<major>:<minor>`.
-pub const UDEV_DATA: &str = "/run/udev/data";
-
 /// Where systemd-boot finds UKIs that are entries of their own (Type #2):
 /// atomos keeps none there -- its UKIs lie under `EFI/atomos/`, started by
 /// its entries -- and one that came there is an entry the loader did not
@@ -164,25 +161,12 @@ enum Unarmed {
     /// This boot is counted itself.
     #[error("this boot is itself counted ({0}): a trial is armed from a version marked good")]
     Counted(String),
-    /// The loader did not say its ESP.
-    #[error("the boot loader did not say the partition it started from")]
-    Loader,
-    /// The loader's partition is not in `/dev/disk/by-partuuid`, or not a
-    /// partition.
-    #[error(
-        "the partition the boot loader started from, {0}, is not among the machine's partitions"
-    )]
-    Partition(String),
-    /// The loader's ESP is on a disk the running root is not on.
-    #[error(
-        "the boot loader's ESP is on {esp}, the running root on {root}: the trial is written only to the disk the machine runs from"
-    )]
-    Disk {
-        /// The ESP's disk.
-        esp: String,
-        /// The root's disks.
-        root: String,
-    },
+    /// The ESP the loader started from is not known: not said, on no
+    /// partition, on no disk the running root is read from, or on two
+    /// there -- the trial is written only to the disk the machine runs
+    /// from.
+    #[error(transparent)]
+    Started(#[from] atomos_hardware::esp::Unknown),
     /// The loader's ESP is not mounted where the machine finds it.
     #[error("the boot loader's ESP, {0}, is not mounted, or something else is mounted over it")]
     Unmounted(String),
@@ -212,7 +196,8 @@ enum Unarmed {
         "the firmware starts {0} next, not this boot's entry: the restart would not come to this boot loader"
     )]
     NextBoot(String),
-    /// The loader's PARTUUID is not one partition's alone.
+    /// The loader's PARTUUID is not one partition's alone: another disk
+    /// carries it too.
     #[error(
         "udev knows {count} partitions by the boot loader's PARTUUID {uuid}, and not {partition} alone: which disk it started from is not known"
     )]
@@ -221,7 +206,7 @@ enum Unarmed {
         uuid: String,
         /// How many partitions udev knows by it.
         count: usize,
-        /// The partition `/dev/disk/by-partuuid` names.
+        /// The partition on the disk the running root is read from.
         partition: String,
     },
     /// What a guard reads could not be read.
@@ -311,48 +296,6 @@ fn counted(machine: &Machine) -> Option<String> {
     loader_text(machine, "LoaderBootCountPath")
 }
 
-/// Whether the block device `name` is a partition, as the kernel says.
-fn partition(machine: &Machine, name: &str) -> bool {
-    machine
-        .path(&format!("/sys/class/block/{name}/partition"))
-        .is_file()
-}
-
-/// The disk the block device `name` is: itself where it is a whole disk,
-/// and where it is a partition (`sda1`) the disk it is on, by its link in
-/// `/sys/class/block`.
-fn disk_of(machine: &Machine, name: &str) -> Option<String> {
-    if !partition(machine, name) {
-        return Some(name.to_owned());
-    }
-    let link = std::fs::read_link(machine.path(&format!("/sys/class/block/{name}"))).ok()?;
-    let mut parts: Vec<String> = link
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    parts.pop()?;
-    parts.pop()
-}
-
-/// The disks the running root -- the verity device `root` -- is read from.
-fn root_disks(machine: &Machine) -> Vec<String> {
-    let mut disks: Vec<String> = machine
-        .names("/sys/block")
-        .into_iter()
-        .filter(|name| {
-            name.starts_with("dm-")
-                && machine
-                    .text(&format!("/sys/block/{name}/dm/name"))
-                    .is_ok_and(|named| named.trim() == "root")
-        })
-        .flat_map(|name| machine.names(&format!("/sys/block/{name}/slaves")))
-        .filter_map(|slave| disk_of(machine, &slave))
-        .collect();
-    disks.sort();
-    disks.dedup();
-    disks
-}
-
 /// A device number, `st_dev`, split as the C library's `major(3)` and
 /// `minor(3)` split it: the kernel writes it `major:minor`.
 const fn numbers(device: u64) -> (u64, u64) {
@@ -394,43 +337,22 @@ impl Esp {
     }
 }
 
-/// The ESP the loader started from, as the machine mounts it.
+/// The ESP the loader started from, as the machine mounts it: the one
+/// carrier of its PARTUUID on the disk the running root is read from, by
+/// the one judgement the test daemon's claim of the machine's ID holds a
+/// machine to too ([`atomos_hardware::esp::started`]), and no other
+/// partition carrying it -- never one a copy of the disk shares the
+/// PARTUUID with.
 fn esp(machine: &Machine) -> Result<Esp, Unarmed> {
-    let uuid = loader_text(machine, "LoaderDevicePartUUID")
-        .ok_or(Unarmed::Loader)?
-        .to_ascii_lowercase();
-    let partition = std::fs::read_link(machine.path(&format!("/dev/disk/by-partuuid/{uuid}")))
-        .ok()
-        .and_then(|link| {
-            link.file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-        })
-        .filter(|name| partition(machine, name))
-        .ok_or_else(|| Unarmed::Partition(uuid.clone()))?;
-    let disk = disk_of(machine, &partition).ok_or_else(|| Unarmed::Partition(uuid.clone()))?;
-    let root = root_disks(machine);
-    if !root.contains(&disk) {
-        return Err(Unarmed::Disk {
-            esp: disk,
-            root: if root.is_empty() {
-                "no disk found".to_owned()
-            } else {
-                root.join(", ")
-            },
-        });
-    }
-    let device = machine
-        .text(&format!("/sys/class/block/{partition}/dev"))
-        .map(|numbers| numbers.trim().to_owned())
-        .map_err(|_| Unarmed::Partition(uuid.clone()))?;
-    let known = known_by(machine, &uuid);
-    if known != [format!("b{device}")] {
+    let started = atomos_hardware::esp::started(&machine.path("/"))?;
+    if !started.others.is_empty() {
         return Err(Unarmed::Ambiguous {
-            uuid,
-            count: known.len(),
-            partition,
+            uuid: started.uuid,
+            count: 1 + started.others.len(),
+            partition: started.partition,
         });
     }
+    let device = started.device;
     let table = atomos_mounts::table_at(&machine.path(atomos_mounts::MOUNTINFO))
         .map_err(Unarmed::Mounts)?;
     table
@@ -442,23 +364,7 @@ fn esp(machine: &Machine) -> Result<Esp, Unarmed> {
             point: point.to_owned(),
             device: device.clone(),
         })
-        .ok_or(Unarmed::Unmounted(partition))
-}
-
-/// The records of udev's database, `b<major>:<minor>`, of the partitions it
-/// knows by the PARTUUID `uuid`.
-fn known_by(machine: &Machine, uuid: &str) -> Vec<String> {
-    let line = format!("E:ID_PART_ENTRY_UUID={uuid}");
-    machine
-        .names(UDEV_DATA)
-        .into_iter()
-        .filter(|name| name.starts_with('b'))
-        .filter(|name| {
-            machine
-                .text(&format!("{UDEV_DATA}/{name}"))
-                .is_ok_and(|text| text.lines().any(|said| said.eq_ignore_ascii_case(&line)))
-        })
-        .collect()
+        .ok_or(Unarmed::Unmounted(started.partition))
 }
 
 /// A firmware boot entry's number, `Boot####`, of the first two bytes of
@@ -972,11 +878,18 @@ mod tests {
 
     use super::{
         ARMED, EFIVARS, ENTRIES, GLOBAL, LOADER, ONE_SHOT, SECURE_BOOT, SPENT, TEMPLATE, TRIAL_ID,
-        UDEV_DATA, counter, durable, judged, numbers, trial, uncounted, whole_or_none,
+        counter, durable, judged, numbers, trial, uncounted, whole_or_none,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
+
+    /// Where udev records what it knows of each block device,
+    /// `b<major>:<minor>`.
+    const UDEV_DATA: &str = "/run/udev/data";
+
+    /// Where the kernel keeps the ESP, `sda1`.
+    const SDA1: &str = "../../devices/pci0000:00/usb4/host0/block/sda/sda1";
 
     /// The partition the loader started from, as the firmware names it.
     const PARTITION: &str = "3B599EEF-711F-4E85-848C-AEAF99AFC259";
@@ -1100,17 +1013,23 @@ mod tests {
         variable(root, SECURE_BOOT, &[0]);
         loader(root, "LoaderDevicePartUUID", PARTITION);
         loader(root, "LoaderEntrySelected", &ENTRY.to_ascii_lowercase());
-        link(
-            root,
-            &format!("/dev/disk/by-partuuid/{}", PARTITION.to_ascii_lowercase()),
-            "../../sda1",
-        );
-        link(root, "/dev/disk/by-partuuid/0000-nvme", "../../nvme0n1p1");
         for name in ["sda", "sda1", "sda5", "sda6"] {
             block(root, "sda", name, "pci0000:00/usb4/host0");
         }
         block(root, "nvme0n1", "nvme0n1p1", "pci0000:00/nvme");
         put(root, SDA1_DEV, here(root).as_bytes());
+        link(root, &format!("/sys/dev/block/{}", here(root)), SDA1);
+        // The internal disk's ESP, as udev knows it.
+        link(
+            root,
+            "/sys/dev/block/259:1",
+            "../../devices/pci0000:00/nvme/block/nvme0n1/nvme0n1p1",
+        );
+        put(
+            root,
+            &format!("{UDEV_DATA}/b259:1"),
+            b"E:ID_PART_ENTRY_UUID=0000-nvme\n",
+        );
         put(root, "/sys/block/dm-0/dm/name", b"root\n");
         put(root, "/sys/block/dm-0/slaves/sda5", b"");
         put(root, "/sys/block/dm-0/slaves/sda6", b"");
@@ -1389,7 +1308,8 @@ mod tests {
                     std::fs::remove_file(root.join(&format!("{UDEV_DATA}/b{}", here(root))[1..]))
                         .expect("removed");
                 },
-                "udev knows 0 partitions by the boot loader's PARTUUID",
+                "the partition the boot loader started from, 3b599eef-711f-4e85-848c-aeaf99afc259, \
+                 is not among the machine's partitions",
             ),
             (
                 |root| loader(root, "LoaderDevicePartUUID", "1234"),
@@ -1408,15 +1328,29 @@ mod tests {
                 "the boot loader's ESP is on nvme0n1, the running root on sda",
             ),
             (
+                // The whole disk udev knows by the PARTUUID: no partition.
                 |root| {
-                    link(root, "/dev/disk/by-partuuid/0000-whole", "../../sda");
+                    put(
+                        root,
+                        &format!("{UDEV_DATA}/b8:0"),
+                        b"E:ID_PART_ENTRY_UUID=0000-whole\n",
+                    );
+                    link(
+                        root,
+                        "/sys/dev/block/8:0",
+                        "../../devices/pci0000:00/usb4/host0/block/sda",
+                    );
                     loader(root, "LoaderDevicePartUUID", "0000-WHOLE");
                 },
-                "the partition the boot loader started from, 0000-whole, is not among",
+                "the boot loader's ESP is on b8:0, the running root on sda",
             ),
             (
-                |root| std::fs::remove_file(root.join(&SDA1_DEV[1..])).expect("removed"),
-                "the partition the boot loader started from, 3b599eef",
+                // A record of udev's the kernel shows no device for.
+                |root| {
+                    std::fs::remove_file(root.join(&format!("/sys/dev/block/{}", here(root))[1..]))
+                        .expect("removed");
+                },
+                "the boot loader's ESP is on b",
             ),
             (
                 |root| mounted(root, "8:9"),
@@ -1430,6 +1364,7 @@ mod tests {
                         .expect("removed");
                     known(root, "8:1");
                     put(root, SDA1_DEV, b"8:1\n");
+                    link(root, "/sys/dev/block/8:1", SDA1);
                     mounted(root, "8:1");
                 },
                 "the boot loader's ESP, sda1, is not mounted, or something else is mounted over it",

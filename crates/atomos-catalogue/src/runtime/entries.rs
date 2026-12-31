@@ -563,6 +563,35 @@ pub static UNIT_RESTARTING: Entry = Entry {
     }),
 };
 
+/// A partition on another disk carrying the GUID of the machine's ESP.
+pub static ESP_CARRIED_TWICE: Entry = Entry {
+    id: "esp-carried-twice",
+    category: Category::Security,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: None,
+    title: "Another disk carries the GUID of the machine's ESP",
+    impact: None,
+    check: Some(&Check {
+        item: "image.root",
+        evaluator: "esp_carried_twice",
+        inputs: &[
+            "the partitions atomos-init named at this start as carrying the GUID of the \
+             machine's ESP on another disk: the journal's `esp-guid-on-another-disk` of the boot",
+        ],
+        rule: Rule::Bounds(&rows::ESP_OTHER_CARRIERS),
+        explanation: "At this start a partition on another disk than the one the machine \
+                      started from carried the GUID of its ESP, which the firmware names and \
+                      anyone may read. The machine ran with the ESP of the disk its verified \
+                      system is on, and never mounted, read or wrote the other (decision \
+                      0067, amended 2026-12-31): the other is a copy of the machine's disk, \
+                      or a disk made to pass for it.",
+        unreadable: Action::said(
+            "The journal of this boot could not be read: its own messages say why.",
+        ),
+    }),
+};
+
 /// Every runtime entry, in the order of their pages.
 pub static ENTRIES: &[&Entry] = &[
     &POOL_ROOM,
@@ -577,6 +606,7 @@ pub static ENTRIES: &[&Entry] = &[
     &TEMPERATURE_HIGH,
     &UNIT_FAILED,
     &UNIT_RESTARTING,
+    &ESP_CARRIED_TWICE,
 ];
 
 /// The runtime entry `id`.
