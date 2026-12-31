@@ -2208,7 +2208,9 @@ fn in_mode(words: &[String], mode: &atomos_update::program::Mode) -> bool {
 /// `atomos-update` is started is a mode it has, and every mode it has is
 /// started by a unit or a rule the step writes, or is a person's: no
 /// mode is left that nothing starts, and no unit starts one the program
-/// does not have. Technique: the closure of the two sets over every file
+/// does not have; and decision 0207's -- a mode that reads whether the
+/// clock is set is let read it by the unit that starts it, a provider's
+/// unit by its declaration (`reads_clocks`). Technique: the closure of the two sets over every file
 /// the step writes, on a machine pushed to, one taken by stick alone and
 /// a server of a cluster, the check of the version's own networks, and
 /// the units of the telemetry module's providers that start it.
@@ -2219,6 +2221,9 @@ fn in_mode(words: &[String], mode: &atomos_update::program::Mode) -> bool {
 fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_else() {
     use atomos_update::program::{MODES, Starter};
     let mut started: Vec<(String, Vec<String>)> = Vec::new();
+    // Each unit's text, by its path: a mode that reads the clocks is let
+    // read them by the unit that starts it.
+    let mut texts: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     // The check of the version's own networks, which a step of its own
     // writes where the machine binds one to a card.
     let mut checking = Rootfs::new();
@@ -2250,6 +2255,7 @@ fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_el
                     .into_iter()
                     .map(|words| (path.clone(), words)),
             );
+            texts.insert(path.clone(), text.into_owned());
         }
     }
     // The telemetry module's instances of a provider of
@@ -2286,6 +2292,22 @@ fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_el
             "/{path} starts the program as {words:?}, which is no mode of its {:?}",
             starting(path)
         );
+        // A mode that reads whether the clock is set (`clock_adjtime`) is
+        // let read it by its unit, and a provider's unit is declared so.
+        let reads = MODES
+            .iter()
+            .any(|mode| in_mode(words, mode) && mode.reads_clocks());
+        let provider = atomos_config::schema::telemetry::PROVIDERS
+            .iter()
+            .find(|provider| path.ends_with(&format!("/{}@.service", provider.unit)));
+        match (provider, texts.get(path)) {
+            (Some(provider), _) => assert_eq!(provider.reads_clocks, reads, "/{path}"),
+            (None, Some(text)) if reads && starting(path) == Starter::Unit => assert!(
+                has(text, "SystemCallFilter=@clock") && !has(text, "ProtectClock=yes"),
+                "/{path} starts {words:?}, which reads the clocks:\n{text}"
+            ),
+            _ => {}
+        }
     }
     for mode in MODES {
         let by_us = started

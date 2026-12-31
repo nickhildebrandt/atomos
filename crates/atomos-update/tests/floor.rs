@@ -185,6 +185,7 @@ fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Contex
         idle: Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(true),
+        boottime: atomos_update::braked::boottime,
         peak: common::held,
         wait_for_the_clock: common::never_waited,
         tpm: Device::Emulator {
