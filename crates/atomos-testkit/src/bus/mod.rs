@@ -61,13 +61,13 @@
 mod scripted;
 mod service;
 
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, mpsc};
 
 use atomos_bus::broker::{Broker, Ending, Instance, Options, PeerId};
-use atomos_bus::event_loop::{self, EventLoop, Local};
+use atomos_bus::event_loop::{self, Local};
 use atomos_bus_policy::{self as policy, Accounts, Policy, Scope};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
@@ -338,14 +338,16 @@ impl Bus {
                 let mut ended = |peer: PeerId, why: &Ending| {
                     let _ = said.send((peer, why.clone()));
                 };
-                let served = EventLoop::new(
+                let served = event_loop::Bus::new(
                     listener,
                     Broker::new(
                         configuration.options,
                         atomos_bus::program::descriptor_limit(),
                     ),
                 )
-                .run(&mut Local::new(stopped.as_fd(), &mut ended));
+                .and_then(|mut served| {
+                    served.run(&mut Local::new(OwnedFd::from(stopped), &mut ended))
+                });
                 let _ = done.send(served);
             })
             .expect("the bus's thread");

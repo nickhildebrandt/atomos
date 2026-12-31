@@ -2538,7 +2538,10 @@ fn a_connection_is_refused_where_its_user_s_share_or_the_room_holds_no_reserve()
         Some(7)
     );
     assert_eq!(
-        super::Unadmitted::Credentials(atomos_syscall_process::Errno::NOTCONN).user(),
+        super::Unadmitted::Untold(atomos_peer::Untold::Kernel(
+            atomos_syscall_process::Errno::NOTCONN
+        ))
+        .user(),
         None
     );
     // One descriptor less held: room to the last.
