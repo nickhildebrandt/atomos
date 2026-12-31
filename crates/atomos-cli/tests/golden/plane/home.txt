@@ -1,0 +1,141 @@
+exit: 0
+--- standard output
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          ./router.atomos.yaml                                                               │
+│ Name          router                                                                             │
+│ Packages      0                                                                                  │
+│ Users         0                                                                                  │
+│ Expectations  359                                                                                │
+│ Build steps   32                                                                                 │
+│ Secrets       1 named; no vault at ./atomos.project.vault                                        │
+│ Vault         opened with its passphrase, typed at the console at every boot                     │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ Decision     Decided                          Why                                                │
+│ host name    router                           its name in the project, line 15                   │
+│ timezone     Europe/Berlin                    its site's `timezone`, line 5 of the project file  │
+│ plane        none: an image project           no machine of the project serves a VPN access,     │
+│                                               offers a service of its own or holds its site's    │
+│                                               backups, no site link joins two of its machines,   │
+│                                               and no `plane` is written (Q-511, Q-621); serving  │
+│                                               lan, as this machine does, is none                 │
+│                                               (D-20261229-2348-3); any one of these makes the    │
+│                                               project managed, and `atomos validate` then asks   │
+│                                               where its plane runs                               │
+│ resolver     this machine, on the loopback    it serves lan                                      │
+│ forwarding   on                               it serves lan                                      │
+│ dnssec       every answer checked against     it serves lan, and its clients ask it              │
+│              the root's keys                                                                     │
+│ upstream     asked over TLS on port 853, as   every resolver `dns.upstream` names, from line 12, │
+│              dns.quad9.net                    is one atomos knows, and all prove that name       │
+│ threats      refused as the feeds list them:  this machine resolves upstream, and the project    │
+│              abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 30 of its file)        │
+│              1.0, for any use)                                                                   │
+│ exempt                                                                                           │
+│ api.beacondb.net, api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com,            │
+│ dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch, github.com, globalsign.com,    │
+│ home.arpa, lencr.org, letsencrypt.org, ntppool3.time.nl, ntppool4.time.nl, nvd.nist.gov,         │
+│ objects.githubusercontent.com, osv-vulnerabilities.storage.googleapis.com, pki.goog,             │
+│ ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,             │
+│ security-tracker.debian.org, snapshot.debian.org, static.crates.io, sth1.nts.netnod.se,          │
+│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu                               │
+│                                               what the machine and atomos need themselves -- its │
+│                                               domain, the names it serves and reaches, where it  │
+│                                               takes its updates and its feeds from, the hosts    │
+│                                               atomos's own tools reach -- whatever a feed lists  │
+│ persistence  none: a stateless image          `target: installation` declares no pool, so        │
+│                                               nothing written while it runs outlives a boot, no  │
+│                                               installer is needed, and the checks an installer   │
+│                                               makes of the hardware do not run                   │
+│ state        in memory, lost at every boot:   no pool is declared to keep it on, so the machine  │
+│              Kea's leases, the threat feeds'  loses every lease Kea handed out, so that it may   │
+│              zones and lists and what the     hand an address a client still holds to another:   │
+│              fetcher knows of each, the last  Kea, as atomos configures it, probes no address    │
+│              time the clock was known         before it offers it, and the two may use one       │
+│              synchronised, the timers'        address until its holder next renews -- up to six  │
+│              records                          hours after the reboot, half the lease of twelve   │
+│                                               hours, as read from the configuration rather than  │
+│                                               measured; RFC 2131 has a server keep its leases in │
+│                                               permanent storage, section 4 and section 3.1, step │
+│                                               4; the machine loses every threat feed's zone and  │
+│                                               list, so that the resolver refuses nothing a feed  │
+│                                               lists, and the firewall drops nothing a list       │
+│                                               names, from the start until a fetch succeeds --    │
+│                                               and nothing while a feed's server is unreachable   │
+│                                               or limits its rate; the machine loses the last     │
+│                                               time the clock was known synchronised, so that a   │
+│                                               machine whose real-time clock lost the time starts │
+│                                               at its image's date until a time server answers,   │
+│                                               rather than at the time it last knew -- which      │
+│                                               leaves nobody unprotected: the time service sets   │
+│                                               the clock from servers that prove who they are     │
+│                                               either way; the machine loses when each timer last │
+│                                               fired, so that a run missed while the machine was  │
+│                                               off or restarting is not made up -- a machine off  │
+│                                               at a timer's moment, or started again more often   │
+│                                               than its period, never runs it                     │
+│ journal      in memory, at most 64 MiB, 90    no pool is declared, so it is lost at every boot;  │
+│              days                             the journal is security evidence, and the          │
+│                                               project's `retention.security_evidence` says 90    │
+│                                               days, line 26 of its file                          │
+│ proprietary  both vendors' processor          the project's `proprietary: true`, line 24 of its  │
+│              microcode, loaded early; the     file                                               │
+│              general firmware                                                                    │
+│ address      192.168.1.1/24 on lan            this machine provides lan: its range's first host  │
+│ names        on lan: laptop-a as its lease;   this machine runs lan, and the project's other     │
+│              laptop-b as its lease            machines on it are asked for there, by their names │
+│ trust        nothing of the instance's yet:   the clock of router is served with a certificate   │
+│              its root is not made             of the internal CA, and every machine of the       │
+│                                               project may ask it                                 │
+│ exposure     nothing                          the internet reaches into uplink, and reaches what │
+│                                               is named for it there                              │
+│ bogons       refused on uplink                no sender on the internet has an address of the    │
+│                                               special-purpose blocks (RFC 6890) -- where this    │
+│                                               machine's own address there is one the internet    │
+│                                               routes to                                          │
+│ fragments    to this machine, dropped on lan  nothing this machine runs or translates there      │
+│              and uplink                       takes one: no service over UDP of the operator's,  │
+│                                               no WireGuard, no link, no TCP port the internet    │
+│                                               reaches, nothing translated out of it              │
+│ connections  6 % of the memory, 131072        this machine carries other machines' connections:  │
+│              entries at least                 it serves a network, or the internet reaches       │
+│                                               something of its (measurement 0097)                │
+│ ingress      XDP on lan (early, dhcp,         what the ruleset drops anyway is dropped before    │
+│              storm), uplink (early)           the stack, DHCP is limited per client where Kea's  │
+│                                               packet socket sees a frame before the ruleset, and │
+│                                               broadcast and multicast where this machine         │
+│                                               provides the network (decision 0086)               │
+│ built        uki                              `target: installation`, line 15: an installation   │
+│                                               boots its UKI, which the installer lays onto the   │
+│                                               machine's disks                                    │
+├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
+│ Admission            10 not built (M5.72)                                                        │
+│ Isolation            3 at run time (M5.74), 1 not built (M5.71)                                  │
+│ Firewall             10 held, 2 not built (M5.71)                                                │
+│ Threat lists         2 held, 4 by design or another machine's                                    │
+│ Ingress program      10 held, 1 not built (M5.71)                                                │
+│ Intrusion detection  8 not built (M5.58), 1 by design or another machine's                       │
+│ Decoys               2 not built (M5.128)                                                        │
+│ Rate limits          9 held, 2 not built (M5.71), 1 by design or another machine's               │
+│ Destination host     7 by design or another machine's                                            │
+│ Each cell            atomos protection show                                                      │
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level    medium                                                                                  │
+│ reach    the internet reaches nothing                                                            │
+│ traffic  it serves lan                                                                           │
+│ data     it keeps no data an image does not make again                                           │
+├─ Pulled in ──────────────────────────────────────────────────────────────────────────────────────┤
+│ networkmanager  networks needs networkmanager on its machine                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+--- standard error
+Validate ./router.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+ ✓ [2/6] Check schema and coherence [..] s
+ ✓ [3/6] Check build inputs on this machine [..] s
+ ✓ [4/6] Check secret references against the vault [..] s
+ ✓ [5/6] Gather the files and values the build reads [..] s
+ ✓ [6/6] Derive build plan [..] s
+note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; ./atomos.project.yaml lists no administrator yet: `atomos admin init ./atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
+warning[clients-isolated-on-a-wire]: the clients of "lan" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once an administrator states, signed, that the switch keeps its ports apart, a statement a leak found at run time revokes (M5.74)
+warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of router is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
+warning[state-in-memory] acknowledged: a home's router hands its leases out anew after a restart
+warning[unbuilt-tpm-staging]: vault: unlock: passphrase is not built yet: atomos Setup alone makes the device's own key and wraps it under the key the passphrase gives as it installs the machine (decision 0258, D-20261224-0120), and does not yet (05-setupbundle, 06-setupseals) -- until then `atomos install`, an installer medium and Setup itself refuse the machine, and `atomos test` stands in for Setup. Said, and not held as on the TPM's way: no installer takes the machine, so nothing stops at a start, and 06-setupseals ends this and the TPM's at once

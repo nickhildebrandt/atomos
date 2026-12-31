@@ -66,7 +66,9 @@ Each block says one thing:
   host name, and its file is `<name>.atomos.yaml`. `instances: one` makes
   it a single machine; a class of machines alike is `instances: many`.
 - `plane` is where the project's management services run, on one machine
-  of its own.
+  of its own. The office writes it, and that makes it a managed project;
+  a router that only serves the office's networks asks none, as
+  [the management plane](../../concepts/the-management-plane.md) says.
 
 ## Describe each machine
 
@@ -94,9 +96,9 @@ the project lists no such machine now, so delete that file.
 
 ## Write the choices atomos names
 
-Some fields have no default: whose clocks the machines trust, where the
-management services run, the networks a new version may arrive from, how
-much memory caches a machine's pools. They are choices, and `atomos
+Some fields have no default: whose clocks the machines trust, the
+networks a new version may arrive from, how much memory caches a
+machine's pools, whether a machine that provides nothing may sleep. They are choices, and `atomos
 validate` names each one that is not written, with the line it recommends
 and why. Run on the two machine files before their choices are written, it
 says:
@@ -112,8 +114,6 @@ error[choice-not-written]: ./atomos.project.yaml: `time.servers` is not written
 ...
 error[choice-not-written]: ./atomos.project.yaml: `threats` is not written
 ...
-error[choice-not-written]: ./atomos.project.yaml: `plane` is not written
-...
 error[choice-not-written]: ./gw.atomos.yaml: `file_cache` is not written
 ...
 error[choice-not-written]: ./gw.atomos.yaml: `updates.reachable_from` is not written
@@ -121,6 +121,8 @@ error[choice-not-written]: ./gw.atomos.yaml: `updates.reachable_from` is not wri
   |
   | updates: { reachable_from: [admin] }  # the networks a pushed version may arrive on; [] for versions by stick alone
   |
+...
+error[choice-not-written]: ./intranet.atomos.yaml: `sleep` is not written
 ...
 error[choice-not-written]: ./intranet.atomos.yaml: `file_cache` is not written
 ...
@@ -132,7 +134,9 @@ error: refused: 7 refusals above, each of them to mend
 Each refusal shows the line to write, after the line it names, and why
 atomos recommends it. Write each where it applies, as the files of this page have
 them, or write another value where the recommendation does not fit the
-office.
+office. The intranet server's `sleep` is the one they leave out: the
+project's `plane: intranet` makes it the plane's machine, and that machine
+never sleeps.
 
 ## Give each machine its keys
 

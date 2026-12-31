@@ -898,12 +898,13 @@ fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing
     }
 }
 
-/// A project whose one router serves `lan`, the plane on it: the
+/// A project whose one router serves `lan`, the plane written on it --
+/// serving a network is no reason for one (D-20261229-2348-3): the
 /// router's configuration, assembled as `atomos validate` does.
 fn plane_machine() -> Config {
     crate::recommended::on(
         "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
-         10\n",
+         10\nplane: gw\n",
         "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

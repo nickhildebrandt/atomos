@@ -1599,7 +1599,7 @@ fn plane(config: &Config) -> Level {
             nvme: PLANE_NVME,
             ..Level::default()
         },
-        Management::Image | Management::Consumer { .. } => Level::default(),
+        Management::Image(_) | Management::Consumer { .. } => Level::default(),
     }
 }
 

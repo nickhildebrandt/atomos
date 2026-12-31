@@ -523,9 +523,10 @@ fn an_entry_no_administrator_admitted_is_said_not_in_force() {
 ///
 /// State transition from one administrator to several and through a plane
 /// and back (D-20261227-1526-31, D-20261228-0305-4): one owner; a second
-/// owner admitted by the first, the project still an image project; a
-/// machine that serves a network, which makes it managed with its plane on
-/// that machine; and the network served no more, an image project again.
+/// owner admitted by the first, the project still an image project, the
+/// machine serving a network or not (D-20261229-2348-3); its plane written
+/// on that machine, which makes it managed; and the plane taken away, an
+/// image project again.
 /// At every step the owners are the same persons with the same keys -- the
 /// first never loses hers, and no step asks anyone to leave -- and every
 /// machine takes a version signed by any of them.
@@ -534,6 +535,7 @@ fn administrators_stay_whole_from_one_to_several_through_a_plane_and_back() {
     let two = administrators(&["ada", "bert"]);
     let (one, _) = two.split_once("  - name: bert").expect("bert's entry");
     let read = |listed: &str, serving: bool| read_gw(&format!("{}{listed}", site_of(4)), serving);
+    let image = plane::Management::Image(plane::Unmanaged::Untriggered);
     let owners_of = |config: &Config| -> Vec<(String, String)> {
         let published = config.published.as_ref().expect("signed versions");
         published
@@ -543,23 +545,23 @@ fn administrators_stay_whole_from_one_to_several_through_a_plane_and_back() {
             .collect()
     };
     let alone = read(one, false);
-    assert_eq!(alone.management, plane::Management::Image);
+    assert_eq!(alone.management, image);
     let ada = owners_of(&alone);
     assert_eq!(ada.len(), 1);
-    let several = read(&two, false);
-    assert_eq!(several.management, plane::Management::Image);
+    let several = read(&two, true);
+    assert_eq!(several.management, image);
     let both = owners_of(&several);
     assert_eq!(both[0], ada[0], "ada keeps her key");
     assert_eq!(both.len(), 2);
-    let managed = read(&two, true);
+    let managed = read(&format!("{two}plane: gw\n"), true);
     assert!(
         matches!(managed.management, plane::Management::Plane { .. }),
         "{:?}",
         managed.management
     );
     assert_eq!(owners_of(&managed), both);
-    let back = read(&two, false);
-    assert_eq!(back.management, plane::Management::Image);
+    let back = read(&two, true);
+    assert_eq!(back.management, image);
     assert_eq!(owners_of(&back), both);
     for config in [&alone, &several, &managed, &back] {
         assert!(
