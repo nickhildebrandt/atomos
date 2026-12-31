@@ -14,18 +14,31 @@
 //!
 //! - [`declaration`]: what the build declares of the table -- each set,
 //!   and the users whose programs may ask for its elements.
+//! - [`file`](mod@file): the declaration as the build writes it and the program
+//!   reads it, its writers named by their accounts.
 //! - [`admission`]: a request of `de.ts13.atomos.Firewall`, read by
 //!   `atomos-firewall-interface`, judged against the declaration and the
 //!   caller's user, and made the kernel's elements.
 //! - [`owner`]: the table taken -- created or adopted, its sets declared
 //!   in the same transaction -- and each admitted change applied as one
 //!   transaction, both read back from the kernel.
+//! - [`program`]: the program `atomos-firewall` -- the declaration read,
+//!   the table taken on the socket systemd keeps across its restarts, the
+//!   packet filter's drift said as the kernel announces each change, and
+//!   [`server`]: `de.ts13.atomos.Firewall` served, each caller named by
+//!   the kernel (roadmap M21.59).
 //!
-//! The ruleset's chains and rules (M21.57), the feeds' sets and the
-//! connection tracker's settle (M21.58), the program that serves the
-//! interface and its unit (M21.59) and the counters (M21.60) come in the
-//! rows M21.19 was split into; this crate is where they are built, on these
-//! parts.
+//! The ruleset's chains and rules and the unit laid on every image
+//! (M21.57), the feeds' sets and the connection tracker's settle (M21.58)
+//! and the counters (M21.60) come in the rows M21.19 was split into; this
+//! crate is where they are built, on these parts.
+//!
+//! The library is linked by its own program and its tests alone: a caller
+//! of the owner links `atomos-firewall-interface`, which the program
+//! speaks (§5d rule 4). The build that writes the declaration (M21.57)
+//! writes [`file::Written`]'s form; a crate of the build that links it
+//! takes the form into the interface crate first, as no crate links a
+//! program's.
 //!
 //! A request judged before the owner applies it: the build declares
 //! `steer`, which the link agent's user may ask for; the agent's change is
@@ -75,4 +88,7 @@
 
 pub mod admission;
 pub mod declaration;
+pub mod file;
 pub mod owner;
+pub mod program;
+pub mod server;
