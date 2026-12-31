@@ -16,9 +16,9 @@ use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use super::{
-    Commands, Emulator, Error, Launched, Life, MANUFACTURING_TOOK, Overdue, Patience, Spent,
-    Unsaid, Waiting, Wall, descriptor, emulated, ended, manufactured, prepared, said_last,
-    unconnected, unstarted, whole_lines,
+    Commands, Emulator, Error, Launched, Life, MANUFACTURING_TOOK, MOMENT, Overdue, Patience,
+    Spent, Unsaid, Waiting, Wall, Watching, descriptor, emulated, ended, manufactured, prepared,
+    said_last, unconnected, unstarted, whole_lines,
 };
 use crate::machine::{
     Accelerator, BLOCK, Bus, Disk, Display, End, Format, Identity, Iommu, Machine, Port, Processor,
@@ -123,6 +123,10 @@ fn said(directory: &Path, said: &str) {
         .expect("the log");
     log.write_all(said.as_bytes()).expect("said");
 }
+
+/// A moment of a patience under test, handed to the code under test and
+/// waited out: short beside every timeout category, long beside a look.
+const A_MOMENT: Duration = Duration::from_millis(200);
 
 /// A patience of one look that waits for nothing, then spent.
 struct Glance;
@@ -401,7 +405,10 @@ fn a_watch_ends_at_qemu_s_end_at_the_halt_and_at_its_patience() {
     let launched = adopted(temporary.path());
     let mut log = launched.followed().expect("followed");
     let spent = launched.watch((&mut log, &mut []), &Glance, &[], never);
-    assert!(matches!(spent, Ok(Err(Unsaid::Spent(_)))), "{spent:?}");
+    assert!(
+        matches!(spent, Ok(Err(Unsaid::Spent { ref machines, .. })) if machines.len() == 1),
+        "{spent:?}"
+    );
     said(temporary.path(), &format!("[ 9.1] {HALTED}\n"));
     let halted = launched.watch(
         (&mut log, &mut []),
@@ -409,7 +416,10 @@ fn a_watch_ends_at_qemu_s_end_at_the_halt_and_at_its_patience() {
         &[],
         never,
     );
-    assert!(matches!(halted, Ok(Err(Unsaid::Halted))), "{halted:?}");
+    assert!(
+        matches!(halted, Ok(Err(Unsaid::Halted { machine: 0 }))),
+        "{halted:?}"
+    );
 
     let other = tempfile::tempdir().expect("a directory of the test's own");
     let launched = adopted(other.path());
@@ -421,8 +431,299 @@ fn a_watch_ends_at_qemu_s_end_at_the_halt_and_at_its_patience() {
         &[],
         never,
     );
-    assert!(matches!(ended, Ok(Err(Unsaid::Ended(_)))), "{ended:?}");
+    assert!(
+        matches!(ended, Ok(Err(Unsaid::Ended { machine: 0, .. }))),
+        "{ended:?}"
+    );
     assert!(launched.ended().expect("asked").is_some(), "reaped once");
+}
+
+/// A patience of each machine's own, begun on its QEMU's process as a
+/// category of a program's own processor time is: spent after one look
+/// for `glancing`'s, and for any other's `others` by the clock.
+struct Owned {
+    glancing: u32,
+    others: Duration,
+}
+
+impl Patience for Owned {
+    fn begun(&self, process: u32) -> Box<dyn Waiting> {
+        if process == self.glancing {
+            Glance.begun(process)
+        } else {
+            Wall(self.others).begun(process)
+        }
+    }
+}
+
+/// Breaker of the ruling on pullasksrelay: of two machines watched at once,
+/// one halts -- said while the watch waits -- and the watch ends at once,
+/// naming it, with its last line, long before its patience; then the
+/// other's QEMU ends, which ends the next watch, naming that one, the first
+/// still waited for to end. Technique: state transition. Oracle:
+/// [`Unsaid`] and the clock.
+#[test]
+fn of_two_machines_watched_the_one_that_halts_ends_the_wait_at_once_named() {
+    let (first_at, second_at) = (
+        tempfile::tempdir().expect("a directory of the test's own"),
+        tempfile::tempdir().expect("a directory of the test's own"),
+    );
+    let (first, second) = (adopted(first_at.path()), adopted(second_at.path()));
+    said(first_at.path(), "[ 1.0] booting\n");
+    let (mut first_log, mut second_log) = (
+        first.followed().expect("followed"),
+        second.followed().expect("followed"),
+    );
+    let mut machines = [
+        Watching::new(&first, &mut first_log, Vec::new()),
+        Watching::new(&second, &mut second_log, Vec::new()),
+    ];
+    let mut looks = 0;
+    let began = std::time::Instant::now();
+    let halted = Launched::watch_over(
+        &mut machines,
+        &Wall(Timeout::Answer.duration()),
+        &[],
+        |_, _| {
+            looks += 1;
+            if looks == 1 {
+                said(second_at.path(), &format!("[ 9.1] {HALTED}\n"));
+            }
+            Ok::<_, Error>(ControlFlow::<(), _>::Continue(None))
+        },
+    )
+    .expect("watched");
+    assert!(
+        began.elapsed() < Timeout::Answer.duration(),
+        "ended at once"
+    );
+    assert!(
+        matches!(halted, Err(Unsaid::Halted { machine: 1 })),
+        "{halted:?}"
+    );
+    first.stopped();
+    let ended = Launched::watch_over(
+        &mut machines,
+        &Wall(Timeout::Answer.duration()),
+        &[],
+        |_, _| Ok::<_, Error>(ControlFlow::<(), _>::Continue(None)),
+    )
+    .expect("watched");
+    assert!(
+        matches!(ended, Err(Unsaid::Ended { machine: 0, .. })),
+        "{ended:?}"
+    );
+}
+
+/// Two machines watched at once with `patience` -- of the one that says its
+/// word at its first look and works on, `working`, and of a silent one,
+/// `silent` -- until both are heard: how the watch ended, how long it
+/// took, and whether each was heard.
+fn silent_beside_working(
+    patience: impl Fn(u32, u32) -> Owned,
+) -> (Result<(), Unsaid>, Duration, [bool; 2]) {
+    let (working_at, silent_at) = (
+        tempfile::tempdir().expect("a directory of the test's own"),
+        tempfile::tempdir().expect("a directory of the test's own"),
+    );
+    let (working, silent) = (adopted(working_at.path()), adopted(silent_at.path()));
+    said(silent_at.path(), "[ 1.0] booting\n");
+    let (mut working_log, mut silent_log) = (
+        working.followed().expect("followed"),
+        silent.followed().expect("followed"),
+    );
+    let mut machines = [
+        Watching::new(&working, &mut working_log, Vec::new()),
+        Watching::new(&silent, &mut silent_log, Vec::new()),
+    ];
+    let patience = patience(working.pid(), silent.pid());
+    let began = std::time::Instant::now();
+    let mut looks = 0;
+    let unsaid = Launched::watch_over(&mut machines, &patience, &[], |machines, _| {
+        looks += 1;
+        // The working one says its word at the first look, and works on.
+        said(working_at.path(), &format!("TESTD summary {looks}\n"));
+        for machine in machines.iter_mut() {
+            if machine.log().text().contains("TESTD summary") {
+                machine.heard();
+            }
+        }
+        Ok::<_, Error>(if machines.iter().all(Watching::is_heard) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(None)
+        })
+    })
+    .expect("watched");
+    let took = began.elapsed();
+    (
+        unsaid,
+        took,
+        [machines[0].is_heard(), machines[1].is_heard()],
+    )
+}
+
+/// Breaker of the ruling on pullasksrelay: of two machines watched at once,
+/// one says its word and works on, the other is silent. The patience
+/// counted is the silent one's own, never its busy neighbour's -- neither
+/// the longer, which would lengthen the wait for the silent one, nor the
+/// shorter, which would end it before the silent one's is spent: the watch
+/// ends at the silent one's, naming it alone with its last line.
+/// Technique: state transition, each machine's patience the shorter once.
+/// Oracle: [`Unsaid`] and the clock.
+#[test]
+fn of_two_machines_watched_the_silent_one_is_named_at_its_own_patience() {
+    let short = A_MOMENT;
+    for (whose, (unsaid, took, heard)) in [
+        (
+            "the silent one's",
+            silent_beside_working(|_, silent| Owned {
+                glancing: silent,
+                others: Timeout::Answer.duration(),
+            }),
+        ),
+        (
+            "the heard one's",
+            silent_beside_working(|working, _| Owned {
+                glancing: working,
+                others: short,
+            }),
+        ),
+    ] {
+        assert!(
+            matches!(
+                &unsaid,
+                Err(Unsaid::Spent { machines, .. })
+                    if machines == &[(1, "[ 1.0] booting".to_owned())]
+            ),
+            "{whose} the shorter: {unsaid:?}"
+        );
+        assert_eq!(heard, [true, false], "{whose} the shorter");
+        assert!(
+            took < Timeout::Answer.duration(),
+            "{whose} the shorter: the busy neighbour's patience lengthened the wait"
+        );
+        if whose == "the heard one's" {
+            assert!(
+                took >= short,
+                "the heard neighbour's patience ended the wait for the silent one: {took:?}"
+            );
+        }
+    }
+}
+
+/// Breaker of the ruling on pullasksrelay: of two machines watched at once,
+/// one says its word, then halts and its QEMU ends; the other says its
+/// word after. A machine heard is no longer waited for: its halt and its
+/// end never end the wait for the other. Technique: state transition.
+/// Oracle: the look the other's word is found at.
+#[test]
+fn a_machine_heard_that_then_ends_does_not_end_the_wait_for_another() {
+    let (first_at, second_at) = (
+        tempfile::tempdir().expect("a directory of the test's own"),
+        tempfile::tempdir().expect("a directory of the test's own"),
+    );
+    let (first, second) = (adopted(first_at.path()), adopted(second_at.path()));
+    let (mut first_log, mut second_log) = (
+        first.followed().expect("followed"),
+        second.followed().expect("followed"),
+    );
+    let mut machines = [
+        Watching::new(&first, &mut first_log, Vec::new()),
+        Watching::new(&second, &mut second_log, Vec::new()),
+    ];
+    let mut looks = 0;
+    let found = Launched::watch_over(
+        &mut machines,
+        &Wall(Timeout::Answer.duration()),
+        &[],
+        |machines, _| {
+            looks += 1;
+            for machine in machines.iter_mut() {
+                if machine.log().text().contains("TESTD summary") {
+                    machine.heard();
+                }
+            }
+            match looks {
+                1 => said(first_at.path(), "TESTD summary\n"),
+                2 => {
+                    assert!(machines[0].is_heard(), "heard at its word");
+                    said(first_at.path(), &format!("[ 9.1] {HALTED}\n"));
+                    first.stopped();
+                    said(second_at.path(), "[ 2.0] working\n");
+                }
+                3 => said(second_at.path(), "TESTD summary\n"),
+                _ => {}
+            }
+            Ok::<_, Error>(if machines.iter().all(Watching::is_heard) {
+                ControlFlow::Break(looks)
+            } else {
+                ControlFlow::Continue(None)
+            })
+        },
+    )
+    .expect("watched");
+    assert_eq!(found.expect("both heard"), 4);
+    assert!(first.ended().expect("asked").is_some(), "the first ended");
+}
+
+/// Requirement: a watch begun before the machines it is for have started
+/// waits on what it is told alone, within its patience. Technique: state
+/// transition -- a word said at the first look, then the patience spent.
+/// Oracle: the look the word wakes, long before the patience, and the
+/// patience spent naming no machine.
+#[test]
+fn a_watch_of_no_machine_is_woken_by_a_word_it_was_told_to_listen_to() {
+    use std::io::Write as _;
+
+    let word = std::fs::File::from(
+        atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::NONBLOCK)
+            .expect("a counter"),
+    );
+    let mut looks = 0;
+    let began = std::time::Instant::now();
+    let found = Launched::watch_over(
+        &mut [],
+        &Wall(Timeout::Answer.duration()),
+        &[std::os::fd::AsFd::as_fd(&word)],
+        |_, woken| {
+            looks += 1;
+            if looks == 1 {
+                (&word).write_all(&1_u64.to_ne_bytes()).expect("told");
+            }
+            Ok::<_, Error>(if woken.is_some() {
+                ControlFlow::Break(looks)
+            } else {
+                ControlFlow::Continue(None)
+            })
+        },
+    )
+    .expect("watched");
+    assert_eq!(found.expect("woken"), 2);
+    assert!(began.elapsed() < Timeout::Answer.duration());
+    let spent = Launched::watch_over(&mut [], &Glance, &[], |_, _| {
+        Ok::<_, Error>(ControlFlow::<(), _>::Continue(None))
+    })
+    .expect("watched");
+    assert!(
+        matches!(
+            &spent,
+            Err(Unsaid::Spent { machines, .. }) if machines.is_empty()
+        ),
+        "{spent:?}"
+    );
+}
+
+/// Requirement: a patience longer than the clock reaches is no wait cut
+/// short and no clock overrun: each moment of it is a day at the most.
+/// Technique: boundary. Oracle: the rest it gives.
+#[test]
+fn a_patience_longer_than_the_clock_reaches_is_waited_a_day_at_a_time() {
+    let rest = Wall(Duration::MAX)
+        .begun(std::process::id())
+        .rest()
+        .expect("never spent");
+    assert_eq!(rest, MOMENT);
 }
 
 /// Requirement: a line to the machine is one it was described with: a
@@ -463,6 +764,55 @@ fn a_machine_without_a_line_or_with_one_not_there_says_so() {
         unlistened.monitor().file_name(),
         Some(std::ffi::OsStr::new("qmp.sock"))
     );
+}
+
+/// Requirement: a line said within a bound waits for its turn on the line
+/// within that bound too -- never without one behind a line said before --
+/// and is said once the line before is done. Technique: state transition
+/// -- the line busy with another's line throughout, then done while one
+/// waits. Oracle: the refusal at the bound, by the clock, and the line its
+/// daemon reads.
+#[test]
+fn a_line_said_within_a_bound_waits_for_its_turn_within_it() {
+    use std::io::BufRead as _;
+
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let listener = std::os::unix::net::UnixListener::bind(temporary.path().join("asked.sock"))
+        .expect("the line");
+    let launched = adopted(temporary.path());
+    let line = launched.asked.as_ref().expect("a line to its daemon");
+    let busy = |busy| {
+        line.writing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .busy = busy;
+        line.done.notify_one();
+    };
+    busy(true);
+    let (bound, began) = (A_MOMENT, std::time::Instant::now());
+    let refused = launched
+        .tell_within("ask a:b", bound)
+        .expect_err("its turn never came");
+    assert!(began.elapsed() >= bound, "{:?}", began.elapsed());
+    assert!(
+        atomos_error::said(&refused)
+            .contains("another line was being said on it all the time it was given"),
+        "{refused:?}"
+    );
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| launched.tell_within("ask c:d", Timeout::Answer.duration()));
+        busy(false);
+        waiting
+            .join()
+            .expect("the one waiting")
+            .expect("said once its turn came");
+    });
+    let heard = std::io::BufReader::new(crate::directory::tests::accepted(&listener))
+        .lines()
+        .next()
+        .expect("a line")
+        .expect("read");
+    assert_eq!(heard, "ask c:d");
 }
 
 /// Requirement: every socket of a machine this process reaches -- the line

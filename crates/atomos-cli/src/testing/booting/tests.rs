@@ -317,7 +317,7 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     assert_eq!(machine.beside.nvme, nvme);
     assert!(machine.vault.is_none());
     assert!(machine.handed.is_empty() && machine.credentials.is_empty());
-    assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+    assert!(machine.lines.asked.is_none() && machine.lines.timekeeping.is_none());
 }
 
 #[test]
@@ -380,27 +380,6 @@ fn a_provider_is_stood_on_a_wire_of_its_own_and_its_password_is_the_vault_s() {
         "fibre dials a provider whose password is in a vault the test does not open: the \
              image opens none at boot"
     );
-}
-
-#[test]
-fn the_members_beside_the_image_are_its_cluster_s_neighbours_but_its_hub() {
-    // Technique: partition -- members of the cluster in another order
-    // than the neighbours, the hub among them, none beside it, and no
-    // cluster. Oracle: decision 0148, a member stopped a while -- every
-    // other member at the image's start, as amended 2026-12-27 -- while
-    // the hub that pulls the image is asked meanwhile.
-    let cluster = ["node2".to_owned(), "node3".to_owned()];
-    assert_eq!(
-        super::members_of(["gw", "node3", "node2"], &cluster, None),
-        [1, 2]
-    );
-    assert_eq!(
-        super::members_of(["gw", "node3", "node2"], &cluster, Some("node3")),
-        [2]
-    );
-    let none: [usize; 0] = [];
-    assert_eq!(super::members_of(["gw", "desk"], &cluster, None), none);
-    assert_eq!(super::members_of(["node2"], &[], None), none);
 }
 
 #[test]
@@ -1605,7 +1584,7 @@ fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_su
              answered, 0 failed\n",
     );
     let route = output.route("Take tests:t in a world of its own");
-    let again = super::Again::planned(&route, ("gw", 1), true);
+    let again = super::Again::planned(&route, ("gw", 1), (true, false));
     route.plan();
     let started = again
         .ran(
@@ -1623,7 +1602,7 @@ fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_su
     // A prober that could stand on nothing ends the boot, saying why.
     let lost = Saying::new("TESTD probed nothing\tno wire\n");
     let route = output.route("Take tests:t in a world of its own");
-    let again = super::Again::planned(&route, ("gw", 1), true);
+    let again = super::Again::planned(&route, ("gw", 1), (true, false));
     route.plan();
     let Err(refused) = again.ran(
         &route,
@@ -1639,7 +1618,7 @@ fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_su
     );
     // An image of no prober: its own answers alone.
     let route = output.route("Take tests:t in a world of its own");
-    let again = super::Again::planned(&route, ("gw", 0), false);
+    let again = super::Again::planned(&route, ("gw", 0), (false, false));
     route.plan();
     let started = again
         .ran(&route, ("gw", super::super::ANSWERING), (&image, None), run)
