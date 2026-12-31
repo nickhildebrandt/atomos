@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/tests/prelude.rs`; its own test lock and
-//! signal handlers, the property-test helper named from atomos-aosh-util,
+//! signal handlers, the property-test helper named from atomos-aosh-common,
 //! a test's own directory and file on atomos's temporary directory, and its
 //! items documented.
 //!
 //! What the Shell's unit tests share: the process set up as the program
 //! sets itself up ([`test_init`]), a hold on the process's shared state
 //! ([`serial`]), a directory and a file of a test's own
-//! ([`scratch_directory`], [`ScratchFile`]), environments and a parser for a
-//! test, and the one
-//! property-test helper ([`property`], the lead's ruling 8 of 2026-12-29,
-//! atomos-aosh-util's since the coordinator's ruling of 2026-12-30).
-//! A module of its own because tests in every part of the crate need the
-//! same start and the same environments (CONTRIBUTING §5d rule 30).
+//! ([`scratch_directory`], [`ScratchFile`]), environments and a parser for
+//! a test, and the one property-test helper ([`property`], the lead's
+//! ruling 8 of 2026-12-29, atomos-aosh-common's since 03-aoshrandleaf). A
+//! module of its own because tests in every part of the crate need the same
+//! start and the same environments (CONTRIBUTING §5d rule 30).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -35,7 +34,7 @@ use crate::wutil::wgetcwd;
 
 // The one property-test helper, the Shell's crates' since the coordinator's
 // ruling of 2026-12-30, named here for the crate's tests.
-pub(crate) use atomos_aosh_util::property;
+pub(crate) use atomos_aosh_common::property;
 
 thread_local! {
     /// Whether this test thread's autoloads hand out the data directory's files.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/random.rs`; its parts split into
-//! functions, its panics and unwraps cut and tests added.
+//! functions, its seeded engine made here rather than by atomos-aosh-util,
+//! its panics and unwraps cut and tests added.
 //!
 //! The `random` builtin: a pseudo-random integer of a range, with a step,
 //! or one of its arguments, from an engine the builtin seeds itself
@@ -9,9 +10,8 @@
 
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
-use atomos_aosh_util::get_seeded_rng;
 use rand::rngs::SmallRng;
-use rand::{Rng as _, RngExt as _};
+use rand::{Rng as _, RngExt as _, SeedableRng as _};
 
 use super::prelude::*;
 use crate::builtins::Error;
@@ -20,7 +20,7 @@ use crate::{error_format, error_text};
 /// The engine every `random` of the process draws from, seeded once from
 /// the operating system's randomness, and anew by `random SEED`.
 static RNG: LazyLock<Mutex<SmallRng>> =
-    LazyLock::new(|| Mutex::new(get_seeded_rng(rand::rng().next_u64())));
+    LazyLock::new(|| Mutex::new(SmallRng::seed_from_u64(rand::rng().next_u64())));
 
 /// The engine. A builtin that panicked while it held the engine left a
 /// valid engine all the same: a draw is no invariant over several steps.
@@ -138,7 +138,7 @@ pub fn random(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
         [seed] => {
             // The same bits seed the engine whatever their sign.
             let seed = signed(streams, cmd, seed)?.cast_unsigned();
-            *engine() = get_seeded_rng(seed);
+            *engine() = SmallRng::seed_from_u64(seed);
             return Ok(SUCCESS);
         }
         [start, end] => (signed(streams, cmd, start)?, 1, signed(streams, cmd, end)?),
@@ -248,7 +248,10 @@ mod tests {
             assert_eq!(&drawn[1..], [5, 7, -3]);
         }
 
-        /// Verifies: REQ-SHELL-351. Technique: partition. Oracle: relation.
+        /// Verifies: REQ-SHELL-351. Technique: partition. Oracle:
+        /// specification (`doc_src/cmds/random.rst`: one argument seeds the
+        /// engine for the calls after it and prints nothing) and relation
+        /// (the same seed, the same numbers).
         #[test]
         fn a_seed_prints_nothing_and_the_same_seed_gives_the_same_numbers() {
             let ran = ran("random 42; set a (random 1 1000000) (random 1 1000000); \

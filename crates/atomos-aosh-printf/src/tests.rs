@@ -12,7 +12,7 @@
 use std::f64::consts::PI;
 use std::fmt;
 
-use atomos_aosh_util::{RngExt as _, SmallRng, property};
+use proptest::prelude::*;
 use widestring::{Utf32String, utf32str};
 
 use crate::locale::{C_LOCALE, EN_US_LOCALE, Locale};
@@ -1203,13 +1203,10 @@ fn a_locale_gives_the_decimal_point_and_groups_the_digits_by_its_separator() {
 /// A finite double drawn from every bit pattern, so that subnormal, huge and
 /// tiny values come as often as their share of the patterns; a pattern that
 /// is no finite number is drawn again.
-fn drawn_finite(random: &mut SmallRng) -> f64 {
-    loop {
-        let value = f64::from_bits(random.random::<u64>());
-        if value.is_finite() {
-            return value;
-        }
-    }
+fn finite_doubles() -> impl Strategy<Value = f64> {
+    any::<u64>()
+        .prop_map(f64::from_bits)
+        .prop_filter("a finite double", |value| value.is_finite())
 }
 
 /// C's `%.*f` of `value` (ISO C 7.21.6.1p8: the decimal digits, `precision`
@@ -1270,34 +1267,30 @@ fn c_general(value: f64, precision: usize) -> String {
     }
 }
 
-/// Verifies: REQ-SHELL-224. Technique: property, differential (finite
-/// doubles of every bit pattern, precisions 0 to 24). Oracle: reference
-/// (the standard library's exact decimal digits, correctly rounded) under
-/// specification (ISO C 7.21.6.1p8's forms of `f`, `e` and `g` written from
-/// them: `c_fixed`, `c_exponent`, `c_general`).
-#[test]
-fn every_decimal_floating_conversion_writes_the_digits_the_c_standard_defines() {
-    property(
-        "every_decimal_floating_conversion_writes_the_digits_the_c_standard_defines",
-        |random| (drawn_finite(random), random.random_range(0..=24_usize)),
-        |&(value, precision)| {
-            for (format, upper, expected) in [
-                ("%.*f", "%.*F", c_fixed(value, precision)),
-                ("%.*e", "%.*E", c_exponent(value, precision)),
-                ("%.*g", "%.*G", c_general(value, precision)),
-            ] {
-                let written = formatted(format, &mut [precision.to_arg(), value.to_arg()]);
-                if written != expected {
-                    return Err(format!("{format}: {written} where C writes {expected}"));
-                }
-                let written = formatted(upper, &mut [precision.to_arg(), value.to_arg()]);
-                if written != expected.to_uppercase() {
-                    return Err(format!("{upper}: {written}"));
-                }
-            }
-            Ok(())
-        },
-    );
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-SHELL-224. Technique: property, differential (finite
+    /// doubles of every bit pattern, precisions 0 to 24). Oracle: reference
+    /// (the standard library's exact decimal digits, correctly rounded) under
+    /// specification (ISO C 7.21.6.1p8's forms of `f`, `e` and `g` written from
+    /// them: `c_fixed`, `c_exponent`, `c_general`).
+    #[test]
+    fn every_decimal_floating_conversion_writes_the_digits_the_c_standard_defines(
+        value in finite_doubles(),
+        precision in 0..=24_usize,
+    ) {
+        for (format, upper, expected) in [
+            ("%.*f", "%.*F", c_fixed(value, precision)),
+            ("%.*e", "%.*E", c_exponent(value, precision)),
+            ("%.*g", "%.*G", c_general(value, precision)),
+        ] {
+            let written = formatted(format, &mut [precision.to_arg(), value.to_arg()]);
+            prop_assert_eq!(&written, &expected, "{}", format);
+            let written = formatted(upper, &mut [precision.to_arg(), value.to_arg()]);
+            prop_assert_eq!(written, expected.to_uppercase(), "{}", upper);
+        }
+    }
 }
 
 /// Verifies: REQ-SHELL-224. Technique: boundary (ties of the last
@@ -1360,31 +1353,30 @@ fn hexadecimal_value(written: &str) -> Option<f64> {
     Some(if negative { -magnitude } else { magnitude })
 }
 
-/// Verifies: REQ-SHELL-224. Technique: property (normal doubles of every
-/// exponent). Oracle: specification (ISO C 7.21.6.1p8: `%a` without a
-/// precision writes the value exactly, one hexadecimal digit before the
-/// point, the exponent of two in decimal).
-#[test]
-fn a_hexadecimal_floating_conversion_without_a_precision_writes_the_value_exactly() {
-    property(
-        "a_hexadecimal_floating_conversion_without_a_precision_writes_the_value_exactly",
-        |random| loop {
-            let value = drawn_finite(random);
-            if value.is_normal() {
-                return value;
-            }
-        },
-        |&value| {
-            let written = formatted("%a", &mut [value.to_arg()]);
-            if !written.trim_start_matches('-').starts_with("0x1") {
-                return Err(format!("{written}: not one digit 1 before the point"));
-            }
-            match hexadecimal_value(&written) {
-                Some(read) if read.to_bits() == value.to_bits() => Ok(()),
-                read => Err(format!("{written} reads back as {read:?}")),
-            }
-        },
-    );
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-SHELL-224. Technique: property (normal doubles of every
+    /// exponent). Oracle: specification (ISO C 7.21.6.1p8: `%a` without a
+    /// precision writes the value exactly, one hexadecimal digit before the
+    /// point, the exponent of two in decimal).
+    #[test]
+    fn a_hexadecimal_floating_conversion_without_a_precision_writes_the_value_exactly(
+        value in finite_doubles().prop_filter("a normal double", |value| value.is_normal()),
+    ) {
+        let written = formatted("%a", &mut [value.to_arg()]);
+        prop_assert!(
+            written.trim_start_matches('-').starts_with("0x1"),
+            "{}: not one digit 1 before the point",
+            written
+        );
+        prop_assert_eq!(
+            hexadecimal_value(&written).map(f64::to_bits),
+            Some(value.to_bits()),
+            "{} reads back otherwise",
+            written
+        );
+    }
 }
 
 /// Verifies: REQ-SHELL-224. Technique: boundary (the least
