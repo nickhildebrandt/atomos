@@ -128,7 +128,7 @@ impl Planted {
     fn checkout(&self, root: &Path) -> PathBuf {
         let programs = root.join("target/release");
         std::fs::create_dir_all(&programs).expect("made");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             programs.join("atomos"),
             format!(
                 "#!/bin/sh\n\
@@ -172,7 +172,7 @@ fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
 /// and says `count` instructions in the file `--callgrind-out-file=` names.
 fn valgrind(beside: &Path, count: u64) -> PathBuf {
     let path = beside.with_extension(format!("valgrind-{count}"));
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &path,
         format!("#!/bin/sh\nprintf 'summary: {count}\\n' > \"${{2#--callgrind-out-file=}}\"\n"),
         0o755,

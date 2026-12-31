@@ -216,8 +216,8 @@ fn told_by_the_script(work: &std::path::Path) -> String {
     );
     // The switch's ports are in the test's own network, inside its
     // namespaces: the script asks it to wait until they transmit
-    // (`atomos_testkit::card::scripted`).
-    let ran = atomos_testkit::card::scripted(
+    // (`atomos_testkit_network::card::scripted`).
+    let ran = atomos_testkit_network::card::scripted(
         atomos_testkit::run::command("timeout")
             .arg(Timeout::Start.duration().as_secs().to_string())
             .args(["sh", script])

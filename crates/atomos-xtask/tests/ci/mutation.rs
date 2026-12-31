@@ -115,7 +115,7 @@ impl Fixture {
         }
         // A program its tests start, whose mode a copy must keep.
         std::fs::create_dir_all(self.root().join("crates/a/tests")).expect("made");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             self.root().join("crates/a/tests/tool"),
             "#!/bin/sh\n",
             0o755,
@@ -164,7 +164,7 @@ impl Fixture {
             ("cargo", MUTANTS_CARGO),
             ("cargo-mutants", MUTANTS_VERSION),
         ] {
-            atomos_testkit::executable::write(bin.join(name), text, 0o755);
+            atomos_testkit_programs::executable::write(bin.join(name), text, 0o755);
         }
         let environment = [
             (

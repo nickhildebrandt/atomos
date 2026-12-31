@@ -44,7 +44,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_greeter::window::Window;
-use atomos_testkit::bus::Configuration;
+use atomos_testkit_bus::bus::Configuration;
 
 pub(crate) use atomos_desktop_testkit::wait::{drained, ran_for, until};
 

@@ -31,7 +31,7 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// said is its last line. The one discovery leaves by `wire`, brought up
 /// before `lan`: the end whose queue the kernel's link watch gives, a
 /// moment after it says `IFF_RUNNING`, so the script asks the test to wait
-/// until it transmits (`atomos_testkit::card::scripted`) before anything
+/// until it transmits (`atomos_testkit_network::card::scripted`) before anything
 /// is sent out of it. A frame with a priority tag,
 /// as the double-tagged manner adds within the card's, is the server's
 /// untagged once the kernel strips the tag.
@@ -126,7 +126,7 @@ fn namespaced(manner: &str) {
 /// namespace of its own, whose end ends the servers it leaves running.
 fn flooded_in(manner: &str) {
     let scratch = tempfile::tempdir().expect("a directory");
-    let ran = atomos_testkit::card::scripted(
+    let ran = atomos_testkit_network::card::scripted(
         atomos_testkit::run::command("unshare")
             .args([
                 "--pid",

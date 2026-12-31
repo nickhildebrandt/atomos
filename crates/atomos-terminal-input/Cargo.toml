@@ -36,6 +36,8 @@ atomos-oci = { workspace = true }
 # peers' bytes are read as, and the recorder of the real peers
 # (`terminal_peers`), whose recordings are this crate's goldens.
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `qemu`, `terminal_peers` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
 # The recordings' table, written and read by the one reader of tables.
 atomos-tsv = { workspace = true }
 # The decoder held to its split rule over any stream and any cut (§7).

@@ -282,7 +282,7 @@ fn udev_reads_the_rules_that_name_a_bond_s_cards_whole() {
     let file = directory.path().join(name);
     std::fs::write(&file, text(&image, atomos_ingress_definition::units::RULES))
         .expect("the rules for udev to read");
-    let verified = atomos_testkit::run::pinned("udevadm")
+    let verified = atomos_testkit_oracles::oracle::pinned("udevadm")
         .args(["verify", "--resolve-names=never"])
         .arg(&file)
         .output()
@@ -349,7 +349,7 @@ fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
     // other, so the drop-in must stand beside every one a card can match:
     // each that asks no virtual kind (`Kind=`) of the interface -- of the
     // image's udev, Debian's pinned (decision 0077).
-    let shipped = atomos_testkit::oracle::path("/usr/lib/systemd/network");
+    let shipped = atomos_testkit_oracles::oracle::path("/usr/lib/systemd/network");
     let mut matching: Vec<String> = std::fs::read_dir(&shipped)
         .expect("udev's link files")
         .map(|entry| {

@@ -637,7 +637,7 @@ mod tests {
         // Boundary of who may write a device: root, under either policy --
         // asked first, as the one a person can do something about at once;
         // and a device says its sectors itself, under either policy.
-        let Some(disk) = atomos_testkit::disks::a_disk_of_this_machine() else {
+        let Some(disk) = atomos_testkit_machines::disks::a_disk_of_this_machine() else {
             return;
         };
         for said in refused_by_either(&disk, Some(sector::Size::Bytes512)) {
@@ -725,7 +725,7 @@ mod tests {
             at.join("link.raw")
         );
         // A device by the kernel's number for it, whatever its name.
-        if let Some(device) = atomos_testkit::disks::a_disk_of_this_machine() {
+        if let Some(device) = atomos_testkit_machines::disks::a_disk_of_this_machine() {
             assert!(matches!(
                 Found::at(&device).expect("found").identity(),
                 super::Identity::Device(_)

@@ -662,9 +662,9 @@ mod tests {
     use atomos_journal::message::build::{
         HOST_CONNECTIONS_CHANGED, HOST_RANGES_NOT_RELIED_ON, TRANSFER_BEGUN_ANEW,
     };
-    use atomos_testkit::hosted::{Fault, Hosted};
-    use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_servers::hosted::{Fault, Hosted};
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
@@ -825,7 +825,7 @@ mod tests {
     /// HTTP too, where it finds nobody listening.
     #[test]
     fn an_https_host_is_asked_over_https_alone_and_a_plain_host_over_http_too() {
-        let (_held, at) = atomos_testkit::listening::refusing();
+        let (_held, at) = atomos_testkit_network::listening::refusing();
         let address = format!("http://{at}/debian/dists/stable/InRelease");
         let asked = |https| {
             client(
@@ -1053,7 +1053,7 @@ mod tests {
         let wanted = wanted_in(directory.path(), URL, b"one range");
         let host = host_of(URL);
         let inner = Arc::new(Inner::default());
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let mut state = inner.lock();
         // Counted as having every worker it could want: what is queued
         // stays queued, for the test to take.

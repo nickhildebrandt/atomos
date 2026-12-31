@@ -43,13 +43,13 @@ use atomos_syscall_process::limit::Resource;
 use atomos_syscall_process::process::{Pid, Signal};
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::budget::held::{self, Count};
-use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::golden::Judged;
-use atomos_testkit::machine_code::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::budget::held::{self, Count};
+use atomos_testkit_programs::budget::{Absolute, Statistic};
+use atomos_testkit_programs::machine_code::{
     EXIT_OF_32_BITS, EXIT_OF_64_BITS, GETPID_OF_X32, program_of_32_bits, program_of_64_bits,
 };
-use atomos_testkit::timeout::Timeout;
 
 use common::this_binary;
 
@@ -86,7 +86,7 @@ const REQUEST: usize = 4096;
 const BUDGET_NANOSECONDS: u64 = 3_000_000;
 
 /// The start's absolute budget, judged as every absolute budget is
-/// (`atomos_testkit::budget`, §5d rule 45): SE-3's 95th percentile of forty
+/// (`atomos_testkit_programs::budget`, §5d rule 45): SE-3's 95th percentile of forty
 /// starts alone on their core, of 120 at the most, and strictly on a
 /// machine reserved for the budgets.
 const START: Absolute = Absolute {
@@ -204,7 +204,7 @@ fn main() -> ExitCode {
     // A performance budget, judged in every build but the one measured for
     // coverage, whose counters are processor time of their own (§5d rule
     // 45).
-    tests.push(atomos_testkit::budget::trial(
+    tests.push(atomos_testkit_programs::budget::trial(
         "the_layers_take_within_the_start_budget_of_processor_time",
         the_layers_take_within_the_start_budget_of_processor_time,
     ));
@@ -1174,7 +1174,7 @@ fn the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_i
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let write = |name: &str, contents: Vec<u8>| {
         let path = directory.path().join(name);
-        atomos_testkit::executable::write(&path, contents, 0o755);
+        atomos_testkit_programs::executable::write(&path, contents, 0o755);
         path.to_string_lossy().into_owned()
     };
     let own = write("own", program_of_64_bits(EXIT_OF_64_BITS));
@@ -1624,7 +1624,7 @@ fn the_layers_take_within_the_start_budget_of_processor_time() -> Result<(), Fai
     // guest's processor time still holds what its host took the processor
     // away for, which an Azure guest is told nothing of: at a tenth of the
     // budget, room enough. Each start is apart, held to one processor
-    // with the helper it starts (atomos_testkit::budget::held).
+    // with the helper it starts (atomos_testkit_programs::budget::held).
     let since = held::counts();
     let runs = START.runs(
         since,

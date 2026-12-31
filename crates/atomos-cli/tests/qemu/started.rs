@@ -10,8 +10,8 @@
 //! (measurement 0380). The suites themselves are
 //! [`crate::acceptance::starts`].
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::desktop::{DesktopMachine, a_desktop_machine};
 use crate::acceptance::starts;

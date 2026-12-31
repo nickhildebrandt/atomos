@@ -66,12 +66,12 @@ pub(crate) fn crate_directories() -> Vec<PathBuf> {
 /// The oracles' pinned root, Debian's packages as an image installs them,
 /// which the mechanism stage lays out and names (decision 0077).
 pub(crate) fn pinned() -> PathBuf {
-    let root = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).map(PathBuf::from);
+    let root = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT).map(PathBuf::from);
     root.filter(|root| root.join("usr/bin").is_dir())
         .unwrap_or_else(|| {
             panic!(
                 "{} names no root laid out: run `cargo xtask oracles lay` and name what it answers",
-                atomos_testkit::oracle::ENVIRONMENT
+                atomos_testkit_oracles::oracle::ENVIRONMENT
             )
         })
 }

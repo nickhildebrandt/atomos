@@ -461,7 +461,7 @@ each look at once on the announcement that calls for it, and finds the
 slot 2.3 to 3.6 ms after the kernel's line that the disk is attached,
 which the test bounds at 50 ms, half the old poll's period
 (`atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its_disk`,
-`crates/atomos-testkit/tests/qemu/stick.rs`; measured 2026-12-23 on a build
+`crates/atomos-testkit-machines/tests/qemu/stick.rs`; measured 2026-12-23 on a build
 machine's guest).
 
 ## The machine's ID
@@ -1004,7 +1004,7 @@ tested for each of its three next steps and the order they come in. Booted on OV
 boot entry that hands the vendor's data to systemd-boot, the kernel runs the
 image's line; handed to the UKI itself, the boot stops with the departure
 said; under Secure Boot, a hostile line handed to the UKI is dropped
-(`crates/atomos-testkit/tests/qemu.rs`).
+(`crates/atomos-testkit-machines/tests/qemu.rs`).
 
 The rest is proven by booting it. A QEMU acceptance test takes `atomos-init`
 the way it ships — a release build, linked against Debian's C library, built by

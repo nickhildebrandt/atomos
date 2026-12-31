@@ -826,8 +826,8 @@ mod tests {
         FORECASTS_CACHE_NOT_SWEPT, FORECASTS_FETCH_REFUSED, FORECASTS_NOT_FETCHED,
     };
     use atomos_journal::{Priority, Recorded, Recording, Sending};
-    use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{
         Answer, CELLS_AN_HOUR, HOUR, Journal, LIFETIME, LONGEST_LIFETIME, REFUSED_FOR, SHORTEST,

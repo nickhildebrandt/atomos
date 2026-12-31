@@ -571,7 +571,7 @@ process 0
     fn stub() -> (tempfile::TempDir, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let program = directory.path().join("proverif");
-        atomos_testkit::executable::write(&program, STUB, 0o755);
+        atomos_testkit_programs::executable::write(&program, STUB, 0o755);
         let program = program.to_string_lossy().into_owned();
         (directory, program)
     }

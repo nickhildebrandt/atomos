@@ -66,11 +66,11 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{BLOCK, Bus, Credential, Disk, Format, Written};
-use atomos_testkit::qemu::{
-    Firmware, Machine, NETWORK_CARD, card, described, plain, serial_number, user_network, workspace,
-};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    Firmware, Machine, NETWORK_CARD, card, described, plain, serial_number, user_network, workspace,
+};
 
 use crate::acceptance::building::shipped;
 use crate::common::manual::MANUAL;
@@ -357,7 +357,7 @@ fn on_ubuntu_a_person_s_configuration_alone_has_the_sandbox_make_its_namespace_a
 /// machine said.
 fn started_on_ubuntu(
     services: Vec<(&'static str, String)>,
-) -> (atomos_testkit::qemu::Workspace, String) {
+) -> (atomos_testkit_machines::qemu::Workspace, String) {
     let at = workspace();
     let payload = payload(&at);
     let space = at.join("space.raw");
@@ -729,13 +729,13 @@ fn programs() -> impl Iterator<Item = &'static str> {
 /// no program of the table of what an image carries (crates/atomos-programs),
 /// which [`shipped`] takes a program from: it is taken from where the
 /// release's build puts it, the effect stage's as every program's
-/// ([`atomos_testkit::measured::programs`]). Every program beside it, as
+/// ([`atomos_testkit_machines::measured::programs`]). Every program beside it, as
 /// [`shipped`] takes it.
 fn as_released(program: &str) -> PathBuf {
     if program != "atomos" {
         return shipped(program);
     }
-    let path = atomos_testkit::measured::programs().join(program);
+    let path = atomos_testkit_machines::measured::programs().join(program);
     assert!(
         path.is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \

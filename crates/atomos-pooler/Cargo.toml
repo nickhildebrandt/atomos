@@ -29,6 +29,8 @@ thiserror = { workspace = true }
 # The oracles' environment, and the bounds a test waits by (§5d rules 33
 # and 35).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `postgres` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The decisions held to their laws over any input (§7).
 proptest = { workspace = true }
 

@@ -16,8 +16,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::{BACKDROP, BACKGROUND};
-use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::screen::{Picture, Region};
+use atomos_testkit_machines::qemu::{Machine, plain};
+use atomos_testkit_machines::screen::{Picture, Region};
 
 use super::booted::tail;
 use super::desktop::{
@@ -235,8 +235,12 @@ fn overview_and_switcher(machine: &Machine, port: u16, key: &Path) {
     // The pointer on the left half of the workspace: on the first window,
     // which lifts -- grows by 5 pixels each side at its longer side -- with
     // its close button on its top right corner, and no outline.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (358, 400), SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit_machines::screen::point(
+        &mut machine.monitor().expect("QMP"),
+        (358, 400),
+        SCREEN,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let highlighted = settled(machine, "the window under the pointer");
     let (unlit, lit) = (
         overview.share_of(BACKGROUND, 2),
@@ -264,7 +268,7 @@ fn overview_and_switcher(machine: &Machine, port: u16, key: &Path) {
     // The pointer back where [`two_apps_arranged`] left it: the screen is
     // the one the claim arranged, for the overview and the switcher leave
     // nothing behind them.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+    atomos_testkit_machines::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let found = settled(machine, "the pointer back");
     assert_eq!(
@@ -301,7 +305,7 @@ fn the_switcher_s_list_shows_while_alt_is_held(machine: &Machine, left: &Picture
     // Alt held, Tab: the popup shows a moment later, and stays while Alt is.
     let mut qmp = machine.monitor().expect("QMP");
     for (key, down) in [("alt", true), ("tab", true), ("tab", false)] {
-        atomos_testkit::screen::hold(&mut qmp, key, down)
+        atomos_testkit_machines::screen::hold(&mut qmp, key, down)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     drop(qmp);
@@ -316,7 +320,7 @@ fn the_switcher_s_list_shows_while_alt_is_held(machine: &Machine, left: &Picture
         "the switcher's popup never showed while Alt was held"
     );
     let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+    atomos_testkit_machines::screen::hold(&mut qmp, "alt", false)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     let after = settled(machine, "the switch made");
@@ -363,7 +367,7 @@ fn the_switcher(machine: &Machine, left: &Picture) {
         "letting Alt go raised and focused no other app: {changed} pixels changed"
     );
     let kept = kept_picture("switched", &clocks);
-    let held = atomos_testkit::screen::held_to(&timeless(&clocks), &reference, SLACK)
+    let held = atomos_testkit_machines::screen::held_to(&timeless(&clocks), &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     println!("the Clocks switched to: {held}");
     assert!(
@@ -411,7 +415,7 @@ enum Step {
 fn switched_by(machine: &Machine, steps: &[Step], what: &str) -> Picture {
     let mut qmp = machine.monitor().expect("QMP");
     let mut key = |name: &str, down: bool| {
-        atomos_testkit::screen::hold(&mut qmp, name, down)
+        atomos_testkit_machines::screen::hold(&mut qmp, name, down)
             .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
     };
     key("alt", true);
@@ -442,7 +446,7 @@ const SWITCHED: &str = "tests/golden/desktop/switched.ppm.gz";
 mod tests {
     use std::path::Path;
 
-    use atomos_testkit::screen::Picture;
+    use atomos_testkit_machines::screen::Picture;
 
     use super::{
         BAR_HEIGHT, SWITCHER_LIST, SWITCHER_SHOWN_OVER, desktop_shown, desktop_shown_criterion,
@@ -455,7 +459,7 @@ mod tests {
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
             .join(file);
-        atomos_testkit::screen::reference(
+        atomos_testkit_machines::screen::reference(
             &file,
             "a screen a QEMU run kept, never written by a test",
         )

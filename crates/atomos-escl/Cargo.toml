@@ -41,6 +41,10 @@ atomos-escl-simulator = { workspace = true }
 atomos-https = { workspace = true }
 # How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The servers a test stands up on the loopback: `bound` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }

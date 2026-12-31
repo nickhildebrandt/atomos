@@ -1101,7 +1101,7 @@ pub(crate) mod tests {
             "sys/devices/pci0000:00/0000:00:04.0/class",
             "0x010802\n",
         );
-        atomos_testkit::disks::queue(
+        atomos_testkit_machines::disks::queue(
             at,
             &format!("{controller}/nvme0n1"),
             (false, 512, 512),
@@ -1137,7 +1137,12 @@ pub(crate) mod tests {
             crate::disk::tests::link(at, "sys/bus/pci", &format!("{function}/subsystem"));
             put(at, &format!("{function}/class"), "0x010000\n");
             crate::disk::tests::link(at, &device, &format!("sys/block/{name}"));
-            atomos_testkit::disks::queue(at, &device, (true, 512, 512), ("write back", "none"));
+            atomos_testkit_machines::disks::queue(
+                at,
+                &device,
+                (true, 512, 512),
+                ("write back", "none"),
+            );
         }
     }
 
@@ -1581,7 +1586,12 @@ pub(crate) mod tests {
             put(&blocks, &format!("{name}/size"), "8\n");
             put(&blocks, &format!("{name}/removable"), "0\n");
             std::fs::create_dir_all(blocks.join(name).join("device")).expect("made");
-            atomos_testkit::disks::queue(&blocks, name, (true, 512, 512), ("write back", "none"));
+            atomos_testkit_machines::disks::queue(
+                &blocks,
+                name,
+                (true, 512, 512),
+                ("write back", "none"),
+            );
             for (file, contents) in files {
                 put(&blocks, &format!("{name}/{file}"), contents);
             }

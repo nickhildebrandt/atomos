@@ -1587,11 +1587,11 @@ mod tests {
                 )
                 .expect("written");
             }
-            atomos_testkit::executable::write(&path, script, 0o755);
+            atomos_testkit_programs::executable::write(&path, script, 0o755);
             Program::new(path)
         };
         let compiled = scratch.path().join("compiler");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &compiled,
             "#!/bin/sh\numask 077\n: >\"$3/gschemas.compiled\"\n",
             0o755,
@@ -1686,7 +1686,7 @@ mod tests {
         std::fs::create_dir_all(into.join("earlier")).expect("an earlier run's manual");
         let program = |name: &str, script: &str| {
             let path = scratch.path().join(name);
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &path,
                 format!("#!/bin/sh\necho {name} >>'{}'\n{script}", order.display()),
                 0o755,
@@ -1803,7 +1803,7 @@ mod tests {
         ));
         for (answer, refused) in [("not json", "Message"), ("{}", "Unanswered")] {
             let stood_in = scratch.path().join(refused);
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &stood_in,
                 format!("#!/bin/sh\necho '{answer}'\n"),
                 0o755,
@@ -1862,7 +1862,7 @@ mod tests {
              }\n    }\n}\n",
         );
         std::fs::create_dir_all(root.join("ci")).expect("its scripts' directory");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             root.join(super::DIAGRAMS),
             "#!/bin/sh\nmkdir -p \"$1/manual/diagrams\"\n",
             0o755,

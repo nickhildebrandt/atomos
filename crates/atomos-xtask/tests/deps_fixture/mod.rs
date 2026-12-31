@@ -13,7 +13,10 @@
 //! `atomos-ci`'s own tests. Its `atomos-epoch` member is what the resolved
 //! features' job holds the workspace to: the file the cache epochs read,
 //! written by the driver's own program (decision 0159's amendment of
-//! 2026-12-22).
+//! 2026-12-22). Its `atomos-programs` and `atomos-conformance` members are
+//! the crates the generated files the tree holds name -- the release set
+//! the table of programs, the width table its generator -- since living
+//! text names only a crate of the workspace (\u{a7}5d rule 55).
 
 use std::path::{Path, PathBuf};
 
@@ -80,8 +83,10 @@ fn test_kinds(root: &Path) {
         &[
             "atomos-alpha",
             "atomos-cli",
+            "atomos-conformance",
             "atomos-epoch",
             "atomos-hardware",
+            "atomos-programs",
             "atomos-wayland",
             "atomos-wayland-server",
         ]
@@ -145,11 +150,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n| `performance.time-behaviour`, `performance.capacity` | a | b |\n| `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n| `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n| `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n| `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n| `localisation` | a | b |\n| `reproducibility` | a | b |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-conformance` | The rules. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-programs` | The programs. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n| `performance.time-behaviour`, `performance.capacity` | a | b |\n| `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n| `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n| `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n| `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n| `localisation` | a | b |\n| `reproducibility` | a | b |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-conformance\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-programs\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -200,7 +205,8 @@ pub(crate) fn workspace(root: &Path) {
             "ci/dependency-direction.tsv",
             "# The fixture's crates, none depending on another.\n# kind: data\n\
              # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
-             atomos-epoch\ta leaf\natomos-hardware\ta leaf\natomos-secret\ta leaf\n\
+             atomos-conformance\ta leaf\natomos-epoch\ta leaf\natomos-hardware\ta leaf\n\
+             atomos-programs\ta leaf\natomos-secret\ta leaf\n\
              atomos-wayland\ta leaf\natomos-wayland-server\ta leaf\n\
              atomos-xtask\ta leaf\n",
         ),
@@ -217,12 +223,36 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::write(path, text).expect("written");
     }
     hardware(root);
+    named(root);
     wayland(root);
     test_kinds(root);
     locked(root);
     features(root);
     cited(root);
     judged(root);
+}
+
+/// The crates the generated files of the tree at `root` name, written
+/// into its workspace: the release set's table of programs, and the width
+/// table's generator (\u{a7}5d rule 55).
+fn named(root: &Path) {
+    for (name, place, said) in [
+        ("atomos-conformance", "tools", "The rules."),
+        ("atomos-programs", "foundation", "The programs."),
+    ] {
+        let crate_root = root.join("crates").join(name);
+        std::fs::create_dir_all(crate_root.join("src")).expect("made");
+        std::fs::write(crate_root.join("Cargo.toml"), member(name, place, said, ""))
+            .expect("written");
+        std::fs::write(
+            crate_root.join("src/lib.rs"),
+            format!(
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! {said}\n//!\n//! ```\n//! \
+                 assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n"
+            ),
+        )
+        .expect("written");
+    }
 }
 
 /// The crate of the processor's level in the workspace at `root`: the
@@ -344,7 +374,7 @@ pub(crate) fn audited(root: &Path) {
 /// snapshot into `cargo_home`: the directory to put first along `PATH`.
 pub(crate) fn tools(directory: &Path, cargo_home: &Path) -> PathBuf {
     std::fs::create_dir_all(directory).expect("made");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         directory.join("cargo"),
         PASSING.replace("@CARGO@", CARGO),
         0o755,

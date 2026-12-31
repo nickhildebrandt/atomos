@@ -14,8 +14,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
-use atomos_testkit::qemu::{Machine, Said};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said};
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
 use super::building::{every_machine_keyed, project_keys, signing_keys, the_project_keyed};
@@ -199,7 +199,7 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
 /// The steps' results of the run this test is part of, shared with the
 /// cache at `cache` -- or compared, by the nightly run that shares nothing
 /// -- where the runner that started the run names it
-/// ([`atomos_testkit::steps_of_the_run`], D-20261229-1656): a link in the
+/// ([`atomos_testkit_machines::steps_of_the_run`], D-20261229-1656): a link in the
 /// cache to the run's directory, and the test's name, which the run's notes
 /// call its builds by. Outside such a run -- a person's `cargo test` --
 /// nothing, and every step runs in the test's own cache.
@@ -210,16 +210,16 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
 /// (`built_alone`), and the examples' first builds (warmed's `built_once`),
 /// each of which holds its cache to [`its_steps_are_its_own`].
 pub(crate) fn steps_of_the_run(cache: &Path) {
-    let named = atomos_testkit::steps_of_the_run::of_this_run();
+    let named = atomos_testkit_machines::steps_of_the_run::of_this_run();
     let Some(steps) = named.unwrap_or_else(|both| panic!("{}", atomos_error::said(&both))) else {
         return;
     };
     std::fs::create_dir_all(cache).expect("a cache");
     let (link, directory) = match steps {
-        atomos_testkit::steps_of_the_run::Steps::Shared(directory) => {
+        atomos_testkit_machines::steps_of_the_run::Steps::Shared(directory) => {
             (atomos_engine::store::STEPS_SHARED, directory)
         }
-        atomos_testkit::steps_of_the_run::Steps::Compared(directory) => {
+        atomos_testkit_machines::steps_of_the_run::Steps::Compared(directory) => {
             (atomos_engine::store::STEPS_COMPARED, directory)
         }
     };

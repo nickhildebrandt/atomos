@@ -196,6 +196,16 @@ atomos-terminal-text = { workspace = true }
 atomos-test-harness = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `logind`, `peers` (§5d rule
+# 3).
+atomos-testkit-bus = { workspace = true }
+# The machines a test boots under QEMU: `screen` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# The networks and ports of a test's own: `udev` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `executable`, `linked`,
+# `retained`, `wire` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'
 # clients; text-input-v3's, the input method's and the virtual keyboard's
 # among them, for the tests' fields and input methods.

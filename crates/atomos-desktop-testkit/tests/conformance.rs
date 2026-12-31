@@ -2343,7 +2343,7 @@ fn motion_unrecorded() {
 fn no_system_bus() {
     assert_eq!(
         std::env::var("DBUS_SYSTEM_BUS_ADDRESS").as_deref(),
-        Ok(atomos_testkit::bus::CLOSED)
+        Ok(atomos_testkit::run::CLOSED)
     );
     let refused = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE)
         .expect_err("no system bus");

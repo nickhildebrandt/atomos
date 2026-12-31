@@ -21,9 +21,9 @@ use atomos_journal::message::compositor::{
 };
 use atomos_modules::systemd::person;
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
+use atomos_testkit_machines::screen::Picture;
 
 use super::booted::tail;
 use super::compositor::{self, CompositorEntry};

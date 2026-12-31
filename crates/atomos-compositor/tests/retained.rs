@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the compositor keeps of its clients' lives: the program as it
-//! ships, headless, under Valgrind's memcheck (`atomos_testkit::retained`),
+//! ships, headless, under Valgrind's memcheck (`atomos_testkit_programs::retained`),
 //! its clients connecting, mapping a window, resizing it and going --
 //! dying with everything they made still alive, or destroying it first --
 //! over and over. Nothing the compositor allocated for a client, no
@@ -24,8 +24,8 @@ use std::time::Instant;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::retained::{LEAST_WARM_UP, Memcheck, WITHIN};
 use atomos_testkit::run;
+use atomos_testkit_programs::retained::{LEAST_WARM_UP, Memcheck, WITHIN};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::shm::SHM_VERSION;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -316,7 +316,7 @@ impl Client {
     /// kernel's word that no copy of the
     /// connection is open in the compositor any more, its event that it
     /// let go of the client. Until it, the client's connection is the
-    /// compositor's still, and memcheck lists it (`atomos_testkit::retained`
+    /// compositor's still, and memcheck lists it (`atomos_testkit_programs::retained`
     /// holds each list to the first); [`Ended`] where it does not come in
     /// time. A shut socket is shut whether its peer is there or not: a
     /// compositor that ended the connection first ends the stream at once.

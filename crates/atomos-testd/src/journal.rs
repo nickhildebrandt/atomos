@@ -1366,7 +1366,7 @@ pub(crate) mod tests {
     pub(crate) fn counting(name: &str, script: &str) -> (tempfile::TempDir, String) {
         let directory = tempfile::tempdir().expect("a directory");
         let program = directory.path().join(name);
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             format!(
                 "#!/bin/sh\nn=$(($(cat {runs} 2>/dev/null || echo 0) + 1))\necho $n > {runs}\n\
@@ -2646,7 +2646,7 @@ pub(crate) mod tests {
 
     /// Decision 0256 §1's lost unit on journald itself, the oracle of the
     /// mend of `journal-not`: journald of Debian's systemd, held
-    /// ([`atomos_testkit::held_journald`]) while a short program of the
+    /// ([`atomos_testkit_oracles::held_journald`]) while a short program of the
     /// test's unit says the line a `journal-not` denies and ends. The unit's
     /// own lines then do not hold it -- the read alone, which answered
     /// `journal-not` before the mend, held the claim over the very line --,
@@ -2676,7 +2676,7 @@ pub(crate) mod tests {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         let answers = scratch.path().join("answers");
         let reader = format!("{READER}={}", answers.display());
-        let mut journald = atomos_testkit::held_journald::Held::started(&[
+        let mut journald = atomos_testkit_oracles::held_journald::Held::started(&[
             std::ffi::OsStr::new("env"),
             reader.as_ref(),
             program.as_os_str(),

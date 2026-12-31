@@ -263,12 +263,12 @@ pub const DOMAINS: &[Domain] = &[
 /// violations `atomos-boot-disk` removes (roadmap M3.80).
 pub const NAMED_EDGES: &[NamedEdge] = &[
     NamedEdge {
-        from: "atomos-testkit",
+        from: "atomos-testkit-machines",
         to: "atomos-image",
         why: "the harness boots the image the build encodes (§5)",
     },
     NamedEdge {
-        from: "atomos-testkit",
+        from: "atomos-testkit-bus",
         to: "atomos-bus",
         why: "the D-Bus broker a test meets is the one atomos ships (the owner, 2026-12-22; roadmap M22.39)",
     },

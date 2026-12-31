@@ -1237,7 +1237,7 @@ mod tests {
     /// Verifies: decision 0295 as amended by 0256's of 2026-12-25 -- a
     /// record is read from its field, and an entry of the steerer's of the
     /// step's message without that field records nothing. Technique: a
-    /// fixture holding one (`atomos_testkit::stepped::STEPPED`), read
+    /// fixture holding one (`atomos_testkit_oracles::stepped::STEPPED`), read
     /// through the file's own reading. Oracle: the one step and the one
     /// state of the clock the file records.
     #[test]
@@ -1246,7 +1246,7 @@ mod tests {
         let name = "system@stepped.journal";
         std::fs::write(
             directory.path().join(name),
-            atomos_testkit::stepped::STEPPED,
+            atomos_testkit_oracles::stepped::STEPPED,
         )
         .expect("written");
         let mut clocks = Clocks::default();
@@ -1267,7 +1267,7 @@ mod tests {
         );
         assert_eq!(
             clocks.first(&boot).and_then(|setting| setting.stepped),
-            Some(atomos_testkit::stepped::STEP)
+            Some(atomos_testkit_oracles::stepped::STEP)
         );
     }
 

@@ -44,7 +44,7 @@ fn longest_name() -> String {
 /// directory of the project's other machines below it: its path alone
 /// longer than a socket's address holds.
 fn deep_run(temporary: &tempfile::TempDir) -> PathBuf {
-    let run = atomos_testkit::qemu::deeper_than_an_address(temporary.path())
+    let run = atomos_testkit::shallow::deeper_than_an_address(temporary.path())
         .join("atomos/test/4194304/broken");
     std::fs::create_dir_all(run.join("beside")).expect("made");
     run
@@ -1629,7 +1629,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
     assert!(emulator.process.try_wait().expect("asked").is_none());
     let directory = Directory::open(&run).expect("the run's directory");
     let tpm = emulator.tpm.socket();
-    assert!(tpm.as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
+    assert!(tpm.as_os_str().len() > atomos_syscall::net::SocketAddrUnix::ADDRESS_LENGTH);
     assert!(
         std::os::unix::net::UnixStream::connect(directory.address(&tpm).expect("an address"))
             .is_ok(),
@@ -1661,7 +1661,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
         );
         let address = directory.address(socket).expect("an address");
         assert!(
-            address.as_os_str().len() <= atomos_qemu::directory::ADDRESS_LENGTH,
+            address.as_os_str().len() <= atomos_syscall::net::SocketAddrUnix::ADDRESS_LENGTH,
             "{}",
             address.display()
         );
@@ -1697,11 +1697,11 @@ fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     let tpm = atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name");
     tpm.readied().expect("readied");
     super::manufactured(&tpm, Timeout::Answer.duration()).expect("manufactured");
-    let served = atomos_testkit::qemu::Served::of(&tpm);
+    let served = atomos_testkit_machines::qemu::Served::of(&tpm);
     // The image's tpm2-tools, Debian's pinned (decision 0077).
     let asked = |tool: &str, arguments: &[&str]| {
         let out = served
-            .told(atomos_testkit::run::pinned(tool))
+            .told(atomos_testkit_oracles::oracle::pinned(tool))
             .args(arguments)
             .output()
             .expect("the tool runs");

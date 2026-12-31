@@ -1048,7 +1048,7 @@ fn decided_by_the_record(
     let pcr = at.join("12");
     let bin = at.join("bin");
     std::fs::create_dir_all(&bin).expect("made");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         bin.join("systemctl"),
         "#!/bin/sh\ncase \"$3\" in\nFailureAction) echo \"$ACTION\";;\n\
          Before) echo \"$BEFORE\";;\n*) echo \"failed-$4\";;\nesac\n",
@@ -1123,7 +1123,11 @@ fn decided_by_the_esp(
     let bin = at.join("bin");
     std::fs::create_dir_all(&bin).expect("made");
     for (tool, body) in tools {
-        atomos_testkit::executable::write(bin.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
+        atomos_testkit_programs::executable::write(
+            bin.join(tool),
+            format!("#!/bin/sh\n{body}\n"),
+            0o755,
+        );
     }
     let script = argv[2]
         .replace("/efi/EFI/ATOMOS", &directory.display().to_string())
@@ -1151,7 +1155,11 @@ fn decided_under(check: &Check, at: &std::path::Path, tools: &[(&str, &str)]) ->
     let bin = at.join("bin");
     std::fs::create_dir_all(&bin).expect("made");
     for (tool, body) in tools {
-        atomos_testkit::executable::write(bin.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
+        atomos_testkit_programs::executable::write(
+            bin.join(tool),
+            format!("#!/bin/sh\n{body}\n"),
+            0o755,
+        );
     }
     let script = argv[2]
         .replace(

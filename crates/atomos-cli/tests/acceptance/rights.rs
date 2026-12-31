@@ -150,7 +150,7 @@ fn relayed(port: u16) -> Relayed {
     let relaying = std::thread::spawn(move || {
         // ssh's connection is the event, waited for within Timeout::Start.
         assert!(
-            atomos_testkit::peers::waiting(&listener),
+            atomos_testkit_bus::peers::waiting(&listener),
             "ssh did not connect to the relay within the start's bound"
         );
         let (inward, _) = listener.accept().unwrap_or_else(|error| {

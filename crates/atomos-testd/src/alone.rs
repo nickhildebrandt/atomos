@@ -368,7 +368,7 @@ mod tests {
     /// its path.
     fn stand_in(directory: &Path, name: &str, body: &str) -> String {
         let path = directory.join(name);
-        atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}"), 0o755);
+        atomos_testkit_programs::executable::write(&path, format!("#!/bin/sh\n{body}"), 0o755);
         path.to_str().expect("a path in UTF-8").to_owned()
     }
 

@@ -17,7 +17,7 @@ kind = "own"
 [[test]]
 # Its tests administer a network of their own: a user namespace is refused
 # to a process with threads, so the harness is atomos-test-harness, started
-# after the namespace (atomos_testkit::network_namespace::administered).
+# after the namespace (atomos_testkit_network::network_namespace::administered).
 harness = false
 name = "owned"
 
@@ -46,6 +46,9 @@ atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `namespaces`, `network_namespace`
+# (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The numbers of the controller's, nf_tables' and the sockets' diagnostics'
 # messages and families held to the kernel's as the C library's headers say
 # them.

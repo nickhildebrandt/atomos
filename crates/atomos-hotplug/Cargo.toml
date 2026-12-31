@@ -44,6 +44,10 @@ thiserror = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The latch held to any order of logind's signals (§7).
 proptest = { workspace = true }
 # A test's directory, a machine's sysfs laid in it, removed when the test

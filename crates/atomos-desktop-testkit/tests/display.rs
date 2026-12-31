@@ -79,7 +79,7 @@ fn spoken(directory: &Path) {
 fn main() -> ExitCode {
     let harness = Harness::new(tests())
         .environment("XDG_CACHE_HOME", CACHE)
-        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
+        .system_bus(atomos_testkit_bus::bus::Configuration::system().owning(SYSTEM_SERVICE));
     if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
         harness
     } else {
@@ -1554,7 +1554,7 @@ fn unactivated() {
 fn system_bus() {
     let address = std::env::var("DBUS_SYSTEM_BUS_ADDRESS")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_ne!(address, atomos_testkit::bus::CLOSED);
+    assert_ne!(address, atomos_testkit::run::CLOSED);
     let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let requested = |name: &str| {

@@ -58,6 +58,11 @@ atomos-hexadecimal = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # how long a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `card`, `network_namespace` (§5d
+# rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The readers held to any input, and the filter to the allowed set (§7);
 # the afl targets are fuzz/targets/read_reflect_table.rs,
 # read_ssdp_message.rs, reflect_mdns.rs and reflect_ssdp.rs.

@@ -227,10 +227,10 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
 
 #[test]
 fn a_document_that_cannot_be_used_is_refused_and_said() {
-    // Boundary (`atomos_testkit::bound`): a document of 1 MiB itself is
+    // Boundary (`atomos_testkit_servers::bound`): a document of 1 MiB itself is
     // read whole -- and is no capabilities -- and one a byte longer is
     // refused for its length.
-    atomos_testkit::bound::holds(
+    atomos_testkit_servers::bound::holds(
         1024 * 1024,
         |length| {
             let blank = vec![b' '; usize::try_from(length).expect("a length")];
@@ -275,7 +275,7 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
         atomos_error::said(&error),
         "the scanner's answer could not be read: the document is no scan:ScannerCapabilities"
     );
-    let (_held, refusing) = atomos_testkit::listening::refusing();
+    let (_held, refusing) = atomos_testkit_network::listening::refusing();
     let unreachable = Scanner::new(plain(), &format!("http://{refusing}/eSCL"));
     assert!(matches!(
         unreachable.capabilities(&endless()),

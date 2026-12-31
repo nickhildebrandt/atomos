@@ -1559,7 +1559,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use atomos_testkit::wire;
+    use atomos_testkit_programs::wire;
     use atomos_wayland_protocols::role::ShellRole;
     use atomos_wayland_server::{ClientId, Display};
 

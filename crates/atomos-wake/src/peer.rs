@@ -31,7 +31,7 @@ mod tests {
 
     use atomos_error::said;
     use atomos_peer::{Roots, group_of, judged_process};
-    use atomos_testkit::peers::written;
+    use atomos_testkit_bus::peers::written;
 
     use super::{RULES, UNIT};
 

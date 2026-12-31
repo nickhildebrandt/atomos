@@ -1191,7 +1191,7 @@ mod tests {
     #[test]
     fn a_stage_fetching_from_a_slow_archive_ends_by_the_fetchers_word() {
         use atomos_oci::fetch::{Error, Scheduler, Settings, Wanted};
-        use atomos_testkit::hosted::{Fault, Hosted};
+        use atomos_testkit_servers::hosted::{Fault, Hosted};
 
         let host = Hosted::start();
         let cache = tempfile::tempdir().expect("a directory of the test's own");

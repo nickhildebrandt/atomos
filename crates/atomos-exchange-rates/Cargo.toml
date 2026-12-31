@@ -65,6 +65,14 @@ thiserror = { workspace = true }
 # What the program is linked against, how long a test waits, the programs
 # a test runs and the publisher the ECB is stood for by.
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle`, `systemd` (§5d rule
+# 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `published` (§5d rule
+# 3).
+atomos-testkit-servers = { workspace = true }
 # The calendar, the reader and the rates held to any input (§7); the afl
 # target is fuzz/targets/read_reference_rates.rs.
 proptest = { workspace = true }

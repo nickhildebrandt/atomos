@@ -8,7 +8,7 @@
 //! UEFI CA 2023 to db, written by atomos's own writer of the variable
 //! store (decision 0062), started again. Each start's event log and the
 //! PCRs of its SHA-256 bank as its kernel read them were recorded on
-//! atomos-build13, 2026-12-23, by atomos-testkit's QEMU test
+//! atomos-build13, 2026-12-23, by the test kit's QEMU test
 //! `pcr7::pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_before_predicts`,
 //! which prints them with `--nocapture` and holds the same claims on every
 //! run; `tests/fixtures/ovmf/<start>.log` is the log as the kernel gave it,

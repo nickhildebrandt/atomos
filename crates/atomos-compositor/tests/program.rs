@@ -38,13 +38,13 @@ use atomos_serving::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::own_time;
-use atomos_testkit::retained::descriptors::{self, Descriptor};
-use atomos_testkit::retained::{self, Memcheck};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::wire;
+use atomos_testkit_bus::bus::Bus;
+use atomos_testkit_programs::retained::descriptors::{self, Descriptor};
+use atomos_testkit_programs::retained::{self, Memcheck};
+use atomos_testkit_programs::wire;
 use atomos_wayland::{clients, quota};
 
 use common::logind::{Keeping, LogindStandIn, system_bus};
@@ -54,7 +54,7 @@ use common::record::{holding, holds};
 
 /// A bus nobody serves, system or session, the testkit's closed address:
 /// no test reaches the machine's own.
-const NO_BUS: &str = atomos_testkit::bus::CLOSED;
+const NO_BUS: &str = atomos_testkit::run::CLOSED;
 
 /// A runtime directory systemd could name, which the refused runs never
 /// come as far as binding in.
@@ -143,7 +143,7 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
         )
     );
     // Read as memcheck's answers to the instrument are read: one way of
-    // judging descriptors (`atomos_testkit::retained::descriptors::read`).
+    // judging descriptors (`atomos_testkit_programs::retained::descriptors::read`).
     let listed = descriptors::read(&log)
         .unwrap_or_else(|error| panic!("{}: {log}", atomos_error::said(&error)));
     let opened: Vec<&Descriptor> = listed
@@ -2294,7 +2294,7 @@ fn laid_for_the_person(directory: &std::path::Path, mode: u32) -> std::path::Pat
     // open for writing is inherited by a child another test starts
     // meanwhile, which would leave the copy busy at its exec (`ETXTBSY`).
     let person = mode & 0o7;
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &path,
         std::fs::read(PROGRAM).expect("the program read"),
         person * 0o111,

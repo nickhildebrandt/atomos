@@ -2,7 +2,7 @@
 
 //! The files modules download from publishers that sign nothing, pinned in
 //! the project's lock list (`atomos_engine::download`): resolved against a
-//! publisher on the loopback (`atomos_testkit::published`) -- the pin taken
+//! publisher on the loopback (`atomos_testkit_servers::published`) -- the pin taken
 //! as the lock list names it, the file fetched where it names none, a month
 //! back where this month's is not posted, bounded, kept and pinned; refused
 //! to a build held to the lock list; fetched afresh by a raise -- keyed into
@@ -30,8 +30,8 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::{Error as ModuleError, Legacy, Module};
 use atomos_modulekit::step::Step;
-use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::published::{Document, Published};
 
 /// Where the step writes what it was given.
 const PLACED: &str = "/usr/share/geography/countries.csv.gz";
@@ -215,7 +215,7 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
 #[test]
 fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     // The line a pin taken says is formatted only where something listens.
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let published = Published::start();
     let wanted = countries(&published, 1 << 20);
     let (_, plan) = planned(wanted, wanted.name);
@@ -801,7 +801,7 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
 #[test]
 fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_download() {
     // An address nothing answers at: a port held where nothing listens.
-    let (_held, at) = atomos_testkit::listening::refusing();
+    let (_held, at) = atomos_testkit_network::listening::refusing();
     let wanted = Wanted {
         name: "dbip-country-lite",
         template: String::leak(format!("https://{at}/dbip-country-lite-{{month}}.csv.gz")),
@@ -1048,7 +1048,7 @@ fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_a
 
 #[test]
 fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let published = Published::start();
     posted(&published, "2026-12", b"DE");
     let wanted = countries(&published, 1 << 20);
@@ -1199,7 +1199,7 @@ mod archives {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::module::{Error as ModuleError, Legacy, Module, ModuleId};
     use atomos_modulekit::step::Step;
-    use atomos_testkit::published::{Document, Published};
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{common, from, unasked};
 

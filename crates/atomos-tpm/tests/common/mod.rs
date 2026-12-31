@@ -7,18 +7,20 @@
 use std::path::Path;
 
 use atomos_cryptography::tpm::{self, Device, Tpm};
-use atomos_testkit::tpm::{Emulator, PolicyKey as PolicyKeyFile};
+use atomos_testkit_machines::tpm::Emulator;
 use atomos_tpm::Error;
 use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::policy::{PolicyKey, policy_pcr};
 
 /// An image's PCR-policy key, made for the run.
-pub(crate) struct ImageKey(pub(crate) PolicyKeyFile);
+pub(crate) struct ImageKey(pub(crate) atomos_testkit_machines::tpm::PolicyKey);
 
 impl ImageKey {
     /// A key made in `directory` under `name`.
     pub(crate) fn made(directory: &Path, name: &str) -> Self {
-        Self(PolicyKeyFile::made(directory, name))
+        Self(atomos_testkit_machines::tpm::PolicyKey::made(
+            directory, name,
+        ))
     }
 
     /// The public half, as the crate reads it.

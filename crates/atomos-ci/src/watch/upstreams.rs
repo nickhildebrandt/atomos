@@ -897,7 +897,7 @@ mod tests {
         );
         // A port held bound and never listening: it refuses for as long as
         // it is held.
-        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let (_held, refusing) = atomos_testkit_network::listening::refusing();
         let nobody = format!("http://{refusing}/");
         assert!(network.answers_at(&nobody).is_err());
         assert!(network.index("lib").is_ok());

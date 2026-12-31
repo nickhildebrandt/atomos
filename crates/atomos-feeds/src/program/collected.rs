@@ -256,7 +256,7 @@ fn indicated(
 mod tests {
     use std::path::Path;
 
-    use atomos_testkit::published::Document;
+    use atomos_testkit_servers::published::Document;
 
     use super::super::RETRY;
     use super::super::tests::World;
@@ -649,7 +649,7 @@ mod tests {
         // Its server gone: kept whole past the first indicator's end, as
         // every feed's version is kept (fail open), until the last one's;
         // then withdrawn, the canary alone refused.
-        let (_held, closed) = atomos_testkit::listening::refusing();
+        let (_held, closed) = atomos_testkit_network::listening::refusing();
         std::fs::write(
             world.directory.path().join("settings"),
             format!(

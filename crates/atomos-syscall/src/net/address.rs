@@ -234,6 +234,12 @@ pub struct SocketAddrUnix {
 }
 
 impl SocketAddrUnix {
+    /// The longest address of a socket, the longest path an address takes
+    /// ([`SocketAddrUnix::new`]): `sun_path`'s 108 bytes (unix(7)), but the
+    /// zero that ends it. The one bound a socket's path is held to -- QEMU's
+    /// sockets' and a test's directory's for its sockets among them.
+    pub const ADDRESS_LENGTH: usize = UNIX_PATH - 1;
+
     /// The address of a path: at most 107 bytes, without a NUL. `sun_path`
     /// holds 108 bytes (unix(7)), and the address always ends the path with
     /// a NUL of its own, the 108th at the most.
@@ -252,7 +258,7 @@ impl SocketAddrUnix {
         if path.contains(&0) {
             return Err(Errno::INVAL);
         }
-        if path.len() >= UNIX_PATH {
+        if path.len() > Self::ADDRESS_LENGTH {
             return Err(Errno::NAMETOOLONG);
         }
         Ok(Self::with(&[path, &[0]]))
@@ -647,7 +653,7 @@ mod tests {
         // is `struct pppoe_addr`: `sid_t sid` (big-endian), `unsigned char
         // remote[ETH_ALEN]`, `char dev[IFNAMSIZ]` -- 30 bytes, the length
         // `pppoe_connect` refuses any other than. The kernel's own reading
-        // of it is the QEMU test of `ppp` (atomos-testkit).
+        // of it is the QEMU test of `ppp` (atomos-testkit-machines).
         let session = std::num::NonZeroU16::new(0x1234).expect("a session");
         let concentrator = [0x02, 0, 0, 0, 0, 0x0a];
         let address = SocketAddrPppoe::new(session, concentrator, "eth0").expect("a card's name");
@@ -818,7 +824,11 @@ mod tests {
         // Reached through the directory's descriptor (CONTRIBUTING 5d rule
         // 31), its name filled up to 107 bytes in all.
         let through = format!("/proc/self/fd/{}/", opened.as_raw_fd());
-        let longest = format!("{through}{}", "s".repeat(107 - through.len()));
+        assert_eq!(SocketAddrUnix::ADDRESS_LENGTH, 107);
+        let longest = format!(
+            "{through}{}",
+            "s".repeat(SocketAddrUnix::ADDRESS_LENGTH - through.len())
+        );
         let address = SocketAddrUnix::new(&longest).expect("107 bytes");
         assert_eq!(
             address.encoded().bytes().len(),

@@ -6,7 +6,7 @@
 //! (decision 0023 as amended 2026-12-28, decision 0256 §1). One entry for
 //! the whole of atomos: a program inside an image says it to the journal
 //! ([`crate::say`]), and the build side says it here, where a person's
-//! display (`atomos-output`) or a test's capture (`atomos_testkit::heard`)
+//! display (`atomos-output`) or a test's capture (`atomos_testkit_programs::heard`)
 //! hears it; where nobody listens, nothing is made of it.
 //!
 //! **Said by its macros.** [`event!`](crate::event!) says a line at its
@@ -31,7 +31,7 @@
 //!
 //! **Who may listen.** Setting a listener is granted by `ci/owners.tsv` to
 //! the command line's binding of its display (`atomos_cli::events`), and to
-//! the test kit's capture, `atomos_testkit::heard`, the one way a test
+//! the test kit's capture, `atomos_testkit_programs::heard`, the one way a test
 //! hears its code (CONTRIBUTING §5d rule 43): Clippy refuses [`listen`] and
 //! [`listen_here`] everywhere else by their paths, and [`here`], through
 //! which a listener is told an entry by hand, everywhere but that capture;

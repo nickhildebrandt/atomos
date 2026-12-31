@@ -540,8 +540,8 @@ mod tests {
     use std::process::{Child, Stdio};
 
     use atomos_http::{Head as _, Limits, Response};
-    use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::listening;
 
     use super::{Served, findings, named, strict};
 
@@ -994,7 +994,7 @@ mod tests {
 
     #[test]
     fn what_a_server_sends_before_its_hello_blinds_no_probe() {
-        use atomos_testkit::prefaced::Prefaced;
+        use atomos_testkit_network::prefaced::Prefaced;
 
         // OpenSSL's own server of TLS 1.3 and 1.2, behind a relay that sends
         // each client a preface first: a server of TLS 1.2 may send a

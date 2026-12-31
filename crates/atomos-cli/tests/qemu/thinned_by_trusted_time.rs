@@ -38,10 +38,10 @@ use std::time::{Duration, SystemTime};
 use atomos_backup_moment::keeping::{LOCAL_KEEP_DAYS, SETTINGS};
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::building::{
     built_answering, enrolled_firmware, setup_credential, signing_keys, started_from,

@@ -13,7 +13,7 @@ use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::{
     Asker, COMPOSITOR_PRIORITY, DESKTOP_SESSION, PULSE_SERVER, Refusal, SOUND_SERVER, asker,
 };
-use atomos_testkit::peers::{own_uid, written};
+use atomos_testkit_bus::peers::{own_uid, written};
 
 use common::{desktop, own_pidfd, record};
 

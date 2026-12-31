@@ -53,7 +53,7 @@ fn said(run: Run, program: &str, arguments: &[&str]) -> String {
     said
 }
 
-/// `program`, Debian's pinned ([`atomos_testkit::oracle::words`]), run
+/// `program`, Debian's pinned ([`atomos_testkit_oracles::oracle::words`]), run
 /// with `arguments` against a fresh bus through a relay -- as its session's
 /// bus where `session` says so -- its conversation replayed and held to the
 /// transcript `name` as the same conversation ([`same_conversation`]) --
@@ -66,7 +66,7 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         .map(|argument| argument.replace("ADDRESS", &relay.address))
         .collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let words = atomos_testkit::oracle::words(program);
+    let words = atomos_testkit_oracles::oracle::words(program);
     let mut run = Run::new(&words[0]).args(&words[1..]);
     if session {
         run = run.env("DBUS_SESSION_BUS_ADDRESS", &relay.address);

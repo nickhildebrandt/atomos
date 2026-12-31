@@ -378,7 +378,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
                  [ -n \"$KEPT\" ] && grep -qxF \"$line\" \"$SAID\"",
             ),
         ] {
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 at.join(tool),
                 format!("#!/bin/sh\n{script}\n"),
                 0o755,
@@ -449,7 +449,11 @@ fn read_by_whom_holds(script: &str, split: bool, leaks: bool) -> bool {
             ),
         ),
     ] {
-        atomos_testkit::executable::write(at.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
+        atomos_testkit_programs::executable::write(
+            at.join(tool),
+            format!("#!/bin/sh\n{body}\n"),
+            0o755,
+        );
     }
     std::fs::write(at.join("said"), "").expect("an empty journal");
     let testd = at.join("atomos-testd").display().to_string();

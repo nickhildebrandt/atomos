@@ -53,6 +53,9 @@ atomos-test-harness = { workspace = true }
 # How long a test waits for a helper: the categories every test of atomos
 # waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `budget`, `executable`,
+# `machine_code` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

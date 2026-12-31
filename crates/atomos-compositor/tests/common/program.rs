@@ -76,7 +76,7 @@ pub(crate) fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> 
 /// environment's `variables` set: no session's bus but one `--bus` names
 /// among `arguments`, so that no test reaches the machine's. It says it
 /// serves `within` its start: [`Timeout::Start`] for the program itself,
-/// `atomos_testkit::retained::WITHIN` under memcheck.
+/// `atomos_testkit_programs::retained::WITHIN` under memcheck.
 pub(crate) fn started_by(
     mut command: Command,
     within: Timeout,

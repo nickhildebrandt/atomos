@@ -694,7 +694,7 @@ mod tests {
             let log = directory.path().join("asked").display().to_string();
             let program = |name: &str, script: &str| -> String {
                 let path = directory.path().join(name);
-                atomos_testkit::executable::write(
+                atomos_testkit_programs::executable::write(
                     &path,
                     format!(
                         "#!/bin/sh\nrun=\"${{0%/*}}/{name}.runs\"\n\

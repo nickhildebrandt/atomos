@@ -40,8 +40,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, Said, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said, asked, card, failing, plain};
 
 use super::booted::{
     beside_its_own, every_claim_it_makes_about_itself, pool_disks, pool_listed, tail,
@@ -180,7 +180,7 @@ pub(crate) fn stopped_once_it_says(
                 credentials: vec![setup_credential(at, vault, own)],
                 ports: vec![asked(&workspace)],
                 // An installation's, whose console is its screen.
-                ..atomos_testkit::qemu::described_with_a_harness_line(&workspace)
+                ..atomos_testkit_machines::qemu::described_with_a_harness_line(&workspace)
             },
         )
     });
@@ -259,7 +259,7 @@ fn booted(
                     .collect(),
                 ports: vec![asked(&workspace)],
                 // An installation's, whose console is its screen.
-                ..atomos_testkit::qemu::described_with_a_harness_line(&workspace)
+                ..atomos_testkit_machines::qemu::described_with_a_harness_line(&workspace)
             },
         )
     });

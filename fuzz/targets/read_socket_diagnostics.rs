@@ -7,7 +7,7 @@
 //! of a network namespace's sockets -- TCP, UDP and raw of both of the
 //! internet's families, Unix and packet sockets --, as `atomos_netlink`
 //! reads it and `atomos_netlink::diagnostics` reads each socket: the test
-//! harness's proof of a port (`atomos_testkit::sockets`) and the test
+//! harness's proof of a port (`atomos_testkit_network::sockets`) and the test
 //! daemon's inventory of a machine's sockets.
 //!
 //! What reads is sockets no more than the input holds messages for, each of

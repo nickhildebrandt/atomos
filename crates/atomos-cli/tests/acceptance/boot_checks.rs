@@ -8,8 +8,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Said, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Said, plain};
 
 use super::booted::{reported, tail};
 use super::slots::{
@@ -87,7 +87,7 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> Said {
         booted
             .lines()
             .find(|line| line.contains(marker))
-            .and_then(atomos_testkit::timed::kernel_time)
+            .and_then(atomos_testkit_machines::timed::kernel_time)
     };
     let udev = stamped("systemd[1]: Started systemd-udevd.service");
     assert!(

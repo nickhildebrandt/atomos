@@ -31,7 +31,7 @@ pub(crate) struct Image {
 /// The pinned environment the image's packages were laid out in, where the
 /// mechanism stage names one: an oracle's run.
 pub(crate) fn pinned_environment() -> Option<PathBuf> {
-    std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).map(PathBuf::from)
+    std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT).map(PathBuf::from)
 }
 
 /// The value between the first and the last `'` of `line`.

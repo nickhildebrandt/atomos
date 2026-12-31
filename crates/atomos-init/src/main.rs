@@ -1703,9 +1703,16 @@ mod tests {
         );
         assert!(!places.sealed.exists());
         // Sealed: kept, and said.
-        std::fs::write(&places.policy_key, atomos_testkit::credentials::POLICY_KEY)
-            .expect("written");
-        std::fs::write(&places.sealed_now, atomos_testkit::credentials::SEALED).expect("written");
+        std::fs::write(
+            &places.policy_key,
+            atomos_testkit_oracles::credentials::POLICY_KEY,
+        )
+        .expect("written");
+        std::fs::write(
+            &places.sealed_now,
+            atomos_testkit_oracles::credentials::SEALED,
+        )
+        .expect("written");
         std::fs::write(&places.public, key_line(7)).expect("written");
         std::fs::write(&places.pcr_7, "AB".repeat(32) + "\n").expect("written");
         assert_eq!(
@@ -1724,7 +1731,7 @@ mod tests {
         );
         assert_eq!(
             std::fs::read(&places.sealed).expect("kept"),
-            atomos_testkit::credentials::SEALED
+            atomos_testkit_oracles::credentials::SEALED
         );
         assert!(!places.mark.exists(), "the mark taken away");
         // Each said as its message of the catalogue: kept, and -- as it is
@@ -1756,8 +1763,11 @@ mod tests {
         let places = sealing_places(directory.path());
         let keep = [OsString::from(atomos_init::boot::KEEP_THE_SEALED_HOST_KEY)];
         let fb = Path::new("/nonexistent/fb0");
-        std::fs::write(&places.policy_key, atomos_testkit::credentials::POLICY_KEY)
-            .expect("written");
+        std::fs::write(
+            &places.policy_key,
+            atomos_testkit_oracles::credentials::POLICY_KEY,
+        )
+        .expect("written");
         std::fs::write(&places.pcr_12, "0".repeat(64) + "\n").expect("written");
         std::fs::write(&places.pcr_7, "AB".repeat(32) + "\n").expect("written");
         std::fs::write(&places.record, record_of(7).to_text()).expect("written");
@@ -1766,7 +1776,11 @@ mod tests {
         // sealing cut before its key was put, or the machine's key taken
         // away and the mark put back -- the key made is sealed, said as the
         // warning that names both.
-        std::fs::write(&places.sealed_now, atomos_testkit::credentials::SEALED).expect("written");
+        std::fs::write(
+            &places.sealed_now,
+            atomos_testkit_oracles::credentials::SEALED,
+        )
+        .expect("written");
         std::fs::write(&places.public, key_line(8)).expect("written");
         let ((status, priority, said), name) = spoken(super::as_a_program(&keep, fb, &places));
         assert_eq!(
@@ -1887,7 +1901,7 @@ mod tests {
         std::fs::create_dir_all(layer.join("usr/lib/atomos")).expect("a directory");
         std::fs::create_dir_all(layer.join(wants)).expect("a directory");
         std::fs::create_dir_all(root.join(wants)).expect("a directory");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             layer.join("usr/lib/atomos/atomos-testd"),
             "testd",
             0o755,
@@ -1960,8 +1974,16 @@ mod tests {
         .expect("its mode");
         // A set-ID file of the layer is laid without the bits, as an image's
         // is (decision 0325).
-        atomos_testkit::executable::write(layer.join(fixtures).join("import"), "x", 0o4755);
-        atomos_testkit::executable::write(layer.join(fixtures).join("export"), "x", 0o2750);
+        atomos_testkit_programs::executable::write(
+            layer.join(fixtures).join("import"),
+            "x",
+            0o4755,
+        );
+        atomos_testkit_programs::executable::write(
+            layer.join(fixtures).join("export"),
+            "x",
+            0o2750,
+        );
         // The root's own directory, wider than the layer's entry for it:
         // kept, as the image ships it.
         std::fs::set_permissions(

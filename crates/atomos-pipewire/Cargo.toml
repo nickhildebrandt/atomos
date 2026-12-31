@@ -33,6 +33,9 @@ atomos-json = { workspace = true }
 # The timeouts a test waits by (§5d rule 35), the daemon's shallow runtime
 # directory (§5d rule 31) and the programs it runs.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `accepting`, `listening` (§5d rule
+# 3).
+atomos-testkit-network = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

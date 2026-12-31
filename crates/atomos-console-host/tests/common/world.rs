@@ -22,8 +22,8 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::message::Message as Catalogued;
 use atomos_journal::{Recorded, Recording, Sending};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use super::systemd::{State, Systemd, Unit, owner_until};
 
@@ -141,7 +141,7 @@ impl World {
             }
             None => format!("/user.slice/user-{}.slice/session-2.scope", uid()),
         };
-        atomos_testkit::peers::placed(&kernel.path().join("proc"), std::process::id(), &group);
+        atomos_testkit_bus::peers::placed(&kernel.path().join("proc"), std::process::id(), &group);
         let systemd = Systemd::start(bus.address(), making.state);
         let settings = Settings {
             shell: PathBuf::from("/bin/sh"),

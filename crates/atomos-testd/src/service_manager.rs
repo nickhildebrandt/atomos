@@ -287,8 +287,8 @@ mod tests {
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_syscall_process::process::Pid;
     use atomos_systemd_client::unit::{ActiveState, UnitPath};
-    use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{Bus, Configuration};
 
     use super::{Failed, Question, answered, asked, question};
 

@@ -41,6 +41,12 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The timeouts a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

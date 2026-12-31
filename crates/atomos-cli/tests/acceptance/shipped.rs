@@ -13,9 +13,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_node::otlp::{self, Record, Request, Value};
 use atomos_node::records::{UID, uid};
 use atomos_qemu::machine::{Card, Network};
-use atomos_testkit::qemu::{Machine, card, plain};
-use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, card, plain};
+use atomos_testkit_servers::received::Received;
 
 use super::booted::tail;
 use super::building::{built_answering, its_raw_disk};
@@ -271,7 +271,7 @@ pub(crate) fn taken_until(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): what the receiver took, until it is enough, read again every half second; the event it should wait on instead: the receiver's own word of each request it takes, a condition variable atomos_testkit::received signals as it records one"
+            reason = "debt (ci/pauses.tsv): what the receiver took, until it is enough, read again every half second; the event it should wait on instead: the receiver's own word of each request it takes, a condition variable atomos_testkit_servers::received signals as it records one"
         )]
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -311,7 +311,7 @@ pub(crate) fn away_and_back(
     received.away();
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): ten seconds with the receiver away before the cable is pulled, for the shipper to be refused and warn while it is away; the event it should wait on instead: the receiver's refusal of the shipper's connection and the shipper's warning after it -- a condition variable atomos_testkit::received signals as it records a refusal, and the serial log's IN_MODIFY"
+        reason = "debt (ci/pauses.tsv): ten seconds with the receiver away before the cable is pulled, for the shipper to be refused and warn while it is away; the event it should wait on instead: the receiver's refusal of the shipper's connection and the shipper's warning after it -- a condition variable atomos_testkit_servers::received signals as it records a refusal, and the serial log's IN_MODIFY"
     )]
     std::thread::sleep(PULLED_AFTER);
     machine.cable(0, false).expect("the cable pulled");
@@ -323,7 +323,7 @@ pub(crate) fn away_and_back(
     machine.cable(0, true).expect("the cable plugged in again");
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): twenty-seven seconds more with the receiver away, for the shipper to ask it several times, its backoff doubling from a second; the event it should wait on instead: the receiver's count of refused connections reaching those asks, a condition variable atomos_testkit::received signals as it records each"
+        reason = "debt (ci/pauses.tsv): twenty-seven seconds more with the receiver away, for the shipper to ask it several times, its backoff doubling from a second; the event it should wait on instead: the receiver's count of refused connections reaching those asks, a condition variable atomos_testkit_servers::received signals as it records each"
     )]
     std::thread::sleep(AWAY_AFTER);
     let back_at = SystemTime::now();

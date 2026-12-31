@@ -6,8 +6,8 @@
 //! machine from it.
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{self, Machine, bench, booted_from, described, workspace};
 
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,

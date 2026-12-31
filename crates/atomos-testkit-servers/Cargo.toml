@@ -1,0 +1,78 @@
+[package]
+name = "atomos-testkit-servers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test harness's servers: the one HTTP server on the loopback and its configurations -- files hosted, a directory served, feeds published, telemetry received -- and the IPP printer and the dyndns2 provider a test stands up"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The ZIP archives the scan's tests are published, by atomos's own writer
+# (decision 0135).
+atomos-archive = { workspace = true }
+# A feed's fixture, gzip-compressed, read by the one bounded decoder
+# (roadmap M4.80).
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The feeds a scan's tests fetch, published as their publishers publish
+# them: FIRST's scores gzip-compressed, by the one encoder, which decodes
+# nothing (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
+# The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
+# server as the policy's server profile says one speaks, under a certificate
+# of its own -- chosen there and nowhere else (decision 0074).
+atomos-cryptography = { workspace = true }
+# The one server of a simulated device of the local network, which the IPP
+# printer a test stands up answers through, as the eSCL scanner does (ipp);
+# and its port module, the one way a server's port is kept while the
+# server is away (http).
+atomos-device-simulator = { workspace = true }
+atomos-error = { workspace = true }
+# The heads of the requests the harness's one HTTP server reads and of the
+# answers it writes, by the one reader and writer of HTTP/1.1's heads in
+# atomos (decision 0336): what a test's server is held to is what the
+# product's are.
+atomos-http = { workspace = true }
+# Where Google's release dashboard lists a channel's releases, which the
+# scan's publisher answers at the address the scan asks: the listing's one
+# reader's own (`Published::feeds`).
+atomos-intake = { workspace = true }
+# The credentials a request to the HTTPS publisher carries, held as the
+# machine holds them: wiped when they go and never printed (roadmap
+# M5.175).
+atomos-secret = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
+atomos-syscall = { workspace = true }
+# The run and the timeouts a server is waited by.
+atomos-testkit = { workspace = true }
+# A server's port proven its own, and the sockets a hosted file's client
+# holds open.
+atomos-testkit-network = { workspace = true }
+# The printer-uri an IPP request names, read by the one reader of URI
+# references (RFC 3986): the printer judges its path alone (ipp).
+atomos-uri = { workspace = true }
+# The feeds published current at a moment, each dated as its publisher
+# writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The signed world a telemetry receiver's certificate is made under, as the
+# build makes a machine's.
+atomos-engine = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

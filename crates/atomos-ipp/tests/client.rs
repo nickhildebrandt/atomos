@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The client against the IPP Everywhere simulator
-//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client for a
+//! (`atomos_testkit_servers::ipp`) over TLS, through the one HTTPS client for a
 //! device: a printer described, a job validated, printed with its
 //! document streamed, followed and cancelled; a printer whose key nobody
 //! confirmed, an impostor and a printer without TLS never sent a job; and
@@ -21,7 +21,7 @@ use atomos_ipp::operation::Operation;
 use atomos_ipp::printer::State;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::{Ticket, Unsupported};
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
+use atomos_testkit_servers::ipp::{self, Device, Faults};
 
 use common::ticket;
 
@@ -32,18 +32,18 @@ const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
     trailer<</Root 1 0 R>>\n%%EOF\n";
 
 /// The simulated `device` over TLS, with `faults`.
-fn simulated(device: Device, faults: Faults) -> simulator::Printer {
-    simulator::Printer::start_tls(device, faults, "localhost")
+fn simulated(device: Device, faults: Faults) -> ipp::Printer {
+    ipp::Printer::start_tls(device, faults, "localhost")
 }
 
 /// A client of `simulated`, taking it by `confirmed`.
-fn client(simulated: &simulator::Printer, confirmed: Option<Fingerprint>) -> Printer {
+fn client(simulated: &ipp::Printer, confirmed: Option<Fingerprint>) -> Printer {
     let client = atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, confirmed);
     Printer::new(client, &simulated.uri()).expect("an ipps address")
 }
 
 /// A client of `simulated`, taking it by the key it presents.
-fn confirmed(simulated: &simulator::Printer) -> Printer {
+fn confirmed(simulated: &ipp::Printer) -> Printer {
     client(simulated, simulated.fingerprint())
 }
 
@@ -221,7 +221,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
 #[test]
 fn a_printer_reached_without_tls_or_at_no_ipps_address_is_not_asked() {
     let client = || atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, None);
-    let plain = simulator::Printer::start(Device::office(), Faults::default());
+    let plain = ipp::Printer::start(Device::office(), Faults::default());
     assert!(plain.uri().starts_with("ipp://"));
     assert_eq!(plain.certificate(), "");
     assert_eq!(plain.fingerprint(), None);
@@ -410,9 +410,9 @@ fn an_answer_that_is_no_ipp_another_request_s_or_cut_off_is_said_by_what_it_is()
 #[test]
 fn an_answer_as_long_as_the_longest_is_read_and_one_byte_longer_is_refused() {
     // Boundary: the client's bound, and a byte past it
-    // (`atomos_testkit::bound`). The printer's description, filled after
+    // (`atomos_testkit_servers::bound`). The printer's description, filled after
     // its attributes with the document an answer may carry.
-    let described = atomos_testkit::bound::holds(
+    let described = atomos_testkit_servers::bound::holds(
         LONGEST_ANSWER,
         |length| {
             let simulated = simulated(

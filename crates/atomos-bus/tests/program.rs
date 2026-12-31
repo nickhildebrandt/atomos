@@ -277,7 +277,7 @@ fn launcher() -> ExitCode {
     let machine = std::env::var_os(MACHINE).map_or_else(PathBuf::new, PathBuf::from);
     let services = std::env::var_os(SERVICES).map_or_else(PathBuf::new, PathBuf::from);
     let system_bus =
-        std::env::var(SYSTEM_BUS).unwrap_or_else(|_| atomos_testkit::bus::CLOSED.to_owned());
+        std::env::var(SYSTEM_BUS).unwrap_or_else(|_| atomos_testkit::run::CLOSED.to_owned());
     atomos_bus::launcher::main(
         Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
         atomos_bus::launcher::Places {
@@ -579,7 +579,7 @@ impl Launched {
         }
         let services = directory.path().join("services");
         std::fs::create_dir(&services).expect("an empty directory of service files");
-        Self::starting(directory, arguments, &services, atomos_testkit::bus::CLOSED)
+        Self::starting(directory, arguments, &services, atomos_testkit::run::CLOSED)
     }
 
     /// A bus of `arguments` listening in `directory`, on the machine whose
@@ -735,7 +735,7 @@ fn pidfd(pid: u32) -> OwnedFd {
 /// Whether the process `pidfd` names ends within the test's patience: its
 /// pidfd readable, as the kernel makes it once the process ended.
 fn ends(pidfd: &OwnedFd) -> bool {
-    atomos_testkit::peers::readable(pidfd, Timeout::Answer)
+    atomos_testkit_bus::peers::readable(pidfd, Timeout::Answer)
 }
 
 // ---------------------------------------------------------------------------
@@ -2674,7 +2674,7 @@ fn a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager() -> 
         )
         .expect("a service file");
     }
-    let system_bus = atomos_testkit::bus::Bus::start("activated-system");
+    let system_bus = atomos_testkit_bus::bus::Bus::start("activated-system");
     let person_bus = format!("unix:path={}", directory.path().join("bus").display());
     let (release, released) = mpsc::channel();
     let manager = manager(system_bus.address(), person_bus, 3, released);

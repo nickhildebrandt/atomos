@@ -91,7 +91,7 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
         ("nftables.service", "network-pre.target", false),
         ("nftables.service.d", "nftables.service", false),
     ] {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             stand_in.join("systemctl"),
             format!(
                 "#!/bin/sh\ncase \"$2\" in --property=Requires) echo '{requires}' ;; \
@@ -303,7 +303,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
     ] {
         // `ip` says whether the device is there by its exit, as iproute2's
         // does for `link show dev` of one that is not.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             stand_in.join("ip"),
             format!(
                 "#!/bin/sh\n[ \"$*\" = '-o link show dev external' ] && exit {}\nexit 2\n",
@@ -312,7 +312,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
             0o755,
         );
         let program = stand_in.join("ss");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             format!(
                 "#!/bin/sh\nprintf '%s\\n' {}\n",
@@ -779,7 +779,7 @@ fn agreed(check: &Check, path: &str, mode: &str) -> bool {
     let stand_in = temporary.path().join("busctl");
     // Written by a process of its own: sh starts it, and a fork on another
     // thread must not hold it open for writing then (§5d rule 36).
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &stand_in,
         "#!/bin/sh\ncase \"$*\" in\n\
          'call fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1 fi.w1.wpa_supplicant1 \
@@ -1474,7 +1474,7 @@ fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
     let at = temporary.path();
     std::fs::write(at.join("networkmanager"), lines.join("\n") + "\n").expect("written");
     std::fs::write(at.join("keyring"), format!("{keyring}\n")).expect("written");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("atomos-testd"),
         format!(
             "#!/bin/sh\nat='{at}'\ncase \"$*\" in\n  'journal-says --within 30 --contains \

@@ -35,9 +35,9 @@ use atomos_realtime::service::{
 };
 use atomos_syscall::process::{PidfdFlags, sched_getaffinity, sched_setaffinity};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::dbus_daemon::DbusDaemon;
-use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::{own_uid, written};
+use atomos_testkit_oracles::dbus_daemon::DbusDaemon;
 
 use common::{Kept, PATIENCE, a_thread, answered, call, desktop};
 

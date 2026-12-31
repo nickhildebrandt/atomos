@@ -127,8 +127,8 @@ impl Place {
         for made in [place.home(), place.bin(), place.checkout()] {
             std::fs::create_dir_all(made).expect("a directory");
         }
-        atomos_testkit::executable::write(place.bin().join("cargo-deny"), DENY, 0o755);
-        atomos_testkit::executable::write(place.bin().join("cargo-audit"), AUDIT, 0o755);
+        atomos_testkit_programs::executable::write(place.bin().join("cargo-deny"), DENY, 0o755);
+        atomos_testkit_programs::executable::write(place.bin().join("cargo-audit"), AUDIT, 0o755);
         declared(&place.checkout(), &ADOPTED);
         std::fs::write(
             place.checkout().join("rust-toolchain.toml"),

@@ -92,6 +92,18 @@ atomos-http = { workspace = true }
 # What the program is linked against, how long a test waits, the publisher
 # MET is stood for by, and the loopback server a test's MET is.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle`, `systemd` (§5d rule
+# 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `http`, `published`
+# (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
 # fuzz/targets/read_forecasts_*.rs.
 proptest = { workspace = true }

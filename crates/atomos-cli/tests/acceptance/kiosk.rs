@@ -7,10 +7,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::served::{Served, THE_HOST};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_network::listening::{self, Transport};
+use atomos_testkit_servers::served::{Served, THE_HOST};
 
 use super::booted::tail;
 use crate::common::fixtures::{
@@ -230,7 +230,7 @@ impl Secure {
     fn serving(directory: &Path, beside: &Path, key: &Path, certificate: &Path) -> Self {
         let said = beside.join("secure-said");
         // On a port proven its own before the page that goes there is
-        // shown (`atomos_testkit::listening`).
+        // shown (`atomos_testkit_network::listening`).
         let (server, port) = listening::started(
             Transport::Tcp,
             |port| {

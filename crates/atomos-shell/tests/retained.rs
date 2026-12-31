@@ -3,7 +3,7 @@
 //! What the shell's components keep of what a person does with them: the
 //! component as it ships, `atomos-shell <role>`, started as its unit
 //! starts it (`common::component`) under Valgrind's memcheck
-//! (`atomos_testkit::retained`), on the test kit's world
+//! (`atomos_testkit_programs::retained`), on the test kit's world
 //! (`atomos_desktop_testkit::world`), a compositor of the server library
 //! that listens under a name in the test's directory and serves the
 //! component in its role. The person's hand is the world's seat: the top
@@ -26,7 +26,7 @@ use std::process::ExitCode;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::world::{Input, Missed, Shown, WIDTH, World};
 use atomos_syscall::process::ChildStatus;
-use atomos_testkit::retained::{Memcheck, WITHIN};
+use atomos_testkit_programs::retained::{Memcheck, WITHIN};
 use atomos_wayland_protocols::role::ShellRole;
 
 mod common;
@@ -45,7 +45,7 @@ const ESCAPE: u32 = 1;
 /// GTK 4.18's `gdkframeclock.c`), and the glyphs cairo and pixman cache
 /// for the date menu, about once a minute of the run -- grows in a few
 /// rounds, never in half of them, and is said, not judged
-/// (`atomos_testkit::retained`; roadmap M0.308).
+/// (`atomos_testkit_programs::retained`; roadmap M0.308).
 const WARM_UP: u32 = 128;
 
 fn main() -> ExitCode {
@@ -99,7 +99,7 @@ fn quick_settings() -> Menu {
 ///
 /// The top bar keeps nothing of its date menu opened, used and closed
 /// (D-20261224-0557-3): memcheck's searches and lists, after a warm-up and
-/// rounds after it (`atomos_testkit::retained`), find nothing grown in at
+/// rounds after it (`atomos_testkit_programs::retained`), find nothing grown in at
 /// least half of the rounds.
 fn the_panel_keeps_nothing_of_its_date_menu_opened_used_and_closed() {
     retained(date_menu());

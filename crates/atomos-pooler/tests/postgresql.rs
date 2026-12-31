@@ -16,7 +16,7 @@ use atomos_pooler::carry;
 use atomos_pooler::catalogue::{self, Catalogue, Opaque, Row};
 use atomos_pooler::engine::SessionId;
 use atomos_pooler::fence::{self, Status};
-use atomos_testkit::postgres::{Connection, Postgres, SUPERUSER, rows};
+use atomos_testkit_oracles::postgres::{Connection, Postgres, SUPERUSER, rows};
 
 use common::oracle::{Pooled, prepared};
 use common::{codes, logged_in, pool, values};

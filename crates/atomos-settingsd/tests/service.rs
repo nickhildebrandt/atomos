@@ -74,8 +74,9 @@ fn places_on_battery(root: &Path) -> Places {
     let sysfs = root.join("sys");
     supplies(&sysfs, false, 7_500_000);
     let user = std::fs::metadata(root).expect("the directory").uid();
-    let peers = atomos_testkit::peers::written(&root.join("peers"), (user, 0), &[], Some("active"));
-    atomos_testkit::peers::session(
+    let peers =
+        atomos_testkit_bus::peers::written(&root.join("peers"), (user, 0), &[], Some("active"));
+    atomos_testkit_bus::peers::session(
         &peers,
         "c1",
         user,

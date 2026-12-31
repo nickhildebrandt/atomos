@@ -2182,12 +2182,12 @@ fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_
     // with nothing in it, as the one writer of a test's ELF files makes
     // one.
     let program = project.at.join("a-program");
-    let header = atomos_testkit::elf::Builder::new()
+    let header = atomos_testkit_programs::elf::Builder::new()
         .file_type(2)
         .statically_linked()
         .bytes();
     std::fs::write(&program, header).expect("written");
-    let every = atomos_testkit::programs::laid(
+    let every = atomos_testkit_machines::programs::laid(
         &project.at.join("programs"),
         atomos_programs::beside()
             .into_iter()

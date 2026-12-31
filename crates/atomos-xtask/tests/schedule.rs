@@ -124,7 +124,7 @@ impl Home {
             ("cargo", CARGO),
             ("atomos-manual-build", VERIFIER),
         ] {
-            atomos_testkit::executable::write(home.path("bin").join(name), text, 0o755);
+            atomos_testkit_programs::executable::write(home.path("bin").join(name), text, 0o755);
         }
         home
     }
@@ -207,7 +207,11 @@ impl Home {
     fn verifier(&self) {
         let libexec = self.path("home/.local/libexec/atomos");
         std::fs::create_dir_all(&libexec).expect("made");
-        atomos_testkit::executable::write(libexec.join("atomos-manual-build"), VERIFIER, 0o755);
+        atomos_testkit_programs::executable::write(
+            libexec.join("atomos-manual-build"),
+            VERIFIER,
+            0o755,
+        );
     }
 
     /// A repository whose pipeline says each stage it is handed, and which
@@ -947,7 +951,7 @@ fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
     );
     // The checkout's engine changed: its verifier is no longer the one the
     // timers run.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         home.path("bin/atomos-manual-build"),
         format!("{VERIFIER}# another release key\n"),
         0o755,
@@ -1500,7 +1504,7 @@ fn the_budgets_judged_job_finds_each_budget_in_the_record_the_step_keeps() {
         format!(
             "# The budgets.\n# kind: data\n# columns:\t{}\nwork\tthe work's processor time\t\
              processor-seconds\t{scope}\tcpu-gate\t<= 0.01\tthe runs alone on their core\t\
-             {ABSOLUTE}\t0427\tSTD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\t\
+             {ABSOLUTE}\t0427\tSTD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\t\
              ten ms\n",
             COLUMNS.join("\t")
         ),

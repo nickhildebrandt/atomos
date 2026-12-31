@@ -254,7 +254,7 @@ fn power_units_laid_out() -> tempfile::TempDir {
     );
     let program = root.join(&atomos_programs::POWER.path[1..]);
     std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    atomos_testkit::executable::write(&program, b"", 0o755);
+    atomos_testkit_programs::executable::write(&program, b"", 0o755);
     temporary
 }
 
@@ -279,7 +279,8 @@ fn systemd_verifies_the_power_service_s_units() {
         ),
     )
     .expect("written");
-    let argv = atomos_testkit::systemd::verify(&[units.join("atomos-power.socket"), service]);
+    let argv =
+        atomos_testkit_oracles::systemd::verify(&[units.join("atomos-power.socket"), service]);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

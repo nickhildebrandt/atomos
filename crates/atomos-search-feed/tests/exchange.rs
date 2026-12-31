@@ -207,14 +207,14 @@ fn a_peer_that_sends_no_call_or_none_at_all_is_not_served() {
 }
 
 /// The variable that makes this test binary a run that connects to the
-/// feed's socket and hands its connection over (`atomos_testkit::peers`).
+/// feed's socket and hands its connection over (`atomos_testkit_bus::peers`).
 const HANDING: &str = "ATOMOS_SEARCH_FEED_TEST_HANDING";
 
 /// The run's part: connect as its variable says, hand the connection over,
 /// and end.
 #[test]
 fn a_run_hands_its_connection_over_where_its_variable_says() {
-    atomos_testkit::peers::hand_over_where_asked(HANDING);
+    atomos_testkit_bus::peers::hand_over_where_asked(HANDING);
 }
 
 // Requirement: a grant is judged for the user the connection was made as
@@ -233,7 +233,7 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s(
     let place = atomos_testkit::shallow::directory("search-feed").expect("a place");
     let path = place.path().join("feed");
     let listener = std::os::unix::net::UnixListener::bind(&path).expect("listening");
-    let (stream, _) = atomos_testkit::peers::handed_over(
+    let (stream, _) = atomos_testkit_bus::peers::handed_over(
         (
             "a_run_hands_its_connection_over_where_its_variable_says",
             HANDING,

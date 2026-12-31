@@ -471,7 +471,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_syscall_process::Errno;
-    use atomos_testkit::udev::event;
+    use atomos_testkit_network::udev::event;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{

@@ -332,8 +332,8 @@ fn replied(printed: &str) -> Option<String> {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::listening;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};

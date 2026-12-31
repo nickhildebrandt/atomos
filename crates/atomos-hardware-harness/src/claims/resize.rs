@@ -1435,8 +1435,8 @@ mod tests {
         KEY_2, KEY_ENTER, KEY_HOME, KEY_LEFT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT,
         KEY_RIGHT, KEY_W,
     };
-    use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::Bus;
 
     use super::{
         BORDER, FILES, FOLDER, FOLDER_KEYS, Fault, Front, LEAD_NS, LOGIND_PATH, MANAGER, Person,
@@ -2630,7 +2630,7 @@ mod tests {
     /// shows: the claim is unmet, and lays out nothing.
     #[test]
     fn a_session_whose_journal_names_no_monitor_leaves_the_claim_unmet() {
-        let (_directory, machine) = journalled(atomos_testkit::journal_files::ARCHIVED, "");
+        let (_directory, machine) = journalled(atomos_testkit_oracles::journal_files::ARCHIVED, "");
         let record = run(Resize::Files, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
         assert_eq!(record.evidence, [atomos_error::said(&Fault::Unshown)]);
@@ -2642,8 +2642,10 @@ mod tests {
     /// claim is unmet, and the folder is taken away again.
     #[test]
     fn a_machine_without_uinput_lays_out_the_folder_and_takes_it_away() {
-        let (_directory, machine) =
-            journalled(atomos_testkit::journal_files::MONITOR, "Virtual-1: ");
+        let (_directory, machine) = journalled(
+            atomos_testkit_oracles::journal_files::MONITOR,
+            "Virtual-1: ",
+        );
         let record = run(Resize::Files, &machine, &Settings::default());
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
         assert!(
@@ -2662,8 +2664,10 @@ mod tests {
     /// there makes it invalid.
     #[test]
     fn a_folder_not_laid_out_runs_nothing() {
-        let (_directory, machine) =
-            journalled(atomos_testkit::journal_files::MONITOR, "Virtual-1: ");
+        let (_directory, machine) = journalled(
+            atomos_testkit_oracles::journal_files::MONITOR,
+            "Virtual-1: ",
+        );
         let there = machine.path("/home/ada/filesgrid");
         std::fs::create_dir(&there).expect("made");
         let record = run(Resize::Files, &machine, &Settings::default());

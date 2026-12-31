@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The test's two buses, atomos's own broker hosted by atomos-testkit
-//! (CONTRIBUTING.md §7): the machine's system bus, where the test plays
+//! The test's two buses, atomos's own broker hosted by
+//! atomos-testkit-bus (CONTRIBUTING.md §7): the machine's system bus, where the test plays
 //! logind and systemd and their names alone may be owned, as a machine's
 //! policy lets their users; and a person's session bus, where it plays the
 //! notification server and calls the daemon.
 
 use atomos_dbus::connection::QUEUED_BYTES;
-use atomos_testkit::bus::Configuration;
+use atomos_testkit_bus::bus::Configuration;
 
-pub(crate) use atomos_testkit::bus::Bus;
+pub(crate) use atomos_testkit_bus::bus::Bus;
 
 /// The system bus, logind's and systemd's names its only owned ones, with
 /// room for logind's flood of more than the daemon's connection keeps

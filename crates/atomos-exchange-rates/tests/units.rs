@@ -147,7 +147,7 @@ fn systemd_verifies_the_socket_the_answerer_the_fetcher_and_the_timer() {
         std::fs::write(&path, text).expect("the unit");
         paths.push(path);
     }
-    let argv = atomos_testkit::systemd::verify(&paths);
+    let argv = atomos_testkit_oracles::systemd::verify(&paths);
     let out = Run::new(&argv[0])
         .args(&argv[1..])
         .timeout(Timeout::Answer)

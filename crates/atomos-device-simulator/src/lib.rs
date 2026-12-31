@@ -2,7 +2,7 @@
 
 //! A device of the local network simulated, as its one HTTP/1.1 server
 //! (decision 0224): what the eSCL scanner (`atomos-escl-simulator`) and the
-//! IPP printer (`atomos_testkit::ipp`) share, each answering its own
+//! IPP printer (`atomos_testkit_servers::ipp`) share, each answering its own
 //! requests by a function over its own state ([`Answering`]).
 //!
 //! Test code, never shipped (CONTRIBUTING §7): the tests of the scan and
@@ -969,7 +969,7 @@ const LIMITS: MessageLimits = MessageLimits {
 /// A connection as a server of a test's reads it, by atomos-http's server
 /// machine: its stream, and what came of it that the machine has not taken
 /// yet. The one reader of a whole request for the servers of tests -- a
-/// device's here, and atomos-testkit's HTTP server.
+/// device's here, and atomos-testkit-servers' HTTP server.
 #[derive(Debug)]
 pub struct Connection<T> {
     stream: T,

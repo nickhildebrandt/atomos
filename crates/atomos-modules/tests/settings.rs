@@ -400,7 +400,7 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
 /// reads -- the zones, the keyboards, the locales -- and laid over the
 /// machine's (decision 0077).
 fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bool, String) {
-    let out = atomos_testkit::run::pinned(program)
+    let out = atomos_testkit_oracles::oracle::pinned(program)
         .args(arguments)
         .envs(environment.iter().copied())
         .env("LANG", "C")

@@ -575,7 +575,7 @@ fn denied(action: &str, why: &str) -> (String, String) {
 /// Why the test's own process is admitted by none of the rules: it is in
 /// no process of the top bar's unit of its user's session slice.
 fn outside() -> String {
-    let uid = atomos_testkit::peers::own_uid();
+    let uid = atomos_testkit_bus::peers::own_uid();
     format!(
         "process {} of user {uid} is admitted by none of the rules: not in \
          atomos-shell-panel.service of user {uid}'s session slice",
@@ -623,7 +623,7 @@ fn the_machine_s_actions_are_taken_from_the_shell_s_top_bar_alone() {
     // The top bar's unit of another user's session slice, and one of the
     // system's own slice; the session slice, which holds no unit's
     // process; and no group at all.
-    let uid = atomos_testkit::peers::own_uid();
+    let uid = atomos_testkit_bus::peers::own_uid();
     let other = uid.wrapping_add(1);
     for (group, member, action) in [
         (

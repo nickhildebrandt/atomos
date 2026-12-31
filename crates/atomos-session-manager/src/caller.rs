@@ -132,9 +132,9 @@ mod tests {
     use atomos_dbus::connection::Credentials;
     use atomos_dbus::message::Message;
     use atomos_peer::{Refusal, Roots, Stranger};
-    use atomos_testkit::bus::{Bus, Configuration};
-    use atomos_testkit::peers::{own_uid, written};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{Bus, Configuration};
+    use atomos_testkit_bus::peers::{own_uid, written};
 
     use super::{Error, PANEL, admitted, judged, panel_unit};
 

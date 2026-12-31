@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! logind of the test's own on a system bus of the test's own --
-//! atomos-testkit's logind (`atomos_testkit::logind`), which answers as
+//! atomos-testkit-bus' logind (`atomos_testkit_bus::logind`), which answers as
 //! systemd 257's does, on atomos's own broker whose policy lets logind's
 //! name be owned by the test alone, as an image's lets it be logind's --
 //! kept as the compositor's tests describe it ([`Keeping`]), and told what
@@ -22,17 +22,17 @@ use atomos_dbus::value::Value;
 use atomos_journal::Said;
 use atomos_journal::message::Message as JournalMessage;
 use atomos_namespace::ReverseDomainName;
-use atomos_testkit::bus::{Call, Record};
-use atomos_testkit::logind::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Call, Record};
+use atomos_testkit_bus::logind::{
     self as stand_in, Departure, MANAGER as MANAGER_INTERFACE, SESSION as SESSION_INTERFACE, State,
 };
-use atomos_testkit::timeout::Timeout;
 
 use super::devices::FakeDevices;
 
-/// A bus of the test's own, gone when the test is: atomos-testkit's,
+/// A bus of the test's own, gone when the test is: atomos-testkit-bus',
 /// listening once it is started.
-pub(crate) use atomos_testkit::bus::Bus;
+pub(crate) use atomos_testkit_bus::bus::Bus;
 
 /// The system bus logind is on, of the test's own: logind's name its
 /// policy's alone, as on a machine -- and calls of [`UNSERVED`] let through
@@ -43,7 +43,7 @@ pub(crate) use atomos_testkit::bus::Bus;
 pub(crate) fn system_bus() -> Bus {
     Bus::configured(
         "compositor-logind",
-        atomos_testkit::bus::Configuration::system()
+        atomos_testkit_bus::bus::Configuration::system()
             .owning(logind::LOGIND)
             .policy(&format!(
                 "<busconfig><policy context=\"default\">\
@@ -66,7 +66,7 @@ const UNSERVED: ReverseDomainName = atomos_namespace::name!("Test");
 pub(crate) fn flooded_system_bus() -> Bus {
     Bus::configured(
         "compositor-logind",
-        atomos_testkit::bus::Configuration::system()
+        atomos_testkit_bus::bus::Configuration::system()
             .owning(logind::LOGIND)
             .outbox_budget(8 * atomos_dbus::connection::QUEUED_BYTES),
     )
@@ -235,7 +235,7 @@ pub(crate) enum Say {
     ForgedOwner,
 }
 
-/// The test's logind: atomos-testkit's stand-in, keeping the session as a
+/// The test's logind: atomos-testkit-bus' stand-in, keeping the session as a
 /// [`Keeping`] says and departing where it says, serving until it is
 /// dropped.
 pub(crate) struct LogindStandIn {
@@ -480,7 +480,7 @@ fn departed(
     if member == "SwitchTo"
         && call.body().ok().and_then(|body| body.first()?.uint32()) != Some(TERMINAL)
     {
-        return Some(Departure::Instead(vec![atomos_testkit::bus::refusal(
+        return Some(Departure::Instead(vec![atomos_testkit_bus::bus::refusal(
             call,
             INVALID_ARGS,
             "Invalid virtual terminal",
@@ -531,7 +531,7 @@ fn departed(
         Misanswer::Empty => Vec::new(),
         Misanswer::WrongType => vec![Value::Variant(Box::new(Value::Struct(vec![0_u8.into()])))],
     };
-    Some(Departure::Instead(vec![atomos_testkit::bus::answer(
+    Some(Departure::Instead(vec![atomos_testkit_bus::bus::answer(
         call, body,
     )]))
 }

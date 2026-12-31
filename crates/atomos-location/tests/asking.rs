@@ -12,8 +12,8 @@ use atomos_http_agent::Failure;
 use atomos_http_agent::policy::LOCATION;
 use atomos_location::asking::{Asker, Error};
 use atomos_location::lookup::{Answer, LARGEST_ANSWER, Query, request};
-use atomos_testkit::http::{self, Asked, Exchange, Origin, Server, Settings};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::http::{self, Asked, Exchange, Origin, Server, Settings};
 
 /// A client as the program's, over plain HTTP to the test's service and
 /// bounded by the tests' answer time, reaching `url`'s host.
@@ -107,7 +107,7 @@ fn not_found_is_an_answer_and_a_service_without_a_key_is_asked_without_one() {
 fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
     // Boundary: the bound an answer is read within, and a byte past it --
     // a position, and after it the spaces JSON allows there.
-    let answer = atomos_testkit::bound::holds(
+    let answer = atomos_testkit_servers::bound::holds(
         LARGEST_ANSWER,
         |length| {
             let mut padded =
@@ -221,7 +221,7 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
         "127.0.0.1's answer: the answer is not a JSON object"
     );
     // Nobody to ask.
-    let (_held, refusing) = atomos_testkit::listening::refusing();
+    let (_held, refusing) = atomos_testkit_network::listening::refusing();
     let url = format!("http://{refusing}/v1/geolocate");
     let error = Asker::new(client(&url), &url, Some("secret"))
         .ask(b"{}")

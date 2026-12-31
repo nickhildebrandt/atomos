@@ -24,7 +24,7 @@ use std::path::Path;
 
 use atomos_init::host_identity::{Cause, Record};
 use atomos_qemu::tpm_commands;
-use atomos_testkit::qemu::{Firmware, Said, workspace};
+use atomos_testkit_machines::qemu::{Firmware, Said, workspace};
 
 use crate::acceptance::building::with_secure_boot_off;
 use crate::{
@@ -573,19 +573,19 @@ fn refused_where_planted(
     for (name, credential, why, refusal) in [
         (
             "planted-other-image",
-            atomos_testkit::credentials::SEALED,
+            atomos_testkit_oracles::credentials::SEALED,
             "it is sealed to another public key than the image's",
             Refusal::OtherKey,
         ),
         (
             "planted-null",
-            atomos_testkit::credentials::NULL,
+            atomos_testkit_oracles::credentials::NULL,
             "it is sealed with systemd's null key, which anyone may seal with",
             Refusal::Large,
         ),
         (
             "planted-host",
-            atomos_testkit::credentials::HOST,
+            atomos_testkit_oracles::credentials::HOST,
             "it is sealed with a host secret alone, not to the TPM",
             Refusal::Large,
         ),
@@ -749,7 +749,9 @@ fn started_on(
                     Tpm::None => None,
                 },
                 directory: directory.clone(),
-                credentials: atomos_testkit::qemu::failing(failing).into_iter().collect(),
+                credentials: atomos_testkit_machines::qemu::failing(failing)
+                    .into_iter()
+                    .collect(),
                 ..described(&workspace)
             },
         )

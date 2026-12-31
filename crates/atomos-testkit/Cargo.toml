@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
+description = "The test harness every test takes: a program run to its end within a timeout of its own time, the property tests' configuration and floats, and golden files compared or blessed"
 
 [package.metadata.atomos]
 domain = "test"
@@ -14,300 +14,44 @@ domain = "test"
 [package.metadata.atomos.origin]
 kind = "own"
 
-# A network of a test process's own, entered by the target's `main` before
-# any thread is made (network_namespace).
-[[test]]
-harness = false
-name = "network_namespace"
-
-# The booted acceptance tests: refused without both features, never run
-# as none.
-[[test]]
-name = "qemu"
-required-features = ["network", "qemu"]
-
-# The cards of a network of the test process's own, made and waited for:
-# its `main` enters a network it administers before any thread is made.
-[[test]]
-harness = false
-name = "card"
-
-# A control group namespace of the test process's own, rooted at its own
-# group: its `main` enters it before any thread is made (peers::rooted).
-[[test]]
-harness = false
-name = "rooted"
-
 [dependencies]
-# A package's files told apart by kind, as the build's reader of its data.tar
-# gives them, and the ZIP archives the scan's tests are published, by
-# atomos's own reader and writer (decision 0135).
-atomos-archive = { workspace = true }
-# A screen's reference picture and a feed's fixture, gzip-compressed, read
-# by the one bounded decoder (roadmap M4.80).
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
-# A screen's reference picture, kept as a gzip-compressed binary PPM:
-# QEMU's own format, a twentieth of its size; the feeds a scan's tests
-# fetch, published as their publishers publish them: FIRST's scores
-# gzip-compressed; a red test's consoles and journals, kept compressed; and
-# a ZFS resume token's record, compressed with zlib as OpenZFS compresses
-# it. Written by the one encoder, which decodes nothing (C-FORMATS-1).
-atomos-archive-encoder = { features = ["deflate"], workspace = true }
-# The compression methods' names, the one type of each, which the encoder
-# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
-atomos-archive-methods = { workspace = true }
-# The D-Bus bus of a test's own: atomos's own broker, the one the images
-# run (roadmap M22.39), its loop on a thread of the test's process -- the
-# broker a test meets is the broker atomos ships (the owner, 2026-12-22).
-atomos-bus = { workspace = true }
-# The policy that test's broker judges by.
-atomos-bus-policy = { workspace = true }
-# The workspace's one FNV-1a, a test's directory named by it (roadmap
-# M0.296): a leaf.
-atomos-checksum = { workspace = true }
-# The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
-# server as the policy's server profile says one speaks, under a certificate
-# of its own -- chosen there and nowhere else (decision 0074).
-atomos-cryptography = { workspace = true }
-# The bus's GUID, as its broker is handed one, and a connection to it,
-# greeted, by atomos's own client.
-atomos-dbus = { workspace = true }
-# The one server of a simulated device of the local network, which the IPP
-# printer a test stands up answers through, as the eSCL scanner does (ipp);
-# and its port module, the one way a server's port is kept while the
-# server is away (http).
-atomos-device-simulator = { workspace = true }
 # What a golden file and the output held to it differ by, shown as `diff
 # -u` shows it, by the workspace's one difference (decision 0387).
 atomos-diff = { workspace = true }
-# DNS's wire format (decision 0271): the queries the stand-in resolvers of
-# a network of a test's own read, and their answers (network_namespace).
-atomos-dns = { workspace = true }
-# What a program is linked against, from its ELF header, and what the
-# loader loads to start one a test's initramfs lays, by the one reader of
-# ELF (atomos-elf, a leaf); and the one writer of a test's ELF files, which
-# that reader's own tests read back.
-atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
-# The serial peer's relay keeps the line's pace by the loop's timer: each
-# byte held until the one before it could have crossed (decision 0149). And
-# a state of the file system a test waits for, looked at again as the one
+# A state of the file system a test waits for, looked at again as the one
 # watch of the file system tells its directory changed (`watched`, roadmap
 # M22.622): never an inotify instance of the test kit's own.
 atomos-event-loop = { workspace = true }
-# The user ID a test of the test bus authenticates as, in the hexadecimal
-# D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's
-# fingerprint and a policy as tpm2-tools and systemd-measure write them
-# (decision 0053's one place).
-atomos-hexadecimal = { workspace = true }
-# The heads of the requests the harness's one HTTP server reads and of the
-# answers it writes, by the one reader and writer of HTTP/1.1's heads in
-# atomos (decision 0336): what a test's server is held to is what the
-# product's are.
-atomos-http = { workspace = true }
-# The image the acceptance tests boot: its initramfs, squashfs, verity
-# and UKI, as the build writes them; and the UKIs an ESP's tests lay, made
-# by its one writer of a UKI's sections, of which systemd-boot makes an
-# entry (`uki`, roadmap M9.84). §5 permits this edge: atomos-testkit holds
-# the harness, so it may depend on the crates it boots.
-atomos-image = { workspace = true }
-# The words a test image's command line ends in -- the kernel's log let
-# through unlimited among them, which a harness's own line names
-# (`qemu::FITTING`) -- and where the initramfs carries the image's own
-# command line, as the build writes it and atomos-init reads it (decision
-# 0102): one spelling each, the leaf every side reads.
-atomos-image-names = { workspace = true }
-# Where Google's release dashboard lists a channel's releases, which the
-# scan's publisher answers at the address the scan asks: the listing's one
-# reader's own (`Published::feeds`).
-atomos-intake = { workspace = true }
-# The build side's events, which a test hears through its one capture,
-# `heard`, and a golden file written says (`golden`).
+# A golden file blessed, said as atomos says its build's events (decision
+# 0023 as amended 2026-12-28): the journal's one event, its field the
+# file's path.
 atomos-journal = { workspace = true }
-# A machine's journal, in journald's export format, read by the format's
-# one reader -- an entry cut short by a stop kept by its whole fields --
-# before a QEMU test's evidence keeps it with every secret withheld (the
-# evidence module), its stops are judged (stops) and its kernel's records
-# are (qemu::refusals), and what a held journald wrote (held_journald): a
-# leaf of thiserror (roadmap M7.114).
-atomos-journal-export = { workspace = true }
-# The names a stand-in owns on a test's bus, each built from atomos's
-# namespace or a standard's, as every owner's is (decision 0319).
-atomos-namespace = { workspace = true }
-# The kernel's socket diagnostics asked over netlink: each request framed
-# and its answer read by the one netlink layer, `inet_diag`'s messages
-# written and read there too (decision 0312 §4).
-atomos-netlink = { workspace = true }
-# A QEMU test's phases written by the one writer of a timeline, in the one
-# form `atomos` writes its own in (the evidence module, roadmap M15.49).
-atomos-output = { workspace = true }
-# PostgreSQL's protocol, which the oracle's connection to its server reads
-# and writes message by message (the postgres module, decision 0158).
-atomos-pgwire = { workspace = true }
-# The address families a unit names, by name and by the kernel's number:
-# the one list the oracle's seccomp filter and the unit writer read
-# (decision 0323).
-atomos-program-manifest = { workspace = true }
-# atomos's one table of programs: a program a test lays into a machine is
-# taken as the effect stage builds it, and one it builds for no test is
-# named (measured::program).
-atomos-programs = { workspace = true }
-# The machine the harness boots an image on: QEMU and its firmware where
-# Debian installs them, and QMP -- the product's, which the harness uses and
-# the product does not reach through it (§5d rule 3).
-atomos-qemu = { workspace = true }
-# The credentials a request to the HTTPS publisher carries, held as the
-# machine holds them: wiped when they go and never printed (roadmap
-# M5.175).
-atomos-secret = { workspace = true }
-# What a QEMU test keeps as its evidence holds no secret: the one
-# redaction, what the secrets scan finds withheld (the evidence module) --
-# the scan's crate alone, its feature `scan` on regex, never the
-# repository's rules -- and a journal's private key, its armour's lines
-# after it, by the one judgement of one.
-atomos-secret-patterns = { features = ["scan"], workspace = true }
-# atomos-serving's accepting path: a connection that could not be accepted waited
-# out and said (atomos_serving::accepting).
-atomos-serving = { workspace = true }
-# The one definition of a quantile an absolute budget's percentile is
-# taken by, Hyndman and Fan's eighth (decision 0343).
-atomos-statistics = { workspace = true }
-# Whose a port is, and a port held that refuses: a socket bound and never
-# listening, which the standard library cannot make, and a server that never
-# listened signalled to end -- by its process id, the handle being the
-# caller's; and a program a test runs waited for without being reaped, and
-# its process group killed whole (the run module).
+# A program a test runs waited for without being reaped, and its process
+# group killed whole (the run module); the processes it started found and
+# ended (processes); a socket's longest path, which a test's shallow
+# directory leaves room for (shallow).
 atomos-syscall = { workspace = true }
 # And the soft limit of open descriptors a test raises to make room for
 # itself (the descriptors module), and the workspace's one seeded stream,
 # which the evidence's and the tests' noise is drawn from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
-# The documentation's transcript notation, its markers read where its
-# rendering for readers reads them (the transcript module, CONTRIBUTING §8).
-atomos-terminal-text = { workspace = true }
-# The harness of a `harness = false` target whose tests run in a network of
-# their own, which the program's main thread enters before any thread is
-# made; and a performance budget's trial.
-atomos-test-harness = { workspace = true }
-# The answer line every test daemon and prober says of a claim, read by its
-# one definition: what a QEMU test's record keeps of its machines' answers
-# (the evidence module's claims, roadmap M0.268); and the kernel's audit
-# record and AppArmor's refusals in it, read on every machine's serial line
-# by the one reader both sides share (roadmap M4.97).
-atomos-test-world = { workspace = true }
-# The printer-uri an IPP request names, read by the one reader of URI
-# references (RFC 3986): the printer judges its path alone (ipp).
-atomos-uri = { workspace = true }
-# The commit a test was built from, as the build states it (decision 0068):
-# what a simulation's failing seed names beside the seed.
-atomos-version = { workspace = true }
-# The feeds published current at a moment, each dated as its publisher
-# writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
-jiff = { workspace = true }
-# The two requests that make a network of a test's own -- the loopback up,
-# an address on it -- in the kernel's route netlink messages, by the crates
-# the atomos Network Manager writes its own with (decision 0121).
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
-# The strategy a property test draws a float in a range by, an integer
-# scaled onto it (the floats module, §5d rule 34); the configuration every
-# property test runs by, its failing cases kept beside the test (the
-# properties module, §5d rule 51); the draws of a simulation's seed (the
-# simulation module): proptest's generator, the stream it promises the same
-# on every system for a seed -- and the testkit's own machines of every
-# kind of device described, each taken by QEMU.
+# The configuration every property test runs by, its failing cases kept
+# beside the test (the properties module, §5d rule 51), and the strategy a
+# property test draws a float in a range by, an integer scaled onto it (the
+# floats module, §5d rule 34).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of
-# every crate that uses it, and the fuzz targets', so this is in no program
-# an image ships either.
+# every crate that uses it, so this is in no program an image ships.
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A stand-in machine's transcript appended to by the one leaf of the append
-# form (§5d rule 52).
-atomos-append = { workspace = true }
-# A kernel module unpacked as Debian compresses it, xz, by the one bounded
-# decoder, so that what it depends on, loads around itself and the devices
-# it is for are read out of its own `.modinfo`, as depmod reads them.
-atomos-archive-decoder = { features = ["xz"], workspace = true }
-# The firmware's event log of a machine's start read, replayed against the
-# PCRs it read and PCR 7 predicted across a Secure Boot certificate update
-# (archreview-r28, R28-3).
-atomos-attestation = { workspace = true }
-# The configuration of the machine whose finished build a guest installs,
-# read as the build reads it, for what its record says the image needs.
-atomos-config = { workspace = true }
-# A PPPoE line's engines started as helpers are, and the first traced
-# (decision 0139), in the guest that dials a line (roadmap M21.9).
-atomos-confinement = { workspace = true }
-# The relationships an index's package names, as every reader of Debian's
-# formats reads them (decision 0273): the kernel the metapackage depends on.
-atomos-debian = { workspace = true }
-# Debian's archive as a build asks it: the signed release files verified, the
-# indexes they name read, a package's files read, and its static busybox
-# taken out -- for the parts the acceptance tests boot.
-atomos-engine = { workspace = true }
-# Another system's ESP written for a guest to install beside, and read back
-# after `atomos install --beside`, by the one FAT implementation
-# (D-20261223-0355).
-atomos-fat = { workspace = true }
-# The baseline's level: the oldest processor of it, a model QEMU is asked
-# to make, held to the level's instruction sets (decision 0301).
-atomos-hardware = { workspace = true }
-# What PID 1 loads and reads, named once on both sides: the modules a
-# guest's initramfs carries, the parameter atomos Setup starts by, the
-# machine ID's file on the ESP and the drop-ins of a version on trial.
-atomos-init = { workspace = true }
-# The discovery `atomos install` and atomos Setup find a disk by, run in a
-# guest whose own udev names its disks (roadmap M19.67).
-atomos-installer = { workspace = true }
-# QEMU's answer to `query-pci`, the devices it put in each slot, read. A
-# development dependency alone: as a dependency of the testkit its
-# comparisons of numbers with JSON values would reach every crate's tests,
-# and an empty array compared with bytes would no longer infer its type.
-atomos-json = { workspace = true }
-# A kernel module's `.modinfo` read by the one reader of the kernel's
-# modules, and the files depmod writes read as atomos-init reads them, for
-# the modules a guest's initramfs carries (roadmap M15.71).
-atomos-kernel-modules = { workspace = true }
-# The apt module, which says what to ask Debian's archive about a release.
-atomos-modules = { workspace = true }
-# A guest's mount table read by the one parser the test daemon reads it
-# with, for the control groups' own options (rule R22.51).
-atomos-mounts = { workspace = true }
-# The Network Manager's generic netlink, by which a guest of Debian's kernel
-# reads its simulated radios over nl80211, as the service reads them, to hold
-# them to iw (decision 0360); and its hosting of a PPPoE line's engines and
-# its kernel side, which a guest whose kernel has PPP runs (roadmap M21.9).
-atomos-network-manager = { workspace = true }
-# The country a guest's intended state names, for the regulatory domain the
-# reconciler writes there (REQ-NET-666).
-atomos-network-plan = { workspace = true }
-# The facts a PPPoE line's engine tells, which the guest that dials a line
-# holds the reconciler's kernel side to (roadmap M21.9).
-atomos-network-pppoe = { workspace = true }
-# Fetching from the archive, and a package held to its hash.
-atomos-oci = { workspace = true }
-# The methods a session is authenticated by, as PPP names them: what the
-# guest that dials a line holds its line's facts to (REQ-NET-145).
-atomos-pppoe = { workspace = true }
-# The provider's simulated access concentrator a guest's line dials, on the
-# host, its card on QEMU's datagram network (Q-157).
-atomos-provider-simulator = { workspace = true }
-
-[features]
-# The parts the acceptance tests boot come from Debian's archive the first
-# time, and are kept under the target directory after it (§5d rule 33). Off
-# by default so that an ordinary test run needs no network.
-network = []
-# The level 3 and 4 acceptance tests need QEMU and nested virtualisation, so
-# they are gated rather than skipped silently: the `effect` pipeline stage
-# turns this on, and reports a SKIP when the host cannot run them
-# (CONTRIBUTING.md §10).
-qemu = []
+# A blessed golden file's event heard by the test that blessed it, through
+# the one capture of a test (the golden module's tests).
+atomos-testkit-programs = { workspace = true }
 
 [lints]
 workspace = true

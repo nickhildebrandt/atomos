@@ -55,8 +55,10 @@ use std::time::Duration;
 
 use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Said, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    ClaimsTold, Machine, PoweredOn, Said, plain, user_network, workspace,
+};
 
 use crate::acceptance;
 use crate::acceptance::booted::{
@@ -2681,14 +2683,15 @@ fn one_boot(
     // The one run of `swtpm_setup` its start made, as the testkit timed it
     // in the TPM's log: the last there.
     let tpm = atomos_qemu::tpm::Tpm::named(one, "tpm").expect("the machine's TPM");
-    let manufactured = *atomos_testkit::qemu::manufacturing_took(
+    let manufactured = *atomos_testkit_machines::qemu::manufacturing_took(
         &std::fs::read_to_string(tpm.log()).expect("its TPM's log"),
     )
     .last()
     .expect("its start's run of swtpm_setup, timed in its TPM's log");
     let met = Contention::now();
-    let stretch = atomos_testkit::timed::slowest(&plain(&powered_on.watched().said()), took)
-        .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
+    let stretch =
+        atomos_testkit_machines::timed::slowest(&plain(&powered_on.watched().said()), took)
+            .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
     println!(
         "{named} on {processors} processor(s): the compositor served {took:?} after the \
          kernel started\n  its slowest stretch: {stretch}\n  the load it met: {met}\n  its \

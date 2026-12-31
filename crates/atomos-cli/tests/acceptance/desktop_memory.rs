@@ -39,8 +39,8 @@ use std::time::{Duration, Instant};
 
 use atomos_config::memory::Shares;
 use atomos_hardware_harness::claims::{gpu, memory};
-use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, PoweredOn, plain};
 
 use super::booted::{it_handed_over, tail};
 use super::desktop::{DesktopMachine, as_ada, quoted, unit_property};
@@ -888,7 +888,7 @@ fn every_part_drawn(machine: &Machine) {
         switcher_list_shown,
     };
 
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+    atomos_testkit_machines::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     machine
         .press(&["meta_l"])
@@ -900,7 +900,7 @@ fn every_part_drawn(machine: &Machine) {
     first_screen_that(machine, &desktop_shown_criterion(), desktop_shown);
     let mut qmp = machine.monitor().expect("QMP");
     for (key, down) in [("alt", true), ("tab", true), ("tab", false)] {
-        atomos_testkit::screen::hold(&mut qmp, key, down)
+        atomos_testkit_machines::screen::hold(&mut qmp, key, down)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     // The monitor takes one client at a time: the screen is looked at
@@ -908,7 +908,7 @@ fn every_part_drawn(machine: &Machine) {
     drop(qmp);
     first_screen_that(machine, "the switcher's list", switcher_list_shown);
     let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+    atomos_testkit_machines::screen::hold(&mut qmp, "alt", false)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     first_screen_that(machine, "the switcher's list gone", |now| {

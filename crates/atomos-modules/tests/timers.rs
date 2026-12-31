@@ -499,7 +499,7 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
             .expect("written");
         std::fs::write(directory.join(name), unit).expect("the unit is written");
     }
-    let argv = atomos_testkit::systemd::verify(&[
+    let argv = atomos_testkit_oracles::systemd::verify(&[
         directory.join("thing.timer"),
         directory.join("thing.service"),
     ]);

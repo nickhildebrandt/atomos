@@ -18,8 +18,8 @@ a comment or a string is no test:
 - **Property**: a `proptest!` invocation, or `proptest::proptest!`, in any
   Rust file of the crate.
 - **Fuzz**: a target directly under `fuzz/targets/` that names the crate's
-  library by a path -- `atomos_x::..`, `use atomos_x` -- the name whole:
-  a target of `atomos_x_model` fuzzes the model, not `atomos-x`.
+  library by a path -- `<library>::..`, `use <library>` -- the name whole:
+  a target of `<library>_model` fuzzes the model, not `<library>`'s crate.
 
 The kinds of a module -- its golden cases, its oracle, its claims and their
 breakers, its scenario and its fault injections -- are each module's row in
@@ -235,6 +235,13 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-text | yes | yes | no -- its tests compare every code point of the whole code space, which a property test would only sample; the generator of the table they read is property-tested in atomos-conformance | no -- it reads no input: its data is compiled in, and the database's reader is fuzzed through atomos-conformance (`read_character_database`) |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
+| atomos-testkit-bus | yes | yes | no -- its bus and logind are driven through scenarios and held to dbus-daemon and systemd's logind as oracles; what it reads on the bus is atomos-dbus's reader, held by that crate's property tests | no -- it reads no format of its own: a message on the bus is atomos-dbus's to read, which is fuzzed |
+| atomos-testkit-machines | yes | yes | yes | yes |
+| atomos-testkit-network | yes | yes | yes | no -- it reads no format of its own: the kernel's socket diagnostics and route messages are atomos-netlink's to read, which read_socket_diagnostics and the netlink targets fuzz |
+| atomos-testkit-oracles | yes | yes | yes | yes |
+| atomos-testkit-programs | yes | yes | yes | yes |
+| atomos-testkit-servers | yes | no -- each server is stood up by the tests of the crates it serves, and held by its own unit tests | no -- a request is read by HTTP/1.1's one reader, atomos-http, held by that crate's property tests | yes |
+| atomos-testkit-simulation | yes | yes | yes | no -- it reads no input: a schedule is drawn from a seed, and its property tests draw the seeds |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-firewall | yes | yes | yes | yes |
 | atomos-firewall-interface | yes | yes | yes | yes |

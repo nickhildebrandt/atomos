@@ -71,7 +71,7 @@ const CANTARELL: &str = "/usr/share/fonts/opentype/cantarell";
 
 /// The pinned environment's root, where the image's packages are laid out.
 fn laid_root() -> PathBuf {
-    atomos_testkit::oracle::path("/")
+    atomos_testkit_oracles::oracle::path("/")
 }
 
 /// A configuration of fontconfig for the packages laid out beneath `root`,
@@ -106,7 +106,7 @@ fn digest(path: &Path) -> String {
 /// configuration `configuration`, each path beneath `root` said as the
 /// image has it.
 fn pinned_said(root: &Path, configuration: &Path, program: &str, arguments: &[&str]) -> String {
-    let out = atomos_testkit::run::pinned(program)
+    let out = atomos_testkit_oracles::oracle::pinned(program)
         .args(arguments)
         .env("FONTCONFIG_FILE", configuration)
         .output()

@@ -59,9 +59,9 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall_process::proc_pid::{self, Stat, ThreadFile};
 use atomos_test_harness::{Arguments, Threads, Trial};
-use atomos_testkit::bus::{self, Bus, Configuration};
-use atomos_testkit::run::orphanless;
+use atomos_testkit::run::{self, orphanless};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 use gtk::prelude::*;
 
 use crate::display::{self, Display};
@@ -457,7 +457,7 @@ impl Harness {
             .env_clear()
             .envs(kept(std::env::vars_os()))
             .envs(display.environment())
-            .envs(system.map(|bus| (bus::SYSTEM_BUS, bus.address())))
+            .envs(system.map(|bus| (run::SYSTEM_BUS, bus.address())))
             .env(CHILD, "1")
             .env(RECORD, record);
         if let Some((capture, faces)) = &self.references {

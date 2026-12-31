@@ -1222,7 +1222,7 @@ pub(crate) mod tests {
             // write of a request nobody reads any more is no failure -- the
             // client's output says what it did. The client is the pinned
             // environment's, an oracle's, never the machine's.
-            let words = atomos_testkit::oracle::words("openssl");
+            let words = atomos_testkit_oracles::oracle::words("openssl");
             let (program, first) = words.split_first().expect("a program");
             let ran = atomos_testkit::run::Run::new(program)
                 .args(first)

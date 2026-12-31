@@ -742,7 +742,7 @@ echo 'test closes ... ok'
         let root = directory.path().join("repository");
         held_with_proof(&root, false);
         let program = directory.path().join("window-0123456789abcdef");
-        atomos_testkit::executable::write(&program, FLAKY, 0o755);
+        atomos_testkit_programs::executable::write(&program, FLAKY, 0o755);
         let mark = directory.path().join("ran-once");
         let run = failed_run(
             directory.path(),
@@ -766,7 +766,7 @@ echo 'test closes ... ok'
         let root = directory.path().join("repository");
         held_in_quarantine(&root);
         let program = directory.path().join("window-0123456789abcdef");
-        atomos_testkit::executable::write(&program, FLAKY, 0o755);
+        atomos_testkit_programs::executable::write(&program, FLAKY, 0o755);
         let mark = directory.path().join("ran-once");
         let run = failed_run(
             directory.path(),
@@ -877,7 +877,7 @@ exit 101
         let root = directory.path().join("repository");
         std::fs::create_dir_all(&root).expect("made");
         let program = directory.path().join("window-0123456789abcdef");
-        atomos_testkit::executable::write(&program, BROKEN, 0o755);
+        atomos_testkit_programs::executable::write(&program, BROKEN, 0o755);
         let run = failed_run(directory.path(), &program, "");
         std::fs::write(
             run.join("affected-legacy.log"),
@@ -923,7 +923,7 @@ exit 101
         let root = directory.path().join("repository");
         std::fs::create_dir_all(&root).expect("made");
         let program = directory.path().join("window-0123456789abcdef");
-        atomos_testkit::executable::write(&program, BROKEN, 0o755);
+        atomos_testkit_programs::executable::write(&program, BROKEN, 0o755);
         let run = failed_run(directory.path(), &program, "");
         std::fs::write(
             run.join("affected-legacy.log"),
@@ -1011,7 +1011,7 @@ exit 101
         let root = directory.path().join("repository");
         held_in_quarantine(&root);
         let program = directory.path().join("window-0123456789abcdef");
-        atomos_testkit::executable::write(&program, SEEDED, 0o755);
+        atomos_testkit_programs::executable::write(&program, SEEDED, 0o755);
         let run = failed_run(directory.path(), &program, "\"PROPTEST_RNG_SEED\":\"42\"");
         let verdict = judged(&root, &run);
         assert_eq!(verdict.quarantined, None);
@@ -1053,7 +1053,7 @@ exit 101
             "{why}"
         );
         let program = directory.path().join("window-0123456789abcdef");
-        atomos_testkit::executable::write(&program, FLAKY, 0o755);
+        atomos_testkit_programs::executable::write(&program, FLAKY, 0o755);
         let mark = directory.path().join("ran-once");
         let run = failed_run(
             directory.path(),

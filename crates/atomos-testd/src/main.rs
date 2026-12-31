@@ -1355,7 +1355,7 @@ mod tests {
             directory.path().join("systemctl"),
             directory.path().join("log"),
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemctl,
             format!(
                 "#!/bin/sh\necho \"$*\" >> {log}\n[ \"$1\" = reboot ] || {{ echo refused >&2; \
@@ -1370,7 +1370,7 @@ mod tests {
             panic!("no step restarts a unit here");
         };
         let zfs = directory.path().join("zfs");
-        atomos_testkit::executable::write(&zfs, "#!/bin/sh\necho tank/k3s\n", 0o755);
+        atomos_testkit_programs::executable::write(&zfs, "#!/bin/sh\necho tank/k3s\n", 0o755);
         let marks = crate::alone::Machine {
             zfs: zfs.to_str().expect("a path in UTF-8"),
             systemctl,

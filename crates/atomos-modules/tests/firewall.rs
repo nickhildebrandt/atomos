@@ -2201,7 +2201,7 @@ fn nftables_accepts(what: &str, written: &str) {
         // need not carry -- the environment's, laid over the machine's.
         .arg(format!(
             "{}; exec /usr/sbin/nft --check --file \"$1\"",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         ))
         .arg("sh")
         .arg(path)
@@ -2336,7 +2336,10 @@ fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
                 "sh",
                 "-c",
             ])
-            .arg(format!("{}\n. \"$0\"", atomos_testkit::oracle::laid_over()))
+            .arg(format!(
+                "{}\n. \"$0\"",
+                atomos_testkit_oracles::oracle::laid_over()
+            ))
             .arg(script)
             .arg(temporary.path())
             .arg(pipes.path())
@@ -2427,7 +2430,7 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
     // the environment's, laid over the machine's first (decision 0077).
     let mut script = format!(
         "PATH=/usr/sbin:/usr/bin:/bin\n{}\nnft --file \"$1\" || exit 1\n",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     for argv in commands {
         let (program, arguments) = argv.split_first().expect("a command has a program");

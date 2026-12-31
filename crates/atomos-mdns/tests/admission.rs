@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The admission's word on this machine's own addresses (M12.75), in a
-//! network of the target's own (`atomos_testkit::network_namespace`,
+//! network of the target's own (`atomos_testkit_network::network_namespace`,
 //! CONTRIBUTING §5d rule 33): the loopback, and on it the addresses the
 //! test gives the machine -- one IPv4 and one IPv6 address of the local
 //! network, as a machine holds its card's. No route leads out of it, so the
@@ -12,7 +12,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::process::ExitCode;
 
 use atomos_mdns::admission::{admits, is_local, is_own};
-use atomos_testkit::namespaces::Test;
+use atomos_testkit_network::namespaces::Test;
 
 /// The machine's own addresses in the test's network: a private IPv4
 /// address (RFC 1918) and a unique local IPv6 one (RFC 4193), both of the
@@ -65,7 +65,7 @@ fn an_address_is_admitted_where_it_is_local_and_not_the_machine_s_own() {
 }
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run_holding(&[], &OWN, TESTS)
+    atomos_testkit_network::network_namespace::run_holding(&[], &OWN, TESTS)
 }
 
 /// This target's tests, each named as its function is.

@@ -999,11 +999,11 @@ const OPTIONS: [&str; 7] = [
 fn asked(program: &str, arguments: &[&str], folder: &Path) -> String {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     // Named, and a directory with its usr: laid_over has seen to both.
     let environment =
-        std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).map_or_default(PathBuf::from);
+        std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT).map_or_default(PathBuf::from);
     let (_, runs) = ASKED
         .iter()
         .find(|(name, _)| *name == program)

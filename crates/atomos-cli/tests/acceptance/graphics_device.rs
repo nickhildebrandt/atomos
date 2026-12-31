@@ -26,9 +26,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_CONSOLE_SWITCHES_FILTERED, COMPOSITOR_SERVING, COMPOSITOR_SESSION_AWAY,
     COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
 };
-use atomos_testkit::qemu::{Machine, Transcript, plain};
-use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Transcript, plain};
+use atomos_testkit_machines::screen::Picture;
 
 use super::booted::tail;
 use super::compositor;

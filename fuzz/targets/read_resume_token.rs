@@ -47,7 +47,7 @@ fn exercise(data: &[u8]) {
 /// last whole word not counted.
 fn token_of(packed: &[u8]) -> String {
     let compressed =
-        atomos_testkit::zfs_answers::resume_record(packed).expect("compressed in memory");
+        atomos_testkit_oracles::zfs_answers::resume_record(packed).expect("compressed in memory");
     let (words, _) = compressed.as_chunks::<4>();
     let checksum = words.iter().fold(0_u64, |sum, word| {
         sum.wrapping_add(u64::from(u32::from_le_bytes(*word)))

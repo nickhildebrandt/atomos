@@ -54,7 +54,7 @@ fn begun_once_started<R: Send>(
     progress: &dyn atomos_engine::progress::Progress,
     run: impl FnOnce() -> Result<R, sandbox::Error> + Send,
 ) -> Result<R, sandbox::Error> {
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     std::thread::scope(|scope| {
         let running = scope.spawn(atomos_journal::event::inherited(run));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();

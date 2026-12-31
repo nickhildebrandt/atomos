@@ -294,7 +294,7 @@ mod tests {
         );
         std::fs::create_dir(nodes.join("8:2")).expect("no device");
         assert!(said((8, 2), &[]).contains("is neither a disk nor a file"));
-        let Some(device) = atomos_testkit::disks::a_disk_of_this_machine() else {
+        let Some(device) = atomos_testkit_machines::disks::a_disk_of_this_machine() else {
             return;
         };
         let rdev =

@@ -983,7 +983,7 @@ fn ended(mut child: Child) -> String {
 
 /// The scene on a headless session of this compositor, once its client
 /// says it is ready, a few frames later.
-fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
+fn on_this_compositor(backdrop: &str) -> atomos_testkit_machines::screen::Picture {
     let (runtime, listener) = listening();
     let (width, height) = SCENE_SIZE;
     let screen = Headless::new(
@@ -1040,7 +1040,7 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
         Some(Ground::Input),
         "the scene's window raised by the person's switch"
     );
-    atomos_testkit::screen::Picture {
+    atomos_testkit_machines::screen::Picture {
         width: usize::try_from(width).expect("a width"),
         height: usize::try_from(height).expect("a height"),
         pixels: rgba
@@ -1054,7 +1054,10 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
 
 /// The scene under Mutter, on the display `WAYLAND_DISPLAY` names, read
 /// from `framebuffer`, the Xvfb screen nested Mutter shows on.
-fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit::screen::Picture {
+fn under_mutter(
+    backdrop: &str,
+    framebuffer: &std::path::Path,
+) -> atomos_testkit_machines::screen::Picture {
     let runtime = tempfile::tempdir().expect("a runtime directory");
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
@@ -1089,7 +1092,7 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
 /// big-endian words, the window's name, the colour map, then the pixels,
 /// 32 bits each in the order the header says, red, green and blue by its
 /// masks.
-fn xwd(bytes: &[u8]) -> atomos_testkit::screen::Picture {
+fn xwd(bytes: &[u8]) -> atomos_testkit_machines::screen::Picture {
     let word = |index: usize| {
         let at = index * 4;
         usize::try_from(u32::from_be_bytes(
@@ -1122,7 +1125,7 @@ fn xwd(bytes: &[u8]) -> atomos_testkit::screen::Picture {
             ]
         })
         .collect();
-    atomos_testkit::screen::Picture {
+    atomos_testkit_machines::screen::Picture {
         width,
         height,
         pixels,
@@ -1132,7 +1135,7 @@ fn xwd(bytes: &[u8]) -> atomos_testkit::screen::Picture {
 /// The smallest rectangle, `(left, top, right, bottom)` exclusive, holding
 /// every pixel of `picture` that is exactly `colour`.
 fn bounds(
-    picture: &atomos_testkit::screen::Picture,
+    picture: &atomos_testkit_machines::screen::Picture,
     colour: [u8; 3],
 ) -> Option<(usize, usize, usize, usize)> {
     picture
@@ -1151,17 +1154,17 @@ fn bounds(
 /// The part of `picture` of `width` x `height` whose top left corner is at
 /// `x`, `y`.
 fn cut(
-    picture: &atomos_testkit::screen::Picture,
+    picture: &atomos_testkit_machines::screen::Picture,
     (x, y): (usize, usize),
     (width, height): (usize, usize),
-) -> atomos_testkit::screen::Picture {
+) -> atomos_testkit_machines::screen::Picture {
     assert!(
         x + width <= picture.width && y + height <= picture.height,
         "{width}x{height} at {x},{y} is not on the {}x{} screen",
         picture.width,
         picture.height
     );
-    atomos_testkit::screen::Picture {
+    atomos_testkit_machines::screen::Picture {
         width,
         height,
         pixels: (y..y + height)
@@ -1179,8 +1182,8 @@ fn cut(
 /// corners with their shadow, and the popover's top left and bottom right
 /// corners and its arrow.
 fn parts(
-    picture: &atomos_testkit::screen::Picture,
-) -> Vec<(&'static str, atomos_testkit::screen::Picture)> {
+    picture: &atomos_testkit_machines::screen::Picture,
+) -> Vec<(&'static str, atomos_testkit_machines::screen::Picture)> {
     let (title, body, popover) = (
         bounds(picture, TITLE).expect("the window's title bar on the screen"),
         bounds(picture, BODY).expect("the window's body on the screen"),
@@ -1220,7 +1223,7 @@ fn parts(
 /// How far a shadow reaches from `from` in the direction `step`: the pixels
 /// until the first that is the backdrop's colour within one level.
 fn reach(
-    picture: &atomos_testkit::screen::Picture,
+    picture: &atomos_testkit_machines::screen::Picture,
     from: (usize, usize),
     step: (isize, isize),
     backdrop: [u8; 3],
@@ -1239,7 +1242,7 @@ fn reach(
 
 /// What the shadows of `picture` reach: below the window's body, right of
 /// it, and below the popover.
-fn reaches(picture: &atomos_testkit::screen::Picture, backdrop: [u8; 3]) -> [usize; 3] {
+fn reaches(picture: &atomos_testkit_machines::screen::Picture, backdrop: [u8; 3]) -> [usize; 3] {
     let body = bounds(picture, BODY).expect("the window's body");
     let popover = bounds(picture, POPOVER).expect("the popover");
     [
@@ -1257,8 +1260,8 @@ fn reaches(picture: &atomos_testkit::screen::Picture, backdrop: [u8; 3]) -> [usi
 /// The largest and the mean difference of a channel between two pictures
 /// of one size.
 fn difference(
-    one: &atomos_testkit::screen::Picture,
-    two: &atomos_testkit::screen::Picture,
+    one: &atomos_testkit_machines::screen::Picture,
+    two: &atomos_testkit_machines::screen::Picture,
 ) -> (u8, f64) {
     let channels: Vec<u8> = one
         .pixels
@@ -1299,13 +1302,13 @@ fn a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them() {
         for (part, drawn) in parts(&picture) {
             let file = shadows_reference(backdrop, part);
             if reference.is_some() {
-                let held = atomos_testkit::screen::held_to(&drawn, &file, 0)
+                let held = atomos_testkit_machines::screen::held_to(&drawn, &file, 0)
                     .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
                 println!("{backdrop} {part} under Mutter: {held}");
                 assert!(held.holds(), "{backdrop} {part} under Mutter: {held}");
                 continue;
             }
-            let mutter = atomos_testkit::screen::reference(&file, MUTTER_REFERENCE)
+            let mutter = atomos_testkit_machines::screen::reference(&file, MUTTER_REFERENCE)
                 .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
             let (largest, mean) = difference(&drawn, &mutter);
             println!("{backdrop} {part}: largest {largest}, mean {mean:.3}");
@@ -1340,7 +1343,7 @@ fn the_references_are_taken_from_the_one_mutter_they_are_of_and_no_other() {
     let programs = tempfile::tempdir().expect("a directory of the test's own");
     let started = programs.path().join("started");
     let program = |name: &str, body: &str| {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             programs.path().join(name),
             format!("#!/bin/sh\n{body}\n"),
             0o755,

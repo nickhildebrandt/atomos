@@ -562,10 +562,10 @@ mod tests {
         text
     }
 
-    /// A checkout: `crates/atomos-a` and `crates/atomos-b` adopt `lib` at
-    /// 1.0.0, the second cutting its file from the first's, `crates/atomos-p`
-    /// is generated from a Git upstream by two commands, and the locks pin
-    /// `dep` 0.1.0.
+    /// A checkout: its crates `atomos-a` and `atomos-b` adopt `lib` at 1.0.0,
+    /// the second cutting its file from the first's, its crate `atomos-p` is
+    /// generated from a Git upstream by two commands, and the locks pin `dep`
+    /// 0.1.0.
     fn checkout(root: &Path) {
         let adopted = |name: &str| {
             format!(

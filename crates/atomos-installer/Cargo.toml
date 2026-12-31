@@ -63,6 +63,9 @@ atomos-test-harness = { workspace = true }
 # A whole disk of the machine a test runs on, which a test that is not root
 # is refused writing onto.
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `disks`, `secure_boot`, `uki` (§5d
+# rule 3).
+atomos-testkit-machines = { workspace = true }
 # Its readers held to any input (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

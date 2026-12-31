@@ -8,7 +8,8 @@
 
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
-    let linked = atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos")).expect("the program");
+    let linked =
+        atomos_testkit_programs::linked::read(env!("CARGO_BIN_EXE_atomos")).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library, compression four ways -- bzip2 for a recipe's release
     // (roadmap M24.4) -- the allocator and OpenSSL.

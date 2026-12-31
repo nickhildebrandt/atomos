@@ -40,9 +40,9 @@ use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 use atomos_test_harness::Threads;
-use atomos_testkit::heard::Heard;
 use atomos_testkit::read_only::{ReadOnly, directories};
-use atomos_testkit::served::Served;
+use atomos_testkit_programs::heard::Heard;
+use atomos_testkit_servers::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
 use common::offline::{
@@ -713,7 +713,7 @@ fn in_a_run(work: &Path) {
 fn installs_and_says(work: &Path) {
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&outcome);
 
@@ -948,7 +948,7 @@ fn from_the_cache_without_a_sandbox(work: &Path) {
     let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
     let first = finished(&first);
 
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let again =
         without_a_sandbox(|| a_whole_build(work, &cache, Building::of(served.root(), lock)));
     let built = finished(&again);

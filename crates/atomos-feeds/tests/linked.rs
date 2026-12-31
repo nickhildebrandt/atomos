@@ -8,8 +8,8 @@
 
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
-    let linked =
-        atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos-feeds")).expect("the program");
+    let linked = atomos_testkit_programs::linked::read(env!("CARGO_BIN_EXE_atomos-feeds"))
+        .expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library and OpenSSL, which the threats module installs for its
     // HTTPS, and zlib, which unpacks DB-IP's database (decision 0092).

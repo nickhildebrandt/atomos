@@ -494,7 +494,7 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
 /// What names the directory the caller keeps the machines' consoles of
 /// every run in (the manual's "How a machine is tested", "The machines'
 /// consoles"): the test harness's, which takes them into its record
-/// (atomos-testkit's `evidence`).
+/// (atomos-testkit-machines' `evidence`).
 pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
@@ -906,7 +906,7 @@ pub(super) mod tests {
         // callers (one that names a directory, one that does not, one whose
         // directory is in the way). Oracle: the copies at the run's paths,
         // byte for byte, and the variable's one name with the harness's.
-        assert_eq!(super::CONSOLES, atomos_testkit::evidence::CONSOLES);
+        assert_eq!(super::CONSOLES, atomos_testkit_machines::evidence::CONSOLES);
         let directory = tempfile::tempdir().expect("a directory");
         let run = directory.path().join("cache/test/a1b2");
         std::fs::create_dir_all(run.join("beside")).expect("made");
@@ -1053,7 +1053,7 @@ pub(super) mod tests {
             .prefix("atomos-around-")
             .tempdir()
             .expect("a directory of the test's own");
-        let uki = atomos_testkit::uki::of_version("20261214t0900z", "the machine's");
+        let uki = atomos_testkit_machines::uki::of_version("20261214t0900z", "the machine's");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let system = a_system(&image, &written);
@@ -1145,7 +1145,7 @@ pub(super) mod tests {
         let data = crate::testing::stand_in::partitions(&world.partitions).expect("drawn");
         let listed =
             atomos_installer::layout::listed(&data, atomos_image::disk::Transport::Internal);
-        let uki = atomos_testkit::uki::of_version("20261214t0900z", "the machine's");
+        let uki = atomos_testkit_machines::uki::of_version("20261214t0900z", "the machine's");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let system = a_system(&image, &written);
@@ -1174,7 +1174,7 @@ pub(super) mod tests {
         )
         .expect("written");
         assert!(
-            atomos_testkit::sparse::same_bytes(&tested, &installed),
+            atomos_testkit_machines::sparse::same_bytes(&tested, &installed),
             "the test's disk is not the installer's"
         );
     }
@@ -1198,9 +1198,9 @@ pub(super) mod tests {
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let (built, update, test) = (
-            atomos_testkit::uki::of_version("20261214t0900z", "the build's"),
-            atomos_testkit::uki::of_version("20261215t0900z", "the update's"),
-            atomos_testkit::uki::of_version("20261215t0900z", "the test image"),
+            atomos_testkit_machines::uki::of_version("20261214t0900z", "the build's"),
+            atomos_testkit_machines::uki::of_version("20261215t0900z", "the update's"),
+            atomos_testkit_machines::uki::of_version("20261215t0900z", "the test image"),
         );
         let updated = [atomos_fat::write::File {
             path: "EFI/Linux/atomos_20261215t0900z+3-0.efi",
@@ -2482,7 +2482,7 @@ pub(super) mod tests {
         .map(|(section, data)| Payload { section, data })
         .collect();
         let (mut uki, opened) = open(
-            &atomos_testkit::uki::stub(),
+            &atomos_testkit_machines::uki::stub(),
             &payloads,
             Section::Initrd,
             &[],

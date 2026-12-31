@@ -25,7 +25,7 @@
 
 use atomos_image::admission;
 use atomos_image::signed_data::{Signatory, Vouching};
-use atomos_testkit::secure_boot::PROJECT;
+use atomos_testkit_machines::secure_boot::PROJECT;
 
 /// The project's certificate, believed.
 static SIGNERS: std::sync::LazyLock<Vouching> = std::sync::LazyLock::new(|| {

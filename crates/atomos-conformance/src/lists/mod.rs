@@ -971,10 +971,11 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
     }
     let lists_parent = read_lists(change.parent);
     let renames = renames([change.before, change.tree]);
+    let moved = moved_from(&lists_before, &now, change.before, &renames);
     findings.extend(figures_risen(
         (&lists_before, &lists_parent),
         &now,
-        &granted,
+        (&granted, &moved),
         &renames,
     ));
     findings
@@ -1331,26 +1332,9 @@ fn against_the_list_before(
         .filter(|row| was_breach(row))
         .collect();
     for row in added {
-        // A subject renamed: the gone row's every column but its subject
-        // kept -- its debt, its grant, its reason and its keyed columns.
-        let debt = |gone: &&Row| {
-            (
-                &gone.until,
-                &gone.ended_by,
-                &gone.granted,
-                &gone.why,
-                &gone.keyed,
-            ) == (
-                &row.until,
-                &row.ended_by,
-                &row.granted,
-                &row.why,
-                &row.keyed,
-            )
-        };
         if let Some(at) = gone
             .iter()
-            .position(debt)
+            .position(|gone| renamed(gone, row))
             .filter(|_| !UNRENAMED.contains(&path))
         {
             gone.remove(at);
@@ -1530,6 +1514,86 @@ fn figures(
     sums
 }
 
+/// Whether `row` takes the place of the row `gone` as a subject renamed:
+/// the gone row's every column but its subject kept -- its debt, its
+/// grant and its keyed columns, and its reason, word for word or with the
+/// old subject's name, where it says it, written as the new one's: a row
+/// of `atomos-a` whose reason says "a test of atomos-a" goes on as a row of
+/// `atomos-b` saying "a test of atomos-b".
+fn renamed(gone: &Row, row: &Row) -> bool {
+    (&gone.until, &gone.ended_by, &gone.granted, &gone.keyed)
+        == (&row.until, &row.ended_by, &row.granted, &row.keyed)
+        && (gone.why == row.why || gone.why.replace(&gone.first, &row.first) == row.why)
+}
+
+/// The rows moved into a crate the step brings in, by their list and line:
+/// the crate each counts to and that crate as it is shown ([`moved_from`]).
+type Moved<'a> = BTreeMap<(&'a str, usize), (String, String)>;
+
+/// The crate each row of the step's lists `now` counts to where it moved
+/// with its file out of a crate into one the step brings in, by its list
+/// and line: the crate it counted to ([`crate_named`]) and that crate as
+/// the tree before shows it ([`crate_of`]). Such a row takes the place of
+/// a row gone from its list before (`lists_before`) as a subject renamed
+/// does ([`renamed`]), its figure kept too, at the same path within its
+/// crate, and its crate is a new one: no manifest of it in the tree
+/// `before`, as a crate's modules go into crates of their own (roadmap
+/// M0.655). It carries its figure with it and raises neither crate's sum;
+/// a row of a crate the tree before has is new where it stands, whatever
+/// went elsewhere.
+fn moved_from<'a>(
+    lists_before: &BTreeMap<String, Read>,
+    now: &'a BTreeMap<String, Read>,
+    before: &Tree,
+    renames: &BTreeMap<String, String>,
+) -> Moved<'a> {
+    let mut moved = BTreeMap::new();
+    for (path, read) in now {
+        let Some(listed) = lists_before.get(path) else {
+            continue;
+        };
+        let subjects = |rows: &[Row]| -> BTreeSet<String> {
+            rows.iter().map(|row| row.subject.clone()).collect()
+        };
+        let (was, is) = (subjects(&listed.rows), subjects(&read.rows));
+        let mut gone: Vec<&Row> = listed
+            .rows
+            .iter()
+            .filter(|row| row.figure.is_some() && !is.contains(&row.subject))
+            .collect();
+        for row in read
+            .rows
+            .iter()
+            .filter(|row| row.figure.is_some() && !was.contains(&row.subject))
+        {
+            let Some(into) = crate::domains::in_crate(&row.first) else {
+                continue;
+            };
+            if before
+                .file(&format!("{}/Cargo.toml", into.directory))
+                .is_some()
+            {
+                continue;
+            }
+            let at = gone.iter().position(|gone| {
+                gone.figure == row.figure
+                    && renamed(gone, row)
+                    && crate::domains::in_crate(&gone.first).is_some_and(|from| {
+                        from.within == into.within && from.directory != into.directory
+                    })
+            });
+            if let Some(at) = at {
+                let gone = gone.remove(at);
+                moved.insert(
+                    (path.as_str(), row.line),
+                    (crate_named(&gone.first, renames), crate_of(&gone.first)),
+                );
+            }
+        }
+    }
+    moved
+}
+
 /// The findings of every crate whose figure rose against the tree before
 /// by more than its rows granted in the change raised it (`granted`, each
 /// row's rise by its line, by list). The tree before is read twice: as the
@@ -1540,11 +1604,13 @@ fn figures(
 /// list before excepted whole in a unit (`# whole:`) and now counted in it
 /// is narrowed, not risen: it counts to neither sum. A crate is the same
 /// before and after the step by its name, `renames` the new names the
-/// trees declare ([`crate_named`]): across the move's own commit too.
+/// trees declare ([`crate_named`]): across the move's own commit too; and
+/// a row `moved` into a crate the step brings in counts to the crate it
+/// counted to, and is said by it ([`moved_from`]).
 fn figures_risen(
     (lists_before, lists_parent): (&BTreeMap<String, Read>, &BTreeMap<String, Read>),
     now: &BTreeMap<String, Read>,
-    granted: &BTreeMap<&str, BTreeMap<usize, u64>>,
+    (granted, moved): (&BTreeMap<&str, BTreeMap<usize, u64>>, &Moved<'_>),
     renames: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
     let mut whole: BTreeSet<(&str, &str)> = BTreeSet::new();
@@ -1567,15 +1633,21 @@ fn figures_risen(
             if whole.contains(&(unit.as_str(), row.first.as_str())) {
                 continue;
             }
-            let sum = sums
-                .entry((unit.clone(), crate_named(&row.first, renames)))
-                .or_default();
-            sum.shown = crate_of(&row.first);
+            let place = (path.as_str(), row.line);
+            let (krate, shown) = moved
+                .get(&place)
+                .cloned()
+                .unwrap_or_else(|| (crate_named(&row.first, renames), crate_of(&row.first)));
+            let sum = sums.entry((unit.clone(), krate)).or_default();
+            sum.shown = shown;
             sum.head = sum.head.saturating_add(*figure);
-            sum.first.get_or_insert((path.as_str(), row.line));
+            sum.first.get_or_insert(place);
+            // A moved row raises nothing: a grant on it, its whole figure
+            // read as a rise by its new subject, widens no sum.
             if let Some(rise) = granted
                 .get(path.as_str())
                 .and_then(|rises| rises.get(&row.line))
+                .filter(|_| !moved.contains_key(&place))
             {
                 sum.granted = sum.granted.saturating_add(*rise);
             }
@@ -1680,7 +1752,8 @@ mod tests {
         /// Property (metamorphic, over the comparison of C-LISTS-2): a list
         /// equal to its base breaks nothing; one shrunk from it -- rows
         /// taken off, figures lowered -- breaks nothing; one whose rows are
-        /// renamed, each debt kept, breaks nothing; one breach more,
+        /// renamed, each debt kept, breaks nothing, whether within its
+        /// crate or moved into another with its file; one breach more,
         /// ungranted, always does.
         /// Verifies: C-LISTS-2
         #[test]
@@ -1706,6 +1779,8 @@ mod tests {
             prop_assert_eq!(against(&base, &shrunk), Vec::<String>::new());
             let renamed = figures(numbered()).replace("/src/x", "/src/renamed");
             prop_assert_eq!(against(&base, &renamed), Vec::<String>::new());
+            let moved = figures(numbered()).replace("crates/c", "crates/moved-c");
+            prop_assert_eq!(against(&base, &moved), Vec::<String>::new());
             let grown = format!(
                 "{base}crates/new/src/x.rs\t0\tuntil: 2027-01-31\trow: M0.8\twhy\n"
             );
@@ -1744,6 +1819,96 @@ mod tests {
                     finding
                 );
             }
+        }
+    }
+
+    /// Equivalence classes of a renamed row's reason: kept word for word;
+    /// naming its subject, written with the new name; changed otherwise.
+    /// Oracle: C-LISTS-2's statement, a subject renamed keeps its every
+    /// other column -- a reason that names its subject names it as it is.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_renamed_row_s_reason_may_name_its_subject_by_its_new_name_alone() {
+        let list = |path: &str, why: &str| {
+            format!(
+                "# kind: exceptions\n# columns:\tpath\t#lines\twhy\n\
+                 {path}\t1\tuntil: 2027-01-31\trow: M0.8\t{why}\n"
+            )
+        };
+        let base = list("crates/c0/src/x.rs", "read by crates/c0/src/x.rs alone");
+        for why in [
+            "read by crates/c0/src/x.rs alone",
+            "read by crates/c0/src/y.rs alone",
+        ] {
+            assert_eq!(
+                against(&base, &list("crates/c0/src/y.rs", why)),
+                Vec::<String>::new(),
+                "{why}"
+            );
+        }
+        let found = against(&base, &list("crates/c0/src/y.rs", "read by another alone"));
+        assert!(
+            found
+                .iter()
+                .any(|finding| finding.contains("is a breach the list before had not")),
+            "{found:?}"
+        );
+    }
+
+    /// Equivalence classes of a row whose file moves to another crate: into
+    /// a crate the step brings in, at the same path within it; into a crate
+    /// the tree before has; into a new crate at another path; out of every
+    /// crate, into a place of its own. Oracle:
+    /// C-LISTS-2's statement, a crate's figure rises only by the owner's
+    /// grant -- a crate split off another carries its rows' figures, and
+    /// nothing else moves one.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_row_carries_its_figure_only_into_a_crate_split_off_at_its_place() {
+        let tree = |path: &str, crates: &[&str]| {
+            let mut tree = Tree::new();
+            tree.insert(
+                "ci/a.tsv",
+                format!(
+                    "# kind: exceptions\n# columns:\tpath\t#lines\twhy\n\
+                     {path}\t2\tuntil: 2027-01-31\trow: M0.8\twhy\n"
+                ),
+            );
+            for krate in crates {
+                tree.insert(format!("crates/{krate}/Cargo.toml"), "[package]\n");
+            }
+            tree
+        };
+        let base = tree("crates/atomos-a/src/x.rs", &["atomos-a", "atomos-b"]);
+        let judged = |path: &str| {
+            let now = tree(path, &["atomos-a", "atomos-b", "atomos-c"]);
+            let change = Change {
+                before: &base,
+                parent: &base,
+                tree: &now,
+                grants: &base,
+                earlier: &[&base],
+                today: crate::Day::from_unix_days(0),
+            };
+            let grown = BASE.compared.expect("C-LISTS-2 compares").grown;
+            grown(&change)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(judged("crates/atomos-c/src/x.rs"), Vec::<String>::new());
+        for path in [
+            "crates/atomos-b/src/x.rs",
+            "crates/atomos-c/src/y.rs",
+            "tools/src/x.rs",
+        ] {
+            let found = judged(path);
+            assert!(
+                found
+                    .iter()
+                    .any(|finding| finding.contains("raises the lines of")),
+                "{path}: {found:?}"
+            );
         }
     }
 

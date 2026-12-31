@@ -487,7 +487,7 @@ pub const JOURNAL_ON_THE_CONSOLE: (&str, &str) = (
 /// written"): the socket journald forwards every entry to, started as the
 /// port appears. A stop of the machine is judged from the journal only
 /// where its start, or its copier's ([`JOURNAL_COPIED`]), came before it
-/// (`atomos_testkit::stops`). Laid in the test's layer
+/// (`atomos_testkit_machines::stops`). Laid in the test's layer
 /// alone.
 pub const JOURNAL_HANDED: &str = "atomos-test-journal.socket";
 

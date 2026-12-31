@@ -445,7 +445,7 @@ fn fontconfig_configured(fc_cache: &str) -> (String, i32, String) {
     let directory = common::directory("fontconfig");
     let stand_in = directory.path().join("bin");
     std::fs::create_dir(&stand_in).expect("a directory for the stand-in");
-    atomos_testkit::executable::write(stand_in.join("fc-cache"), fc_cache, 0o755);
+    atomos_testkit_programs::executable::write(stand_in.join("fc-cache"), fc_cache, 0o755);
     let script = format!(
         "mount -t tmpfs tmpfs /var/log && mount -t tmpfs tmpfs /var/cache && \
          ln -s /dev/null /var/log/fontconfig.log && \

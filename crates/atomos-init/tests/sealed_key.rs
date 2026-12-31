@@ -3,7 +3,7 @@
 //! The SSH host key a machine keeps sealed on its ESP, held by PID 1 to how
 //! atomos seals it before anything opens it (decision 0065): held to
 //! credentials systemd 257 sealed itself, every way it seals one
-//! (`atomos_testkit::credentials`).
+//! (`atomos_testkit_oracles::credentials`).
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
@@ -12,10 +12,10 @@ use std::path::Path;
 use atomos_init::sealed_key::{
     BOUND, HOST_KEY, Handed, LARGEST, POLICED, Pcrs, Refusal, SHA256, Sealing, base64, check, hand,
 };
-use atomos_testkit::credentials::{
+use atomos_testkit::decision_table::{Condition, judge_by};
+use atomos_testkit_oracles::credentials::{
     HOST, HOST_AND_TPM2_WITH_PUBLIC_KEY, NULL, POLICY_KEY, SEALED as SEALED_SO, TPM2,
 };
-use atomos_testkit::decision_table::{Condition, judge_by};
 use proptest::prelude::*;
 
 /// Where the fixture sealed as atomos seals holds each field this reads,

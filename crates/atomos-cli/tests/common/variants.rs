@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The pairwise variants ([`atomos_testkit::variants`]) made ready as
+//! The pairwise variants ([`atomos_testkit_machines::variants`]) made ready as
 //! `atomos test` is handed one: written, their administrator admitted
 //! where they have a vault, the vault holding what they reference, and
 //! every choice their levels leave out written as recommended (decision
@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::variants::Variant;
+use atomos_testkit_machines::variants::Variant;
 
 /// What a variant's vault holds for each secret it references: base64, as
 /// a TSIG key is written, and long enough for a WLAN's passphrase.

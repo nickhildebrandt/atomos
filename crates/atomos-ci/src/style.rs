@@ -136,7 +136,7 @@ mod tests {
     /// standard error, and ends with `status`, written by a process of its
     /// own (§5d rule 36).
     fn program(path: &Path, output: &str, errors: &str, status: i32) {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             path,
             format!(
                 "#!/bin/sh\ncat <<'END'\n{output}END\ncat >&2 <<'END'\n{errors}END\nexit {status}\n"
@@ -237,7 +237,7 @@ mod tests {
         std::fs::write(root.join(CONFIGURATION), "").expect("written");
         let vale = root.join("vale");
         // A Vale that would run for a minute, were it not ended.
-        atomos_testkit::executable::write(&vale, "#!/bin/sh\nexec sleep 60\n", 0o755);
+        atomos_testkit_programs::executable::write(&vale, "#!/bin/sh\nexec sleep 60\n", 0o755);
         let asked = Arc::new(AtomicBool::new(true));
         let began = std::time::Instant::now();
         let (lines, outcome) = styled(root, &vale.to_string_lossy(), asked);

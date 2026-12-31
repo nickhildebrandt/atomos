@@ -1575,7 +1575,7 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
         std::fs::write(directory.join(name), unit).expect("the unit is written");
     }
     let files: Vec<_> = names.iter().map(|name| directory.join(name)).collect();
-    let argv = atomos_testkit::systemd::verify(&files);
+    let argv = atomos_testkit_oracles::systemd::verify(&files);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

@@ -131,7 +131,7 @@ fn systemd_verifies_the_socket_and_the_service() {
         ),
     )
     .expect("the service unit");
-    let argv = atomos_testkit::systemd::verify(&[&socket, &service]);
+    let argv = atomos_testkit_oracles::systemd::verify(&[&socket, &service]);
     let out = Run::new(&argv[0])
         .args(&argv[1..])
         .timeout(Timeout::Answer)

@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_provider_simulator::{Concentrator, Proof, Terms};
 use atomos_qemu::machine::{Card, Network, StaticAddress};
-use atomos_testkit::qemu::{Machine, card, user_network};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, card, user_network};
 
 use super::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_told,
@@ -222,7 +222,7 @@ pub(crate) const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
 /// The ids, or beginnings of ids ending in `/` or `:`, a list of what is
 /// not built names ([`atomos_test_world::selection::names`]): what a
 /// machine's daemon is told fails where it boots
-/// ([`atomos_testkit::qemu::failing`]), so that it does not wait for those
+/// ([`atomos_testkit_machines::qemu::failing`]), so that it does not wait for those
 /// to settle -- and the test still checks that each failed.
 pub(crate) fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
     not_built.iter().map(|(claim, _)| *claim).collect()

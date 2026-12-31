@@ -10,7 +10,7 @@
 //! reaches no network, in [`offline`]; a bootable image and its UKI, in
 //! [`bootable`]; a release's tar written by hand, in [`tar`]. The log,
 //! listened to, is the testkit's,
-//! `atomos_testkit::heard`. A target's tests run on atomos's one test
+//! `atomos_testkit_programs::heard`. A target's tests run on atomos's one test
 //! harness, as [`trials`] makes them.
 
 #![expect(
@@ -80,7 +80,7 @@ pub(crate) fn trials(tests: &'static [Named], in_work: bool) -> Vec<Trial> {
                     temporary.path().to_owned()
                 };
                 std::fs::create_dir_all(&work).expect("the test's directory");
-                let log = atomos_testkit::heard::listen();
+                let log = atomos_testkit_programs::heard::listen();
                 std::panic::catch_unwind(|| test(&work))
                     .map_err(|_panicked| Failed::from(format!("its log:\n{log}")))
             })
@@ -191,7 +191,7 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 /// An init that needs nothing: a program for x86-64 linked statically, as
 /// the one writer of a test's ELF files makes one.
 pub(crate) fn init() -> Vec<u8> {
-    atomos_testkit::elf::Builder::new()
+    atomos_testkit_programs::elf::Builder::new()
         .statically_linked()
         .bytes()
 }

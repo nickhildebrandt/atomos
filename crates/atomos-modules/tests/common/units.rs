@@ -60,7 +60,7 @@ pub(crate) fn unbound_unit() -> String {
 /// as far as the address families it may open: the last
 /// `RestrictAddressFamilies=` of the unit `image` holds at `unit`, installed
 /// as the seccomp filter systemd installs for it, written to `filter`
-/// (CONTRIBUTING §7, `atomos_testkit::oracle::confined`).
+/// (CONTRIBUTING §7, `atomos_testkit_oracles::oracle::confined`).
 pub(crate) fn confined(image: &Rootfs, unit: &str, filter: &std::path::Path) -> String {
     let written = crate::common::files::text(image, unit);
     let families: Vec<&str> = written
@@ -70,7 +70,7 @@ pub(crate) fn confined(image: &Rootfs, unit: &str, filter: &std::path::Path) -> 
         .unwrap_or_else(|| panic!("{unit} restricts the families its daemon opens"))
         .split(' ')
         .collect();
-    atomos_testkit::oracle::confined(&families, filter)
+    atomos_testkit_oracles::oracle::confined(&families, filter)
 }
 
 /// What `sshd-keygen.service` asks in Debian: a first boot, and two questions

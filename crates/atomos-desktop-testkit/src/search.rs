@@ -22,8 +22,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_peer::unit::APP_SERVICE_OPTION;
-use atomos_testkit::bus::{Bus, SESSION_BUS};
+use atomos_testkit::run::SESSION_BUS;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;

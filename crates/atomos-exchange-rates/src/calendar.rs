@@ -326,7 +326,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs the pinned /usr/share/zoneinfo/Europe/Berlin, and the mechanism stage runs it"]
     fn tzdata_s_frankfurt_keeps_the_offsets_the_calendar_computes() {
-        let zone = atomos_testkit::oracle::path("/usr/share/zoneinfo/Europe/Berlin");
+        let zone = atomos_testkit_oracles::oracle::path("/usr/share/zoneinfo/Europe/Berlin");
         let zone = std::fs::read(&zone).expect("the zone's file");
         let berlin = jiff::tz::TimeZone::tzif("Europe/Berlin", &zone)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

@@ -82,7 +82,7 @@ mod end_to_end {
                 .prefix("atomos-pppoe-client-")
                 .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
                 .expect("a directory");
-            let deep = atomos_testkit::qemu::deeper_than_an_address(directory.path());
+            let deep = atomos_testkit::shallow::deeper_than_an_address(directory.path());
             let open = Directory::open(&deep).expect("the directory opened");
             let terms = Terms {
                 account: String::from_utf8(ACCOUNT.to_vec()).expect("an account"),

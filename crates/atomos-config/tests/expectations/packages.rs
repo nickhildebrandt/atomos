@@ -148,7 +148,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
             .replace(" /run/", &format!(" {root}/run/"))
     };
     let asked = || {
-        atomos_testkit::run::pinned(&argv[0])
+        atomos_testkit_oracles::oracle::pinned(&argv[0])
             .arg(&argv[1])
             .arg(rooted(&argv[2]))
             .status()
@@ -157,7 +157,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
     };
     let run = |script: &str| {
         assert!(
-            atomos_testkit::run::pinned("sh")
+            atomos_testkit_oracles::oracle::pinned("sh")
                 .args(["-c", &rooted(script)])
                 .status()
                 .expect("sh runs")

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """No port found free and given up (CONTRIBUTING §5d rule 37, QA 2026-12-14):
-a server's port is drawn by atomos_testkit::listening::candidate, which binds
+a server's port is drawn by atomos_testkit_network::listening::candidate, which binds
 nothing, and proven the server's own by listening::started.
 
 Read: the repository root and the Rust sources to inspect, as arguments.
@@ -282,7 +282,7 @@ FIXED = [
     ("let p = std::net::TcpListener::bind(\"[::1]:0\")\n    .expect(\"a port\")\n    .local_addr()\n    .unwrap();",
      [(1, TEMPORARY)]),
     # The multi-statement form the tree had (crates/atomos-oci/src/archive.rs,
-    # crates/atomos-testkit/src/prefaced.rs).
+    # crates/atomos-testkit-network/src/prefaced.rs).
     ("fn t() {\n    let l = TcpListener::bind(\"127.0.0.1:0\").expect(\"a port\");\n"
      "    let port = l.local_addr().expect(\"its address\").port();\n    drop(l);\n    connect(port);\n}",
      [(2, DROPPED)]),

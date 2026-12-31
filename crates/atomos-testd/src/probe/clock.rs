@@ -1834,7 +1834,7 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let client =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
-        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let (_held, refusing) = atomos_testkit_network::listening::refusing();
         assert!(piped(client, SocketAddr::V4(refusing)).is_err());
     }
 

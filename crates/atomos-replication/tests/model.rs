@@ -62,15 +62,15 @@
 //! fault of the coarse grid. Where two machines write in one tick, every
 //! order the API may apply them in is followed.
 //!
-//! **And what is drawn, by seed** ([`atomos_testkit::simulation`]):
+//! **And what is drawn, by seed** ([`atomos_testkit_simulation`]):
 //! schedules of up to [`MOST_FAULTS`] faults of the kinds a seed enables,
 //! beginning and ending at any tick, with a drain or without, every clock
 //! at a rate of its own within the drift's bound -- half of them over by
 //! [`SETTLED`], for property 7. A failure names its seed and the commit;
 //! `ATOMOS_SIMULATION_SEED` set to the seed runs it alone again. The build
 //! measured for coverage runs a drawn share of both on one thread, each
-//! rule taken away's first breach kept among it ([`simulation::explore`],
-//! [`simulation::simulate`]): coverage needs the lines they reach, and the
+//! rule taken away's first breach kept among it ([`atomos_testkit_simulation::explore`],
+//! [`atomos_testkit_simulation::simulate`]): coverage needs the lines they reach, and the
 //! plain build explores every case.
 //!
 //! **What must hold** -- all but the seventh at every tick:
@@ -142,9 +142,8 @@ use atomos_replication::copies::{self, Snapshot, Source};
 use atomos_replication::generation::{Generation, Transitions};
 use atomos_replication::lease::{Action, Agent, Answer, Record, State, Survey, View};
 use atomos_replication::timing::{Drift, Spans, Timing};
-use atomos_testkit::simulation::{
-    self, Clock, Draws, Explored, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step,
-    orders,
+use atomos_testkit_simulation::{
+    Clock, Draws, Explored, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step, orders,
 };
 
 /// The model's real time: a tick is half a second, and the machines have
@@ -1387,7 +1386,7 @@ fn scenarios(mutant: Mutant) -> Vec<(Scenario, Vec<[Rate; 3]>)> {
 }
 
 /// Explores the scenarios this build runs under `mutant`
-/// ([`simulation::explore`]: every one on every core, or in the build
+/// ([`atomos_testkit_simulation::explore`]: every one on every core, or in the build
 /// measured for coverage a drawn share with each of `kept`, on one thread):
 /// what ran -- its count the worlds stepped to -- and how many runs, a
 /// scenario's at each of its rates; or the first property broken -- the
@@ -1395,11 +1394,11 @@ fn scenarios(mutant: Mutant) -> Vec<(Scenario, Vec<[Rate; 3]>)> {
 /// scenario's index and the scenario.
 fn explore(mutant: Mutant, kept: &[usize]) -> Result<(Explored, usize), (Broken, usize, Scenario)> {
     let scenarios = scenarios(mutant);
-    let runs = simulation::explored(scenarios.len(), kept)
+    let runs = atomos_testkit_simulation::explored(scenarios.len(), kept)
         .into_iter()
         .map(|index| scenarios[index].1.len())
         .sum();
-    simulation::explore(&scenarios, kept, |(scenario, rates)| {
+    atomos_testkit_simulation::explore(&scenarios, kept, |(scenario, rates)| {
         let run = Run { mutant, scenario };
         let mut ticks = 0;
         for &rates in rates {
@@ -1439,11 +1438,11 @@ fn drawn(mutant: Mutant, seed: Seed) -> (Scenario, [Rate; 3]) {
 }
 
 /// Runs the scenario of each seed of [`SEEDS`] this build runs
-/// ([`simulation::seeds_run`]), with each of `kept`, under `mutant` -- or
+/// ([`atomos_testkit_simulation::seeds_run`]), with each of `kept`, under `mutant` -- or
 /// the one `ATOMOS_SIMULATION_SEED` names -- on the build's threads: how
 /// many ticks, or the first seed whose run broke a property.
 fn simulated(mutant: Mutant, kept: &[Seed]) -> Result<usize, Failure<Found>> {
-    simulation::simulate(SEEDS, kept, |seed| {
+    atomos_testkit_simulation::simulate(SEEDS, kept, |seed| {
         let (scenario, rates) = drawn(mutant, seed);
         let run = Run {
             mutant,
@@ -1476,7 +1475,7 @@ fn history(seed: Seed) -> (Vec<World>, Result<(), Broken>) {
 /// breaks first -- and the drawn schedules too, where they find it -- and
 /// the scenario it breaks it in first, by its index in the scenarios'
 /// order: the case the build measured for coverage keeps among its share,
-/// so that it finds the same first breach ([`simulation::explore`]).
+/// so that it finds the same first breach ([`atomos_testkit_simulation::explore`]).
 ///
 /// The fresh answers a successor weighs ([`Mutant::WatchedCopies`]) and the
 /// promise each answer gives ([`Mutant::NoPromise`]) are not among them:
@@ -1521,7 +1520,7 @@ fn the_shipped_rules_keep_every_property_through_every_fault() {
     assert_eq!(explored.of, scenarios(Mutant::Shipped).len(), "{explored}");
     assert_eq!(
         explored.ran,
-        simulation::explored(explored.of, &[]).len(),
+        atomos_testkit_simulation::explored(explored.of, &[]).len(),
         "{explored}"
     );
     // Every scenario at each of its rates: more than a hundred thousand
@@ -1529,7 +1528,7 @@ fn the_shipped_rules_keep_every_property_through_every_fault() {
     let least = if explored.whole() {
         100_000
     } else {
-        100_000 / simulation::COVERAGE_SHARE
+        100_000 / atomos_testkit_simulation::COVERAGE_SHARE
     };
     assert!(runs > least, "{runs} runs");
     assert!(
@@ -1546,10 +1545,10 @@ fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Every seed ran to the horizon: all of them, or the one the variable
     // names.
-    let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
+    let seeds = if std::env::var_os(atomos_testkit_simulation::SEED_VARIABLE).is_some() {
         1
     } else {
-        let run = simulation::seeds_run(SEEDS);
+        let run = atomos_testkit_simulation::seeds_run(SEEDS);
         run.end - run.start
     };
     let seeds = usize::try_from(seeds).expect("small");
@@ -1579,7 +1578,7 @@ fn every_rule_taken_away_breaks_what_it_protects() {
 /// [`MUTANTS`] names for it first at seed `first`, saying the whole
 /// failure -- its seed, its test and the commit -- where they find another
 /// or none. The build measured for coverage runs `first` beside its share
-/// of the seeds ([`simulation::simulate`]), so that both builds find it
+/// of the seeds ([`atomos_testkit_simulation::simulate`]), so that both builds find it
 /// alike.
 fn the_drawn_schedules_find(mutant: Mutant, first: u64) {
     let (_, property, _) = MUTANTS

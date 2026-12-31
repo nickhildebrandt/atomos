@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use atomos_kernel_modules::tree::Tree;
 use atomos_kernel_modules::{Name, aliases, builtin, dependencies, soft};
-use atomos_testkit::kernel_module::linux_7_3;
+use atomos_testkit_programs::kernel_module::linux_7_3;
 
 /// Linux 7.3.10's tree, read.
 fn tree() -> Tree {
@@ -372,7 +372,7 @@ fn every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows() {
         .collect();
     assert!(modules.len() > 1000, "{} modules", modules.len());
     for name in modules {
-        let out = atomos_testkit::run::pinned("/usr/sbin/modprobe")
+        let out = atomos_testkit_oracles::oracle::pinned("/usr/sbin/modprobe")
             .args([
                 "-C",
                 "/dev/null",

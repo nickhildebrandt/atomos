@@ -1130,7 +1130,7 @@ fn trial_call(tokens: &[Token<'_>]) -> Option<Call> {
 }
 
 /// The trial the value at `at` of `tokens` names, where it is one: `Test
-/// { name: <name>, body: <body> }` (`atomos_testkit::network_namespace`'s)
+/// { name: <name>, body: <body> }` (`atomos_testkit_network::network_namespace`'s)
 /// -- not a type's definition or implementation of that name.
 fn trial_value(tokens: &[Token<'_>], at: usize) -> Option<Call> {
     let [Token::Ident(kind), Token::Group(fields), ..] = &tokens[at..] else {

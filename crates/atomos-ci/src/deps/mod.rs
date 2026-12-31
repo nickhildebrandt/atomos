@@ -31,7 +31,10 @@
 //!   the fuzz targets, every feature on -- the licence rule, each
 //!   program's licence computed from what it links ([`licences`]), every
 //!   package published or adopted ([`sources`]), every C library Debian's,
-//!   and `tempfile` in no member an image ships ([`development`]);
+//!   `tempfile` in no member an image ships ([`development`]), and no
+//!   member in the test kit's core but those it is written on
+//!   ([`testkit`]), and every crate a living text names a member of
+//!   either ([`names`]);
 //! - **the shipped programs' graphs** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`
 //!   -- the features none may turn on and the crates none may link;
@@ -46,7 +49,9 @@
 pub mod development;
 pub mod licences;
 pub mod metadata;
+pub mod names;
 pub mod sources;
+pub mod testkit;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -89,6 +94,16 @@ const GRAPH_PLACES: &[&str] = &[
     ":(glob)**/.cargo/config.toml",
     ":(glob)**/rust-toolchain",
     ":(glob)**/rust-toolchain.toml",
+    // The living texts, whose crates are held to the members (`names`).
+    ":(glob)**/*.md",
+    ":(glob)**/*.rs",
+    ":(glob)manual/**",
+    ":(glob)**/*.toml",
+    ":(glob)**/*.sh",
+    ":(glob)**/*.py",
+    ":(glob)**/*.tsv",
+    ":(glob)**/*.yaml",
+    ":(glob)**/*.yml",
 ];
 
 /// A job of the deps stage's own, beside its rules: each the driver's own
@@ -96,8 +111,8 @@ const GRAPH_PLACES: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     /// What Cargo resolved for both workspaces, held by the driver: the
-    /// licence rule, the sources of the packages, the C libraries
-    /// ([`graph`]).
+    /// licence rule, the sources of the packages, the C libraries, the test
+    /// kit's core and the crates living texts name ([`graph`]).
     Graph,
     /// Each program a release ships, its graph held by cargo-deny to the
     /// features none may turn on and the crates none may link
@@ -558,7 +573,9 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     if let Some((_, workspace)) = graphs.iter().find(|(name, _)| *name == "workspace") {
         debian(&tree, workspace, &mut said);
         unshipped(workspace, &mut said);
+        core_of_the_test_kit(workspace, &mut said);
     }
+    named_crates(&tree, &graphs, &mut said);
     said.outcome(log, "the dependency graph")
 }
 
@@ -754,6 +771,51 @@ fn unshipped(workspace: &Metadata, said: &mut Said) {
             "{package} is built into no member but {}",
             development::UNSHIPPED.join(", ")
         ));
+    }
+}
+
+/// No member built into the test kit's core but those it is written on
+/// (REQ-DEP-287, CONTRIBUTING §5d rule 3), into `said`.
+fn core_of_the_test_kit(workspace: &Metadata, said: &mut Said) {
+    let findings = testkit::findings(workspace);
+    if findings.is_empty() {
+        said.note(format!(
+            "{} builds in no member but {}",
+            testkit::CORE,
+            testkit::BENEATH.join(", ")
+        ));
+    }
+    for finding in findings {
+        said.fail(finding);
+    }
+}
+
+/// Every crate a living text of `tree` names a member of the workspace or
+/// of the fuzz targets, as `graphs` say them (REQ-DEP-288, CONTRIBUTING §5d
+/// rule 55), into `said`: judged where both were said, since a crate of a
+/// graph not said cannot be told from one gone.
+fn named_crates(tree: &Tree, graphs: &[(&str, Metadata)], said: &mut Said) {
+    if graphs.len() < 2 {
+        return;
+    }
+    let crates: BTreeSet<String> = graphs
+        .iter()
+        .flat_map(|(_, metadata)| {
+            metadata
+                .workspace_members
+                .iter()
+                .filter_map(|member| metadata.package(member))
+                .map(|package| package.name.clone())
+        })
+        .collect();
+    let findings = names::findings(tree.under(&[""]), &crates);
+    if findings.is_empty() {
+        said.note(
+            "every crate a living text names is a member of the workspace or of the fuzz targets",
+        );
+    }
+    for finding in findings {
+        said.fail(finding);
     }
 }
 
@@ -1235,7 +1297,8 @@ pub fn derived(root: &Path, cargo: &Program, log: File) -> Outcome {
 mod tests {
     use atomos_conformance::Tree;
 
-    use super::{Said, debian, last_error, metadata};
+    use super::{Said, core_of_the_test_kit, debian, last_error, metadata, named_crates};
+    use crate::deps::development::tests::{NORMAL, graph};
     use crate::run::Outcome;
 
     /// Verifies: REQ-DEP-165. Technique: partition by tier. Oracle:
@@ -1247,6 +1310,78 @@ mod tests {
         assert!(!super::machete_planned(Tier::Commit));
         assert!(super::machete_planned(Tier::Feature));
         assert!(super::machete_planned(Tier::Release));
+    }
+
+    /// Verifies: REQ-DEP-288. Technique: partition -- one graph said, both
+    /// said with a page that names their members alone, and one that names
+    /// a crate of neither. Oracle: specification -- nothing judged without
+    /// both, a note where every name is a member's, a finding where not.
+    #[test]
+    fn the_crates_living_text_names_are_judged_against_both_graphs() {
+        let workspace = graph(&["atomos-alpha"], &[]);
+        let fuzz = graph(&["atomos-fuzz"], &[]);
+        let mut tree = Tree::new();
+        tree.insert("docs/page.md", "atomos_alpha::x and atomos_fuzz::y");
+        let mut said = Said::default();
+        named_crates(&tree, &[("workspace", workspace.clone())], &mut said);
+        assert_eq!((said.failed.len(), said.noted.len()), (0, 0));
+        let graphs = [("workspace", workspace), ("fuzz", fuzz)];
+        named_crates(&tree, &graphs, &mut said);
+        assert_eq!(said.failed, Vec::<String>::new());
+        assert_eq!(
+            said.noted,
+            ["every crate a living text names is a member of the workspace or of the fuzz targets"]
+        );
+        tree.insert("docs/other.md", "crates/atomos-gone");
+        let mut said = Said::default();
+        named_crates(&tree, &graphs, &mut said);
+        assert_eq!(said.noted, Vec::<String>::new());
+        assert_eq!(said.failed.len(), 1, "{:?}", said.failed);
+        assert!(
+            said.failed[0].starts_with("docs/other.md:1: names the crate atomos-gone,"),
+            "{:?}",
+            said.failed
+        );
+    }
+
+    /// Verifies: REQ-DEP-287. Technique: partition -- a core built on the
+    /// members beneath it alone, and one that builds a product's member in.
+    /// Oracle: specification -- the first noted as holding, the second a
+    /// finding and no note.
+    #[test]
+    fn the_core_of_the_test_kit_is_noted_where_it_holds_and_failed_where_not() {
+        let mut said = Said::default();
+        core_of_the_test_kit(
+            &graph(
+                &["atomos-testkit", "atomos-error"],
+                &[("atomos-testkit", "atomos-error", NORMAL)],
+            ),
+            &mut said,
+        );
+        assert_eq!(said.failed, Vec::<String>::new());
+        assert_eq!(
+            said.noted,
+            [
+                "atomos-testkit builds in no member but atomos-diff, atomos-error, \
+                 atomos-event-loop, atomos-journal, atomos-monotonic, atomos-mounts, \
+                 atomos-namespace, atomos-programs, atomos-syscall, atomos-syscall-process"
+            ]
+        );
+        let mut said = Said::default();
+        core_of_the_test_kit(
+            &graph(
+                &["atomos-testkit", "atomos-image"],
+                &[("atomos-testkit", "atomos-image", NORMAL)],
+            ),
+            &mut said,
+        );
+        assert_eq!(said.noted, Vec::<String>::new());
+        assert_eq!(said.failed.len(), 1, "{:?}", said.failed);
+        assert!(
+            said.failed[0].starts_with("atomos-testkit builds atomos-image in, and every test"),
+            "{:?}",
+            said.failed
+        );
     }
 
     #[test]

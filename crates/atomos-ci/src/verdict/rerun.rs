@@ -586,7 +586,7 @@ mod tests {
         let run = tempfile::tempdir().expect("a directory");
         let passes = run.path().join("passes-01");
         let gone = run.path().join("gone-04");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &passes,
             "#!/bin/bash\necho 'test opens ... ok'\necho 'test beside ... FAILED'\nexit 101\n",
             0o755,

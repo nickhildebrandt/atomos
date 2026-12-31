@@ -518,7 +518,7 @@ pub(crate) mod tests {
             Judged::Packages { standing: 2, .. }
         ));
         // A module declared inside lib.rs, `mod m { #[path = ...] mod x; }`,
-        // takes its path from crates/atomos-c/src/m: crates/shared/x.rs.
+        // takes its path from crates/<c>/src/m: crates/shared/x.rs.
         let inline = [("crates/atomos-c/src/lib.rs", "../../../shared/x.rs")];
         assert_eq!(
             names(&judged(&["crates/shared/x.rs"], &inline)),

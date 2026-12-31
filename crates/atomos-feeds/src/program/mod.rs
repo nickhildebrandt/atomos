@@ -1210,7 +1210,7 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
-    use atomos_testkit::published::{Document, Published};
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{
         CHANGED, Context, DIRECTORY, LISTED, REQUESTS, RETRIES, RETRY, about, kept_resolved,
@@ -1335,7 +1335,7 @@ mod tests {
         /// A run at `now` in which `feed`'s publisher cannot be reached: its
         /// address a port held and never listening, which refuses at once.
         pub(super) fn run_unreached(&self, feed: Feed, now: u64) -> (u8, String) {
-            let (_held, closed) = atomos_testkit::listening::refusing();
+            let (_held, closed) = atomos_testkit_network::listening::refusing();
             let mut context = self.context(now);
             let base = self.published.url("");
             context.url = Box::new(move |asked, key, _| {

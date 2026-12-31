@@ -23,7 +23,7 @@ fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
 /// namespace of its own (decision 0077) -- wrote to its standard output, run
 /// with `arguments`, as [`output_of`] runs it.
 fn pinned(program: &str, arguments: &[&str]) -> Vec<u8> {
-    output_of(atomos_testkit::run::pinned(program), arguments)
+    output_of(atomos_testkit_oracles::oracle::pinned(program), arguments)
 }
 
 /// What `command` wrote to its standard output, run with `arguments` --

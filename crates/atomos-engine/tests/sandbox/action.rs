@@ -89,7 +89,7 @@ pub(super) fn confined_limited_and_fixed(work: &Path) {
 pub(super) fn answered_unsupported(work: &Path) {
     use std::fmt::Write as _;
 
-    use atomos_testkit::machine_code::{UNSUPPORTED, calling};
+    use atomos_testkit_programs::machine_code::{UNSUPPORTED, calling};
 
     // (the program, its call, the call's arguments, its answer)
     let calls: [(&str, &str, [u32; 3], i32); 5] = [

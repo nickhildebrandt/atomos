@@ -32,6 +32,11 @@ atomos-archive-methods = { workspace = true }
 atomos-error = { workspace = true }
 # A module's object as Kbuild writes one, for the reader of its `.modinfo`.
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `kernel_module` (§5d rule
+# 3).
+atomos-testkit-programs = { workspace = true }
 # The readers held to what they read back, over any input (§7).
 proptest = { workspace = true }
 

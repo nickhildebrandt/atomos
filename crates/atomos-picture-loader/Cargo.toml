@@ -83,6 +83,9 @@ atomos-syscall-process = { workspace = true }
 atomos-test-harness = { workspace = true }
 # How long a test waits for a helper (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `budget`, `executable` (§5d
+# rule 3).
+atomos-testkit-programs = { workspace = true }
 # The profiles a test's pictures embed, written by the ICC engine itself,
 # beside the one reader (`tests:` of ci/formats.tsv).
 moxcms = { workspace = true }

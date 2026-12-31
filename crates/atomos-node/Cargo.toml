@@ -129,6 +129,14 @@ atomos-test-harness = { workspace = true }
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `journal_files`, `oracle` (§5d
+# rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `budget`, `linked` (§5d rule
+# 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `received` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
 # read_otlp_answer), fuzz/targets/read_journal_entries.rs,

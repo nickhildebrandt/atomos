@@ -18,7 +18,9 @@ use std::path::Path;
 
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::tpm::{self, Device, Tpm};
-use atomos_testkit::tpm::{Emulator as SoftwareTpm, Interposed, PARENTS, verified_by_openssl};
+use atomos_testkit_machines::tpm::{
+    Emulator as SoftwareTpm, Interposed, PARENTS, verified_by_openssl,
+};
 use atomos_tpm::Error;
 use atomos_tpm::checkpoint;
 use atomos_tpm::key::{self, ATTRIBUTES, KeyBlob};

@@ -17,10 +17,10 @@ use super::{PROGRAMS, program};
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
 
 /// The model of `zfs` they run against, which the testkit holds to what
-/// OpenZFS answered (`atomos_testkit::zfs_answers`).
+/// OpenZFS answered (`atomos_testkit_oracles::zfs_answers`).
 const ZFS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../atomos-testkit/data/zfs-answers/model/zfs"
+    "/../atomos-testkit-oracles/data/zfs-answers/model/zfs"
 );
 
 /// A key as the build reads one from beside the project, the model's
@@ -80,11 +80,11 @@ impl Machine {
             ("atomos-pools", Path::new(FIXTURES).join("atomos-pools")),
         ] {
             let text = std::fs::read(from).expect("a stand-in");
-            atomos_testkit::executable::write(at.join("bin").join(name), text, 0o755);
+            atomos_testkit_programs::executable::write(at.join("bin").join(name), text, 0o755);
         }
         for (path, text) in PROGRAMS {
             let name = path.rsplit('/').next().expect("a name");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 at.join("bin").join(name),
                 machine.moved(&program(text)),
                 0o755,
@@ -155,7 +155,7 @@ impl Machine {
         }
         let path = self.at().join("bin").join(program);
         let mut command = if self.pinned {
-            let words = atomos_testkit::oracle::words("env");
+            let words = atomos_testkit_oracles::oracle::words("env");
             let mut command = atomos_testkit::run::cleared(&words[0]);
             command.args(&words[1..]);
             command.args(variables.into_iter().map(|(name, value)| {
@@ -1109,7 +1109,7 @@ mod sent {
 
     /// The hub's claim asked of `hub` as it stands: what its check said.
     fn asked(hub: &Machine, script: &str) -> Output {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             hub.at().join("bin/current"),
             format!("#!/bin/sh\n{script}\n"),
             0o755,
@@ -1446,7 +1446,7 @@ mod restores {
     /// which runs no trap -- never stops the next one. Technique: fault
     /// injection, the state such a cut leaves laid by hand: the key of
     /// what it read still loaded. Oracle: OpenZFS loads no key twice
-    /// (`atomos_testkit::zfs_answers`: "Key already loaded").
+    /// (`atomos_testkit_oracles::zfs_answers`: "Key already loaded").
     #[test]
     fn a_check_lets_go_first_of_a_key_a_check_cut_short_left_loaded() {
         let (machine, _hub) = backed_up();
@@ -1504,7 +1504,7 @@ mod restores {
         // The breaker: without its first step the check fails at its
         // load, as ZFS refuses a key loaded already.
         cut_short(&machine);
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             machine.at().join("bin/check-without-the-first-unload"),
             machine.moved(&program(&CHECK.replacen("@UNLOADED_FIRST@\n", "", 1))),
             0o755,
@@ -2171,7 +2171,7 @@ mod restores {
         let recorded_first = lines(&RECORDED_FIRST);
         assert!(own.contains(&recorded_first), "{own}");
         let former = own.replace(&recorded_first, &lines(&RECORDED_LAST));
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             machine.at().join("bin/restore-a-pool"),
             machine.moved(&former),
             0o755,
@@ -2333,7 +2333,7 @@ mod signatures {
         machine.pinned = true;
         let key = machine.at().join("keys/key");
         std::fs::remove_file(&key).expect("removed");
-        let made = atomos_testkit::run::pinned("ssh-keygen")
+        let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-C", "files", "-f"])
             .arg(&key)
             .status()
@@ -2403,7 +2403,7 @@ mod client {
                 .any(|option| option.starts_with("KexAlgorithms=")),
             "{reach}"
         );
-        let read = atomos_testkit::run::pinned("ssh")
+        let read = atomos_testkit_oracles::oracle::pinned("ssh")
             .args(["-G", "-F", "/dev/null"])
             .args(options.iter().flat_map(|option| ["-o", option]))
             .arg("atomos-backup@192.0.2.1")

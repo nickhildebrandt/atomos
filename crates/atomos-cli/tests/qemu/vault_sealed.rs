@@ -25,8 +25,8 @@ use std::time::Duration;
 use atomos_config::schema::vault::SEALED;
 use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
 use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
-use atomos_testkit::qemu::{DAEMON, Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{DAEMON, Machine, Said, plain, workspace};
 
 use crate::acceptance::booted::{
     powered_off_at_once, powered_off_at_once_after_restarts_of_its_own, tail,

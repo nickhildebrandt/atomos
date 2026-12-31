@@ -5,8 +5,8 @@
 //! writes it (§7: every parser boundary), and the entries it reads of it --
 //! no parser in rule 17's sense, since every input has a meaning
 //! (C-NAMES-2): each entry's fields, text and binary, an entry cut short by
-//! a stop kept whole up to its cut, by which `atomos_testkit::evidence`
-//! keeps a failed test's journals and `atomos_testkit::stops` judges a
+//! a stop kept whole up to its cut, by which `atomos_testkit_machines::evidence`
+//! keeps a failed test's journals and `atomos_testkit_machines::stops` judges a
 //! machine's stops.
 //!
 //! The input is the journal's bytes, as the machine wrote them onto its
@@ -18,7 +18,7 @@
 //! Checksums: none.
 
 use atomos_journal_export::{Exported, forwarded};
-use atomos_testkit::stops::{FINAL_TARGETS, UNSAID_TARGET, stops};
+use atomos_testkit_machines::stops::{FINAL_TARGETS, UNSAID_TARGET, stops};
 
 /// `entries` in journald's export format, each field as it was written.
 fn written(entries: &[Exported]) -> Vec<u8> {

@@ -22,8 +22,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
 
 use super::alarms::CALL;
 use super::booted::tail;
@@ -378,8 +378,8 @@ pub(crate) fn opened(port: u16, key: &Path, identifiers: &[&str]) {
         .collect();
     // The logins run on threads the test's record does not follow, so their
     // time is marked here as the programs' it is.
-    let _logins = atomos_testkit::evidence::phase(
-        atomos_testkit::evidence::Phase::Program,
+    let _logins = atomos_testkit_machines::evidence::phase(
+        atomos_testkit_machines::evidence::Phase::Program,
         "ssh, the apps opened by two logins at once",
     );
     std::thread::scope(|scope| {

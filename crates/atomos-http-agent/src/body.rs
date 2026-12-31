@@ -1147,21 +1147,21 @@ mod tests {
     /// with `answer`: its address, and the server, which keeps what it
     /// heard.
     fn answering(
-        answer: atomos_testkit::http::Answer,
+        answer: atomos_testkit_servers::http::Answer,
     ) -> (
         String,
-        atomos_testkit::http::Server<impl atomos_testkit::http::Origin>,
+        atomos_testkit_servers::http::Server<impl atomos_testkit_servers::http::Origin>,
     ) {
-        let server = atomos_testkit::http::Server::start(
-            move |_: &atomos_testkit::http::Asked<'_>| answer.clone(),
-            atomos_testkit::http::Settings::closing("a coded answer"),
+        let server = atomos_testkit_servers::http::Server::start(
+            move |_: &atomos_testkit_servers::http::Asked<'_>| answer.clone(),
+            atomos_testkit_servers::http::Settings::closing("a coded answer"),
         );
         (format!("http://{}/", server.address()), server)
     }
 
     /// An answer of 200 with `body`, said to be coded in `coding`.
-    fn coded_answer(coding: &str, body: Vec<u8>) -> atomos_testkit::http::Answer {
-        atomos_testkit::http::Answer::new(200)
+    fn coded_answer(coding: &str, body: Vec<u8>) -> atomos_testkit_servers::http::Answer {
+        atomos_testkit_servers::http::Answer::new(200)
             .with("Content-Encoding", coding)
             .with_body(body)
     }
@@ -1169,7 +1169,7 @@ mod tests {
     /// The one request `server` heard: its `Accept-Encoding` and
     /// `Content-Encoding`, and its body.
     fn heard(
-        server: &atomos_testkit::http::Server<impl atomos_testkit::http::Origin>,
+        server: &atomos_testkit_servers::http::Server<impl atomos_testkit_servers::http::Origin>,
     ) -> (Option<String>, Option<String>, Vec<u8>) {
         server.record(|record| {
             assert_eq!(record.exchanges.len(), 1, "{record:?}");
@@ -1201,7 +1201,7 @@ mod tests {
         F: Format,
         Coding: From<M> + From<F>,
     {
-        let (url, server) = answering(atomos_testkit::http::Answer::new(200));
+        let (url, server) = answering(atomos_testkit_servers::http::Answer::new(200));
         let answer = client(&url)
             .post(&url)
             .send_coded(body, method, Bound::new(8, Timeout::Answer.duration()))
@@ -1295,7 +1295,7 @@ mod tests {
         }
         // Accepting identity alone says so.
         let (accepted, said, read) = asked(
-            atomos_testkit::http::Answer::new(200).with_body(body.clone()),
+            atomos_testkit_servers::http::Answer::new(200).with_body(body.clone()),
             Some(Accepted::identity()),
             bound,
         );
@@ -1381,7 +1381,7 @@ mod tests {
         // Cut halfway: its framing says more than came.
         let (url, _server) = answering(
             coded_answer("gzip", coded.clone())
-                .cut_after(coded.len() / 2, atomos_testkit::http::Cut::Closed),
+                .cut_after(coded.len() / 2, atomos_testkit_servers::http::Cut::Closed),
         );
         let read = client(&url)
             .get(&url)
@@ -1413,8 +1413,9 @@ mod tests {
         );
         drop(reader);
         server.join().expect("the server");
-        let (url, _server) =
-            answering(atomos_testkit::http::Answer::new(200).with_body(b"as it came".to_vec()));
+        let (url, _server) = answering(
+            atomos_testkit_servers::http::Answer::new(200).with_body(b"as it came".to_vec()),
+        );
         let reader = client(&url)
             .get(&url)
             .call(Bound::new(64, Timeout::Answer.duration()))

@@ -35,9 +35,7 @@ use std::fs::File;
 use std::os::fd::AsRawFd as _;
 use std::path::{Component, Path, PathBuf};
 
-/// The longest address of a socket: `sun_path`'s 108 bytes, but the zero
-/// that ends it.
-pub const ADDRESS_LENGTH: usize = 107;
+use atomos_syscall::net::SocketAddrUnix;
 
 /// Why a socket cannot be reached in a directory.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -58,9 +56,10 @@ pub enum Unaddressed {
     /// Its address is longer than a socket's holds.
     #[error(
         "the socket {} is reached as {}, {length} bytes, and a socket's address holds \
-         {ADDRESS_LENGTH}",
+         {}",
         socket.display(),
-        address.display()
+        address.display(),
+        SocketAddrUnix::ADDRESS_LENGTH
     )]
     Long {
         /// The socket.
@@ -86,7 +85,7 @@ impl From<Unaddressed> for std::io::Error {
 /// # Errors
 ///
 /// Where it is not below `directory`, goes through `..`, or its name is
-/// longer than [`ADDRESS_LENGTH`].
+/// longer than [`SocketAddrUnix::ADDRESS_LENGTH`].
 pub fn name_in<'a>(directory: &Path, socket: &'a Path) -> Result<&'a Path, Unaddressed> {
     let outside = || Unaddressed::Outside {
         socket: socket.to_owned(),
@@ -107,7 +106,7 @@ pub fn name_in<'a>(directory: &Path, socket: &'a Path) -> Result<&'a Path, Unadd
 /// `address`, where a socket's address holds it.
 fn held(socket: &Path, address: &Path) -> Result<(), Unaddressed> {
     let length = address.as_os_str().len();
-    if length > ADDRESS_LENGTH {
+    if length > SocketAddrUnix::ADDRESS_LENGTH {
         return Err(Unaddressed::Long {
             socket: socket.to_owned(),
             address: address.to_owned(),
@@ -168,9 +167,10 @@ pub(crate) mod tests {
     use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
 
+    use atomos_syscall::net::SocketAddrUnix;
     use proptest::prelude::*;
 
-    use super::{ADDRESS_LENGTH, Directory, Unaddressed, name_in};
+    use super::{Directory, Unaddressed, name_in};
 
     /// A directory of the test's own whose path alone is longer than a
     /// socket's address holds -- the run's directory under a deep cache.
@@ -182,7 +182,7 @@ pub(crate) mod tests {
             .join("atomos/test/4194304/broken");
         std::fs::create_dir_all(deep.join("beside")).expect("made");
         assert!(
-            deep.as_os_str().len() > ADDRESS_LENGTH,
+            deep.as_os_str().len() > SocketAddrUnix::ADDRESS_LENGTH,
             "{}",
             deep.display()
         );
@@ -226,7 +226,7 @@ pub(crate) mod tests {
     #[test]
     fn a_name_longer_than_a_socket_s_address_holds_is_refused_saying_how_long() {
         let directory = Path::new("/run");
-        let longest = format!("/run/{}", "n".repeat(ADDRESS_LENGTH));
+        let longest = format!("/run/{}", "n".repeat(SocketAddrUnix::ADDRESS_LENGTH));
         assert_eq!(
             name_in(directory, Path::new(&longest)),
             Ok(Path::new(&longest["/run/".len()..]))
@@ -306,7 +306,7 @@ pub(crate) mod tests {
         let directory = Directory::open(&deep).expect("opened");
         // A name QEMU could bind in the directory, but which the
         // descriptor's path makes longer than an address holds.
-        let socket = deep.join("n".repeat(ADDRESS_LENGTH - 5));
+        let socket = deep.join("n".repeat(SocketAddrUnix::ADDRESS_LENGTH - 5));
         assert!(name_in(&deep, &socket).is_ok());
         let Err(Unaddressed::Long {
             socket: refused,
@@ -323,7 +323,7 @@ pub(crate) mod tests {
             address.display()
         );
         assert_eq!(length, address.as_os_str().len());
-        assert!(length > ADDRESS_LENGTH);
+        assert!(length > SocketAddrUnix::ADDRESS_LENGTH);
         assert!(matches!(
             directory.address(&deep.join("../elsewhere.sock")),
             Err(Unaddressed::Outside { .. })
@@ -375,7 +375,7 @@ pub(crate) mod tests {
             let name = name_in(directory, &socket).expect("named");
             prop_assert_eq!(directory.join(name), socket.clone());
             prop_assert!(name.is_relative());
-            prop_assert!(name.as_os_str().len() <= ADDRESS_LENGTH);
+            prop_assert!(name.as_os_str().len() <= SocketAddrUnix::ADDRESS_LENGTH);
         }
     }
 }

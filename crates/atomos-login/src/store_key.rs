@@ -997,8 +997,8 @@ mod tests {
     use atomos_secret::{KEY, Key, SecretBox, SecretString};
     use atomos_syscall::fs::{CWD, FileType, Mode, mknodat};
     use atomos_syscall::net;
-    use atomos_testkit::bus::{self, Bus, Configuration, Service};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{self, Bus, Configuration, Service};
 
     use super::{
         HANDING, Hand as _, Keys, Lockout, NAMES, OFFLINE_TRIES, Opened, Resealed, Sealer, Stores,

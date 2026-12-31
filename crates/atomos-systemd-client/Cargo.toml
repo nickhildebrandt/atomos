@@ -40,6 +40,8 @@ atomos-syscall-process = { workspace = true }
 # A bus of the test's own, and the timeouts a test waits by (§5d rules 31
 # and 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

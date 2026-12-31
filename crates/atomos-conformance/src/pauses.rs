@@ -14,7 +14,8 @@
 //!
 //! - **C-TEST-44**: a test's pause -- in a crate's `tests/`, under
 //!   `#[cfg(test)]` or `#[test]`, or in a test kit (a crate named
-//!   `*testkit`) -- marked [`PAUSES`]' way, its row in `ci/pauses.tsv`;
+//!   `*testkit` or `atomos-testkit-<job>`) -- marked [`PAUSES`]' way, its
+//!   row in `ci/pauses.tsv`;
 //! - **C-CODE-44**: a program's own poll of a state the kernel or a peer
 //!   says when it changes -- any other code -- marked [`POLLS`]' way,
 //!   its row in `ci/polls.tsv`, which also names the row's owner: the work
@@ -287,11 +288,14 @@ fn read_marks(
 }
 
 /// Whether the file at `path` is a test's as a whole: a crate's `tests/`,
-/// or a test kit's -- a crate whose folder's name ends in `testkit`
+/// or a test kit's -- a crate whose folder's name ends in `testkit`, or a
+/// harness crate of one of the test kit's jobs, `atomos-testkit-<job>`
 /// ([`crate::domains::in_crate`]).
 fn is_tests(path: &str) -> bool {
     crate::domains::in_crate(path).is_some_and(|krate| {
-        krate.folder.ends_with("testkit") || krate.within.starts_with("tests/")
+        krate.folder.ends_with("testkit")
+            || krate.folder.starts_with("atomos-testkit-")
+            || krate.within.starts_with("tests/")
     })
 }
 
@@ -1017,15 +1021,18 @@ mod tests {
     }
 
     /// Equivalence partitioning of the files: a crate's `tests/` and a test
-    /// kit's are a test's whole; a crate's `src/`, a crate's directory
-    /// named like a test's and a place outside `crates/` are not.
+    /// kit's -- its core's, a job's harness crate's, the desktop's -- are a
+    /// test's whole; a crate's `src/`, a crate's directory named like a
+    /// test's and a place outside `crates/` are not.
     /// Verifies: C-TEST-44, C-CODE-44
     #[test]
     fn a_file_is_a_test_s_by_its_crate_s_place() {
         for (path, is) in [
             ("crates/a/tests/t.rs", true),
             ("crates/atomos-testkit/src/run.rs", true),
+            ("crates/atomos-testkit-machines/src/qemu/mod.rs", true),
             ("crates/atomos-desktop-testkit/src/harness.rs", true),
+            ("crates/atomos-testkits/src/lib.rs", false),
             ("crates/a/src/lib.rs", false),
             ("crates/tests/src/lib.rs", false),
             ("crates", false),

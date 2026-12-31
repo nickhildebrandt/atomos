@@ -189,7 +189,7 @@ impl Scratch {
 /// 0077) -- what the machines that are handed the certificates verify them
 /// with.
 fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
-    let out = atomos_testkit::run::pinned("openssl")
+    let out = atomos_testkit_oracles::oracle::pinned("openssl")
         .args(arguments)
         .args(files)
         .output()

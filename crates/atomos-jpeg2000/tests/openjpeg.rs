@@ -65,7 +65,7 @@ fn place() -> tempfile::TempDir {
 /// OpenJPEG's `program`, Debian's pinned (decision 0077), run in `place`
 /// with `arguments`: whether it succeeded, and what it said.
 fn openjpeg(program: &str, place: &Path, arguments: &[&str]) -> (bool, String) {
-    let words = atomos_testkit::oracle::words(program);
+    let words = atomos_testkit_oracles::oracle::words(program);
     let output = Run::new(&words[0])
         .args(&words[1..])
         .args(arguments)

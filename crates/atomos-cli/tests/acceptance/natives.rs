@@ -10,8 +10,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::plain;
 
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::pooled::{as_root, started_on_its_pool_as};

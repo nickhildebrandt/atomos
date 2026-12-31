@@ -9,7 +9,7 @@
 //! a summary once (`0 unjudged[   32.244018] clocksource: ...`, 2026-12-29).
 //! And what its journal holds of its stops: nothing failed in one.
 
-use atomos_testkit::qemu::{Machine, Said, Transcript};
+use atomos_testkit_machines::qemu::{Machine, Said, Transcript};
 
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel; in a measured run it mounts the machine's share first and
@@ -17,7 +17,7 @@ use atomos_testkit::qemu::{Machine, Said, Transcript};
 /// mounted would count nothing of this machine, and fails here rather than
 /// as a gap.
 pub(crate) fn it_handed_over(said: &str) {
-    if atomos_testkit::measured::measurement().is_some() {
+    if atomos_testkit_machines::measured::measurement().is_some() {
         assert!(
             said.contains(atomos_init::measurement::KEPT),
             "the measured machine kept no counters:\n{}",
@@ -95,7 +95,7 @@ fn the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host() {
     let model = atomos_hardware::level::BASELINE.oldest_model();
     let described = atomos_qemu::machine::Machine {
         processor: atomos_qemu::machine::Processor::Model(model),
-        ..atomos_testkit::qemu::described(std::path::Path::new("/nonexistent"))
+        ..atomos_testkit_machines::qemu::described(std::path::Path::new("/nonexistent"))
     };
     assert_eq!(the_best_sha256_of(&the_flags_of(&described)), "sha256-avx2");
 }
@@ -264,7 +264,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
 
 /// The attack round was made on the start that `said` it (decision 0152):
 /// an attack of the catalogue answered, and no claim said to be the round's
-/// -- a start asked for it with [`atomos_testkit::qemu::attacked`]. Whether
+/// -- a start asked for it with [`atomos_testkit_machines::qemu::attacked`]. Whether
 /// each held is [`every_claim_it_makes_about_itself`]'s.
 pub(crate) fn every_attack_made(said: &impl AsRef<Transcript>) {
     let said = said.as_ref();
@@ -520,12 +520,12 @@ fn nothing_failed(
 }
 
 /// Every stop of `machine` up to now is judged as its start is
-/// (`atomos_testkit::stops`): each the journal it handed out holds was read
+/// (`atomos_testkit_machines::stops`): each the journal it handed out holds was read
 /// whole -- the journal's hand-over listened before it began -- no unit
 /// failed after it began, and no start queued before it was made in it;
 /// and its own part of the journal ([`Machine::own_journal`]) holds every
 /// stop its console shows ended
-/// (`atomos_testkit::stops::every_stop_handed_over`): a journal cut before
+/// (`atomos_testkit_machines::stops::every_stop_handed_over`): a journal cut before
 /// a start's end is said cut. A unit the stop cut short -- ended by its
 /// own signal, or its start under way as the stop began -- failed, which is true and right: the
 /// judgement says it apart (`Stop::cut_short`), on the test's own output,
@@ -550,7 +550,7 @@ fn nothing_failed(
 pub(crate) fn nothing_failed_in_its_stops(machine: &Machine) {
     let said = machine.said();
     if let Err(unhanded) =
-        atomos_testkit::stops::every_stop_handed_over(&machine.own_journal(), &said)
+        atomos_testkit_machines::stops::every_stop_handed_over(&machine.own_journal(), &said)
     {
         panic!(
             "its own journal is cut: {}\n{}",
@@ -558,7 +558,7 @@ pub(crate) fn nothing_failed_in_its_stops(machine: &Machine) {
             tail(&said)
         );
     }
-    let stops = atomos_testkit::stops::stops(&machine.journal());
+    let stops = atomos_testkit_machines::stops::stops(&machine.journal());
     for stop in &stops {
         if !stop.cut_short.is_empty() {
             println!(
@@ -825,14 +825,18 @@ pub(crate) fn beside_its_own(
     disk: &std::path::Path,
     (members, physical): (&[std::path::PathBuf], u32),
 ) -> Vec<atomos_qemu::machine::Disk> {
-    std::iter::once(atomos_testkit::qemu::booted_from(disk))
+    std::iter::once(atomos_testkit_machines::qemu::booted_from(disk))
         .chain(
             members
                 .iter()
                 .enumerate()
                 .map(|(n, member)| atomos_qemu::machine::Disk {
                     physical,
-                    ..atomos_testkit::qemu::beside(member, atomos_qemu::machine::Bus::Virtio, n)
+                    ..atomos_testkit_machines::qemu::beside(
+                        member,
+                        atomos_qemu::machine::Bus::Virtio,
+                        n,
+                    )
                 }),
         )
         .collect()
@@ -1000,13 +1004,16 @@ pub(crate) fn powered_off_at_once(machine: &mut Machine) -> String {
 /// stops not judged here ([`nothing_failed_in_its_stops`]), but with the
 /// next machine's of its workspace, whose journal file it shares.
 pub(crate) fn powered_off_at_once_after_restarts_of_its_own(machine: &mut Machine) -> String {
-    let said = atomos_testkit::qemu::plain(
+    let said = atomos_testkit_machines::qemu::plain(
         &machine
             .power_off(atomos_testkit::timeout::Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}")),
     );
-    atomos_testkit::timed::stopped_within(&said, atomos_testkit::timed::POWERING_OFF)
-        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
+    atomos_testkit_machines::timed::stopped_within(
+        &said,
+        atomos_testkit_machines::timed::POWERING_OFF,
+    )
+    .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
     said
 }
 

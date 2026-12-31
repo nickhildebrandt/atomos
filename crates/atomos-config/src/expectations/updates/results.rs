@@ -298,7 +298,7 @@ mod tests {
         } else {
             "Description=Boot Completion Check".to_owned()
         };
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             directory.path().join("systemctl"),
             format!(
                 "#!/bin/sh\ncase \"$*\" in\n\
@@ -310,7 +310,7 @@ mod tests {
             ),
             0o755,
         );
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(
                 &floor_passed_asked(
                     &pass.display().to_string(),
@@ -416,9 +416,9 @@ mod tests {
         // systems the claim mounts, and the oracle's namespace lets no
         // mount through.
         let mount = at.join("mount-stand-in");
-        atomos_testkit::executable::write(&mount, "#!/bin/sh\nexit 0\n", 0o755);
+        atomos_testkit_programs::executable::write(&mount, "#!/bin/sh\nexit 0\n", 0o755);
         let program = at.join("atomos-update");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             format!(
                 "#!/bin/sh\n\
@@ -434,7 +434,7 @@ mod tests {
             0o755,
         );
         let path = |place: &std::path::Path| place.display().to_string();
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(
                 &raise_proves_marked_asked(
                     (&path(&program), &path(&mount)),
@@ -504,7 +504,7 @@ mod tests {
         if reason_left {
             std::fs::write(&reason, "left\n").expect("left");
         }
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             directory.path().join("systemctl"),
             format!(
                 "#!/bin/sh\ncase \"$*\" in\n\
@@ -518,7 +518,7 @@ mod tests {
             ),
             0o755,
         );
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args([
                 "-c",
                 &trial_restarts_by_its_reason_asked(path, &reason.display().to_string()),

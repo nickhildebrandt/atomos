@@ -700,12 +700,17 @@ pub fn started_by_the_bus_unasked(
 fn started_as_a_service(
     program: &Path,
     prepared: impl FnOnce(&mut Command),
-) -> (atomos_testkit::bus::Bus, gio::DBusConnection, Said, Running) {
-    let bus = atomos_testkit::bus::Bus::start("served");
+) -> (
+    atomos_testkit_bus::bus::Bus,
+    gio::DBusConnection,
+    Said,
+    Running,
+) {
+    let bus = atomos_testkit_bus::bus::Bus::start("served");
     let mut command = atomos_testkit::run::command(program);
     command
         .arg(APP_SERVICE_OPTION)
-        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+        .env(atomos_testkit::run::SESSION_BUS, bus.address())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());

@@ -601,7 +601,7 @@ fn evaluated(
 /// wires, `a`, `x` and `b`, are brought up before the other ends: each is
 /// the end whose queue the kernel's link watch gives, a moment after it
 /// says `IFF_RUNNING`, so the script asks the test to wait until they
-/// transmit (`atomos_testkit::card::scripted`) before the first packet,
+/// transmit (`atomos_testkit_network::card::scripted`) before the first packet,
 /// whose answer to an ARP request leaves by one of them.
 fn sent(
     texts: &[String],
@@ -626,13 +626,13 @@ fn sent(
         // image loads it with.
         format!(
             "set -e\nexport PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\n{}\n{}",
-            atomos_testkit::oracle::laid_over(),
+            atomos_testkit_oracles::oracle::laid_over(),
             common::oracle::NAMESPACED,
             script(&files)
         ),
     )
     .expect("written");
-    let out = atomos_testkit::card::scripted(atomos_testkit::run::command("sh").arg(&sent))
+    let out = atomos_testkit_network::card::scripted(atomos_testkit::run::command("sh").arg(&sent))
         .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(

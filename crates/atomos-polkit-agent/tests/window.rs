@@ -36,7 +36,7 @@ use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Dialog;
 use atomos_polkit_agent::interface;
 use atomos_polkit_agent::session::Session;
-use atomos_testkit::bus::Configuration;
+use atomos_testkit_bus::bus::Configuration;
 
 use fakes::{Helper, Polkitd, Said, Script, World};
 

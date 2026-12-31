@@ -106,7 +106,7 @@ fn the_program_links_the_c_library_s_own_parts_journald_s_decompressors_and_open
     // and the libssl the OpenSSL binding links beside it, one Debian
     // package (`libssl3t64`); nothing else a machine under test would have
     // to carry.
-    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
+    let linked = atomos_testkit_programs::linked::read(PROGRAM).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     assert_eq!(
         linked.libraries,

@@ -11,8 +11,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Said, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Said, plain};
 
 use super::booted::{
     every_claim_it_makes_about_itself, nothing_failed_to_start_but, reported, tail,
@@ -206,7 +206,7 @@ pub(crate) fn never_makes_anew_a_device_vault_it_lost(at: &Path) {
 /// [`held_without_its_device_vault`]).
 fn not_known_once_its_record_is_garbled(
     at: &Path,
-    (mut machine, port): (atomos_testkit::qemu::Machine, u16),
+    (mut machine, port): (atomos_testkit_machines::qemu::Machine, u16),
     root: &Path,
     (own, file): (&str, &str),
 ) {
@@ -291,10 +291,12 @@ fn started_again(
     name: &str,
     own: &str,
     failing: &[&str],
-) -> (atomos_testkit::qemu::Machine, u16) {
+) -> (atomos_testkit_machines::qemu::Machine, u16) {
     let workspace = at.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the start");
-    let handed: Vec<_> = atomos_testkit::qemu::failing(failing).into_iter().collect();
+    let handed: Vec<_> = atomos_testkit_machines::qemu::failing(failing)
+        .into_iter()
+        .collect();
     pooled_started_as(at, &workspace, own, (None, &handed))
 }
 
@@ -304,7 +306,7 @@ fn started_again(
 /// their enforced profiles ([`under_their_enforced_profiles`]).
 fn summary_of_the_start(
     start: &str,
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     failing: &[(&str, &str)],
 ) -> (Said, Said) {
     let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
@@ -429,7 +431,7 @@ fn host_key_fingerprint(port: u16, root: &Path) -> String {
 /// making restored in the keyring -- must not pass.
 fn held_without_its_device_vault(
     said: &Said,
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     root: &Path,
 ) -> Result<(), String> {

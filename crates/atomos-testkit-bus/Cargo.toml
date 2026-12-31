@@ -1,0 +1,61 @@
+[package]
+name = "atomos-testkit-bus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test harness's buses: a D-Bus bus of a test's own on atomos's own broker, logind of a test's own, the files a service judges its callers by, and a change a stand-in tells"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# A control group namespace of the test process's own, rooted at its own
+# group: its `main` enters it before any thread is made (peers::rooted).
+[[test]]
+harness = false
+name = "rooted"
+
+[dependencies]
+# The D-Bus bus of a test's own: atomos's own broker, the one the images
+# run (roadmap M22.39), its loop on a thread of the test's process -- the
+# broker a test meets is the broker atomos ships (the owner, 2026-12-22).
+atomos-bus = { workspace = true }
+# The policy that test's broker judges by.
+atomos-bus-policy = { workspace = true }
+# The bus's GUID, as its broker is handed one, and a connection to it,
+# greeted, by atomos's own client.
+atomos-dbus = { workspace = true }
+atomos-error = { workspace = true }
+# The names a stand-in owns on a test's bus, each built from atomos's
+# namespace or a standard's, as every owner's is (decision 0319).
+atomos-namespace = { workspace = true }
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The run, the timeouts and the shallow directory a bus's socket lies in.
+atomos-testkit = { workspace = true }
+# The user namespace a control group namespace of a test process's own is
+# entered in, and the harness of its target's tests (`peers::run_rooted`,
+# `namespaces`).
+atomos-testkit-network = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The manual of systemd's logind, gzip-compressed as Debian ships it, read
+# by the one bounded decoder.
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+atomos-archive-methods = { workspace = true }
+# The user ID a test of the test bus authenticates as, in the hexadecimal
+# D-Bus's EXTERNAL mechanism asks for (decision 0053's one place).
+atomos-hexadecimal = { workspace = true }
+# The manual of systemd's logind, read from the pinned systemd package, the
+# stand-in's interface held to it.
+atomos-testkit-oracles = { workspace = true }
+
+[lints]
+workspace = true

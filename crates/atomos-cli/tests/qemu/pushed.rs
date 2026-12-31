@@ -31,9 +31,9 @@ use atomos_config::schema::update::{FALLBACK, REBOOT, RECEIVER};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_peer::peak::Peak;
-use atomos_testkit::line::Line;
-use atomos_testkit::qemu::{Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said, plain, workspace};
+use atomos_testkit_network::line::Line;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
@@ -135,7 +135,7 @@ fn each_instance_said_what_it_held(machine: &Machine) -> (String, usize) {
 /// # Panics
 ///
 /// Where the start never began, or its daemon never said `summary`, within
-/// `patience` ([`atomos_testkit::qemu::Unheard`]).
+/// `patience` ([`atomos_testkit_machines::qemu::Unheard`]).
 fn reported_once_started(
     machine: &Machine,
     (ended, summary): (&str, &str),

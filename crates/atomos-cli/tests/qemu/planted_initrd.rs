@@ -31,8 +31,8 @@ use atomos_image::uki::{Payload, Section};
 use atomos_init::boot::{ATOMOS_CANNOT_START, TEST_LAID};
 use atomos_qemu::machine;
 use atomos_qemu::variables::{BOOT, LOADER};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, booted_from, described, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
@@ -227,7 +227,7 @@ fn ahead_of_its_own(shipped: &[u8], planted: &[u8]) -> Vec<u8> {
 /// of `markers` or comes up: what it said, plain.
 fn said_on_its_start(
     at: &Path,
-    firmware: &atomos_testkit::qemu::Firmware,
+    firmware: &atomos_testkit_machines::qemu::Firmware,
     disk: &Path,
     markers: &[&str],
 ) -> String {

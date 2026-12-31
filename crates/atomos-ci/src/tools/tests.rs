@@ -93,12 +93,12 @@ fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
     )
     .expect("written");
     // sudo runs what it is handed; cargo leaves the tool it installed.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/sudo"),
         format!("#!/bin/sh\n\"$@\"\nexit {status}\n"),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/cargo"),
         format!(
             "#!/bin/sh\nprintf '#!/bin/sh\\necho \"%s %s\"\\n' \"$3\" \"$5\" > \"bin/$3\"; chmod +x \"bin/$3\"\nexit {status}\n"
@@ -107,7 +107,7 @@ fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
     );
     // rustc says a sysroot of the checkout's own; rustup adds a
     // target's standard library under it.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/rustc"),
         format!(
             "#!/bin/sh\necho '{}/sysroot'\nexit {status}\n",
@@ -115,7 +115,7 @@ fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/rustup"),
         format!("#!/bin/sh\nmkdir -p \"sysroot/lib/rustlib/$3/lib\"\nexit {status}\n"),
         0o755,
@@ -573,7 +573,7 @@ fn an_installer_that_will_not_start_is_said() {
 /// one: linked dynamically where it names `interpreter`, else
 /// statically.
 fn linked(interpreter: Option<&str>) -> Vec<u8> {
-    let mut program = atomos_testkit::elf::Builder::new();
+    let mut program = atomos_testkit_programs::elf::Builder::new();
     program.file_type(2);
     match interpreter {
         Some(path) => program.interpreter(path),
@@ -1141,7 +1141,7 @@ fn dpkg_s_status_says_what_is_installed() {
 /// A program `name` that says `said` when asked its version, written by
 /// a process of its own (§5d rule 36).
 fn program(directory: &std::path::Path, name: &str, said: &str) {
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         directory.join(name),
         format!("#!/bin/sh\necho '{said}'\n"),
         0o755,
@@ -1154,7 +1154,7 @@ fn program(directory: &std::path::Path, name: &str, said: &str) {
 #[test]
 fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_program() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         directory.path().join("bindgen"),
         "#!/bin/sh\n[ \"$#:$1\" = '1:--version' ] && echo 'bindgen 0.73.2'\n",
         0o755,
@@ -1193,7 +1193,7 @@ fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_progra
 #[test]
 fn a_program_that_names_its_version_in_its_help_is_asked_for_its_help() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         directory.path().join("proverif"),
         "#!/bin/sh\n[ \"$#:$1\" = '1:-help' ] && echo 'Proverif 2.05. Cryptographic protocol verifier'\n",
         0o755,
@@ -1221,7 +1221,7 @@ fn a_program_that_names_its_version_in_its_help_is_asked_for_its_help() {
 fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     // A cargo tool says its version only when asked as cargo asks it.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         directory.path().join("cargo-deny"),
         "#!/bin/sh\n[ \"$1 $2 $CARGO\" = 'deny --version cargo' ] && echo 'cargo-deny 0.20.2'\n",
         0o755,
@@ -1337,7 +1337,7 @@ fn pinned(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
     let log = format!(
         "echo \"$(basename \"$0\") $* in $PWD under ${{RUSTUP_TOOLCHAIN:-none}}\" >> {at}/asked.log"
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("rustc"),
         format!(
             "#!/bin/sh\n{log}\nprintf 'rustc {PINNED} (4fe83d8f9 2026-12-11)\\nrelease: {PINNED}\\ncommit-hash: 4fe83d8f90123456789abcdef\\n'\n"
@@ -1345,7 +1345,7 @@ fn pinned(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
         0o755,
     );
     let toolchain = format!("{at}/rustup/toolchains/{PINNED}-x86_64-unknown-linux-gnu");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/rustup"),
         format!(
             "#!/bin/sh\n{log}\nmkdir -p {toolchain}/lib/rustlib {toolchain}/bin\n\
@@ -1355,7 +1355,7 @@ fn pinned(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/cargo"),
         format!(
             "#!/bin/sh\n{log}\nbuilt() {{ mkdir -p {at}/data/afl.rs/rustc-{PINNED}-4fe83d8/afl.rs-0.18.2/afl-llvm && \
@@ -1368,7 +1368,7 @@ fn pinned(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/sudo"),
         format!("#!/bin/sh\n{log}\nexit {status}\n"),
         0o755,
@@ -1673,7 +1673,7 @@ fn rustup_is_handed_by_name_what_the_pin_names() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
     std::fs::create_dir_all(root.join("bin")).expect("made");
-    atomos_testkit::executable::write(root.join("bin/rustup"), "#!/bin/sh\n", 0o755);
+    atomos_testkit_programs::executable::write(root.join("bin/rustup"), "#!/bin/sh\n", 0o755);
     let tools = read("toolchain\trust\t-\tall\tci/host-setup.sh\tthe pin\n").expect("read");
     let lacked = [Missing {
         tool: tools[0].clone(),
@@ -1776,7 +1776,7 @@ fn cargo_afl_lacks_its_runtime_until_it_is_built_for_the_pinned_release() {
     let root = directory.path();
     let compiler = root.join("toolchains/1.101.0-x86_64-unknown-linux-gnu/bin/rustc");
     let rustc = |answer: &str, status: u8| {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &compiler,
             format!("#!/bin/sh\nprintf '{answer}'\necho refused >&2\nexit {status}\n"),
             0o755,
@@ -1886,7 +1886,7 @@ fn what_a_release_needs_built_is_judged_once_rustup_holds_it() {
     let output = atomos_output::Output::new(false);
     let (directory, look) = pinned(list, 0);
     let root = directory.path();
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         root.join("bin/cargo-afl"),
         "#!/bin/sh\necho 'cargo-afl 0.18.2'\n",
         0o755,

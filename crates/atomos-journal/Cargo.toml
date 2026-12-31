@@ -43,6 +43,11 @@ atomos-journal-export = { workspace = true }
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# Debian's programs a test asks as its oracles: `held_journald`,
+# `journal_files` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The reader held to any input and to every truncation of a file, and what
 # an entry says and what a line is let say, held for every input (§7).
 proptest = { workspace = true }

@@ -42,6 +42,11 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked`, `said_lines` (§5d
+# rule 3).
+atomos-testkit-programs = { workspace = true }
 # The table of wakes held to any run of connections, requests, ends and
 # expiries (§7); the reader of a request, atomos-wake-interface's, is held
 # to any input by the afl target fuzz/targets/read_wake_request.rs.

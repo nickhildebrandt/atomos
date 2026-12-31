@@ -85,6 +85,13 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # port held where nothing listens; and the loopback server the registry a
 # test stands for is, over TLS with a certificate of its own.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `heard` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `hosted`, `http`,
+# `published` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Property tests of the fetch controller and the range reader (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

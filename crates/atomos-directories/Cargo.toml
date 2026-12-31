@@ -24,6 +24,8 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51), and the bound of the oracle's wait on
 # the shell (§5d rule 35).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # Environments and user-dirs.dirs files drawn from every class the
 # specification and the format name (§7).
 proptest = { workspace = true }

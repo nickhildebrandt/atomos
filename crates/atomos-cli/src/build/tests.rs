@@ -294,7 +294,7 @@ const NOWHERE: &str = "/nonexistent";
 /// A directory in `at` holding every program a release puts beside
 /// `atomos`, each a link to `/bin/true`, which stands for each.
 fn every_program_in(at: &std::path::Path) -> std::path::PathBuf {
-    atomos_testkit::programs::laid(
+    atomos_testkit_machines::programs::laid(
         &at.join("programs"),
         atomos_programs::beside()
             .into_iter()
@@ -607,7 +607,7 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
     // The time service's, Setup's and the power service's programs
     // there, the pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
-    let missing = atomos_testkit::programs::laid(
+    let missing = atomos_testkit_machines::programs::laid(
         &at.path().join("programs"),
         [
             (

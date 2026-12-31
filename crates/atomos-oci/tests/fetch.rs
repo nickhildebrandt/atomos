@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The fetch scheduler against hosts of the test's own on the loopback
-//! (`atomos_testkit::hosted`): every file kept by its hash whatever the
+//! (`atomos_testkit_servers::hosted`): every file kept by its hash whatever the
 //! number of connections, large files in ranges, and each way a transfer
 //! goes wrong -- a slow host, a connection cut short, a byte changed on the
 //! way, a place that has not got the file, a build killed halfway -- met
@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use atomos_oci::fetch::controller::MOST;
 use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
-use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::hosted::{Fault, Hosted};
 use proptest::prelude::*;
 
 /// The SHA-256 of `bytes`, as the cache names a file.
@@ -973,8 +973,8 @@ fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
         "{missing:?}"
     );
     // Boundary: a file as long as the most it may be is read whole, and one
-    // a byte longer refused for its length (atomos_testkit::bound).
-    let read = atomos_testkit::bound::holds(
+    // a byte longer refused for its length (atomos_testkit_servers::bound).
+    let read = atomos_testkit_servers::bound::holds(
         64,
         |length| {
             let path = format!("/sized/{length}");
@@ -986,7 +986,7 @@ fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
     );
     assert_eq!(read, bytes(11, 64));
     // Nobody there: no answer at all, asked the settings' times.
-    let (_held, at) = atomos_testkit::listening::refusing();
+    let (_held, at) = atomos_testkit_network::listening::refusing();
     assert!(matches!(
         fetcher.bytes(&format!("http://{at}/"), 64),
         Err(Error::Unfetched { .. })
@@ -1883,7 +1883,7 @@ fn ranges_that_cannot_be_joined_into_their_place_say_the_place() {
 
 #[test]
 fn a_place_nobody_answers_at_is_asked_the_settings_times_and_said_as_unfetched() {
-    let (_held, at) = atomos_testkit::listening::refusing();
+    let (_held, at) = atomos_testkit_network::listening::refusing();
     let cache = directory();
     let content = bytes(31, 1_000);
     let one = wanted(&[format!("http://{at}/pool/p.deb")], cache.path(), &content);
@@ -2512,9 +2512,9 @@ fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
     host.host("/pool/a.deb", content.clone(), Fault::default());
     let fetcher = Scheduler::new(quick()).fetcher();
     // More: a place that sends the file's 900 bytes gives it, and one that
-    // sends a byte more is refused at that byte (atomos_testkit::bound) --
+    // sends a byte more is refused at that byte (atomos_testkit_servers::bound) --
     // each asked by a scheduler of its own, into a cache of its own.
-    let kept = atomos_testkit::bound::holds(
+    let kept = atomos_testkit_servers::bound::holds(
         900,
         |length| {
             let (path, cache) = (format!("/sized/{length}.deb"), directory());

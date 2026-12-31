@@ -364,12 +364,12 @@ use atomos_hardware::level::BASELINE;
 use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_test_image::fitting::setup_installed;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     self, Machine, Said, booted_from, card, credential, described, described_with_a_harness_line,
     enclosing, plain, user_network, workspace,
 };
-use atomos_testkit::served::Served;
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::served::Served;
 
 use acceptance::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
@@ -630,7 +630,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         disks: beside_its_own(&disk, (&members, atomos_qemu::machine::BLOCK)),
         credentials: [flagship_sealed(at), machine::Credential::File(left_out)]
             .into_iter()
-            .chain(atomos_testkit::qemu::failing(
+            .chain(atomos_testkit_machines::qemu::failing(
                 &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
             ))
             .collect(),
@@ -784,7 +784,7 @@ fn nothing_to_raise_is_said_outstanding(machine: &Machine) {
 /// of its last start alone -- its own part of the workspace's file holding
 /// every start's, each stop its console shows ended handed over whole and
 /// no more cut short than one entry a start
-/// (`atomos_testkit::stops::last_start`) --, with the fields the console's forwarded lines leave
+/// (`atomos_testkit_machines::stops::last_start`) --, with the fields the console's forwarded lines leave
 /// out, handed over from the start of the socket journald forwards them
 /// to, which the port's appearance started. Oracle: the export format's
 /// text fields, `NAME=value` a line; and the entry systemd writes as it
@@ -792,8 +792,11 @@ fn nothing_to_raise_is_said_outstanding(machine: &Machine) {
 /// in that start. Judged from the port alone, never again from the
 /// console's forwarded line of the same entry.
 fn its_journal_came_out_of_its_last_start(machine: &Machine) {
-    let its_own = atomos_testkit::stops::last_start(&machine.own_journal(), &machine.said())
-        .unwrap_or_else(|unhanded| panic!("its journal is cut: {}", atomos_error::said(&unhanded)));
+    let its_own =
+        atomos_testkit_machines::stops::last_start(&machine.own_journal(), &machine.said())
+            .unwrap_or_else(|unhanded| {
+                panic!("its journal is cut: {}", atomos_error::said(&unhanded))
+            });
     for field in [
         "__REALTIME_TIMESTAMP=".to_owned(),
         "_PID=".to_owned(),

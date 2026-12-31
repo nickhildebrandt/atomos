@@ -100,6 +100,12 @@ atomos-device-simulator = { workspace = true }
 atomos-escl-simulator = { workspace = true }
 # How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `changed`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `said_lines` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The readers of a call and of the keys' file held to any input (§7); the
 # afl target is fuzz/targets/read_scanner_call.rs.
 proptest = { workspace = true }

@@ -1476,7 +1476,7 @@ mod tests {
         let led = atomos_error::said(&Onto::opened(&link, None).expect_err("a link"));
         assert!(led.contains("is a link to "), "{led}");
         // A device answers for itself, and is refused a size it is told.
-        if let Some(device) = atomos_testkit::disks::a_disk_of_this_machine() {
+        if let Some(device) = atomos_testkit_machines::disks::a_disk_of_this_machine() {
             let told = atomos_error::said(
                 &Onto::opened(&device, Some(sector::Size::Bytes512)).expect_err("told"),
             );
@@ -2699,7 +2699,7 @@ mod tests {
     }
 
     // The whole way onto a device, as root, is a QEMU test in
-    // crates/atomos-testkit/tests/qemu/installer.rs, whose guest is root and
+    // crates/atomos-testkit-machines/tests/qemu/installer.rs, whose guest is root and
     // has disks of its own of both sector sizes:
     // installer::atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
 }

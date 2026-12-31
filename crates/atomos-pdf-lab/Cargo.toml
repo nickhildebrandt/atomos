@@ -68,6 +68,10 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # Files hosted on the loopback, what the store is filled from in its
 # tests.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `network_namespace` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The servers a test stands up on the loopback: `hosted` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # The pages a test reads, written by png's own encoder, beside the one
 # reader (`tests:` of ci/formats.tsv).
 png = { workspace = true }

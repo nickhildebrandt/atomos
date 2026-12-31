@@ -211,19 +211,19 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
 }
 
 /// A UKI of atomos's that says `version` in its `.osrel`, as systemd-boot
-/// reads one ([`atomos_testkit::uki`]), its command line `word` and enough
+/// reads one ([`atomos_testkit_machines::uki`]), its command line `word` and enough
 /// after it to cross clusters and a FAT chain of many links.
 fn version_uki(version: &str, word: &str) -> Vec<u8> {
     let long: String = (0..1_234_567u32)
         .map(|n| char::from(b'a' + u8::try_from(n % 26).expect("a letter")))
         .collect();
-    atomos_testkit::uki::of_version(version, &format!("{word} {long}"))
+    atomos_testkit_machines::uki::of_version(version, &format!("{word} {long}"))
 }
 
 /// The word `image`'s command line begins with: which of a test's UKIs it
 /// is.
 fn word_of(image: &[u8]) -> String {
-    atomos_testkit::uki::said(image)
+    atomos_testkit_machines::uki::said(image)
         .split(' ')
         .next()
         .unwrap_or_default()

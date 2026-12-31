@@ -784,7 +784,7 @@ impl KernelKind {
     /// or wireless, the loopback, and a kind atomos does not name, are taken
     /// at that documented word. Each
     /// kind named is held to a real link by
-    /// atomos-testkit's `tests/card.rs`: a VLAN device and a macvlan link
+    /// atomos-testkit-network's `tests/card.rs`: a VLAN device and a macvlan link
     /// made over a card whose carrier was on before them come up too.
     #[must_use]
     pub fn states_its_operation(&self) -> bool {

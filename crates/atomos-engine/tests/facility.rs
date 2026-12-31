@@ -21,7 +21,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
 use atomos_modulekit::facility::{Made, Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_testkit::heard::{Heard, Told, listen};
+use atomos_testkit_programs::heard::{Heard, Told, listen};
 
 /// OpenZFS 2.4.5's clear-signed list of checksums.
 const CHECKSUMS: &[u8] = include_bytes!("fixtures/facility/zfs-2.4.5.sha256.asc");

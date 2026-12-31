@@ -65,6 +65,10 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # How long a test waits for the service (§5d rule 35), and what the
 # program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The store's reader held to any input (§7); the afl target is
 # fuzz/targets/read_secret_store.rs.
 proptest = { workspace = true }

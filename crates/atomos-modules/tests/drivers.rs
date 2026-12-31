@@ -1136,7 +1136,7 @@ fn standard(interface: &'static str) -> atomos_namespace::ReverseDomainName {
 /// that owns no name, as PipeWire and the pairing agent own none, and
 /// answers every call it is sent until its bus ends.
 fn registered(
-    bus: &atomos_testkit::dbus_daemon::DbusDaemon,
+    bus: &atomos_testkit_oracles::dbus_daemon::DbusDaemon,
 ) -> (String, std::thread::JoinHandle<()>) {
     let mut program = bus.connect();
     let name = program.unique_name().to_string();
@@ -1165,7 +1165,7 @@ fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
     // is refused to the daemon too.
     use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
     use atomos_modules::drivers::BLUEZ_POLICY;
-    use atomos_testkit::dbus_daemon::{DbusDaemon, NOBODY};
+    use atomos_testkit_oracles::dbus_daemon::{DbusDaemon, NOBODY};
 
     const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
@@ -1173,7 +1173,7 @@ fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
     let policy = text_of(&image, BLUEZ_POLICY);
     let named = format!("<policy user=\"{BLUETOOTH_ACCOUNT}\">");
     assert!(policy.contains(&named), "{policy}");
-    let own = atomos_testkit::peers::own_uid();
+    let own = atomos_testkit_bus::peers::own_uid();
     let as_account = |uid: u32| policy.replace(&named, &format!("<policy user=\"{uid}\">"));
 
     // The daemon's account.

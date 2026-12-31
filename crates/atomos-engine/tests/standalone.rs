@@ -33,7 +33,7 @@ use atomos_modulekit::facility::{Facility, Pinned};
 use atomos_modulekit::module::{Error as Refused, ModuleId};
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_testkit::served::Served;
+use atomos_testkit_servers::served::Served;
 
 use common::offline::{Installs, LIMIT, ROOM, Seen, fixtures};
 

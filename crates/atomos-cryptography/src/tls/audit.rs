@@ -929,7 +929,7 @@ mod tests {
 
     #[test]
     fn what_openssl_passes_over_before_a_hello_is_no_refusal() {
-        use atomos_testkit::prefaced::Prefaced;
+        use atomos_testkit_network::prefaced::Prefaced;
 
         let temporary = directory("prefaced");
         let at = temporary.path();

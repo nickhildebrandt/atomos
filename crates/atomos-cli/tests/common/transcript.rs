@@ -3,7 +3,7 @@
 //! A transcript as a page shows it, and what a command did held to it: the
 //! one reader of a transcript of the manual (`common::manual`) and of the
 //! documentation beside the code (`tests/documented.rs`), its output held
-//! by the one rule of `atomos_testkit::transcript` (CONTRIBUTING.md §8,
+//! by the one rule of `atomos_testkit_programs::transcript` (CONTRIBUTING.md §8,
 //! §8a).
 //!
 //! A transcript is written as trycmd writes one and read into its commands
@@ -13,7 +13,7 @@
 //! standard output and standard error together, as a terminal shows them.
 
 use atomos_terminal_text::transcript::{Status, Transcript};
-use atomos_testkit::transcript::holds;
+use atomos_testkit_programs::transcript::holds;
 
 use super::command_lines::commands_of;
 
@@ -91,7 +91,7 @@ pub(crate) fn said_on(stream: &str, bytes: &[u8]) -> String {
 }
 
 /// What is wrong with what a command did, held to what the page shows: its
-/// status, and its output by `atomos_testkit::transcript`'s rule. Where
+/// status, and its output by `atomos_testkit_programs::transcript`'s rule. Where
 /// either is not the page's, what it said comes below, as [`said_on`] shows
 /// it.
 #[must_use]

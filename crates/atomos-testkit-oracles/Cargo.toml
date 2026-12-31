@@ -1,0 +1,58 @@
+[package]
+name = "atomos-testkit-oracles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test harness's oracles: Debian's pinned programs a test asks, PostgreSQL, dbus-daemon and journald of a test's own, and what systemd, journald and OpenZFS wrote and answered, recorded"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A ZFS resume token's record, compressed with zlib as OpenZFS compresses
+# it, by the workspace's one encoder, its method named by the one
+# vocabulary of methods.
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
+atomos-archive-methods = { workspace = true }
+# The TLS a PostgreSQL connection is wrapped in, by the one cryptography
+# crate (decision 0074).
+atomos-cryptography = { workspace = true }
+# A connection to Debian's dbus-daemon, greeted by atomos's own client.
+atomos-dbus = { workspace = true }
+atomos-error = { workspace = true }
+# What a held journald wrote, read by the export format's one reader: a
+# leaf of thiserror (roadmap M7.114).
+atomos-journal-export = { workspace = true }
+# PostgreSQL's protocol, which the oracle's connection to its server reads
+# and writes message by message (the postgres module, decision 0158).
+atomos-pgwire = { workspace = true }
+# The address families a unit names, by name and by the kernel's number:
+# the one list the oracle's seccomp filter and the unit writer read
+# (decision 0323).
+atomos-program-manifest = { workspace = true }
+atomos-syscall = { workspace = true }
+# The run every pinned program is started as, and the kept server.
+atomos-testkit = { workspace = true }
+# The files that say who a process is, which journald held reads its
+# senders by (held_journald).
+atomos-testkit-bus = { workspace = true }
+# The lines PostgreSQL says, searched for the one it is ready on.
+atomos-testkit-programs = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A ZFS resume token's record read back by the one bounded decoder.
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+atomos-syscall-process = { workspace = true }
+# The recorded answers held to the calls a property draws.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -14,8 +14,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain, workspace};
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::pooled::{as_root, booted_on_its_pool};

@@ -105,7 +105,7 @@ fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
         || "/system.slice".to_owned(),
         |unit| format!("/system.slice/{unit}"),
     );
-    atomos_testkit::peers::placed(&processes, std::process::id(), &group);
+    atomos_testkit_bus::peers::placed(&processes, std::process::id(), &group);
     processes
 }
 
@@ -1080,7 +1080,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 }
 
 /// The variable that makes this test binary a run that connects to the
-/// keyring and hands its connection over (`atomos_testkit::peers`).
+/// keyring and hands its connection over (`atomos_testkit_bus::peers`).
 const HANDING: &str = "ATOMOS_KEYRING_DEVICE_VAULT_HANDING";
 
 /// The test that is the run's part.
@@ -1090,7 +1090,7 @@ const HANDING_TEST: &str = "a_run_connects_and_hands_its_connection_over_where_i
 /// and end.
 #[test]
 fn a_run_connects_and_hands_its_connection_over_where_its_variable_says() {
-    atomos_testkit::peers::hand_over_where_asked(HANDING);
+    atomos_testkit_bus::peers::hand_over_where_asked(HANDING);
 }
 
 /// Holds the keyring at who asks: this process's `cgroup` file under
@@ -1174,14 +1174,14 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
     let socket = at.path().join("give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let name = format!("{}/unit/ssh.service/token", random_part());
-    let (mut connection, run) = atomos_testkit::peers::handed_over(
+    let (mut connection, run) = atomos_testkit_bus::peers::handed_over(
         (HANDING_TEST, HANDING),
         &socket,
         Some(&name),
         at.path(),
     );
     let processes = processes(at.path(), Some("ssh.service"));
-    atomos_testkit::peers::placed(&processes, run, "/system.slice/ssh.service");
+    atomos_testkit_bus::peers::placed(&processes, run, "/system.slice/ssh.service");
     let vault = Arc::new(a_vault());
     let giver = Giver {
         table: table(),
@@ -1224,9 +1224,9 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
     let socket = at.path().join("keep");
     let listener = UnixListener::bind(&socket).expect("bound");
     let (mut connection, run) =
-        atomos_testkit::peers::handed_over((HANDING_TEST, HANDING), &socket, None, at.path());
+        atomos_testkit_bus::peers::handed_over((HANDING_TEST, HANDING), &socket, None, at.path());
     let processes = processes(at.path(), Some(KEEPER));
-    atomos_testkit::peers::placed(&processes, run, &format!("/system.slice/{KEEPER}"));
+    atomos_testkit_bus::peers::placed(&processes, run, &format!("/system.slice/{KEEPER}"));
     let vault = Arc::new(a_vault());
     let kept = Arc::new(Mutex::new(
         opened_or_made(
@@ -1828,7 +1828,7 @@ fn asking_as(processes: &Path, unit: Option<&str>) {
         || "/system.slice".to_owned(),
         |unit| format!("/system.slice/{unit}"),
     );
-    atomos_testkit::peers::placed(processes, std::process::id(), &group);
+    atomos_testkit_bus::peers::placed(processes, std::process::id(), &group);
 }
 
 #[test]
@@ -1933,7 +1933,7 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
     let socket = at.path().join("give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let name = format!("{}/unit/{}/{}", random_part(), early::KEY_UNIT, early::KEY);
-    let (mut connection, run) = atomos_testkit::peers::handed_over(
+    let (mut connection, run) = atomos_testkit_bus::peers::handed_over(
         (HANDING_TEST, HANDING),
         &socket,
         Some(&name),
@@ -1941,7 +1941,7 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
     );
     let processes = at.path().join("proc");
     asking_as(&processes, Some(early::KEY_UNIT));
-    atomos_testkit::peers::placed(
+    atomos_testkit_bus::peers::placed(
         &processes,
         run,
         &format!("/system.slice/{}", early::KEY_UNIT),

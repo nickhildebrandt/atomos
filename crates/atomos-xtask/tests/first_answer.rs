@@ -338,7 +338,7 @@ impl FourCrates {
             .filter(|name| name.as_encoded_bytes().starts_with(b"ATOMOS_"))
             .chain(
                 [
-                    atomos_testkit::bus::GIVEN,
+                    atomos_testkit::run::GIVEN,
                     "GIT_DIR",
                     "GIT_INDEX_FILE",
                     "GIT_WORK_TREE",
@@ -585,11 +585,11 @@ fn a_signal_while_the_tests_run_ends_the_answer_with_its_number() {
     fixture.write("crates/leaf/src/lib.rs", WAITING);
     let aside = tempfile::tempdir().expect("a directory of the test's own");
     let waiting = aside.path().join("waiting");
-    atomos_testkit::told::pipe(&waiting);
+    atomos_testkit_programs::told::pipe(&waiting);
     let said = aside.path().join("said");
     let mut driver = fixture.started(&said, &waiting);
     assert_eq!(
-        atomos_testkit::told::told("the test waits", &waiting, Timeout::Build),
+        atomos_testkit_programs::told::told("the test waits", &waiting, Timeout::Build),
         "waits"
     );
     let killed = atomos_testkit::run::command("kill")

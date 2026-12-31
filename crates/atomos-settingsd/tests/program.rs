@@ -37,8 +37,8 @@ use atomos_syscall::mount::{MountFlags, MountPropagationFlags};
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::run::Run;
-use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::said_lines;
 
 use common::bus::{self, Bus};
 use common::compositor::{Compositor, Offered};

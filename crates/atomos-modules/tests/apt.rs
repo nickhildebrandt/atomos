@@ -69,7 +69,7 @@ fn main() -> ExitCode {
             "a_package_is_installed_by_dpkg_into_a_root_of_debian_s_own_and_starts_no_service",
             || {
                 // The run's log, said with it where it failed.
-                let log = atomos_testkit::heard::listen();
+                let log = atomos_testkit_programs::heard::listen();
                 if run() == ExitCode::SUCCESS {
                     Ok(())
                 } else {
@@ -990,7 +990,7 @@ fn who_the_answers_say(
         ),
         orphan.0,
     );
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     if let Err(error) = sandbox.run(&mut image, &commands, (&environment, ROOM)) {
         return vec![
             orphaned,
@@ -1038,7 +1038,7 @@ fn who_the_answers_say(
 /// place for one.
 fn acls_said(
     image: &atomos_modulekit::rootfs::Rootfs,
-    log: &atomos_testkit::heard::Heard,
+    log: &atomos_testkit_programs::heard::Heard,
 ) -> (String, bool) {
     let heard = log.said();
     let said: Vec<&String> = heard
@@ -1244,7 +1244,7 @@ fn the_trigger_reads_the_switch(
     const NOT_BUILT: &str = "Not building database; man-db/auto-update is not 'true'.";
     let mut entries = tree.entries().clone();
     let taken = entries.remove(SWITCH).is_some();
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     // tcpdump brings a manual page, so its install sets the trigger off.
     let installed = install_of(entries, sandbox, &["tcpdump"]);
     let triggered: Vec<String> = log

@@ -573,7 +573,7 @@ fn udev_event(subsystem: &str, action: &str) -> Vec<u8> {
     let action = format!("ACTION={action}");
     let devpath = format!("DEVPATH=/devices/virtual/{subsystem}/lab_port");
     let subsystem_field = format!("SUBSYSTEM={subsystem}");
-    atomos_testkit::udev::event(
+    atomos_testkit_network::udev::event(
         subsystem,
         &[
             action.as_bytes(),

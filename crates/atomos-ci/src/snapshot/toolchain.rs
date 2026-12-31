@@ -965,9 +965,9 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             let fixture = Self {
                 directory: tempfile::tempdir().expect("a directory of the test's own"),
             };
-            atomos_testkit::executable::write(fixture.path("curl"), CURL, 0o755);
-            atomos_testkit::executable::write(fixture.path("verifier"), VERIFIER, 0o755);
-            atomos_testkit::executable::write(fixture.path("cargo"), CARGO, 0o755);
+            atomos_testkit_programs::executable::write(fixture.path("curl"), CURL, 0o755);
+            atomos_testkit_programs::executable::write(fixture.path("verifier"), VERIFIER, 0o755);
+            atomos_testkit_programs::executable::write(fixture.path("cargo"), CARGO, 0o755);
             fixture
         }
 

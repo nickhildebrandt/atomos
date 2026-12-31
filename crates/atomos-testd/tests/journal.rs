@@ -29,7 +29,7 @@ impl Journal {
 
     fn saying(script: &str) -> Self {
         let directory = tempfile::tempdir().expect("a directory");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             directory.path().join("journalctl"),
             format!("#!/bin/sh\n{script}\n"),
             0o755,

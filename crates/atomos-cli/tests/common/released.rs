@@ -34,7 +34,7 @@ pub(crate) fn lay() -> String {
 
 /// `--programs <DIRECTORY>`, the directory the effect stage builds the
 /// programs a release ships in and lays its lists beside them
-/// ([`atomos_testkit::measured::programs`]): what every command the tests
+/// ([`atomos_testkit_machines::measured::programs`]): what every command the tests
 /// run that builds an image is handed, so that none looks beside the tests'
 /// own `atomos` -- which finds nothing there ([`alone`]): the tests'
 /// `atomos` is a debug build in `target/debug`, where the effect stage
@@ -44,7 +44,7 @@ pub(crate) fn lay() -> String {
 pub(crate) fn programs() -> [std::ffi::OsString; 2] {
     [
         "--programs".into(),
-        atomos_testkit::measured::programs().into_os_string(),
+        atomos_testkit_machines::measured::programs().into_os_string(),
     ]
 }
 
@@ -53,16 +53,16 @@ pub(crate) fn programs() -> [std::ffi::OsString; 2] {
 /// says so -- on every machine, however many programs an earlier build left
 /// in `target/debug` beside the tests' own (M0.58's first defect, green on
 /// the laptop and red on the first fresh host). The copy is the testkit's
-/// ([`atomos_testkit::executable::alone`]): named by its content, made once
+/// ([`atomos_testkit_programs::executable::alone`]): named by its content, made once
 /// by whichever test process asks first, never written over, and held for
 /// as long as this process runs -- every test runs as a process of its own
 /// in the effect stage, and each starts programs from it by its path.
 pub(crate) fn alone() -> &'static Path {
-    static ALONE: std::sync::OnceLock<atomos_testkit::executable::Alone> =
+    static ALONE: std::sync::OnceLock<atomos_testkit_programs::executable::Alone> =
         std::sync::OnceLock::new();
     ALONE
         .get_or_init(|| {
-            atomos_testkit::executable::alone(
+            atomos_testkit_programs::executable::alone(
                 Path::new(env!("CARGO_BIN_EXE_atomos")),
                 &Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-alone"),
             )

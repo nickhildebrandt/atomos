@@ -9,8 +9,8 @@
 //! person runs raises a privilege (decision 0325).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, asked, booted_from, card, described, workspace};
 
 use crate::acceptance::booted::{
     claim_held, every_claim_it_makes_about_itself, it_handed_over, tail,

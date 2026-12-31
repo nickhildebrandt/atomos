@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use atomos_qemu::machine::Display;
 use atomos_testkit::contention::Contention;
-use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, workspace};
 
 use crate::acceptance;
 use crate::acceptance::boot_phases::{
@@ -86,8 +86,10 @@ fn the_boot_s_time_on_a_screen_console() {
                     &acceptance::building::enrolled_firmware(&at.join("keys"), &one),
                     &one,
                     &atomos_qemu::machine::Machine {
-                        disks: vec![atomos_testkit::qemu::booted_from(&started_from(&one))],
-                        ports: vec![atomos_testkit::qemu::asked(&one)],
+                        disks: vec![atomos_testkit_machines::qemu::booted_from(&started_from(
+                            &one,
+                        ))],
+                        ports: vec![atomos_testkit_machines::qemu::asked(&one)],
                         display: Display::VirtioVga,
                         ..its_hardware(&one, network)
                     },

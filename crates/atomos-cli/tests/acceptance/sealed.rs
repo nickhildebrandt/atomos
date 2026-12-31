@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::sector::Size;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{self, Machine, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{self, Machine, booted_from, card, described};
 
 use super::building::{db_certificate, enrolled_firmware, signing_keys};
 use super::slots::{
@@ -149,7 +149,7 @@ impl Sealed {
             let entry = entry.expect("an entry");
             std::fs::copy(entry.path(), copy.join(entry.file_name())).expect("copied");
         }
-        let emulator = atomos_testkit::tpm::Emulator::on(copy.clone());
+        let emulator = atomos_testkit_machines::tpm::Emulator::on(copy.clone());
         let listed = emulator.asked("tpm2_getcap", &["handles-nv-index"]);
         drop(emulator);
         std::fs::remove_dir_all(&copy).expect("the copy removed");

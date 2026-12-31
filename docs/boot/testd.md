@@ -254,7 +254,7 @@ lost.
 `atomos test` hands the machine it tests the credential, so that its
 whole run asks the attacks it does not leave out, after the other claims
 and before the breaking run; an acceptance test hands it to the one machine
-it asks them of (`atomos_testkit::qemu::attacked`) -- a router's, a
+it asks them of (`atomos_testkit_machines::qemu::attacked`) -- a router's, a
 server's and a desktop's.
 
 **A voter is taken only while the others keep the quorum** (decision
@@ -2644,7 +2644,7 @@ test that passes keeps none.
 ### Its stops
 
 A machine's stop is judged as its start is, from the journal it handed
-out (`atomos_testkit::stops`), by the identities systemd gives its own
+out (`atomos_testkit_machines::stops`), by the identities systemd gives its own
 messages (`MESSAGE_ID`) and the job each names (`JOB_ID`, `JOB_TYPE`,
 `JOB_RESULT`), never by their words. systemd stops a machine by one
 transaction, anchored on the start of the target the stop ends in --
@@ -2702,11 +2702,11 @@ the journal holds up to then to this, and the machine's own part of the
 journal -- from where the workspace's file ended as it started -- to hold
 at least as many stops as its console shows ended (the kernel's
 `reboot: Restarting system`, `reboot: Power down`, `reboot: System
-halted`; `atomos_testkit::stops::every_stop_handed_over`): a journal cut
+halted`; `atomos_testkit_machines::stops::every_stop_handed_over`): a journal cut
 before a start's end is said cut, never judged as one in which nothing
 went wrong. Its last start alone is read where a test reads the journal
 of a machine still running, which its own part holds after every stop its
-console shows ended (`atomos_testkit::stops::last_start`). A test that powers its machine off at its end judges that last
+console shows ended (`atomos_testkit_machines::stops::last_start`). A test that powers its machine off at its end judges that last
 stop once the machine has stopped (`powered_off_and_judged`,
 `powered_off_at_once`), unless the machine also restarted by no stop of
 systemd's -- `atomos-init`'s, of a version on trial that failed --, whose

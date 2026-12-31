@@ -248,7 +248,7 @@ impl Repository {
             script = script.replace(placeholder, answer);
         }
         let program = self.path("cargo");
-        atomos_testkit::executable::write(&program, script, 0o755);
+        atomos_testkit_programs::executable::write(&program, script, 0o755);
         program
     }
 
@@ -2037,7 +2037,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     assert!(
         graph.log.contains(
-            "tempfile is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-xtask"
+            "tempfile is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-testkit-bus, atomos-testkit-machines, atomos-testkit-network, atomos-testkit-oracles, atomos-testkit-programs, atomos-testkit-servers, atomos-testkit-simulation, atomos-xtask"
         ),
         "{}",
         graph.log

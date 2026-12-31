@@ -31,8 +31,8 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{Client, Server, Uninterrupted};
 use atomos_http::{Limits, Request};
-use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::published::{Document, Published};
 
 /// The one client, trusting the roots `pem` holds alone, each fetch given
 /// `within` in all: a policy that reaches any host, its steps given no

@@ -10,8 +10,8 @@
 /// Verifies: REQ-TIME-270. Technique: scenario. Oracle: specification.
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
-    let linked =
-        atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos-time")).expect("the program");
+    let linked = atomos_testkit_programs::linked::read(env!("CARGO_BIN_EXE_atomos-time"))
+        .expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library and its mathematics, OpenSSL, which NTS's key exchange
     // and its AEAD are made with, and the TPM Software Stack the steerer

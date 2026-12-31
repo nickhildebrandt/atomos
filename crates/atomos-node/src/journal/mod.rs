@@ -558,7 +558,7 @@ pub(crate) mod tests {
     pub(crate) mod forging {
         use crate::journal::file::FileId;
 
-        pub(in crate::journal) use atomos_testkit::journal_files::{
+        pub(in crate::journal) use atomos_testkit_oracles::journal_files::{
             ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE,
         };
 

@@ -399,7 +399,7 @@ impl Fixture {
         self.write("deny.toml", &deps_fixture::deny());
         let bin = self.directory.path().join("bin");
         std::fs::create_dir_all(&bin).expect("made");
-        atomos_testkit::executable::write(bin.join("vale"), "#!/bin/sh\nexit 0\n", 0o755);
+        atomos_testkit_programs::executable::write(bin.join("vale"), "#!/bin/sh\nexit 0\n", 0o755);
         // Two commits: the secrets scan reads the history since the last
         // but one, which a lone root commit has not.
         for message in ["chore: the start", "feat: the fixture"] {
@@ -485,7 +485,7 @@ impl Fixture {
     /// by a gate's job finds the gate's, which its plan would say, and the
     /// base of the test's own run, a commit of the gate's tree, is not in
     /// the fixture's repository -- nor the testkit's mark of the buses it
-    /// gave ([`atomos_testkit::bus::GIVEN`]): the driver closes its jobs'
+    /// gave ([`atomos_testkit::run::GIVEN`]): the driver closes its jobs'
     /// buses itself. A test names a variable of its own over it.
     fn command(&self, arguments: &[&str]) -> Run {
         let [(home, rustup), (compiler, rustc)] = self.toolchain();
@@ -493,7 +493,7 @@ impl Fixture {
             .map(|(name, _)| name)
             .filter(|name| name.as_encoded_bytes().starts_with(b"ATOMOS_"))
             .fold(
-                Run::new(PROGRAM).env_remove(atomos_testkit::bus::GIVEN),
+                Run::new(PROGRAM).env_remove(atomos_testkit::run::GIVEN),
                 Run::env_remove,
             )
             .args(arguments)
@@ -1132,7 +1132,7 @@ fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
         let spending = fixture.directory.path().join("spending");
         std::fs::create_dir_all(&spending).expect("made");
         let cargo = spending.join("cargo");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             SPENDING.replace("@CARGO@", &fixture_cargo),
             0o755,
@@ -2165,9 +2165,9 @@ fn sleeping(
         ("PIDS", &pids_said),
         ("DEAF", deafness),
     ]);
-    atomos_testkit::told::pipe(&pids);
+    atomos_testkit_programs::told::pipe(&pids);
     let driver = signalled(fixture, &["ci", "clippy", "contract"], &environment, said);
-    let read = atomos_testkit::told::told("the stage sleeps", &pids, Timeout::Start);
+    let read = atomos_testkit_programs::told::told("the stage sleeps", &pids, Timeout::Start);
     // The stage's jobs of the driver's own beside it ended, each log
     // written whole as its job ends: a stage is kept only once each of its
     // jobs ended, and one asked to end is not.
@@ -2655,7 +2655,7 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     std::fs::create_dir_all(results.join("crashes/edit")).expect("made");
     std::fs::write(results.join("crashes/edit/c1"), "crash one").expect("written");
     let cargo = fixture.directory.path().join("cargo");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &cargo,
         "#!/bin/sh\n\
          mkdir -p \"$7/debug\"\n\

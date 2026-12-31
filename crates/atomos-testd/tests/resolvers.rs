@@ -237,7 +237,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
          sh -c {mends} || exit 1\n\
          asked reaches-mended env {daemon_s} {asked}\n\
          echo '== end'\n",
-        laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        laid = atomos_testkit_oracles::oracle::laid_over_with(&[&layer]),
         daemon = quoted(DAEMON),
         at = at.display(),
         asked = reaches.asked,
@@ -432,7 +432,7 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          asked reverse-asked unbound-control lookup 1.10.168.192.in-addr.arpa\n\
          asked world dig @127.0.0.1 +tries=1 +time=5 a.root-servers.net A\n\
          echo '== end'\n",
-        laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        laid = atomos_testkit_oracles::oracle::laid_over_with(&[&layer]),
         daemon = quoted(DAEMON),
         at = at.display(),
         project = PROJECT_S,

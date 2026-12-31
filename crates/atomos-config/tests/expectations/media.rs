@@ -296,7 +296,7 @@ fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
         asked = at.join("asked").display(),
         states = at.join("states").display(),
     );
-    atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), fake, 0o755);
     let out = atomos_testkit::run::command("/bin/sh")
         .args(["-c", &argv[5]])
         .env(
@@ -449,12 +449,12 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
             .expect("a directory of the test's own");
         let at = temporary.path();
         let stopped = at.join("stopped");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemctl"),
             format!("#!/bin/sh\necho \"$*\" >> {}\n", stopped.display()),
             0o755,
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("id"),
             "#!/bin/sh\n[ \"$*\" = \"-u daemon\" ] && echo 1 || echo 65534\n",
             0o755,

@@ -532,8 +532,8 @@ mod tests {
     use std::time::{Duration, Instant, UNIX_EPOCH};
 
     use atomos_journal::message::build::SNAPSHOT_IMPORT_AWAITED;
-    use atomos_testkit::heard::Heard;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_programs::heard::Heard;
 
     use super::{Error, IMPORT_PERIOD, Patience, SNAPSHOT, Snapshot};
     use crate::upstream::{ReleaseFile, Unfetched};
@@ -830,7 +830,7 @@ mod tests {
 
     #[test]
     fn an_import_made_while_the_build_waits_is_taken() {
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         // Listed from the third question on.
         let trixie = [release("debian/dists/trixie/InRelease", TRIXIE)];
         let asked = AtomicU32::new(0);
@@ -918,7 +918,7 @@ mod tests {
 
     #[test]
     fn a_release_file_of_an_import_not_yet_served_is_waited_for() {
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let releases = [release(
             "debian-security/dists/trixie-security/InRelease",
             TRIXIE,

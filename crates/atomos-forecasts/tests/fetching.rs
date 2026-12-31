@@ -34,7 +34,7 @@ use atomos_journal::message::forecasts::{
     FORECASTS_FORECAST_UNREAD, FORECASTS_MET_PAUSED, FORECASTS_NOT_FETCHED,
     FORECASTS_STATE_NOT_KEPT, FORECASTS_STATE_UNREAD, FORECASTS_SWEPT,
 };
-use atomos_testkit::published::{Document, Published};
+use atomos_testkit_servers::published::{Document, Published};
 
 use common::{
     MODIFIED, Moved, NOW, PATH, Said, asked, cache_in, carries, fetcher, forecast_document, oslo,

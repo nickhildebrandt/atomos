@@ -36,8 +36,8 @@ use std::process::Stdio;
 use std::time::Instant;
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, PoweredOn};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, PoweredOn};
 
 use super::desktop::{
     BAR_HEIGHT, DesktopMachine, a_desktop_built_with, a_desktop_started, as_ada, below_the_bar,

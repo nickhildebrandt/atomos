@@ -485,7 +485,7 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         }
         std::fs::write(at.join(file), text).expect("a file of the stand-in");
     }
-    atomos_testkit::executable::write(at.join("systemctl"), "#!/bin/sh\necho 7\n", 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), "#!/bin/sh\necho 7\n", 0o755);
     let harness = format!(
         "set -u; work='{at}'; PATH='{at}':\"$PATH\"; \
          fail() {{ echo \"$*\"; exit 1; }}; spawns() {{ :; }}; sized() {{ echo sized; }}; \

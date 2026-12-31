@@ -9,7 +9,7 @@
 //! never from the shared serial console, where the kernel's messages tear
 //! its lines.
 //!
-//! Each test's record (atomos-testkit's evidence module) keeps `claims`:
+//! Each test's record (atomos-testkit-machines' evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers said, a line each,
 //! `<console's number><TAB><answer line>`, the answer in its one form
 //! (`atomos_test_world::answer`). The job
@@ -56,15 +56,15 @@ use atomos_archive_methods::Gzip;
 use atomos_output::Output;
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
 
-/// The claims, in a test's record (atomos-testkit's
+/// The claims, in a test's record (atomos-testkit-machines'
 /// `claims::CLAIMS`, held equal by a test).
 pub const CLAIMS: &str = "claims";
 
 /// What a record says it left out, and how a cut `claims` is said there
-/// (atomos-testkit's `evidence::LEFT_OUT`, held equal by a test).
+/// (atomos-testkit-machines' `evidence::LEFT_OUT`, held equal by a test).
 pub const LEFT_OUT: &str = "left-out";
 
-/// A record's test daemons' transcripts (atomos-testkit's
+/// A record's test daemons' transcripts (atomos-testkit-machines'
 /// `evidence::KEPT_TRANSCRIPTS`, held equal by a test).
 pub const TRANSCRIPTS: &str = "transcripts";
 
@@ -72,12 +72,12 @@ pub const TRANSCRIPTS: &str = "transcripts";
 const FAILED_ASIDE: &str = ".failed";
 
 /// How the line a record puts where it cut a console or a transcript
-/// begins (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test):
-/// what stands before it is the file's head, what after its tail.
+/// begins (atomos-testkit-machines' `evidence::CONSOLE_CUT`, held equal by a
+/// test): what stands before it is the file's head, what after its tail.
 pub const CONSOLE_CUT: &str = "[the record leaves out ";
 
-/// What a test daemon's summary of a round begins with (atomos-testkit's
-/// `claims::SUMMARY`, held equal by a test).
+/// What a test daemon's summary of a round begins with
+/// (atomos-testkit-machines' `claims::SUMMARY`, held equal by a test).
 pub const SUMMARY: &str = "TESTD summary ";
 
 /// The most held lines without their evidence a record's findings quote
@@ -522,7 +522,7 @@ pub fn table(judged: &Judged) -> String {
 /// What a transcript a record keeps may unpack to, by the workspace's one
 /// bounded decoder (decision 0114): the test kit cuts a transcript, as a
 /// console, to its head and its tail, 16 MiB in all, before it packs it
-/// (`atomos_testkit::evidence`); twice that leaves room for the cut's line,
+/// (`atomos_testkit_machines::evidence`); twice that leaves room for the cut's line,
 /// and a transcript past it is refused, not read.
 const KEPT: Bounds = Bounds {
     expanded_bytes: 32 << 20,
@@ -589,11 +589,14 @@ mod tests {
         // own opening of the line it cuts a file at: a change to either
         // that is not made here too fails this test, rather than every
         // long transcript reading its tail as its head.
-        assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
-        assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
-        assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
-        assert_eq!(TRANSCRIPTS, atomos_testkit::evidence::KEPT_TRANSCRIPTS);
-        assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
+        assert_eq!(CLAIMS, atomos_testkit_machines::claims::CLAIMS);
+        assert_eq!(LEFT_OUT, atomos_testkit_machines::evidence::LEFT_OUT);
+        assert_eq!(CONSOLE_CUT, atomos_testkit_machines::evidence::CONSOLE_CUT);
+        assert_eq!(
+            TRANSCRIPTS,
+            atomos_testkit_machines::evidence::KEPT_TRANSCRIPTS
+        );
+        assert_eq!(SUMMARY, atomos_testkit_machines::claims::SUMMARY);
     }
 
     #[test]
