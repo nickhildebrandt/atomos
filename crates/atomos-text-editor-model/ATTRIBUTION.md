@@ -28,10 +28,15 @@ section 3):
   `statistics`.
 - GLib's path joining, `g_build_path_va` (`glib/gfileutils.c`) -> `path`.
 
-The table of `statistics::categories` is generated from GLib 2.84's
-answers for every character (`g_unichar_type`, `glib/guniprop.c`), which
-are Unicode 16.0's character data; the program that generates it stands in
-its module's documentation.
+The table of `statistics::categories`, `src/statistics/categories/table.rs`,
+classes every character as GLib's `g_unichar_type` (`glib/guniprop.c`)
+does for Pango's word starts, and names the separators `g_unichar_isspace`
+counts as white space, of the tree's one version of Unicode, 18.0.0
+(decision 0205): it is generated from the Unicode Character Database's
+`DerivedGeneralCategory.txt` that `atomos-terminal-text` holds, by the lint
+stage's generator (`atomos_conformance::character_database`) -- data of
+Unicode's, licensed under the Unicode License v3 (SPDX `Unicode-3.0`), whose
+notice this file carries, under "Unicode's data" below.
 
 Not ported (2026-12-21, decision 0205): GtkSourceView's fuzzy match and
 GLib's case folding, which the open popover's search was matched by until
@@ -101,3 +106,49 @@ Debian's GLib and Pango themselves; and
 - The GVariant session file `session.gvariant` and the GIO metadata upstream
   kept beside it: the session is one JSON document (`session`), and no
   compatibility with upstream's files is kept.
+
+## Unicode's data
+
+The Unicode Character Database is licensed under the Unicode License v3
+(SPDX `Unicode-3.0`). Its notice, as the Unicode Consortium publishes it,
+the copyright's years those of `DerivedGeneralCategory-18.0.0.txt`:
+
+    UNICODE LICENSE V3
+
+    COPYRIGHT AND PERMISSION NOTICE
+
+    Copyright © 1991-2026 Unicode, Inc.
+
+    NOTICE TO USER: Carefully read the following legal agreement. BY
+    DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+    SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+    TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+    DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of data files and any associated documentation (the "Data Files") or
+    software and any associated documentation (the "Software") to deal in the
+    Data Files or Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, and/or sell
+    copies of the Data Files or Software, and to permit persons to whom the
+    Data Files or Software are furnished to do so, provided that either (a)
+    this copyright and permission notice appear with all copies of the Data
+    Files or Software, or (b) this copyright and permission notice appear in
+    associated Documentation.
+
+    THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+    KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+    THIRD PARTY RIGHTS.
+
+    IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+    BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+    OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+    WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+    FILES OR SOFTWARE.
+
+    Except as contained in this notice, the name of a copyright holder shall
+    not be used in advertising or otherwise to promote the sale, use or other
+    dealings in these Data Files or Software without prior written
+    authorization of the copyright holder.

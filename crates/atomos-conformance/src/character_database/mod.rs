@@ -37,10 +37,15 @@
 //! The same database makes the second table, [`properties`]: every
 //! property of Unicode the text stack reads, the reference `atomos-text`'s
 //! tests hold the libraries' own data to (decision 0205's one version).
-//! One generator, one rule: the rule fails it alike.
+//! And it makes the tables of Unicode other crates hold, [`tables`]:
+//! atomos-matching's folding, atomos-jinja's of what Python says of a
+//! character and of its titlecase, and the Text Editor's word classes
+//! (roadmap M0.173). One
+//! generator, one rule: the rule fails each alike.
 
 pub(crate) mod libraries;
 pub mod properties;
+pub mod tables;
 
 use std::fmt::Write as _;
 
@@ -239,6 +244,23 @@ pub enum Error {
         /// The first file's version.
         expected: String,
     },
+    /// A generator is given another number of texts than it has files.
+    #[error("the generator takes the texts of {expected} files, and was given {given}")]
+    Files {
+        /// Its files' number.
+        expected: usize,
+        /// The texts'.
+        given: usize,
+    },
+    /// A file names a version that is not three numbers, which a table
+    /// writes as its major, minor and update version.
+    #[error("{file} names the version {version}, not three numbers: its major, minor and update")]
+    Unnumbered {
+        /// The file.
+        file: &'static str,
+        /// The version it names.
+        version: String,
+    },
     /// No manifest of the tree says the table's licence, and no table there
     /// names one in its header.
     #[error(
@@ -379,26 +401,27 @@ fn version(text: &str) -> Option<&str> {
     })
 }
 
-/// The licence the table carries in `tree`, as C-LICENCE-2 holds its
-/// header: its crate's, as the manifests publish it, the workspace's where
-/// no member holds the table; where the tree has no workspace manifest to
-/// say either -- and C-LICENCE-2 judges none of its files --, the one the
-/// table's own header names.
+/// The licence the table at `table` -- a path from the repository's root,
+/// [`TABLE`] or one of [`tables::TABLES`] -- carries in `tree`, as
+/// C-LICENCE-2 holds its header: its crate's, as the manifests publish it,
+/// the workspace's where no member holds the table; where the tree has no
+/// workspace manifest to say either -- and C-LICENCE-2 judges none of its
+/// files --, the one the table's own header names.
 ///
 /// # Errors
 ///
 /// [`Error::Unlicensed`]: no manifest says it, and the tree holds no table
 /// whose header names one.
-pub fn licence(tree: &Tree) -> Result<String, Error> {
+pub fn licence(tree: &Tree, table: &str) -> Result<String, Error> {
     let workspace = crate::workspace::read(tree);
     let published = workspace
-        .holding(TABLE)
+        .holding(table)
         .and_then(|member| workspace.licence(member))
         .or_else(|| workspace.general_licence());
     if let Some(licence) = published {
         return Ok(licence.to_owned());
     }
-    tree.file(TABLE)
+    tree.file(table)
         .and_then(|table| std::str::from_utf8(table).ok())
         .and_then(|table| table.lines().next())
         .and_then(|line| line.strip_prefix(NOTICE))
@@ -628,7 +651,15 @@ fn written(
 }
 
 /// Every file of the database and the tables.
-const PLACES: &[&str] = &[DIRECTORY, TABLE, properties::TABLE];
+const PLACES: &[&str] = &[
+    DIRECTORY,
+    TABLE,
+    properties::TABLE,
+    tables::folding::TABLE.path,
+    tables::python::TABLE.path,
+    tables::titlecase::TABLE.path,
+    tables::words::TABLE.path,
+];
 
 /// A finding of the rule at `path`.
 fn finding(path: &str, message: String) -> Finding {
@@ -648,7 +679,17 @@ fn texts<'a, const N: usize>(
     files: [&'static str; N],
 ) -> Result<[&'a str; N], Finding> {
     let mut texts = [""; N];
-    for (text, file) in texts.iter_mut().zip(files) {
+    for (text, read) in texts.iter_mut().zip(texts_of(tree, &files)?) {
+        *text = read;
+    }
+    Ok(texts)
+}
+
+/// The texts of `files` in [`DIRECTORY`], in their order, or the finding
+/// that one is missing or no text.
+fn texts_of<'a>(tree: &'a Tree, files: &[&'static str]) -> Result<Vec<&'a str>, Finding> {
+    let mut texts = vec![""; files.len()];
+    for (text, &file) in texts.iter_mut().zip(files) {
         let path = format!("{DIRECTORY}{file}");
         match tree.file(&path).map(std::str::from_utf8) {
             Some(Ok(read)) => *text = read,
@@ -677,7 +718,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
     match texts(tree, FILES) {
         Err(missing) => findings.push(missing),
         // The table carries its crate's licence (C-LICENCE-2).
-        Ok(texts) => match licence(tree).and_then(|licence| generated_under(texts, &licence)) {
+        Ok(texts) => match licence(tree, TABLE).and_then(|licence| generated_under(texts, &licence))
+        {
             Err(Error::Unlicensed) => findings.push(finding(TABLE, Error::Unlicensed.to_string())),
             Err(error) => findings.push(finding(DIRECTORY, error.to_string())),
             Ok(table) if tree.file(TABLE) == Some(table.as_bytes()) => {}
@@ -702,7 +744,39 @@ fn check(tree: &Tree) -> Vec<Finding> {
             )),
         }
     }
+    for table in tables::TABLES {
+        if table.held(|path| tree.file(path).is_some()) {
+            findings.extend(made(tree, &table));
+        }
+    }
     findings
+}
+
+/// The finding that `table` is not what its files make in `tree`, under its
+/// crate's licence, that it is missing, or that its files do not make one.
+fn made(tree: &Tree, table: &tables::Table) -> Option<Finding> {
+    let texts = match texts_of(tree, table.files) {
+        Ok(texts) => texts,
+        Err(missing) => return Some(missing),
+    };
+    if tree.file(table.path).is_none() {
+        return Some(finding(
+            table.path,
+            "a table the Unicode Character Database's files make is missing: run cargo xtask format"
+                .to_owned(),
+        ));
+    }
+    match licence(tree, table.path).and_then(|licence| (table.generated)(&texts, &licence)) {
+        Err(Error::Unlicensed) => Some(finding(table.path, Error::Unlicensed.to_string())),
+        Err(error) => Some(finding(DIRECTORY, error.to_string())),
+        Ok(made) if tree.file(table.path) == Some(made.as_bytes()) => None,
+        Ok(_) => Some(finding(
+            table.path,
+            "the table is not what the Unicode Character Database's files make: run cargo xtask \
+             fix, and change the files or the generator, never the table"
+                .to_owned(),
+        )),
+    }
 }
 
 /// A small database: its five files, in [`DIRECTORY`], with a control, a
@@ -711,7 +785,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 const SMALL: [(&str, &str); 5] = [
     (
         "crates/atomos-terminal-text/data/character-database/DerivedGeneralCategory.txt",
-        "# DerivedGeneralCategory-17.0.0.txt\n# @missing: 0000..10FFFF; Unassigned\n\
+        "# DerivedGeneralCategory-17.0.0.txt\n# @missing: 0000..10FFFF; Cn\n\
          0000..001F ; Cc # controls\n0300 ; Mn\n",
     ),
     (
@@ -929,12 +1003,92 @@ const fn joined<const N: usize>(
 /// The small database whole: [`SMALL`]'s files and [`SMALL_PROPERTIES`]'.
 const SMALL_DATABASE: [(&str, &str); 21] = joined(&SMALL, &SMALL_PROPERTIES);
 
+/// A small `CaseFolding.txt`, of [`SMALL`]'s version: a capital's
+/// folding.
+const SMALL_CASE_FOLDING: (&str, &str) = (
+    "crates/atomos-terminal-text/data/character-database/CaseFolding.txt",
+    "# CaseFolding-17.0.0.txt
+0041; C; 0061; # A
+",
+);
+
+/// The folding table [`SMALL`] and [`SMALL_CASE_FOLDING`] make.
+const SMALL_FOLDING_TABLE: &str = "// SPDX-License-Identifier: Apache-2.0\n\
+     // @generated by `cargo xtask format` (atomos_conformance::character_database) from\n\
+     // Unicode's CaseFolding.txt and DerivedCoreProperties.txt (ci/generated.tsv).\n\
+     \n\
+     //! Unicode's full case folding (statuses C and F of the Unicode Character\n\
+     //! Database's `CaseFolding.txt`) and its property\n\
+     //! `Default_Ignorable_Code_Point` (`DerivedCoreProperties.txt`) of Unicode\n\
+     //! 17.0.0, the version `unicode-normalization`'s decompositions and\n\
+     //! combining classes are of. Made from those files as atomos-terminal-text\n\
+     //! holds them (`data/character-database/`, each to its SHA-256), by the\n\
+     //! lint stage's generator, which holds the table to them byte for byte:\n\
+     //! not by hand; derived from the Unicode Character Database under the\n\
+     //! Unicode License v3 (ATTRIBUTION.md).\n\
+     \n\
+     /// The Unicode version of the tables.\n\
+     pub(super) const VERSION: (u8, u8, u8) = (17, 0, 0);\n\
+     \n\
+     /// The code points of the property `Default_Ignorable_Code_Point`, as\n\
+     /// runs of consecutive code points, the first and the last of each, in\n\
+     /// order.\n\
+     pub(super) const DEFAULT_IGNORABLE: &[(char, char)] = &[\n\
+     \x20   ('\\u{00AD}', '\\u{00AD}'),\n\
+     ];\n\
+     \n\
+     /// Each character whose full case folding differs from it, and its\n\
+     /// folding, by code point.\n\
+     pub(super) const CASE_FOLDING: &[(char, &str)] = &[\n\
+     \x20   ('\\u{0041}', \"\\u{0061}\"),\n\
+     ];\n";
+
+/// The Text Editor's word classes [`SMALL`] makes.
+const SMALL_WORDS_TABLE: &str = "// SPDX-License-Identifier: GPL-3.0-or-later\n\
+     // @generated by `cargo xtask format` (atomos_conformance::character_database) from\n\
+     // Unicode's DerivedGeneralCategory.txt (ci/generated.tsv).\n\
+     \n\
+     //! Which characters make words, by their General Category, of Unicode\n\
+     //! 17.0.0, the tree's one version (decision 0205): a letter (`L`) or a\n\
+     //! number (`N`), a mark (`M`) or a format character (`Cf`), as Pango's\n\
+     //! word starts class them. Made from that file as atomos-terminal-text\n\
+     //! holds it (`data/character-database/`, to its SHA-256), by the lint\n\
+     //! stage's generator, which holds the table to it byte for byte: not by\n\
+     //! hand; derived from the Unicode Character Database under the Unicode\n\
+     //! License v3 (ATTRIBUTION.md).\n\
+     \n\
+     use super::Class;\n\
+     \n\
+     /// The characters of each class, as ranges of code points, in order; a\n\
+     /// character in none is of no class, and ends a word.\n\
+     pub(super) const CLASSES: &[(u32, u32, Class)] = &[\n\
+     \x20   (0x00300, 0x00300, Class::Joining),\n\
+     ];\n\
+     \n\
+     /// The separators, of the general categories `Zs`, `Zl` and `Zp`, as\n\
+     /// runs of code points, in order: white space to Pango, beside the\n\
+     /// four controls GLib's `g_unichar_isspace` names.\n\
+     pub(super) const SEPARATORS: &[(u32, u32)] = &[\n\
+     ];\n";
+
+/// [`SMALL`]'s files, the width table and the tables of other crates they
+/// and [`SMALL_CASE_FOLDING`] make: the folding table and the word classes.
+const SMALL_OTHERS: [(&str, &str); 9] = joined(
+    &SMALL,
+    &[
+        (TABLE, SMALL_TABLE),
+        SMALL_CASE_FOLDING,
+        (tables::folding::TABLE.path, SMALL_FOLDING_TABLE),
+        (tables::words::TABLE.path, SMALL_WORDS_TABLE),
+    ],
+);
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}6b",
-    holds: "the width table and the properties' table are what the Unicode Character Database's \
-            files make of them, byte for byte",
+    holds: "the width table, the properties' table and every other crate's table of Unicode are \
+            what the Unicode Character Database's files make of them, byte for byte",
     // Positive (decision 0279): the table is matched to what its generator
     // makes of the files the tree holds.
     class: Class::Positive,
@@ -1021,6 +1175,57 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a table of another crate edited by hand",
+            files: &{
+                let mut files = SMALL_OTHERS;
+                files[8].1 = "// SPDX-License-Identifier: GPL-3.0-or-later
+// Edited by hand.
+";
+                files
+            },
+            links: &[],
+        },
+        Case {
+            name: "a table of another crate without the file only it is made from",
+            files: &{
+                let mut files = SMALL_OTHERS;
+                // The case folding's file gone: the words' table stands
+                // in its place.
+                files[6] = files[8];
+                files
+            },
+            links: &[],
+        },
+        Case {
+            name: "a table of another crate missing beside the file only it is made from",
+            files: &{
+                let mut files = SMALL_OTHERS;
+                // The folding table gone: the words' table stands in its
+                // place.
+                files[7] = files[8];
+                files
+            },
+            links: &[],
+        },
+        Case {
+            name: "a table of another crate whose header says no licence",
+            files: &{
+                let mut files = SMALL_OTHERS;
+                files[8].1 = "// Edited by hand.\n";
+                files
+            },
+            links: &[],
+        },
+        Case {
+            name: "a file only another crate's table is made from of another version",
+            files: &{
+                let mut files = SMALL_OTHERS;
+                files[6].1 = "# CaseFolding-16.0.0.txt\n0041; C; 0061; # A\n";
+                files
+            },
+            links: &[],
+        },
+        Case {
             name: "the properties' table without the files it is made from",
             files: &joined::<7>(
                 &SMALL,
@@ -1033,6 +1238,11 @@ pub(crate) const RULE: Rule = Rule {
         },
     ],
     passers: &[
+        Case {
+            name: "the tables of other crates the files make",
+            files: &SMALL_OTHERS,
+            links: &[],
+        },
         Case {
             name: "the width table the files make",
             files: &{
@@ -1110,7 +1320,7 @@ mod tests {
             if held {
                 tree.insert(MANIFEST, manifest);
             }
-            assert_eq!(licence(&tree), Ok(said.to_owned()), "{case}");
+            assert_eq!(licence(&tree, TABLE), Ok(said.to_owned()), "{case}");
             let table = generated_under(small, said).expect("it generates");
             assert!(
                 table.starts_with(&format!("// SPDX-License-Identifier: {said}\n")),
@@ -1125,13 +1335,17 @@ mod tests {
             assert_eq!(check(&tree).len(), 1, "{case}: another licence's table");
         }
         let mut unsaid = database();
-        assert_eq!(licence(&unsaid), Err(Error::Unlicensed), "nothing says one");
+        assert_eq!(
+            licence(&unsaid, TABLE),
+            Err(Error::Unlicensed),
+            "nothing says one"
+        );
         unsaid.insert(
             TABLE,
             generated_under(small, "MPL-2.0").expect("it generates"),
         );
         assert_eq!(
-            licence(&unsaid),
+            licence(&unsaid, TABLE),
             Ok("MPL-2.0".to_owned()),
             "no manifest: the table's own"
         );
