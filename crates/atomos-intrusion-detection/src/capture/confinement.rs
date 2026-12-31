@@ -12,8 +12,14 @@
 //! another, neither needing a capability once the socket is made. The
 //! engine's list therefore holds no `socket`, `bind`, `connect`, `sendto`,
 //! `sendmmsg`, `setsockopt` or `ioctl` at all; `sendmsg` is allowed on its
-//! connection alone and `write` on its journal alone, so that the capture
-//! sockets are only read from and the engine puts no frame on any wire.
+//! connection alone and `write` on its journal and its standard error
+//! alone, so that the capture sockets are only read from and the engine
+//! puts no frame on any wire. Its journal is a datagram socket connected
+//! to journald before the engine runs ([`super::slot::JOURNAL`]): a write
+//! there is one entry of journald's native protocol, its fields kept --
+//! the sender a finding names --, where the standard error, journald's
+//! stream, keeps a line's text and priority alone and is left for what
+//! the journal cannot say and for a panic.
 //! The descriptors' numbers are fixed before the engine confines itself
 //! ([`super::slot`]), and no call can copy one to another number (no `dup`,
 //! `fcntl` only to ask a descriptor's flags).
@@ -26,7 +32,7 @@ use atomos_confinement::system_calls::{AllowList, Condition, Restricted, Restric
 use atomos_syscall::seccomp::{Argument, SystemCall};
 
 use super::reader::{FRAME_ROOM, FRAMES_A_CALL};
-use super::slot::{CONNECTION, JOURNAL, MOST_DESCRIPTORS};
+use super::slot::{CONNECTION, JOURNAL, MOST_DESCRIPTORS, STREAM};
 
 /// The engine's list of system calls, compiled in.
 pub const SYSTEM_CALLS: &str = include_str!("../../data/capture-system-calls");
@@ -80,29 +86,33 @@ fn descriptor(number: i32) -> u64 {
 }
 
 /// The calls the engine makes restricted by their arguments: `sendmsg` on
-/// its connection alone, `write` on its journal alone, and `fcntl` only to
-/// ask a descriptor's flags.
+/// its connection alone, `write` on its journal and its standard error
+/// alone, and `fcntl` only to ask a descriptor's flags.
 ///
 /// # Errors
 ///
 /// [`Error::Unknown`], which the tests rule out.
 pub fn restrictions() -> Result<Vec<Restriction>, Error> {
-    let on = |name: &str, argument: Argument, value: u64| -> Result<Restriction, Error> {
+    let on = |name: &str, argument: Argument, values: &[u64]| -> Result<Restriction, Error> {
         Ok(Restriction {
             call: name.parse::<SystemCall>().map_err(Error::Unknown)?,
             conditions: vec![Condition {
                 argument,
-                values: [value].into(),
+                values: values.iter().copied().collect(),
             }],
         })
     };
     Ok(vec![
-        on("sendmsg", Argument::First, descriptor(CONNECTION))?,
-        on("write", Argument::First, descriptor(JOURNAL))?,
+        on("sendmsg", Argument::First, &[descriptor(CONNECTION)])?,
+        on(
+            "write",
+            Argument::First,
+            &[descriptor(STREAM), descriptor(JOURNAL)],
+        )?,
         on(
             "fcntl",
             Argument::Second,
-            descriptor(atomos_syscall::io::F_GETFD),
+            &[descriptor(atomos_syscall::io::F_GETFD)],
         )?,
     ])
 }
@@ -123,7 +133,8 @@ pub fn allow_list() -> Result<AllowList, Error> {
 mod tests {
     use super::{CONNECTION, allow_list, descriptor, limits, restrictions};
 
-    /// Verifies: REQ-IDS-18. Technique: scenario. Oracle: specification.
+    /// Verifies: REQ-IDS-18, REQ-IDS-42. Technique: scenario. Oracle:
+    /// specification.
     #[test]
     fn the_list_reads_and_restricts_sending_to_the_connection_and_writing_to_the_journal() {
         assert!(allow_list().is_ok());
@@ -135,7 +146,7 @@ mod tests {
         );
         assert_eq!(
             restricted[1].conditions[0].values,
-            [descriptor(super::JOURNAL)].into()
+            [descriptor(super::STREAM), descriptor(super::JOURNAL)].into()
         );
     }
 

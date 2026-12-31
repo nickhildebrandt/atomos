@@ -13,6 +13,7 @@
 # columns:	path	why
 crates/atomos-cli/src/testing/switch.rs	the test world's switch forwards a frame to the datagram socket of the QEMU card its port joins
 crates/atomos-hardware-harness/src/journal.rs	the harness says its records as entries on the journal's native socket it is handed, a hand form of journal logging that review holds
+crates/atomos-intrusion-detection/tests/capture.rs	its test hands the engine a journal socket connected to the test's journald stand-in, as the unit's OpenFile= connects journald's
 crates/atomos-journal/src/system.rs	the journal's own writer connects to journald's native socket, journal logging's one sender
 crates/atomos-keyring/src/ask.rs	its test answers as a password agent on the socket systemd's question names
 crates/atomos-network-manager/tests/program.rs	its test plays udev's monitor through a datagram socket connected to the manager's
