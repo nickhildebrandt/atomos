@@ -1218,14 +1218,20 @@ pub(crate) struct Platform {
 /// The entries of the project's vault `vault` that no machine of the project
 /// refers to. Read without a passphrase: the names are in the clear. What
 /// the build keeps there of its own -- a machine's vault and its passphrase
-/// -- is in the vault's compartments, which are no entries.
+/// -- is in the vault's compartments, which are no entries; what the
+/// command line keeps there for itself -- the admission register's seeds
+/// and checkpoint, the project ledger's -- is no machine's to refer to, and
+/// never one kept for nothing ([`crate::register::ENTRIES`], the one list
+/// of them).
 fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>, Error> {
     if !vault.exists() {
         return Ok(Vec::new());
     }
     Ok(crate::vault::names(vault)?
         .into_iter()
-        .filter(|name| !referred.contains(name))
+        .filter(|name| {
+            !referred.contains(name) && !crate::register::ENTRIES.contains(&name.as_str())
+        })
         .collect())
 }
 

@@ -269,6 +269,17 @@ from the names a vault keeps in the clear; where those keep no seed and no
 replica is there, it says it cannot tell a ledger never begun from a name
 taken out, and that `atomos journal verify` can.
 
+The admission register the entries are judged against is read the same
+way. `atomos journal verify` reads it from the vault it opened, by the key
+its seed makes, and refuses a register shorter than the highest checkpoint
+of it the vault keeps -- one put back from before an administrator's
+removal, whose entries would otherwise be set aside while the removed
+person's were taken. `atomos ledger list` reads it by the names in the
+clear and its own verifier; where those keep no register seed, it says it
+cannot tell whether a register was begun, judges against the empty
+register, which names nobody -- the entries set aside, exit 3 -- and names
+`atomos journal verify`.
+
 ## What it does not do
 
 - It does not decide who belongs to the project. Administrators, the

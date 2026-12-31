@@ -812,3 +812,94 @@ fn an_admission_names_the_list_entry_of_the_key_that_signed_it() {
     kept.offer(admitted("own", annas), NOW, &Limits::default())
         .expect("its signer's entry");
 }
+
+/// Verifies: the coordinator's ruling of 2026-12-29 on a register's floor
+/// (brief registerbegunsealed, the addendum of 2026-12-30 03:37).
+/// Technique: state-transition. Oracle: specification.
+///
+/// The writer's head, as its signed note, is a checkpoint of its log by its
+/// key, and every register read after it extends it: one of the same size
+/// and one longer. A copy of it from before its newest acts is shorter than
+/// the checkpoint held and refused as put back; another register of the
+/// same key, as long or longer, whose first acts are others, refused as a
+/// fork; and an empty checkpoint held is extended by every register.
+#[test]
+fn a_register_extends_the_highest_checkpoint_held_and_one_put_back_or_another_does_not() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let (anna, recovery) = (key(), key());
+    let root = directory.path().join("register");
+    let kept = Kept::open(&root, signer(1), PROJECT).expect("begun");
+    let empty = checkpoint::verified(kept.note(), PROJECT, &[verifier(1)]).expect("the head");
+    assert_eq!(empty.size, 0);
+    drop(kept);
+    let mut kept = begun(&root, &anna, &recovery);
+    // A copy of the register as it was before its last act.
+    let before = directory.path().join("before");
+    std::fs::create_dir(&before).expect("made");
+    let laptop = kept
+        .register()
+        .named("laptop-1", &[Subject::Device])
+        .map(|(id, _)| *id)
+        .expect("admitted");
+    for item in std::fs::read_dir(&root).expect("listed") {
+        let item = item.expect("an item");
+        copy(&item.path(), &before.join(item.file_name()));
+    }
+    kept.offer(
+        signed(bare(Kind::Lock, Subject::Device, laptop), &anna),
+        NOW,
+        &Limits::default(),
+    )
+    .expect("a lock");
+    let held = checkpoint::verified(kept.note(), PROJECT, &[verifier(1)]).expect("the head");
+    assert_eq!(held.size, 5);
+    let read = kept::read(&root, PROJECT, &[verifier(1)]).expect("it reads");
+    read.extends(&held).expect("the register as held");
+    read.extends(&empty).expect("every register extends none");
+    let shorter = kept::read(&before, PROJECT, &[verifier(1)]).expect("the copy reads");
+    assert!(
+        matches!(
+            shorter.extends(&held),
+            Err(Error::Rollback { kept: 5, found: 4 })
+        ),
+        "{:?}",
+        shorter.extends(&held)
+    );
+    let said = shorter.extends(&held).expect_err("put back").to_string();
+    assert_eq!(
+        said,
+        "the register shown holds 4 acts, and the highest checkpoint of it held 5: a copy of it \
+         older than its newest acts was put back, which undoes them"
+    );
+    // Another register of the same key, begun anew: as long, others' acts.
+    drop(kept);
+    let other = directory.path().join("other");
+    let mut anew = begun(&other, &anna, &recovery);
+    anew.offer(
+        signed(bare(Kind::Revoke, Subject::Device, laptop), &anna),
+        NOW,
+        &Limits::default(),
+    )
+    .expect("a revocation");
+    let forked = kept::read(&other, PROJECT, &[verifier(1)]).expect("it reads");
+    let refused = forked.extends(&held).expect_err("another register");
+    assert!(matches!(refused, Error::Fork { kept: 5 }), "{refused:?}");
+    assert_eq!(
+        refused.to_string(),
+        "the register shown does not extend the 5 acts of the highest checkpoint of it held: its \
+         first acts are others than those it was signed over"
+    );
+}
+
+/// Every file under `from` copied to `to`, a directory's whole.
+fn copy(from: &std::path::Path, to: &std::path::Path) {
+    if from.is_dir() {
+        std::fs::create_dir_all(to).expect("a directory");
+        for item in std::fs::read_dir(from).expect("listed") {
+            let item = item.expect("an item");
+            copy(&item.path(), &to.join(item.file_name()));
+        }
+    } else {
+        std::fs::copy(from, to).expect("copied");
+    }
+}

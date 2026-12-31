@@ -450,7 +450,27 @@ as many as its owners admit, each acting alone on their own permission
 (D-20261227-1526-31, D-20261227-1912). The devices' `sshd` table is compiled
 from the image's administrator list; a change of that list reaches the
 devices with the next image, [0078](0078-the-tpm-anchored-minimum-version.md)'s
-minimum version holding older images.
+minimum version holding older images. *Changed 2026-12-31*
+(registerbegunsealed; the coordinator's cut of 2026-12-29 and rule on
+asking, findings.tsv foldtrainp-0r-4): whether the register was begun
+(D-20261225-0413-3) is read from the project's vault opened, its seal
+checked, never from its entries' names in the clear, which a name taken
+out by hand would leave reading as a register never begun. A command that
+signs asks the passphrase of the administrator's key once and reads the
+register so; a command that only reads never asks, and where the names
+keep no seed it says that it cannot tell a register never begun from a
+name taken out, names the command that tells, and never passes as if no
+register were kept. Beside the seed the vault keeps the highest checkpoint
+of the register its writer logged, kept anew after every act: wherever
+the vault is opened the register is read by the key its seed makes and
+must extend that checkpoint, and a register put back from before its
+newest acts is refused, never read. A register that extends it and is
+still shorter than the heads the ledger's entries name stays item 8's lag:
+the computer's copy, and the vault beside it, are older than the ledger's
+replica. A key without `full` never opens the vault (decision 0096), so
+its renewal and its holder's own removal are refused before anything is
+written where the register lists it, until an owner logs such an act
+(roadmap M18.65; the coordinator's ruling of 2026-12-31 on the review).
 
 **16. Setup** writes into the bundle encrypted to the administrators
 (Q-484) the newest certified checkpoint, the restrictions in force with

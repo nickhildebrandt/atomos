@@ -708,8 +708,13 @@ pub(crate) fn add(
     }
     opened.anchored(&anchor)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
-    crate::register::listed(project, logging, output)?;
+    together(
+        project,
+        (&original, changed),
+        (&mut guard, &opened),
+        ADMITTING,
+    )?;
+    crate::register::listed((&mut guard, &mut opened), logging, output)?;
     output.summary(&summary);
     Ok(())
 }
@@ -1044,25 +1049,24 @@ pub(crate) fn remove(
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
+    let removal = crate::register::Change::Removal(&leaving.key);
+    if own.public()? == leaving.key {
+        themselves_alone(&entries, name, read_before.recovery.as_ref())?;
+        return removed_by_themselves(
+            project,
+            (name, leaving),
+            (held_the_vault, &own),
+            (&rotations, &removal),
+            output,
+        );
+    }
     // The register's removal judged before anything is written: one it
     // refuses removes nobody. The vault's lock is held while it is judged,
     // as the register's checkpoint seed may be written into the vault, and
     // let go at once: the recovery key's ceremony and the removal's own
     // write each take it again.
-    let removal = crate::register::Change::Removal(&leaving.key);
     let mut logging =
         crate::register::listing(&mut vault::Guard::taken(project)?, &own, &removal, output)?;
-    if own.public()? == leaving.key {
-        themselves_alone(&entries, name, read_before.recovery.as_ref())?;
-        removed_by_themselves(
-            project,
-            (name, leaving),
-            (held_the_vault, &own),
-            (&rotations, logging.as_ref()),
-            output,
-        )?;
-        return crate::register::listed(project, logging, output);
-    }
     let remover = acting(project, &own)?;
     // Those `name` admitted, admitted again by the remover; the first
     // administrator removed makes the remover the first, admitted by
@@ -1090,8 +1094,8 @@ pub(crate) fn remove(
     // What the one leaving signed of the recovery key, signed again by the
     // remover; their confirmations withdrawn with them.
     let source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
-    let guard = vault::Guard::taken(project)?;
-    let path = guard.path();
+    let mut guard = vault::Guard::taken(project)?;
+    let path = guard.path().to_owned();
     let mut opened = guard.opened_with(&own)?;
     let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
@@ -1100,8 +1104,13 @@ pub(crate) fn remove(
         // that their admission put back differs from it.
         opened.anchored(&vault::anchor_for(project, &source)?)?;
         crate::register::pended(logging.as_ref())?;
-        together(project, (&original, source), (&guard, &opened), REMOVING)?;
-        crate::register::listed(project, logging, output)?;
+        together(
+            project,
+            (&original, source),
+            (&mut guard, &opened),
+            REMOVING,
+        )?;
+        crate::register::listed((&mut guard, &mut opened), logging, output)?;
         removal_said(
             (name, leaving),
             (None, &rotations),
@@ -1121,11 +1130,16 @@ pub(crate) fn remove(
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
-    crate::register::listed(project, logging, output)?;
+    together(
+        project,
+        (&original, source),
+        (&mut guard, &rekeyed),
+        REMOVING,
+    )?;
+    crate::register::listed((&mut guard, &mut rekeyed), logging, output)?;
     removal_said(
         (name, leaving),
-        (Some((path, &rekeyed, staying.len())), &rotations),
+        (Some((&path, &rekeyed, staying.len())), &rotations),
         (before.recovery.is_some(), rotate_recovery),
         output,
     );
@@ -1229,26 +1243,38 @@ fn entry_held_the_vault(entry: &atomos_config::schema::administrators::Administr
 /// project has (decision 0096). Where they held the vault, it is encrypted
 /// anew without them; their key, `own`, opens it for that, once more. Where
 /// they did not, its anchor keeps them until an owner next writes it, which
-/// a list without them is no difference from. The register's removal,
-/// `logging`, is kept pending right before the file is written.
+/// a list without them is no difference from. The register's `removal` is
+/// judged and kept pending right before the file is written, and logged
+/// after it, where their key opens the vault that keeps the register's
+/// seed; where it does not, what can be told of the register without it
+/// is held to ([`crate::register::unlogged`]).
 fn removed_by_themselves(
     project: &Path,
     (name, leaving): (&str, &Administrator),
     (held_the_vault, own): (bool, &PrivateKey),
-    (rotations, logging): (&Rotations, Option<&crate::register::Pending>),
+    (rotations, removal): (&Rotations, &crate::register::Change<'_>),
     output: &Output,
 ) -> Result<(), Error> {
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
     let source = change::changed(&original, &[Change::Removed { name }])?;
     if !held_the_vault {
-        crate::register::pended(logging)?;
+        // Their key never opens the vault, whose seed the register's acts
+        // are logged with: what can be told of the register without it.
+        crate::register::unlogged(
+            project,
+            (crate::register::Unlogged::Removal, &leaving.key),
+            output,
+        )?;
         checked_write(project, &original, &source)?;
         removal_said((name, leaving), (None, rotations), (false, false), output);
         return Ok(());
     }
-    let guard = vault::Guard::taken(project)?;
-    let path = guard.path();
+    // The register's removal judged before anything is written, under the
+    // vault's lock the removal's own write holds.
+    let mut guard = vault::Guard::taken(project)?;
+    let logging = crate::register::listing(&mut guard, own, removal, output)?;
+    let path = guard.path().to_owned();
     let opened = guard.opened_with(own)?;
     let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
@@ -1259,11 +1285,17 @@ fn removed_by_themselves(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
-    crate::register::pended(logging)?;
-    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
+    crate::register::pended(logging.as_ref())?;
+    together(
+        project,
+        (&original, source),
+        (&mut guard, &rekeyed),
+        REMOVING,
+    )?;
+    crate::register::listed((&mut guard, &mut rekeyed), logging, output)?;
     removal_said(
         (name, leaving),
-        (Some((path, &rekeyed, staying.len())), rotations),
+        (Some((&path, &rekeyed, staying.len())), rotations),
         (before.recovery.is_some(), false),
         output,
     );
@@ -1410,8 +1442,9 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
             .to_owned();
     }
     if crate::register::ENTRIES.contains(&entry) {
-        return "kept by atomos for the project ledger -- what its replica is held to -- and no \
-                secret: nothing to rotate, and the vault's commands refuse to delete or change it"
+        return "kept by atomos for the project's admission register or its ledger -- what each \
+                is held to -- and no secret: nothing to rotate, and the vault's commands refuse to \
+                delete or change it"
             .to_owned();
     }
     if entry == atomos_vault::ssh::ENTRY {
@@ -1519,7 +1552,9 @@ fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
 /// The project's file at `project` changed from `original` to `changed`,
 /// and its vault, which `guard` holds, sealed as `vault` is, together: the
 /// vault first, so that whom it is encrypted to changes before the list
-/// that says it -- and only where `changed` reads as a project.
+/// that says it -- and only where `changed` reads as a project. The guard
+/// holds the vault as written from then, so that what is kept in it after
+/// -- the register's head, once its act is logged -- is written over it.
 ///
 /// # Errors
 ///
@@ -1528,13 +1563,14 @@ fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
 pub(crate) fn together(
     project: &Path,
     (original, changed): (&str, String),
-    (guard, vault): (&vault::Guard, &project::Vault),
+    (guard, vault): (&mut vault::Guard, &project::Vault),
     undoing: Undoing,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
+    let sealed = guard.prepared(vault)?.replacement();
     applied(
         &[
-            guard.prepared(vault)?.replacement(),
+            sealed.clone(),
             Replacement {
                 path: project.to_owned(),
                 before: Some(original.to_owned()),
@@ -1543,7 +1579,9 @@ pub(crate) fn together(
             },
         ],
         undoing,
-    )
+    )?;
+    guard.wrote(&sealed);
+    Ok(())
 }
 
 /// The file at `path` taken away; nothing where it is not there.
@@ -1862,7 +1900,11 @@ mod tests {
             assert!(said.contains("it cannot be rotated yet"), "{said}");
             assert!(!said.contains("`atomos vault delete"), "{said}");
         }
-        for kept in ["ledger_checkpoint_held", "ledger_checkpoint_origin"] {
+        for kept in [
+            "register_checkpoint_held",
+            "ledger_checkpoint_held",
+            "ledger_checkpoint_origin",
+        ] {
             let said = rotation(kept, &rotations);
             assert!(said.contains("no secret: nothing to rotate"), "{said}");
         }

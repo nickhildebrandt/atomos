@@ -263,9 +263,9 @@ pub(crate) fn made_with(
             .context("opening the vault with the new key")?;
         crate::register::pended(logging.as_ref())?;
         put_in_place(project, (&original, changed), &sealed)?;
-        Ok((record, sealed.replacement(), logging))
+        Ok((record, sealed.replacement(), opened, logging))
     })();
-    let (record, written, logging) =
+    let (record, written, mut opened, logging) =
         taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
     guard.wrote(&written);
     let path = guard.path().to_owned();
@@ -283,7 +283,7 @@ pub(crate) fn made_with(
     output.summary(&summary);
     // Logged once the key is said: a register that is not written now
     // logs it at its next write, and the key is never lost to it.
-    crate::register::listed(project, logging, output)
+    crate::register::listed((guard, &mut opened), logging, output)
 }
 
 /// `atomos key rotate recovery`: the project's recovery key replaced
@@ -436,10 +436,13 @@ pub(crate) fn rotated_with(
         }
         crate::register::pended(logging.as_ref())?;
         put_in_place(project, (&original, changed), &sealed)?;
-        Ok((record, guard.path().to_owned(), rekeyed, logging))
+        let written = sealed.replacement();
+        guard.wrote(&written);
+        Ok((record, guard, rekeyed, logging))
     })();
-    let (record, path, rekeyed, logging) =
+    let (record, mut guard, mut rekeyed, logging) =
         taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
+    let path = guard.path().to_owned();
     recorded.record(event);
 
     let mut summary = Summary::new("Recovery key replaced");
@@ -467,7 +470,7 @@ pub(crate) fn rotated_with(
     output.summary(&summary);
     // Logged once the key is said: a register that is not written now
     // logs it at its next write, and the key is never lost to it.
-    crate::register::listed(project, logging, output)
+    crate::register::listed((&mut guard, &mut rekeyed), logging, output)
 }
 
 /// `keys`, the old recovery key `old` among them replaced by `new`.
@@ -716,8 +719,13 @@ pub(crate) fn admitted(
     opened.admit(&entry.key)?;
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
-    crate::register::listed(project, logging, output)?;
+    together(
+        project,
+        (&original, changed),
+        (&mut guard, &opened),
+        ADMITTING,
+    )?;
+    crate::register::listed((&mut guard, &mut opened), logging, output)?;
 
     let mut summary = Summary::new("Administrator admitted by the recovery key");
     if let Some(corrected) = &corrected {

@@ -231,10 +231,10 @@ pub(crate) fn rights(
     together(
         project,
         (&original, changed),
-        (&guard, &written),
+        (&mut guard, &written),
         APPOINTING,
     )?;
-    crate::register::listed(project, logging, output)?;
+    crate::register::listed((&mut guard, &mut written), logging, output)?;
     output.summary(&summary);
     Ok(())
 }

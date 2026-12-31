@@ -595,43 +595,83 @@ majority of its sites.
 
 The log's checkpoint is signed by a key made from a seed the project's
 vault keeps, `register_checkpoint`, made by the first write and never
-printed. Its verifier is kept as `atomos.project.register/verifier`, so
-that a push reads the register without opening the vault.
+printed. Its verifier is kept as `atomos.project.register/verifier` as
+well; wherever the vault is opened, the register is read by the key the
+seed makes.
 
-The seed is the record that a register was begun (D-20261225-0413-3). A
-vault keeps the names of its entries in the clear, so a push reads it too:
-where the vault keeps `register_checkpoint` and the register's directory,
+The seed is the record that a register was begun (D-20261225-0413-3), and
+the vault opened with your key says whether it keeps one. A vault keeps the
+names of its entries in the clear, but one seal over every line: a name
+taken out of the file by hand breaks the seal, and every command that
+opens the vault refuses it, saying so, and reads nothing of the register
+from it -- a project whose seed's name was taken out is never read as one
+that keeps no register. Which commands open it follows one rule:
+
+- **A command that signs asks the passphrase of your key once**, and reads
+  the register from the vault it opens: `atomos publish` before every push,
+  `atomos device` and its rehearsals, `atomos admin add`, `atomos admin
+  set`, `atomos admin remove`, `atomos key create recovery`, `atomos key
+  rotate recovery` and `atomos key rotate administrator` -- and `atomos key
+  retire administrator`, which reads it from the vault the key it asked
+  for opens, to tell whether the renewal is logged yet. What they can tell
+  before the passphrase -- that the register is lost, or begun with
+  another vault -- they refuse before it, and read again once the vault is
+  open.
+- **A command that only reads never asks for it**: `atomos ledger list`
+  judges the ledger's entries against the register as the names in the
+  clear say it. Where those keep no `register_checkpoint`, it cannot tell a
+  register never begun from a name taken out, says so, judges against the
+  empty register, which names nobody -- no verdict, exit 3 -- and names
+  `atomos journal verify`, which opens the vault and tells.
+- **A key the vault is not encrypted to** -- an administrator without
+  `full` -- never opens it, and never writes the register. Removing your
+  own entry, or renewing your key, without `full` reads the register by
+  its names: where it lists your key, it is refused before anything is
+  written, as the act could not be logged and the key would stay listed --
+  the refusal names the key and says that nothing was changed. No command
+  logs such an act yet; an owner logging it is planned before 1.0. Where
+  whether a register was begun cannot be told, that is said, naming
+  `atomos vault verify`, which an owner runs.
+
+Where the vault keeps `register_checkpoint` and the register's directory,
 its verifier or its log is not there, the register is lost, never read as
 none. Every push, to any machine, and every act of the register is refused
 with exit 1 until it is put back, and the error names the directory, the
 vault and the way back: put `atomos.project.register` back whole from the
 newest copy the project keeps, its version control or another copy of its
-directory. Each command that may log in the register reads it before it
-asks for anything: `atomos device` and its rehearsals, `atomos admin set`,
-`atomos admin remove` and `atomos key rotate administrator` before the
-passphrase, and `atomos key create recovery` and `atomos key rotate
-recovery` before any word of the new key is shown. An older copy undoes
-the acts logged after it, and nothing tells it apart: a push reads the
-register by its verifier, and the next act holds it to the key the vault's
-seed makes. A machine the register locked, wiped or revoked stays so, and
-no command begins a new register in its place. No command ends or resets
-a register either, and no vault command deletes, renames or overwrites
-`register_checkpoint` or `register_checkpoint_begun`: without them the
-register would read as never begun. Where the vault keeps no seed and the
-register's directory is not there, the project keeps no register yet, and
-a push says so: its first entry is written by the project's first `atomos
-device admit`.
+directory. A machine the register locked, wiped or revoked stays so, and
+no command begins a new register in its place. Where the vault keeps no
+seed and the register's directory is not there, the project keeps no
+register yet, and a push says so: its first entry is written by the
+project's first `atomos device admit`. A register directory there that the
+vault keeps no seed for -- beside a vault put back from before it, or with
+the name taken out -- is trusted by nothing: read by no command and
+written by none until the vault that keeps its seed is back.
+
+**An older copy is refused too.** Beside the seed, the vault keeps the
+highest checkpoint of the register its writer logged,
+`register_checkpoint_held`, written as the register is begun and after
+every act. Wherever the vault is opened, the register must extend it: a
+copy put back from before its newest acts -- before an administrator's
+removal, say -- is refused, saying how many acts it holds and how many the
+vault's checkpoint counts, and so is another register of the same key. A
+vault that keeps the seed without it is refused as incomplete; a vault
+written before atomos kept it is not read (decision 0082). No command ends
+or resets a register, and no vault command deletes, renames or overwrites
+`register_checkpoint`, `register_checkpoint_begun` or
+`register_checkpoint_held`: without them the register would read as never
+begun, or be refused. `atomos validate` never calls them, or the project
+ledger's entries, an entry kept for nothing.
 
 A register is begun only where the vault keeps no seed, under the vault's
 lock, in an order a command cut short leaves for the next to finish: the
 seed kept as `register_checkpoint_begun`, the directory and its first head
-made and the verifier kept, then the seed named `register_checkpoint`. Only
-then is any act logged, so that a first write cut short is never taken for
-a loss. A register directory the vault keeps no seed for, as beside a vault
-put back from before it, is read by a push and written by nobody until the
-vault that keeps its seed is back. Whoever can write the project's
-directory can still replace the register with its verifier, and with the
-vault's file take both away.
+made and the verifier kept, then the seed named `register_checkpoint` with
+that head beside it as `register_checkpoint_held`. Only then is any act
+logged, so that a first write cut short is never taken for a loss.
+Whoever can write the vault's file as well as the project's directory can
+still put back an older vault and an older register together, which the
+checkpoint held then does not tell apart, or take both away.
 
 ## External administrators
 
