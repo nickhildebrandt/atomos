@@ -775,18 +775,9 @@ mod tests {
     }
 
     mod cusps {
-        use super::{CUSP_MAX_WIDTH, CubicBez, CuspType, ParamCurve, ParamCurveDeriv, Point, Vec2};
+        use atomos_syscall_process::random::Seeded;
 
-        /// The next of a xorshift sequence from `state`, as a float in
-        /// [0, 1).
-        fn next(state: &mut u64) -> f64 {
-            *state ^= *state << 13;
-            *state ^= *state >> 7;
-            *state ^= *state << 17;
-            #[expect(clippy::cast_precision_loss, reason = "53 bits, exact in a double")]
-            let share = (*state >> 11) as f64 / (1_u64 << 53) as f64;
-            share
-        }
+        use super::{CUSP_MAX_WIDTH, CubicBez, CuspType, ParamCurve, ParamCurveDeriv, Point, Vec2};
 
         /// Ported from kurbo's `cubicbez::tests::slow_points_finds_every_slow_minimum`.
         ///
@@ -794,20 +785,20 @@ mod tests {
         #[test]
         fn every_slow_minimum_of_the_speed_is_found() {
             const N: u32 = 20_000;
-            let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+            let mut seeded = Seeded::new(0x9e37_79b9_7f4a_7c15);
             let mut slow = 0;
             for i in 0..1000 {
-                let mut point = || Point::new(next(&mut state) * 100.0, next(&mut state) * 100.0);
+                let mut point = || Point::new(seeded.unit() * 100.0, seeded.unit() * 100.0);
                 let mut c = CubicBez::new(point(), point(), point(), point());
                 match i % 4 {
                     // A near cusp at a random parameter, from the hodograph
                     // `(t - t_cusp)(a + b t)` plus a small constant.
                     1 => {
-                        let t_cusp = 0.05 + 0.9 * next(&mut state);
+                        let t_cusp = 0.05 + 0.9 * seeded.unit();
                         let a = c.p1.to_vec2() * 3.0 - Vec2::new(150.0, 150.0);
                         let b = c.p2.to_vec2() * 3.0 - Vec2::new(150.0, 150.0);
-                        let constant = Vec2::new(next(&mut state) - 0.5, next(&mut state) - 0.5)
-                            * 10.0_f64.powf(-6.0 * next(&mut state));
+                        let constant = Vec2::new(seeded.unit() - 0.5, seeded.unit() - 0.5)
+                            * 10.0_f64.powf(-6.0 * seeded.unit());
                         let (pow2, pow1, pow0) = (b, a - b * t_cusp, constant - a * t_cusp);
                         let p1 = c.p0 + pow0 / 3.0;
                         let p2 = p1 + (pow0 + 0.5 * pow1) / 3.0;
