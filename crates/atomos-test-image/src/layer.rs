@@ -170,6 +170,48 @@ const JOURNAL_RULE: &str = "/etc/udev/rules.d/90-atomos-test-journal.rules";
 /// and the hand-over of the journal runs until the stop's end.
 const SLICES: [&str; 2] = ["atomos.slice", TEST_SLICE];
 
+/// How a unit of the test's laid without systemd's default dependencies
+/// meets a stop of the machine, which those dependencies would have
+/// ordered for it.
+#[derive(Clone, Copy)]
+enum AtTheStop {
+    /// Stopped as the machine stops, and a start of it still queued then
+    /// given up: a unit that runs on, or one started late, would otherwise
+    /// run inside the stop -- on the console, or as a start the stop's
+    /// judge refuses (natpools' shutdown test on 3147001b3c3, Setup's
+    /// stand-in started by a job queued before the stop).
+    GivesWay,
+    /// Lives through the stop, for the reason said beside it in the unit.
+    LivesThrough(&'static str),
+}
+
+/// The lines that lay a unit of the test's without systemd's default
+/// dependencies -- the one place they are written --, with how it meets a
+/// stop of the machine (`at_the_stop`): given way to by `Conflicts=` and
+/// `Before=shutdown.target`, or the reason it lives through it said in a
+/// comment.
+fn without_default_dependencies(at_the_stop: AtTheStop) -> String {
+    match at_the_stop {
+        AtTheStop::GivesWay => {
+            "DefaultDependencies=no\nConflicts=shutdown.target\nBefore=shutdown.target\n".to_owned()
+        }
+        AtTheStop::LivesThrough(why) => {
+            format!("# Lives through the stop: {why}\nDefaultDependencies=no\n")
+        }
+    }
+}
+
+/// What a test's slice lives through the stop for ([`SLICES`]).
+const SLICE_LIVES: AtTheStop = AtTheStop::LivesThrough(
+    "the journal's hand-over in the test's slice runs until the stop's last unit has ended",
+);
+
+/// What the journal's socket and its copier live through the stop for
+/// ([`journal_socket`], [`journal_copier`]).
+const HAND_OVER_LIVES: AtTheStop = AtTheStop::LivesThrough(
+    "journald hands the harness every entry until the stop's last unit has ended",
+);
+
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
 /// of its own, which `SSL_CERT_DIR` names beside the machine's.
@@ -590,13 +632,15 @@ fn journal_handed_over() -> Vec<(String, u32, Content)> {
     for slice in SLICES {
         out.push(file(
             &format!("/etc/systemd/system/{slice}"),
-            "# Written by atomos for a test: a slice of the test's, which the stop of\n\
-             # the machine leaves to its end, so that the journal's hand-over in it\n\
-             # runs until the stop's last unit has ended. Every unit in it that\n\
-             # keeps systemd's default dependencies is stopped by its own.\n\
-             [Unit]\n\
-             DefaultDependencies=no\n"
-                .to_owned(),
+            format!(
+                "# Written by atomos for a test: a slice of the test's, which the stop of\n\
+                 # the machine leaves to its end, so that the journal's hand-over in it\n\
+                 # runs until the stop's last unit has ended. Every unit in it that\n\
+                 # keeps systemd's default dependencies is stopped by its own.\n\
+                 [Unit]\n\
+                 {}",
+                without_default_dependencies(SLICE_LIVES)
+            ),
         ));
     }
     out
@@ -617,7 +661,7 @@ fn journal_socket() -> String {
         "[Unit]\n\
          Description=Take the journal journald hands the test's harness\n\
          Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         DefaultDependencies=no\n\
+         {lives}\
          BindsTo={JOURNAL_DEVICE_UNIT}\n\
          After={JOURNAL_DEVICE_UNIT}\n\
          \n\
@@ -625,7 +669,8 @@ fn journal_socket() -> String {
          ListenStream={JOURNAL_LISTENED}\n\
          SocketMode=0600\n\
          Accept=yes\n\
-         MaxConnections=1\n"
+         MaxConnections=1\n",
+        lives = without_default_dependencies(HAND_OVER_LIVES)
     )
 }
 
@@ -664,7 +709,7 @@ fn journal_copier() -> String {
         "[Unit]\n\
          Description=Hand the journal to the test's harness as journald takes it\n\
          Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         DefaultDependencies=no\n\
+         {lives}\
          \n\
          [Service]\n\
          Slice={TEST_SLICE}\n\
@@ -686,7 +731,8 @@ fn journal_copier() -> String {
          # stop, and a unit that holds the console keeps systemd's job\n\
          # lines off it to the end (fe40f2065f2; natpools on 7b51f0c9407).\n\
          StandardError=kmsg\n\
-         ExecStart=@/usr/bin/cat @atomos-test-journal\n"
+         ExecStart=@/usr/bin/cat @atomos-test-journal\n",
+        lives = without_default_dependencies(HAND_OVER_LIVES)
     )
 }
 
@@ -1136,7 +1182,7 @@ fn setup_stand_in(way: atomos_config::schema::vault::Unlock) -> String {
     format!(
         "[Unit]\n\
          Description=Stand in for atomos Setup: make the device's key and {kept} once\n\
-         DefaultDependencies=no\n\
+         {gives_way}\
          # The stop it asks for is judged from the journal the harness is\n\
          # handed, so the hand-over listens before it begins.\n\
          Wants={handed}\n\
@@ -1163,7 +1209,8 @@ fn setup_stand_in(way: atomos_config::schema::vault::Unlock) -> String {
          ExecStart={SETUP_PROGRAM} {words} {SEALED}\n\
          \n\
          [Install]\n\
-         WantedBy=sysinit.target\n"
+         WantedBy=sysinit.target\n",
+        gives_way = without_default_dependencies(AtTheStop::GivesWay)
     )
 }
 
@@ -1206,15 +1253,13 @@ fn provisioning_stand_in(installed: u64) -> String {
     format!(
         "[Unit]\n\
          Description=Stand in for atomos Setup: define atomos's NV indices in the TPM\n\
-         DefaultDependencies=no\n\
-         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
-         Before={FLOOR} {BRAKE_CLOCK} {SETUP_STARTED} sysinit.target\n\
          # Stopped as the machine stops, as its slice stopped it once: left\n\
          # active, it would hold the console, where it says what it defined,\n\
          # and keep systemd's job lines off it to the stop's end.\n\
-         Conflicts=shutdown.target\n\
-         Before=shutdown.target\n\
+         {gives_way}\
+         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
+         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
+         Before={FLOOR} {BRAKE_CLOCK} {SETUP_STARTED} sysinit.target\n\
          \n\
          [Service]\n\
          Type=oneshot\n\
@@ -1233,6 +1278,7 @@ fn provisioning_stand_in(installed: u64) -> String {
          [Install]\n\
          WantedBy=sysinit.target\n",
         SETUP_NV = atomos_test_world::SETUP_NV,
+        gives_way = without_default_dependencies(AtTheStop::GivesWay),
         SETUP_STARTED = SETUP_UNIT.trim_start_matches("/etc/systemd/system/"),
     )
 }
@@ -1243,9 +1289,9 @@ mod tests {
     use atomos_image::initramfs::Content;
 
     use super::{
-        JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, TESTD_UNIT,
-        TESTD_UNIT_NAME, entries, journal_copier, journal_on_the_harness_line,
-        provisioning_stand_in, setup_stand_in, vault_opened_late,
+        JOURNAL_COPIER, JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, JOURNAL_SOCKET_UNIT,
+        KEYRING_HELD_BACK, TEST_SLICE, TESTD_UNIT, TESTD_UNIT_NAME, entries, journal_copier,
+        journal_on_the_harness_line, provisioning_stand_in, setup_stand_in, vault_opened_late,
     };
     use crate::fitting::{Fitting, Observer, TestFitting};
 
@@ -1355,6 +1401,85 @@ mod tests {
             holds_the_console_through_the_stop(&on_the_console),
             "{on_the_console}"
         );
+    }
+
+    /// Whether `unit` gives way to a stop of the machine: stopped by it
+    /// (`Conflicts=shutdown.target`) and ordered before it
+    /// (`Before=shutdown.target`), so that a start of it still queued as
+    /// the stop begins is given up.
+    fn gives_way_to_the_stop(unit: &str) -> bool {
+        ["Conflicts=shutdown.target", "Before=shutdown.target"]
+            .iter()
+            .all(|line| unit.lines().any(|said| said.trim() == *line))
+    }
+
+    /// Requirement: every unit the test layer lays without systemd's
+    /// default dependencies gives way to a stop of the machine, or says in
+    /// itself why it lives through it -- the test's slices and the journal's
+    /// hand-over alone, which carry the journal to the stop's end. A start
+    /// queued before the stop then never runs inside it (natpools' shutdown
+    /// test on 3147001b3c3: Setup's stand-in started in the stop by a job
+    /// queued before it). Technique: every entry the layer lays, oneshots
+    /// included, the stand-ins for Setup of each way and the NV indices';
+    /// the breaker, Setup's stand-in as it was. Oracle: systemd's manager,
+    /// which gives up a queued start of a unit that conflicts with the
+    /// stop's target.
+    #[test]
+    fn every_unit_without_default_dependencies_gives_way_to_the_stop_or_says_why() {
+        let said = Testable {
+            claims: "",
+            networks: "",
+            world: "",
+            breakers: "",
+        };
+        let mut units: Vec<(String, String)> =
+            entries(&TestFitting::alone(b"the daemon"), said, "the test's line")
+                .expect("laid")
+                .into_iter()
+                .filter_map(|entry| match entry.content {
+                    Content::File(bytes) => {
+                        Some((entry.path, String::from_utf8_lossy(&bytes).into_owned()))
+                    }
+                    _ => None,
+                })
+                .filter(|(_, text)| text.lines().any(|line| line == "DefaultDependencies=no"))
+                .collect();
+        units.push((
+            "the NV indices' stand-in".to_owned(),
+            provisioning_stand_in(1),
+        ));
+        for way in [
+            atomos_config::schema::vault::Unlock::Passphrase,
+            atomos_config::schema::vault::Unlock::Tpm,
+            atomos_config::schema::vault::Unlock::Hypervisor,
+        ] {
+            units.push((format!("Setup's stand-in, {way:?}"), setup_stand_in(way)));
+        }
+        let mut living: Vec<&str> = Vec::new();
+        for (name, unit) in &units {
+            if unit
+                .lines()
+                .any(|line| line.starts_with("# Lives through the stop: "))
+            {
+                living.push(name.as_str());
+            } else {
+                assert!(gives_way_to_the_stop(unit), "{name}:\n{unit}");
+            }
+        }
+        living.sort_unstable();
+        let mut expected = vec![
+            format!("{TEST_LAYER}{JOURNAL_SOCKET_UNIT}"),
+            format!("{TEST_LAYER}{JOURNAL_COPIER}"),
+            format!("{TEST_LAYER}/etc/systemd/system/atomos.slice"),
+            format!("{TEST_LAYER}/etc/systemd/system/{TEST_SLICE}"),
+        ];
+        expected.sort_unstable();
+        assert_eq!(living, expected);
+        // The breaker: Setup's stand-in as it was, its default dependencies
+        // left out and nothing said of the stop.
+        let was = setup_stand_in(atomos_config::schema::vault::Unlock::Tpm)
+            .replace("Conflicts=shutdown.target\nBefore=shutdown.target\n", "");
+        assert!(!gives_way_to_the_stop(&was), "{was}");
     }
 
     /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
