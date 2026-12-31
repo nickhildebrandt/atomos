@@ -64,7 +64,6 @@ pub mod machine_tests;
 pub mod manual;
 pub mod model;
 pub mod partition;
-pub mod pdf_corpus;
 pub mod programs;
 pub mod recipes;
 pub mod release;
