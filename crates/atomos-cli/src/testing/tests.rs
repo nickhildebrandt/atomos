@@ -2262,16 +2262,26 @@ fn a_machine_is_started_at_its_field_version_from_the_build_kept_under_its_own_k
             },
             keys: own.clone(),
             root: place.root_in(None),
+            project_keys: place.shared_keys(),
         }
     );
-    // By the keys named: theirs.
+    // By the keys named: theirs, and still its project's db certificate --
+    // its project's keys directory, never the one above the keys named.
     let named = at.join("named");
     let other = kept(&named, "20240201t0000z", 2);
     reported(&named, ("office", "gw"), "20240201t0000z", other);
     let started = super::at_its_version(&place, Some(&named)).expect("its version");
     assert_eq!(
-        (started.former.version.as_str(), started.keys),
-        ("20240201t0000z", named.clone())
+        (
+            started.former.version.as_str(),
+            started.keys,
+            started.project_keys
+        ),
+        ("20240201t0000z", named.clone(), place.shared_keys())
+    );
+    assert_ne!(
+        Some(place.shared_keys()),
+        super::image_s_project_keys(Some(&named))
     );
     // A store that does not hold together: said, naming the machine.
     std::fs::write(named.join("published/report"), "no report").expect("written");
@@ -2298,6 +2308,59 @@ fn a_machine_is_started_at_its_field_version_from_the_build_kept_under_its_own_k
              --field-version builds none: it starts gw at the finished build its store keeps"
                 .to_owned()
         )
+    );
+}
+
+/// Verifies: REQ-UPDATE-265, REQ-UPDATE-279. Technique: partition -- the
+/// command line naming the directory above the keys named, tests' sources
+/// and no vault. Oracle: specification -- roadmap M16.3 item 5 and the
+/// slotted QEMU test's red (no Secure Boot db certificate in the directory
+/// above the keys named): the test of a machine at its field version
+/// enrols its project's own keys.
+#[test]
+fn the_test_of_a_machine_at_its_field_version_is_asked_its_project_s_own_keys() {
+    use crate::publish::field::tests::{kept, reported};
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let at = directory.path();
+    let place = the_office_s_gw(at);
+    let named = at.join("named");
+    let root_hash = kept(&named, "20240201t0000z", 2);
+    reported(&named, ("office", "gw"), "20240201t0000z", root_hash);
+    let started = super::at_its_version(&place, Some(&named)).expect("its version");
+    // What its test is asked, whatever the command line said of the
+    // project's keys, the tests' sources or the vault: its project's own
+    // keys, the keys named, its root, the vault beside its configuration,
+    // where it is described, and no sources.
+    let asking = crate::vault::Asking::new(true);
+    let proofs = atomos_modulekit::proofs::Kept::new();
+    let above = super::image_s_project_keys(Some(&named)).expect("the one above");
+    let said = super::Asked {
+        project_keys: Some(above.as_path()),
+        sources: Some(&[]),
+        ..asked_plainly(&asking, &proofs)
+    };
+    let beside = crate::vault::beside(place.home());
+    let asked = super::asked_at_its_field_version(
+        &said,
+        &started,
+        &place,
+        crate::vault::BuiltWith::after_a_build(None, &beside),
+    );
+    assert_eq!(
+        (asked.project_keys, asked.building.keys, asked.root),
+        (
+            Some(place.shared_keys().as_path()),
+            Some(&named),
+            Some(started.root.as_path())
+        )
+    );
+    assert!(
+        matches!(asked.vault, Some(crate::vault::BuiltWith::File(file)) if file == beside)
+            && asked.opened.is_none()
+            && asked.sources.is_none()
+            && asked.measured.is_none()
+            && asked.declared.file == Some(place.file())
+            && asked.breaking
     );
 }
 

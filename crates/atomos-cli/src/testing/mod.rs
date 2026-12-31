@@ -1161,12 +1161,14 @@ fn said_in_the_field<'a>(
 }
 
 /// A machine of a project as a test world starts it at the version it runs
-/// in the field (roadmap M16.3, item 1): that version, kept whole, and the
-/// machine's keys -- its db certificate enrolled -- and its instance's root,
-/// where its keys keep them. Its own vault, where the version carries one,
-/// is its project's vault's, in the machine's compartment
-/// ([`crate::vault::machine_own`]), as a build hands its test the vault it
-/// had.
+/// in the field (roadmap M16.3, item 1): that version, kept whole, the
+/// machine's keys and its instance's root, where its keys keep them, and
+/// its project's keys, whose db certificate is enrolled -- the project's
+/// own, as a machine built for its test has them, whichever machine's keys
+/// are named ([`crate::reading::Place::shared_keys`]). Its own vault, where
+/// the version carries one, is its project's vault's, in the machine's
+/// compartment ([`crate::vault::machine_own`]), as a build hands its test
+/// the vault it had.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AtItsVersion {
     /// The version, its finished build kept.
@@ -1175,6 +1177,8 @@ pub(crate) struct AtItsVersion {
     pub(crate) keys: PathBuf,
     /// Where its instance's root is kept.
     pub(crate) root: PathBuf,
+    /// Its project's keys, the Secure Boot db certificate among them.
+    pub(crate) project_keys: PathBuf,
 }
 
 /// The machine at `place` at the version it runs in the field, its keys
@@ -1206,6 +1210,7 @@ pub(crate) fn at_its_version(
             former,
             keys: own,
             root: place.root_in(keys),
+            project_keys: place.shared_keys(),
         }),
         Field::NotAsked(why) => {
             bail!("{name}: no version of it in the field is asked, to start it at: {why}")
@@ -1289,14 +1294,36 @@ pub(crate) fn at_its_field_version(
         _ => None,
     };
     let beside = crate::vault::beside(place.home());
-    let (vault, opened) = crate::vault::BuiltWith::after_a_build(own.as_ref(), &beside);
+    let built_with = crate::vault::BuiltWith::after_a_build(own.as_ref(), &beside);
     let run = workspace(&cache_root(asked.building.cache)?, uki)?;
-    let project_keys = place.shared_keys();
-    let asked = &Asked {
+    tested(
+        (uki, &place.file().display().to_string()),
+        &carried,
+        &run,
+        &asked_at_its_field_version(asked, &at, place, built_with),
+        output,
+    )
+}
+
+/// What the test of the machine at `place` at its field version, `at`
+/// ([`at_its_version`]), is asked, from what `asked` says: the vault it was
+/// built with and the passphrase that opens it, `built_with`
+/// ([`crate::vault::BuiltWith::after_a_build`]); its instance's root where
+/// its configuration places it; its project's own keys, whose db
+/// certificate its firmware enrols, never the directory above the keys
+/// named; its keys; where it is described; and neither the tests' sources
+/// nor a measurement, which a finished build does not hand.
+fn asked_at_its_field_version<'a>(
+    asked: &Asked<'a>,
+    at: &'a AtItsVersion,
+    place: &'a crate::reading::Place,
+    (vault, opened): (crate::vault::BuiltWith<'a>, Option<&'a SecretBox<str>>),
+) -> Asked<'a> {
+    Asked {
         vault: Some(vault),
         opened,
         root: Some(&at.root),
-        project_keys: Some(&project_keys),
+        project_keys: Some(&at.project_keys),
         building: Where {
             keys: Some(&at.keys),
             ..asked.building
@@ -1305,14 +1332,7 @@ pub(crate) fn at_its_field_version(
         sources: None,
         measured: None,
         ..*asked
-    };
-    tested(
-        (uki, &place.file().display().to_string()),
-        &carried,
-        &run,
-        asked,
-        output,
-    )
+    }
 }
 
 /// A machine a boot of the image starts: its name, the memory it is given,
