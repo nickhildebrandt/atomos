@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_journal::Priority;
+use atomos_journal::field::Field;
 use atomos_journal::message::Message;
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
@@ -38,18 +39,24 @@ use atomos_testkit::timeout::Timeout;
 use common::opened;
 
 /// What was said, as the follower says it, heard by the test.
-type Said = Box<dyn Fn(Priority, &'static Message, &str) + Sync>;
+type Said = Box<dyn Fn(Priority, &'static Message, &str, &[Field]) + Sync>;
 
 /// A way to say that the test hears: each line as the program's stream
-/// holds it, its message's name before its text.
+/// holds it, its message's name before its text, and after it each field
+/// of its own as `NAME=value`.
 fn heard() -> (Said, Receiver<(Priority, String)>) {
     let (said, heard) = mpsc::channel::<(Priority, String)>();
     let said = Mutex::new(said);
-    let say = move |priority: Priority, message: &'static Message, text: &str| {
+    let say = move |priority: Priority, message: &'static Message, text: &str, fields: &[Field]| {
+        let fields: Vec<String> = fields
+            .iter()
+            .map(|field| format!(" {}={}", field.name().word(), field.value()))
+            .collect();
+        let fields = fields.concat();
         let _ = said
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .send((priority, format!("[{}] {text}", message.name)));
+            .send((priority, format!("[{}] {text}{fields}", message.name)));
     };
     (Box::new(say), heard)
 }
@@ -182,7 +189,10 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
         lines[1],
         (
             Priority::Info,
-            format!("[search-index-kept] kept the index at {}", kept.display())
+            format!(
+                "[search-index-kept] kept the index ATOMOS_PATH={}",
+                kept.display()
+            )
         )
     );
     assert_eq!(kept_paths(&kept), ["notes.txt"]);
@@ -419,7 +429,7 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
     assert_ne!(atomos_error::said(&ended), "");
     let (priority, text) = next_starting(
         &heard,
-        "[search-index-not-kept] the index could not be kept at ",
+        "[search-index-not-kept] the index could not be kept: ",
     );
     assert_eq!(priority, Priority::Warning);
     assert!(text.contains("file/names"), "{text}");
@@ -459,7 +469,9 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     // The first of the two, as one thread lists them in order.
     let (_, walked) = next_starting(&heard, "[search-home-walked] walked: 2 names");
     assert!(
-        walked.contains("2 not listed (a-locked first: ") && walked.contains("ermission denied"),
+        walked.contains("2 not listed (a directory first: ")
+            && walked.contains("ermission denied")
+            && walked.contains(" ATOMOS_PATH=a-locked"),
         "{walked}"
     );
 }
@@ -508,8 +520,8 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
     // test's word to go on; none once the test's sender is gone.
     let (going_on, held) = mpsc::channel::<()>();
     let held = Mutex::new(held);
-    let say = move |priority: Priority, message: &'static Message, text: &str| {
-        said(priority, message, text);
+    let say = move |priority: Priority, message: &'static Message, text: &str, fields: &[Field]| {
+        said(priority, message, text, fields);
         if text.starts_with("kept the index") {
             let _ = held.lock().unwrap_or_else(PoisonError::into_inner).recv();
         }
