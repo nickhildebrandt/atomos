@@ -26,7 +26,7 @@ retention:
 
 | Field | Type | Default | What it means |
 | --- | --- | --- | --- |
-| `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; the class's recommendation | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
+| `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; the class's recommendation, `90d`; fewer days held as [`security-evidence-kept-short`](../warnings/security-evidence-kept-short.md) until acknowledged | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
 | `diagnostics.debug` (image) | a list: `[everything]`, or components -- the sections that configure them, and `system` | none: normal detail, the standard | Whose services say their debug entries, into the diagnostic record ([detail for a search](#detail-for-a-search-the-diagnostic-record)) |
 | `diagnostics.expires` (image) | a day, written as it is; at the build after its day, at most 90 days on | none: required with `debug` | The day the raised detail ends: atomos's programs say their normal detail from it on, and every command says it is past |
 

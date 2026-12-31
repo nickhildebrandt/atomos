@@ -61,6 +61,21 @@ project builds something that keeps their kinds apart:
 Before that, a period written for either class is refused at its line. A
 period nothing keeps by would look like a protection and do nothing.
 
+## The backups' period
+
+Where a pool of the project holds its site's backups, the block also
+writes how long the hub keeps a backup, `backups: 90d`: the owner put the
+backups' days in the project's `retention` beside the journal's, so that
+one place says every period the project keeps anything for. It is no
+fourth class. A backup is a copy of whatever a machine holds -- a person's
+files, a database, the journal -- and its period says how far back a
+restore reaches, not how long a kind of data is kept. It reaches from the
+days between two backups (`backup.every`), since a hub that kept less
+would hold no backup in between, to ten years, and ninety days is
+recommended: longer than an intrusion commonly goes unseen before the data
+it encrypted is missed. The [backups](backups.md) page says what the hub
+does with it.
+
 ## Where the recommendations come from
 
 The owner's rule is that the defaults come from norms and literature, and
@@ -91,7 +106,12 @@ are consistent across features. Each recommendation names its source:
   31 days. Aggregates name nobody, so data protection law does not apply to
   them (GDPR recital 26), and nothing asks for less.
 
-Each period may be set from one day to ten years.
+Each period may be set from one day to ten years. A security evidence
+period below the ninety days is a weakening: `atomos validate` and the
+build hold it as `security-evidence-kept-short`, naming the ninety days
+and the BSI's standard, until the project acknowledges it with its reason
+in its `acknowledge` -- a works agreement's period is such a reason, and
+the acknowledgement keeps it on record.
 
 ## The works council
 
@@ -142,11 +162,16 @@ The classes are about how long atomos keeps data as data. Some limits of
 that are worth knowing:
 
 - **Copies in backups.** A machine's snapshots and its site's backups
-  copy its datasets, the journal's among them, and are kept for the
-  backup's own period (`backup.keep`). A restore brings the copy back.
+  copy its datasets, the journal's among them. The machine keeps its own
+  snapshots two weeks, the window from which a single file comes back at
+  once; the hub keeps its backups for the backups' own period
+  (`retention.backups`, beside the classes and none of them: a backup
+  copies whatever a machine holds, and its period says how far back a
+  restore reaches). A restore brings the copy back.
   A copy of the journal is journal, and is to be aged by
   `security_evidence` wherever it is kept; until that is built, the hub
-  keeps a journal's copy for the backup's period.
+  keeps a journal's copy for the backup's period, and where that is the
+  longer, a short security evidence's warning says so with the days.
 - **Evidence an incident needs longer.** A hold covers personal detail.
   The journal of an incident that lasts longer than the evidence's period
   loses its earliest entries unless the period is longer.

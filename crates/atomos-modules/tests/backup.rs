@@ -647,9 +647,13 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
 
 #[test]
 fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
+    // The hub thins by the project's one period for backups, written in its
+    // `retention` beside decision 0160's classes (the owner's answer of
+    // 2026-12-22 to evening item 15.3): the days written there are the days
+    // the image's thinning reads. Oracle: the written line.
     let (keeper, _) = site(
         &files("passphrase", ""),
-        "backup:\n  every: 7d\n  keep: 180d\n",
+        "backup:\n  every: 7d\nretention:\n  backups: 180d\n",
     );
     let image = imaged(&keeper);
     written_with(
@@ -764,7 +768,7 @@ fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
 fn a_hub_s_tree_is_made_once_by_the_import_of_its_pool_from_the_project() {
     let (keeper, _) = site(
         &files("passphrase", ""),
-        "backup:\n  every: 7d\n  keep: 180d\n",
+        "backup:\n  every: 7d\nretention:\n  backups: 180d\n",
     );
     let holding = keeper
         .backup_carried()

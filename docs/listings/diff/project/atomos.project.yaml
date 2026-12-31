@@ -1,5 +1,5 @@
 # diff -- the project of docs/build/diff.md's `atomos diff`: the gateway of its
-# baseline, changed, and the evidence kept for a month.
+# baseline, changed, and the evidence kept for half a year.
 
 name: diff
 
@@ -9,7 +9,7 @@ sites:
     people: 10
 
 retention:
-  security_evidence: 30d  # a month: what the office's rules keep a record for
+  security_evidence: 180d  # half a year: what the office's rules keep a record for
 
 machines:
   - name: gw

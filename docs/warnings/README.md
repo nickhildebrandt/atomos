@@ -40,6 +40,7 @@ Every identifier an atomos command or a running machine says a finding by, each 
 | [`service-as-root`](service-as-root.md) | security | A service of the project's runs as root, an administrator of the machine | held until acknowledged | service | critical |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- | high |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- | low |
+| [`security-evidence-kept-short`](security-evidence-kept-short.md) | security | The project keeps its security evidence for fewer days than recommended | held until acknowledged | -- | low |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` | critical |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | held until acknowledged | pool | medium |
 | [`older-cryptography-excepted`](older-cryptography-excepted.md) | security | A server or a site is let in without a post-quantum key exchange | held until acknowledged | server or site, by its name -- `s3.storage.example.net` | medium |
