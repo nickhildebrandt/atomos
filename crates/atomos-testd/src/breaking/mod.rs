@@ -1101,6 +1101,18 @@ fn asked_until(
     }
 }
 
+/// Whether the refusals' claim reads the journal before `claim` is broken:
+/// before an attack's breaking, which may push the journal's oldest entries
+/// out -- a flood of lines, a pool filled, a journal rotated -- before the
+/// refusals' claim is asked again: what journald then deletes had been
+/// read and is judged with the rest (`refusals::Kept`; open-reds
+/// bc1cd99fdb, where records 58 to 450 were in no entry once
+/// `exhaustion:log_flood` and `exhaustion:disk_fill` were broken). A record
+/// never read still fails it.
+fn read_first(claim: &Claim) -> bool {
+    claim.attack()
+}
+
 /// The breaking run over `claims`, each beside whether it held, by the
 /// breakers `breakers` declares: a line each into `transcript`, with how
 /// long breaking, asking, mending and asking it again took, and a summary,
@@ -1119,6 +1131,12 @@ pub(crate) fn run_over(
     let declared = declared(breakers);
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
+        if read_first(claim) {
+            // Read and kept, so that what the attack pushes out of the
+            // journal had been judged; the answer is the claim's own, asked
+            // later, and none of this one's: nothing is excused here.
+            let _ = crate::refusals::about(&[]);
+        }
         let before = crate::refusals::excused();
         let (came, timed) = timed(|| {
             broken(

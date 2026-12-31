@@ -1597,3 +1597,67 @@ fn a_timeout_run_is_read_with_its_options_and_a_word_of_text_is_none() {
         assert_eq!(timeouts_run(script), run, "{script}");
     }
 }
+
+/// Verifies: open-reds bc1cd99fdb, the coordinator's ruling of 2026-12-31
+/// that `exhaustion:disk_fill` takes its bound from journald's setting.
+/// Technique: partition, boundary. Oracle: specification.
+///
+/// What decides it: systemd 257.13's `journal_default_metrics`
+/// (`src/libsystemd/sd-journal/journal-file.c`): told no `SystemMaxUse=`,
+/// journald keeps at most a tenth of `f_frsize * f_blocks` of its
+/// filesystem, rounded up to a page, between `MAX_USE_LOWER`, 1 MiB, and
+/// `MAX_USE_UPPER`, 4 GiB. The case: QEMU, 2026-12-31, `backed_up::`, where
+/// `exhaustion:log_flood` pushed journald's own words of its most out of a
+/// journal kept in memory, and the claim failed with no most to read.
+#[test]
+fn disk_fill_reckons_journald_s_most_by_its_setting_and_reads_nothing_it_said() {
+    // Partitions: a filesystem whose tenth is a whole page, one whose tenth
+    // is rounded up to the next, one below the least, one above the most;
+    // journald told a most of its own; the journal's dataset mounted
+    // nowhere. The two last reckon none, which the claim fails on.
+    let claims = derive(&built(
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    ));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "exhaustion:disk_fill")
+        .expect("exhaustion:disk_fill claimed on a pool");
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    let set = " && [ -n \"$most\" ] && zfs set reservation=$most data/atomos-journal";
+    let most = breaks
+        .strip_prefix("most=")
+        .and_then(|rest| rest.strip_suffix(set))
+        .unwrap_or_else(|| panic!("{breaks}"));
+    assert!(!most.contains("-u systemd-journald"), "{most}");
+    for (told, mounted, statvfs, reckoned) in [
+        ("", "/var/log/journal", "4096 2621440", "1073741824"),
+        ("", "/var/log/journal", "1 104857700", "10489856"),
+        ("", "/var/log/journal", "512 3", "1048576"),
+        ("", "/var/log/journal", "4096 1073741824", "4294967296"),
+        ("SystemMaxUse=1G", "/var/log/journal", "4096 2621440", ""),
+        ("", "", "4096 2621440", ""),
+    ] {
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "systemd-analyze() {{ echo '[Journal]'; echo '{told}'; }}; findmnt() {{ \
+                     [ \"$3\" = data/atomos-journal ] && echo '{mounted}'; }}; stat() {{ [ \
+                     \"$1 $2 $3\" = \"-f -c %S %b\" ] && [ -n \"$4\" ] && echo '{statvfs}'; }}; \
+                     printf '%s' {most}"
+                ),
+            ])
+            .env("LC_ALL", "C")
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            reckoned,
+            "told {told:?}, mounted at {mounted:?}, statvfs {statvfs}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+}
