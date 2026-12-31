@@ -667,7 +667,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - `rustix:src/kernel_sigset.rs` -- the kernel's signal set for rustix's raw system calls; this crate calls the C library, whose `sigset_t` its signal calls take
 - `rustix:src/lib.rs` -- rustix's root; the crate's root is atomos's own (`src/lib.rs`)
 - `rustix:src/maybe_polyfill/` -- the standard library's items for builds without it; atomos builds with the standard library
-- `rustix:src/mm/` -- memory maps, their protection and advice; atomos maps memory through one call of its own, atomos-syscall-process's (`src/raw/mapping.rs`), each use a kind of its own (SC-19 there), where rustix's `mm` leaves every access to its caller's `unsafe`; a memory file a program fills is written and read by `pwrite(2)` and `pread(2)` through the standard library (atomos-picture-loader's `memory`), which needs no `unsafe` (CONTRIBUTING §3)
+- `rustix:src/mm/` -- memory maps, their protection and advice; atomos maps memory through one call of its own, atomos-syscall-process's (`src/raw/mapping.rs`), each use a kind of its own (SC-19 there), where rustix's `mm` leaves every access to its caller's `unsafe`; a memory file a program fills is written and read by `pwrite(2)` and `pread(2)` through the standard library (atomos-picture-loader's `memory`), which needs no `unsafe` (CONTRIBUTING §3); `src/memory.rs` lays a file's pages locked and asked over that one call
 - `rustix:src/msan.rs` -- MemorySanitizer's annotations of rustix's raw system calls; this crate calls the C library, which the sanitizer sees itself
 - `rustix:src/not_implemented.rs` -- rustix's documentation of what it does not implement; no code, and what this crate does not make its own documentation says
 - `rustix:src/param/` -- `sysconf` and the auxiliary vector; the page size is a `sysconf` call of atomos's own, in atomos-syscall-process's `raw/memory.rs`, and nothing of atomos reads the auxiliary vector
@@ -797,6 +797,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
 - own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code
+- own -> `src/memory.rs` -- a file's pages mapped, locked and asked whether they are in memory (decision 0400), over atomos-syscall-process's one mapping; nothing of rustix's `mm`
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg(2)`, and its `sendmmsg(2)` carries no segment size or ECN in its control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`

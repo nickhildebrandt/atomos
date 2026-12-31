@@ -148,6 +148,10 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
     ("atomos-setup", false, Layer::Agent),
+    // And what holds the way to sleep and back in memory (decision 0400),
+    // which looks after the machine's sleep, the base's and no workload's;
+    // its enforced profile is the one loader's (roadmap M4.9).
+    ("atomos-resident.service", true, Layer::Agent),
 ];
 
 /// A kiosk's program, which runs in its account's slice, not in a

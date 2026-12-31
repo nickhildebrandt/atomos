@@ -57,6 +57,7 @@ assets = [
     ["target/release/atomos-backup", "usr/lib/atomos/", "644"],
     ["target/release/atomos-lease-names", "usr/lib/atomos/", "644"],
     ["target/release/atomos-unbound-reload", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-resident", "usr/lib/atomos/", "644"],
     { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
     ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
     ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],
@@ -494,6 +495,10 @@ atomos-recipe = { workspace = true }
 # tests of each writer and by the QEMU test of a project's run: a check,
 # a development dependency only (§5d rule 3).
 atomos-report-oracles = { workspace = true }
+# The units of the programs logind waits for on the way to sleep, whose
+# pages the sleep test holds to no fault under memory pressure (decision
+# 0400).
+atomos-resident-interface = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 # The one paused accept, atomos-serving's, by which a test's own broker of

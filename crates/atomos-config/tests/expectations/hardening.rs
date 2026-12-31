@@ -2045,7 +2045,12 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    // Beside the holder of the way to sleep, as the machine provides
+    // nothing and may sleep (decision 0400).
+    assert_eq!(
+        enforced_on(&config),
+        ["atomos-resident.service", "atomos-zfs-arc.service"]
+    );
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
@@ -2073,12 +2078,13 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
             row.decision
         );
     }
-    // A machine without a pool runs no enforced unit, and claims none.
-    assert!(claims("").iter().all(
-        |claim| !claim.id.starts_with("hardening:apparmor/enforced/")
+    // A machine without a pool that never sleeps runs no enforced unit,
+    // and claims none.
+    assert!(claims("sleep: never\n").iter().all(|claim| {
+        !claim.id.starts_with("hardening:apparmor/enforced/")
             && !claim.id.starts_with("hardening:apparmor/loaded_before/")
             && claim.id != PARSER_RUN_BY_THE_LOADER_ALONE
-    ),);
+    }),);
 }
 
 /// Verifies: M4.9, D-20261225-0413-3. Technique: partition -- an encrypted
@@ -2115,6 +2121,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-pcrphase-pools.service",
+            "atomos-resident.service",
             "atomos-zfs-arc.service",
         ]
     );
@@ -2174,6 +2181,36 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
         mends.ends_with("systemctl restart atomos-device-vault-kept.service"),
         "{mends}"
     );
+}
+
+/// Verifies: M4.9, decision 0400. Technique: partition -- hardware that
+/// may sleep, and a virtual machine that may. Oracle: specification (the
+/// coordinator's rule that a new unit brings its own profile, and no debt
+/// row).
+///
+/// Where the way to sleep and back is held in memory, its holder is
+/// enforced, claimed with its loader; a virtual machine holds no way, and
+/// enforces nothing for it.
+#[test]
+fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
+    use atomos_config::expectations::{UnitHolding, enforced_on, holding};
+    let sleeps = "sleep: allowed\n";
+    let config =
+        alone(sleeps).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&config), ["atomos-resident.service"]);
+    let expectations = claims(sleeps);
+    claim(&expectations, "hardening:apparmor/enforced/atomos-resident");
+    claim(
+        &expectations,
+        "hardening:apparmor/loaded_before/atomos-resident.service",
+    );
+    assert_eq!(
+        holding(&config, "atomos-apparmor-profiles.service"),
+        UnitHolding::Claimed
+    );
+    let virtual_machine = alone("sleep: allowed\ntarget: vm\n")
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&virtual_machine), Vec::<String>::new());
 }
 
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition by the
@@ -2288,8 +2325,9 @@ fn the_parser_is_claimed_run_by_the_one_loader_alone() {
 }
 
 /// Verifies: STD-SEC-38, M4.9, REQ-SEC-150. Technique: partition -- a
-/// member of a site's cluster, a machine with a pool outside one, and a
-/// machine with neither. Oracle: specification (measurement 0400: k3s's
+/// member of a site's cluster, a machine with a pool outside one, one
+/// that holds the way to sleep (decision 0400), and a machine with none of
+/// them. Oracle: specification (measurement 0400: k3s's
 /// containerd confines its containers only where the parser is on the
 /// node; the coordinator's ruling of 2026-12-30: on every member, no two
 /// differing).
@@ -2311,9 +2349,19 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
          path: /srv\n",
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    let neither =
+    // The holder of the way to sleep is enforced where it holds (decision
+    // 0400): on hardware that may sleep, what is recommended where the file
+    // says nothing.
+    let sleeping =
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    for (config, on) in [(&member, true), (&pooled, true), (&neither, false)] {
+    let neither = alone("sleep: never\n")
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    for (config, on) in [
+        (&member, true),
+        (&pooled, true),
+        (&sleeping, true),
+        (&neither, false),
+    ] {
         let name = config.name.value.host_name();
         assert_eq!(parser_on(config), on, "{name}");
         assert_eq!(
@@ -2324,7 +2372,11 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
             "{name}"
         );
     }
-    assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&pooled),
+        ["atomos-resident.service", "atomos-zfs-arc.service"]
+    );
+    assert_eq!(enforced_on(&sleeping), ["atomos-resident.service"]);
     assert_eq!(enforced_on(&neither), Vec::<String>::new());
 }
 

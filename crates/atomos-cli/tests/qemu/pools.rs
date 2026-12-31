@@ -447,6 +447,14 @@ fn a_journal_flooded_on_a_full_pool_loses_no_line_in_silence_and_takes_lines_aga
 }
 
 #[test]
+fn a_lid_closed_where_the_journal_is_on_the_pool_waits_for_the_way_s_own_lines() {
+    // Decision 0400, item 7 (the review of sleepinmemory, finding 2): the
+    // kernel's sync before the freeze writes what the way to sleep wrote to
+    // a journal kept on the pool; its time and those lines measured.
+    crate::acceptance::sleeping::a_closing_on_a_pool_waits_for_the_way_s_own_lines(&workspace());
+}
+
+#[test]
 fn a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot() {
     // Decision 0094, the review of 2026-12-16 (finding 5): each kept place
     // claimed to outlive the reboot, what it held there after it, and each

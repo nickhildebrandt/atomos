@@ -695,12 +695,19 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
             "{example}"
         );
     }
+    // Each never sleeps: one that may holds its way to sleep under an
+    // enforced profile (decision 0400), which every example of the loop
+    // above that may sleep shows.
     let pooled = common::alone(
-        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-         path: /srv\n",
+        "sleep: never\npools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: \
+         srv\n        path: /srv\n",
+    );
+    let consumer = common::on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\nsleep: never\n",
     );
     let registry = atomos_modules::registry().expect("it registers");
-    for (config, loads) in [(&pooled, true), (&consumer(), false)] {
+    for (config, loads) in [(&pooled, true), (&consumer, false)] {
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
         let loading: Vec<_> = steps

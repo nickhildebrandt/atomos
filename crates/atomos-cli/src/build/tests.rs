@@ -392,6 +392,15 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
         }
     }
+    // The service that holds the way to sleep, read for every machine of
+    // hardware that may sleep and for no other (decision 0400); said apart
+    // too.
+    assert_eq!(
+        read.remove(atomos_programs::RESIDENT.name).is_some(),
+        config.holds_the_way_to_sleep(),
+        "{:?}",
+        read.keys()
+    );
     let runs = registry.runs(config);
     read.into_keys()
         .map(|name| {
@@ -639,7 +648,7 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
     )
     .expect("parses");
     // The time service's, Setup's and the power service's programs
-    // there, the pools' not.
+    // there, and the service that holds the way to sleep; the pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
@@ -658,6 +667,10 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
             ),
             (
                 atomos_programs::NODE_HEALTH.name,
+                std::path::Path::new("/bin/true"),
+            ),
+            (
+                atomos_programs::RESIDENT.name,
                 std::path::Path::new("/bin/true"),
             ),
         ],
