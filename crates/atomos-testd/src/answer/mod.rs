@@ -367,7 +367,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         .or_else(|| crate::hardware::about(kind, &fields))
         .or_else(|| crate::iommu::about(kind, &fields))
         .or_else(|| crate::memory::about(kind, &fields))
-        .or_else(|| crate::mounted::about(kind, &fields))
+        .or_else(|| about_a_mount(kind, &fields))
         .or_else(|| crate::enforced::about(kind, &fields))
         .or_else(|| crate::desktop::about(kind, &fields))
         .or_else(|| crate::disc::about(kind, &fields))
@@ -454,6 +454,13 @@ fn contains(path: &str, needle: &str) -> Answer {
     } else {
         Answer::Failed(format!("nothing in {path} matched {needle:?}"))
     }
+}
+
+/// The claims that are about the machine's mounts: one mount's option
+/// ([`crate::mounted`]), and every mount held to the machine's table and
+/// nothing raised at a place ([`crate::mount_table`]).
+fn about_a_mount(kind: &str, fields: &[&str]) -> Option<Answer> {
+    crate::mounted::about(kind, fields).or_else(|| crate::mount_table::about(kind, fields))
 }
 
 /// The claims that are about something in the filesystem.

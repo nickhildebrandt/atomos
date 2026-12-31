@@ -231,6 +231,21 @@ fn a_mount_option_is_asked_of_the_machine_s_own_mount_table() {
     assert_eq!(why, "no atomos-no-such-type file system is seen at /");
 }
 
+/// Verifies: REQ-STORAGE-350. Technique: partition. Oracle: specification.
+/// The machine's table of mounts is answered by its kind's own reader: a
+/// table whose one row holds for no mount of this machine's names each
+/// mount it holds nothing for.
+#[test]
+fn the_machine_s_table_of_mounts_is_asked_of_the_machine_s_own_mounts() {
+    let Answer::Failed(why) = about(&claim(
+        "mounts-held",
+        &["/atomos-no-such-place", "at", "-", "-"],
+    )) else {
+        panic!("no mount of this machine's is at that place");
+    };
+    assert!(why.contains("no row of the table holds for it"), "{why}");
+}
+
 /// Verifies: REQ-TEST-860. Technique: partition. Oracle: specification.
 /// A pool's service claimed is answered by its kind's own reader: a pool
 /// this machine has not imported is said so, and the service is never
