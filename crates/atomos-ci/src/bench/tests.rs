@@ -165,7 +165,8 @@ impl Planted {
 /// The bench run as a person runs it: its status, and the files it
 /// wrote, by name.
 fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
-    benched_counting(asked, 1)
+    let (status, file, _) = benched_counting(asked, 1);
+    (status, file)
 }
 
 /// A stand-in for Valgrind beside the checkout `beside`: it runs nothing,
@@ -181,8 +182,8 @@ fn valgrind(beside: &Path, count: u64) -> PathBuf {
 }
 
 /// [`benched`], the candidate's instructions, where they are counted,
-/// `count`.
-fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String + use<>) {
+/// `count`; and every line of status the bench said.
+fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String + use<>, String) {
     let base = asked
         .base
         .iter()
@@ -213,11 +214,12 @@ fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String +
     .collect();
     let into = asked.into.clone();
     let valgrind = valgrind(&asked.candidate, count);
-    // What the bench says, kept: the test reads what it wrote.
-    let (output, _kept) = atomos_output::Output::kept(false);
+    // What the bench says, kept: the test reads what it wrote and said.
+    let (output, kept) = atomos_output::Output::kept(false);
     (
         status(super::main_with(&arguments, &output, &valgrind)),
         move |name: &str| std::fs::read_to_string(into.join(name)).unwrap_or_default(),
+        kept.status(),
     )
 }
 
@@ -1243,7 +1245,9 @@ fn a_candidate_counting_more_instructions_than_its_row_allows_fails_the_bench() 
     // bench as a scenario slower does, status 1; at it, the status the
     // scenarios give, 4 (decision 0424 point 4), as the examples but the
     // lobby are missing -- and callgrind's file kept in the run's
-    // directory.
+    // directory; beside the verdict the count's own part, which the
+    // stand-in's file of a summary alone does not say, said so with its
+    // reason (REQ-CI-6223).
     let root = tempfile::tempdir().expect("a directory");
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
     let bound = super::instructions::bound(&planted.join(atomos_conformance::budgets::LIST))
@@ -1253,12 +1257,21 @@ fn a_candidate_counting_more_instructions_than_its_row_allows_fails_the_bench() 
         ("past", bound + 1, 1),
     ] {
         let into = root.path().join(name);
-        let (status, _) = benched_counting(&asked(&into, (&planted, &planted), &[]), count);
+        let (status, _, said) = benched_counting(&asked(&into, (&planted, &planted), &[]), count);
         assert_eq!(status, expected, "{name}");
+        let kept = into.join("into/instructions/callgrind.out");
         assert_eq!(
-            std::fs::read_to_string(into.join("into/instructions/callgrind.out")).expect("kept"),
+            std::fs::read_to_string(&kept).expect("kept"),
             format!("summary: {count}\n"),
             "{name}"
+        );
+        assert!(
+            said.contains(&format!(
+                "own: not said: {} does not say the count's own part: it counts the events \
+                 ``, where the bench asks callgrind for `Ir` alone",
+                kept.display()
+            )),
+            "{name}: {said}"
         );
     }
 }
