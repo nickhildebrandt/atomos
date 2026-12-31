@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use atomos_quantity_notation::{Notation, Stored};
+use atomos_quantity_notation::{BitRate, Notation, Precision, Share, Stored};
 use atomos_terminal_text::Foreign;
 use jiff::Timestamp;
 
@@ -57,7 +57,9 @@ impl Value {
         match self {
             Self::Count(count) => count.to_string(),
             Self::Bytes(bytes) => Stored(*bytes).written(&Notation::ENGLISH),
-            Self::BytesPerSecond(rate) => bits_per_second(*rate),
+            Self::BytesPerSecond(rate) => {
+                BitRate(rate.saturating_mul(8)).written(&Notation::ENGLISH)
+            }
             Self::Ratio { part, whole } => percent(*part, *whole),
             Self::Duration(span) => atomos_output::span(*span),
             Self::Moment(moment) => moment_text(*moment),
@@ -68,36 +70,14 @@ impl Value {
     }
 }
 
-/// A rate as a link's speed is said, in bits: `100 Mbit/s`, `10 Gbit/s`.
-fn bits_per_second(rate: u64) -> String {
-    const UNITS: [&str; 4] = ["kbit/s", "Mbit/s", "Gbit/s", "Tbit/s"];
-    let bits = u128::from(rate) * 8;
-    if bits < 1_000 {
-        return format!("{bits} bit/s");
-    }
-    let mut unit = 0;
-    let mut divisor: u128 = 1_000;
-    while bits >= divisor * 1_000 && unit + 1 < UNITS.len() {
-        divisor *= 1_000;
-        unit += 1;
-    }
-    // In tenths, rounded, and in integers; a whole number without them.
-    let tenths = (bits * 10 + divisor / 2) / divisor;
-    if tenths % 10 == 0 {
-        format!("{} {}", tenths / 10, UNITS[unit])
-    } else {
-        format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
-    }
-}
-
-/// A share in whole percent, rounded half up; nought of nought said as it
-/// is, never as a percentage of nothing.
+/// A share as the desktop writes it, to a tenth of a percent in English's
+/// pattern (CONTRIBUTING §5d rule 55); nought of nought said as it is,
+/// never as a percentage of nothing.
 fn percent(part: u64, whole: u64) -> String {
     if whole == 0 {
         return format!("{part} of 0");
     }
-    let percent = (u128::from(part) * 200 + u128::from(whole)) / (u128::from(whole) * 2);
-    format!("{percent} %")
+    Share::of(part, whole, Precision::Tenths).written(&Notation::ENGLISH)
 }
 
 /// A moment as a person reads it, to the minute, in UTC and said so:
@@ -167,32 +147,34 @@ mod tests {
         let cases = [
             (Value::Count(3), "3"),
             (Value::Bytes(3 << 30), "3.2\u{a0}GB"),
-            (Value::BytesPerSecond(124), "992 bit/s"),
-            (Value::BytesPerSecond(125), "1 kbit/s"),
-            (Value::BytesPerSecond(12_500_000), "100 Mbit/s"),
-            (Value::BytesPerSecond(1_250_000_000), "10 Gbit/s"),
-            (Value::BytesPerSecond(312_500_000), "2.5 Gbit/s"),
-            (Value::BytesPerSecond(u64::MAX), "147573952.6 Tbit/s"),
+            (Value::BytesPerSecond(124), "992\u{a0}bit/s"),
+            (Value::BytesPerSecond(125), "1\u{a0}kbit/s"),
+            (Value::BytesPerSecond(12_500_000), "100\u{a0}Mbit/s"),
+            (Value::BytesPerSecond(1_250_000_000), "10\u{a0}Gbit/s"),
+            (Value::BytesPerSecond(312_500_000), "2.5\u{a0}Gbit/s"),
+            // Past what a count of bits holds, the rate is written at its
+            // bound.
+            (Value::BytesPerSecond(u64::MAX), "18446744\u{a0}Tbit/s"),
             (
                 Value::Ratio {
                     part: 83,
                     whole: 100,
                 },
-                "83 %",
+                "83.0%",
             ),
             (
                 Value::Ratio {
                     part: 1,
                     whole: 200,
                 },
-                "1 %",
+                "0.5%",
             ),
             (
                 Value::Ratio {
                     part: 1,
                     whole: 201,
                 },
-                "0 %",
+                "0.5%",
             ),
             (Value::Ratio { part: 0, whole: 0 }, "0 of 0"),
             (Value::Duration(Duration::from_micros(400)), "0.4 ms"),
@@ -233,6 +215,6 @@ mod tests {
             },
         }];
         assert_eq!(facts.facts(), facts);
-        assert_eq!(facts[0].text(), "used 83 %");
+        assert_eq!(facts[0].text(), "used 83.0%");
     }
 }
