@@ -36,7 +36,7 @@ carried in the UKI and held in memory) · **Paragraphs:** §6, §13, §14a,
 > mended upstream in systemd 263 by 1402519771a4, not in 257's stable
 > line): a version on trial written `20261209T0130Z` could never be named
 > by a one-shot or a default, only reached by the order of names. One
-> spelling, read by `atomos_init::esp::is_version` alone: a manifest, a
+> spelling, read by `atomos_boot_disk::esp::is_version` alone: a manifest, a
 > record or an `IMAGE_VERSION` in capitals is no version (decision 0082),
 > while a UKI's file name is read in any case, as FAT holds the same file
 > under every case of its name. A machine whose image is of the capital
@@ -370,7 +370,7 @@ Part 3, the installer beside other systems, 2026-12-13: `atomos install
 --beside <disk>` writes the slots into a disk's free space -- slot A the
 system under its root hash's UUIDs, slot B `_empty` -- adding their four
 entries to the table it finds, every entry it held kept byte for byte
-(`atomos_image::gpt::read`, `Found::with`), and atomos's files onto the ESP
+(`atomos_boot_disk::gpt::read`, `Found::with`), and atomos's files onto the ESP
 it shares, FAT32 written in place (`atomos_init::esp::shared`): the UKI as
 `EFI/atomos/atomos.efi`, the settings, the machine ID where there is none;
 the fallback path only where a UKI of atomos's is there already, which is
@@ -468,7 +468,7 @@ Part 3, updates and boot counting, 2026-12-13:
   `loader/entries/`, roadmap M8.32)*. `install --beside` puts it under `EFI/atomos/atomos.efi`
   and, where the fallback path is atomos's, there too.
 - **The running machine is told of its slot** by `atomos-init`
-  (`atomos_init::slot`): the slot's partition name, read from the kernel, as
+  (`atomos_boot_disk::slot`): the slot's partition name, read from the kernel, as
   `IMAGE_VERSION` in `/etc/os-release` -- what `ProtectVersion=%A` protects
   (*amended 2026-12-23*: the image's own, which the build writes; above)
   -- and the slot's partition as `/run/systemd/volatile-root`, on a `/run`

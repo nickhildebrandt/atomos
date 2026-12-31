@@ -21,6 +21,11 @@ harness = false
 name = "stop"
 
 [dependencies]
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # Every hash and every drawn GUID: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }

@@ -15,13 +15,13 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+# What the boot disk names of the ESP, PID 1 as well: its directory, its
+# spellings, the files PID 1 clears, where the running machine mounts it,
+# and a GUID's text (atomos-boot-disk's esp, roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # How large a disk's sectors are, as sysfs says it: the one reader of the
 # machine's hardware.
 atomos-hardware = { workspace = true }
-# What PID 1 names of the ESP: its directory, its spellings, the files it
-# clears, where the running machine mounts it, and a GUID's text
-# (atomos-init's esp).
-atomos-init = { workspace = true }
 # A GPT's entries, read by the one reader PID 1 finds the ESP with, which
 # it shares with the programs after it.
 atomos-init-interface = { workspace = true }

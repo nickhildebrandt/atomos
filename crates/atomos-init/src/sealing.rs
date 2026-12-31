@@ -4,8 +4,8 @@
 //! sealed it to the TPM (decision 0065): what the unit that seals it,
 //! `atomos-ssh-host-key-seal.service`, does after the sealing -- one
 //! process, `atomos-init` as a program of the started system
-//! ([`crate::boot::KEEP_THE_SEALED_HOST_KEY`]), and the check before the
-//! sealing ([`crate::boot::SEALING_ALLOWED`]).
+//! ([`atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY`]), and the check before the
+//! sealing ([`atomos_boot_disk::boot::SEALING_ALLOWED`]).
 //!
 //! **Why one process.** systemd 257 may count a command of a unit with
 //! `PrivatePIDs=yes` as done while its process still runs, and starts the
@@ -40,7 +40,7 @@
 //! ([`Existing::Refused`]), whoever wrote it meanwhile, so that no start
 //! replaces the machine's identity -- a key that does not open is said and
 //! kept (roadmap M4.276, `crate::host_identity`). And never on a start
-//! that is not settled ([`crate::esp::trial::Running::settled`]): a version
+//! that is not settled ([`atomos_boot_disk::esp::trial::Running::settled`]): a version
 //! on trial, whose try may be rolled back, never changes what the machine
 //! is.
 //!
@@ -76,11 +76,11 @@
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::esp::trial::Running;
 use atomos_init_interface::policy;
 use atomos_init_interface::sealed_key::{HOST_KEY, Refusal};
 use atomos_syscall_process::replacement::{Attributes, Existing, STAGING_PREFIX, replace};
 
-use crate::esp::trial::Running;
 use crate::host_identity::{self, Record};
 use crate::sealed_key;
 
@@ -152,10 +152,10 @@ impl Places {
     }
 
     /// The running machine's: its ESP mounted at
-    /// [`crate::esp::RUNNING_AT`], the policy key where PID 1 handed it on.
+    /// [`atomos_boot_disk::esp::RUNNING_AT`], the policy key where PID 1 handed it on.
     #[must_use]
     pub fn running() -> Self {
-        let esp = Path::new(crate::esp::RUNNING_AT);
+        let esp = Path::new(atomos_boot_disk::esp::RUNNING_AT);
         Self {
             pcr_12: PathBuf::from(PCR_12),
             pcr_7: PathBuf::from(host_identity::PCR_7),

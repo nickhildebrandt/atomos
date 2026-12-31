@@ -11,12 +11,12 @@
 //! offset and every section's data, and what does not is an [`Error`]
 //! naming the part -- never a value made up where the bytes ran out. A
 //! UKI's sections ([`crate::uki`]) and what an Authenticode signature
-//! covers ([`crate::authenticode`]) are read through it, each with only
+//! covers (`atomos_image::authenticode`) are read through it, each with only
 //! its own format's rules on top: the bytes are somebody's -- a stub out of
 //! a package, an image handed to `atomos test` or to the installer.
 //!
 //! ```
-//! use atomos_image::pe::{self, Error, Part};
+//! use atomos_boot_disk::pe::{self, Error, Part};
 //!
 //! // "MZ" and nothing after it: the DOS header stops before it says where
 //! // the PE signature is.
