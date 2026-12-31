@@ -1,0 +1,44 @@
+[package]
+name = "atomos-preferences-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Every setting of an atomos program declared once, typed, with its deciding level -- fixed by atomos with its standard and that standard's source, the project's, the machine's within a bound, the person's with its initial value -- a person's values held to their definitions, the person's file and the image's settings file in RFC 8949's deterministic CBOR, and the one resolution of a value and its source, with no input or output (decision 0410)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Both files are one CBOR map in RFC 8949's deterministic form, read and
+# written by the workspace's one codec (decision 0322).
+atomos-cbor = { workspace = true }
+# A definition's one-line summary is a message of the catalogue a program
+# is translated by, its English source the command line's and the
+# documentation's (D-20261227-1936-3).
+atomos-gettext = { workspace = true }
+# A picture's object is named by its digest in lower-case hexadecimal, and
+# the golden files hold the bytes so (decision 0053).
+atomos-hexadecimal = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, as a program reports it (§5d rule 39).
+atomos-error = { workspace = true }
+# A secret's box, which no setting's value may be: the compile-fail doc
+# test that a field of it does not compile (the coordinator's condition (b) of 2026-12-26).
+atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), the goldens compared and blessed by one
+# function (§5d rule 32), and a float drawn within its bounds (§5d rule 34).
+atomos-testkit = { workspace = true }
+# Values, files and layers drawn at random (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

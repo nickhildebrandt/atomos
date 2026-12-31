@@ -899,6 +899,7 @@ pub(crate) mod tests {
         profile: "release",
         undumpable: false,
         opens_beneath: false,
+        session: None,
     };
 
     #[test]
