@@ -161,6 +161,8 @@
 //! And a program's [`command_line`] held to its tree: each start line read
 //! by it, and `--help`, `--version` and a word it does not know answered as
 //! the tree says.
+//! And a kept answer's key held to every input of the answer, each changed
+//! alone: [`cache_key`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -173,6 +175,7 @@ pub mod blocked;
 pub mod bound;
 pub mod budget;
 pub mod bus;
+pub mod cache_key;
 pub mod card;
 pub mod case;
 pub mod changed;
