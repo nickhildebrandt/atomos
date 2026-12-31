@@ -25,8 +25,8 @@
 //! as `dcigettext.c` probes it. A catalogue whose header declares a charset
 //! other than UTF-8 is refused, as the PO reader refuses one.
 
-use crate::writing::{MAGIC, hash};
-use crate::{CONTEXT_SEPARATOR, Catalogue, Entry};
+use crate::writing::{MAGIC, hash, hash_of};
+use crate::{CONTEXT_SEPARATOR, Catalogue, Entry, Message, plural};
 
 /// Why an MO file was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -139,7 +139,21 @@ pub enum Error {
         /// What the header's `Content-Type` names.
         charset: String,
     },
+    /// The file is longer than [`LARGEST`]: no catalogue comes near it,
+    /// and one a lookup took would hold a program's memory for nothing.
+    #[error(
+        "the MO file is {length} bytes long, longer than the {LARGEST} bytes a catalogue is read to"
+    )]
+    Large {
+        /// The file's length.
+        length: usize,
+    },
 }
+
+/// The longest MO file a [`Lookup`] takes: 16 MiB, ten times the largest
+/// catalogue Debian 13 installs (libvirt's Ukrainian, 1.7 MB) and some
+/// fifty times GTK's.
+pub const LARGEST: usize = 16 << 20;
 
 /// The header's words, in the order the file holds them.
 #[derive(Debug, Clone, Copy)]
@@ -182,7 +196,7 @@ struct File<'a> {
     big_endian: bool,
 }
 
-impl File<'_> {
+impl<'a> File<'a> {
     /// The word at `offset`, where the file holds all four of its bytes.
     fn word(&self, offset: u64) -> Option<u32> {
         let start = usize::try_from(offset).ok()?;
@@ -203,7 +217,7 @@ impl File<'_> {
     }
 
     /// The `length` bytes at `offset`, where the file holds them.
-    fn bytes(&self, offset: u64, length: u64) -> Option<&[u8]> {
+    fn bytes(&self, offset: u64, length: u64) -> Option<&'a [u8]> {
         let start = usize::try_from(offset).ok()?;
         let end = start.checked_add(usize::try_from(length).ok()?)?;
         self.bytes.get(start..end)
@@ -211,7 +225,7 @@ impl File<'_> {
 
     /// String `index` of the table at `table` -- a length and an offset
     /// each -- without its closing `NUL`.
-    fn string(&self, which: &'static str, table: u32, index: u32) -> Result<&[u8], Error> {
+    fn string(&self, which: &'static str, table: u32, index: u32) -> Result<&'a [u8], Error> {
         let descriptor = u64::from(table) + u64::from(index) * 8;
         // The table was found inside the file before any string is read.
         let length = self.word(descriptor).unwrap_or_default();
@@ -677,12 +691,268 @@ fn string_written_out(
     Ok(known.then_some(written))
 }
 
+/// An MO file a program looks its messages up in, in place: its header
+/// and tables found inside it once, and each message then found by the
+/// hash table as `dcigettext.c` finds it -- or, in a file without one, by
+/// bisecting its sorted originals -- without reading the others. The bytes
+/// are the caller's: a mapping of the file ([`crate::translation::Domain`]
+/// maps one of the verified layer), or the file read.
+///
+/// Every length the file gives is bounded: the file by [`LARGEST`], each
+/// table and string by the file's end, the probes of one lookup by the
+/// hash table's size, and the system-dependent strings written out by the
+/// file's length, as [`read`] bounds them. A file whose strings lie past
+/// its end, are not closed by `NUL` or are no UTF-8 has those messages
+/// unfound, so that a damaged file shows the English original rather than
+/// ending the program; [`read`] is the check that refuses such a file
+/// whole, and the build holds every catalogue to it.
+#[derive(Debug)]
+pub struct Lookup<B> {
+    /// The file.
+    bytes: B,
+    /// Its header's words.
+    header: Header,
+    /// Its system-dependent strings written out, each original's key with
+    /// its translation, in the file's order: the C library adds them to
+    /// the hash table as it loads the file, after the file's own.
+    dependent: Vec<(Vec<u8>, Vec<u8>)>,
+    /// The plural rule its header gives, as the C library takes it.
+    rule: plural::Rule,
+}
+
+/// Form `index` of `translation`, its forms separated by `NUL`, as
+/// `plural_lookup` of `dcigettext.c` skips to it: the first form where the
+/// translation, with the `NUL` that ends it in the file, ends before the
+/// form begins -- so that a form after the last `NUL` of a translation
+/// that ends in one is the empty form there -- and each form read up to
+/// its `NUL`.
+fn form(translation: &str, index: usize) -> &str {
+    let mut start = 0;
+    for _ in 0..index {
+        match translation[start..].find('\0') {
+            Some(at) => start += at + 1,
+            None => return translation.split('\0').next().unwrap_or(translation),
+        }
+    }
+    let rest = &translation[start..];
+    rest.split('\0').next().unwrap_or(rest)
+}
+
+/// The key a message is looked up by: its context, `EOT` and its
+/// identifier, or the identifier alone, as bytes.
+fn key_bytes<'a>(
+    context: Option<&'a str>,
+    identifier: &'a str,
+) -> impl Iterator<Item = u8> + Clone + 'a {
+    context
+        .into_iter()
+        .flat_map(|context| context.bytes().chain([0x04]))
+        .chain(identifier.bytes())
+}
+
+impl<B: AsRef<[u8]>> Lookup<B> {
+    /// The MO file `bytes`, taken for lookups: its header read, its tables
+    /// found inside it, its system-dependent strings written out and its
+    /// header's charset and plural rule read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Large`] for a file past [`LARGEST`]; [`Error::Truncated`],
+    /// [`Error::Magic`] and [`Error::Revision`] for a header that does not
+    /// read; [`Error::TableOutside`] for a table past the file's end; the
+    /// errors of a system-dependent string, as [`read`] gives them; and
+    /// [`Error::Charset`] for a header that declares another charset than
+    /// UTF-8.
+    pub fn new(bytes: B) -> Result<Self, Error> {
+        let file_bytes = bytes.as_ref();
+        if file_bytes.len() > LARGEST {
+            return Err(Error::Large {
+                length: file_bytes.len(),
+            });
+        }
+        let header = header(file_bytes)?;
+        let file = File {
+            bytes: file_bytes,
+            big_endian: header.big_endian,
+        };
+        for (table, offset) in [
+            ("originals", header.originals),
+            ("translations", header.translations),
+        ] {
+            if !file.holds(offset, header.count, 2) {
+                return Err(Error::TableOutside {
+                    table,
+                    offset,
+                    entries: header.count,
+                });
+            }
+        }
+        let hashed = header.hash_size > 2;
+        if hashed && !file.holds(header.hash_at, header.hash_size, 1) {
+            return Err(Error::TableOutside {
+                table: "hash",
+                offset: header.hash_at,
+                entries: header.hash_size,
+            });
+        }
+        // Without a hash table the C library bisects the file's own
+        // originals alone, and never finds a system-dependent one.
+        let dependent = match header.dependent {
+            Some(dependent) if hashed => {
+                written_out(&file, &dependent, &mut Budget::of(file_bytes))?
+                    .into_iter()
+                    .map(|(_, original, translation)| (key_of(&original).to_vec(), translation))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let mut lookup = Self {
+            bytes,
+            header,
+            dependent,
+            rule: plural::Rule::germanic(),
+        };
+        if let Some(text) = lookup.translation(None, "") {
+            let text = text.to_owned();
+            let entry = Catalogue {
+                entries: vec![Entry {
+                    translations: vec![text.clone()],
+                    ..Entry::default()
+                }],
+            };
+            if let Some(charset) = crate::reading::refused_charset(&entry) {
+                return Err(Error::Charset { charset });
+            }
+            lookup.rule = plural::Rule::of_header(&text);
+        }
+        Ok(lookup)
+    }
+
+    /// The plural rule the file's header gives, as the C library takes it
+    /// ([`plural::Rule::of_header`]).
+    #[must_use]
+    pub fn rule(&self) -> &plural::Rule {
+        &self.rule
+    }
+
+    /// The translation of `message` for `count`, where the file holds it,
+    /// as the C library gives it: for a plural message and a count, the
+    /// form the header's rule chooses ([`plural::Rule::chosen`]) -- the
+    /// first where the translation ends before it (`plural_lookup` of
+    /// `dcigettext.c`); else its first form, up to its first `NUL`, as a C
+    /// string is read. `None` where the file does not hold it, and the
+    /// caller takes the next catalogue or the original.
+    #[must_use]
+    pub fn message(&self, message: &Message, count: Option<u64>) -> Option<&str> {
+        let translation = self.translation(message.context, message.identifier)?;
+        let index = match (message.plural, count) {
+            (Some(_), Some(count)) => self.rule.chosen(count),
+            _ => 0,
+        };
+        Some(form(translation, index))
+    }
+
+    /// The translation of the key of `context` and `identifier`, every
+    /// form of it, `NUL` between two: as `dcigettext.c` finds it, by the
+    /// hash table -- the file's own strings first, then the
+    /// system-dependent ones written out -- or, without one, by bisecting
+    /// the sorted originals. `None` where the file does not hold it, or
+    /// its string lies past the file's end or is no UTF-8.
+    #[must_use]
+    pub fn translation(&self, context: Option<&str>, identifier: &str) -> Option<&str> {
+        let key = key_bytes(context, identifier);
+        let file = File {
+            bytes: self.bytes.as_ref(),
+            big_endian: self.header.big_endian,
+        };
+        let index = if self.header.hash_size > 2 {
+            self.hashed_index(&file, &key)
+        } else {
+            self.bisected_index(&file, &key)
+        };
+        let translation = match index {
+            Some(index) => file
+                .string("translation", self.header.translations, index)
+                .ok()?,
+            None => self
+                .dependent
+                .iter()
+                .find(|(original, _)| original.iter().copied().eq(key.clone()))
+                .map(|(_, translation)| translation.as_slice())?,
+        };
+        std::str::from_utf8(translation).ok()
+    }
+
+    /// The index of the file's own original whose key is `key`, found by
+    /// the hash table: from the slot of its hash, by steps of one more
+    /// than its hash modulo the size less two, until a slot names it or is
+    /// empty -- and every slot once at most.
+    fn hashed_index(
+        &self,
+        file: &File<'_>,
+        key: &(impl Iterator<Item = u8> + Clone),
+    ) -> Option<u32> {
+        let size = self.header.hash_size;
+        let value = hash_of(key.clone());
+        let step = 1 + value % (size - 2);
+        let mut slot = value % size;
+        for _ in 0..size {
+            let named = file.word(u64::from(self.header.hash_at) + u64::from(slot) * 4)?;
+            if named == 0 {
+                return None;
+            }
+            // A slot past the file's own strings names a system-dependent
+            // one, which `msgfmt` gives none: it is passed over.
+            let index = named - 1;
+            if index < self.header.count && self.original_is(file, index, key.clone()) {
+                return Some(index);
+            }
+            slot = if slot >= size - step {
+                slot - (size - step)
+            } else {
+                slot + step
+            };
+        }
+        None
+    }
+
+    /// The index of the file's own original whose key is `key`, found by
+    /// bisecting the originals, which the file holds in ascending order of
+    /// their keys.
+    fn bisected_index(
+        &self,
+        file: &File<'_>,
+        key: &(impl Iterator<Item = u8> + Clone),
+    ) -> Option<u32> {
+        let (mut low, mut high) = (0, self.header.count);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let original = file
+                .string("original", self.header.originals, middle)
+                .ok()?;
+            match key_of(original).iter().copied().cmp(key.clone()) {
+                std::cmp::Ordering::Less => low = middle + 1,
+                std::cmp::Ordering::Greater => high = middle,
+                std::cmp::Ordering::Equal => return Some(middle),
+            }
+        }
+        None
+    }
+
+    /// Whether the file's own original `index` has the key `key`: what its
+    /// string holds before its first `NUL`, as `strcmp` compares.
+    fn original_is(&self, file: &File<'_>, index: u32, key: impl Iterator<Item = u8>) -> bool {
+        file.string("original", self.header.originals, index)
+            .is_ok_and(|original| key_of(original).iter().copied().eq(key))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::{Strategy, any, prop, proptest};
 
-    use super::{Error, read, segment_value};
-    use crate::{Catalogue, Entry};
+    use super::{Error, LARGEST, Lookup, form, read, segment_value};
+    use crate::{Catalogue, Entry, Message};
 
     /// A system-dependent string as a file lays it: its static segments,
     /// and the size of each with the segment named after it.
@@ -1236,6 +1506,189 @@ mod tests {
         );
     }
 
+    /// The lookup of the MO file `bytes`, which takes it.
+    fn lookup(bytes: Vec<u8>) -> Lookup<Vec<u8>> {
+        Lookup::new(bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Each message of `catalogue` the lookup of `bytes` gives, as `read`
+    /// gives it: the key and the first form.
+    fn looked_up(catalogue: &Catalogue, bytes: Vec<u8>) {
+        let lookup = lookup(bytes);
+        for entry in &catalogue.entries {
+            let found = lookup.translation(entry.context.as_deref(), &entry.identifier);
+            let first = found.map(|found| found.split('\0').next().unwrap_or_default());
+            assert_eq!(
+                first,
+                entry.translations.first().map(String::as_str),
+                "{:?}",
+                entry.key()
+            );
+        }
+    }
+
+    /// Verifies: R9.1. Technique: partition -- by the hash table in either
+    /// byte order, by bisection without one, a key absent. Oracle: the
+    /// reader of the whole file, `read`, which holds every key found by
+    /// the hash table and by the order.
+    #[test]
+    fn every_message_is_found_in_place_as_the_whole_file_reads_it() {
+        let catalogue = german();
+        looked_up(&catalogue, catalogue.mo());
+        looked_up(&catalogue, big_endian(&catalogue));
+        for size in [0, 2] {
+            looked_up(&catalogue, with_word(catalogue.mo(), 20, size));
+        }
+        let hashed = lookup(catalogue.mo());
+        assert_eq!(hashed.translation(None, "Ctrl"), None);
+        assert_eq!(hashed.translation(None, "Zzz"), None);
+        let bisected = lookup(with_word(catalogue.mo(), 20, 0));
+        assert_eq!(bisected.translation(None, "Zzz"), None);
+        assert_eq!(bisected.translation(None, "!"), None);
+    }
+
+    /// Verifies: R9.1. Technique: decision table -- a plural message for
+    /// each form, a form past the translation's end, a message that is no
+    /// plural, no count. Oracle: glibc's `plural_lookup` and `gettext`, a C
+    /// string read to its first `NUL`.
+    #[test]
+    fn a_plural_message_s_form_is_chosen_as_the_c_library_chooses_it() {
+        let lookup = lookup(german().mo());
+        let files = Message::counted("%d file", "%d files");
+        assert_eq!(lookup.message(&files, Some(1)), Some("%d Datei"));
+        assert_eq!(lookup.message(&files, Some(0)), Some("%d Dateien"));
+        assert_eq!(lookup.message(&files, None), Some("%d Datei"));
+        // A later form left empty is the empty form: glibc counts the
+        // translation's closing `NUL` in its length.
+        let windows = Message::counted("%d window", "%d windows");
+        assert_eq!(lookup.message(&windows, Some(5)), Some(""));
+        assert_eq!(lookup.message(&windows, Some(1)), Some("%d Fenster"));
+        // A message asked without its plural is the first form.
+        assert_eq!(
+            lookup.message(&Message::new("%d file"), Some(5)),
+            Some("%d Datei")
+        );
+        assert_eq!(
+            lookup.message(&Message::in_context("verb", "Open"), None),
+            Some("\u{d6}ffnen")
+        );
+        assert_eq!(lookup.message(&Message::new("Open"), None), None);
+        assert_eq!(lookup.rule().forms(), 2);
+        let cases: [(&str, usize, &str); 9] = [
+            ("a\0b", 1, "b"),
+            ("a\0b", 2, "a"),
+            ("a\0", 1, ""),
+            ("a\0", 2, "a"),
+            ("a\0\0", 1, ""),
+            ("a\0\0", 2, ""),
+            ("a\0\0", 3, "a"),
+            ("a", 1, "a"),
+            ("a\0b\0c", 2, "c"),
+        ];
+        for (translation, index, wanted) in cases {
+            assert_eq!(form(translation, index), wanted, "{translation:?} {index}");
+        }
+    }
+
+    /// Verifies: R9.1. Technique: partition -- the system-dependent strings
+    /// glibc writes out, with and without a hash table. Oracle: `read`, and
+    /// `loadmsgcat.c`, which adds them to the hash table after the file's
+    /// own.
+    #[test]
+    fn a_system_dependent_message_is_found_as_glibc_writes_it_out() {
+        let lookup = lookup(dependent(0));
+        assert_eq!(
+            lookup.translation(Some("calendar:week:digits"), "%d"),
+            Some("%Id")
+        );
+        assert_eq!(lookup.translation(None, "%lu files"), Some("%lu Dateien"));
+        assert_eq!(lookup.translation(None, "% files"), None);
+        let bisected = self::lookup(with_word(dependent(0), 20, 0));
+        assert_eq!(
+            bisected.translation(Some("calendar:week:digits"), "%d"),
+            None
+        );
+        assert!(matches!(
+            Lookup::new(dependent(7)),
+            Err(Error::Segment { named: 7, .. })
+        ));
+    }
+
+    /// Verifies: R9.1. Technique: error guessing -- each part of a file a
+    /// lookup reads damaged. Oracle: the bounds: a refusal where the
+    /// header or a table is past the file, the message unfound where only
+    /// its string is, never a read past the file's end.
+    #[test]
+    fn a_damaged_file_is_refused_or_its_damaged_messages_are_unfound() {
+        let file = german().mo();
+        assert_eq!(
+            Lookup::new(file[..20].to_vec()).map(|_| ()),
+            Err(Error::Truncated { length: 20 })
+        );
+        for (word, table) in [(12, "originals"), (16, "translations"), (24, "hash")] {
+            let Err(Error::TableOutside { table: found, .. }) =
+                Lookup::new(with_word(file.clone(), word, 1 << 20))
+            else {
+                panic!("{table} moved past the end");
+            };
+            assert_eq!(found, table);
+        }
+        assert!(matches!(
+            Lookup::new(vec![0; LARGEST + 1]),
+            Err(Error::Large { length }) if length == LARGEST + 1
+        ));
+        // The originals' table: offset of the second original, past the end.
+        let originals = u32::from_le_bytes([file[12], file[13], file[14], file[15]]) as usize;
+        let moved = lookup(with_word(file.clone(), originals + 8 + 4, 1 << 20));
+        let found: Vec<bool> = german()
+            .entries
+            .iter()
+            .map(|entry| {
+                moved
+                    .translation(entry.context.as_deref(), &entry.identifier)
+                    .is_some()
+            })
+            .collect();
+        assert_eq!(
+            found.iter().filter(|found| !**found).count(),
+            1,
+            "{found:?}"
+        );
+        // A translation that is no UTF-8 is unfound.
+        let spoilt = lookup(spoilt(file.clone(), "Strg".as_bytes()));
+        assert_eq!(spoilt.translation(Some("keyboard label"), "Ctrl"), None);
+        // A hash table every slot of which names another string: each slot
+        // is probed once, and the key is not found.
+        let size = u32::from_le_bytes([file[20], file[21], file[22], file[23]]);
+        let at = u32::from_le_bytes([file[24], file[25], file[26], file[27]]) as usize;
+        let mut full = file.clone();
+        for slot in 0..size as usize {
+            full = with_word(full, at + slot * 4, 1);
+        }
+        let full = lookup(full);
+        assert_eq!(full.translation(None, "File"), None);
+        // A slot naming a string past the file's own is passed over.
+        let mut past = file.clone();
+        for slot in 0..size as usize {
+            past = with_word(past, at + slot * 4, 99);
+        }
+        assert_eq!(lookup(past).translation(None, "File"), None);
+        // A header in another charset.
+        let latin = Catalogue {
+            entries: vec![message(
+                None,
+                "",
+                &["Content-Type: text/plain; charset=ISO-8859-1\n"],
+            )],
+        };
+        assert_eq!(
+            Lookup::new(latin.mo()).map(|_| ()),
+            Err(Error::Charset {
+                charset: "ISO-8859-1".to_owned()
+            })
+        );
+    }
+
     /// A string that is no key's separator: neither `NUL` nor `EOT`.
     fn text() -> impl Strategy<Value = String> {
         "[^\\x00\\x04]{0,12}"
@@ -1295,7 +1748,34 @@ mod tests {
             let outcome = read(&file);
             assert_eq!(outcome.as_ref(), Ok(&kept));
             // Written again, the very same bytes.
-            assert_eq!(outcome.map(|catalogue| catalogue.mo()), Ok(file));
+            assert_eq!(outcome.map(|catalogue| catalogue.mo()), Ok(file.clone()));
+            // And every message kept found in place, its whole translation.
+            let lookup = Lookup::new(file).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            for entry in &kept.entries {
+                assert_eq!(
+                    lookup.translation(entry.context.as_deref(), &entry.identifier),
+                    Some(entry.translations.join("\0").as_str())
+                );
+            }
+        }
+
+        /// Verifies: R9.1. Technique: property -- any bytes, and any bytes
+        /// after a file's header. Oracle: the bounds: a lookup of any key in
+        /// a file taken reads nothing past its end, and ends.
+        #[test]
+        fn any_bytes_are_refused_or_looked_up_in_without_a_fault(
+            bytes in prop::collection::vec(any::<u8>(), 0..512),
+            key in text(),
+        ) {
+            let mut file = german().mo();
+            file.truncate(28);
+            file.extend_from_slice(&bytes);
+            for candidate in [bytes, file] {
+                if let Ok(lookup) = Lookup::new(candidate) {
+                    let _ = lookup.message(&Message::new("File"), Some(2));
+                    let _ = lookup.translation(None, &key);
+                }
+            }
         }
     }
 }

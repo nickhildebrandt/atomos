@@ -91,7 +91,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
 | `atomos-example-operation` | how each example project that builds only with an administrator is operated to its first build, one data and the one loop, which the bench operates its copies by | `thiserror` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
-| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count; and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `thiserror` |
+| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count; and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756); the run-time lookup of a program's messages, each catalogue mapped read-only by `atomos-syscall-process` (amendment of 2026-12-31; roadmap M22.494) | `atomos-syscall-process`; `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
@@ -1252,3 +1252,15 @@ whose narrowing cost time, and modelled that without it, and with the
 manifest read by its key (brief 05-manifestreads), 24 of the 25
 commit-tier runs it read over stage 1's bound of 230 s come under it. A
 `deps/machete` asked by name in the commit tier judges as before.
+
+## Amendment of 2026-12-31: the catalogues' lookup in the leaf, mapped by `atomos-syscall-process` (M22.494, block uigettextruntime)
+
+`atomos-gettext` looks a program's messages up itself, as the C
+library's `dcigettext.c` does, in place of GNU gettext's run time
+([decision 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)):
+each catalogue is mapped read-only by `atomos-syscall-process`'s mapping
+of a file of the verified layer, and read where it is another. So the
+leaf links `atomos-syscall-process`, which the driver links already
+(through `atomos-output` and its own row): the driver's closure gains no
+crate, and still nothing of the product beyond its leaves. The driver
+reads catalogues as before and maps none.

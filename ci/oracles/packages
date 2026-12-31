@@ -151,6 +151,13 @@ libadwaita-1-0
 libglib2.0-data
 libgtksourceview-5-common
 libgweather-4-common
+# GNU gettext's programs, glibc's gettext(3), pgettext and ngettext(3)
+# asked from the shell (gettext-base), and msgfmt (gettext), which lays the
+# catalogues they and atomos-gettext's run-time lookup are both asked of:
+# the lookup in Rust held to the C library's it replaces (decision 0393,
+# norms-r14), at the libc6 pinned above.
+gettext-base
+gettext
 # AppArmor's parser, which reads the profiles the unit builder lays under
 # /etc/apparmor.d (roadmap M4.9): laid with the ABI the profiles name into a
 # router's test guest, where the test daemon loads every profile in complain

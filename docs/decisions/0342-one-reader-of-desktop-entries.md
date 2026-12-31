@@ -42,7 +42,9 @@ two pieces of code for one format.
 ## Decision
 
 **A leaf crate, `atomos-desktop-entry`, depending on nothing of this
-project, reads the format as text and opens no file.** Three modules:
+project, reads the format as text and opens no file.** *(Amended
+2026-12-31, below: it depends on `atomos-gettext` alone, whose one
+locale-name type reads a key's locale.)* Three modules:
 
 - **`keyfile`**: the key file read as GLib's `GKeyFile` reads it -- its
   blanks (GLib's five, not the vertical tab), groups merged, the last of a
@@ -178,3 +180,20 @@ key file and command by both (`atomos-desktop-testkit`'s
   arguments, and the three departures GLib's answer beside this crate's.
 - The fuzz targets `read_key_file` and `read_exec_line`.
 - Each former reader's tests, run through the leaf.
+
+## Amendment of 2026-12-31: a key's locale read by the one locale-name type (coretech-r69, roadmap M22.494, block uigettextruntime)
+
+A localised key's locale (`Name[sr_RS@latin]`) was read by a `Locale` of
+`keyfile`'s own, a second reader of the grammar `language[_territory]
+[.codeset][@modifier]` beside the configuration's and the message
+lookup's. By coretech-r69's ruling there is one: `atomos_gettext::locale`
+reads every locale's name, and gives the Desktop Entry Specification's
+order of the names a key is matched against
+(`Locale::desktop_entry_order`). `atomos-desktop-entry` therefore depends
+on `atomos-gettext` -- and through it on `atomos-syscall-process`, which
+maps a catalogue -- and on nothing else of this project; it still reads
+the format as text and opens no file. A key's locale is a key of the
+form where each of its parts is letters, digits or a hyphen, as before
+(`Name[x-test]`, `Name[zh-TW]`); `KeyFile::localised` takes an
+`atomos_gettext::locale::Locale`. ci/dependency-direction.tsv and
+CONTRIBUTING.md's table name the edge.
