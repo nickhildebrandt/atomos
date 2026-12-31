@@ -13,6 +13,8 @@
 //! [`Fitting::left_out`]. A difference no fitting names cannot be written,
 //! and what a [`TestFitting`] asks for is what the test image carries.
 
+use std::borrow::Cow;
+
 use atomos_image::initramfs::Content;
 use atomos_image::uki::Section;
 
@@ -307,6 +309,17 @@ pub enum ExclusiveModule {
     Selinux,
 }
 
+impl ExclusiveModule {
+    /// Its word, as a kept test image's name takes it ([`crate::kept_as`]).
+    #[must_use]
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::AsShipped => "as-shipped",
+            Self::Selinux => "selinux",
+        }
+    }
+}
+
 /// The test fitting: what a test image is made with beyond the image it is
 /// made from -- each field a [`Fitting`] or the value one is laid with.
 /// Shown for debugging without what it lays: the vault's copy and the
@@ -451,6 +464,89 @@ impl<'a> TestFitting<'a> {
                 _ => ALWAYS.contains(fitting),
             })
             .collect()
+    }
+
+    /// Every field of the fitting, each as a field of a framed digest, which
+    /// a kept test image is named by beside the image it is made from
+    /// ([`crate::kept_as`]): destructured whole, so that a field added to
+    /// the fitting is a field of the name, or the reason the image is never
+    /// kept, before it compiles (CONTRIBUTING §13). None where the image is
+    /// the run's own and never kept: a file a test places
+    /// ([`TestFitting::fixtures`]), the vault's copy ([`TestFitting::vault`])
+    /// and a WLAN's passphrase, which the copy holds ([`TestFitting::aired`]),
+    /// each of which may be a project's secret, where the cache is no place
+    /// of the project's (roadmap M3.151); and the services a coverage run
+    /// measures ([`TestFitting::measured`]), whose counts are the run's own
+    /// (decision 0277 §9).
+    ///
+    /// An optional field is its presence, then its parts where it is there;
+    /// a list its count, then each item's parts, so that no two fittings
+    /// feed one list of fields.
+    #[must_use]
+    pub(crate) fn kept_fields(&self) -> Option<Vec<Cow<'a, [u8]>>> {
+        let Self {
+            daemon,
+            fixtures,
+            breaking,
+            exclusive_module,
+            short_periods,
+            vault,
+            signers,
+            aired,
+            setup,
+            provisioning,
+            road,
+            updates_said,
+            laid,
+            measured,
+        } = self;
+        if !fixtures.is_empty() || vault.is_some() || !aired.is_empty() || !measured.is_empty() {
+            return None;
+        }
+        let switch = |on: bool| Cow::Owned(vec![u8::from(on)]);
+        let word = |said: &'static str| Cow::Borrowed(said.as_bytes());
+        let mut fields = vec![
+            Cow::Borrowed(*daemon),
+            switch(*breaking),
+            word(exclusive_module.word()),
+            switch(*short_periods),
+            switch(*updates_said),
+            word(match road {
+                Observer::Nobody => "nobody",
+                Observer::Agent => "agent",
+            }),
+            switch(signers.is_some()),
+        ];
+        fields.extend(signers.map(|pem| Cow::Borrowed(pem.as_bytes())));
+        fields.push(switch(setup.is_some()));
+        if let Some((program, way)) = setup {
+            fields.extend([Cow::Borrowed(*program), word(way.word())]);
+        }
+        fields.push(switch(provisioning.is_some()));
+        if let Some((program, installed)) = provisioning {
+            fields.extend([
+                Cow::Borrowed(*program),
+                Cow::Owned(installed.to_le_bytes().to_vec()),
+            ]);
+        }
+        fields.push(Cow::Owned((laid.len() as u64).to_le_bytes().to_vec()));
+        for Laid {
+            path,
+            mode,
+            content,
+        } in *laid
+        {
+            fields.extend([
+                Cow::Borrowed(path.as_bytes()),
+                Cow::Owned(mode.to_le_bytes().to_vec()),
+            ]);
+            fields.extend(match content {
+                Content::Directory => vec![word("directory")],
+                Content::File(bytes) => vec![word("file"), Cow::Borrowed(bytes.as_slice())],
+                Content::Symlink(target) => vec![word("link"), Cow::Borrowed(target.as_bytes())],
+            });
+        }
+        Some(fields)
     }
 
     /// The command line of the test image made from an image whose line is

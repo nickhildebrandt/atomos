@@ -1632,39 +1632,17 @@ pub enum Retention {
     Retained,
 }
 
-/// What the test image made from the image `shipped` for the test daemon
-/// `testd` is kept under in [`atomos_cache::places::TESTS`]: the framed
-/// digest of its domain, the epoch of the code that fits an image for a
-/// test, `fitted` -- the test fitting's, `atomos_test_image::kept_as`, which
-/// reaches this crate's delivery too -- and the two inputs' SHA-256 and that
-/// of the program standing in for atomos Setup, where one does (`setup`,
-/// decision 0258 as amended 2026-12-23: another image, and a newer stand-in
-/// another again), and the SHA-256 of the certificates it admits a version
-/// by where it is handed them (`signers`, roadmap M8.51: the run's own
-/// key's among them, so another run's is another image) -- so that a change
-/// to that code is a test image made again, never one of the old code
-/// served. An image whose tests place files is never kept (roadmap M3.151),
-/// so no file names one.
+/// What a test image is kept under in [`atomos_cache::places::TESTS`]: the
+/// framed digest of its domain and `fields`, which
+/// `atomos_test_image::kept_as` lists -- the epoch of the code that fits an
+/// image for a test, the image it is made from, and every field of its
+/// test fitting -- with the ending every test image has. An image the
+/// fitting makes the run's own -- a test's files placed, the vault's copy, a
+/// WLAN's passphrase, services measured -- is never kept, so no name is
+/// made of it.
 #[must_use]
-pub fn test_image_name(
-    fitted: &[u8; 32],
-    shipped: &[u8],
-    testd: &[u8],
-    (setup, signers): (Option<&[u8]>, Option<&str>),
-) -> String {
-    let setup = setup.map(content);
-    let signers = signers.map(|pem| content(pem.as_bytes()));
-    let name = named(
-        "atomos test image",
-        &[
-            fitted,
-            &content(shipped),
-            &content(testd),
-            setup.as_ref().map_or(&[][..], |digest| &digest[..]),
-            signers.as_ref().map_or(&[][..], |digest| &digest[..]),
-        ],
-    );
-    format!("{name}{TESTS_ENDING}")
+pub fn test_image_name(fields: &[&[u8]]) -> String {
+    format!("{}{TESTS_ENDING}", named("atomos test image", fields))
 }
 
 /// A test image as it is kept under `name`: with the hash noted in front
@@ -1754,7 +1732,28 @@ fn of_length(length: Option<u64>, bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cache, remembered_under, sealed};
+    use super::{Cache, remembered_under, sealed, test_image_name};
+
+    /// Verifies: REQ-TESTIMAGE-17. Technique: partition (two lists of
+    /// fields of the same bytes split apart differently). Oracle:
+    /// specification -- §13's one framing, under the test image's domain,
+    /// and the ending every kept test image has.
+    #[test]
+    fn a_test_image_s_name_is_its_fields_framed_and_ends_as_every_test_image() {
+        let name = test_image_name(&[b"ab", b"c"]);
+        assert_eq!(
+            name,
+            format!(
+                "{}{}",
+                atomos_hexadecimal::encode(atomos_cryptography::digest::framed(
+                    "atomos test image",
+                    &[b"ab", b"c"]
+                )),
+                atomos_cache::places::TESTS_ENDING
+            )
+        );
+        assert_ne!(name, test_image_name(&[b"a", b"bc"]));
+    }
 
     /// Verifies: REQ-ENGINE-13. Technique: fault-injection -- a recipe's
     /// entry the store holds whole but not sealed under its key, one that

@@ -17219,6 +17219,22 @@ to a digest by hand outside the framing, which no type tells apart from a
 content digest's bytes: the one part of the guard left a rule over the
 source (decision 0159, amended 2026-12-25).
 
+**A kept answer's key is held to every input of the answer** (roadmap
+M0.763; assurance-r7-2): a key that loses one input serves the answer kept
+for one request to another that differs in that input alone. It is held by
+construction where it can be: the key is one value compared whole by its
+derived equality, or one framed digest of a value destructured whole --
+no `..` -- so that a field added to the value is a field of the key, or
+the reason its answer is never kept, before it compiles (the test image's
+name, `atomos_test_image::kept_as`, over the whole `TestFitting`). Where
+the key is made of parts, its test lists the answer's inputs and asks
+`atomos_testkit::cache_key`'s one property: each input changed alone gives
+another key, and the same inputs one key, in every run (decision 0259 §4,
+a metamorphic relation). No rule of the source tells an input forgotten
+from one a key leaves out on purpose -- a cell's file named by its centre,
+not by the position asked -- so review holds the listing, as it holds the
+key.
+
 There is **one store**, a file per key. A btrfs backend was foreseen when the
 tree being built lived on disk and a subvolume snapshot would have made "the
 image after this step" free; since the tree is data
