@@ -647,6 +647,7 @@ impl Legacy for Desktop {
         // The one person the session opens for: the check step refused a
         // desktop for more than one until the login screen exists.
         let shares = Shares::of(config);
+        let keyed = systemd::Keyed::of(config);
         // The system bus's policy the grant's step writes, compiled here by
         // the bus's own compiler wherever a desktop is planned -- its text is
         // the module's own, of no input -- so that no plan passes that a
@@ -663,7 +664,7 @@ impl Legacy for Desktop {
                 // The session's unit and the account's bound last: they wait
                 // for the account, which waits for both installs. A person
                 // the file declares no account for is the check's to refuse.
-                persons_steps(&person.value, declared, &programs, written.clone()).chain(
+                persons_steps(&person.value, declared, &programs, written.clone(), &keyed).chain(
                     atomos_config::accounts::id_of(&config.users, &person.value).map(|uid| {
                         crate::memory::held_step(
                             ID,
@@ -703,7 +704,7 @@ impl Legacy for Desktop {
         apt::install(build, &Request::declared(step)?)?;
         match part {
             Some(ALARMS_PART) => return alarms_laid(build, person),
-            Some(SESSION_PART) => return opened(build, person),
+            Some(SESSION_PART) => return opened(build, person, systemd::Keyed::declared(step)?),
             Some(SECRETS_PART) => return secrets_laid(build, person),
             Some(SCANS_PART) => return scans_laid(build),
             Some(SEARCH_PART) => return search_laid(build, person),
@@ -764,6 +765,7 @@ fn persons_steps(
     declared: Location,
     programs: &[&'static atomos_programs::Program],
     written: Vec<Place>,
+    keyed: &systemd::Keyed,
 ) -> impl Iterator<Item = Step> {
     let taken = |program: &'static atomos_programs::Program| programs.contains(&program);
     [
@@ -784,7 +786,7 @@ fn persons_steps(
             declared,
             crate::fonts::Shown::ScreenAndDocuments,
         )),
-        Some(opened_step(person, declared)),
+        Some(keyed.carry(opened_step(person, declared))),
     ]
     .into_iter()
     .flatten()
@@ -850,9 +852,8 @@ fn opened_step(person: &str, declared: Location) -> Step {
         .with(PART, SESSION_PART)
 }
 
-/// The session's unit for `person`, whose account's id it reads in the
-/// image.
-fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
+/// The session's unit for `person`, by its account's id, its home mounted (Q-499).
+fn opened(build: &mut Build<'_>, person: &str, keyed: systemd::Keyed) -> Result<(), Error> {
     let uid = crate::account::uid(build.image, person).ok_or_else(|| Error::Unsupported {
         module: ID,
         problem: format!(
@@ -861,7 +862,7 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         ),
     })?;
     systemd::install(build.image, ID, &session_manager(person, Some(uid)))?;
-    systemd::install(build.image, ID, &unit(person, Some(uid)))?;
+    systemd::install(build.image, ID, &unit(person, Some(uid)).on_keyed(keyed))?;
     for part in session_services(person, Some(uid)) {
         systemd::install(build.image, ID, &part)?;
     }

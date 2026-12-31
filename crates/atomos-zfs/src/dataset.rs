@@ -181,6 +181,20 @@ impl<'a> Dataset<'a> {
         })
     }
 
+    /// The filesystems and volumes directly below it, by their names, in
+    /// the order the library lists them (`zfs_iter_filesystems_v2()`,
+    /// `<libzfs.h>`): no snapshot, and nothing further down, which each
+    /// child lists of itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where the listing failed, with libzfs's reason.
+    #[doc(alias = "zfs_iter_filesystems_v2")]
+    pub fn children(&self) -> Result<Vec<String>, Error> {
+        let doing = format!("listing the datasets below {}", self.name);
+        self.handle.children().map_err(|_| self.zfs.refused(doing))
+    }
+
     /// Its user property `name` -- a pool's root's `atomos:made`, a
     /// snapshot's `atomos:generation` -- where it is set on it or inherited
     /// (`zfs_get_user_props()`, `<libzfs.h>`), as the dataset was when it
