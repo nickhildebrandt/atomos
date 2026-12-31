@@ -135,9 +135,33 @@ pub fn user_properties(answer: &NvList) -> Result<Vec<(String, String)>, Unread>
     Ok(read)
 }
 
+/// The names of the properties `answer` holds, as `zfs_get_recvd_props()`
+/// (`<libzfs.h>`) answers what a dataset received -- a list by each
+/// property's name, native or a user's, of its value beside where it
+/// comes from -- sorted.
+///
+/// # Errors
+///
+/// [`Unread`] for a property that is no list.
+pub fn received(answer: &NvList) -> Result<Vec<String>, Unread> {
+    let mut read = answer
+        .pairs()
+        .iter()
+        .map(|(name, property)| match property {
+            Value::NvList(_) => Ok(name.clone()),
+            _ => Err(Unread::Kind {
+                what: "a dataset's received properties",
+                name: name.clone(),
+            }),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    read.sort();
+    Ok(read)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Failure, Unread, failures, property, user_properties};
+    use super::{Failure, Unread, failures, property, received, user_properties};
     use crate::nvlist::{NvList, Value};
 
     /// Verifies: REQ-ZFS-13. Technique: partition. Oracle: specification.
@@ -204,6 +228,41 @@ mod tests {
             .to_string(),
             "a list of failures holds x as another kind than ZFS answers it"
         );
+    }
+
+    /// Verifies: REQ-ZFS-13. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// `zfs_get_recvd_props()`'s answer, as `dsl_prop_get_all_impl()`
+    /// (`module/zfs/dsl_prop.c`) writes it: none; each property's name,
+    /// native and a user's alike, sorted, whatever its value's kind; a
+    /// property that is no list refused by its name.
+    #[test]
+    fn received_properties_are_read_by_name_whatever_their_values() {
+        let property = |value: Value| {
+            Value::NvList(
+                NvList::new()
+                    .with("value", value)
+                    .with("source", Value::String("$recvd".to_owned())),
+            )
+        };
+        assert_eq!(received(&NvList::new()), Ok(Vec::new()));
+        let answer = NvList::new()
+            .with("volmode", property(Value::Uint64(1)))
+            .with("atomos:moment", property(Value::String("m".to_owned())))
+            .with("encryption", property(Value::Uint64(8)));
+        assert_eq!(
+            received(&answer),
+            Ok(vec![
+                "atomos:moment".to_owned(),
+                "encryption".to_owned(),
+                "volmode".to_owned()
+            ])
+        );
+        assert!(matches!(
+            received(&NvList::new().with("mountpoint", Value::String("/".to_owned()))),
+            Err(Unread::Kind { name, what }) if name == "mountpoint" && what == "a dataset's received properties"
+        ));
     }
 
     /// Verifies: REQ-ZFS-20, REQ-ZFS-13. Technique: partition. Oracle:

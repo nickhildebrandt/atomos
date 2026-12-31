@@ -38,7 +38,8 @@
 //!   over -- none of the calls declared here does.
 //! - **ZF-5** A list the library answers is packed into bytes before the
 //!   next call on its handle: one it keeps (`zpool_get_config`,
-//!   `zfs_get_user_props`) is borrowed and never freed; one it hands over
+//!   `zfs_get_user_props`, `zfs_get_recvd_props`) is borrowed and never
+//!   freed; one it hands over
 //!   (`zpool_search_import`, `zpool_get_history`, `zfs_get_fsacl`,
 //!   `zfs_send_resume_token_to_nvlist`, and the answers and failures of
 //!   the `lzc_*` calls) is freed once, by `nvlist_free`, after it is
@@ -271,6 +272,13 @@ impl Drop for List {
         // SAFETY: ZF-4: the list `nvlist_unpack` made, freed once, here.
         unsafe { ffi::nvlist_free(self.as_ptr()) };
     }
+}
+
+/// `zfs_get_recvd_props()`'s failure of the kernel's reason `code`: none
+/// for `ENOTSUP` (95 in `<asm-generic/errno.h>`), the kernel's answer for a
+/// dataset that never received a property; the reason for any other.
+const fn never_received(code: c_int) -> Result<Option<Vec<u8>>, c_int> {
+    if code == 95 { Ok(None) } else { Err(code) }
 }
 
 /// The list at `list` packed in XDR, while it is the library's still; the
@@ -757,6 +765,35 @@ impl<'a> DatasetHandle<'a> {
         unsafe { ffi::zfs_set_fsacl(self.as_ptr(), ffi::B_FALSE, grants.as_ptr()) }
     }
 
+    /// The grants `grants` taken away from the dataset's delegation,
+    /// `zfs_set_fsacl()`.
+    pub(crate) fn unallow(&self, grants: &List) -> c_int {
+        // SAFETY: ZF-1, ZF-2, ZF-4: a live dataset, taking away (`B_TRUE`),
+        // and a list the call only reads.
+        unsafe { ffi::zfs_set_fsacl(self.as_ptr(), ffi::B_TRUE, grants.as_ptr()) }
+    }
+
+    /// The properties the dataset holds as it received them,
+    /// `zfs_get_recvd_props()`, packed; none where it never received one.
+    ///
+    /// The library answers null and leaves its own error untouched where
+    /// its ioctl failed, so the kernel's reason is read from `errno` right
+    /// after the call: `ENOTSUP` is the kernel's answer for a dataset that
+    /// never received a property -- one made here, or received of a stream
+    /// that carried none (`zfs_ioc_objset_recvd_props()`, `zfs_ioctl.c` of
+    /// OpenZFS 2.4.5) -- and no failure.
+    pub(crate) fn received(&self) -> Result<Option<Vec<u8>>, c_int> {
+        // SAFETY: ZF-1, ZF-2: a live dataset; the answer is the handle's
+        // own, fetched the first time it is asked (ZF-5), or null where
+        // that failed.
+        let list = unsafe { ffi::zfs_get_recvd_props(self.as_ptr()) };
+        let Some(list) = NonNull::new(list) else {
+            let code = std::io::Error::last_os_error().raw_os_error();
+            return never_received(code.unwrap_or(-1));
+        };
+        packed(list.as_ptr()).map(Some)
+    }
+
     /// The dataset's delegation and its ancestors', `zfs_get_fsacl()`,
     /// packed.
     pub(crate) fn granted(&self) -> Result<Vec<u8>, c_int> {
@@ -862,6 +899,13 @@ impl Library {
         // SAFETY: ZF-1, ZF-3, ZF-6, ZF-9: a C string and the key with its
         // length, which the call copies and never writes; not a dry run.
         unsafe { ffi::lzc_load_key(name.as_ptr(), ffi::B_FALSE, key.as_ptr().cast_mut(), length) }
+    }
+
+    /// The key of the dataset `name` let go of, `lzc_unload_key()`; its
+    /// error number.
+    pub(crate) fn unload_key(&self, name: &CStr) -> c_int {
+        // SAFETY: ZF-1, ZF-3: a C string, which the call only reads.
+        unsafe { ffi::lzc_unload_key(name.as_ptr()) }
     }
 
     /// The snapshots `snapshots` -- a list of their names, each a flag --
@@ -1221,7 +1265,7 @@ mod tests {
 
     use super::{
         Cleanup, DatasetHandle, FEATURES, Library, List, Listed, PoolHandle, Unread, answer,
-        copied, each_snapshot, ffi, history_answered, packed, refreshed, taken,
+        copied, each_snapshot, ffi, history_answered, never_received, packed, refreshed, taken,
     };
 
     /// Requirement: §3, what C answers judged before it is used. Technique:
@@ -1387,6 +1431,22 @@ mod tests {
         assert_eq!(answer(5, ManuallyDrop::new(list).0.as_ptr()), Err(5));
         assert_eq!(answer(0, std::ptr::null_mut()), Err(-1));
         assert_eq!(answer(5, std::ptr::null_mut()), Err(5));
+    }
+
+    /// Requirement: §3, what C answers judged before it is used: a dataset's
+    /// received properties the library answers as null are none where the
+    /// kernel said `ENOTSUP` -- it never received one -- and the kernel's
+    /// reason for any other. Technique: partition. Oracle: specification
+    /// (`zfs_ioc_objset_recvd_props()`, `zfs_ioctl.c` of OpenZFS 2.4.5).
+    ///
+    /// Verifies: ZF-5
+    #[test]
+    fn received_properties_answered_null_are_none_only_for_enotsup() {
+        assert_eq!(never_received(95), Ok(None));
+        // EPERM, ENOENT, EIO and the library's -1 where errno said nothing.
+        for code in [1, 2, 5, -1] {
+            assert_eq!(never_received(code), Err(code));
+        }
     }
 
     /// Requirement: §3, nothing is read through a pointer the library

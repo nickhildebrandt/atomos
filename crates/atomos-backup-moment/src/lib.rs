@@ -17,7 +17,11 @@
 //!
 //! So is what the backup keeps of a machine's datasets ([`keeping`]): the
 //! files its programs read, which the build side writes and Files reads to
-//! say how often a dataset's versions are taken and how long each stays.
+//! say how often a dataset's versions are taken and how long each stays,
+//! [`keeping::LOCAL_KEEP_DAYS`] among them -- and, for the same reason, the
+//! backup's other names both sides read, its files, its user properties
+//! and its staging: the program on the machine that reads them links no
+//! configuration.
 //!
 //! ```
 //! use atomos_backup_moment::Moment;

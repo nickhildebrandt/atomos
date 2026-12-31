@@ -629,9 +629,16 @@ const ROWS: &[Row] = &[
         // restarts nothing; and a restore stopped by SIGKILL right
         // after its record, right before it, and between moving a dataset
         // aside and making it unmountable, each carried out exactly once;
-        // and a check stopped by SIGKILL with its snapshot mounted, whose
-        // key the next check lets go of first; and the machine's clock set
-        // ten years ahead by root for one snapshot.
+        // and a check stopped by SIGKILL while it reads, whose key the next
+        // check lets go of first; files of 1 PiB and `MAX_LFS_FILESIZE`
+        // never written, a marker's directory a service renames at each
+        // step, a dataset full beside two whole, a block altered in the
+        // stream with its checksums written anew, a volume and a descendant
+        // a hub sends, at both receivers, the staging without its
+        // `volmode`, and on a real hub a volume received with its tree's
+        // `volmode` left out and the thinning of a volume and a descendant
+        // a pull refused; and the machine's clock set ten years ahead by
+        // root for one snapshot.
         faults: Tests(&[
             "a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest",
             "a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then",
@@ -642,17 +649,28 @@ const ROWS: &[Row] = &[
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
             "a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing",
-            "an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker",
-            "the_marker_s_directory_is_made_its_own_anew_and_a_link_in_its_place_never_followed",
+            "a_marker_names_the_moment_asked_another_or_none",
+            "what_else_stands_in_the_place_is_moved_aside_never_followed",
             "a_list_that_is_none_a_snapshot_that_is_another_and_a_clone_fail_the_pull",
             "it_refuses_a_login_a_scope_and_a_request_it_does_not_have",
             "a_send_cut_short_lets_its_hold_go_and_an_unknown_base_is_sent_whole",
             "a_fetch_held_to_what_the_hub_listed_and_a_tampered_stream_refused",
-            "a_dataset_in_the_clear_under_another_root_or_key_or_with_a_property_of_its_own_is_neither_checked_nor_restored",
-            "a_restore_order_is_fetched_checked_and_marked_where_only_root_marks",
+            "a_dataset_in_the_clear_under_another_root_or_key_or_with_a_property_of_its_own_is_never_restored",
+            "a_restore_order_is_fetched_and_what_is_received_after_its_check_is_never_put_in_place",
             "a_checked_restore_is_put_in_place_as_the_machine_starts_and_confirmed_once",
-            "a_check_lets_go_first_of_a_key_a_check_cut_short_left_loaded",
-            "a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next",
+            "a_marker_that_cannot_be_written_holds_back_its_dataset_alone_and_fails_the_run_once_done",
+            "a_slow_dataset_is_read_beside_the_others_says_how_far_it_is_and_a_check_stopped_reading_it_leaves_no_key_that_stops_the_next",
+            "a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones",
+            "a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot",
+            "a_volume_or_a_descendant_received_below_the_staging_reaches_no_device_and_the_next_fetch_is_whole",
+            "a_hub_receives_a_volume_as_no_device_and_its_thinning_takes_away_what_a_pull_refused",
+            "nothing_is_sent_back_from_a_generation_that_is_not_sealed",
+            "a_dataset_a_machine_sent_in_the_clear_is_refused_never_pulled_onto_and_thinned_away",
+            "the_thinning_takes_away_what_a_pull_refused_whatever_its_type_and_the_time",
+            "a_dataset_the_hub_sends_otherwise_is_refused_alone_and_taken_away_whole",
+            "a_dataset_the_check_refused_stays_as_it_is_and_the_order_pending_fetches_it_anew_as_of_its_moment",
+            "a_dataset_whose_read_was_stopped_stays_fetched_and_is_put_in_place_at_a_later_start",
+            "a_release_takes_away_a_volume_beside_what_a_fetch_left",
         ]),
     },
     Row {
@@ -809,6 +827,9 @@ fn sources() -> String {
         "src",
         "src/backup",
         "src/backup/programs",
+        // The restore's check and the moment markers' directories, a
+        // program of its own (M10.59).
+        "../atomos-backup/src",
         "../atomos-settings/tests",
         // The cluster's authorities, held to OpenSSL where they are made.
         "../atomos-pki/tests",

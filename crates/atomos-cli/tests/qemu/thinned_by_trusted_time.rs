@@ -455,12 +455,19 @@ fn part_laid(port: u16, root: &Path, (old, new): (u64, u64)) -> (String, String,
     let top = top();
     let (earlier, current) = (format!("{below}/atomos-1"), format!("{below}/atomos-2"));
     let (older, newest) = (format!("{current}@atomos-2"), format!("{current}@atomos-3"));
+    // Each generation sealed as a pull leaves it -- encrypted, its own
+    // encryption root under a raw key -- which the thinning holds the one
+    // it keeps to, and takes away whatever else stands in a generation's
+    // place.
+    let key = "/run/atomos_thinned_cases.key";
+    let sealed = format!("-o encryption=on -o keyformat=raw -o keylocation=file://{key}");
     as_root(
         port,
         root,
         &format!(
-            "{{ zfs destroy -r {top} 2>/dev/null || true; }} && zfs create -u -p {earlier} && \
-             zfs create -u {current} && zfs snapshot {earlier}@atomos-1 && zfs snapshot {older} \
+            "{{ zfs destroy -r {top} 2>/dev/null || true; }} && head -c 32 /dev/urandom > {key} && \
+             zfs create -u -p {below} && zfs create -u {sealed} {earlier} && zfs create -u \
+             {sealed} {current} && zfs snapshot {earlier}@atomos-1 && zfs snapshot {older} \
              && zfs snapshot {newest} && zfs set {RECEIVED_AT}={old} {earlier}@atomos-1 {older} \
              && zfs set {RECEIVED_AT}={new} {newest}"
         ),

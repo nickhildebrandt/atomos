@@ -99,9 +99,10 @@ disallowed-methods = [
     # what another sends it, raised for the steps that take the capability
     # alone and lowered again on every way out (decision 0139 as amended,
     # D-20261227-1526-6). The search feed raises CAP_SYS_ADMIN for its group
-    # and its marks alone (coretech-r75); the call's own tests ask it each in a
-    # child of its own.
-    { path = "atomos_syscall::thread::set_effective_capabilities", reason = "makes a capability effective or not: the search feed's, for its marks alone and none while it reads its peer, and the call's own tests (decision 0139, D-20261227-1526-6)", allow-invalid = true },
+    # and its marks alone (coretech-r75); atomos-backup raises
+    # CAP_LINUX_IMMUTABLE for the immutable flag of a marker's directory alone
+    # (coretech-r115); the call's own tests ask it each in a child of its own.
+    { path = "atomos_syscall::thread::set_effective_capabilities", reason = "makes a capability effective or not: the search feed's, for its marks alone and none while it reads its peer, the backup marker's, for the immutable flag of a marker's directory alone, and the call's own tests (decision 0139, D-20261227-1526-6)", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's

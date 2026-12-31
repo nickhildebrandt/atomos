@@ -518,6 +518,7 @@ lzc_send_flags
 lzc_send_resume
 lzc_snapshot
 lzc_sync
+lzc_unload_key
 nvlist
 nvlist_free
 nvlist_pack
@@ -561,6 +562,9 @@ zfs_error
 zfs_error_t
 zfs_get_fsacl
 zfs_get_name
+# libzfs: the properties a dataset holds as it received them, which a
+# restore's check holds to its encryption's alone.
+zfs_get_recvd_props
 # libzfs: a dataset's user properties, the list its handle keeps -- the
 # record of a pool's datasets among them.
 zfs_get_user_props
