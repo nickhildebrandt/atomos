@@ -2482,6 +2482,1121 @@ SystemdService=atomos-realtime.service
     <allow send_destination="org.freedesktop.RealtimeKit1"/>
   </policy>
 </busconfig>
+== /usr/share/doc/atomos/rights/atomos-clipboard-history.md  file, 0644, 0:0
+# What atomos-clipboard-history may do
+
+The atomos Desktop's clipboard history: what was copied kept after its program closed
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account ada: an account the image names, which owns what it keeps between its runs
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+Nothing beyond the baseline.
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 65536 open files: a ceiling on the files it holds open
+- memory that never leaves it: no swap and no core dump: it holds a secret, which a page swapped out or a dump would leave on a device
+- counted with the work of the account 36398: it runs as that account's work, bounded with the rest of it
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-consoles.md  file, 0644, 0:0
+# What atomos-consoles may do
+
+Put every console back on the screen
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/fb0 w: the first framebuffer, which the consoles are put back on (decision 0269)
+
+## The network it reaches
+
+- no network: a network namespace of its own, with nothing in it
+- no socket at all: it opens no socket of any address family
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+Nothing beyond the baseline.
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- open a socket: it is granted no address family
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-desktop-console.md  file, 0644, 0:0
+# What atomos-desktop-console may do
+
+Hold tty1 for the session of atomos-desktop
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293); with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- the console tty1, held: it holds the console a compositor's session runs on as its controlling terminal, so that no other program takes it (decision 0293)
+
+## The network it reaches
+
+- no network: a network namespace of its own, with nothing in it
+- no socket at all: it opens no socket of any address family
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- weighed -1000 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- open a socket: it is granted no address family
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-desktop.md  file, 0644, 0:0
+# What atomos-desktop may do
+
+The atomos Desktop, ada's session
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the person's account, ada: it is a program of the person's session, which acts for the person and may do no more than the person may
+
+## What it reads and writes
+
+- /run/atomos-desktop: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- /sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service, to write, where it is there: Force Quit ends an app's whole unit through its control group, no more than the person's own processes may write
+- of the person's own, /home/ada/.local/state/atomos-compositor: it is a program of the person's session, and works on what the person keeps there; nothing else of the home is there for it
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- the card and the keyboards of the console tty1, as logind hands them over: it is a compositor, which draws on the card logind hands it and takes the input logind hands it, and opens no device itself (decision 0293)
+
+## The network it reaches
+
+- the kernel's own view of the network, and no socket a packet leaves by: what changing the firewall's sets is
+- sockets of AF_NETLINK, AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+- the person's bus, at /run/atomos-desktop/bus: it is a program of the person's session, which serves or asks on it
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 88573 open files: a ceiling on the files it holds open
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-drawing.md  file, 0644, 0:0
+# What atomos-drawing may do
+
+What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account atomos-drawing: an account the image names, which owns what it keeps between its runs
+- a member of the group render: the render node's files are the group render's, which it waits for and asks Mesa on
+
+## What it reads and writes
+
+- /run/atomos-drawing: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/dri/renderD128 rw: a graphics card, to compute on rather than draw with
+
+## The network it reaches
+
+- the kernel's own view of the network, and no socket a packet leaves by: what changing the firewall's sets is
+- sockets of AF_NETLINK, AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 30s of running: past it the unit fails, said as a timeout
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-greeter-session-console.md  file, 0644, 0:0
+# What atomos-greeter-session-console may do
+
+Hold tty1 for the session of atomos-greeter-session
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293); with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- the console tty1, held: it holds the console a compositor's session runs on as its controlling terminal, so that no other program takes it (decision 0293)
+
+## The network it reaches
+
+- no network: a network namespace of its own, with nothing in it
+- no socket at all: it opens no socket of any address family
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- weighed -1000 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- open a socket: it is granted no address family
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-greeter-session.md  file, 0644, 0:0
+# What atomos-greeter-session may do
+
+The atomos Desktop's login screen, its compositor in a session of its own
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the person's account, atomos-greeter: it is a program of the person's session, which acts for the person and may do no more than the person may
+
+## What it reads and writes
+
+- /run/atomos-greeter-session: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- the card and the keyboards of the console tty1, as logind hands them over: it is a compositor, which draws on the card logind hands it and takes the input logind hands it, and opens no device itself (decision 0293)
+
+## The network it reaches
+
+- the kernel's own view of the network, and no socket a packet leaves by: what changing the firewall's sets is
+- sockets of AF_NETLINK, AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 88573 open files: a ceiling on the files it holds open
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-greeter.md  file, 0644, 0:0
+# What atomos-greeter may do
+
+The atomos Desktop's login screen
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account atomos-greeter: an account the image names, which owns what it keeps between its runs
+
+## What it reads and writes
+
+- /run/atomos-greeter: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/dri/renderD128 rw: a graphics card, to compute on rather than draw with
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- counted with the work of the account 566: it runs as that account's work, bounded with the rest of it
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-realtime.md  file, 0644, 0:0
+# What atomos-realtime may do
+
+Grant realtime scheduling to the compositor and the sound server of the person at the screen
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account atomos-realtime: an account the image names, which owns what it keeps between its runs
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+Nothing beyond the baseline.
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- memory up to 96M: a ceiling: past it the kernel ends it
+- 4 processes and threads at most: a ceiling on what it may start
+
+## Its powers
+
+- CAP_SYS_NICE: it grants realtime scheduling to a thread that asks for it (decision 0253)
+- the case of the grant of realtime scheduling: it grants realtime scheduling to a thread of the compositor's or the sound server's of the person at the screen (decision 0253), and therefore has RestrictRealtime lifted, because setting another user's thread's realtime policy is what it does; and ProtectProc lifted, because it reads the caller's /proc/\<pid\>/limits and /proc/\<pid\>/task, which another user's process hides; ProcSubset=pid stays
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-search-feed.md  file, 0644, 0:0
+# What atomos-search-feed may do
+
+Feed a person's search service the changes of their home
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account atomos-search-feed: an account the image names, which owns what it keeps between its runs
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+- fanotify_init fanotify_mark: it feeds a person's search service the changes of their home's file system (decision 0205), and therefore makes the fanotify_init and fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to read-only, as it opens each home's mount point where the mount table names it, and writes none of it
+
+## The devices it reaches
+
+Nothing beyond the baseline.
+
+## The network it reaches
+
+- no network: a network namespace of its own, with nothing in it
+- no socket at all: it opens no socket of any address family
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- memory up to 32M: a ceiling: past it the kernel ends it
+- 1 processes and threads at most: a ceiling on what it may start
+
+## Its powers
+
+- CAP_SYS_ADMIN: it grants ZFS's powers, makes a pool's datasets or asks a disk for its health (Q-218)
+- the case of a home's changes: it feeds a person's search service the changes of their home's file system (decision 0205), and therefore makes the fanotify_init and fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to read-only, as it opens each home's mount point where the mount table names it, and writes none of it
+- without RestrictSUIDSGID=: it opens files beneath a directory with openat2(2), which the seccomp rule of RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct (systemd.exec(5)); harmless, as it writes nowhere but what is its own unit's alone and gone when it stops -- ProtectSystem=strict, no writable path and no directory of its own -- so that no file it could make set-user-ID is there for another, and NoNewPrivileges=yes keeps whatever it runs from gaining by one.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- open a socket: it is granted no address family
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- write in the persons' homes: it reads them, and they are no program's to change
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-session-manager.md  file, 0644, 0:0
+# What atomos-session-manager may do
+
+ada's session manager: the apps' inhibitions held, the session's end asked
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account ada: an account the image names, which owns what it keeps between its runs
+
+## What it reads and writes
+
+- /run/atomos-session-manager: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+Nothing beyond the baseline.
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+- the person's bus, at /run/atomos-session-manager/bus: it is a program of the person's session, which serves or asks on it
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 65536 open files: a ceiling on the files it holds open
+- counted with the work of the account 36398: it runs as that account's work, bounded with the rest of it
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-shell-close-dialog.md  file, 0644, 0:0
+# What atomos-shell-close-dialog may do
+
+The desktop shell, its close-dialog
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the person's account, ada: it is a program of the person's session, which acts for the person and may do no more than the person may
+
+## What it reads and writes
+
+- /run/atomos-shell-close-dialog: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- of the person's own, /home/ada/.config/dconf, /run/user/36398: it is a program of the person's session, and works on what the person keeps there; nothing else of the home is there for it
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/dri/renderD128 rw: a graphics card, to compute on rather than draw with
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 65536 open files: a ceiling on the files it holds open
+- counted with the work of the account 36398: it runs as that account's work, bounded with the rest of it
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-shell-overview.md  file, 0644, 0:0
+# What atomos-shell-overview may do
+
+The desktop shell, its overview
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the person's account, ada: it is a program of the person's session, which acts for the person and may do no more than the person may
+
+## What it reads and writes
+
+- /run/atomos-shell-overview: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- of the person's own, /home/ada/.config/dconf, /run/user/36398: it is a program of the person's session, and works on what the person keeps there; nothing else of the home is there for it
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/dri/renderD128 rw: a graphics card, to compute on rather than draw with
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 65536 open files: a ceiling on the files it holds open
+- counted with the work of the account 36398: it runs as that account's work, bounded with the rest of it
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-shell-panel.md  file, 0644, 0:0
+# What atomos-shell-panel may do
+
+The desktop shell, its panel
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the person's account, ada: it is a program of the person's session, which acts for the person and may do no more than the person may
+
+## What it reads and writes
+
+- /run/atomos-shell-panel: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- of the person's own, /home/ada/.config/dconf, /run/user/36398: it is a program of the person's session, and works on what the person keeps there; nothing else of the home is there for it
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/dri/renderD128 rw: a graphics card, to compute on rather than draw with
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 65536 open files: a ceiling on the files it holds open
+- counted with the work of the account 36398: it runs as that account's work, bounded with the rest of it
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-shell-switcher.md  file, 0644, 0:0
+# What atomos-shell-switcher may do
+
+The desktop shell, its switcher
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the person's account, ada: it is a program of the person's session, which acts for the person and may do no more than the person may
+
+## What it reads and writes
+
+- /run/atomos-shell-switcher: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- of the person's own, /home/ada/.config/dconf, /run/user/36398: it is a program of the person's session, and works on what the person keeps there; nothing else of the home is there for it
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/dri/renderD128 rw: a graphics card, to compute on rather than draw with
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 65536 open files: a ceiling on the files it holds open
+- counted with the work of the account 36398: it runs as that account's work, bounded with the rest of it
+- weighed 0 by the out-of-memory killer: where it stands among what is ended first when the memory runs out
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-wake.md  file, 0644, 0:0
+# What atomos-wake may do
+
+Wake the suspended machine when a person's alarm or timer is due
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- a user of the moment: systemd makes it up as it starts and takes it away after, so that nothing it leaves is another's
+
+## What it reads and writes
+
+- /run/systemd/users, to read: what it reads, without which it does not start
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+Nothing beyond the baseline.
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- memory up to 32M: a ceiling: past it the kernel ends it
+- 2 processes and threads at most: a ceiling on what it may start
+
+## Its powers
+
+- CAP_WAKE_ALARM: it sets a timer that wakes the machine from suspend for a person's alarm (decision 0138)
+- without ProtectClock=: it would take CAP_WAKE_ALARM away again; the clock's calls and device stay closed to it.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
 == /usr/share/doc/noto/OFL-1.1  file, 0644, 0:0
 SIL Open Font License, as a test's build stands it in
 == /usr/share/doc/noto/copyright  file, 0644, 0:0

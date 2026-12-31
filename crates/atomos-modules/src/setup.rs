@@ -206,6 +206,10 @@ fn service() -> Service {
     program.user = User::Root(Root::Install);
     program.devices = vec![Device::Disks, Device::VerifiedSystem];
     program.writable = vec![atomos_uefi_variables::EFIVARS.to_owned()];
+    program.reason(
+        atomos_uefi_variables::EFIVARS,
+        "it writes the firmware's boot entry for the machine it installs",
+    );
     // What it cannot start without: the ESP it reads the UKI from, what
     // the image declares it lays out, and the certificates it admits the
     // UKI by (roadmap M8.51) -- an image without one is refused by systemd,
@@ -335,8 +339,10 @@ impl Legacy for Setup {
         .with(DECLARED, declared(config).written())
         .writes(unit(SETUP_TARGET))
         .writes(unit(&format!("{SERVICE}.service")))
+        .writes(systemd::rights_beside(SERVICE))
         .writes(unit(&format!("{SETUP_TARGET}.wants/{SERVICE}.service")))
         .writes(unit(&format!("{RESTART}.service")))
+        .writes(systemd::rights_beside(RESTART))
         .writes(unit(&format!("{INSTALLED}.wants/{RESTART}.service")))
         .writes(Place::path(declared::FILE));
         // The target the program's mark reaches, and its path unit, enabled

@@ -57,6 +57,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-journal-export",
+ "atomos-programs",
  "atomos-testkit",
  "proptest",
  "thiserror",

@@ -135,6 +135,18 @@ network (its unit: [`atomos-keyring`](../boot/atomos-keyring.md#its-unit)).
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-ask-password-serial`](../rights/atomos-ask-password-serial.md),
+[`atomos-device-vault-kept`](../rights/atomos-device-vault-kept.md),
+[`atomos-device-vault-record`](../rights/atomos-device-vault-record.md),
+[`atomos-early-unlock`](../rights/atomos-early-unlock.md),
+[`atomos-keyring`](../rights/atomos-keyring.md),
+[`atomos-pcrphase-pools`](../rights/atomos-pcrphase-pools.md),
+[`atomos-vault-opened`](../rights/atomos-vault-opened.md).
+
 Nothing here runs at build: packages are installed, decision 0065's barrier
 laid where the TPM opens the vault, and up to three units written. The program's confinement is its unit's, written by this module
 through the unit module ([above](#summary)) and described on

@@ -711,6 +711,10 @@ fn synchroniser(places: &Context, guest: bool, root: Option<&str>) -> Service {
         )
         .program(&atomos_programs::TIME, &["synchronise"])
         .reaching(Network::Internet)
+        .because(
+            SAVED_TIME,
+            "it keeps there the last time it knew the clock, which the next start begins from",
+        )
     })
     .in_layer(Layer::Network)
     .at_boot(

@@ -256,9 +256,15 @@ impl Walls<'_> {
     /// Every line of them, typed, in the order its unit says them: what it
     /// reaches ([`Self::reach`]), what its session holds of the machine and
     /// the person's bus it is shown, and the baseline as it holds this
-    /// program ([`Self::decided`]).
+    /// program ([`Self::decided`]); none for a case that lifts every wall
+    /// ([`Self::lifted_whole`]).
     #[must_use]
     pub fn said(self) -> Vec<Line> {
+        // A case that lifts every wall has none of them said: its unit says
+        // its own lines in their place.
+        if self.lifted_whole() {
+            return Vec::new();
+        }
         let mut lines = self.reached();
         if let Some(session) = &self.program.session {
             lines.extend(session.confined());
@@ -271,6 +277,16 @@ impl Walls<'_> {
         }
         lines.extend(self.baseline());
         lines
+    }
+
+    /// Whether its case lifts every wall ([`Exception::lifts_every_wall`]):
+    /// then none of them is said ([`Self::said`]), and what it may do is
+    /// what root may.
+    #[must_use]
+    pub fn lifted_whole(self) -> bool {
+        self.program
+            .exception
+            .is_some_and(Exception::lifts_every_wall)
     }
 
     /// Every line of them as text ([`Self::said`], [`Line::text`]).

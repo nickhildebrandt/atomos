@@ -310,6 +310,7 @@ entered by the block that adds it.
 | [0398](../decisions/0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md) | amended 2026-12-30 | in force | REQ-PREFERENCES-4, REQ-PREFERENCES-5, REQ-PREFERENCES-10, REQ-PREFERENCES-11, REQ-PREFERENCES-12, REQ-PREFERENCES-13, REQ-PREFERENCES-14, REQ-PREFERENCES-17 |
 | [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | - | in force | REQ-PERIPHERAL-133 |
 | [0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md) | amended 2027-01-01 | in force | REQ-PREFERENCES-1, REQ-PREFERENCES-2, REQ-PREFERENCES-3, REQ-PREFERENCES-6, REQ-PREFERENCES-7, REQ-PREFERENCES-8, REQ-PREFERENCES-9, REQ-PREFERENCES-15, REQ-PREFERENCES-16, REQ-PREFERENCES-18, REQ-PREFERENCES-19, REQ-PREFERENCES-20, REQ-PREFERENCES-21 |
+| [0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md) | - | in force | REQ-CLI-293, REQ-SEC-283 |
 | [0435](../decisions/0435-loom-the-model-checker-of-interleavings.md) | - | in force | REQ-CI-6142, REQ-DEP-277 |
 | [0442](../decisions/0442-public-test-collections-pinned-laid-and-watched.md) | - | in force | REQ-CI-6180, REQ-CI-6181, REQ-FORMAT-285 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
@@ -1538,6 +1539,7 @@ entered by the block that adds it.
 | M4.294 | - | in force | REQ-QUIC-6, REQ-QUIC-17 |
 | M4.299 | - | in force | REQ-QUIC-17 |
 | M4.304 | - | in force | REQ-BOOT-254, REQ-BOOT-255, REQ-BOOT-256 |
+| M4.320 | - | in force | REQ-CLI-293, REQ-SEC-283 |
 | M4.326 | - | in force | REQ-BOOT-268, REQ-BOOT-269 |
 | M4.336 | - | in force | REQ-CI-6252 |
 | M4.344 | - | in force | REQ-TPM-37 |

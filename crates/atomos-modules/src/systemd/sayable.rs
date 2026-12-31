@@ -686,7 +686,7 @@ fn unsayable_run(service: &Service) -> Option<String> {
             atomos_program_manifest::SESSION_RECORDS.join(" ")
         ));
     }
-    if super::run_shown(service).is_some()
+    if service.program.run_shown().is_some()
         && let Some(path) = [
             &service.program.writable,
             &service.program.readable,
@@ -1016,12 +1016,12 @@ fn unsayable_effects(service: &Service) -> Option<String> {
 /// sockets of `families`: any, where its project granted it root and
 /// acknowledged it the machine's administrator; local ones where its case
 /// answers or asks over them or its program says its act done
-/// ([`super::root_with_a_local_socket`]), or it asks the time service alone
+/// (`ProgramManifest::root_with_a_local_socket`), or it asks the time service alone
 /// ([`asks_the_time_service_alone`]); local ones and netlink where its case
 /// hears the kernel.
 fn sockets_of_its_case(service: &Service, case: Root, families: &[AddressFamily]) -> bool {
     case.reaches_the_network()
-        || ((super::root_with_a_local_socket(service).is_some()
+        || ((service.program.root_with_a_local_socket().is_some()
             || asks_the_time_service_alone(service, case))
             && families == Network::Unix.families())
         || (case.hears_the_kernel() && families == [AddressFamily::Unix, AddressFamily::Netlink])

@@ -400,6 +400,12 @@ not built yet; neither is isolation on atomos's own switches (M5.71).
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-connection-table`](../rights/atomos-connection-table.md).
+
 The baseline, and why each line is in it:
 
 | Rule | Why |

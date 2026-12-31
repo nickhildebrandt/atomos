@@ -343,11 +343,48 @@ fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
         .with("kept", "")
         .with("capabilities", "")
         .with("families", "")
-        .with("root", "no");
+        .with("root", "no")
+        .with("listed", "");
         let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
         assert!(why.contains(says), "{why}");
         assert!(why.contains(&format!("/{taken}")), "{why}");
         assert!(why.contains("name the service otherwise"), "{why}");
+    }
+}
+
+/// Requirement: a step carries what a service's module adds to its
+/// listing as lines the planner writes, and one it does not write is
+/// refused, naming it, before any unit is written. Technique: partition --
+/// a line short of a field, one with a field too many, and one of a part no
+/// listing has. Oracle: the planner's form, `part<TAB>grant<TAB>why`.
+#[test]
+fn a_step_whose_listed_line_the_planner_does_not_write_is_refused_naming_it() {
+    for line in [
+        "Network\ttcp/80 opened",
+        "Network\ttcp/80\tbecause\tmore",
+        "Elsewhere\ttcp/80\tbecause",
+    ] {
+        let mut image = common::image();
+        let step = Step::new(
+            atomos_modules::services::ID,
+            "Run the service releases",
+            Limit::seconds(30),
+        )
+        .with("name", "releases")
+        .with("command", "/usr/sbin/nginx")
+        .with("privileged", "no")
+        .with("reads", "")
+        .with("devices", "")
+        .with("requires", "")
+        .with("listed", line);
+        let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
+        assert!(
+            why.contains(&format!(
+                "a step whose listed line {line:?} the planner does not write"
+            )),
+            "{why}"
+        );
+        assert!(!image.exists("/etc/systemd/system/releases.service"));
     }
 }
 
@@ -688,6 +725,21 @@ fn a_service_is_started_after_what_it_requires_and_requires_it() {
     assert!(unit.contains("After=store.service\n"), "{unit}");
     let store = built.text("/etc/systemd/system/store.service");
     assert!(!store.contains("Requires="), "{store}");
+    // What it may do, as `atomos coverage show` says it, is the listing its
+    // build lays, the services it requires taken as the build takes them.
+    let sensors = built
+        .config
+        .services
+        .iter()
+        .find(|service| service.name.value.as_str() == "sensors")
+        .expect("the service sensors");
+    let shown = atomos_modules::services::rights(&built.config, sensors)
+        .expect("every grant reasoned")
+        .text();
+    assert_eq!(
+        shown,
+        built.text(&atomos_programs::rights_listing("sensors"))
+    );
 }
 
 /// Requirement Q-193: a word whose files' group the image does not have
@@ -713,7 +765,8 @@ fn a_word_whose_group_the_image_lacks_is_refused_naming_both() {
         .with("kept", "")
         .with("capabilities", "")
         .with("families", "")
-        .with("root", "no");
+        .with("root", "no")
+        .with("listed", "");
         atomos_modules::systemd::Keyed::default().carry(step)
     };
     let mut image = common::image();

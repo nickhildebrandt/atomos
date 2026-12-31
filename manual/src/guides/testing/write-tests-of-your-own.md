@@ -128,6 +128,14 @@ Write the path of a page that shows the service works in place of
 `<page>`, and add `contains` with what the page holds. `atomos validate`
 refuses the test until you do.
 
+Beside each service's surface, `atomos coverage show` says what the
+service may do once the machine runs: whom it runs as, what it reads and
+writes and where that is kept, the system calls, devices and network it
+reaches and each port the firewall opens to it, how much of the machine
+it may use and what it may never do, each with its reason. It is the page
+the build lays beside the service's unit, at
+`/usr/share/doc/atomos/rights/<service>.md`.
+
 A test of yours reaches a part by what it asks: a port from its network, a
 page by its URL's port, a name by a resolver's `udp/53`, the time by a
 time server's `udp/123`, a unit or a path by its name among the test's

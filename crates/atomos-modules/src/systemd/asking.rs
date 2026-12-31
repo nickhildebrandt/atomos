@@ -272,6 +272,10 @@ mod tests {
     fn the_builder_orders_a_unit_that_asks_after_the_keymap_whatever_its_caller_said() {
         let mut asking = program();
         asking.writable = vec![PASSWORD_QUESTIONS.to_owned()];
+        asking.reason(
+            PASSWORD_QUESTIONS,
+            "it leaves its question there for the console's agent",
+        );
         let mut service = Service::declared(asking);
         assert_eq!(after(&service), [format!("After={KEYMAP_LOADED}")]);
         // Its loader wanted as well, so that the keymap is loaded where

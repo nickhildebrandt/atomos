@@ -149,6 +149,14 @@ None. The kiosk reaches the network for its page; it answers nothing.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-kiosk`](../rights/atomos-kiosk.md),
+[`atomos-kiosk-console`](../rights/atomos-kiosk-console.md),
+[`atomos-kiosk-program`](../rights/atomos-kiosk-program.md).
+
 The unit carries the [§12](../../CONTRIBUTING.md#12-the-hardening-maxim)
 baseline every unit of atomos's carries; a kiosk that shows an application
 carries it as it is. One that shows a page has the one case a browser is

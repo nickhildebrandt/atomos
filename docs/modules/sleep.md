@@ -156,6 +156,12 @@ None. The power service's socket is a Unix stream socket,
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-power`](../rights/atomos-power.md).
+
 No directive of its own. Both files are drop-ins, read after systemd's own
 defaults, in the directories atomos writes and a `files:` copy may not
 ([what a copy may not replace](files.md#pitfalls)).

@@ -21,6 +21,10 @@ atomos-error = { workspace = true }
 # A record said as an entry of the journal's one standard (decision 0256):
 # the catalogue's access-decision, written by the journal's one encoder.
 atomos-journal = { workspace = true }
+# Where what a program may do is laid, which a refusal of it names
+# (decision 0411, rule 12): the one path of a program's listing, in the
+# table of atomos's programs -- a leaf.
+atomos-programs = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

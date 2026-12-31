@@ -6,7 +6,9 @@
 
 use std::os::unix::net::UnixDatagram;
 
-use atomos_access::record::{Error, FIELDS, LONGEST, Mediator, Record, Source, read};
+use atomos_access::record::{
+    Error, FIELDS, LONGEST, Mediator, PROGRAM, PROGRAM_LONGEST, Program, Record, Source, read,
+};
 use atomos_access::verdict::Grade;
 use atomos_journal::System;
 use atomos_journal::limit::BURST;
@@ -27,6 +29,7 @@ fn record() -> Record {
         verdict: Grade::Allow,
         source: Source::Project,
         present: true,
+        program: None,
     }
 }
 
@@ -374,6 +377,7 @@ proptest! {
         verdict in 0usize..4,
         source in 0usize..Source::ALL.len(),
         present in any::<bool>(),
+        program in proptest::option::of("[a-z][a-z0-9-]{0,30}(@[a-z0-9:_.-]{1,20})?"),
     ) {
         let record = Record {
             subject,
@@ -382,8 +386,177 @@ proptest! {
             verdict: Grade::ALL[verdict],
             source: Source::ALL[source],
             present,
+            program: program.map(|name| Program::new(&name).expect("a unit's name")),
         };
         let entry = stored(&record, AUTHORITY.unit, "990");
         prop_assert_eq!(read(&borrowed(&entry), &[AUTHORITY]), Ok(record));
     }
+}
+
+/// Verifies: REQ-SEC-283. A mediator's refusal of a program says, at the
+/// end of its sentence, where what that program may do is laid (decision
+/// 0411, rule 12), and the record carries the program by its own field,
+/// read back as written; a grant, a question, or a refusal of a subject
+/// that is no program names no listing, and carries no such field.
+/// Technique: partition over the grades and over a subject with and
+/// without its program. Oracle: the listing's one path
+/// (`atomos_programs::rights_listing`), read back from the entry journald
+/// stores.
+#[test]
+fn a_refusal_of_a_program_names_what_it_may_do() {
+    let refused = Record {
+        subject: "unix-process 77 of uid 61234".to_owned(),
+        verb: "ask".to_owned(),
+        object: "camera".to_owned(),
+        verdict: Grade::Refuse,
+        source: Source::Default,
+        present: false,
+        program: Some(Program::new("atomos-scan").expect("a unit's name")),
+    };
+    let entry = stored(&refused, AUTHORITY.unit, "990");
+    assert_eq!(
+        String::from_utf8_lossy(value(&entry, "MESSAGE")),
+        "access: unix-process 77 of uid 61234 ask camera: refuse (default); what the program \
+         may do: /usr/share/doc/atomos/rights/atomos-scan.md"
+    );
+    assert_eq!(
+        refused.program.as_ref().map(Program::listing).as_deref(),
+        Some(atomos_programs::rights_listing("atomos-scan").as_str())
+    );
+    assert_eq!(value(&entry, PROGRAM), b"atomos-scan");
+    assert_eq!(read(&borrowed(&entry), &[AUTHORITY]), Ok(refused.clone()));
+    for verdict in [Grade::Ask, Grade::Once, Grade::Allow] {
+        let granted = Record {
+            verdict,
+            ..refused.clone()
+        };
+        let entry = stored(&granted, AUTHORITY.unit, "990");
+        let message = value(&entry, "MESSAGE");
+        assert!(
+            !String::from_utf8_lossy(message).contains("may do"),
+            "{verdict:?}: {}",
+            String::from_utf8_lossy(message)
+        );
+        assert_eq!(read(&borrowed(&entry), &[AUTHORITY]), Ok(granted));
+    }
+    let person = Record {
+        program: None,
+        ..refused.clone()
+    };
+    let entry = stored(&person, AUTHORITY.unit, "990");
+    assert!(!String::from_utf8_lossy(value(&entry, "MESSAGE")).contains("may do"));
+    assert!(entry.iter().all(|(name, _)| name != PROGRAM));
+    assert_eq!(read(&borrowed(&entry), &[AUTHORITY]), Ok(person));
+    let mut twice = stored(&refused, AUTHORITY.unit, "990");
+    twice.push((PROGRAM.to_owned(), b"other".to_vec()));
+    assert_eq!(
+        read(&borrowed(&twice), &[AUTHORITY]),
+        Err(Error::Repeated(PROGRAM))
+    );
+}
+
+/// Verifies: REQ-SEC-283. However long the rest of a refusal's sentence,
+/// the listing it names is said whole at its end, and the sentence is no
+/// longer than the record's bound; a program's name is a unit's name,
+/// systemd's escape among it, or no program -- written or read, any other
+/// is refused by the field's name; and an instance a socket started for
+/// one connection names its template's listing, the one the build lays.
+/// Technique: boundary (the longest name and one byte past it, an object
+/// past the bound, an escape cut short), partition of the names. Oracle:
+/// the bound and the listing's one path.
+#[test]
+fn a_refusal_s_listing_is_said_whole_and_a_program_is_a_unit_s_name() {
+    let longest = format!("a{}", "b".repeat(PROGRAM_LONGEST - 1));
+    let program = Program::new(&longest).expect("the longest name");
+    let refused = Record {
+        subject: "unix-process 77 of uid 61234".to_owned(),
+        verb: "ask".to_owned(),
+        object: "o".repeat(LONGEST * 2),
+        verdict: Grade::Refuse,
+        source: Source::Default,
+        present: false,
+        program: Some(program.clone()),
+    };
+    let message = refused.message();
+    assert!(message.len() <= LONGEST, "{} bytes", message.len());
+    assert!(
+        message.ends_with(&format!("; what the program may do: {}", program.listing())),
+        "{message}"
+    );
+    let entry = stored(&refused, AUTHORITY.unit, "990");
+    assert_eq!(String::from_utf8_lossy(value(&entry, "MESSAGE")), message);
+    // A unit's name, escaped as systemd escapes it, is listed by itself;
+    // an instance a socket started for one connection, by its template,
+    // whose one listing the build lays for every connection's.
+    for (name, listed) in [
+        ("atomos-ingress@admin", "atomos-ingress@admin"),
+        (
+            "atomos-profile@atomos-zfs-arc",
+            "atomos-profile@atomos-zfs-arc",
+        ),
+        ("x", "x"),
+        ("a:b_c.d", "a:b_c.d"),
+        ("atomos-places-a\\x2db", "atomos-places-a\\x2db"),
+        ("thing@0-10.0.0.1:22-10.0.0.2:5555", "thing"),
+        ("thing@12-4711-1000", "thing"),
+        ("thing@net-0", "thing@net-0"),
+    ] {
+        let program = Program::new(name).expect("a unit's name");
+        assert_eq!(program.name(), name);
+        assert_eq!(
+            program.listing(),
+            atomos_programs::rights_listing(listed),
+            "{name}"
+        );
+    }
+    let past = format!("{longest}c");
+    for name in [
+        "", ".hidden", "..", "a/b", "../etc", "a b", "a\nb", "a\\", "a\\q", "a\\x2", "a\\xzz",
+        "\u{e9}", &past,
+    ] {
+        assert_eq!(
+            Program::new(name),
+            Err(Error::Malformed(PROGRAM)),
+            "{name:?}"
+        );
+        let mut entry = stored(&refused, AUTHORITY.unit, "990");
+        for (field, value) in &mut entry {
+            if field == PROGRAM {
+                *value = name.as_bytes().to_vec();
+            }
+        }
+        assert_eq!(
+            read(&borrowed(&entry), &[AUTHORITY]),
+            Err(Error::Malformed(PROGRAM)),
+            "{name:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-SEC-283. The catalogue's entry of the access record says
+/// that a refusal of a program names its listing, and spells no path of
+/// it: the path is the table of programs' one, which the message itself
+/// ends with -- a second spelling would be a second place to change.
+/// Technique: partition over the entry's texts. Oracle: the one path
+/// (`atomos_programs::RIGHTS_LISTINGS`).
+#[test]
+fn the_catalogue_names_the_listing_without_spelling_its_path() {
+    let directory = atomos_programs::RIGHTS_LISTINGS.trim_start_matches('/');
+    for text in [
+        ACCESS_DECISION.subject,
+        ACCESS_DECISION.explanation,
+        ACCESS_DECISION.remedy,
+    ] {
+        assert!(!text.contains(directory), "{text}");
+    }
+    assert!(
+        ACCESS_DECISION.explanation.contains(PROGRAM),
+        "{}",
+        ACCESS_DECISION.explanation
+    );
+    assert!(
+        ACCESS_DECISION.remedy.contains("listing"),
+        "{}",
+        ACCESS_DECISION.remedy
+    );
 }

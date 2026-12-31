@@ -218,6 +218,12 @@ None.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-node-health`](../rights/atomos-node-health.md).
+
 `smartd` is Debian's unit, run as root as its package has it, under a drop-in
 of atomos's (Q-091): the baseline every unit of atomos's carries, and of
 root's power **`CAP_SYS_RAWIO`**, which an ATA or SCSI command passed through

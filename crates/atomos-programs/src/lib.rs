@@ -612,6 +612,19 @@ pub fn catalogue_place(domain: &str, language: &str) -> String {
     format!("/usr/share/locale/{language}/LC_MESSAGES/{domain}.mo")
 }
 
+/// Where the build lays what each program may do, its listing beside its
+/// unit (decision 0411 item 5), which a refusal of the program names
+/// (rule 12): named once, for the unit writer that lays it and the access
+/// record that names it, neither of which links the other.
+pub const RIGHTS_LISTINGS: &str = "/usr/share/doc/atomos/rights";
+
+/// The listing of what the program `name` may do, by its unit's name
+/// without `.service`: `<RIGHTS_LISTINGS>/<name>.md`.
+#[must_use]
+pub fn rights_listing(name: &str) -> String {
+    format!("{RIGHTS_LISTINGS}/{name}.md")
+}
+
 /// The shell's parts, the roles [`SHELL`] plays, by their words: one
 /// process each, started by a system unit of its own with the person's
 /// session -- `<program>-<word>.service`, [`SHELL_UNITS`] -- and granted its role by that
@@ -1102,10 +1115,11 @@ pub fn only_in_tests() -> [&'static Program; 1] {
 #[cfg(test)]
 mod tests {
     use super::{
-        Area, CLOCKS, COMPOSITOR_HOME_PLACES, Command, Datum, HomeBase, POWER, Program, Reach,
-        Role, SETTINGSD, SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SOUND_HOME_PLACES,
-        SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside, closure, commands_of, constant,
-        desktop, desktop_of, every_image, joined, program,
+        Area, CLOCKS, COMPOSITOR_HOME_PLACES, Command, Datum, HomeBase, POWER, Program,
+        RIGHTS_LISTINGS, Reach, Role, SETTINGSD, SHELL, SHELL_HOME_PLACES, SHELL_PARTS,
+        SHELL_UNITS, SOUND_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside,
+        closure, commands_of, constant, desktop, desktop_of, every_image, joined, program,
+        rights_listing,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -1707,5 +1721,20 @@ mod tests {
             let names: Vec<&str> = carried.iter().map(|program| program.name).collect();
             proptest::prop_assert_eq!(names, fixpoint);
         }
+    }
+
+    /// Requirement: a program's listing lies under the one directory of
+    /// listings by its unit's name without `.service` (decision 0411 item
+    /// 5). Technique: one case a form of name, a program's and a shell
+    /// part's. Oracle: the paths written out.
+    #[test]
+    fn a_program_s_listing_lies_under_the_listings_by_its_unit_s_name() {
+        assert_eq!(
+            rights_listing("atomos-time"),
+            "/usr/share/doc/atomos/rights/atomos-time.md"
+        );
+        let part = rights_listing("atomos-desktop-shell-panel");
+        assert!(part.starts_with(&format!("{RIGHTS_LISTINGS}/")), "{part}");
+        assert!(part.ends_with("/atomos-desktop-shell-panel.md"), "{part}");
     }
 }

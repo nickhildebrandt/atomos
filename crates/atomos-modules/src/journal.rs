@@ -725,9 +725,19 @@ fn retention(kept: &Kept<'_>) -> Service {
     } else {
         vec![format!("-{VOLATILE_DIRECTORY}")]
     };
+    let removes = "it removes the journal's files there once the security evidence's period has \
+                   passed";
+    for path in program.writable.clone() {
+        program.reason(&path, removes);
+    }
     // The record's directory in the journal's is a link to its dataset.
     if pooled && recorded.is_some() {
         program.writable.push(format!("-{RECORD_DIRECTORY}"));
+        program.reason(
+            RECORD_DIRECTORY,
+            "it removes the record's journal files there, on the record's dataset, once the \
+             record's period has passed",
+        );
     }
     program.limits.time = Some(RETAINED_WITHIN.to_owned());
     Service::declared(program).in_layer(Layer::Agent)

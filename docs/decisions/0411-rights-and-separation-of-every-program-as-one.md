@@ -341,3 +341,17 @@ has one typed description already, so it can do all of these at once.
   `atomos_config::expectations::UNPROFILED` end on 2027-03-22.
 - Section numbers of the study's report (its §4.6, §4.9) are not this
   record's: its §4.6 is item 5 here, its §4.9 item 8.
+
+## Note of 2026-12-31: rule 3 by a map until 05-grantsproven
+
+The listing of item 5 (roadmap M4.320, the block rightspage) reasons a
+grant of a closed vocabulary -- a capability, a device, a network reach, a
+case of root's, an exception -- by its vocabulary, where the value is
+written. A grant no vocabulary has a word for -- a path a program writes,
+a path of `/run` it is shown, a group it is in -- it reasons by the
+manifest's `reasons`, a map by the path or the group's name: the listing
+refuses such a grant without its reason, and a reason that names no such
+grant, and the unit writer lays no unit then (the coordinator's ruling of
+2026-12-31 on the review of rightspage). That is rule 3's reason in the
+source, not yet its typed value: the typed grant, each with its reason in
+its value, is 05-grantsproven's, which takes the map's place.

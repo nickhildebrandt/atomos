@@ -235,11 +235,11 @@ use crate::systemfile::{self, SystemFile};
 use crate::tries::{SESSION_STOPPED, STOPPED, TRIED};
 use consoles::{consoles_first, consoles_laid};
 use drawing::{drawing_laid, drawing_step};
-use scans::{scans_laid, scans_step};
+use scans::scans_step;
 use search::search_laid;
 
 pub use consoles::{CONSOLES_DROP_IN, consoles, consoles_halted};
-pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
+pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service, scans_laid};
 pub use search::{search_bus_file, search_entry, search_feed, search_unit};
 pub use watched::watched_units;
 
@@ -716,7 +716,7 @@ impl Legacy for Desktop {
             Some(ALARMS_PART) => return alarms_laid(build, person),
             Some(SESSION_PART) => return opened(build, person, systemd::Keyed::declared(step)?),
             Some(SECRETS_PART) => return secrets_laid(build, person),
-            Some(SCANS_PART) => return scans_laid(build),
+            Some(SCANS_PART) => return scans_laid(build.image),
             Some(SEARCH_PART) => return search_laid(build, person),
             Some(REALTIME_PART) => return realtime_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
@@ -1899,11 +1899,17 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // under a running session leaves the old path bound until the session's
     // restart. Force Quit then ends the app's process alone, and says why.
     if let Some(uid) = uid {
-        program.writable.push(format!(
-            "-{}{}",
+        let group = format!(
+            "{}{}",
             atomos_peer::Roots::machine().groups.display(),
             atomos_peer::manager_group(uid)
-        ));
+        );
+        program.reason(
+            &group,
+            "Force Quit ends an app's whole unit through its control group, no more than the \
+             person's own processes may write",
+        );
+        program.writable.push(format!("-{group}"));
     }
     program.person_bus = bus;
     compositor_reads(&mut program);

@@ -3,7 +3,9 @@
 //! What each module writes, held to its golden copy (Q-230, analysis A1's
 //! golden files): every path a module's steps declare, its kind, mode and
 //! owner, and a file's text, for each case -- a whole configuration, built in
-//! process against the stand-in image. A line changed is a reviewed diff:
+//! process against the stand-in image; or, for what a module lays where no
+//! configuration asks it yet, the call that lays it, into an image of
+//! nothing else. A line changed is a reviewed diff:
 //! `ATOMOS_BLESS=1 cargo test -p atomos-modules --test golden` writes the
 //! copies again, and `git diff` is what to read before committing them.
 //!
@@ -1351,6 +1353,46 @@ fn every_service_a_raised_component_s_module_writes_is_given_the_signal() {
         })
         .collect();
     assert!(without.is_empty(), "not raised: {without:?}");
+}
+
+/// The scan service as a session's step lays it where the Desktop root
+/// takes it, which no configuration does yet (M22.130): its account, its
+/// unit and socket, and its listing beside them -- the case the listing's
+/// page is read from (`tests/rights.rs`).
+#[test]
+fn desktop_writes_the_scan_service_s_goldens() {
+    let mut image = atomos_modulekit::rootfs::Rootfs::new();
+    atomos_modules::desktop::scans_laid(&mut image)
+        .unwrap_or_else(|error| panic!("laid: {}", atomos_error::said(&error)));
+    common::golden_text("desktop/scan-service", &common::every_entry(&image));
+}
+
+/// The signer as a module whose unit it admits lays it (decision 0065),
+/// which no module does yet: its account, its unit and socket, its
+/// admissions, the barrier held, and its listing beside them -- the case
+/// the listing's page is read from (`tests/rights.rs`).
+#[test]
+fn signer_writes_its_goldens() {
+    use atomos_modules::signer;
+    use atomos_signer::admission::{Admission, Admissions};
+    use atomos_signer::protocol::Operation;
+
+    let step = atomos_modules::systemd::using_the_tpm(atomos_modules::apt::installing(
+        atomos_modulekit::step::Step::new(
+            signer::ID,
+            "Install the signer",
+            atomos_modules::limits::INSTALLS,
+        ),
+        signer::LINKS.iter().copied(),
+    ));
+    let admissions =
+        Admissions::of([
+            Admission::new("atomos-test-caller.service", Operation::SignBootStart).expect("a unit"),
+        ]);
+    let mut image = atomos_modulekit::rootfs::Rootfs::new();
+    signer::install(&mut image, &step, &admissions)
+        .unwrap_or_else(|error| panic!("laid: {}", atomos_error::said(&error)));
+    common::golden_text("signer/admitted", &common::every_entry(&image));
 }
 
 /// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's

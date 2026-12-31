@@ -107,6 +107,13 @@ The module takes no parameters and no module calls it yet, so a machine's
 file writes no signer: the image of every example in this manual carries
 none.
 
+What the signer may do is written from its manifest, as its unit is, and
+laid beside the unit at `/usr/share/doc/atomos/rights/<program>.md`
+([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-device-signer`](../rights/atomos-device-signer.md), the page the
+module's golden case lays, as a module that admits a unit will lay it.
+
 ## See also
 
 - [What atomos keeps in the TPM](../boot/tpm.md) -- the moment, the anchor

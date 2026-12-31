@@ -150,8 +150,10 @@ What the build gives the service:
   `tcp/9123` is the form for software that atomos's catalogue of protocols
   does not describe: its transport and its port.
 
-A command that lists, from the built image, what each service was granted
-is still to come.
+`atomos coverage show` lists what the service may do before the machine
+is built, each grant with its reason, and the build lays the same listing
+beside its unit, at `/usr/share/doc/atomos/rights/freespace.md` on the
+machine.
 
 Whatever such a program needs beside itself -- a library, a file of data
 -- you bring the same way, with `files`, and tend: a new version is a new

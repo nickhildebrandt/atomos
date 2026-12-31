@@ -184,6 +184,15 @@ not set.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-ssh-host-key-agent`](../rights/atomos-ssh-host-key-agent.md),
+[`atomos-ssh-host-key-directory`](../rights/atomos-ssh-host-key-directory.md),
+[`atomos-ssh-host-key-open`](../rights/atomos-ssh-host-key-open.md),
+[`atomos-ssh-host-key-seal`](../rights/atomos-ssh-host-key-seal.md).
+
 Everything in the table above, and three things the package would otherwise
 leave behind:
 

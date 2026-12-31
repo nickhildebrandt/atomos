@@ -798,6 +798,30 @@ None.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-clipboard-history`](../rights/atomos-clipboard-history.md),
+[`atomos-consoles`](../rights/atomos-consoles.md),
+[`atomos-desktop`](../rights/atomos-desktop.md),
+[`atomos-desktop-console`](../rights/atomos-desktop-console.md),
+[`atomos-drawing`](../rights/atomos-drawing.md),
+[`atomos-greeter`](../rights/atomos-greeter.md),
+[`atomos-greeter-session`](../rights/atomos-greeter-session.md),
+[`atomos-greeter-session-console`](../rights/atomos-greeter-session-console.md),
+[`atomos-realtime`](../rights/atomos-realtime.md),
+[`atomos-scand`](../rights/atomos-scand.md),
+[`atomos-search-feed`](../rights/atomos-search-feed.md),
+[`atomos-session-manager`](../rights/atomos-session-manager.md),
+[`atomos-shell-close-dialog`](../rights/atomos-shell-close-dialog.md),
+[`atomos-shell-overview`](../rights/atomos-shell-overview.md),
+[`atomos-shell-panel`](../rights/atomos-shell-panel.md),
+[`atomos-shell-switcher`](../rights/atomos-shell-switcher.md),
+[`atomos-wake`](../rights/atomos-wake.md). The scan service's is laid
+where the Desktop root takes the scan service, which no configuration
+does yet (roadmap M22.130); its page is the module's golden case's.
+
 **The compositor runs under the baseline every unit of atomos's carries,
 with no exception** (CONTRIBUTING §12): no new privileges, the file system
 read-only, no home, `@system-service` and nothing beyond it,

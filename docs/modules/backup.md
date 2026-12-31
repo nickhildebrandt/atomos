@@ -805,6 +805,31 @@ alone; held to the SSH rate of the flood filters.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-backup-delegation`](../rights/atomos-backup-delegation.md),
+[`atomos-backup-endpoint`](../rights/atomos-backup-endpoint.md),
+[`atomos-backup-mark-data`](../rights/atomos-backup-mark-data.md),
+[`atomos-backup-mark-projects`](../rights/atomos-backup-mark-projects.md),
+[`atomos-backup-mark-state`](../rights/atomos-backup-mark-state.md),
+[`atomos-backup-pull-files`](../rights/atomos-backup-pull-files.md),
+[`atomos-backup-pull-router`](../rights/atomos-backup-pull-router.md),
+[`atomos-backup-snapshot-data`](../rights/atomos-backup-snapshot-data.md),
+[`atomos-backup-snapshot-projects`](../rights/atomos-backup-snapshot-projects.md),
+[`atomos-backup-snapshot-state`](../rights/atomos-backup-snapshot-state.md),
+[`atomos-backup-thin`](../rights/atomos-backup-thin.md),
+[`atomos-restore-check-data`](../rights/atomos-restore-check-data.md),
+[`atomos-restore-check-projects`](../rights/atomos-restore-check-projects.md),
+[`atomos-restore-check-state`](../rights/atomos-restore-check-state.md),
+[`atomos-restore-fetch-data`](../rights/atomos-restore-fetch-data.md),
+[`atomos-restore-fetch-projects`](../rights/atomos-restore-fetch-projects.md),
+[`atomos-restore-fetch-state`](../rights/atomos-restore-fetch-state.md),
+[`atomos-restore-release-data`](../rights/atomos-restore-release-data.md),
+[`atomos-restore-release-projects`](../rights/atomos-restore-release-projects.md),
+[`atomos-restore-release-state`](../rights/atomos-restore-release-state.md).
+
 Every unit runs under the baseline. The three of root's reach no network
 and open no socket; the check mounts only in a namespace of its own. The
 endpoint's SSH server runs as its account, with no capability, keys alone

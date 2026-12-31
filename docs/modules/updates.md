@@ -377,6 +377,24 @@ card that is not there holds no boot (decision 0086).
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-update-brake-clock`](../rights/atomos-update-brake-clock.md),
+[`atomos-update-brake-keep`](../rights/atomos-update-brake-keep.md),
+[`atomos-update-fallback`](../rights/atomos-update-fallback.md),
+[`atomos-update-floor`](../rights/atomos-update-floor.md),
+[`atomos-update-hardware`](../rights/atomos-update-hardware.md),
+[`atomos-update-networks`](../rights/atomos-update-networks.md),
+[`atomos-update-push-a`](../rights/atomos-update-push-a.md),
+[`atomos-update-push-b`](../rights/atomos-update-push-b.md),
+[`atomos-update-raise`](../rights/atomos-update-raise.md),
+[`atomos-update-reboot`](../rights/atomos-update-reboot.md),
+[`atomos-update-receive`](../rights/atomos-update-receive.md),
+[`atomos-update-report`](../rights/atomos-update-report.md),
+[`atomos-update-restart`](../rights/atomos-update-restart.md).
+
 For every machine on a disk, the one link: `boot-complete.target` requires
 `systemd-boot-check-no-failures.service`, so that a version with a failed
 unit is never marked good; the modules the configuration names add theirs

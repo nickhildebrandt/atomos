@@ -355,6 +355,7 @@ fn manifest(journal: &str, (selection, name, said): (Selection, &str, &str)) -> 
             Selection::Security => Enforcement::Enforced,
         },
         ..ProgramManifest::new(name.trim_end_matches(".service"), said)
+            .because(GROUP, "the journal it ships is this group's to read")
     }
 }
 
@@ -481,6 +482,12 @@ fn provided(provider: &Provider) -> Service {
             .map(|path| Shown::read(path))
             .collect(),
     );
+    for path in provider.reads {
+        program.reason(
+            path,
+            "what its metrics are read from, as its one declaration says",
+        );
+    }
     program.limits.time = Some("1min".to_owned());
     if provider.reads_clocks {
         program.clock = ClockAccess::Read;

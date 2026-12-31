@@ -1521,6 +1521,10 @@ impl AsksAtTheConsole {
             .running(&[&format!("/usr/bin/{}", self.id)]);
         program.writable = vec![atomos_program_manifest::PASSWORD_QUESTIONS.to_owned()];
         program.leaves_nothing = Some("a question is taken away by its agent".to_owned());
+        program.reason(
+            atomos_program_manifest::PASSWORD_QUESTIONS,
+            "it leaves its question there for the console's agent",
+        );
         atomos_modules::systemd::Service::declared(program)
     }
 }
@@ -1551,8 +1555,8 @@ impl atomos_modulekit::module::Legacy for AsksAtTheConsole {
         _: &atomos_modulekit::material::Generated,
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         // Where systemd's units are: the unit, its links and the drop-in,
-        // whichever module's they are; and the service's AppArmor profile,
-        // which the unit builder lays beside its unit.
+        // whichever module's they are; and the service's AppArmor profile
+        // and what it may do, which the unit builder lays beside its unit.
         Ok(vec![
             atomos_modulekit::step::Step::new(
                 atomos_modulekit::module::Module::id(self),
@@ -1561,7 +1565,10 @@ impl atomos_modulekit::module::Legacy for AsksAtTheConsole {
             )
             .reads_nothing()
             .writes(atomos_modulekit::effects::Place::under("/etc/systemd"))
-            .writes(atomos_modulekit::effects::Place::under("/etc/apparmor.d")),
+            .writes(atomos_modulekit::effects::Place::under("/etc/apparmor.d"))
+            .writes(atomos_modulekit::effects::Place::path(
+                atomos_programs::rights_listing(self.id),
+            )),
         ])
     }
 

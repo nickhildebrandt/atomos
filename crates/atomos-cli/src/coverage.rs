@@ -5,8 +5,10 @@
 //! a machine declares for its own software the project's tests reach
 //! (decision 0277 §9, roadmap M3.154) -- each part beside the claims atomos
 //! derives for it and the project's tests that ask it, by what they ask and,
-//! from a run's record, by what the run saw; and for each part no test
-//! reaches, a test to copy.
+//! from a run's record, by what the run saw; for each part no test
+//! reaches, a test to copy; and what each of its services may do, the
+//! listing the build lays beside its unit (decision 0411 item 5), made
+//! from the same manifest before the machine is built.
 //!
 //! A noun of its own with the standard verb `show` (the command-line
 //! standard's grammar, CLI-001, CLI-003 and CLI-010): what is shown is one
@@ -27,6 +29,7 @@ use anyhow::{Context as _, Error};
 use atomos_config::coverage::record::{self, Record};
 use atomos_config::coverage::{Coverage, Covered, covered};
 use atomos_output::{Output, Summary};
+use atomos_program_manifest::rights::Rights;
 
 use crate::command_line::arguments::{CoverageShowArguments, Coverages, Scope};
 use crate::reading::{self, Reading};
@@ -70,6 +73,14 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
             |_| Ok(()),
         )?;
         route.plan();
+        // What each of its own services may do, from the manifest its unit
+        // is written from (decision 0411, rule 1).
+        let rights = read
+            .config
+            .services
+            .iter()
+            .map(|service| atomos_modules::services::rights(&read.config, service))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut coverage = covered(&read.config, read.config.claims());
         hosts.push(coverage.host.clone());
         if let Some(record) = &record {
@@ -78,7 +89,11 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
             }
             coverage = coverage.with(record);
         }
-        output.summary(&summary(&display, &coverage, record.as_ref()));
+        let mut shown = summary(&display, &coverage, record.as_ref());
+        for service in &rights {
+            may_do(&mut shown, service);
+        }
+        output.summary(&shown);
         proposals.push_str(&proposed(&coverage));
     }
     if let Some(note) = record.as_ref().and_then(|record| unmatched(record, &hosts)) {
@@ -204,6 +219,27 @@ fn summary(display: &str, coverage: &Coverage, record: Option<&Record>) -> Summa
         }
     }
     summary
+}
+
+/// What the service `rights` names may do, as its own section of the
+/// summary: each part of its listing, and each grant in it with its reason
+/// -- the listing the build lays beside its unit, before the machine is
+/// built (the brief rightspage's item 4).
+fn may_do(summary: &mut Summary, rights: &Rights) {
+    summary.section(format!("What the service {} may do", rights.name));
+    for section in &rights.sections {
+        if section.entries.is_empty() {
+            summary.row([section.bound.title(), section.bound.nothing()]);
+        } else {
+            summary.line(section.bound.title());
+        }
+        for entry in &section.entries {
+            summary.row([entry.grant.as_str(), entry.because.as_str()]);
+        }
+        if let Some(unsaid) = section.bound.unsaid() {
+            summary.line(unsaid);
+        }
+    }
 }
 
 /// What a coverage run's `record` says of the code of `machine`'s -- its

@@ -405,6 +405,16 @@ while your session runs: the journal of its service says each restart and counts
 you log out the parts are stopped with the session, and the next session
 starts them afresh.
 
+What each part may do -- whom it runs as, what it reads and writes, what
+it reaches, and what it may never do, each with its reason -- is written
+from the same description its service is, and kept beside the service at
+`/usr/share/doc/atomos/rights/<part>.md`. The pages of atomos's
+repository show the same:
+[`atomos-shell-panel`](https://github.com/nickhildebrandt/atomos/blob/main/docs/rights/atomos-shell-panel.md),
+[`atomos-shell-overview`](https://github.com/nickhildebrandt/atomos/blob/main/docs/rights/atomos-shell-overview.md),
+[`atomos-shell-switcher`](https://github.com/nickhildebrandt/atomos/blob/main/docs/rights/atomos-shell-switcher.md) and
+[`atomos-shell-close-dialog`](https://github.com/nickhildebrandt/atomos/blob/main/docs/rights/atomos-shell-close-dialog.md).
+
 Before each start of your session, `atomos-drawing.service` finds what
 the machine draws with: its GPU, or, where there is none Mesa can draw on
 -- a virtual machine's display, or a card without a driver of its own --
@@ -421,7 +431,9 @@ text consoles. The desktop does not come back by itself when the card
 appears; restart the machine, and it starts on the GPU. Should the GPU's
 driver crash while it is asked, your session does not start, and the
 screen shows the text consoles, never a picture that does not answer. The
-journal of `atomos-drawing.service` says what it found, and why.
+journal of `atomos-drawing.service` says what it found, and why. What
+it may do is beside it too, and on the repository's page
+[`atomos-drawing`](https://github.com/nickhildebrandt/atomos/blob/main/docs/rights/atomos-drawing.md).
 
 The compositor can say what each frame cost -- each frame's record, and
 each app whose connection ended -- but only where it was asked at its

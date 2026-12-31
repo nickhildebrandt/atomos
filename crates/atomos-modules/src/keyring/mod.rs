@@ -676,6 +676,17 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
                     .map(Shown::read)
                     .collect(),
             );
+            for policy in PCR_POLICY {
+                program.reason(
+                    policy,
+                    "the image's signed PCR policy, by which the TPM opens the vault's seal",
+                );
+            }
+            program.reason(
+                atomos_machine_record::handed::VAULTS,
+                "the sets of the vault's files atomos-init hands on from the ESPs' machine \
+                 record, which it tries before the seal of the ESP's tree",
+            );
         }
         Unlock::Passphrase => {
             // A person at the console may be a while.
@@ -684,6 +695,10 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
                 needed: true,
                 ..Shown::written(PASSWORD_QUESTIONS)
             }]);
+            program.reason(
+                PASSWORD_QUESTIONS,
+                "it asks the person at the console for the vault's passphrase there",
+            );
         }
     }
     program
@@ -742,6 +757,10 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str, networks: bool) -> S
             .own_run
             .get_or_insert_with(Vec::new)
             .push(Shown::written(NETWORKS_DIRECTORY));
+        program.reason(
+            NETWORKS_DIRECTORY,
+            "it binds there the socket the Network Manager asks a network's secret at",
+        );
         // The plan that says which network's secret is which; one it
         // cannot read it says, and starts all the same.
         program
@@ -950,9 +969,17 @@ fn manifest(way: Unlock, device_vault: bool, keyboard: &str) -> ProgramManifest 
         .own_run
         .get_or_insert_with(Vec::new)
         .push(Shown::read(atomos_config::schema::vault::EARLY_DIRECTORY));
+    program.reason(
+        atomos_config::schema::vault::EARLY_DIRECTORY,
+        "it takes the unlock key the early unit opened the vault with from its socket there",
+    );
     if device_vault {
         // Made by another unit, which may not have mounted it.
         program.writable.push(format!("-{DEVICE_VAULT_MOUNT}"));
+        program.reason(
+            DEVICE_VAULT_MOUNT,
+            "it keeps the device vault in its dataset there",
+        );
     }
     program
 }
@@ -1056,6 +1083,10 @@ fn record(pool: &str) -> Service {
     program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
     program.failing = Failing::Said;
     program.own_run = Some(vec![Shown::read(DECIDED)]);
+    program.reason(
+        DECIDED,
+        "it tells the keyring over its socket there what the pool records of the device vault",
+    );
     program.limits.time = Some(RECORD_LIMIT.to_owned());
     // Its profile's trace is whole -- libzfs's reads of the module beside
     // `/dev/zfs` and the keyring's one socket -- and it runs under it, never
@@ -1132,6 +1163,10 @@ fn asking(program: &mut ProgramManifest) {
     program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
     program.failing = Failing::Said;
     program.own_run = Some(vec![Shown::read(DECIDED)]);
+    program.reason(
+        DECIDED,
+        "it asks the keyring over its socket there whether the device vault is kept",
+    );
     program.limits.time = Some(GATE_LIMIT.to_owned());
 }
 
@@ -1529,6 +1564,10 @@ fn serial_agent() -> Service {
         needed: true,
         ..Shown::read(PASSWORD_QUESTIONS)
     }]);
+    program.reason(
+        PASSWORD_QUESTIONS,
+        "it reads there the questions for a password it asks on the serial line",
+    );
     Service::declared(program).in_layer(Layer::Trust)
 }
 

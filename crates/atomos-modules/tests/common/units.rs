@@ -30,10 +30,42 @@ pub(crate) fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// The unit `install` writes for a service.
+/// `program` with a reason for each of its grants no vocabulary has a
+/// word for and its caller gave none -- each path it writes, each path of
+/// `/run` it is shown, each group it is in -- as a test's own: a test of
+/// the walls asks what the unit says, and the reasons a listing says are
+/// asked by `tests/rights.rs`, whose refusal of a grant without one is
+/// its own case (decision 0411, rule 3).
+pub(crate) fn reasoned(mut program: ProgramManifest) -> ProgramManifest {
+    // Each grant the listing asks a reason for, one after the other, and
+    // none it does not: a reason of no grant is refused as well.
+    while let Err(atomos_program_manifest::rights::Unreasoned::Grant { key, .. }) =
+        atomos_program_manifest::rights::Rights::of(&program)
+    {
+        program.reason(&key, "the test's own grant, which its walls are asked of");
+    }
+    program
+}
+
+/// `service` installed into `rootfs` as `module`'s, each of its grants
+/// reasoned ([`reasoned`]).
+pub(crate) fn installed(
+    rootfs: &mut Rootfs,
+    module: atomos_modulekit::module::ModuleId,
+    service: &Service,
+) -> Result<(), atomos_modulekit::module::Error> {
+    let service = Service {
+        program: Service::declared(reasoned((*service.program).clone())).program,
+        ..service.clone()
+    };
+    systemd::install(rootfs, module, &service)
+}
+
+/// The unit `install` writes for a service, each of its grants reasoned
+/// ([`reasoned`]).
 pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
-    systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
+    installed(&mut rootfs, atomos_modules::systemd::ID, service)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let file = format!("/etc/systemd/system/{}.service", service.program.name);
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())

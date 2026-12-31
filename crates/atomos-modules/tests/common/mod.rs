@@ -1369,6 +1369,17 @@ fn taken_whole(path: &str, laid: &[u8], taken: &TakenWhole) -> String {
     format!("{header}   body: {}\n", taken.source)
 }
 
+/// Every entry of `image`, as a golden copy holds a module's writes: for
+/// what a module lays by a call of its own where no configuration asks it
+/// yet, into an image of nothing else.
+pub(crate) fn every_entry(image: &Rootfs) -> String {
+    image
+        .entries()
+        .iter()
+        .map(|(path, entry)| golden_entry(path, entry))
+        .collect()
+}
+
 /// One entry as a golden copy holds it: a line saying what it is, then a
 /// file's text, or the size and digest of what is not text -- or, for a
 /// file a module lays whole from another crate's function

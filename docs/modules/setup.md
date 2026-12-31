@@ -337,6 +337,13 @@ None.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-setup`](../rights/atomos-setup.md),
+[`atomos-setup-restart`](../rights/atomos-setup-restart.md).
+
 The target is the hardening: what it does not require does not start in
 Setup. The install program's service is the unit module's baseline with
 what installing takes granted, each in the unit: root's

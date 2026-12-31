@@ -387,6 +387,12 @@ lets out what the machine starts.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-node-journal`](../rights/atomos-node-journal.md).
+
 - **Its own unit under the baseline**: an account of its own, no capability,
   the file system read-only but its state directory and the journal's
   directory read-only, no privilege to gain. `systemd-analyze security`

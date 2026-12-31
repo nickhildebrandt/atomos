@@ -3124,7 +3124,7 @@ can test.
 | `atomos-migrate` | The planner of migrations (roadmap M16.2) -- generation vectors, paths over declared edges, mixed-version windows, phases and the order inside a cluster, the breaking-change check, a plan graph in one canonical text, budgets derived by the structure function, the schedule back from the deadline with its shortage explained, impact per service from cost models, the re-plan comparison, and the isolated windows a machine's ledger measured -- the executor (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and the planner of M16.2 with a reference reconciler and a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), with the realisers of the file (its lines, a download's bytes), the directory and the download (M3.139, M3.144), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78); and the judgement over claimants (decision 0276, M3.167): where two holders' claims meet and what follows, one finding a root cause; the accounts' composer and the identifiers it gives, each kept once given (M3.140) -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, the sets the Desktop root and the release derive from it, and the owner's closed list of the acts a program does by itself with the other kinds of change of persistent state its code may hold; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader; and each program's settings, declared beside it by the one model of settings and held by its table test (decision 0410) |
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, the sets the Desktop root and the release derive from it, and the owner's closed list of the acts a program does by itself with the other kinds of change of persistent state its code may hold; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; where the build lays what each program may do, which a refusal of it names; and the words of the one command that builds every program, read by one reader; and each program's settings, declared beside it by the one model of settings and held by its table test (decision 0410) |
 | `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and a thumbnail asked of the decode helper and turned by its picture's orientation, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
@@ -4236,9 +4236,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`. It runs on the target as the one unit given the
   TPM through a role (roadmap M4.69), in an image whose modules ask it.
 - `atomos-access` depends on `atomos-error`, which says a failure whole
-  as a refusal's reason, and on `atomos-journal`, whose one writer of
+  as a refusal's reason, on `atomos-journal`, whose one writer of
   journald's native protocol an access record is written by, and on
-  nothing else of this project ([decision
+  `atomos-programs`, the leaf whose one path of a program's listing a
+  refusal of the program names (decision 0411, rule 12), and on nothing
+  else of this project ([decision
   0297](docs/decisions/0297-one-protected-dialog-for-every-secret-and-approval.md)
   point 6): presence, the verdict and the record are pure, so that the
   authority, the keyring, the permission service, the Network Manager
@@ -18304,8 +18306,21 @@ The twelve rules:
    units), 47-foreignservices (a project's own services), 05-buildwalls
    (build-time programs), 47-podconfine (workloads), 05-initparsers (early
    boot), 05-unitexposure (each unit's exposure ceiling derived), M4.152's
-   lanes (the claims' facts in the description's crate), 04-rightsclaims
-   (the running walls against the compiled) and 06-rightspage (the listing).
+   lanes (the claims' facts in the description's crate) and 04-rightsclaims
+   (the running walls against the compiled). The listing of what a program
+   may do is compiled from the description by one generator
+   (`atomos_program_manifest::rights::Rights`, its walls read off the same
+   `Walls` its unit's are) and laid by the unit writer beside every unit, at
+   `/usr/share/doc/atomos/rights/<program>.md`; `docs/rights/` holds the
+   listings of the example machines and of the modules' golden cases (one
+   of which lays a unit no configuration asks for yet, as the signer's and
+   the scan service's do), held equal to their builds, every module page
+   links its module's, a page of the manual's Desktop links each program it
+   is about or whose unit it names, and what each listing says it may never
+   do and which address families it may open is what the unit beside it
+   says (`atomos-modules`' `tests/rights.rs`). A case that lifts every wall,
+   the container host's, has none of them said, in its unit or its listing
+   (`Walls::lifted_whole`).
 2. **Closed by default.** Every field of a new description is at its closed
    end; a grant is a positive act. **Enforcement:** the type:
    `ProgramManifest::new` makes a program that starts nothing, reaches
@@ -18314,9 +18329,15 @@ The twelve rules:
    vocabulary (`Capability`, `Device`, `AddressFamily`, the closed list
    `Exception`, ...) with its reason in the source; nothing opens several
    things at once ("Everything is closed, and single things are opened",
-   above). **Enforcement:** the type, for the name; the reason, review:
-   until 06-rightspage, whose listing is generated with each grant's
-   reason.
+   above). **Enforcement:** the type, for the name; for the reason, the
+   compiler: a value of a closed vocabulary is reasoned by its vocabulary,
+   decided where the value is written (as `Root::because` and
+   `Exception::because` are), and a grant no vocabulary has a word for -- a
+   path it writes, a path of `/run` it is shown, a group it is in -- by its
+   manifest's `reasons`, without which the listing refuses it
+   (`rights::Unreasoned`) and the unit writer lays no unit; a reason there
+   that names no such grant is refused alike. The typed grant, each with
+   its reason in its value, is 05-grantsproven's.
 4. **Exercised.** Every grant names the claim or test that exercises it,
    and the build refuses one that names none. A reference proves a
    reference, not use: a grant of risk -- a capability, a device, a
@@ -18377,9 +18398,14 @@ The twelve rules:
 12. **A wall explains itself.** A refusal a person can meet says what was
     refused and the way forward, and names the program's listing; a
     refusal no person should meet is a test failure. **Enforcement:**
-    review: until 03-denialsall, whose reader of every enforcer's
-    refusals fails a run on one that no breaker provoked, and 06-rightspage,
-    whose refusals name the listing.
+    for a mediator's refusal of a program, the one access record
+    (`atomos_access::record`): its sentence names the program's listing
+    and its field `ATOMOS_ACCESS_PROGRAM` the program, where a mediator
+    writes it -- none does yet, M22.174's permission service the first;
+    for the rest, review:
+    until 03-denialsall, whose reader of every enforcer's refusals fails a
+    run on one that no breaker provoked, and M22.174's trusted prompt, which
+    names the listing of the program it refuses.
 
 **Proof on the running machine.** Every process belongs to a declared
 program, by typed classes derived once -- a unit written from a
