@@ -9,7 +9,11 @@
 //! Print-Job, Validate-Job, Create-Job and Send-Document, Cancel-Job,
 //! Get-Job-Attributes, Get-Jobs, Get-Printer-Attributes, and CUPS's
 //! CUPS-Get-Default and CUPS-Get-Printers, which libcups lists printers
-//! by. Any other is `server-error-operation-not-supported`.
+//! by; and Hold-Job and Release-Job (RFC 8011 sections 4.3.5 and 4.3.6),
+//! by which an owner holds a job waiting its turn and prints a held one --
+//! among them a job held as its printer may have printed it already
+//! ([`State::Held`]), which its owner prints again by Release-Job or drops
+//! by Cancel-Job. Any other is `server-error-operation-not-supported`.
 //!
 //! **Who asks.** A request speaks for the [`Caller`] the kernel named on
 //! its connection: the account a job is printed for, its owner, and the one
@@ -72,6 +76,24 @@ const OCTET_STREAM: &str = "application/octet-stream";
 /// What a PDF begins with (ISO 32000-2 section 7.5.2).
 const PDF_HEADER: &[u8] = b"%PDF-";
 
+/// The `job-hold-until` of a job held until its owner releases it (RFC
+/// 8011 section 5.2.2).
+const INDEFINITE: &str = "indefinite";
+
+/// The `job-hold-until` of a job not held.
+const NO_HOLD: &str = "no-hold";
+
+/// Why a job held for a doubt, which its owner neither printed again nor
+/// dropped in time, is aborted.
+const UNRELEASED: &str = "its printer may have printed it, and it was not sent again: its owner \
+                          neither printed it again nor dropped it while it was held";
+
+/// Whether `until` is a `job-hold-until` the service has: held until
+/// released, or not held -- it has no named periods of the day.
+fn is_held_until(until: &str) -> bool {
+    until == INDEFINITE || until == NO_HOLD
+}
+
 /// The host the service names itself by in the URIs it gives, as CUPS
 /// does on its local socket.
 const HOST: &str = "ipp://localhost";
@@ -95,6 +117,10 @@ mod code {
     pub(super) const GET_JOBS: u16 = 0x000A;
     /// Get-Printer-Attributes.
     pub(super) const GET_PRINTER_ATTRIBUTES: u16 = 0x000B;
+    /// Hold-Job: a job waiting its turn held until it is released.
+    pub(super) const HOLD_JOB: u16 = 0x000C;
+    /// Release-Job: a held job queued again.
+    pub(super) const RELEASE_JOB: u16 = 0x000D;
     /// CUPS-Get-Default: the default printer, CUPS's own operation.
     pub(super) const CUPS_GET_DEFAULT: u16 = 0x4001;
     /// CUPS-Get-Printers: every printer, CUPS's own operation.
@@ -102,7 +128,7 @@ mod code {
 }
 
 /// Every operation the service answers, in the order of their codes.
-pub const OPERATIONS: [u16; 10] = [
+pub const OPERATIONS: [u16; 12] = [
     code::PRINT_JOB,
     code::VALIDATE_JOB,
     code::CREATE_JOB,
@@ -111,6 +137,8 @@ pub const OPERATIONS: [u16; 10] = [
     code::GET_JOB_ATTRIBUTES,
     code::GET_JOBS,
     code::GET_PRINTER_ATTRIBUTES,
+    code::HOLD_JOB,
+    code::RELEASE_JOB,
     code::CUPS_GET_DEFAULT,
     code::CUPS_GET_PRINTERS,
 ];
@@ -410,7 +438,7 @@ impl Service {
 
     /// How `entry` stands now, taken from when it was last asked where
     /// that is fresh ([`Patience::fresh`]).
-    fn standing(&self, entry: &Entry, account: &str) -> Standing {
+    pub(crate) fn standing(&self, entry: &Entry, account: &str) -> Standing {
         if let Some((when, standing)) = self.held().standings.get(&entry.name)
             && when.elapsed() < self.patience.fresh
         {
@@ -545,6 +573,8 @@ impl Service {
             code::GET_JOB_ATTRIBUTES => self.get_job_attributes(&asked),
             code::GET_JOBS => Ok(self.get_jobs(&asked)),
             code::GET_PRINTER_ATTRIBUTES => self.get_printer_attributes(&asked),
+            code::HOLD_JOB => self.hold_job(&asked),
+            code::RELEASE_JOB => self.release_job(&asked),
             code::CUPS_GET_DEFAULT => self.cups_get_default(&asked),
             code::CUPS_GET_PRINTERS => self.cups_get_printers(&asked),
             _ => Err(Refusal::new(
@@ -645,14 +675,19 @@ impl Service {
             .and_then(|attribute| attribute.values.first())
             .and_then(Value::number)
             .unwrap_or(1);
+        // RFC 8011 section 5.2.2: held until released, or not held; another
+        // period, which the service has none of, ignored.
+        let until = keyword("job-hold-until");
+        let honoured = |name: &str| {
+            ["copies", "sides", "print-color-mode", "media"].contains(&name)
+                || name == "job-hold-until" && until.as_deref().is_some_and(is_held_until)
+        };
         let ignored: Vec<String> = template.map_or_default(|group| {
             group
                 .attributes
                 .iter()
                 .map(|attribute| attribute.name.clone())
-                .filter(|name| {
-                    !["copies", "sides", "print-color-mode", "media"].contains(&name.as_str())
-                })
+                .filter(|name| !honoured(name))
                 .collect()
         });
         let job = Job {
@@ -671,7 +706,9 @@ impl Service {
             message: None,
             impressions: None,
             attempts: 0,
+            sendings: 0,
             withdrawn: false,
+            hold: until.as_deref() == Some(INDEFINITE),
             created: Instant::now(),
             processing: None,
             completed: None,
@@ -828,8 +865,8 @@ impl Service {
         allowed
     }
 
-    /// The job `id` queued, and its printer's worker started where none
-    /// runs.
+    /// The job `id`, its document kept, queued and its printer's worker
+    /// started where none runs -- or held, where its owner asked it held.
     fn queued(self: &Arc<Self>, id: i32) {
         let printer = {
             let mut held = self.held();
@@ -837,7 +874,13 @@ impl Service {
                 .jobs
                 .get_mut(&id)
                 .filter(|job| !job.withdrawn)
-                .map(|job| job.moved(State::Queued).map(|()| job.printer.clone()));
+                .map(|job| {
+                    if job.hold {
+                        job.moved(State::Held { doubt: None }).map(|()| None)
+                    } else {
+                        job.moved(State::Queued).map(|()| Some(job.printer.clone()))
+                    }
+                });
             // Cancelled while its document was kept: the document goes
             // with it.
             let Some(Ok(printer)) = queued else {
@@ -845,15 +888,46 @@ impl Service {
                 self.ended(id, State::Cancelled);
                 return;
             };
-            if !held.workers.insert(printer.clone()) {
-                drop(held);
-                self.changed.notify_all();
-                return;
-            }
             printer
         };
+        if let Some(printer) = printer {
+            self.working(printer);
+        }
+    }
+
+    /// The worker of `printer` told of a job queued, and started where none
+    /// runs.
+    fn working(self: &Arc<Self>, printer: String) {
+        if !self.held().workers.insert(printer.clone()) {
+            self.changed.notify_all();
+            return;
+        }
         let service = Arc::clone(self);
         std::thread::spawn(move || crate::sending::work(&service, &printer));
+    }
+
+    /// The job `id`, held for a doubt, aborted, never sent again: its owner
+    /// neither printed it again nor dropped it within
+    /// [`Patience::stopped`]. Judged and ended under one lock, so that a job
+    /// its owner releases at the same moment is either released or aborted,
+    /// never both; one released, dropped or held anew since is left.
+    pub(crate) fn unreleased(&self, id: i32) {
+        let over = {
+            let mut held = self.held();
+            let now = Instant::now();
+            let unreleased = held.due.get(&id).is_some_and(|(due, _)| *due <= now)
+                && held
+                    .jobs
+                    .get(&id)
+                    .is_some_and(|job| matches!(job.state, State::Held { doubt: Some(_) }));
+            unreleased
+                .then(|| ending(&mut held, id, State::Aborted(UNRELEASED.to_owned())))
+                .flatten()
+        };
+        if let Some(job) = &over {
+            self.unspooled(job.id);
+        }
+        self.announced(over.as_ref());
     }
 
     /// The job `id` ended in `state`, where it is not over yet: its
@@ -1062,7 +1136,11 @@ impl Service {
                 format!("job {id} is over"),
             ));
         };
-        if matches!(job.state, State::Sending | State::Printing { .. }) || job.is_receiving() {
+        if matches!(
+            job.state,
+            State::Sending | State::Doubted { .. } | State::Printing { .. }
+        ) || job.is_receiving()
+        {
             // Its worker cancels it at its printer and ends it, at once;
             // one whose document is being kept ends once it is, so that
             // the room it holds is held until then.
@@ -1076,6 +1154,113 @@ impl Service {
             self.announced(over.as_ref());
         }
         Ok(())
+    }
+
+    /// Hold-Job (RFC 8011 section 4.3.5, its table 5): a job waiting its
+    /// turn held until its owner releases it, one whose document has not
+    /// come held once it has; a job held already stays so; one sent or
+    /// printed, or over, refused, `client-error-not-possible`. Its
+    /// `job-hold-until`, where given: `indefinite` holds it; `no-hold` makes
+    /// it a candidate for printing at once -- one its owner held is queued
+    /// again, one held for a doubt stays held, as it has a reason besides;
+    /// a period the service does not have is ignored, said in the answer,
+    /// and the job held until released.
+    fn hold_job(self: &Arc<Self>, asked: &Asked<'_>) -> Result<(Status, Vec<Group>), Refusal> {
+        let id = self.job_named(asked)?;
+        let until = asked.operation("job-hold-until").and_then(Value::string);
+        let holding = until != Some(NO_HOLD);
+        let ignored: Vec<String> = until
+            .filter(|until| !is_held_until(until))
+            .map(|_| "job-hold-until".to_owned())
+            .into_iter()
+            .collect();
+        // Judged and moved under one lock: no worker takes the job up
+        // between.
+        let released = {
+            let mut held = self.held();
+            let Held { jobs, due, .. } = &mut *held;
+            // Over, or forgotten since it was named.
+            let Some(job) = jobs.get_mut(&id).filter(|job| !job.state.is_over()) else {
+                return Err(Refusal::new(
+                    status::NOT_POSSIBLE,
+                    format!("job {id} is over"),
+                ));
+            };
+            match &job.state {
+                State::Incoming => {
+                    job.hold = holding;
+                    None
+                }
+                State::Queued | State::Waiting(_) if holding => {
+                    let _ = job.moved(State::Held { doubt: None });
+                    due.remove(&id);
+                    None
+                }
+                State::Held { doubt: None } if !holding => {
+                    let _ = job.moved(State::Queued);
+                    Some(job.printer.clone())
+                }
+                State::Queued | State::Waiting(_) | State::Held { .. } => None,
+                _ => {
+                    return Err(Refusal::new(
+                        status::NOT_POSSIBLE,
+                        format!("job {id} is sent to its printer already"),
+                    ));
+                }
+            }
+        };
+        match released {
+            Some(printer) => self.working(printer),
+            None => self.changed.notify_all(),
+        }
+        // Answered as Cancel-Job is (RFC 8011 section 4.3.5.2): no job's
+        // attributes.
+        let status = if ignored.is_empty() {
+            Status::OK
+        } else {
+            status::IGNORED
+        };
+        Ok((status, unsupported(&ignored)))
+    }
+
+    /// Release-Job (RFC 8011 section 4.3.6, its table 6): a held job queued
+    /// again, sent whole as a new job -- one held as its printer may have
+    /// printed it already printed again, as its owner asks; one whose
+    /// document has not come no longer held once it has; another job not
+    /// over left as it is; one over refused, `client-error-not-possible`.
+    fn release_job(self: &Arc<Self>, asked: &Asked<'_>) -> Result<(Status, Vec<Group>), Refusal> {
+        let id = self.job_named(asked)?;
+        // Judged and moved under one lock: a job released twice at once is
+        // queued once.
+        let released = {
+            let mut held = self.held();
+            let Held { jobs, due, .. } = &mut *held;
+            match jobs.get_mut(&id) {
+                Some(job) if matches!(job.state, State::Held { .. }) => {
+                    let _ = job.moved(State::Queued);
+                    job.message = None;
+                    // Its end as a job held for a doubt goes: it is sent at
+                    // its turn.
+                    due.remove(&id);
+                    Some(job.printer.clone())
+                }
+                Some(job) if !job.state.is_over() => {
+                    job.hold = false;
+                    None
+                }
+                _ => {
+                    return Err(Refusal::new(
+                        status::NOT_POSSIBLE,
+                        format!("job {id} is over"),
+                    ));
+                }
+            }
+        };
+        if let Some(printer) = released {
+            self.working(printer);
+        }
+        // Answered as Cancel-Job is (RFC 8011 section 4.3.6).
+        Ok((Status::OK, Vec::new()))
     }
 
     fn get_job_attributes(&self, asked: &Asked<'_>) -> Result<(Status, Vec<Group>), Refusal> {
@@ -1578,6 +1763,13 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
         Attribute::new(
             "multiple-document-jobs-supported",
             vec![Value::Boolean(false)],
+        ),
+        // RFC 8011 section 4.3.5.1: a printer of Hold-Job holds a job
+        // created held, at least indefinitely.
+        Attribute::new("job-hold-until-default", vec![Value::keyword(NO_HOLD)]),
+        Attribute::new(
+            "job-hold-until-supported",
+            vec![Value::keyword(NO_HOLD), Value::keyword(INDEFINITE)],
         ),
     ];
     if let Some(message) = hindrance {
@@ -2093,7 +2285,9 @@ mod tests {
             message: None,
             impressions: None,
             attempts: 0,
+            sendings: 0,
             withdrawn: false,
+            hold: false,
             created: std::time::Instant::now(),
             processing: None,
             completed: None,
@@ -2101,10 +2295,11 @@ mod tests {
         }
     }
 
-    /// Verifies: M12.72 (a job ends once: its document removed, its
-    /// outcome said once; a job cancelled while its document was kept
-    /// keeps none and is never queued; a document that cannot be removed is
-    /// said). Technique: state transition, and fault injection -- a
+    /// Verifies: M12.72, REQ-PRINT-123 (a job ends once: its document
+    /// removed, its outcome said once; a job cancelled while its document
+    /// was kept keeps none and is never queued; a document that cannot be
+    /// removed is said; a job not held for a doubt is never ended as one).
+    /// Technique: state transition, and fault injection -- a
     /// directory where a document would be. Oracle: the spool, the job's
     /// state and the lines said.
     #[test]
@@ -2161,6 +2356,15 @@ mod tests {
             "{recording:?}"
         );
         assert_eq!(over(&journal, other), ["canceled"]);
+        // A job not held for a doubt -- released, dropped or never held --
+        // is left as it is when its end as one is due: nothing said.
+        let kept = service.admitted(incoming()).expect("admitted");
+        service.unreleased(kept);
+        assert_eq!(
+            service.held().jobs.get(&kept).map(|job| job.state.clone()),
+            Some(jobs::State::Incoming)
+        );
+        assert_eq!(journal.recording().said().len(), 3);
     }
 
     /// The final states of the outcomes `journal` holds of the job `id`,

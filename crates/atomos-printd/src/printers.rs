@@ -206,7 +206,7 @@ pub fn standing(entry: &Entry, advertised: Option<&Advertised>, account: &str) -
 pub fn refused(error: &client::Error) -> Standing {
     // The client is made with a key confirmed, so the device refuses only
     // as changed.
-    if let client::Error::Unreachable(source) = error
+    if let client::Error::Unsent(source) | client::Error::Unreachable(source) = error
         && let Some(tls::Error::Changed { presented, .. }) = atomos_https::device_refusal(source)
     {
         return Standing::KeyChanged {

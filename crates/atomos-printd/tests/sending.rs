@@ -157,11 +157,13 @@ fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
     );
 }
 
-/// Verifies: M12.72 (a printer that answers no IPP has its job aborted,
-/// said). Technique: fault injection. Oracle: the outcome, and the
-/// simulator's jobs.
+/// Verifies: M12.72, REQ-PRINT-123 (a printer that answers no IPP to the
+/// job sent may have taken it all the same: the job is never sent again by
+/// guess, but held once the printer could not be asked for as long as the
+/// service waits). Technique: fault injection. Oracle: the job's state,
+/// and the simulator's jobs.
 #[test]
-fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
+fn a_job_for_a_printer_that_answers_no_ipp_is_held_never_sent_twice() {
     let simulated = simulator::Printer::start_tls(
         Device::office(),
         Faults {
@@ -170,16 +172,27 @@ fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
         },
         "localhost",
     );
-    // Should the service take it for a printer away, it waits not long.
     let patience = Patience {
         busy: Duration::from_millis(300),
         ..QUICK
     };
     let served = Served::office(&simulated, patience);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
-    let why = aborted(&served, id);
-    // Aborted as the printer answered, never waited for.
-    assert!(!why.starts_with("its printer could not take it"), "{why}");
+    let job = served.when(
+        id,
+        |job| matches!(job.state, State::Held { .. }) || job.state.is_over(),
+        Timeout::Answer,
+    );
+    assert_eq!(
+        job.state,
+        State::Held {
+            doubt: Some(
+                "could not be asked whether it printed it for as long as the service waits for \
+                 a printer"
+                    .to_owned()
+            )
+        }
+    );
     assert_eq!(simulated.jobs(), []);
 }
 

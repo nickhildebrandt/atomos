@@ -6,7 +6,8 @@ the print service's local socket and its server role **settled** by the
 coordinator's disposition of 2026-12-22: "IPPS only" governs what crosses
 a network, and the local socket is no network; **amended 2026-12-23**
 for the GTK-4-only base (below), the print service built (roadmap M12.72,
-its first part) ·
+its first part); **amended 2026-12-30** for a job printed once (below,
+roadmap M12.122) ·
 **Paragraphs:** §4, §5, §7, §12 · **Amends:** nothing
 
 **Amended 2026-12-23 -- no CUPS on the machine** (the owner, voice,
@@ -70,6 +71,78 @@ GTK 3 is gone. So:
   documents of jobs not over within 2 GiB, an account's within a quarter
   of it; a job created whose document does not come within 5 min aborted
   (RFC 8011 `multiple-operation-time-out`, action `abort-job`).
+
+**Amended 2026-12-30 -- a job is printed once** (block printonce, roadmap
+M12.122; foldtrainb6's finding: the worker sent a job again by Print-Job
+after its answer came late or its connection dropped after a `200` head,
+and a printer that had taken the first sending printed the job twice).
+Nothing is sent a second time by guess:
+
+- **Create-Job and Send-Document where a printer lists both**, as every
+  IPP Everywhere printer must (PWG 5100.14-2020 section 5.2, which gives
+  this reason: "reliable Job management ... during Print Job
+  submission"). A Create-Job whose answer is lost leaves at most a job
+  with no document, which prints nothing and which the printer ends by its
+  `multiple-operation-time-out` (RFC 8011 section 4.2.4): it is made
+  again. A Send-Document whose answer is lost leaves the printer's number
+  of the job, by which the job is asked after (Get-Job-Attributes).
+  Print-Job stays for a printer that lists Print-Job alone.
+- **Every sending of a job goes under a name of its own**: in brackets
+  the last twelve hexadecimal digits of its UUID, which are random, and
+  the sending's number, then its name -- the tag first, so that a printer
+  that keeps less of a long name keeps the tag, by which alone a name is
+  matched (`job-name`, RFC 8011 section 5.3.5; IPP has no identifier a
+  client gives a job, and PWG 5100.13 section 6.4.5 forbids a client to
+  supply `job-uuid`). By it a job sent by Print-Job is looked for among its
+  owner's jobs at the printer, the completed among them (Get-Jobs,
+  `my-jobs`), a job asked after by its number is told from another job a
+  restarted printer gave the same number, and a sending from the earlier
+  sendings of the same job -- one printed before its owner printed it
+  again speaks for none after it.
+- **A job whose answer was lost is doubted** -- the client says whether a
+  request can have reached the printer (`Error::took_nothing`: never sent,
+  or refused by the printer's own answer); every other failure, once a
+  byte of the request's message left, may have been acted on -- and
+  nothing more is sent to that printer, later jobs waiting behind it,
+  until the printer says what it has of the job (`atomos_printd::doubt`,
+  read by RFC 8011 sections 5.3.7, 5.3.8 and 5.3.14.2): its document
+  whole or printed, it is followed; waiting for a document it has not
+  begun to process, it is cancelled there, which prints nothing, and
+  asked after again, as it may have begun between; ended before it began
+  (`time-at-processing` `no-value`), it is sent again; cancelled at the
+  device or by its operator, it ends so; ended after it began,
+  ended without saying whether it began, or not known to the printer at
+  all, it is **held** for its owner, and so is a job whose printer could
+  not be asked for as long as the service waits for a printer (an hour).
+  A job its owner cancels meanwhile ends cancelled at the step that would
+  have sent it again, held it or asked again, judged under the lock the
+  cancel takes. A document that cannot be read from the spool is never
+  sent whole: its job is aborted, never doubted.
+- **A held job's owner is told in one sentence naming both acts** -- the
+  job's `job-state-message`, `pending-held` with
+  `submission-interrupted`, and a warning on the journal -- and prints it
+  again by Release-Job, whole and as a new job, or drops it by
+  Cancel-Job. The service answers **Hold-Job and Release-Job** (RFC 8011
+  sections 4.3.5 and 4.3.6, which require both where either is
+  answered), by their tables 5 and 6. Its `job-hold-until` (section
+  5.2.2) is `no-hold` or `indefinite`, in a job's creation and in
+  Hold-Job alike -- section 4.3.5.1 asks a printer of Hold-Job to create
+  a job held. A period it does not have, of the day or the week, is
+  ignored and said so: in Hold-Job the job is held until released, as
+  section 4.3.5.1 says; in a job's creation the attribute counts as not
+  given, and the job is not held (section 4.1.7). A job whose document
+  has not come is held once it comes.
+- **A job held for a doubt is held as long as the service waits for a
+  stopped printer** (`Patience::stopped`, a day): one its owner neither
+  prints again nor drops by then is aborted, its outcome saying that its
+  printer may have printed it and that it was not sent again. It never
+  prints twice, it leaves the account's sixteen jobs (REQ-PRINT-99), and
+  the service may go idle (the coordinator, 2026-12-30 21:10).
+- The first slice's 07-printendtoend and 05-printrelease texts say a job
+  a printer lost with its power is "sent again whole once": a printer
+  that knows no job of the person's cannot say whether it printed it
+  before it lost it, so such a job is held, not sent again; this
+  amendment governs.
 
 ## Context
 
@@ -150,7 +223,9 @@ HTTPS client's (`atomos-https`, Q-237), handed in as an agent.
   `uri-security-supported`, `uri-authentication-supported`).
 - `job` -- a job's identity and state, read from the answers of
   Print-Job, Get-Job-Attributes and Cancel-Job; the attributes a printer
-  ignored are taken from the Unsupported group.
+  ignored are taken from the Unsupported group. *(Amended 2026-12-30:
+  also of Create-Job, Send-Document and Get-Jobs, with its name and
+  whether it began to be processed.)*
 - `ticket` -- what a person asks of a job: name, format, copies, sides,
   colour mode, media. `Ticket::held_to` holds it to what the description
   says the printer supports, so that a job the printer would refuse or
@@ -158,7 +233,9 @@ HTTPS client's (`atomos-https`, Q-237), handed in as an agent.
   description and calls it -- the print service, before it queues a job
   -- and the printer judges what it is sent all the same.
 - `client` -- the printer asked: Get-Printer-Attributes, Validate-Job,
-  Print-Job, Get-Job-Attributes and Cancel-Job.
+  Print-Job, Get-Job-Attributes and Cancel-Job. *(Amended 2026-12-30:
+  Create-Job, Send-Document and Get-Jobs besides, and a request sent
+  nothing told from one whose answer was lost.)*
   - An `ipp://` URI is refused (`Error::Unencrypted`). An `ipps://` URI
     is reached over the client `atomos_https::Client::for_device` made for
     the key a person confirmed (`tls::Device`, decision 0224): TLS 1.3,
