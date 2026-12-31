@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! The thumbnailer's answer, read as Files's model reads it from a helper
 //! that decoded an image Files must not trust (decision 0139; CONTRIBUTING.md
