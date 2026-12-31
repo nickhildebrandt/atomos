@@ -41,6 +41,12 @@
 //! with the mask taken away again, refuses. `/home` and `/srv` are in every
 //! tree, root's, `0755`, as base-files makes them.
 //!
+//! And each hard need -- `Requires=`, `Requisite=`, `BindsTo=`, a link of a
+//! `.requires` directory -- of what the builder placed names a unit the
+//! real image holds (REQ-BUILD-794): the image's audit asks it of every
+//! build ([`atomos_engine::audit::unheld_needs`]), and only here of the
+//! packages' units the stand-in lacks.
+//!
 //! Both halves in one binary, as the apt test: with the sentinel it is the
 //! inside of a sandbox. Behind the `network` feature: it talks to a
 //! registry and a Debian mirror. The machines are built a few at a time, in
@@ -91,7 +97,10 @@ fn main() -> ExitCode {
 }
 
 /// Build every example machine, [`AT_ONCE`] at a time, and hold each one's
-/// units to the three enumerations.
+/// units to the three enumerations -- and each hard need of a unit the
+/// builder placed to a unit the image holds, as the image's audit asks it
+/// (`audit::unheld_needs`, REQ-BUILD-794), of the real image, whose
+/// packages' units the stand-in of the in-process tests lacks.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -119,6 +128,11 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
                     let said =
                         assembled_for_real(at, worker, &machine).map(|(config, mut image)| {
                             let mut refused = held(&image);
+                            refused.extend(
+                                atomos_engine::audit::unheld_needs(&image)
+                                    .iter()
+                                    .map(|carried| atomos_error::said(carried)),
+                            );
                             let (audit, broken) = audited(&config, &mut image);
                             refused.extend(audit);
                             (refused, broken)

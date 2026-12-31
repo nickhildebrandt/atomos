@@ -1253,7 +1253,7 @@ fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module:
 }
 
 /// Steps the planner does not make, each with what its refusal says.
-const NOT_MADE: [(&[(&str, &str)], &str); 17] = [
+const NOT_MADE: [(&[(&str, &str)], &str); 22] = [
     (&[], "no pool"),
     (
         &[("pool:data", "plain 1 0 internal standard wait")],
@@ -1362,6 +1362,51 @@ const NOT_MADE: [(&[(&str, &str)], &str); 17] = [
         ],
         "the mount at /srv says",
     ),
+    // A pool's key unit said of a plain pool, or by another name than the
+    // pool's (`Config::pool_key_unit`).
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("key:data", "atomos-pool-key-data.service"),
+        ],
+        "its key's unit as",
+    ),
+    (
+        &[
+            ("pool:data", "encrypted 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("key:data", "atomos-pool-key-tank.service"),
+        ],
+        "its key's unit as \"atomos-pool-key-tank.service\"",
+    ),
+    // A key's unit said of a pool the step does not carry.
+    (
+        &[
+            ("pool:data", "plain 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("key:tank", "atomos-pool-key-tank.service"),
+        ],
+        "\"key:tank\", a key's unit of a pool the step does not carry",
+    ),
+    // A dataset of the pool's own key on a pool said without the unit that
+    // loads it, and that unit said of a pool with no such dataset.
+    (
+        &[
+            ("pool:data", "encrypted 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("mount:/srv", "data\nsrv\n0\npool\nfiles\nwhy"),
+        ],
+        "which has no unit that loads it",
+    ),
+    (
+        &[
+            ("pool:data", "encrypted 1 0 internal standard wait"),
+            ("arc", "50"),
+            ("key:data", "atomos-pool-key-data.service"),
+        ],
+        "with no dataset of its key",
+    ),
 ];
 
 #[test]
@@ -1389,14 +1434,20 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ("arc", "50"),
     ])
     .expect("set up");
-    // Each key a dataset can have is read as the planner writes it.
+    // Each key a dataset can have is read as the planner writes it: the
+    // pool's own beside the unit that loads it.
     for key in ["plain", "pool", "early"] {
-        pools_set_up(&[
+        let mounted = format!("data\nsrv\n0\n{key}\nfiles\nwhy");
+        let mut inputs = vec![
             ("pool:data", "encrypted 1 0 internal standard wait"),
             ("arc", "50"),
-            ("mount:/srv", &format!("data\nsrv\n0\n{key}\nfiles\nwhy")),
-        ])
-        .unwrap_or_else(|error| panic!("{key}: {}", atomos_error::said(&error)));
+            ("mount:/srv", mounted.as_str()),
+        ];
+        if key == "pool" {
+            inputs.push(("key:data", "atomos-pool-key-data.service"));
+        }
+        pools_set_up(&inputs)
+            .unwrap_or_else(|error| panic!("{key}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -1826,6 +1877,7 @@ fn a_unit_or_table_the_tree_cannot_hold_fails_the_build_by_its_path() {
         ("pool:data", "encrypted 1 0 internal standard wait"),
         ("arc", "50"),
         ("mount:/srv", "data\nsrv\n0\npool\nfiles\nThe dataset srv"),
+        ("key:data", "atomos-pool-key-data.service"),
     ];
     storage_step_on(common::image(), &encrypted)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

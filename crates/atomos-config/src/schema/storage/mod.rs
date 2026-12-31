@@ -1726,10 +1726,36 @@ impl super::Config {
     /// declare.
     #[must_use]
     pub fn backed_up(&self, pool: &str) -> Vec<(&str, Cow<'_, str>)> {
+        self.sent_from(pool)
+            .into_iter()
+            .map(|one| (one.name, one.path))
+            .collect()
+    }
+
+    /// The datasets of the pool `pool` its backup sends, whole
+    /// ([`Self::backed_up`]).
+    fn sent_from(&self, pool: &str) -> Vec<MountedDataset<'_>> {
         self.datasets_by_kind()
             .into_iter()
             .filter(|(kept, one)| one.pool.name.value == pool && kept.is_none_or(Kept::sent))
-            .map(|(_, one)| (one.name, one.path))
+            .map(|(_, one)| one)
+            .collect()
+    }
+
+    /// The names of the datasets of the pool `pool` a restore puts back:
+    /// those it backs up ([`Self::backed_up`]) of the pool's own key
+    /// ([`Key::Pool`]) -- never the early key's, the journal's or a cluster
+    /// member's k3s's (REQ-BACKUP-162). Read by the rule the pool's key unit
+    /// is ([`Self::pool_key_unit`]): a pool a restore puts anything back on
+    /// has one. None on a pool whose datasets backed up are the early key's
+    /// alone, a router's state pool, or a plain pool: a restore there has
+    /// nothing to put back, and none is claimed of it.
+    #[must_use]
+    pub fn restored(&self, pool: &str) -> Vec<&str> {
+        self.sent_from(pool)
+            .into_iter()
+            .filter(|one| one.encrypted == Some(Key::Pool))
+            .map(|one| one.name)
             .collect()
     }
 
@@ -1739,6 +1765,24 @@ impl super::Config {
     #[must_use]
     pub fn early_key_pool(&self) -> Option<&Pool> {
         self.journal_pool().filter(|pool| pool.is_encrypted())
+    }
+
+    /// The unit that loads the pool `pool`'s own key ([`key_unit`],
+    /// Q-369), where the image has one: the pool holds a dataset of that
+    /// key ([`Key::Pool`] among [`Self::datasets`]) -- one the
+    /// configuration declares, or a project service's place -- which only
+    /// an encrypted pool's are. None where each of its datasets is the
+    /// early key's (a router's state pool, which keeps the journal and the
+    /// services' places alone, Q-399), where it is plain, and where the
+    /// configuration declares no such pool. The one answer to whether a
+    /// pool has a key unit: storage lays the unit by it, the backup orders
+    /// its acts after a pool's key by it, and the claims read it.
+    #[must_use]
+    pub fn pool_key_unit(&self, pool: &str) -> Option<String> {
+        self.datasets()
+            .iter()
+            .any(|one| one.pool.name.value == pool && one.encrypted == Some(Key::Pool))
+            .then(|| key_unit(pool))
     }
 
     /// The datasets of the state pool that keep room of their own (Q-287),

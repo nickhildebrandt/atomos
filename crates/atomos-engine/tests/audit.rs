@@ -87,6 +87,14 @@ fn kernel_tree(files: &[(&str, &str)]) -> Rootfs {
     Rootfs::seeded(entries).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// The rule of a hard need, its cases beside the rest.
+#[path = "audit/needs.rs"]
+mod needs;
+
+/// An order after a keyring's gate, whatever a drop-in says after it.
+#[path = "audit/credential_order.rs"]
+mod credential_order;
+
 /// A tree with one file in it.
 #[expect(
     clippy::disallowed_methods,
