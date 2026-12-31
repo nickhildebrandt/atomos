@@ -156,15 +156,32 @@ fn logged_in(
 }
 
 /// The answer to whether the SSH server at `address` let `account` in, by
-/// what `ssh ... id -un` did -- whether it worked, what it printed: the
-/// account the server let in, which is the raw answer where it is
-/// `account`, and all it said ([`unlogged`]) -- or why it could not be run.
+/// what `ssh ... 'id -un && cat /proc/$$/oom_score_adj'` did -- whether it
+/// worked, what it printed: the account the server let in, which is the
+/// raw answer where it is `account`, and then its shell's weight; and all
+/// it said ([`unlogged`]) -- or why it could not be run. A shell weighed
+/// below 0 fails the login: the killer would spare it before any program
+/// of the machine's.
 fn let_in_as(account: &str, address: Ipv4Addr, ran: Result<&Ran, Answer>) -> Answer {
-    match ran {
-        Ok(ran) if ran.worked && ran.printed.trim() == account => {
-            Answer::Ok(value(ran.printed.trim()))
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(unasked) => return unasked,
+    };
+    let mut lines = ran.printed.lines().map(str::trim);
+    match (
+        ran.worked,
+        lines.next(),
+        lines.next().map(str::parse::<i16>),
+    ) {
+        (true, Some(who), Some(Ok(weight))) if who == account && weight >= 0 => {
+            Answer::Ok(value(who))
         }
-        Ok(ran) => unlogged(
+        (true, Some(who), Some(Ok(weight))) if who == account => Answer::Failed(format!(
+            "{account} logged in at {address}, its shell weighed {weight} by the kernel's \
+             out-of-memory killer, below any process's 0: sshd handed it the weight of its \
+             listener"
+        )),
+        _ => unlogged(
             ran.code(),
             ran.complained(),
             format!(
@@ -172,7 +189,6 @@ fn let_in_as(account: &str, address: Ipv4Addr, ran: Result<&Ran, Answer>) -> Ans
                 ran.said.trim()
             ),
         ),
-        Err(unasked) => unasked,
     }
 }
 
@@ -416,8 +432,9 @@ mod tests {
 
     /// Verifies: M0.268, `logs-in` (Q-159). Requirement: the operator's
     /// login is made from the network's namespace with the account's one
-    /// key, no other offered, running `id -un` with no input, within one
-    /// probe's time, and its answer is the account the server let in.
+    /// key, no other offered, running `id -un` and its shell's weight with
+    /// no input, within one probe's time, and its answer is the account the
+    /// server let in.
     /// Technique: equivalence partitions of what the client did -- let the
     /// account in, was refused, could not be run -- each by an asker that
     /// records what it was asked. Oracle: ssh(1)'s options, [`PATIENCE`],
@@ -446,11 +463,10 @@ mod tests {
             "-o",
             "LogLevel=ERROR",
             "nick@192.0.2.1",
-            "id",
-            "-un",
+            "id -un && cat /proc/$$/oom_score_adj",
         ];
         for (answered, said) in [
-            (Ok((true, "nick\n", "")), Answer::Ok(value("nick"))),
+            (Ok((true, "nick\n0\n", "")), Answer::Ok(value("nick"))),
             (
                 Ok((
                     false,
@@ -503,7 +519,10 @@ mod tests {
             &["id", "-un"],
         );
         assert_eq!(argv[..6], ["ip", "netns", "exec", "probe0", "ssh", "-n"]);
-        assert_eq!(argv[argv.len() - 3..], ["root@192.0.2.1", "id", "-un"]);
+        assert_eq!(
+            argv[argv.len() - 2..],
+            ["root@192.0.2.1", "id -un && cat /proc/$$/oom_score_adj"]
+        );
     }
 
     /// Verifies: M0.268 (a passing claim keeps its evidence), `logs-in`
@@ -518,7 +537,27 @@ mod tests {
             let ran = ran(worked, printed, complained).expect("the stand-in ran");
             let_in_as("admin", address, Ok(&ran))
         };
-        assert_eq!(at(true, "admin\n", ""), Answer::Ok(value("admin")));
+        assert_eq!(at(true, "admin\n0\n", ""), Answer::Ok(value("admin")));
+        assert_eq!(at(true, "admin\n200\n", ""), Answer::Ok(value("admin")));
+        // A shell that inherited sshd's listener's weight, out of the
+        // killer's reach: a login, and a failed claim (decision 0354).
+        assert_eq!(
+            at(true, "admin\n-1000\n", ""),
+            Answer::Failed(
+                "admin logged in at 192.168.10.1, its shell weighed -1000 by the kernel's \
+                 out-of-memory killer, below any process's 0: sshd handed it the weight of its \
+                 listener"
+                    .to_owned()
+            )
+        );
+        // No weight said: no login as the operator's is.
+        assert_eq!(
+            at(true, "admin\n", ""),
+            Answer::Failed(
+                "admin did not log in at 192.168.10.1 with the key the build made: admin"
+                    .to_owned()
+            )
+        );
         assert_eq!(
             at(true, "root\n", ""),
             Answer::Failed(
