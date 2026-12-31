@@ -297,7 +297,7 @@ key. So the summary names every entry, with how to change it:
 
 A person who vouched for the recovery key may still hold its paper. They
 are removed only with `--rotate-recovery`, which replaces the recovery key
-first: shown, or written to a file, its blank sheet first with
+first: shown, or written to a file, its emergency sheet first with
 `--blank-sheet-output`, and typed back from the paper. Every
 other removal reminds you to replace the recovery key if the
 person ever saw it. What they signed of the recovery key, its replacements,
@@ -411,12 +411,18 @@ with nothing made. If the project file or the vault cannot be written, the
 file is removed again and both are put back as they were.
 
 `--blank-sheet-output <file>`, given to the command that shows the words,
-writes their blank sheet to a file that must not exist yet, before the
-words are shown -- the title and 27 numbered boxes, no word -- for any
-printer. The words go in by hand, never through a printer, as a printer's spool keeps what it
-prints. Nobody and no window asks you for them: to recover, an
-administrator types them into `atomos admin add --recovery` on their own
-computer.
+writes their emergency sheet to a file that must not exist yet, before
+the words are shown: a file of PDF for any printer, on A4 or Letter, that
+says the project's name, domain and root, holds the 27 numbered boxes
+empty and says where the paper is kept, with the cold-start card on pages
+of its own after it ([When everything was off](when-everything-was-off.md)).
+The words go in by hand, never through a printer, as a printer's spool
+keeps what it prints. Each print is recorded in the project's file, signed
+by you, and `atomos validate`, `build` and `test` say
+`emergency-sheet-outdated` once the project's name, domain or root is no
+longer what the sheet says. Nobody and no window asks you for the words:
+to recover, an administrator types them into `atomos admin add --recovery`
+on their own computer.
 
 ### Admitting an administrator with it
 
@@ -461,7 +467,7 @@ use is said again.
 `atomos key rotate recovery` replaces the recovery key, for example where
 the old paper may have been seen:
 
-- The new key is shown, or written to a file, with its blank sheet first
+- The new key is shown, or written to a file, with its emergency sheet first
   under `--blank-sheet-output`, and typed back from the paper, as when it
   was made.
 - You vouch for the new key with yours.

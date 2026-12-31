@@ -599,21 +599,7 @@ fn picture_faults(
         }
     }
     for (section, row) in &front.awaiting {
-        let why = if rows.dropped.contains(row) {
-            Some("was dropped or changed")
-        } else {
-            match rows
-                .done
-                .get(row)
-                .map(|done| done.as_deref().and_then(atomos_roadmap::share))
-            {
-                None => Some("is no row of the roadmap"),
-                Some(None) => Some("says no share in per cent in its Done"),
-                Some(Some(100)) => Some("is done"),
-                Some(Some(_)) => None,
-            }
-        };
-        if let Some(why) = why {
+        if let Some(why) = unbuilt(rows, row) {
             faults.push(format!(
                 "{at}: `awaiting` holds \"{section}\" for {row}, which {why}: show the section \
                  as it is now, and take it off `awaiting`"
@@ -621,6 +607,26 @@ fn picture_faults(
         }
     }
     faults
+}
+
+/// Why `row` of the roadmap `rows` no longer carries what a page says is
+/// not built yet -- dropped or changed, no row, no share in its Done, or
+/// done -- or nothing where it still does: what an `awaiting` row and a
+/// card's mark are held to.
+pub(super) fn unbuilt(rows: &crate::site::Roadmap, row: &str) -> Option<&'static str> {
+    if rows.dropped.contains(row) {
+        return Some("was dropped or changed");
+    }
+    match rows
+        .done
+        .get(row)
+        .map(|done| done.as_deref().and_then(atomos_roadmap::share))
+    {
+        None => Some("is no row of the roadmap"),
+        Some(None) => Some("says no share in per cent in its Done"),
+        Some(Some(100)) => Some("is done"),
+        Some(Some(_)) => None,
+    }
 }
 
 /// Whether a link from the page at `path` is to a page of the manual
