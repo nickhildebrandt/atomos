@@ -40,6 +40,12 @@ use crate::policy::keys::KeyKind;
 /// is made: a day, which no test outlives.
 const VALID: i64 = 24 * 60 * 60;
 
+/// How long before it is made a [`Server`]'s certificate begins, in
+/// seconds: a day. One that began the second it was made was found not
+/// yet valid by a client whose clock read that second a moment behind
+/// (2026-12-31, a floor run's feeds).
+const BEGUN: i64 = 24 * 60 * 60;
+
 /// A TLS server under a certificate of its own for one name, speaking as
 /// atomos's servers speak to the outside ([`crate::policy::TLS_SERVING`]): TLS 1.3
 /// alone, the highest post-quantum exchange and the middle one, under the
@@ -62,8 +68,9 @@ impl fmt::Debug for Server {
 }
 
 impl Server {
-    /// A server for `name`, under a certificate its own key signs, valid for
-    /// a day from now: one for a world a test stands up itself.
+    /// A server for `name`, under a certificate its own key signs, valid
+    /// from a day before now to a day after: one for a world a test stands
+    /// up itself.
     ///
     /// # Errors
     ///
@@ -254,9 +261,9 @@ pub(super) fn sites_of(certificate: &X509Ref) -> Vec<String> {
 
 /// The test's server's certificate for `name`, signed by its own `key`:
 /// `name` its subject's common name and its one DNS name, a leaf, valid
-/// for [`VALID`] from now. A world's server, not one of a project's: the
-/// one encoder makes it here, below `atomos-pki`'s profiles, which this
-/// crate cannot reach (decision 0346).
+/// from [`BEGUN`] before now to [`VALID`] after it. A world's server, not
+/// one of a project's: the one encoder makes it here, below `atomos-pki`'s
+/// profiles, which this crate cannot reach (decision 0346).
 pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Refused> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -271,7 +278,7 @@ pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Ref
         &Request {
             subject: Some(name),
             serial: Serial::Fixed(1),
-            from: now,
+            from: now.saturating_sub(BEGUN),
             until: now.saturating_add(VALID),
             role: Role::Leaf,
             usage: None,
