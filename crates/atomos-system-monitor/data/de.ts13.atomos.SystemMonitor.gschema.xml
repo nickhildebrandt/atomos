@@ -3,7 +3,7 @@
 <!-- Ported from GNOME System Monitor's settings schema (src/org.gnome.gnome-system-monitor.gschema.xml.in,
      main at d464bed8): the page shown, whose processes are listed, the preferences (the three
      update intervals, smooth refresh, the kill dialog's switch, the CPU share's division, the
-     graphs' points, curves, stacking and scale, the units of memory and of the network), the
+     graphs' points, curves, stacking and scale), the
      graphs' colours and the two tables' columns, each with upstream's choices, defaults and
      summaries where upstream has the key. Upstream's window-width, window-height and
      maximized are not ported: the compositor keeps every window's place and size (decision
