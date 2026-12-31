@@ -5,7 +5,12 @@ block (roadmap M9.20, M9.64, part 1), for the coordinator's review ·
 **Paragraphs:** §5, §7, §11e · **Builds on:** Q-385, Q-383,
 [0098](0098-versions-pushed-without-a-management-server.md),
 [0100](0100-no-implicit-choices.md), the owner's principle of 2026-12-23
-04:23 (D-20261223-0423-2, D-20261223-0423-3), M9.60
+04:23 (D-20261223-0423-2, D-20261223-0423-3), M9.60 · **Amended by:**
+[0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+(2026-12-30: items 6 to 9: halts from the machines' reports, the course
+carried out by assignments, not pushes; no profile chosen from an intake
+item and no deadline of a plan's own, the class computed per machine;
+`restart_within(_exploited)` the `updates.restart` block)
 
 ## Context
 
@@ -147,6 +152,34 @@ profile; nothing built one.
    An entry that does not apply, or changes nothing, makes the record none
    of the plan's; polling that changes nothing adds nothing to it. This is
    what lets the level-triggered executor take the same steps.
+
+> **Amended 2026-12-30** ([decision
+> 0449](0449-the-update-path-machines-fetch-and-the-device-judges.md),
+> items 2, 7, 8 and 12; D-20261229-2152-3, D-20261229-2152-23,
+> D-20261229-2350-5; the coordinator's ruling of 2026-12-30 09:25,
+> simpler-r28 point 5 (a) and (d)): **items 6 to 9.** Machines of a
+> project with a plane fetch, and nothing is pushed to them: where items
+> 7, 8 and 9 say a wave is pushed, its machines are handed their
+> assignments (an offer, then an activation, carried on the register's
+> stream), and the course's entries are assignments made, held or
+> withdrawn, not pushes. A halt comes from the machines' own reports over
+> the stream -- a fall-back, a claim against the cohort, a missed arrival
+> -- and those failure reports stay in the project (D-20261229-2152-23).
+> Item 6's two deadlines, `updates.restart_within` and
+> `updates.restart_within_exploited`, become the one `updates.restart`
+> block of decision 0449 item 7 (`exploited`, `security`, `ordinary`), and
+> the deadline a machine is held to is the `restart_by` it computes itself
+> from that block and its own class. Item 6's choice of `emergency` for a
+> version whose intake item was urgent, and its profile naming "which of
+> the project's two deadlines the version is signed with", are struck by
+> decision 0449 item 8: the class is computed per machine from signed
+> facts, so no profile is chosen from an intake item and a plan carries no
+> urgency and no deadline of its own. A version's waves follow its class
+> (decision 0449 item 12: a `security` or `exploited` version proven by
+> the canaries' shorter frame, an `ordinary` one by natural restarts), and
+> item 7's "version's deadline ... as its manifest signs it" is each
+> machine's own `restart_by`; the `restart_by` an assignment carries is
+> the plane's view only, which the device compares with its own.
 
 ## Consequences
 

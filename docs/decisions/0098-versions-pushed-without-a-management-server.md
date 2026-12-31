@@ -1,6 +1,8 @@
 # 0098 -- Versions pushed without a Management Server: `atomos publish`, hop by hop
 
-**Date:** 2026-12-16 · **Status:** amended; accepted (the owner's decision
+**Date:** 2026-12-16 · **Status:** superseded in part; the push to a
+machine of a project with a management plane, and its receiver there, by
+decision 0449 (2026-12-30); amended; accepted (the owner's decision
 by voice, 2026-12-16; the transport mutual TLS, the owner's decision the
 same day, which withdrew the SSH client's exception -- Q-462; pushable by
 default, the coordinator's answer the same day, Q-463); amended the same day
@@ -19,7 +21,11 @@ release`) · **Amended by:** [0100](0100-no-implicit-choices.md);
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 (2026-12-25: a VM set's instance is replaced, never pushed to);
 [0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, recorded 2026-12-30: the receiver's
-vault key and its pin go, the machine judged by its device proof)
+vault key and its pin go, the machine judged by its device proof) ·
+**Superseded in part by:**
+[0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+(2026-12-30: with a plane nothing is pushed and no receiver listens; a
+version reaches a machine by its assignment, fetched, or by the stick)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. `atomos-update-clock.service` asks the kernel whether the clock is set (`atomos-time wait`), which the time service's steerer marks only from sources that met the quorum, in place of asking chrony; the rule -- no judgement without a clock set by a source that proved who it is -- stands as written.
 
@@ -91,6 +97,41 @@ vault key and its pin go, the machine judged by its device proof)
 > connections in turn -- its report, its push, each report it asks while
 > it waits -- so another's may come between them, and the one refused asks
 > again.
+
+> **Superseded in part 2026-12-30** by [decision
+> 0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+> (D-20261229-2152-3, D-20261229-2152-4, D-20261229-2358-4,
+> D-20261229-2350-5 item 3 as the coordinator amended it on 2026-12-30
+> 09:25, D-20261230-0028, D-20261230-0623-5): **on a machine of a project
+> with a management plane the push and its receiver end.** Such a machine
+> fetches: a version reaches it by its assignment, which arrives on the
+> register's stream, or by the stick. At the offer the machine fetches the
+> version from its site's relay, or from the plane where there is none,
+> and writes it into the free slot then, in the background, as every
+> machine does, with a plane or without; at activation the version is
+> judged once more (the owner's withdrawal, the manifest's expiry, the TPM
+> floor) before its boot entry is placed, and the next restart switches
+> to it. No machine with a plane listens for updates (D-20261230-0028),
+> and the receiver, `updates.reachable_from` and `atomos publish`'s push
+> sender go there with the commit that brings the fetching
+> (04-updatefetch). The manual path
+> (REQ-UPDATE-168: an outage of the plane never blocks a security update)
+> is an assignment an administrator signs with their own key and places
+> where the machine already fetches (its relay) or on the stick, never
+> handed in through a listener (D-20261229-2152-3 as amended at 23:58;
+> D-20261230-0028). A machine without a plane takes a version by the four
+> ways of D-20261229-2358-4: from the store its project sets up, from the
+> live Setup, by an administrator's command on the machine from a file,
+> or handed from the administrator's project by the command line over the
+> network. The fourth goes over atomos's own mutual TLS to the machine's
+> receiver, where the project switches it on, never over SSH
+> (D-20261230-1813-11); the receiver below stands on such a machine only
+> where its project switches it on. `risk_quorum` stays,
+> valid in an administrator-signed assignment only (decision 0449 item 2).
+> Below, "exactly two ways" is read so: with a plane, the assignment
+> fetched or the stick; without one, the four ways above, the push this
+> record describes standing only where the project switches the receiver
+> on.
 
 ## Context
 
