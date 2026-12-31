@@ -1475,6 +1475,7 @@ dependencies = [
  "atomos-location",
  "atomos-login",
  "atomos-machine-ledger",
+ "atomos-machine-record",
  "atomos-matching",
  "atomos-mdns",
  "atomos-metadata",
@@ -1860,6 +1861,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-layer-memory",
+ "atomos-machine-record",
  "atomos-output",
  "atomos-quantity-notation",
  "atomos-syscall",
@@ -1875,6 +1877,7 @@ dependencies = [
 name = "atomos-init-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-fat",
  "atomos-hexadecimal",
  "atomos-layer-memory",
  "thiserror",
@@ -2102,6 +2105,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-machine-record",
  "atomos-namespace",
  "atomos-output",
  "atomos-peer",
@@ -2249,6 +2253,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
  "atomos-ledger",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-machine-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-fat",
  "thiserror",
 ]
 
@@ -2960,6 +2972,7 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-init",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-mounts",
  "atomos-quantity-notation",
@@ -4064,10 +4077,12 @@ dependencies = [
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fat",
  "atomos-hexadecimal",
  "atomos-init-interface",
  "atomos-json",
  "atomos-ledger",
+ "atomos-machine-record",
  "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall-process",
