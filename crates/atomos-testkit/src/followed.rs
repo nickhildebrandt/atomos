@@ -25,7 +25,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::timeout::Timeout;
+use crate::timeout::{Deadline, Timeout};
 
 /// A program followed line by line.
 #[derive(Debug)]
@@ -108,7 +108,32 @@ impl Followed {
     /// The first line said from the last wait's on that `holds` holds of,
     /// as the program says it, by `deadline`; none where the deadline
     /// passed first, or the program's output ended.
-    pub fn until(
+    ///
+    /// Its bound is a category, never a bare instant (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::followed::Followed;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |followed: &mut Followed| followed.until(Deadline::after(Timeout::Answer), |_| true);
+    /// ```
+    ///
+    /// and the same with a bare instant in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::followed::Followed;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |followed: &mut Followed| followed.until(Instant::now(), |_| true);
+    /// ```
+    pub fn until(&mut self, deadline: Deadline, holds: impl FnMut(&str) -> bool) -> Option<String> {
+        self.until_by(deadline.instant(), holds)
+    }
+
+    /// [`Followed::until`] by any instant: [`Followed::line`]'s bound, and
+    /// its tests', which no category is.
+    fn until_by(
         &mut self,
         deadline: Instant,
         mut holds: impl FnMut(&str) -> bool,
@@ -131,6 +156,25 @@ impl Followed {
     /// The first line said from the last wait's on that `holds` holds of,
     /// waited for `within`.
     ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::followed::Followed;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |followed: &mut Followed| followed.line("x", Timeout::Answer, |_| true);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::followed::Followed;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |followed: &mut Followed| followed.line("x", Duration::ZERO, |_| true);
+    /// ```
+    ///
     /// # Panics
     ///
     /// Where no such line is said within `within`, or before the program's
@@ -139,11 +183,22 @@ impl Followed {
     pub fn line(
         &mut self,
         waited_for: &str,
+        within: Timeout,
+        holds: impl FnMut(&str) -> bool,
+    ) -> String {
+        self.line_by(waited_for, within.duration(), holds)
+    }
+
+    /// [`Followed::line`] with a bound of any length: its tests show a
+    /// bound of none, which no category is.
+    pub(crate) fn line_by(
+        &mut self,
+        waited_for: &str,
         within: Duration,
         holds: impl FnMut(&str) -> bool,
     ) -> String {
         let deadline = Instant::now() + within;
-        self.until(deadline, holds).unwrap_or_else(|| {
+        self.until_by(deadline, holds).unwrap_or_else(|| {
             panic!(
                 "{} said no line of {waited_for} within {within:?}; it said:\n{}\n{}",
                 self.what,
@@ -199,7 +254,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::Followed;
-    use crate::timeout::Timeout;
+    use crate::timeout::{Deadline, Timeout};
 
     /// `cat` of the named pipe at `pipe`: the program followed, saying each
     /// line as the test writes it there, its output ended as the test
@@ -229,7 +284,7 @@ mod tests {
             .open(&pipe)
             .expect("the pipe opened");
         said.write_all(b"first\n").expect("said");
-        let bound = Timeout::Answer.duration();
+        let bound = Timeout::Answer;
         assert_eq!(
             followed.line("the first", bound, |line| line == "first"),
             "first"
@@ -244,7 +299,7 @@ mod tests {
             "third"
         );
         assert!(
-            started.elapsed() < bound,
+            started.elapsed() < bound.duration(),
             "woken by the line, not the bound"
         );
         assert_eq!(followed.heard(), ["first", "second", "third"]);
@@ -253,9 +308,9 @@ mod tests {
             "second"
         );
         drop(saying.join().expect("the lines said"));
-        let far = Instant::now() + bound;
+        let far = Deadline::after(bound);
         assert_eq!(followed.until(far, |_| true), None, "its output ended");
-        assert!(Instant::now() < far, "ended by its end, not the bound");
+        assert!(!far.passed(), "ended by its end, not the bound");
     }
 
     /// The breaker of the bound: a line never said fails the wait, which
@@ -269,7 +324,7 @@ mod tests {
             relaying(std::path::Path::new("/nonexistent/said")),
         );
         let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            followed.line("a line never said", Duration::ZERO, |_| true)
+            followed.line_by("a line never said", Duration::ZERO, |_| true)
         }))
         .expect_err("never said");
         let message = failed.downcast_ref::<String>().expect("a message").clone();
@@ -281,7 +336,7 @@ mod tests {
         // Its output's end, its own: what it said on its standard error
         // before it ended is all there once it is stopped.
         assert_eq!(
-            followed.until(Instant::now() + Timeout::Answer.duration(), |_| true),
+            followed.until(Deadline::after(Timeout::Answer), |_| true),
             None
         );
         followed.stop();
