@@ -1000,6 +1000,7 @@ pub(crate) fn told(made: &[Made], summary: &mut Summary) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::path::Path;
 
     use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
@@ -1849,17 +1850,31 @@ mod tests {
         }
     }
 
-    /// The machine `name`'s references to a vault-held issuing intermediate,
-    /// each held to its one user: the clock's NTS keys (decision 0392, a debt
-    /// against Q-343 and Q-489 until the intermediate is born in the
-    /// machine's TPM, M4.207) -- what names one is the machine's providing
-    /// network, and only where its clock serves under a certified name.
+    /// The users a vault-held issuing intermediate may have (decision 0392
+    /// point 2, as amended 2027-01-01; a debt against Q-343 and Q-489 until
+    /// the intermediate is born in the machine's TPM, M4.207), each as the
+    /// module whose step names it and that step's input: the time server's
+    /// NTS key exchange, and the resolver's front over TLS.
+    const INTERMEDIATE_USERS: [(&str, &str); 2] =
+        [("time", "issuing"), ("networks", "served_issuing")];
+
+    /// The users of `config`'s vault-held issuing intermediate, read from
+    /// what the build plans of it: every step of every module whose input
+    /// names an issuing intermediate's entry, as its module and that input.
+    /// A module's run is given its step's inputs alone, so a module that
+    /// issues from the intermediate names it there, and the keyring's
+    /// `issue` line it writes is written of that input. The time service's
+    /// step names it wherever the machine serves time, and writes its line
+    /// only where it serves NTS under certified names (its input `nts` not
+    /// empty): a user there alone. Each named is the machine's own, and its
+    /// configuration names the entry from its providing network alone.
     fn intermediate_users(
+        registry: &atomos_modulekit::registry::Registry,
         example: &Path,
         name: &str,
         config: &atomos_config::schema::Config,
-    ) -> Vec<String> {
-        let mut users = Vec::new();
+    ) -> BTreeSet<(String, String)> {
+        let own = atomos_config::schema::vault::issuing_entry(&config.name.value);
         for reference in config.references() {
             if reference
                 .entry
@@ -1869,20 +1884,100 @@ mod tests {
                     (reference.field, &*reference.entry),
                     (
                         atomos_config::schema::secret_floor::SecretField::NetworksRole,
-                        &*atomos_config::schema::vault::issuing_entry(&config.name.value)
+                        own.as_str()
                     ),
                     "{}: {name}",
                     example.display()
                 );
-                assert!(
-                    atomos_config::schema::time::certified_names(config).is_some(),
-                    "{}: {name} names its intermediate and serves no NTS",
-                    example.display()
-                );
-                users.push(format!("{name}:{}", reference.field));
+            }
+        }
+        let generated = atomos_modulekit::material::Generated::unknown();
+        let mut users = BTreeSet::new();
+        for module in registry.ordered() {
+            let Some(legacy) = module.legacy() else {
+                continue;
+            };
+            let planned = legacy.steps(config, &generated);
+            let steps = planned.unwrap_or_else(|error| {
+                panic!(
+                    "{}: {name}: {}: {}",
+                    example.display(),
+                    module.id(),
+                    atomos_error::said(&error)
+                )
+            });
+            for step in steps {
+                if step.module == atomos_modules::time::ID
+                    && step.inputs.get("nts").is_none_or(String::is_empty)
+                {
+                    continue;
+                }
+                for (input, said) in &step.inputs {
+                    let named: Vec<&str> = said
+                        .split([' ', ',', '\t', '\n'])
+                        .filter(|word| word.starts_with(atomos_pki::authority::ISSUING_ENTRY))
+                        .collect();
+                    if named.is_empty() {
+                        continue;
+                    }
+                    assert_eq!(
+                        named,
+                        [own.as_str()],
+                        "{}: {name}: {}'s {input}",
+                        example.display(),
+                        step.module
+                    );
+                    users.insert((step.module.to_string(), input.clone()));
+                }
             }
         }
         users
+    }
+
+    /// The entries of the CA (`ca_`) the vault of the machine `name` holds,
+    /// brought up to date from the project's vault `theirs` as a build
+    /// brings it: what the build derives, alone -- the entries a person sets
+    /// are no part of the CA. Each read as a certificate issued, and none
+    /// `the_root`. None where the machine has no vault.
+    fn held_of_the_ca(
+        read: &crate::reading::Resolution,
+        asking: &Asking,
+        theirs: &project::Vault,
+        (name, config): (&str, &atomos_config::schema::Config),
+        the_root: &dyn Fn(&[u8]) -> bool,
+    ) -> Vec<String> {
+        if config.vault.is_none() {
+            return Vec::new();
+        }
+        let wanted = config
+            .references()
+            .into_iter()
+            .filter(|reference| theirs.holds(&reference.entry))
+            .map(|reference| {
+                let reason = crate::vault::Reason {
+                    place: config.place_of(reference.field, reference.at),
+                    floor: None,
+                };
+                (reference.entry.to_string(), vec![reason])
+            })
+            .collect();
+        let own = crate::vault::of_the_machine(read, asking, name, &wanted).expect("its vault");
+        let opened = atomos_vault::Vault::open(&own.written, &own.passphrase).expect("opens");
+        let mut of_the_ca = Vec::new();
+        for held in atomos_vault::Vault::names(&own.written).expect("names") {
+            let entry = opened.get(&held).expect("held");
+            assert!(
+                !the_root(entry.expose_secret()),
+                "{name}'s {held} is the root"
+            );
+            if held.starts_with("ca_") {
+                if let Err(error) = atomos_pki::authority::Issued::read(entry.expose_secret()) {
+                    panic!("{name}'s {held}: {}", atomos_error::said(&error));
+                }
+                of_the_ca.push(held);
+            }
+        }
+        of_the_ca
     }
 
     /// The example project `example` copied into a directory of the
@@ -1906,16 +2001,27 @@ mod tests {
         (at, project, key)
     }
 
+    /// Verifies: REQ-VAULT-364. Technique: exhaustive over the example
+    /// projects (C-DOCS-2's examples, every machine of each), through what a
+    /// build does -- the keys derived into the project's vault, then the
+    /// machine's own vault brought up to date from it, and the steps the
+    /// modules plan of the machine. Oracle: Q-485 -- the root's key is in
+    /// the administrators' vault alone; what a machine's vault holds of the
+    /// CA reads as an intermediate and never as a root (a certificate its
+    /// own key signed, RFC 5280 section 6.1) -- and decision 0392 point 2,
+    /// as amended 2027-01-01: the intermediate's users are the time
+    /// server's NTS key exchange and the resolver's front over TLS, and no
+    /// third; a machine carries it exactly where it has a user, and every
+    /// machine that serves DNS over TLS carries it.
     #[test]
-    fn every_example_machine_s_vault_holds_intermediates_for_nts_alone_and_never_the_root() {
-        // Technique: exhaustive over the example projects (C-DOCS-2's
-        // examples, every machine of each), through what a build does --
-        // the keys derived into the project's vault, then the machine's own
-        // vault brought up to date from it. Oracle: Q-485 -- the root's key
-        // is in the administrators' vault alone; what a machine's vault
-        // holds of the CA reads as an intermediate and never as a root (a
-        // certificate its own key signed, RFC 5280 section 6.1).
+    fn every_example_machine_s_vault_holds_intermediates_for_nts_and_dns_over_tls_alone_and_never_the_root()
+     {
         let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let registry = atomos_modules::registry().expect("the modules");
+        let allowed: BTreeSet<(String, String)> = INTERMEDIATE_USERS
+            .iter()
+            .map(|(module, input)| ((*module).to_owned(), (*input).to_owned()))
+            .collect();
         let mut issuing = Vec::new();
         let mut users = Vec::new();
         let mut names = std::fs::read_dir(&examples)
@@ -1968,49 +2074,29 @@ mod tests {
                 );
             }
             for (name, config) in &machines {
-                users.extend(intermediate_users(&example, name, config));
-                if config.vault.is_none() {
-                    continue;
-                }
-                // What the build derives, alone: the entries a person sets
-                // are no part of the CA.
-                let wanted = config
-                    .references()
-                    .into_iter()
-                    .filter(|reference| theirs.holds(&reference.entry))
-                    .map(|reference| {
-                        let reason = crate::vault::Reason {
-                            place: config.place_of(reference.field, reference.at),
-                            floor: None,
-                        };
-                        (reference.entry.to_string(), vec![reason])
-                    })
-                    .collect();
-                let own =
-                    crate::vault::of_the_machine(&read, &asking, name, &wanted).expect("its vault");
-                let opened =
-                    atomos_vault::Vault::open(&own.written, &own.passphrase).expect("opens");
-                for held in atomos_vault::Vault::names(&own.written).expect("names") {
-                    let entry = opened.get(&held).expect("held");
-                    assert!(
-                        !the_root(entry.expose_secret()),
-                        "{}: {name}'s {held} is the root",
-                        example.display()
-                    );
-                    if held.starts_with("ca_") {
-                        atomos_pki::authority::Issued::read(entry.expose_secret()).unwrap_or_else(
-                            |error| panic!("{name}'s {held}: {}", atomos_error::said(&error)),
-                        );
-                        issuing.push(format!("{name}:{held}"));
-                    }
-                }
+                let at = format!("{}: {name}", example.display());
+                let used = intermediate_users(&registry, &example, name, config);
+                assert!(used.is_subset(&allowed), "{at}: a third user: {used:?}");
+                let held = held_of_the_ca(&read, &asking, &theirs, (name, config), &the_root);
+                let own = atomos_config::schema::vault::issuing_entry(&config.name.value);
+                let carried = held.contains(&own);
+                // The border: no machine carries one for nothing, or for
+                // DNS over TLS alone.
+                assert_eq!(carried, !used.is_empty(), "{at}: {held:?}, {used:?}");
+                assert!(
+                    carried || atomos_config::schema::dns::served_names(config).is_none(),
+                    "{at} serves DNS over TLS and carries no intermediate"
+                );
+                issuing.extend(held.into_iter().map(|held| format!("{name}:{held}")));
+                users.push(used);
             }
         }
-        // Not vacuous: the examples' routers serve the time over NTS.
+        // Not vacuous: the examples' routers serve the time over NTS, and
+        // one of them names over TLS from the same intermediate.
         assert!(!issuing.is_empty(), "no example machine issues");
         assert!(
-            !users.is_empty(),
-            "no example machine names an intermediate"
+            users.iter().any(|used| *used == allowed),
+            "no example machine has both users: {users:?}"
         );
     }
 

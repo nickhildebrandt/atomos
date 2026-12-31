@@ -411,23 +411,32 @@ fn read_asked(said: &str) -> Option<Vec<atomos_config::schema::dns::ProjectResol
 /// the project's resolvers for ([`Config::project_zones`]), where it asks
 /// any; and, where it serves the DNS of networks it runs, the names it
 /// serves DNS over TLS under, on its addresses there and to those networks
-/// (Q-634).
+/// (Q-634), and the intermediate its certificate is issued from where the
+/// machine carries one for its clock -- which the configuration refuses a
+/// machine that serves DNS over TLS not to (decision 0392 point 2, as
+/// amended 2027-01-01).
 fn of_the_project(step: Step, config: &Config) -> Step {
     let step = match atomos_config::schema::dns::served_names(config) {
-        Some(names) => step
-            .with(SERVED_OVER_TLS, names.join(","))
-            .with(
-                SERVED_ON,
-                atomos_config::schema::dns::served_addresses(config).join(" "),
-            )
-            .with(
-                SERVED_TO,
-                atomos_config::schema::dns::served_networks(config).join(" "),
-            )
-            .with(
-                SERVED_ISSUING,
-                atomos_config::schema::vault::issuing_entry(&config.name.value),
-            ),
+        Some(names) => {
+            let step = step
+                .with(SERVED_OVER_TLS, names.join(","))
+                .with(
+                    SERVED_ON,
+                    atomos_config::schema::dns::served_addresses(config).join(" "),
+                )
+                .with(
+                    SERVED_TO,
+                    atomos_config::schema::dns::served_networks(config).join(" "),
+                );
+            if atomos_config::schema::vault::carries_issuing(config) {
+                step.with(
+                    SERVED_ISSUING,
+                    atomos_config::schema::vault::issuing_entry(&config.name.value),
+                )
+            } else {
+                step
+            }
+        }
         None => step,
     };
     let step = if config
