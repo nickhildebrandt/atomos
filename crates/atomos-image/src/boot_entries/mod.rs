@@ -445,7 +445,7 @@ pub fn started<'m>(
 /// `pattern`, as a `default` line or a variable names one (`efi_fnmatch`
 /// in `src/boot/efi-string.c`, the pattern folded to lower case first by
 /// `config_load_defaults`): the pattern read as systemd-boot reads it
-/// ([`shell_pattern`]) and matched by the one matcher of shell patterns,
+/// (`shell_pattern`) and matched by the one matcher of shell patterns,
 /// `atomos-fnmatch`, in steps the lengths bound, never exponential in its
 /// stars (roadmap M0.560).
 #[must_use]

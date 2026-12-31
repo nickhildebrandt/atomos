@@ -449,7 +449,7 @@ pub(crate) fn declared_as(declared: Option<&Declared>) -> String {
 /// asking is pure, so a second asking says what the first said, and asking
 /// the firewall proves its ruleset, the most of what planning a machine
 /// costs. What the modules declare is composed of the facts each of those
-/// knows ([`facts`]), the files of the project and the pins among them.
+/// knows (`facts`), the files of the project and the pins among them.
 #[derive(Debug, Clone)]
 pub struct Answers {
     /// The configuration asked.

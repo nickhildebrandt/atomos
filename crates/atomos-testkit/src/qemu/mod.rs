@@ -639,7 +639,7 @@ impl Machine {
     /// [`machine::Machine::arguments`] says, by its absolute path, never
     /// along `PATH`, started in the description's directory, which its
     /// sockets are named in and reached through, with an environment
-    /// written whole ([`cleared_environment`]): nothing of the
+    /// written whole (`cleared_environment`): nothing of the
     /// test's own -- `ATOMOS_BLESS` among it -- reaches the machine or what
     /// it draws; what QEMU says goes to `qemu.log` in `workspace`. A
     /// machine described as held

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The places of its own a test job of the run runs its tests in
-//! ([`places`]): a temporary directory and a home below the run's
-//! temporary directory, told the job's program ([`placed`]), and a
-//! directory in [`SHARED_MEMORY`] for its tests' sockets, each removed as
+//! (`places`): a temporary directory and a home below the run's
+//! temporary directory, told the job's program (`placed`), and a
+//! directory in `SHARED_MEMORY` for its tests' sockets, each removed as
 //! the job ends; and what the run says of them once
-//! ([`temporary_said`]). Split from [`crate::run`], which holds each job
+//! (`temporary_said`). Split from [`crate::run`], which holds each job
 //! to its end and hands it these.
 
 use std::os::unix::fs::PermissionsExt as _;

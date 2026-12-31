@@ -351,7 +351,7 @@ impl Document {
     /// Whether the last load showed bytes as their codes, `\00` or `\89`:
     /// GTK's text buffer holds no NUL, and a save would write the codes in
     /// their place, so the document is read-only -- its edits stopped
-    /// ([`Self::is_locked`]) and its own file never saved over
+    /// (`Self::is_locked`) and its own file never saved over
     /// ([`Self::save`]); a copy elsewhere is asked about first (the
     /// coordinator's ruling on U+0000, 2026-12-29 20:1x).
     #[must_use]

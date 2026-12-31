@@ -729,7 +729,7 @@ impl Caller {
     /// The unit of the system's service manager whose own group holds the
     /// process, as [`Caller::system_unit`] says it, and the program it runs
     /// (`<processes>/<pid>/exe`), both read under `processes` (`/proc` on a
-    /// machine) and still there once read ([`alive`]): a program judged by
+    /// machine) and still there once read (`alive`): a program judged by
     /// what it runs is the process that connected, never one that took its
     /// number after it ended.
     ///

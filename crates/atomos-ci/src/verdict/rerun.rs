@@ -46,7 +46,7 @@ fn runs() -> PathBuf {
 }
 
 /// The runs' directory of the repository at `root`, `target/ci` beneath
-/// its target directory, as a run places it ([`crate::task::run_directory`]).
+/// its target directory, as a run places it (`crate::task::run_directory`).
 #[must_use]
 pub fn runs_of(root: &Path) -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR")

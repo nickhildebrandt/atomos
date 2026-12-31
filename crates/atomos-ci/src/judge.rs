@@ -690,7 +690,7 @@ enum Place {
 /// (the coordinator's ruling of 2026-12-26 on the review of commitperunit,
 /// finding 1; measurement 0437). A stage held per unit
 /// ([`Unit::per_unit`]: the secrets scan) is held above the most to the
-/// steeper of that line and its runs' own time a unit ([`Levels::raised`]),
+/// steeper of that line and its runs' own time a unit (`Levels::raised`),
 /// every level to at least the time a unit the repository accepts, and
 /// three of its runs more than twice their level never move it (decision
 /// 0358, amended 2026-12-31): a scan more than twice as slow a file stays
