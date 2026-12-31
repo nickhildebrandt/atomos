@@ -372,6 +372,7 @@ fn unchanged<'a>(unit: &'a str, because: &'a [&'a str]) -> Changed<'a> {
         reloaded: &[],
         reload_cleared: false,
         logs: None,
+        out_of_memory: None,
     }
 }
 

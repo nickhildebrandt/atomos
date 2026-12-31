@@ -700,6 +700,7 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
     systemd::change(
         build.image,
         &systemd::Changed {
+            out_of_memory: None,
             unit: SUPPLICANT.unit,
             slice: None,
             name: "20-atomos-no-reload",
@@ -813,6 +814,7 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
             reloaded: &[],
             reload_cleared: false,
             logs: None,
+            out_of_memory: None,
         },
     )?;
     // Its own user (roadmap M22.104), as ChromeOS runs BlueZ, which its
