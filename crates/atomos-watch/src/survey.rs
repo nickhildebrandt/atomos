@@ -35,6 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use atomos_cargo_workspace::manifest::package_text;
 use atomos_cargo_workspace::origin::{Kind, Source};
 use atomos_conformance::origin::Mapped;
 use atomos_conformance::origin::items::declared;
@@ -408,21 +409,12 @@ fn crate_places(watched: &Watched) -> BTreeSet<String> {
 /// Whether `files` hold at `place` the manifest of the crate `name`, by
 /// its name as crates.io takes one (case, `-` and `_` alike).
 fn is_crate_at(files: &Files, place: &str, name: &str) -> bool {
-    #[derive(Deserialize)]
-    struct Manifest {
-        package: Option<Package>,
-    }
-    #[derive(Deserialize)]
-    struct Package {
-        name: String,
-    }
     let fold = |name: &str| name.to_ascii_lowercase().replace('_', "-");
     files
         .get(&format!("{place}Cargo.toml"))
         .and_then(|file| std::str::from_utf8(&file.bytes).ok())
-        .and_then(|text| toml::from_str::<Manifest>(text).ok())
-        .and_then(|manifest| manifest.package)
-        .is_some_and(|package| fold(&package.name) == fold(name))
+        .and_then(|text| package_text(text, "name"))
+        .is_some_and(|package| fold(&package) == fold(name))
 }
 
 /// What `release` asks of `watched`, read against `before`, the files of
@@ -852,16 +844,8 @@ fn normalised(url: &str) -> &str {
 
 /// The repository a `.crate`'s manifest names.
 fn repository_of(files: &Files) -> Option<String> {
-    #[derive(Deserialize)]
-    struct Manifest {
-        package: Package,
-    }
-    #[derive(Deserialize)]
-    struct Package {
-        repository: Option<String>,
-    }
     let text = std::str::from_utf8(&files.get("Cargo.toml")?.bytes).ok()?;
-    toml::from_str::<Manifest>(text).ok()?.package.repository
+    package_text(text, "repository")
 }
 
 /// The commit a `.crate` was packaged from, and the crate's place in its
@@ -1285,6 +1269,7 @@ mod tests {
 
     use std::collections::BTreeMap;
 
+    use atomos_cargo_workspace::manifest::package_text;
     use atomos_cargo_workspace::origin::{Kind, Source};
     use atomos_conformance::origin::Mapped;
     use atomos_intake::rule::Finding as _;
