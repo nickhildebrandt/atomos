@@ -67,14 +67,14 @@ messages! {
         name: "text-editor-draft-not-written",
         subject: "A draft of the Text Editor could not be written",
         explanation: "The Text Editor keeps the text of a document with \
-                      changes not saved as a draft, in the drafts directory \
-                      under its data directory, so that the changes outlive \
-                      the program. A draft could not be written there, for \
+                      changes not saved as a draft, in its store of unsaved \
+                      work, ~/.local/state/atomos/text-editor/drafts, so \
+                      that the changes outlive the program. A draft could not be written there, for \
                       the reason the entry says: the changes since the last \
                       draft are held only while the program runs. Where this \
                       happened as the program quit, it asked the person \
                       before ending.",
-        remedy: "See whether ~/.local/share/de.ts13.atomos.TextEditor may be \
+        remedy: "See whether ~/.local/state/atomos/text-editor may be \
                  written and its disk has room, and save the document.",
         finding: None,
     };
@@ -84,14 +84,14 @@ messages! {
         id: 0x3bb4_e5a6_a7bf_4b65_9b5b_f8e4_c9dc_b2ba,
         name: "text-editor-draft-not-deleted",
         subject: "A draft of the Text Editor could not be deleted",
-        explanation: "A document was saved or its changes discarded, and the \
-                      draft that held them was to be deleted; it could not \
-                      be, for the reason the entry says. The draft's file \
-                      stays in the drafts directory, which the session no \
-                      longer lists, and is deleted at a later start.",
+        explanation: "A document was saved, its changes discarded, or its \
+                      draft deleted by the person, and the draft that held \
+                      them was to be ended in the store of unsaved work; it \
+                      could not be, for the reason the entry says. The \
+                      draft stays in the store, and is offered under Open \
+                      until it is deleted.",
         remedy: "Nothing, where it happens once. Where it stays, see whether \
-                 ~/.local/share/de.ts13.atomos.TextEditor/drafts may be \
-                 written.",
+                 ~/.local/state/atomos/text-editor/drafts may be written.",
         finding: None,
     };
 
@@ -102,14 +102,48 @@ messages! {
         subject: "A draft is not listed in the Text Editor's session",
         explanation: "The Text Editor's session lists every draft it keeps, \
                       up to the most it lists, and no more: a draft past \
-                      that, or the drafts past it of a refused session \
-                      offered again, as the entry counts them, are not \
-                      listed. Their files stay in the drafts directory for \
-                      this run, and quitting says which document's changes \
-                      are not kept.",
+                      that, or the drafts past it that no session names, \
+                      offered as the program starts, as the entry counts \
+                      them, are not listed. They stay in the store of \
+                      unsaved work, and quitting says which document's \
+                      changes are not kept.",
         remedy: "Save or close documents with changes not saved, or delete \
                  drafts no longer needed from the history, so that the list \
                  has room again.",
+        finding: None,
+    };
+
+    /// The person has no state directory: drafts are kept nowhere.
+    TEXT_EDITOR_DRAFTS_UNPLACED = Message {
+        id: 0x23d8_0f14_2b10_46b9_9af8_7d69_c53a_eab0,
+        name: "text-editor-drafts-unplaced",
+        subject: "The Text Editor keeps no drafts",
+        explanation: "The Text Editor keeps unsaved changes in its store of \
+                      unsaved work, in the person's state directory \
+                      ($XDG_STATE_HOME, else ~/.local/state). It could not \
+                      be placed there, for the reason the entry says: the \
+                      program runs, and each page with changes says that \
+                      they are not kept, and why, until they are saved.",
+        remedy: "Give the person a home directory, or set XDG_STATE_HOME to \
+                 a directory they may write, and start the Text Editor \
+                 again.",
+        finding: None,
+    };
+
+    /// The store of unsaved work could not be swept or listed.
+    TEXT_EDITOR_DRAFTS_NOT_SWEPT = Message {
+        id: 0x9b75_0845_d867_4305_904c_d63b_c3a9_9381,
+        name: "text-editor-drafts-not-swept",
+        subject: "The Text Editor's drafts could not be swept or listed",
+        explanation: "As it starts, the Text Editor sweeps from its store of \
+                      unsaved work what a stopped write left, and lists the \
+                      drafts it holds, to offer those no session names. \
+                      The sweep or the list failed, for the reason the \
+                      entry says: what a stopped write left stays until a \
+                      later start, and a draft not listed is not offered \
+                      in this run; no draft is lost.",
+        remedy: "See whether ~/.local/state/atomos/text-editor/drafts may be \
+                 read and written.",
         finding: None,
     };
 

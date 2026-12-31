@@ -68,6 +68,10 @@ atomos-directories = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271): the world's resolvers and the provider's zone server.
 atomos-dns = { workspace = true }
+# An app's store of unsaved work, written as every app writes it
+# (D-20261224-1434-7): `draft-writes`, how long a draft takes to be kept
+# beside a large copy (measurement 0494).
+atomos-drafts = { workspace = true }
 atomos-error = { workspace = true }
 # The scanners of a person's network a test stands behind the machine
 # (`serve-scanners`, roadmap M22.96): the eSCL scanner the scan service's

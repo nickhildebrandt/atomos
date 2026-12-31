@@ -55,7 +55,7 @@ which the tables of USB ids behind the driver dialog are the larger part).
 | `src/page.vala` (`Page`, `set_named_crop`, `set_custom_crop`, `move_crop`, `rotate_crop`, `get_image`) | `page` | a page as the scanner sent it, its rotation and its crop |
 | `src/book.vala` (`Book`) | `book` | the page set, its order, upstream's four reorderings, whether it changed since it was saved |
 | `src/book.vala` (`BookSaver`, `PDFWriter`, `make_indexed_file`) | `export` | the document as one PDF, or one PNG or JPEG file a page |
-| `src/autosave-manager.vala` (`AutosaveManager`), the data half | `draft` | the draft's index, written and read under bounds |
+| `src/autosave-manager.vala` (`AutosaveManager`), the data half | `draft` | the draft's record, written and read under bounds |
 | the headings of `src/scanner.vala`, `src/simple-scan.vala`, `src/app-window.vala` | `advice` | every failure as upstream's heading and the port's sentence saying what to do (R22.23) |
 | every `_()` of the above | `text` | the messages, untranslated, and their listing |
 
@@ -69,7 +69,7 @@ which the tables of USB ids behind the driver dialog are the larger part).
 | `src/page-view.vala`, the drawing of `src/book-view.vala` | `page_view` | a page drawn by `GtkSnapshot` from its reduced texture, turned by the snapshot's transform; the crop dimmed, edged and dragged |
 | `src/page-texture.vala` | `page_item` | a page's picture decoded and reduced once, on a worker, when it is taken in |
 | the threads of `src/scanner.vala` and `src/book.vala` | `scanning` | every call to the service, every decode and every save on a worker (`gio::spawn_blocking`); a scan's `Stopper` held by the window |
-| `src/autosave-manager.vala`, the timing and the files | `drafting` | the draft's directory, written on one worker thread in the order asked |
+| `src/autosave-manager.vala`, the timing and the files | `drafting` | the draft in the store of unsaved work, written on one worker thread in the order asked |
 | `compress_jpeg` of `src/book.vala` | `jpeg` | the model's `JpegEncoder` through GdkPixbuf's saver |
 | `src/preferences-dialog.vala`, `data/ui/preferences-dialog.ui` | `preferences`, `data/ui/preferences.ui` | the preferences, each row bound to its key both ways |
 | `set_accels_for_action` in `src/app-window.vala`, `data/ui/shortcuts-dialog.ui` | `keys` | the key table (R7.3) |
@@ -184,35 +184,43 @@ the format last saved in.
 
 ### 3.4 The draft
 
-The draft (rulebook R22.13; `draft`, `drafting`) is the directory
-`$XDG_STATE_HOME/atomos-document-scanner/draft`, mode 0700. It holds each
-page as the scanner sent it, in a file `page-<n>.png` or `page-<n>.jpg`
-written once, and `index`, written whole beside its name, synced and
-renamed over it:
+The draft (rulebook R22.13; `draft`, `drafting`) is the draft `document`
+of the app's store of unsaved work, the one store of every app
+(`atomos-drafts`, D-20261224-1434-7), in
+`$XDG_STATE_HOME/atomos/document-scanner/drafts`. A version of it is a part
+`record` and a part `page` for each page in the document's order, the page
+as the scanner sent it; the store writes each part once under a number the
+draft never gave before, each file synced and named by itself, its index
+named last, so that a crash leaves the old version or the new one whole. A
+page unchanged since the last version is kept by its part, not written
+again. Where the person has no state directory the app starts all the same
+with the store of no place (`atomos_drafts::Store::nowhere`, the store's
+one rule for every app), and a banner under the toolbar says that the
+scanned pages are not kept until they are saved, and why. The record:
 
 ```text
 atomos-document-scanner draft
-page page-1.png image/png 300 0
-page page-2.jpg image/jpeg 150 90 crop A4 12 20 1240 1754
-page page-3.jpg image/jpeg 150 0 crop custom 0 0 600 800
+page image/png 300 0
+page image/jpeg 150 90 crop A4 12 20 1240 1754
+page image/jpeg 150 0 crop custom 0 0 600 800
 ```
 
-A line is a page in the document's order: its file, its media type, its
-resolution in dots per inch, its turn clockwise in degrees, and its crop
-where it has one -- a paper size's word or `custom`, then the rectangle as
-the page is shown, turned. The index is anyone's to write, so `draft::read`
-takes it whole or not at all: at most 64 KiB, UTF-8, the header first, at
-most 1,000 pages, a file named `page-<n>.png` or `page-<n>.jpg` (no path,
-no leading nought) whose extension fits its media type, every number
-without a sign or a leading nought and within 32 bits, a resolution above
-nought. A page whose file is missing or does not decode refuses the draft
-whole; the crop read is held within its page.
+A line is a page in the document's order: its media type, its resolution
+in dots per inch, its turn clockwise in degrees, and its crop where it has
+one -- a paper size's word or `custom`, then the rectangle as the page is
+shown, turned. The record is any program of the person's to change, so
+`draft::read` takes it whole or not at all: at most 96,030 bytes, UTF-8,
+the header first, at most 1,000 pages, each a media type the document
+takes, every number without a sign or a leading nought and within 32 bits,
+a resolution above nought. A record whose pages are not the draft's pages
+in number, or a page that does not decode, refuses the draft whole; the
+crop read is held within its page.
 
 The draft is written half a second after the last change (R22.13 allows
-two), read back without a question when the window opens, and removed once
-the document is saved, its changes discarded or a new one begun. A page
-file the index no longer names is removed; nothing else in the directory
-is touched.
+two), read back without a question when the window opens, and ended once
+the document is saved or a new one begun without changes, or once the
+person agreed to discard its changes. The store's sweep at the start
+removes only what a write cut short left.
 
 ## 4. Windows and dialogs
 
@@ -328,7 +336,7 @@ Upstream has no tests. The port's:
   page's turns and crops, a crop held within the page whatever is done to
   it (`page.rs`); the page set and its reorderings (`book.rs`); the PDF read
   back object by object and the image files read back (`export.rs`); the
-  draft's index written and read back, every index that is no draft's
+  draft's record written and read back, every record that is no draft's
   refused whole (`draft.rs`); every failure said (`advice.rs`). Property
   tests where a module has a law.
 - **The client** (`crates/atomos-scanner-interface/tests/`): every reply of
@@ -348,11 +356,11 @@ Upstream has no tests. The port's:
   same, every file named a page's file, none twice; and
   `decode_scanned_page`, a page as a scanner sent it, decoded as its
   header says in whole rows, then turned, cropped and reduced.
-- **The draft on disk** (`tests/drafting.rs`): a document kept and read back
-  the same, the directory the person's alone, each page file written once
-  and removed once no page names it, a broken index or a missing page
-  refusing the draft whole, a draft that cannot be written said, and the
-  worker doing what it is asked in order.
+- **The draft in the store** (`tests/drafting.rs`): a document kept and
+  read back the same, each page written once and kept by its part while it
+  is unchanged, a broken record or a page missing refusing the draft whole,
+  a draft that cannot be written said, and the worker doing what it is
+  asked in order.
 - **Window** (`tests/window.rs`, a `harness = false` target on the
   harness's headless display, against a fake `de.ts13.atomos.Scanner` of its
   own in `tests/window/service.rs`): the scanners searched for, chosen and
@@ -496,7 +504,10 @@ left in roadmap row M22.25 itself, before that row is done.
   left of it (`src/page.vala` 219-220).
 - **F14** It is read back without a question (R22.13). Upstream asks first,
   its No styled as destructive, and an autosave not opened is written over
-  by the next change (`src/app-window.vala` 303-312, 1610-1618).
+  by the next change (`src/app-window.vala` 303-312, 1610-1618). With no
+  place for the draft -- no state directory -- the app starts and says in
+  a banner that the scanned pages are not kept until they are saved, and
+  why; upstream's autosave only logs a failure to write.
 
 - **F15** A scanner whose key changed is warned of, not asked as one
   never confirmed: the confirm dialog opens with the advice written for

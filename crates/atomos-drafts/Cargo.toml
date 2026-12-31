@@ -1,0 +1,47 @@
+[package]
+name = "atomos-drafts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one store of unsaved work for every app of the atomos Desktop, without a toolkit: each draft a directory of parts written once and never replaced, named by an index that is replaced last, each file on the disk before it is named, kept until its app ends it, and read whole by the app or by another program of the person's"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The index, written in the one encoding of an app's own small files and
+# read within its bounds (decision 0322).
+atomos-cbor = { workspace = true }
+# The person's state directory, where the store lies (XDG Base Directory
+# Specification 0.8).
+atomos-directories = { workspace = true }
+# A draft taken away whole: renamed out of its name, the rename synced, and
+# only then removed (§5d rule 41).
+atomos-removal = { workspace = true }
+# A draft's files opened through no symbolic link and without waiting.
+atomos-syscall = { workspace = true }
+# The one way a file is given content and a name (§5d rule 52), each
+# synced by itself, and the store's and the drafts' locks (§5d rule 42).
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Versions, names and listings drawn for the store's properties (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
