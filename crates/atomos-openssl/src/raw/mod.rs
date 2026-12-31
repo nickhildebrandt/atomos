@@ -573,6 +573,11 @@ mod tests {
             "ECDSA with SHA-384",
         ),
         ("NID_ext_key_usage", Offered::Standard, "an X.509 extension"),
+        (
+            "NID_ext_req",
+            Offered::Standard,
+            "a certification request's attribute, its extensionRequest",
+        ),
         ("NID_key_usage", Offered::Standard, "an X.509 extension"),
         (
             "NID_md5",
@@ -589,6 +594,21 @@ mod tests {
             "NID_sha1",
             Offered::Recognised,
             "a signature's digest, named and refused",
+        ),
+        (
+            "NID_sha256",
+            Offered::Standard,
+            "SHA-256, a signature's digest a certification request is judged by",
+        ),
+        (
+            "NID_sha384",
+            Offered::Standard,
+            "SHA-384, a signature's digest a certification request is judged by",
+        ),
+        (
+            "NID_sha512",
+            Offered::Standard,
+            "SHA-512, a signature's digest a certification request is judged by",
         ),
         (
             "NID_subject_alt_name",

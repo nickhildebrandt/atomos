@@ -27,6 +27,14 @@
 //! never the system's store -- for the handshake and the name a
 //! [`Verification`] asks.
 //!
+//! A [`SigningRequest`] is a certification request (PKCS #10, RFC 2986):
+//! the one writer and reader of one in atomos, for every caller that asks
+//! an authority for a certificate or is asked for one -- written for a
+//! subject, alternative names and a public key, signed through a callback
+//! by whoever holds the private half (a TPM, `atomos-signer`), and read
+//! back with its self-signature verified, its key and names handed out,
+//! and any extension its reader does not admit refused.
+//!
 //! A certificate someone else issued is read from its DER as it was
 //! written ([`Certificate::read_der`]), and says what judging a signature
 //! by it asks: the digest of its DER a format names it by, the digest of
@@ -46,6 +54,8 @@
 //! [`Purpose::ForeignSignatures`]: crate::policy::Purpose::ForeignSignatures
 //! [`ForeignSignatureProfile::rsa_floor`]: crate::policy::ForeignSignatureProfile::rsa_floor
 
+mod request;
+
 use std::net::IpAddr;
 
 use atomos_openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
@@ -60,13 +70,15 @@ use atomos_openssl::x509::store::X509StoreBuilder;
 use atomos_openssl::x509::verify::{X509CheckFlags, X509Purpose, X509VerifyParam};
 use atomos_openssl::x509::{
     GeneralNameRef, X509, X509Builder, X509ExtendedKeyUsage, X509Extension, X509ExtensionRef,
-    X509Name, X509NameBuilder, X509NameRef, X509StoreContext,
+    X509Name, X509NameBuilder, X509NameRef, X509Ref, X509StoreContext,
 };
 
 use crate::Refused;
 use crate::digest::{Sha2, SignatureFormat, Standard};
 use crate::key::{PrivateKey, PublicKey, certificate_digest};
 use crate::policy::FOREIGN_SIGNATURES;
+
+pub use request::{RequestedExtension, SigningRequest};
 
 /// How many seconds a day has: what OpenSSL counts a time's distance in,
 /// with the seconds over.
@@ -98,6 +110,42 @@ impl std::fmt::Debug for Certificate {
             .field(&self.subject_common_name())
             .finish()
     }
+}
+
+/// A reader of the names of one form among a certificate's alternative
+/// names: [`GeneralNameRef::dnsname`] or [`GeneralNameRef::uri`].
+type FormReader = fn(&GeneralNameRef) -> Result<Option<&str>, atomos_openssl::error::ErrorStack>;
+
+/// The names of `certificate`'s `subjectAltName` that `form` reads, in
+/// its order.
+fn names_of(
+    certificate: &X509Ref,
+    form: FormReader,
+) -> Result<Vec<String>, atomos_openssl::error::ErrorStack> {
+    let Some(names) = certificate.subject_alt_names() else {
+        return Ok(Vec::new());
+    };
+    let mut read = Vec::new();
+    for name in &names {
+        if let Some(text) = form(name)? {
+            read.push(text.to_owned());
+        }
+    }
+    Ok(read)
+}
+
+/// The DNS names of `certificate`'s `subjectAltName`, in its order, as
+/// [`Certificate::dns_names`] reads them: for the TLS readers, which hold
+/// OpenSSL's certificate.
+///
+/// # Errors
+///
+/// The binding's refusal where one holds a NUL or a byte past 0x7F: no
+/// DNS name of it is handed out.
+pub(crate) fn dns_names_of(
+    certificate: &X509Ref,
+) -> Result<Vec<String>, atomos_openssl::error::ErrorStack> {
+    names_of(certificate, GeneralNameRef::dnsname)
 }
 
 /// The common name of `name`, where it has one that is text.
@@ -453,30 +501,25 @@ impl Certificate {
 
     /// The DNS names of its `subjectAltName`, in its order; none where it
     /// has none.
-    #[must_use]
-    pub fn dns_names(&self) -> Vec<String> {
-        self.x509
-            .subject_alt_names()
-            .map_or_else(Vec::new, |names| {
-                names
-                    .iter()
-                    .filter_map(|name| name.dnsname().map(str::to_owned))
-                    .collect()
-            })
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where a DNS name holds a NUL or a byte past 0x7F, which
+    /// no `dNSName` does (RFC 5280, 4.2.1.6): no name of it is handed out.
+    pub fn dns_names(&self) -> Result<Vec<String>, Refused> {
+        Ok(names_of(&self.x509, GeneralNameRef::dnsname)?)
     }
 
     /// The URIs of its `subjectAltName`, in its order; none where it has
     /// none: a SPIFFE ID, or an admission's principal.
-    #[must_use]
-    pub fn uris(&self) -> Vec<String> {
-        self.x509
-            .subject_alt_names()
-            .map_or_else(Vec::new, |names| {
-                names
-                    .iter()
-                    .filter_map(|name| name.uri().map(str::to_owned))
-                    .collect()
-            })
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where a URI holds a NUL or a byte past 0x7F, which no
+    /// `uniformResourceIdentifier` does (RFC 5280, 4.2.1.6): no name of it
+    /// is handed out.
+    pub fn uris(&self) -> Result<Vec<String>, Refused> {
+        Ok(names_of(&self.x509, GeneralNameRef::uri)?)
     }
 
     /// The handshakes its `extendedKeyUsage` admits: `None` where it has
@@ -972,7 +1015,7 @@ pub fn issue(
         builder.append_extension(usage.build()?)?;
     }
     if !request.names.is_empty() {
-        builder.append_extension(alternative_names(request)?)?;
+        builder.append_extension(alternative_names(request.names, request.subject.is_none())?)?;
     }
     if let Some(domain) = request.permitted {
         builder.append_extension(within(domain)?)?;
@@ -1046,14 +1089,18 @@ fn serial(serial: Serial) -> Result<BigNum, Refused> {
     })
 }
 
-/// `request`'s `subjectAltName`, in its order: critical where its subject
-/// is unnamed (RFC 5280, 4.2.1.6).
-fn alternative_names(request: &Request<'_>) -> Result<X509Extension, Refused> {
+/// The `subjectAltName` of `names`, in their order: critical where the
+/// subject is `unnamed` (RFC 5280, 4.2.1.6). A DNS name or a URI holding a
+/// NUL or a byte past 0x7F, which no `IA5String` does, is refused.
+fn alternative_names(
+    names: &[AlternativeName<'_>],
+    unnamed: bool,
+) -> Result<X509Extension, Refused> {
     let mut extension = SubjectAlternativeName::new();
-    if request.subject.is_none() {
+    if unnamed {
         extension.critical();
     }
-    for name in request.names {
+    for name in names {
         match name {
             AlternativeName::Dns(dns) => extension.dns(dns),
             AlternativeName::Address(address) => extension.ip(&address.to_string()),
@@ -1105,6 +1152,14 @@ pub struct Unverified(String);
 impl From<atomos_openssl::error::ErrorStack> for Unverified {
     fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
         Self(stack.to_string())
+    }
+}
+
+impl From<Refused> for Unverified {
+    /// What of a certificate this crate refused to read -- a name no
+    /// reader takes -- in its words.
+    fn from(refused: Refused) -> Self {
+        Self(refused.to_string())
     }
 }
 
@@ -1235,6 +1290,7 @@ pub(crate) mod tests {
         AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
         TpmAttributes, Verification, constraints, issue, verify, written,
     };
+    use crate::der;
     use crate::key::tests::{foreign, openssl};
     use crate::key::{Kind, PrivateKey, PublicKey, RsaBits};
 
@@ -1676,8 +1732,8 @@ pub(crate) mod tests {
             Some("an intermediate")
         );
         assert_eq!(format!("{root:?}"), "Certificate(Some(\"a root\"))");
-        assert_eq!(leaf.dns_names(), ["a.example.test"]);
-        assert_eq!(root.dns_names(), Vec::<String>::new());
+        assert_eq!(leaf.dns_names().expect("its names"), ["a.example.test"]);
+        assert_eq!(root.dns_names().expect("its names"), Vec::<String>::new());
         // Both name the root as their issuer, in the same bytes.
         assert_eq!(
             root.issuer_der().expect("DER"),
@@ -2407,5 +2463,60 @@ value = FORMAT:HEX,BITSTRING:49
             assert_eq!(thumbprint, meant, "{name}");
             assert_eq!(thumbprint.len(), 43, "{name}: 32 bytes, unpadded");
         }
+    }
+
+    /// Verifies: REQ-CRYPTO-291. Technique: boundary, partition. Oracle:
+    /// specification (RFC 5280, 4.2.1.6: a `dNSName` and a
+    /// `uniformResourceIdentifier` are each an `IA5String`).
+    ///
+    /// A certificate whose DNS name or URI holds a NUL, or a byte past
+    /// 0x7F, hands out none of its names of that form: each reader refuses
+    /// it by name; a chain verified for it says the same.
+    #[test]
+    fn a_certificate_s_name_holding_a_nul_or_a_byte_past_ascii_is_refused() {
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
+        let certified = |name: &[u8]| {
+            let mut builder = atomos_openssl::x509::X509Builder::new().expect("a builder");
+            let extension = atomos_openssl::x509::X509Extension::new_from_der(
+                &atomos_openssl::asn1::Asn1Object::from_str("2.5.29.17").expect("an identifier"),
+                false,
+                &atomos_openssl::asn1::Asn1OctetString::new_from_bytes(&der::sequence(&[name]))
+                    .expect("a value"),
+            )
+            .expect("an extension");
+            builder.append_extension(&extension).expect("added");
+            builder
+                .set_pubkey(&key.public().expect("public").key)
+                .expect("the key");
+            Certificate {
+                x509: builder.build(),
+            }
+        };
+        for text in [&b"a\0b.example.test"[..], b"\xc3", b"caf\xc3\xa9.test"] {
+            let said = atomos_error::said(
+                &certified(&der::tagged(0x82, text))
+                    .dns_names()
+                    .expect_err("refused"),
+            );
+            assert!(said.contains("a DNS name holding a NUL"), "{said}");
+            let said = atomos_error::said(
+                &certified(&der::tagged(0x86, text))
+                    .uris()
+                    .expect_err("refused"),
+            );
+            assert!(said.contains("a URI holding a NUL"), "{said}");
+            let unverified = super::Unverified::from(
+                certified(&der::tagged(0x82, text))
+                    .dns_names()
+                    .expect_err("refused"),
+            );
+            assert!(unverified.to_string().contains("a DNS name holding a NUL"));
+        }
+        assert_eq!(
+            certified(&der::tagged(0x82, b"\x7f.test"))
+                .dns_names()
+                .expect("read"),
+            ["\x7f.test"]
+        );
     }
 }

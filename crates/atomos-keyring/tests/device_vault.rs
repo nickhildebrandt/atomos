@@ -1289,7 +1289,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     )
     .expect("signed by the intermediate");
     assert_eq!(
-        server.dns_names(),
+        server.dns_names().expect("its names"),
         ["gw.office.example.com", "gw.lan.office.example.com"]
     );
     let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
@@ -1378,7 +1378,10 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         &certificate::Verification::default(),
     )
     .expect("the member's certificate is signed by the peers' intermediate");
-    assert_eq!(member.dns_names(), ["gw-a.lan.office.example.com"]);
+    assert_eq!(
+        member.dns_names().expect("its names"),
+        ["gw-a.lan.office.example.com"]
+    );
     let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
     assert!(member.certifies(&key));
 }

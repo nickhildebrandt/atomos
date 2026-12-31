@@ -95,9 +95,9 @@ const SHA512: Arcs = Arcs(2, 16, &[840, 1, 101, 3, 4, 2, 3]);
 const RSA_ENCRYPTION: Arcs = Arcs(1, 2, &[840, 113_549, 1, 1, 1]);
 /// `sha256WithRSAEncryption` (RFC 4056, RFC 5754 section 3.2), which a
 /// `SignerInfo` may name for RSA over SHA-256 as well.
-const SHA256_WITH_RSA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 1, 11]);
+pub(crate) const SHA256_WITH_RSA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 1, 11]);
 /// `ecdsa-with-SHA384` (RFC 5758 section 3.2).
-const ECDSA_WITH_SHA384: Arcs = Arcs(1, 2, &[840, 10_045, 4, 3, 3]);
+pub(crate) const ECDSA_WITH_SHA384: Arcs = Arcs(1, 2, &[840, 10_045, 4, 3, 3]);
 /// `id-ml-dsa-44` (FIPS 204's, as RFC 9882 names it).
 const ML_DSA_44: Arcs = Arcs(2, 16, &[840, 1, 101, 3, 4, 3, 17]);
 /// `id-ml-dsa-65`.
