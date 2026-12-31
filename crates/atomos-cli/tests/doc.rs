@@ -352,8 +352,9 @@ fn held_against_protection_show(
 /// Verifies: REQ-DOCUMENT-25. Technique: differential. Oracle: reference.
 /// Every example project's chapter 10 is what `atomos protection show`
 /// says of it, cell by cell, and between them the examples reach every
-/// kind of cell but a gap, which the recommended choices they write open
-/// nowhere.
+/// kind of cell, a gap among them: a network served through a socket
+/// leaves its link's control plane to the switch beyond
+/// (`control-plane-at-the-switch`, roadmap M5.69).
 #[test]
 fn every_cell_of_the_protection_matrix_is_what_atomos_protection_show_says() {
     let mut kinds = std::collections::BTreeSet::new();
@@ -365,6 +366,7 @@ fn every_cell_of_the_protection_matrix_is_what_atomos_protection_show_says() {
         [
             "absent_by_design",
             "at_run_time",
+            "gap",
             "not_built",
             "other_machine",
             "present"
