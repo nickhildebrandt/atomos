@@ -75,10 +75,7 @@ const X5U: &str = "https://content-signature-2.cdn.mozilla.net/g/chains/test/one
 
 /// The first moment of every certificate of the tests' signer, 2026-01-01,
 /// and its last, 2036-01-01, as the `openssl` command writes them.
-const VALID: [(i64, &str); 2] = [
-    (1_767_225_600, "20260101000000Z"),
-    (2_082_758_400, "20360101000000Z"),
-];
+const VALID: [&str; 2] = ["20260101000000Z", "20360101000000Z"];
 
 impl Signer {
     /// A signer of the test's own, made as it runs, as Mozilla's autograph
@@ -93,34 +90,22 @@ impl Signer {
     /// `openssl` command, as atomos-cryptography issues no certificate for
     /// code signing.
     fn made() -> Self {
-        use atomos_cryptography::certificate::{Issuer, Request, Role, Serial, issue};
         use atomos_cryptography::key::Kind;
         use atomos_cryptography::policy::keys::KeyKind;
 
         let key = || PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let (root_key, middle_key, key) = (key(), key(), key());
-        let root = issue(
-            &Request {
-                subject: Some("a test root of content signatures"),
-                serial: Serial::Fixed(1),
-                from: VALID[0].0,
-                until: VALID[1].0,
-                role: Role::Authority { path_length: 1 },
-                usage: None,
-                names: &[],
-                permitted: None,
-            },
-            &root_key.public().expect("public"),
-            Issuer::Itself(&root_key),
-        )
-        .expect("issued");
         let directory = tempfile::tempdir().expect("a directory");
         let write = |name: &str, text: &str| {
             std::fs::write(directory.path().join(name), text).expect("written");
         };
         let public = |key: &PrivateKey| key.public().expect("public").pem().expect("PEM");
-        write("root.pem", &root.pem().expect("PEM"));
         write("root.key", root_key.pem().expect("PEM").expose_secret());
+        write(
+            "root.cnf",
+            "basicConstraints=critical,CA:TRUE,pathlen:1\n\
+             keyUsage=critical,keyCertSign,cRLSign\n",
+        );
         write("middle.key", middle_key.pem().expect("PEM").expose_secret());
         write("middle.pub", &public(&middle_key));
         write("signer.pub", &public(&key));
@@ -135,25 +120,33 @@ impl Signer {
              extendedKeyUsage=codeSigning\n\
              subjectAltName=DNS:onecrl.content-signature.mozilla.org\n",
         );
+        // Made by `issuer`'s key over `name`'s, or, where it names none,
+        // by `name`'s own.
         let made = |subject: &str, issuer: &str, serial: &str, name: &str| {
+            let signed_by: Vec<String> = if issuer.is_empty() {
+                vec!["-key".into(), format!("{name}.key")]
+            } else {
+                vec![
+                    "-force_pubkey".into(),
+                    format!("{name}.pub"),
+                    "-CA".into(),
+                    format!("{issuer}.pem"),
+                    "-CAkey".into(),
+                    format!("{issuer}.key"),
+                ]
+            };
             let done = atomos_testkit::run::command("openssl")
+                .args(["x509", "-new"])
+                .args(&signed_by)
                 .args([
-                    "x509",
-                    "-new",
-                    "-force_pubkey",
-                    &format!("{name}.pub"),
                     "-subj",
                     subject,
-                    "-CA",
-                    &format!("{issuer}.pem"),
-                    "-CAkey",
-                    &format!("{issuer}.key"),
                     "-set_serial",
                     serial,
                     "-not_before",
-                    VALID[0].1,
+                    VALID[0],
                     "-not_after",
-                    VALID[1].1,
+                    VALID[1],
                     "-extfile",
                     &format!("{name}.cnf"),
                     "-sha384",
@@ -170,6 +163,10 @@ impl Signer {
             );
             std::fs::read(directory.path().join(format!("{name}.pem"))).expect("made")
         };
+        // The root, signed by its own key: as the others, by the `openssl`
+        // command, as a certificate of no profile of atomos-pki's is issued
+        // by no encoder of atomos's (decision 0346).
+        let root = made("/CN=a test root of content signatures", "", "1", "root");
         let middle = made(
             "/CN=a test intermediate of content signatures",
             "root",
@@ -185,7 +182,7 @@ impl Signer {
         Self {
             chain: [signer, middle].concat(),
             key,
-            root: Root::read_pem(root.pem().expect("PEM").as_bytes()).expect("the root"),
+            root: Root::read_pem(&root).expect("the root"),
         }
     }
 
