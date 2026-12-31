@@ -185,6 +185,10 @@ pub fn settled(names: &mut Names, parent: Node, name: &[u8], present: Option<Pre
         (None, _) => removed(names, parent, name, false, &mut after),
         (Some(Present::File), Some((_, Some(Kind::File)))) => {}
         (Some(Present::File), _) => made(names, parent, name, false, None, &mut after),
+        // A name left out is held without what lies beneath it: nothing
+        // to walk.
+        (Some(Present::Directory(_)), Some((node, Some(Kind::Closed))))
+            if names.is_left_out(node) => {}
         (Some(Present::Directory(handle)), Some((node, Some(kind)))) if kind.is_directory() => {
             if handle.is_none() || names.handle_of(node) != handle.as_ref() {
                 after.walks.push((node, handle));
@@ -230,16 +234,17 @@ fn made(
     if is_tag(name, directory) && names.kind(parent) == Some(Kind::Directory) {
         after.walks.push((parent, None));
     }
-    if names.kind(parent) != Some(Kind::Directory) || excluded(names, parent, name) {
+    if names.kind(parent) != Some(Kind::Directory) {
         return;
     }
-    let kind = if directory {
-        Kind::Directory
-    } else {
-        Kind::File
+    // A name left out is held without what lies beneath it.
+    let kind = match (directory, excluded(names, parent, name)) {
+        (true, true) => Kind::Closed,
+        (true, false) => Kind::Directory,
+        (false, _) => Kind::File,
     };
     if let Some(node) = names.insert(parent, name, kind)
-        && directory
+        && kind == Kind::Directory
     {
         after.walks.push((node, target));
     }
@@ -266,18 +271,30 @@ fn renamed(
     let held = old
         .as_ref()
         .is_some_and(|(parent, name)| names.child(*parent, name).is_some());
-    let into = new.filter(|(parent, name)| {
-        names.kind(*parent) == Some(Kind::Directory) && !excluded(names, *parent, name)
-    });
+    let into = new.filter(|(parent, _)| names.kind(*parent) == Some(Kind::Directory));
+    // A directory moved into a name left out loses what lies beneath it:
+    // made anew there, closed.
+    let left_out = into
+        .as_ref()
+        .is_some_and(|(parent, name)| directory && excluded(names, *parent, name));
     match (old, into) {
         // A name held is in a directory held open, so no tag of a closed
         // one.
+        (Some((from, old_name)), Some((to, new_name))) if held && left_out => {
+            removed(names, from, &old_name, directory, after);
+            made(names, to, &new_name, directory, target, after);
+        }
         (Some((from, old_name)), Some((to, new_name))) if held => {
             if is_tag(&new_name, directory) {
                 after.walks.push((to, None));
             }
+            // A directory moved out of a name left out is walked: it
+            // was held without what lies beneath it.
+            let was_left_out = directory && excluded(names, from, &old_name);
             match names.rename(from, &old_name, to, &new_name) {
-                Some(node) if directory && names.handle_of(node) != target.as_ref() => {
+                Some(node)
+                    if directory && (was_left_out || names.handle_of(node) != target.as_ref()) =>
+                {
                     after.walks.push((node, target));
                 }
                 Some(_) => {}
@@ -392,9 +409,17 @@ mod tests {
         let new = names.child(ROOT, b"new").expect("held");
         assert_eq!(made.walks, [(new, Some(handle(4)))]);
         assert_eq!(names.kind(new), Some(Kind::Directory));
+        // A name left out is held closed, and not walked.
+        let left_out = applied(
+            &mut names,
+            &entry(EventFlags::CREATE | EventFlags::ONDIR, 1, ".git", 5),
+        );
+        assert_eq!(left_out.walks, []);
+        let git = names.child(ROOT, b".git").expect("held");
+        assert_eq!(names.kind(git), Some(Kind::Closed));
         // Told twice, it changes nothing more.
         applied(&mut names, &entry(EventFlags::CREATE, 2, "a.txt", 9));
-        assert_eq!(held(&names), ["cache", "docs", "docs/a.txt", "new"]);
+        assert_eq!(held(&names), [".git", "cache", "docs", "docs/a.txt", "new"]);
     }
 
     #[test]
@@ -403,7 +428,6 @@ mod tests {
         for event in [
             entry(EventFlags::CREATE, 9, "unknown", 5),
             entry(EventFlags::CREATE, 3, "inside the cache", 5),
-            entry(EventFlags::CREATE | EventFlags::ONDIR, 1, ".git", 5),
             entry(EventFlags::DELETE, 9, "unknown", 5),
             entry(EventFlags::MODIFY, 2, "written", 5),
             Event {
@@ -504,9 +528,19 @@ mod tests {
             into.walks,
             [(names.child(docs, b"c").expect("held"), Some(handle(6)))]
         );
-        // Into an excluded name: removed.
-        applied(&mut names, &rename(dir, (2, "c"), (2, "node_modules"), 6));
-        assert_eq!(held(&names), ["cache", "docs"]);
+        // Into a name left out: held closed, without what lay beneath it,
+        // and not walked.
+        let left_out = applied(&mut names, &rename(dir, (2, "c"), (2, "node_modules"), 6));
+        assert_eq!(left_out.walks, []);
+        assert_eq!(held(&names), ["cache", "docs", "docs/node_modules"]);
+        let closed = names.child(docs, b"node_modules").expect("held");
+        assert_eq!(names.kind(closed), Some(Kind::Closed));
+        // Out of it, known by the same handle: walked where it went all
+        // the same, for what lies beneath it.
+        names.set_handle(closed, handle(6));
+        let out = applied(&mut names, &rename(dir, (2, "node_modules"), (2, "c"), 6));
+        assert_eq!(out.walks, [(closed, Some(handle(6)))]);
+        assert_eq!(names.child(docs, b"c"), Some(closed));
         // A move the index cannot make walks where it went.
         let d = names.insert(docs, b"d", Kind::Directory).expect("held");
         names.set_handle(d, handle(4));
@@ -595,6 +629,22 @@ mod tests {
             After::default()
         );
         assert_eq!(names.kind(d), Some(Kind::File));
+        // A name left out, held closed: nothing to walk, whatever its
+        // handle.
+        let made = settled(&mut names, docs, b".git", Some(Present::Directory(None)));
+        assert_eq!(made, After::default());
+        let git = names.child(docs, b".git").expect("held");
+        assert_eq!(names.kind(git), Some(Kind::Closed));
+        assert_eq!(
+            settled(
+                &mut names,
+                docs,
+                b".git",
+                Some(Present::Directory(Some(handle(7))))
+            ),
+            After::default()
+        );
+        assert!(names.remove(docs, b".git"));
         let again = settled(&mut names, docs, b"a.txt", Some(Present::Directory(None)));
         assert_eq!(
             again.walks,

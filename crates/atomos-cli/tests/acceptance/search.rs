@@ -33,10 +33,16 @@ const SEARCHED: &str = "busctl --user call de.ts13.atomos.Search /de/ts13/atomos
                         org.gnome.Shell.SearchProvider2 GetInitialResultSet as 1";
 
 /// The service's own call that answers once its index has taken in every
-/// change of the home made before it (`atomos_search::interface::CATCH_UP`),
+/// change of the home made before it (`atomos_search_interface::CATCH_UP`),
 /// for `busctl` after its options.
 pub(crate) const CAUGHT_UP: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
                          de.ts13.atomos.Search.Index1 CatchUp";
+
+/// Files' question of the index (`atomos_search_interface::find`), for
+/// `busctl` after its options, and the folder, the text and whether hidden
+/// names are wanted after it.
+const FIND: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
+                    de.ts13.atomos.Search.Index1 Find ssb";
 
 /// What the feed's service answers a home that is no home dataset atomos
 /// made, by the image's layout: a directory of a file system that holds
@@ -98,6 +104,46 @@ pub(crate) fn a_file_made_in_the_home_is_found_by_the_shell_s_search(desktop: &D
     assert!(
         found.contains(wanted),
         "not found once the index caught up: {found}\n{}",
+        desktop.journal(SERVICE)
+    );
+}
+
+/// The claim: Files' search asks the index by Files' own question, and
+/// the index answers it as Files lists it (decision 0205 amended
+/// 2026-12-29, roadmap M22.54): beneath a folder of the home, the names
+/// that match, a hidden folder's only where Show Hidden Files asks for
+/// them, the one not hidden first; and a folder outside the home not held,
+/// which Files then walks itself. Asked by `busctl` as Files asks it, in
+/// one login after the files are made and the index caught up: the
+/// compositor finds no screen to draw Files' window on here.
+pub(crate) fn files_search_asks_the_index_its_own_question(desktop: &Desktop) {
+    let documents = "file:///home/ada/Documents";
+    let asked = desktop.as_ada(&format!(
+        "mkdir -p ~/Documents/.drafts && : > ~/Documents/files-claim-54.txt && \
+         : > ~/Documents/.drafts/files-claim-54.odt && \
+         busctl --user --timeout={seconds}s {CAUGHT_UP} && \
+         busctl --user --timeout={seconds}s {FIND} {documents} files-claim false && \
+         busctl --user --timeout={seconds}s {FIND} {documents} files-claim true && \
+         busctl --user --timeout={seconds}s {FIND} file:///tmp files-claim false",
+        seconds = Timeout::Answer.duration().as_secs()
+    ));
+    println!("search: Files asked:\n{asked}");
+    let answers: Vec<&str> = asked
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("basbas "))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            format!("basbas true 1 \"{documents}/files-claim-54.txt\" true 0"),
+            format!(
+                "basbas true 2 \"{documents}/files-claim-54.txt\" \
+                 \"{documents}/.drafts/files-claim-54.odt\" true 0"
+            ),
+            "basbas false 0 true 0".to_owned(),
+        ],
+        "not answered as Files lists it: {asked}\n{}",
         desktop.journal(SERVICE)
     );
 }

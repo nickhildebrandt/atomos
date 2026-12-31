@@ -73,13 +73,13 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
-use atomos_search::interface::{CATCH_UP, INDEX, NAME, PATH};
 use atomos_search::names::{Kind, Names, Node, ROOT};
 use atomos_search::serving;
 use atomos_search_feed::Error;
 use atomos_search_feed::service::{Raising, Scope, raised, serve};
 use atomos_search_feed_interface::client::requested;
 use atomos_search_feed_interface::refusal::Refusal;
+use atomos_search_interface::{CATCH_UP, INDEX, NAME, PATH};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall::seccomp::{

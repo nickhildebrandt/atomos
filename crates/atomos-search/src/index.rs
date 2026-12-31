@@ -25,6 +25,15 @@
 //! A walk of the whole home is made beside the index it replaces
 //! ([`Index::walked_afresh`], then [`Index::replace`]), so that the index
 //! held is searched while the walk goes on.
+//!
+//! **Held.** The index holds the home once it was walked whole, or read
+//! from the file kept at the last session ([`Index::kept`]); before that it
+//! holds nothing it could vouch for. A folder is held where the index holds
+//! the home and the folder is a directory of it whose contents are held --
+//! not one left out, or held closed ([`Index::find`]): there it is
+//! searched, and elsewhere its searcher walks it. Beneath a folder held,
+//! the directories held closed are named with what was found, for the
+//! searcher to walk: the index has not reached into them.
 
 use std::collections::BTreeMap;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -39,7 +48,7 @@ use atomos_syscall_process::Errno;
 
 use crate::changes::{After, Walk, applied_all, settled};
 use crate::home::Home;
-use crate::names::{Hit, Identity, Kind, Names, Node, ROOT};
+use crate::names::{Hit, Identity, Kind, Names, Node, ROOT, Within};
 use crate::walk::{Tag, Walked, directory, present, tag, walk};
 
 /// What following the feed did.
@@ -163,11 +172,30 @@ pub struct Index {
     threads: usize,
     /// Directories holding a cache tag without its signature.
     unsigned: Vec<Node>,
+    /// Whether the home was walked whole, or read from the file kept.
+    held: bool,
+}
+
+/// What a search beneath a folder found ([`Index::find`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Finding {
+    /// The index holds the folder: the names beneath it that match, best
+    /// first, and the directories beneath it held closed, which no search
+    /// of the index reaches into, by their paths beneath the home.
+    Held {
+        /// The names that match.
+        hits: Vec<Hit>,
+        /// The directories held closed.
+        closed: Vec<Vec<u8>>,
+    },
+    /// The index does not hold the folder whole.
+    Unheld,
 }
 
 impl Index {
     /// The index `names` of `home` and the datasets beneath it, walked
-    /// with `threads` threads where it is walked.
+    /// with `threads` threads where it is walked: the home not held until
+    /// it is walked whole.
     #[must_use]
     pub fn new(home: Home, names: Names, threads: usize) -> Self {
         Self {
@@ -175,6 +203,18 @@ impl Index {
             names,
             threads: threads.max(1),
             unsigned: Vec::new(),
+            held: false,
+        }
+    }
+
+    /// The index `names` of `home`, read from the file kept at the last
+    /// session: the home held as it was then, until it is walked again with
+    /// `threads` threads.
+    #[must_use]
+    pub fn kept(home: Home, names: Names, threads: usize) -> Self {
+        Self {
+            held: true,
+            ..Self::new(home, names, threads)
         }
     }
 
@@ -214,6 +254,7 @@ impl Index {
     pub fn replace(&mut self, names: Names, walked: Walked) {
         self.names = names;
         self.unsigned = walked.unsigned;
+        self.held = true;
     }
 
     /// Every event that waits on `changes` applied, the names they touched
@@ -259,8 +300,9 @@ impl Index {
         }
         for (node, expected) in latest {
             // A directory closed by its cache tag is opened to be walked;
-            // the walk closes it again where the tag is there.
-            if self.names.kind(node) == Some(Kind::Closed) {
+            // the walk closes it again where the tag is there. One closed
+            // as a name left out stays closed, and is not walked.
+            if self.names.kind(node) == Some(Kind::Closed) && !self.names.is_left_out(node) {
                 self.names.set_kind(node, Kind::Directory);
             }
             let walked = walk(
@@ -334,6 +376,38 @@ impl Index {
             Some(pattern) => self.names.search_until(&pattern, limit, stale),
             None => Some(Vec::new()),
         }
+    }
+
+    /// The names beneath the folder at `folder` -- its path beneath the
+    /// home, empty for the home -- whose foldings contain every word of
+    /// `typed`, best first, at most `limit` of them, the hidden among them
+    /// where `hidden` says so, with the directories held closed beneath it
+    /// that `hidden` wants: where the index holds the folder, and no names
+    /// for a text without a word. Given up as soon as `stale` says so: none
+    /// then.
+    #[must_use]
+    pub fn find(
+        &self,
+        folder: &[u8],
+        typed: &str,
+        hidden: bool,
+        limit: usize,
+        stale: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Finding> {
+        let directory = self
+            .names
+            .at_path(folder)
+            .filter(|&node| self.held && self.names.kind(node) == Some(Kind::Directory));
+        let Some(directory) = directory else {
+            return Some(Finding::Unheld);
+        };
+        let within = Within::Beneath { directory, hidden };
+        let hits = match Pattern::new(typed) {
+            Some(pattern) => self.names.search_within(&pattern, within, limit, stale)?,
+            None => Vec::new(),
+        };
+        let closed = self.names.closed_within(within);
+        Some(Finding::Held { hits, closed })
     }
 }
 

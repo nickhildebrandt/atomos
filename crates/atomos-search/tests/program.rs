@@ -16,7 +16,7 @@ use std::process::Stdio;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Message;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_search::interface::{NAME, PATH};
+use atomos_search_interface::{NAME, PATH};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{Bus, SESSION_BUS};
 use atomos_testkit::run::{Run, command, ended};
@@ -251,7 +251,8 @@ fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
         .map(|node| String::from_utf8_lossy(&names.path(node)).into_owned())
         .collect();
     paths.sort();
-    assert_eq!(paths, ["made.txt", "report.odt"], "{said}");
+    // The caches' directory, which keeps the index, is held closed.
+    assert_eq!(paths, [".cache", "made.txt", "report.odt"], "{said}");
 }
 
 /// The service run over `home` on `bus` until its name is taken, then

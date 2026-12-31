@@ -428,6 +428,9 @@ atomos-search = { path = "../crates/atomos-search" }
 # grant's reply or its refusal, and the frames of events after it
 # (`read_feed_answers`).
 atomos-search-feed-interface = { path = "../crates/atomos-search-feed-interface" }
+# Files' Find of the person's search: the question the service reads and
+# the answer Files reads (`read_search_find`).
+atomos-search-interface = { path = "../crates/atomos-search-interface" }
 # An address with its prefix length, read and checked (`check_prefix`),
 # and the scope table asked of it (decision 0364).
 atomos-ip-address = { path = "../crates/atomos-ip-address" }
@@ -2857,6 +2860,10 @@ path = "targets/read_feed_answers.rs"
 [[bin]]
 name = "read_result_id"
 path = "targets/read_result_id.rs"
+
+[[bin]]
+name = "read_search_find"
+path = "targets/read_search_find.rs"
 
 [[bin]]
 name = "match_text"

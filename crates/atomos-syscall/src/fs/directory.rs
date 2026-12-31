@@ -493,6 +493,43 @@ mod tests {
         }
     }
 
+    /// Verifies: R18.2. Technique: partition. Oracle: observation.
+    ///
+    /// A directory that may be read and not searched (`r--`) is read
+    /// through the descriptor it was opened by, where reading it through a
+    /// descriptor of its own -- `.` opened beneath it -- is refused to all
+    /// but root.
+    #[test]
+    fn a_directory_that_may_be_read_and_not_searched_is_read_through_its_own_descriptor() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let shut = directory.path().join("shut");
+        std::fs::create_dir(&shut).expect("made");
+        std::fs::write(shut.join("file"), b"").expect("made");
+        let opened = crate::fs::open(&shut, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
+            .expect("opened");
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o444)).expect("shut");
+        // Root searches any directory; another user may not.
+        let searchable = std::fs::symlink_metadata(shut.join("file")).is_ok();
+        let reopened = Dir::read_from(&opened).map(drop);
+        let read: BTreeSet<String> = Dir::from_owned(opened)
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755)).expect("opened");
+        assert_eq!(
+            read,
+            BTreeSet::from([".".to_owned(), "..".to_owned(), "file".to_owned()])
+        );
+        assert!(searchable || reopened == Err(Errno::ACCESS), "{reopened:?}");
+    }
+
     /// Technique: partition (a file that is no directory). Oracle:
     /// specification -- open(2) with `O_DIRECTORY` answers `ENOTDIR`.
     #[test]
