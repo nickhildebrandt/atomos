@@ -30,14 +30,16 @@
 //!
 //! The registry is one list: the ids of [`crate::RULES`] and
 //! [`crate::CHANGE_RULES`], whose checks this crate holds, and those of
-//! [`STATED`], the rules a book states with an id that no check of this
-//! crate holds yet ([`IDS`]). The functions are `const`, so that the crate
+//! [`STATED`], the rules a book states with an id that no rule of those
+//! two lists carries -- held by construction, by a test, by another rule
+//! or by review ([`IDS`]). The functions are `const`, so that the crate
 //! holds that list to them when it compiles: a rule whose id is out of
 //! form, or one an earlier entry has, is no rule the build makes.
 
 use crate::{CHANGE_RULES, RULES};
 
-/// The rules a book states with an id that no check of this crate holds:
+/// The rules a book states with an id that no rule of [`crate::RULES`] or
+/// [`crate::CHANGE_RULES`] carries:
 /// decision 0264's conditions of the composition model, each by its id in
 /// its table, which `atomos-composition` holds by construction -- the
 /// eleventh, the finished image's accounts and groups what the composition
@@ -58,24 +60,41 @@ use crate::{CHANGE_RULES, RULES};
 /// development packages the list's (C-RECIPES-2), every plan and every
 /// source left out by a row an open roadmap row's (C-RECIPES-3), and every
 /// source an example image's build record names an entry's, in the effect
-/// stage (C-RECIPES-4); and
+/// stage (C-RECIPES-4);
 /// §5d rule 27's, a journal entry an instance of a message of the
 /// journal's catalogue (C-HELPERS-2), which atomos-journal's types and
 /// Clippy's `disallowed-methods` hold by construction (decision 0256 as
 /// amended 2026-12-25); §12's, a value a reader keeps from signed or
 /// peer input bounded where it is taken or kept per authority (C-KEPT-1),
-/// which each site's state-based property and review hold -- what a value
-/// is kept from is no form a rule of the tree reads; §12d's, every
+/// which each site's state-based property and review hold (what a value
+/// is kept from is no form a rule of the tree reads); §12d's, every
 /// store of data about a person naming its `DataKind` (C-PRIVACY-1,
 /// decision 0445 §2), held by review until roadmap M7.117's conformance
-/// rule and image check hold it and its id moves to [`crate::RULES`]; and
+/// rule and image check hold it and its id moves to [`crate::RULES`];
 /// the three held by rows of the owned spellings' tables, which the rule
 /// over them holds (C-SPELLINGS-1, decision 0412 point 10): one verifier
 /// of units (C-HELPERS-5, `ci/tools.tsv`'s systemd), the service manager's
 /// method named by its client alone (C-PROCESS-3, `ci/technologies.tsv`'s
 /// "the service manager's methods", its call granted to one file by
 /// `ci/owners.tsv`), and the screen lock's switches named by no part of
-/// atomos (R22.61, `docs/desktop/settings.tsv`'s `refused` rows).
+/// atomos (R22.61, `docs/desktop/settings.tsv`'s `refused` rows);
+/// and the rules of the product the review rounds learned (the study pipelineguards' P1,
+/// decision 0279 §7): §7's every request a structured target writes
+/// mangled, which review holds (C-FUZZ-3), a counter a hostile input
+/// drives wide enough under the shipped profile, review and Clippy's
+/// pedantic casts (C-OVERFLOW-1), and a threshold proven at its least
+/// counts, review (C-THRESHOLDS-1); §5d rule 31's file system a test
+/// chose and asked only what its interface promises, review (C-HOST-1),
+/// and rule 44's limit of its host a test sets itself, which the driver's
+/// one start of a program and the test kit's `descriptors::room_for` hold
+/// for its descriptors (C-HOST-2); §12's exception naming every program
+/// at its wall, which C-HARDENING-4 holds for `openat2` (C-HARDENING-5);
+/// §10's rules over a change judged against the base they name, which
+/// [`crate::check_history`] holds by construction (C-CHANGES-1); and
+/// §10's upkeep, a fix without an advisory read where it is merged,
+/// review (C-UPKEEP-1), and a table that says when its subject stopped
+/// read by a check, which C-CONTINUOUS-1 holds for the long-running jobs
+/// (C-UPKEEP-2).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -103,6 +122,15 @@ pub(crate) const STATED: &[&str] = &[
     "C-HELPERS-5",
     "C-PROCESS-3",
     "R22.61",
+    "C-FUZZ-3",
+    "C-OVERFLOW-1",
+    "C-THRESHOLDS-1",
+    "C-HOST-1",
+    "C-HOST-2",
+    "C-HARDENING-5",
+    "C-CHANGES-1",
+    "C-UPKEEP-1",
+    "C-UPKEEP-2",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a

@@ -29,8 +29,9 @@ CONTRIBUTING's `C-`, the configuration rulebook's `S-` -- the next free
 ordinal of its topic, chosen by whoever writes the rule; no number is
 claimed for it beforehand. The ids are one registry,
 `atomos-conformance`'s: the rules it holds, and the rules a book states
-with an id that no check of it holds yet (decision 0264's
-`C-COMPOSITION-1` to `-10`, which `atomos-composition` holds by
+with an id that no rule of it carries -- held by construction, by a
+test, by another rule or by review, each as its paragraph says (decision
+0264's `C-COMPOSITION-1` to `-10`, which `atomos-composition` holds by
 construction). An id a page, a list of `ci/`, or code and its messages
 outside the tests cite that names no rule of the registry, or of a book
 that numbers its rules, fails the `lint` stage; so does a rule of such a
@@ -8031,6 +8032,27 @@ C, `en_US` and `de_DE` to CLDR 49's.
     anew (`connection::anew`), and before its claims are asked again they
     are ended and the account's service manager they kept is waited out
     (`connection::ended_before_its_claims`).
+
+    **A test that meets a file system's limits asks it only what the
+    interface promises, on the file system it chose** (C-HOST-1;
+    archreview-r93 R93-3: two tests passed on every gate's tmpfs and failed
+    in every round of stage 3's first run in 61 hours, whose temporary
+    directory is XFS on purpose). Where the interface's manual page allows
+    more than one answer, the test asserts the answer the page allows, not
+    the one its host gave: rename(2) over a directory that is not empty
+    answers "ENOTEMPTY or EEXIST", tmpfs the first and XFS the second. A
+    test that needs what one file system keeps and another may not -- a
+    link's target of `PATH_MAX - 1` bytes, which tmpfs keeps and XFS
+    refuses -- makes its directory on the one it needs, under `/dev/shm`
+    as this rule says above for a second file system, and asserts first,
+    by statfs(2), that it is that one (`atomos_syscall::fs`'s
+    `a_target_of_the_longest_path_is_read_whole`, under `/dev/shm`, tmpfs
+    asserted); it never takes the host's `TMPDIR`, or the target's
+    temporary directory, for a file system it has not asked. Stage 3, on
+    XFS, is where a test that assumed tmpfs is found. **Enforcement:**
+    review: that a test bound to a file system's limit chose its file
+    system and asserted it, and that its expected answers are the manual
+    page's.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`** (C-HELPERS-4), blessed only by `ATOMOS_BLESS=1` -- but for a
     golden the manual shows, which is its listing's file under
@@ -8818,6 +8840,28 @@ C, `en_US` and `de_DE` to CLDR 49's.
     macro's arguments where they are expressions. A measurement on the clock
     (`elapsed()` read) is no deadline. Beyond the reading, and held by
     review: a deadline made from an `Instant` kept first.
+
+    **A test that needs a limit of its host sets it or asserts it itself,
+    and the host is never made to match the gates** (C-HOST-2;
+    archreview-r94 R94-5: three desktop programs red in stage 3 were the
+    release host's soft limit of 1,024 open descriptors and its
+    `app.slice`, unsorted for 62 hours, two proven in minutes by a run on a
+    build VM that gave the test that host's limit and place). A red that
+    one host alone shows is sorted by giving the test that host's limits
+    and place -- its soft descriptor limit, its slice, its file system
+    (C-HOST-1) -- before it is called the product's or the host's, and
+    the remedy makes the test choose what it needs: the CI's driver starts
+    every program of every job with the soft limit of descriptors the
+    product meets, 1,024, systemd's default for every service, whatever
+    limit the run was started under (`atomos_ci::process`; docs/ci.md,
+    "Supervision"), and a test that holds more raises its own soft limit to
+    its hard one (`atomos_testkit::descriptors::room_for`), so that a gate,
+    the release lane and a run by hand judge alike. **Enforcement:** the
+    descriptors by construction -- the driver's one start of a program,
+    held by `process::tests::the_run_s_soft_limit_of_descriptors_is_1024_or_the_hard_one_below_it`,
+    and the test kit's one raise, by
+    `descriptors::tests::the_descriptor_budget_raises_the_soft_limit_or_says_why_it_cannot`;
+    a test's slice and every other limit of its host, review.
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
     with other gates, and the wall clock counts every wait in their run
@@ -11272,6 +11316,21 @@ where their writer marks them.
   tool in `atomos-testkit`, not handwork per module.
 - **Exhaustive validation tests.** Bad input is mandatory, not optional:
   missing fields, wrong types, contradictory settings, boundary values.
+- **A threshold, a quorum or a share is proven at the smallest cases its
+  decision allows** (C-THRESHOLDS-1; archreview-r72 R72-6). A rule that
+  counts members -- how many holders a key's shares need, how many voters
+  a quorum, how many sites a restore -- is right or wrong first where its
+  count is least: a restore key's threshold of floor(N/2) among holders
+  that include the standby, as a brief for a primary site wrote it, let
+  one site open another's backups alone at N = 3 (decision 0081, Q-440).
+  So its tests take every count its decision allows from the least
+  upwards -- two sites, three sites -- each of them exhaustively over who
+  holds and who is missing, and a property test over the counts beyond,
+  up to a bound named beside it, each case held to what the decision says
+  of that count -- who may act together and who may not -- rather than to
+  the formula the code computes. **Enforcement:**
+  review: that a rule which counts members has its tests at its least
+  counts, and that their oracle is the decision's words.
 - **Exhaustion attacks are a kind of test of their own** ([decision
   0152](docs/decisions/0152-layer-isolation.md)): every image is set upon from
   above its base -- processes forked without end, memory taken, files opened,
@@ -11641,6 +11700,26 @@ Two rules govern them, and the second is the one that gets forgotten:
   who speaks to it, and is no debt. That the bytes reach the reader
   unchanged, that a row says `inside` truly, and that the list names every
   reader of input from outside are the review's.
+- **A structured target that mangles what it writes mangles every
+  request** (C-FUZZ-3; archreview-r92 R92-4). Where a structured target
+  makes its requests wrong on purpose -- a frame's size, a string's or an
+  array's length, a new object's id, bytes in a request's place -- every
+  request it writes is open to each of those ways, those it writes by a
+  path of their own included, so that no request reaches the reader only
+  well formed because it is written apart: `drive_compositor`'s mangling
+  -- of a size, a length, an id, or raw bytes -- found the porting record's
+  null strings, but it never reaches the registry's `bind`, which names its
+  interface itself and is written by a function of its own, and the bind
+  of a null interface went past the structured targets (the rule above
+  tells it). And a reader's raw target comes with its first target, never
+  after: a reader new to the tree takes no debt for it, the other half of
+  this rule, which finds what no generator writes. Where they stand
+  (2026-12-30): `drive_compositor`'s `bind` is still written apart and
+  unmangled, roadmap M0.700 its carrier. **Enforcement:** review: that
+  every request a structured target writes passes through its mangling,
+  and that a new reader's raw target came with it; that a reader has its
+  raw target, or a debt older than this rule, is C-FUZZ-2's, its breaker
+  the case "a listed reader without a raw target, and no debt".
 - **A reader behind an outer layer is fuzzed past it** (C-CHECKSUMS-1;
   learned from structure-aware fuzzing as Google's fuzzing guide teaches
   it, whose PNG mutator writes each chunk's CRC anew, and from ntpd-rs and
@@ -11750,6 +11829,44 @@ Two rules govern them, and the second is the one that gets forgotten:
   own, never from the thread's. Each reader at its bound fits the fixed
   stack above: its target's corpus holds an input at the bound
   (`at-the-depth-bound-*`), which the replay runs on that stack.
+- **A counter a hostile input drives is wide enough under the shipped
+  profile** (C-OVERFLOW-1; archreview-r96 R96-9). The release profile
+  checks every overflow (`overflow-checks = true`, Q-107) and aborts on a
+  panic (`panic = "abort"`), so an overflow that upstream's build of the
+  same code lets wrap -- and its reader then refuses what the wrapped
+  count says -- is in atomos an abort of the whole program, which no
+  caller catches (the compositor's own profile unwinds, and ends the one
+  client whose request panicked): `atomos-json` counted a number's fraction
+  digits in an `i32`, as serde_json does, and `0.` followed by 2^31 + 1
+  zeros, three bytes past `atomos-scan`'s bound on NVD's feed, ended every
+  program that read it, where serde_json as shipped wraps and refuses; the
+  count is now an `i64`, whose end needs 2^63 digits, more than any input
+  holds, held at both ends by its test (`atomos_json::de`). So a
+  count, a length or an offset whose value input from outside drives is
+  judged for its width against the largest input the reader's bounds
+  admit, not against the input a test writes: of a type no admitted input
+  carries past its end, or summed by checked arithmetic
+  (`checked_add`, `try_from`) that refuses with the reader's own error.
+  Its bound's test reaches the end of that width, or the bound that keeps
+  the count below it, in a build whose overflow checks are on -- every
+  test build's and the fuzz targets' replay's are, Cargo's debug profile,
+  which no profile of theirs turns off -- where an overflow fails the test
+  as a panic. **Enforcement:** review. Clippy's `arithmetic_side_effects`
+  is not turned on: a restriction lint, it flags every `+` of every
+  index and loop alike, findings no person can act on (§7a rule 19, point
+  3), and no type holds a counter's width. Pedantic's
+  `cast_possible_truncation`, `cast_possible_wrap` and `cast_sign_loss`,
+  denied in every crate (`[workspace.lints.clippy]`) and by the clippy
+  stage (`-D warnings -D clippy::pedantic`), hold the narrowing a count
+  meets where it is converted. The stage's breaker
+  (`breaker_clippy_each_crate` in `ci/legacy.sh`) proves that any warning
+  it is shown fails it, in every crate; an `#[expect(...)]` whose lint no
+  longer fires is such a warning (rustc's
+  `unfulfilled_lint_expectations`), so each
+  `#[expect(clippy::cast_possible_truncation, reason = ...)]` the crates
+  carry (`atomos-archive-read`'s reader of RAR's bits among them) would
+  fail the stage the day the lint stopped firing there -- by that rule of
+  rustc's, which no breaker of the stage plants itself.
 - **atomos's own distributed protocol logic is tested by deterministic
   simulation** (decision 0259, roadmap M0.139; FoundationDB's simulation,
   TigerBeetle's VOPR). The logic is a state machine that reads no clock and
@@ -16048,6 +16165,32 @@ kind's file holds today (a recipe's `watch:`, a crate's
 the form the register reads; a block that adds a kind adds its runbook
 first.
 
+**A fix without an advisory is read where it is merged** (C-UPKEEP-1;
+archreview-r80 R80-2; decision 0412 point 3 makes it the watch's). For a
+library a shipped program links, the sources' runbook reads upstream's
+fixes merged since the locked version -- a panic, a bound, a parser's
+change -- not only its releases and advisories: a fix without an advisory
+is invisible to the `deps` stage, which knows a defect of a locked
+version only by its advisory, and a remote panic so found is a proven
+security defect once a run shows it (the HTTPS client's abort through
+ureq-proto, §7's outermost readers). **Enforcement:** review, by the
+runbook's step that reads what the upstream says of a release ([the
+sources' runbook](docs/upkeep/sources.md), "Before", step 3, and its
+trigger of a fix without an advisory, read by nothing today), until the
+watch reads an upstream's history beside its releases and makes such a
+fix an item: roadmap M0.705, the block fixesread.
+
+**A table whose header says when its subject stopped is read by a check,
+never only by people** (C-UPKEEP-2; archreview-r48 R48-3: the table of the
+long-running jobs' last good runs said that a job whose last good run is
+old has stopped, mutation's was of 2026-12-13, and nothing read it).
+Such a date is a date item of the one watch (decision 0412 point 3: a
+scheduled job's last good run is one). **Enforcement:** for the
+scheduled jobs' last good runs by C-CONTINUOUS-1, the one watch's liveness
+items (`crates/atomos-watch/src/liveness/`, roadmap M0.762), its breaker
+`liveness::tests::a_job_whose_last_good_run_is_older_than_twice_its_period_is_an_item`;
+every other date item of the one watch by review.
+
 ### Lists of data and lists of exceptions (C-LISTS-1 to C-LISTS-4)
 
 Every list in `ci/` -- a `.tsv` file the checks read -- says what its rows
@@ -16153,16 +16296,16 @@ comment or one written `#[doc = "..."]`, and no plain comment, `////`
 among them, nor a string. The word goes with the last text that wrote
 it.
 
-**Rules over a change** -- C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1,
-C-LEGACY-2 and every rule that compares what a change does -- judge the
-change **commit by commit** from
-its base (§10, "What `affected` tests"): what `ATOMOS_AFFECTED_BASE`
-names, a commit `HEAD` is built on; else, on a branch ahead of `develop`
--- a block's commits, or QA's stack of blocks -- the commit where the two
-part; else, `HEAD` a commit of `develop`, `HEAD` where a tracked file has
-changes, staged or not, and `HEAD~1` where none has, whatever untracked
-files the tree holds. Anything else without a base -- no `develop`, a
-history unrelated or shallow -- fails the lint, saying how to give one.
+**Rules over a change** (C-CHANGES-1) -- C-LISTS-2, C-QUARANTINE-1,
+C-LEGACY-1, C-LEGACY-2 and every rule that compares what a change does
+-- judge the change **commit by commit** from its base (§10, "What
+`affected` tests"): what `ATOMOS_AFFECTED_BASE` names, a commit `HEAD` is
+built on; else, on a branch ahead of `develop` -- a block's commits, or
+QA's stack of blocks -- the commit where the two part; else, `HEAD` a
+commit of `develop`, `HEAD` where a tracked file has changes, staged or
+not, and `HEAD~1` where none has, whatever untracked files the tree
+holds. Anything else without a base -- no `develop`, a history unrelated
+or shallow -- fails the lint, saying how to give one.
 Each commit
 after the base, along the first parents, that changes a place the rules
 compare, and the index last, is judged against the tree just before it,
@@ -16187,7 +16330,24 @@ gives no verdict and fails, but for the one commit that introduced it,
 named in the rule and said as a `NOTE`; where nothing is before -- no
 commit yet, or `HEAD` `develop`'s first and no tracked file changed --
 there is nothing to compare.
-The lint's verdict names the base and every step it judged.
+The lint's verdict names the base and every step it judged. (The finding
+cited above: the register of makeshifts was held to "only shrinks" against a
+base the gate fell back to, which held no register, so that four records of
+a line went unseen and the register read as its own introduction.)
+**Enforcement** of C-CHANGES-1, by construction: every rule over a change is
+a `ChangeRule` whose `Compared` says what a tree must hold (`present`) and
+the one commit that introduced it (`introduced`), and
+`atomos_conformance::check_history` is the one way any of them is judged,
+the driver's `rules` job its one caller. Its breakers:
+`change::tests::a_base_without_the_subject_gives_no_verdict_but_for_its_introduction`
+holds a step from a tree without the subject to a finding that names the
+introduction and asks for a base that holds it, and C-LISTS-2's case "a base
+that declares no list yet, the change not the lists' introduction" the same
+of the lists; `atomos-ci`'s
+`rules::tests::a_change_is_judged_against_its_base` and
+`rules::tests::a_change_without_a_base_is_red_and_one_given_finds_the_block_s_row`
+hold the base the driver names: a change found against develop, a base named
+that is no commit refused, and no base at all red with how to give one.
 
 **C-LISTS-2** (class B, stage 1) compares each step of the change with
 the tree before it.
@@ -18020,6 +18180,26 @@ refused until it is ruled a case with its reason (REQ-PERM-280). Each unit
 says which reason applies to it, in a comment where the line would be.
 
 ### What a program reads of /proc is named, and reached or refused
+
+**An exception granted for a wall a baseline directive raises names every
+program that meets the same wall** (C-HARDENING-5; archreview-r64 R64-7:
+`RestrictSUIDSGID=` had been lifted for `openat2(2)` by hand twice, with
+two reasons, for the search's services, and the Archive Manager, whose
+extraction meets the same refusal, was left under it and could not
+extract under its own unit). The refusal a directive raises falls on a
+call or a path, not on one program: whoever makes the call or reaches the
+path meets it. So the exception is found by the call or the path, never
+by the program that asked first -- every program whose code makes the
+call, or whose description reaches the path, is named with it -- and each
+is judged by the exception's own reason: one that meets it is granted the
+same, by the one declaration, never by a second lift, and one the reason
+does not cover is refused until it is ruled a case with its reason, as
+above. **Enforcement:** for `RestrictSUIDSGID=` and `openat2(2)`,
+by construction: C-HARDENING-4 holds `opens_beneath` to the calls every
+program's crates make, both ways, its breaker the case of a program that
+links a library calling `openat2` and does not declare it; for a wall
+of another directive, review, until its exception is a declaration a rule
+holds to the calls in the same way.
 
 The baseline's `ProcSubset=pid` hides every file of `/proc` that is no
 process's: `/proc/cmdline`, `/proc/sys`, `/proc/meminfo`. A program under it
