@@ -262,6 +262,11 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             "randomize_kstack_offset=on" | "hardened_usercopy=1" | "efi=disable_early_pci_dma" => {
                 continue;
             }
+            // The EFI stub's too, whose effect only an AMD processor with
+            // SME the firmware allows shows: judged there, on the running
+            // image, by the hardware's rule `memory-readable-after-reset`
+            // -- no machine of `atomos test` has SME.
+            "mem_encrypt=on" => continue,
             other => panic!("{other}: a word of the command line no claim asks the kernel about"),
         };
         let claim = find(id);
@@ -328,6 +333,24 @@ fn every_image_boots_with_the_words_that_keep_dma_from_memory() {
             kernel_command_line(PtraceScope::Administrators).contains(&word),
             "{word} is not on the line"
         );
+    }
+}
+
+/// Verifies: M4.202. Technique: scenario. Oracle: specification.
+///
+/// Every image's line asks the EFI stub for AMD's SME (`mem_encrypt=on`,
+/// Linux 7.3.10's `drivers/firmware/efi/libstub/efi-stub-helper.c`:86-91),
+/// and nothing after it takes the word back. No QEMU machine has SME and no
+/// running kernel reports the stub's word, so only the line shows it gone;
+/// where it counts the hardware's `memory-readable-after-reset` says it.
+#[test]
+fn every_image_asks_the_efi_stub_for_amd_s_memory_encryption() {
+    for scope in [PtraceScope::Descendants, PtraceScope::Administrators] {
+        let words: Vec<&str> = kernel_command_line(scope)
+            .into_iter()
+            .filter(|word| word.starts_with("mem_encrypt="))
+            .collect();
+        assert_eq!(words, ["mem_encrypt=on"], "{scope:?}");
     }
 }
 

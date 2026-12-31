@@ -145,6 +145,9 @@ fn a_session_on_the_screen_needs_a_graphics_card_drawn_on_at_the_minimum() {
                 .contains(&Capability::Graphics),
             needs
         );
+        // The hardware's rules of a card's driver apply by the same
+        // (the ruling on memoryencryption's review 2, decision 2 (a)).
+        assert_eq!(super::configuration(drawn).desktop, needs);
     }
 }
 
@@ -533,7 +536,8 @@ fn recorded(
         .collect();
     atomos_hardware::inventory::read(&format!(
         "memory {memory}\ncores {cores}\ncapabilities {}\ncapabilities-not-known \
-         {not_known}\nsecure-boot on\nflaws {flaws}\ndisk sda 64000000000 [sda] hdd 512/512 \
+         {not_known}\nsecure-boot on\nflaws {flaws}\nmemory-encryption known none\n\
+         kernel-sme known not-offered\ndisk sda 64000000000 [sda] hdd 512/512 \
          write-back not-reported:none not-reported:none no-raid\n",
         had.join(",")
     ))
@@ -542,7 +546,10 @@ fn recorded(
 
 /// An image that takes the processors' microcode.
 const TAKEN: Option<&fitness::Image> = Some(&fitness::Image {
-    configuration: Configuration { microcode: true },
+    configuration: Configuration {
+        microcode: true,
+        desktop: false,
+    },
     running: Running::Another,
 });
 
@@ -721,7 +728,13 @@ fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_
     let mut virtual_machine = config("");
     virtual_machine.target.value = crate::schema::Target::Vm;
     let without = super::configuration(&virtual_machine);
-    assert_eq!(without, Configuration { microcode: false });
+    assert_eq!(
+        without,
+        Configuration {
+            microcode: false,
+            desktop: false
+        }
+    );
     let judgement = judged(
         &needs,
         Some(&fitness::Image {
@@ -739,8 +752,177 @@ fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_
     );
     assert_eq!(
         super::configuration(&config("")),
-        Configuration { microcode: true }
+        Configuration {
+            microcode: true,
+            desktop: false
+        }
     );
+}
+
+/// The record of a machine of 64 GiB, sixteen processors and a disk of a
+/// terabyte that has every capability an image asks for -- above what a
+/// desktop's image recommends -- whose memory encryption reads
+/// `memory_encryption` and the kernel's use of SME `kernel_sme`, as the
+/// record writes them, with its graphics card `graphics`, none where it is
+/// empty.
+fn encrypting(
+    memory_encryption: &str,
+    kernel_sme: &str,
+    graphics: &str,
+) -> atomos_hardware::inventory::Inventory {
+    let card = if graphics.is_empty() {
+        String::new()
+    } else {
+        format!("graphics {graphics}\n")
+    };
+    atomos_hardware::inventory::read(&format!(
+        "memory {}\ncores 16\ncapabilities \
+         x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot,graphics\n\
+         capabilities-not-known none\nsecure-boot on\nflaws known\n\
+         memory-encryption {memory_encryption}\nkernel-sme {kernel_sme}\n\
+         disk sda 1000000000000 [sda] ssd 512/512 write-back not-reported:none \
+         not-reported:none no-raid\nport enp1s0\nport enp2s0\n{card}",
+        64 * GIB
+    ))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Verifies: M4.202. Technique: decision-table. Oracle: specification.
+///
+/// The installer's judgement lists `memory-readable-after-reset` as held
+/// until the configuration acknowledges it, and the acknowledgement
+/// releases it; memory encrypted, or a processor that cannot encrypt it,
+/// raises nothing. Inputs: Intel's TME off, on, and none offered; the
+/// configuration acknowledging it or not. Decided by: the rule's table
+/// (`atomos_hardware::fitness`) and the catalogue's held entry; golden
+/// file of the refusal as the installer says it
+/// (`tests/golden/memory-readable-after-reset/held.txt`, `ATOMOS_BLESS=1`
+/// writes it again).
+#[test]
+fn memory_readable_after_reset_is_held_until_acknowledged() {
+    use atomos_hardware::judged::{held, judged};
+
+    let needs = derived(&config(""), &image());
+    let off = encrypting("known tme-off", "known not-offered", "");
+    let refused = held(
+        &judged(&needs, TAKEN, &off),
+        &off,
+        &super::acknowledged_findings(&config("")),
+    )
+    .expect_err("held");
+    let said = refused.to_string();
+    assert!(
+        said.contains(
+            "the machine's hardware raises what the configuration does not acknowledge -- the \
+             memory is not encrypted"
+        ) && said.contains("switch Total Memory Encryption on in the firmware's settings")
+            && said.ends_with("right anyway: memory-readable-after-reset"),
+        "{said}"
+    );
+    assert_eq!(refused.unacknowledged(), ["memory-readable-after-reset"]);
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/memory-readable-after-reset/held.txt"),
+        format!("{said}\n"),
+    );
+    let acknowledging = config(
+        "acknowledge:\n  - warning: memory-readable-after-reset\n    because: the firmware \
+         of this machine offers no setting for it\n",
+    );
+    let answered = held(
+        &judged(&needs, TAKEN, &off),
+        &off,
+        &super::acknowledged_findings(&acknowledging),
+    )
+    .expect("acknowledged");
+    assert_eq!(
+        answered.findings[0].rule().id,
+        "memory-readable-after-reset"
+    );
+    let said = super::said(
+        &super::acknowledged(&acknowledging),
+        &judged(&needs, TAKEN, &off),
+    );
+    let finding = said
+        .iter()
+        .find(|said| said.warning.id() == "memory-readable-after-reset")
+        .expect("said");
+    assert_eq!(finding.warning.entry.kind, atomos_catalogue::Kind::Held);
+    assert!(finding.because.is_some());
+    // Memory encrypted, or no way to encrypt it: nothing held.
+    for quiet in ["known tme-on", "known none"] {
+        let machine = encrypting(quiet, "known not-offered", "");
+        let judgement = judged(&needs, TAKEN, &machine);
+        assert!(judgement.findings.is_empty(), "{quiet}: {judgement:?}");
+        assert!(
+            held(
+                &judgement,
+                &machine,
+                &super::acknowledged_findings(&config(""))
+            )
+            .is_ok(),
+            "{quiet}"
+        );
+    }
+}
+
+/// Verifies: M4.202. Technique: decision-table. Oracle: specification.
+///
+/// The installer's judgement holds `graphics-refused-by-memory-encryption`
+/// for an image that draws on the machine's screen where the kernel
+/// encrypts memory with SME beside AMD's Raven graphics, until
+/// acknowledged, and says nothing of it for an image that draws on no
+/// card. Inputs: a desktop's configuration and a headless one; the
+/// acknowledgement. Decided by: the rule's table and the ruling on
+/// review 2's decision 2, (a).
+#[test]
+fn graphics_refused_by_memory_encryption_is_held_where_a_desktop_draws() {
+    use atomos_hardware::judged::{held, judged};
+
+    let desktop = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+                   desktop:\n  users: [ada]\n";
+    let drawn = config(desktop);
+    let needs = derived(&drawn, &image());
+    let raven = encrypting("known sme-on", "known used", "0000:05:00.0 1002:15dd");
+    let drawing = fitness::Image {
+        configuration: super::configuration(&drawn),
+        running: Running::TheImage,
+    };
+    let refused = held(
+        &judged(&needs, Some(&drawing), &raven),
+        &raven,
+        &super::acknowledged_findings(&drawn),
+    )
+    .expect_err("held");
+    assert_eq!(
+        refused.unacknowledged(),
+        ["graphics-refused-by-memory-encryption"]
+    );
+    let said = refused.to_string();
+    assert!(
+        said.contains("amdgpu refuses AMD's card 1002:15dd at 0000:05:00.0"),
+        "{said}"
+    );
+    let acknowledging = config(&format!(
+        "{desktop}acknowledge:\n  - warning: graphics-refused-by-memory-encryption\n    \
+         because: the screen of this machine stays on the firmware's picture\n"
+    ));
+    assert!(
+        held(
+            &judged(&needs, Some(&drawing), &raven),
+            &raven,
+            &super::acknowledged_findings(&acknowledging),
+        )
+        .is_ok()
+    );
+    // A headless image draws on no card: nothing, the same machine.
+    let headless = config("");
+    let bare = fitness::Image {
+        configuration: super::configuration(&headless),
+        running: Running::TheImage,
+    };
+    let judgement = judged(&derived(&headless, &image()), Some(&bare), &raven);
+    assert!(judgement.findings.is_empty(), "{judgement:?}");
 }
 
 /// Requirement: D-20261224-0220 item 4 and decision 0308 (detect and
@@ -1377,7 +1559,8 @@ fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
     let machine = |memory: u64, disks: Vec<String>| {
         atomos_hardware::inventory::read(&format!(
             "memory {memory}\ncores 4\ncapabilities {}\ncapabilities-not-known none\n\
-             secure-boot on\nflaws known\n{}port enp1s0\n",
+             secure-boot on\nflaws known\nmemory-encryption known none\n\
+             kernel-sme known not-offered\n{}port enp1s0\n",
             had.join(","),
             disks.concat()
         ))

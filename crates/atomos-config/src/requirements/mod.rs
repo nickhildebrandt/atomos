@@ -1322,6 +1322,7 @@ fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
 pub fn configuration(config: &Config) -> Configuration {
     Configuration {
         microcode: crate::proprietary::microcode_and_firmware(config),
+        desktop: crate::schema::desktop::carried(config).is_some(),
     }
 }
 
