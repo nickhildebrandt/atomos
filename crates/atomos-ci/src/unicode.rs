@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask build unicode --files <DIRECTORY>`: the files of the Unicode Character
-//! Database the width table and the text stack's properties' table are
-//! made from (archreview R26-9, REQ-OUT-4, REQ-TEXT-1),
+//! `cargo xtask build unicode --files <DIRECTORY>`: the files of the
+//! Unicode Character Database the width table, the text stack's
+//! properties' table and the tables of other crates are made from
+//! (archreview R26-9, REQ-OUT-4, REQ-TEXT-1, roadmap M0.173),
 //! taken into the tree from where they were fetched by hand from
 //! www.unicode.org.
 //!
@@ -14,8 +15,9 @@
 //! used; only when every one agrees does it write each file as the tree
 //! holds it (`atomos_conformance::character_database::held`: as published,
 //! or without the comments after its data), record each held digest, and
-//! write both tables again from them. A new version of Unicode is its
-//! rows' places and published digests changed by hand, then this step.
+//! write every table again from them (`crate::fix::tabled`). A new
+//! version of Unicode is its rows' places and published digests changed by
+//! hand, then this step.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

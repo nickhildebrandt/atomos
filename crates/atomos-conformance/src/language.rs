@@ -14,12 +14,16 @@
 //!   written with ([`MARKS`]).
 //! - Its letters are ASCII. Typographic characters are fine in English
 //!   prose; non-ASCII *letters* are the signal. The exceptions are an
-//!   allow-list of places ([`ALLOWED`], [`PATTERNS`]) and of letters that
-//!   are symbols ([`SYMBOLS`]): proper names that must be spelled as they
-//!   are, translations, and the constants a calculator writes.
+//!   allow-list of places ([`ALLOWED`], [`PATTERNS`]), the upstream files
+//!   a register pins byte for byte by their hashes ([`PINNED`]), and of
+//!   letters that are symbols ([`SYMBOLS`]): proper names that must be
+//!   spelled as they are, translations, and the constants a calculator
+//!   writes.
 //!
 //! Read as characters, never under a locale: the shell's check read
 //! nothing under the C locale (defect D3 of the CI research).
+
+use std::collections::BTreeSet;
 
 use atomos_fnmatch::Flags;
 use regex::Regex;
@@ -40,36 +44,77 @@ const ALLOWED: [&str; 2] = [
 ];
 
 /// Places whose files are not English by definition, each a pattern whose
-/// `*` stands for any text, of a path from the directory its crate is in
-/// -- the crate's folder and the path within it ([`from_crates_place`]):
-/// a message catalogue -- a desktop crate's `po/<language>.po` or a test's
+/// `*` stands for any text, of a path from the directory its crate is in --
+/// the crate's folder and the path within it ([`from_crates_place`]): a
+/// message catalogue -- a desktop crate's `po/<language>.po` or a test's
 /// catalogue fixture -- since atomos Desktop ships every language
 /// (docs/desktop/rules.md section 9, decision 0105); the authors of what a
 /// desktop crate ports, by their names as they spell them (§11, decision
-/// 0103); the Wayland protocols' XML, byte for byte as upstream
-/// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
-/// S3 and its error codes, byte for byte as AWS publishes them and pinned
-/// so (decision 0348), whose documentation quotes names in the letters
-/// they are spelled with; the EU's trusted lists, byte for byte as
-/// their publishers signed them and pinned so, the names the law has them
-/// give in each language of the territory (decision 0321); Unicode's
-/// normalization test of the tree's one database, byte for byte as Unicode
-/// releases it and pinned by its SHA-256 (decision 0397), whose comments
-/// show each form in the characters it is of; and the goldens of Pango's
-/// positions, which hold every catalogue's translations as they are laid
-/// out (roadmap M22.462), and their fixed corpus, the translations as they
-/// were written once, their invisible characters escaped in both.
-const PATTERNS: [&str; 9] = [
+/// 0103); the Wayland protocols' XML, byte for byte as upstream releases it
+/// and pinned so (roadmap M22.74); and AWS's Smithy model of S3 and its
+/// error codes, byte for byte as AWS publishes them and pinned so (decision
+/// 0348), whose documentation quotes names in the letters they are spelled
+/// with; the EU's trusted lists, byte for byte as their publishers signed
+/// them and pinned so, the names the law has them give in each language of
+/// the territory (decision 0321); and the goldens of Pango's positions,
+/// which hold every catalogue's translations as they are laid out (roadmap
+/// M22.462), and their fixed corpus, the translations as they were written
+/// once, their invisible characters escaped in both.
+const PATTERNS: [&str; 8] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
     "atomos-s3/model/*.json",
     "atomos-trusted-list/tests/fixtures/lists/*.xml",
-    "atomos-terminal-text/data/character-database/NormalizationTest.txt",
     "atomos-desktop-testkit/tests/golden/positions/*.txt",
     "atomos-desktop-testkit/tests/fixtures/positions/*.txt",
 ];
+
+/// The register of the upstream files the tree pins by their hashes whose
+/// text quotes letters as they are spelled: the files of the tree's one
+/// Unicode Character Database (decision 0397), each named in a row with
+/// its SHA-256 as Unicode publishes it and as the tree holds it, to which
+/// atomos-terminal-text's tests hold it -- their comments show each
+/// normal form, case folding and special casing in the characters it is
+/// of. A file of the database a row names with the two digests one is
+/// Unicode's text byte for byte, and not English by definition
+/// ([`pinned`]): the next file taken in needs no line here. Every file is
+/// judged by it ([`Reach::File`]'s context).
+const PINNED: &str = "crates/atomos-terminal-text/data/character-database/sources.tsv";
+
+/// A register of the cases: two files held as published, one held
+/// without its comments' ends, and a row of no file of the database.
+const REGISTER: &str = "# The files.\n\
+                        NormalizationTest.txt\thttps://u/N\taa\taa\n\
+                        SpecialCasing.txt\thttps://u/S\tbb\tbb\n\
+                        emoji-data.txt\thttps://u/e\tcc\tdd\n\
+                        ../a.txt\thttps://u/a\tee\tee\n";
+
+/// The files [`PINNED`] names held byte for byte, by their paths: a row's
+/// file, beside the register, whose SHA-256 as published and as held are
+/// one.
+fn pinned(tree: &Tree) -> BTreeSet<String> {
+    let Some(register) = tree
+        .file(PINNED)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+    else {
+        return BTreeSet::new();
+    };
+    let directory = PINNED
+        .rsplit_once('/')
+        .map_or("", |(directory, _)| directory);
+    register
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+            [file, _, published, held] if published == held && !file.contains('/') => {
+                Some(format!("{directory}/{file}"))
+            }
+            _ => None,
+        })
+        .collect()
+}
 
 /// `path` from the directory its crate is in: the crate's folder and the
 /// path within it -- `atomos-a/po/de.po` of `crates/atomos-a/po/de.po` and
@@ -174,6 +219,7 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
             .filter_map(|compiled| compiled.map_or_else(Some, |_| None))
             .collect();
     };
+    let pinned = pinned(tree);
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(&[""]) {
         // No text: a NUL among its bytes, or no character but newlines.
@@ -210,7 +256,7 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
             }
             continue;
         };
-        let allowed = is_allowed(path);
+        let allowed = is_allowed(path) || pinned.contains(path);
         let invisible = if allowed && crate::syntax::has_extension(path, "po") {
             unmarked
         } else {
@@ -254,7 +300,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::File {
         kinds: &[],
-        context: &[],
+        context: &[PINNED],
     },
     places: &[""],
     reads: Reads::Text,
@@ -283,6 +329,28 @@ pub(crate) const RULE: Rule = Rule {
         // A Rust source read as text, as every file is: the registry's
         // test holds the rule to reading no file's tokens on it.
         Case {
+            name: "a letter in a file of Unicode's the register holds not byte for byte",
+            files: &[
+                (
+                    "crates/atomos-terminal-text/data/character-database/emoji-data.txt",
+                    "# \u{e9}\n",
+                ),
+                (PINNED, REGISTER),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a letter in a file of Unicode's the register names not",
+            files: &[
+                (
+                    "crates/atomos-terminal-text/data/character-database/Scripts.txt",
+                    "# \u{e9}\n",
+                ),
+                (PINNED, REGISTER),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a letter of another language in a Rust source",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -301,8 +369,8 @@ pub(crate) const RULE: Rule = Rule {
     ],
     passers: &[Case {
         name: "English, typography, symbols, a catalogue's letters and marks, a proper name's \
-               place, a golden of Pango's positions' letters and its corpus's, and what is no \
-               text",
+               place, Unicode's files the register pins byte for byte, a golden of Pango's \
+               positions' letters and its corpus's, and what is no text",
         files: &[
             (
                 "notes.txt",
@@ -326,6 +394,11 @@ pub(crate) const RULE: Rule = Rule {
                  A\u{300}; ) LATIN CAPITAL LETTER A WITH GRAVE\n",
             ),
             (
+                "crates/atomos-terminal-text/data/character-database/SpecialCasing.txt",
+                "# The German sharp s (\u{df}, also called es-zed) is special:\n",
+            ),
+            (PINNED, REGISTER),
+            (
                 "crates/atomos-desktop-testkit/tests/golden/positions/de.txt",
                 "S gel\u{f6}scht\n",
             ),
@@ -342,7 +415,7 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{RULE, check, checked, is_allowed, matches};
+    use super::{PINNED, REGISTER, RULE, check, checked, is_allowed, matches, pinned};
     use crate::Tree;
 
     /// Verifies: REQ-CI-46. Technique: partition. Oracle: specification
@@ -376,6 +449,27 @@ mod tests {
               meant, write what it means in words (line(s) 1) (C-LANGUAGE-1, §1)"
             ]
         );
+    }
+
+    /// Verifies: REQ-CI-46. Technique: partition (a row held as published,
+    /// one held otherwise, one of a path beyond the directory; a tree
+    /// without the register; the register's place). Oracle: specification
+    /// (decision 0397: a file of the database pinned byte for byte is
+    /// Unicode's text).
+    #[test]
+    fn the_register_pins_the_files_it_holds_byte_for_byte_and_no_other() {
+        let mut tree = Tree::new();
+        tree.insert(PINNED, REGISTER);
+        let directory = crate::character_database::DIRECTORY;
+        assert_eq!(PINNED, format!("{directory}sources.tsv"));
+        assert_eq!(
+            pinned(&tree).into_iter().collect::<Vec<_>>(),
+            [
+                format!("{directory}NormalizationTest.txt"),
+                format!("{directory}SpecialCasing.txt")
+            ]
+        );
+        assert_eq!(pinned(&Tree::new()).len(), 0, "no register, no file");
     }
 
     /// Verifies: REQ-CI-46. Technique: fault-injection. Oracle: specification
@@ -417,8 +511,8 @@ mod tests {
     /// pattern; a crate flat, under a flat domain, under a component; a
     /// crate no pattern names; a file of no crate). Oracle: specification
     /// (the places a catalogue, an attribution, the protocols' XML and
-    /// Unicode's normalization test lie in a crate, wherever the crate
-    /// is).
+    /// the Pango goldens lie in a crate, wherever the crate is; Unicode's
+    /// files are the register's, not a place's).
     /// A file is not English by definition by where it lies in its crate,
     /// the same before the move and after it.
     #[test]
@@ -433,10 +527,6 @@ mod tests {
                 ("atomos-trusted-list/tests/fixtures/el.xml", false),
                 (
                     "atomos-terminal-text/data/character-database/NormalizationTest.txt",
-                    true,
-                ),
-                (
-                    "atomos-terminal-text/data/character-database/Scripts.txt",
                     false,
                 ),
                 ("atomos-a/protocols/a.xml", false),
