@@ -46,6 +46,7 @@ use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
+use crate::common::administrator::{Acknowledged, acknowledging};
 use crate::common::fixtures::edited;
 
 /// The longest the screen may be black at the compositor's mode set, on
@@ -70,6 +71,25 @@ pub(crate) const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
 /// the processor's vector unit, which differs between the VMs the test runs
 /// on; nothing a person sees differs by this much.
 pub(crate) const SLACK: u8 = 8;
+
+/// What a desktop test machine without a pool raises -- its person's home
+/// in memory, lost at every start (D-20261229-1348, decision 0094) -- and
+/// why its test builds it anyway. Written by [`acknowledging`] as the
+/// finding raised says it, its digest among it.
+pub(crate) const STARTS_CLEAN: &[Acknowledged] = &[Acknowledged {
+    warning: "state-in-memory",
+    because: "a test machine, started for its claims and thrown away with its person's home",
+}];
+
+/// The desktop machine whose file is `configuration`, in the project at
+/// `at`, acknowledging [`STARTS_CLEAN`] in that file.
+pub(crate) fn starting_clean(at: &Path, configuration: &Path) {
+    let file = configuration
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("the machine's file's name");
+    acknowledging(at, file, STARTS_CLEAN);
+}
 
 /// A desktop machine whose claims run at boot are told
 /// ([`ClaimsTold`]): what a test acts on its person's session through.
@@ -554,6 +574,7 @@ fn a_desktop_project_with(
         )
     });
     looked_up_as_recommended(at);
+    starting_clean(at, &configuration);
     configuration
 }
 

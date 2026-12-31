@@ -1465,6 +1465,13 @@ without the check (rulebook R22.52).
 
 ## Pitfalls
 
+**Without a pool, the homes start clean.** A person's home lies on a pool
+(D-20261229-1348). On a machine without one it lies in the writable layer,
+in memory, and what the person saved is gone at the next start: the build
+is held by [`state-in-memory`](../warnings/state-in-memory.md), which names
+each home, until the machine has a pool or the configuration acknowledges
+it -- a classroom's or a lending laptop that starts clean.
+
 **The desktop and the manual are the build's, not the configuration's.** A
 desktop session's image is built only where both are found: beside
 `atomos`, or in the directory `--programs` names. A working copy that has
@@ -1509,6 +1516,10 @@ users:
     shell: /bin/bash
 desktop:
   users: [ben]
+acknowledge:
+  - warning: state-in-memory
+    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    because: a desk that starts clean at every start, for whoever sits at it next
 ```
 
 The same desktop without the Text Editor, every other application with it,
@@ -1523,6 +1534,10 @@ users:
 desktop:
   users: [ben]
   without: [text_editor]
+acknowledge:
+  - warning: state-in-memory
+    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    because: a desk that starts clean at every start, for whoever sits at it next
 ```
 
 A desktop of Files and the Calculator alone -- the session and those two:
@@ -1536,6 +1551,10 @@ users:
 desktop:
   users: [ben]
   applications: [files, calculator]
+acknowledge:
+  - warning: state-in-memory
+    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    because: a desk that starts clean at every start, for whoever sits at it next
 ```
 
 The choice is said one way:
