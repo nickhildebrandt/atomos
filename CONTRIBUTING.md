@@ -13256,7 +13256,12 @@ and train N's on atomos-build23 of 2026-12-26, fourteen plane machines of
 counted all the same — each to a deadline of three
 times the most it took in its last five passing runs, a quarter of an hour
 at the least, an hour where it never passed, past which it is taken for
-hung, and a night's eight in the release tier, its directory under
+hung, and in the release tier three times what `ci/effect-times.tsv`'s
+`release` column records of it, or -- named -- three times the longest
+it records, a night's eight only where it records none (roadmap M0.693;
+past its deadline its machines are ended first, so that it keeps its
+record with their consoles, and it is said past its time: docs/ci.md,
+"Each acceptance test's deadline"), its directory under
 `/var/tmp`, never in a `/tmp` that is memory — the slowest first, by
 the median of the last five times each passed in the tier, never by a run it
 failed, and one not timed yet before all of them; it says what each took and

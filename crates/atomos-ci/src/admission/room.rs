@@ -470,17 +470,29 @@ impl Host {
         crate::machine::key(&std::fs::read_to_string(&self.hostname).ok()?)
     }
 
+    /// The machines among `processes`: each QEMU and each TPM's emulator,
+    /// by its name as the kernel keeps it. A process that ended meanwhile
+    /// is none.
+    #[must_use]
+    pub fn machines_among(&self, processes: &[u32]) -> Vec<u32> {
+        processes
+            .iter()
+            .copied()
+            .filter(|pid| {
+                std::fs::read_to_string(self.processes.join(pid.to_string()).join("comm"))
+                    .is_ok_and(|comm| is_a_machine(comm.trim_end()))
+            })
+            .collect()
+    }
+
     /// What the machines among `processes` hold, in mebibytes: the resident
     /// memory (`VmRSS`) of each QEMU and each TPM's emulator among them. A
     /// process that ended meanwhile holds nothing.
     #[must_use]
     pub fn machines(&self, processes: &[u32]) -> u64 {
-        let kibibytes: u64 = processes
+        let kibibytes: u64 = self
+            .machines_among(processes)
             .iter()
-            .filter(|pid| {
-                std::fs::read_to_string(self.processes.join(pid.to_string()).join("comm"))
-                    .is_ok_and(|comm| is_a_machine(comm.trim_end()))
-            })
             .filter_map(|pid| {
                 std::fs::read_to_string(self.processes.join(pid.to_string()).join("status"))
                     .ok()?

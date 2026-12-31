@@ -16,6 +16,7 @@
 //! starts at once.
 
 use std::io::Write as _;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -166,6 +167,39 @@ fn a_test_that_outlives_its_deadline() {
     a_machine_held("a_test_that_outlives_its_deadline", (1, Beside::Held), &[]);
 }
 
+/// A test whose machine -- a process the kernel's view the run is given
+/// names a QEMU -- outlives the test's deadline: it waits on it and, once
+/// it ends, keeps its record (`<name>.record`) and fails, as a test whose
+/// machine stopped does. Run by itself, with no broker named, it starts no
+/// machine.
+#[test]
+fn a_test_whose_machine_outlives_its_deadline() {
+    if std::env::var_os(BROKER.0).is_none() {
+        return;
+    }
+    // A machine that never ends by itself: it reads its input, which the
+    // test holds open, to its end.
+    let mut machine = atomos_testkit::run::command("cat")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("its machine started");
+    let input = machine.stdin.take();
+    let (own, its) = (std::process::id().to_string(), machine.id().to_string());
+    let processes = Path::new("processes");
+    let task = processes.join(&own).join("task").join(&own);
+    std::fs::create_dir_all(&task).expect("made");
+    std::fs::create_dir_all(processes.join(&its)).expect("made");
+    placed(&processes.join(&its).join("comm"), "qemu-system\n");
+    placed(&task.join("children"), &format!("{its}\n"));
+    let ended = machine.wait().expect("its machine waited on");
+    placed(
+        Path::new("a_test_whose_machine_outlives_its_deadline.record"),
+        &format!("its machine ended by signal {:?}\n", ended.signal()),
+    );
+    drop(input);
+    assert!(ended.success(), "its machine stopped answering");
+}
+
 /// A machine within the room that the host never has free: another run
 /// holds it.
 #[test]
@@ -222,13 +256,13 @@ impl Came {
 /// host of `room` mebibytes of which `free` are free, three at a time, each estimated at one mebibyte --
 /// a history planted far too low -- in `directory`, started on a thread of
 /// its own while `steer` releases its machines: how each came out, by
-/// name, and the most that ran at once.
+/// name, the most that ran at once, and what the run said in its status.
 fn run_admitted(
     directory: &Path,
     (room, free): (u64, u64),
     tests: &[(&str, Duration)],
     steer: impl FnOnce(),
-) -> (Vec<Came>, usize) {
+) -> (Vec<Came>, usize, String) {
     let binary = std::env::current_exe().expect("this program");
     // A host of the room, the run in no bounded group.
     let kernel = Kernel {
@@ -302,14 +336,13 @@ fn run_admitted(
     let (sender, ended) = mpsc::channel();
     let running = std::thread::spawn(move || {
         // What the run says, kept: the test reads what it wrote.
-        let (output, _kept) = atomos_output::Output::kept(false);
-        let _ = sender.send(run(&asked, tests, |_| 1, &output));
+        let (output, kept) = atomos_output::Output::kept(false);
+        let ran = run(&asked, tests, |_| 1, &output);
+        let _ = sender.send((ran, kept.status()));
     });
     steer();
-    let most = ended
-        .recv_timeout(PATIENCE)
-        .expect("the run ended")
-        .expect("the run ran");
+    let (ran, said) = ended.recv_timeout(PATIENCE).expect("the run ended");
+    let most = ran.expect("the run ran");
     running.join().expect("the run's thread");
     let mut came: Vec<Came> = std::fs::read_dir(directory)
         .expect("listed")
@@ -328,7 +361,7 @@ fn run_admitted(
         })
         .collect();
     came.sort_by(|first, second| first.name.cmp(&second.name));
-    (came, most)
+    (came, most, said)
 }
 
 /// When `test` was granted its memory and when it gave it back, in
@@ -377,7 +410,7 @@ fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_
     let here = directory.path();
     let deadline = Timeout::Start.duration();
     let mut released = Vec::new();
-    let (came, most) = run_admitted(
+    let (came, most, _) = run_admitted(
         here,
         (4096, 4096),
         &[
@@ -435,7 +468,7 @@ fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
     let second = Duration::from_secs(1);
     // Room for one machine of 4096 MiB beside the other two tests' machine
     // of one mebibyte and planted estimate of one.
-    let (came, _) = run_admitted(
+    let (came, _, _) = run_admitted(
         here,
         (4098, 4098),
         &[
@@ -486,6 +519,84 @@ fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
     );
 }
 
+/// Verifies: REQ-CI-6214. Technique: fault-injection, scenario (a test
+/// whose machine outlives its deadline, one that runs no machine, and one
+/// that runs on). Oracle: specification: a test past its deadline is ended
+/// by its scope, its machines first (`SIGTERM`), so that it fails as it
+/// would and keeps its record, is written past its time, 124, and the run
+/// goes on; one that runs no machine is ended at its deadline, and neither
+/// waits for the grace a test with machines is given
+/// ([`atomos_ci::admission::RECORDED_WITHIN`]).
+#[test]
+fn a_test_past_its_deadline_ends_by_its_machines_keeps_its_record_and_the_next_runs() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let second = Duration::from_secs(1);
+    let began = std::time::Instant::now();
+    let (came, _, said) = run_admitted(
+        here,
+        (4096, 4096),
+        &[
+            ("a_test_whose_machine_outlives_its_deadline", second),
+            ("a_test_that_outlives_its_deadline", second),
+            ("a_machine_of_three_gibibytes", Timeout::Start.duration()),
+        ],
+        || {
+            // The one that runs on is released once both past their time
+            // have ended.
+            for ended in [
+                "a_test_whose_machine_outlives_its_deadline.done",
+                "a_test_that_outlives_its_deadline.done",
+            ] {
+                assert!(made(&here.join(ended), PATIENCE), "{ended}");
+            }
+            std::fs::write(here.join("a_machine_of_three_gibibytes.release"), "")
+                .expect("released");
+        },
+    );
+    let status: Vec<(&str, &str)> = came
+        .iter()
+        .map(|came| (came.name.as_str(), came.done[0].as_str()))
+        .collect();
+    let overran = OVERRAN.to_string();
+    assert_eq!(
+        status,
+        [
+            ("a_machine_of_three_gibibytes", "0"),
+            ("a_test_that_outlives_its_deadline", overran.as_str()),
+            (
+                "a_test_whose_machine_outlives_its_deadline",
+                overran.as_str()
+            ),
+        ],
+        "{came:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(here.join("a_test_whose_machine_outlives_its_deadline.record"))
+            .expect("its record kept"),
+        "its machine ended by signal Some(15)\n",
+        "its machine ended by SIGTERM, and the test kept its record before it ended"
+    );
+    assert!(
+        began.elapsed() < atomos_ci::admission::RECORDED_WITHIN,
+        "{:?}",
+        began.elapsed()
+    );
+    // Said as notes, which the display wraps: read word by word.
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        said.contains(
+            "a_test_whose_machine_outlives_its_deadline: past its time: its deadline of 1.0 s \
+             passed; its 1 machine process(es) ended first, so that it keeps its record with \
+             their consoles, and it is ended 2 min 00 s later if it has not ended by then"
+        ) && said.contains(
+            "a_test_that_outlives_its_deadline: past its time: its deadline of 1.0 s passed, \
+             and it runs no machine: it is ended now"
+        ),
+        "{said}"
+    );
+}
+
 /// Verifies: REQ-CI-641. Technique: state transition (a test killed while
 /// its machine holds the whole room). Oracle: specification: a reservation
 /// is given back when its holder ends however it ends, and the machine
@@ -497,7 +608,7 @@ fn the_memory_of_a_killed_test_s_machine_is_given_back_and_only_then_granted_aga
     let began = std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("after the epoch");
-    let (came, _) = run_admitted(
+    let (came, _, _) = run_admitted(
         here,
         // Room for one machine of 4096 MiB beside the other test's planted
         // estimate of one.
@@ -561,7 +672,7 @@ fn a_wait_only_for_what_other_runs_hold_counts_against_the_deadline() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let here = directory.path();
     // A host of 8 GiB, another run holding all but one of them.
-    let (came, _) = run_admitted(
+    let (came, _, _) = run_admitted(
         here,
         (8192, 1024),
         &[("a_machine_the_host_never_has_free", Duration::from_secs(1))],
@@ -588,7 +699,7 @@ fn a_kill_in_a_window_two_tests_share_keeps_neither_s_peak() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let here = directory.path();
     let deadline = Timeout::Start.duration();
-    let (came, _) = run_admitted(
+    let (came, _, _) = run_admitted(
         here,
         (4096, 4096),
         &[
