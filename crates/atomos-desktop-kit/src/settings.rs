@@ -191,7 +191,7 @@ pub fn action(
         settings,
         move |action, wanted| {
             if let Some(wanted) = wanted {
-                atomos_journal::failed_if(
+                crate::journal::failed_if(
                     &settings.set_value(key, wanted),
                     Priority::Warning,
                     &APP_SETTING_NOT_WRITTEN,

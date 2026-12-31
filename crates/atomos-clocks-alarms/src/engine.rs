@@ -31,7 +31,7 @@ use atomos_clocks_model::alarm::State;
 use atomos_clocks_model::record::{self, Record};
 use atomos_clocks_model::schedule::{self, Event, Reading, Schedule};
 use atomos_clocks_model::sound::TIMER_SOUND;
-use atomos_error::said;
+use atomos_gstreamer::said;
 use atomos_journal::message::clocks_alarms::{
     ALARMS_BELL_SILENT, ALARMS_CLOCKS_REFUSED, ALARMS_KEPT_LEFT_OUT, ALARMS_SCHEDULE_NOT_WRITTEN,
     ALARMS_ZONE_CHANGED,
@@ -571,7 +571,7 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
     let value = match store::read(path) {
         Ok(Some(value)) => value,
         Ok(None) => return Ok(Schedule::default()),
-        Err(error @ store::Error::NotNormal { .. }) => {
+        Err(error @ store::Error::NotNormal) => {
             atomos_journal::say(
                 Priority::Error,
                 &ALARMS_KEPT_LEFT_OUT,

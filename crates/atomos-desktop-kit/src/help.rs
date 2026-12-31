@@ -86,7 +86,7 @@ pub async fn said(window: Option<gtk::Window>, program: &'static Program, page: 
         atomos_journal::say(
             Priority::Warning,
             &APP_HELP_NOT_SHOWN,
-            atomos_error::said(&error),
+            crate::journal::said(&error),
         );
         if let Some(window) = &window {
             toast::show(

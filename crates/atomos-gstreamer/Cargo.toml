@@ -15,8 +15,8 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-# A start that failed, said to the journal once, whole (§5d rules 27, 39).
-atomos-error = { workspace = true }
+# A start that failed, said to the journal once, an error of GLib's by its
+# code alone (§5d rule 27, §12d).
 atomos-journal = { workspace = true }
 # The error GStreamer's start ends in, and the one a use before the start
 # is said by.
