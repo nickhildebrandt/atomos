@@ -189,15 +189,27 @@ fn copy(mut from: TcpStream, mut to: TcpStream) {
 /// [`relayed`] to `port`: whether `sshd` refused it, what `ssh` said, and
 /// the connection's source port as the guest saw it.
 pub(crate) fn refused_through_a_relay(user: &str, port: u16, key: &Path) -> (bool, String, u16) {
+    let (out, source) = offered_through_a_relay(user, port, key);
+    (
+        refused_by_sshd(&out),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        source,
+    )
+}
+
+/// `key` offered as `user` through a connection [`relayed`] to `port`,
+/// to run `true`: what `ssh` said and how it ended, and the connection's
+/// source port as the guest saw it -- by which `sshd` names it.
+pub(crate) fn offered_through_a_relay(
+    user: &str,
+    port: u16,
+    key: &Path,
+) -> (std::process::Output, u16) {
     let relay = relayed(port);
     let out = offered(user, relay.port, key);
     relay
         .relaying
         .join()
         .expect("the relay ends without a panic");
-    (
-        refused_by_sshd(&out),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-        relay.source,
-    )
+    (out, relay.source)
 }

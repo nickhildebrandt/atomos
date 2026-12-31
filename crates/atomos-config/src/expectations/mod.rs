@@ -134,6 +134,7 @@ pub use ssh::{
     SSH_KEPT_WHEN_SET_ASIDE, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS,
     SSH_SERVER_CONFIGURATION, SSH_SFTP, SSH_SFTP_REFUSED, SshDirective, authorised_keys,
     ssh_client_carried, ssh_client_excepted, ssh_client_outside, ssh_client_project,
+    sshd_told_first,
 };
 pub use system::{
     CONSOLE_STOPPED_WITH_THE_MACHINE, SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD,
