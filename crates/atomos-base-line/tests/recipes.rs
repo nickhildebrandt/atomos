@@ -23,12 +23,12 @@ use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
+use go::{CXX, LINKED, ROOTED};
+
 /// The line's finished releases, each laying what its project signs or
 /// says.
 #[path = "recipes/finished.rs"]
 mod finished;
-
-use go::{CXX, LINKED, ROOTED};
 
 /// The line's ninja, which every meson recipe runs.
 #[path = "recipes/ninja.rs"]
