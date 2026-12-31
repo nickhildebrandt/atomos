@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! The thumbnailer's protocol: requests and answers written and read --
 //! every malformation said, every answer read back as it was written, no
