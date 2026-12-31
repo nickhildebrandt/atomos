@@ -366,7 +366,7 @@ fn bindings(options: &Options) -> Result<Vec<(String, Value)>, Ended> {
 
 /// The one JSON text `text` is.
 fn read_one(text: &str) -> Result<Value, atomos_json::Error> {
-    let mut deserializer = Deserializer::from_slice(text.as_bytes());
+    let mut deserializer = Deserializer::from_slice(text.as_bytes()).numbers_as_written();
     let value = Value::deserialize(&mut deserializer)?;
     deserializer.end()?;
     Ok(value)
@@ -375,6 +375,7 @@ fn read_one(text: &str) -> Result<Value, atomos_json::Error> {
 /// Every JSON text of `text`, one after another.
 fn read_many(text: &str) -> Result<Vec<Value>, atomos_json::Error> {
     Deserializer::from_slice(text.as_bytes())
+        .numbers_as_written()
         .into_stream::<Value>()
         .collect()
 }
@@ -527,6 +528,7 @@ fn values<'a, R: BufRead + 'a>(mut stream: R, reading: Reading) -> Values<'a> {
     }
     Box::new(
         Deserializer::from_reader(stream)
+            .numbers_as_written()
             .into_stream::<Value>()
             .map(|read| {
                 read.map_err(|error| Error::str(format_args!("cannot read the input: {error}")))
@@ -1564,6 +1566,85 @@ mod tests {
             ]);
         }
 
+        /// Verifies: REQ-JQ-5. Technique: boundary, the integers past 64
+        /// bits on either side, a 40-digit integer, a number past the
+        /// largest double, and one with more digits than a double keeps.
+        /// Oracle: jq 1.7.1 as a black box, its text byte for byte
+        /// (measured on the workstation, 2026-12-31; jq 1.8 was not at hand
+        /// to record): each number given back as it was read through `.`,
+        /// `.a`, `sort` and `tojson`, in jq's form (`1e400` as `1E+400`),
+        /// and equal to itself written in a filter; jq writes the double
+        /// `. + 0` makes in 17 digits, this command in its shortest, as
+        /// ATTRIBUTION.md lists.
+        #[test]
+        fn a_number_no_integer_or_double_holds_is_given_back_as_it_was_read() {
+            outputs(&[
+                (&["."], "18446744073709551615", "18446744073709551615\n"),
+                (&["."], "18446744073709551616", "18446744073709551616\n"),
+                (&["."], "-9223372036854775809", "-9223372036854775809\n"),
+                (
+                    &["."],
+                    "1234567890123456789012345678901234567890",
+                    "1234567890123456789012345678901234567890\n",
+                ),
+                (&["."], "1e400", "1E+400\n"),
+                (
+                    &["."],
+                    "1.000000000000000000001",
+                    "1.000000000000000000001\n",
+                ),
+                (
+                    &[".a"],
+                    "{\"a\":18446744073709551616}",
+                    "18446744073709551616\n",
+                ),
+                (&[".a"], "{\"a\":1e400}", "1E+400\n"),
+                (
+                    &["-c", "sort"],
+                    "[18446744073709551616,1,-9223372036854775809,0,1e400]",
+                    "[-9223372036854775809,0,1,18446744073709551616,1E+400]\n",
+                ),
+                (
+                    &["-c", "unique"],
+                    "[18446744073709551616, 18446744073709551615, 1e400, -9223372036854775809, 1.000000000000000000001]",
+                    "[-9223372036854775809,1.000000000000000000001,18446744073709551615,18446744073709551616,1E+400]\n",
+                ),
+                (
+                    &[". == 18446744073709551616"],
+                    "18446744073709551616",
+                    "true\n",
+                ),
+                (
+                    &[". == -9223372036854775809"],
+                    "-9223372036854775809",
+                    "true\n",
+                ),
+                (&[". == 1e400"], "1e400", "true\n"),
+                (
+                    &["-c", "[.[0] == .[1], .[0] < .[1]]"],
+                    "[18446744073709551615, 18446744073709551616]",
+                    "[false,true]\n",
+                ),
+                (&["tojson"], "1e400", "\"1E+400\"\n"),
+                (
+                    &["tojson"],
+                    "-9223372036854775809",
+                    "\"-9223372036854775809\"\n",
+                ),
+                (
+                    &["-c", "[., 1] | tojson"],
+                    "18446744073709551616",
+                    "\"[18446744073709551616,1]\"\n",
+                ),
+                (&[". + 0"], "1e400", "1.7976931348623157e+308\n"),
+                (
+                    &[". + 0"],
+                    "18446744073709551615",
+                    "1.8446744073709552e+19\n",
+                ),
+            ]);
+        }
+
         /// Verifies: REQ-JQ-1. Technique: partition, boundary. Oracle:
         /// reference (jq 1.7.1: an update of `null` makes an object or an
         /// array, past the end fills with `null` up to 536,870,911, before
@@ -1803,7 +1884,7 @@ mod tests {
         use serde::Deserialize as _;
 
         use super::ran;
-        use crate::value::Value;
+        use crate::value::{Number, Value};
 
         /// One case of a file in jq's test format.
         #[derive(Debug)]
@@ -1845,15 +1926,27 @@ mod tests {
 
         /// The value the JSON text `text` is.
         fn value(text: &str) -> Value {
-            let mut deserializer = atomos_json::Deserializer::from_slice(text.as_bytes());
+            let mut deserializer =
+                atomos_json::Deserializer::from_slice(text.as_bytes()).numbers_as_written();
             Value::deserialize(&mut deserializer).expect("each output of a case is a JSON text")
         }
 
         /// Whether `written` is `expected` with every object's members in
         /// the same order -- `==` holds objects equal in any order -- and
-        /// numbers equal by value.
+        /// numbers equal by value; a double written as jq writes it, in 17
+        /// digits (`18446744073709552000`), read as a number as written
+        /// and compared as the double it is nearest.
         fn same(written: &Value, expected: &Value) -> bool {
             match (written, expected) {
+                (Value::Number(left), Value::Number(right))
+                    if matches!(
+                        (left, right),
+                        (Number::Double(_), Number::Literal(_))
+                            | (Number::Literal(_), Number::Double(_))
+                    ) =>
+                {
+                    left.as_double().to_bits() == right.as_double().to_bits()
+                }
                 (Value::Array(written), Value::Array(expected)) => {
                     written.len() == expected.len()
                         && written.iter().zip(expected.iter()).all(|(a, b)| same(a, b))
