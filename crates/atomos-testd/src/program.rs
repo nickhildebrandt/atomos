@@ -219,7 +219,7 @@ fn verify(path: &str) -> ExitCode {
         opened,
         reloaded::serving(
             &transcript,
-            endurance::serving(|command| {
+            endurance::serving(&transcript, |command| {
                 on_the_line(command, &mut line);
             }),
         ),
