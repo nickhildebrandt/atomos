@@ -77,9 +77,10 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // time service asks within the image's bounds.
     ("atomos-time-steer.service", true, Layer::Clock),
     // The one loader of every enforced AppArmor profile, which every
-    // layer's enforced service starts after: placed here by the decision's
-    // amendment of 2026-12-30 (block oneprofileloader), until the halt's
-    // own order moves it (unitwalls2's `AtShutdown`).
+    // layer's enforced service starts after: weighed to the kernel's
+    // killer as the lowest layer of the base by the decision's amendments
+    // of 2026-12-30 and 2026-12-31 (block oneprofileloader), its slice
+    // systemd's own, as a shutdown waits for it ([`awaited`]).
     ("atomos-apparmor-profiles.service", true, Layer::Clock),
     // Storage: the pools, their room and keys, the barrier before them, the
     // ARC's share of memory, what looks after them, and a restore carried
@@ -257,13 +258,14 @@ fn of_her_manager(text: &str) -> Vec<String> {
 /// decision 0152 point 2 (amended 2026-12-28) places in systemd's own
 /// `system.slice`, below no layer: the unit that puts the consoles back on
 /// the screen, which a unit whose failure halts the machine starts as it
-/// fails (decision 0269 point 3), and the loader of its `AppArmor` profile,
-/// which it requires (roadmap M4.9) -- every layer's slice conflicts with
+/// fails (decision 0269 point 3), and the one loader of the enforced
+/// `AppArmor` profiles, its own among them, which it wants and starts
+/// after (roadmap M4.9; the decision's amendment of 2026-12-31) -- every
+/// layer's slice conflicts with
 /// `shutdown.target`, and its stop would cancel the start the halt is to
 /// wait for.
 fn awaited(unit: &str) -> bool {
-    unit == "atomos-consoles-halted.service"
-        || unit == "atomos-profile@atomos-consoles-halted.service"
+    unit == "atomos-consoles-halted.service" || unit == "atomos-apparmor-profiles.service"
 }
 
 /// The layer [`ASSIGNED`] gives `unit`, and [`Layer::Workload`] for any
@@ -385,6 +387,7 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
             }
             if awaited(&unit) {
                 assert_eq!(said, ["system.slice"], "{case}: {unit}:\n{body}");
+                placed.insert(unit.clone(), assigned(&unit));
                 continue;
             }
             let layer = assigned(&unit);

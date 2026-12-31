@@ -347,8 +347,9 @@ impl Halted {
     /// The consoles were put on the screen before the machine halted and
     /// stayed there to it: a picture of them taken before the kernel said
     /// it halted, as the last such picture is, and the unit that puts them
-    /// there run to its end before the halt -- systemd's status line of it,
-    /// its name cut short to the console's width.
+    /// there run to its end before the halt, after the one loader of the
+    /// enforced profiles -- systemd's status lines of both, their names cut
+    /// short to the console's width.
     pub(crate) fn the_consoles_shown_before_the_halt(&self) {
         assert!(
             self.consoles_before_the_halt,
@@ -371,6 +372,19 @@ impl Halted {
         assert!(
             finished.is_some() && finished < halted,
             "{CONSOLES_UNIT} finished before {HALTED}:\n{}",
+            tail(&self.said)
+        );
+        // Its profile loaded by the one loader of the enforced profiles
+        // first, whose start the halt waited for rather than cancelled
+        // (decision 0152 point 2 as amended 2026-12-30, the coordinator's
+        // ruling of 2026-12-30 14:45).
+        let loaded = lines
+            .iter()
+            .position(|line| line.contains(&format!("Finished {PROFILES_LOADER_SAID}")));
+        assert!(
+            loaded.is_some() && loaded < finished,
+            "{} finished before {CONSOLES_UNIT}:\n{}",
+            atomos_config::expectations::profiles_loader_unit(),
             tail(&self.said)
         );
     }
@@ -404,6 +418,11 @@ fn consoles_finished(lines: &[&str]) -> Option<usize> {
 /// How much of the consoles' unit's name systemd's status line keeps, cut
 /// short to the console's width.
 pub(crate) const CONSOLES_SAID: &str = "atomos-consol";
+
+/// How much of the name of the one loader of the enforced profiles,
+/// `atomos-apparmor-profiles.service`, systemd's status line keeps, cut
+/// short as [`CONSOLES_SAID`] is: no other unit's name begins so.
+const PROFILES_LOADER_SAID: &str = "atomos-appar";
 
 /// `said`, a serial line, with every line of the kernel's that began
 /// inside another line taken out, and the line it cut in two whole again:
