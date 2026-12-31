@@ -2972,6 +2972,7 @@ dependencies = [
 name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-json",
  "atomos-quantity-notation",

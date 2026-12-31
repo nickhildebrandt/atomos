@@ -23,7 +23,11 @@ published, which `atomos-text`'s tests run: `LineBreakTest.txt`,
 `data/character-database/sources.tsv` records where
 Unicode publishes each, its SHA-256 as published, which `cargo xtask unicode`
 checks a fetched file against before it takes it in, and its SHA-256 as held,
-to which `tests/sources.rs` holds it.
+to which `tests/sources.rs` holds it. Three more, byte for byte as published,
+are read by the tables other crates make of the same database (roadmap
+M0.173): `CaseFolding.txt`, from which with `DerivedCoreProperties.txt`
+atomos-matching's folding table is made, and `SpecialCasing.txt` and
+`UnicodeData.txt`, from which atomos-jinja's table of titlecases is made.
 
 The files are Copyright © 1991-2026 Unicode, Inc., and are used under the
 Unicode License v3, whose text is `LICENSES/Unicode-3.0.txt` at the root of

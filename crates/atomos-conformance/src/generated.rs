@@ -623,11 +623,18 @@ fn has_mark(line: &[u8]) -> bool {
 
 /// The files the lists' rule over the change, C-LISTS-2, reads of every
 /// commit to prove a debt of the registry paid ([`paid`]), as pathspecs:
-/// the translations the desktop kit writes, the files whose debt (roadmap
-/// M0.173) is paid so far. A row of any other file is proven paid by
-/// nothing, and its debt made data stays a widening.
-pub(crate) const PAID_PLACES: [&str; 2] =
-    [":(glob)crates/*/po/*.pot", ":(glob)crates/*/po/LINGUAS"];
+/// the files whose debt (roadmap M0.173) is paid so far -- the translations
+/// the desktop kit writes, atomos-matching's folding table, which the
+/// tree's Unicode Character Database makes, and atomos-jinja's character
+/// references, which its test writes from WHATWG's list. A row of any
+/// other file is proven paid by nothing, and its debt made data stays a
+/// widening.
+pub(crate) const PAID_PLACES: [&str; 4] = [
+    ":(glob)crates/*/po/*.pot",
+    ":(glob)crates/*/po/LINGUAS",
+    "crates/atomos-matching/src/folding/table.rs",
+    "crates/atomos-jinja/src/entities.rs",
+];
 
 /// Whether the row at `line` of the registry `text` admits no breach in
 /// `tree`: it says no `unmarked:` and is no debt, and every file of `tree`

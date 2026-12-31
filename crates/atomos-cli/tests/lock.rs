@@ -305,3 +305,25 @@ fn a_build_of_two_machines_says_once_what_is_proprietary_before_either() {
     let refused = said.find("nonsense").expect("the machine's key refused");
     assert!(said.find(note) < Some(refused), "{said}");
 }
+
+#[test]
+fn every_held_state_s_lock_list_is_one_atomos_writes() {
+    // The lock lists the tree holds of an example's archive state, which
+    // the effect stage's recipes job builds the example on
+    // (`atomos_ci::recipes`) and the reproduced flagship's QEMU test reads:
+    // each is what atomos writes of what it reads, its header among it, or
+    // a build held to it is refused at its first line.
+    let held = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/held-state");
+    let mut lists = Vec::new();
+    for entry in std::fs::read_dir(&held).expect("the held states") {
+        let list = entry
+            .expect("a held state")
+            .path()
+            .join("atomos.project.lock");
+        let text = std::fs::read_to_string(&list).expect("its lock list");
+        let read = atomos_engine::lock::read(&text).map(|lock| lock.text());
+        assert_eq!(read, Ok(text), "{}", list.display());
+        lists.push(list);
+    }
+    assert_eq!(lists, [held.join("office/atomos.project.lock")]);
+}

@@ -1,13 +1,15 @@
 # The files of the Unicode Character Database the width table of src/columns/table.rs is
 # generated from (archreview R26-9, REQ-OUT-4), the properties' table atomos-text's tests
-# hold the text stack's libraries to (roadmap M22.478, REQ-TEXT-1), and Unicode's conformance
+# hold the text stack's libraries to (roadmap M22.478, REQ-TEXT-1), Unicode's conformance
 # tests of UAX #14, #29 and #9 atomos-text's segmentation and bidirectional algorithm are held
-# to (roadmap M22.480, REQ-TEXT-4 to REQ-TEXT-6), Unicode 18.0.0's: each fetched by hand -- the
-# width table's on 2026-12-24, fourteen on 2026-12-26, the combining classes and the normal
-# forms on 2026-12-27, the six conformance tests on 2026-12-28 -- from where the
-# second column says, its SHA-256 as published in the third, and
-# taken in by `cargo xtask unicode <directory>`, which checks each against that digest before
-# it writes the file as the tree holds it and records its SHA-256 as held in the fourth;
+# to (roadmap M22.480, REQ-TEXT-4 to REQ-TEXT-6), and the tables of Unicode other crates hold
+# (atomos_conformance::character_database::tables, roadmap M0.173), Unicode 18.0.0's: each
+# fetched by hand -- the width table's on 2026-12-24, fourteen on 2026-12-26, the combining
+# classes and the normal forms on 2026-12-27, the six conformance tests on 2026-12-28, the
+# case folding and the character data on 2026-12-30, the special casing on 2026-12-31 -- from
+# where the second column says, its SHA-256 as published in the third, and taken in by `cargo
+# xtask unicode <directory>`, which checks each against that digest before it writes the file
+# as the tree holds it and records its SHA-256 as held in the fourth;
 # tests/sources.rs holds the files to the fourth. A file is held byte for byte as Unicode
 # publishes it, the two digests one, but for emoji-data.txt, whose comments after its lines'
 # data show each emoji with the joiners and variation selectors CONTRIBUTING section 1 keeps out
@@ -41,3 +43,6 @@ WordBreakTest.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/WordBreakT
 SentenceBreakTest.txt	https://www.unicode.org/Public/18.0.0/ucd/auxiliary/SentenceBreakTest.txt	84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c	84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c
 BidiCharacterTest.txt	https://www.unicode.org/Public/18.0.0/ucd/BidiCharacterTest.txt	045b24d2c8ab066951bd32fe8c6b4de34647f72b5b1c7df0265f24ab53573e01	045b24d2c8ab066951bd32fe8c6b4de34647f72b5b1c7df0265f24ab53573e01
 BidiTest.txt	https://www.unicode.org/Public/18.0.0/ucd/BidiTest.txt	9af2f882a4ab50912e388f069a673b94eacd82fa6d07d20a3ff7f3c759e905aa	9af2f882a4ab50912e388f069a673b94eacd82fa6d07d20a3ff7f3c759e905aa
+CaseFolding.txt	https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt	a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d	a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d
+UnicodeData.txt	https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt	0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950	0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950
+SpecialCasing.txt	https://www.unicode.org/Public/18.0.0/ucd/SpecialCasing.txt	8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2	8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2

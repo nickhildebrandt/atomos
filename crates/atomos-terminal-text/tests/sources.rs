@@ -88,10 +88,10 @@ fn every_file_of_the_database_is_unicode_s_by_its_digest() {
     );
     assert_eq!(
         named.len(),
-        27,
-        "the width table's five, the properties' sixteen, and the six \
-         conformance tests atomos-text's segmentation and bidirectional \
-         algorithm are held to"
+        30,
+        "the width table's five, the properties' sixteen, the six conformance tests \
+         atomos-text's segmentation and bidirectional algorithm are held to, and the case \
+         folding, the character data and the special casing other crates' tables are made of"
     );
 }
 

@@ -29,6 +29,10 @@ version = "f42734b6e4458aa3bfc8c7b8a05ea4eb84f474db"
 atomos-quantity-notation = { workspace = true }
 
 [dev-dependencies]
+# SHA-256, to which tests/entities.rs holds WHATWG's list of character
+# references before it makes a table of it. Already in the tests' build,
+# through atomos-testkit.
+atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }

@@ -1888,6 +1888,86 @@ fn the_fix_writes_the_properties_table_where_the_tree_holds_its_files() {
     ));
 }
 
+/// Verifies: REQ-TEXT-1. Technique: state-transition (the width table's
+/// files alone; then a table of another crate there, under its crate's
+/// licence: made, nothing left to make; a table held, a file of it
+/// missing; a file that makes no table). Oracle: specification
+/// -- the fix writes each table of another crate where the tree holds it
+/// or a file only it is made from, as its generator makes it under the
+/// licence its crate's manifest says, and fails naming what keeps it.
+#[test]
+fn the_fix_writes_another_crate_s_table_under_its_crate_s_licence() {
+    use atomos_conformance::character_database::{DIRECTORY, Error as Table, FILES, TABLE, tables};
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    git(root, &["init", "-q"]);
+    let [folding, _, _, words] = tables::TABLES;
+    std::fs::write(
+        root.join("Cargo.toml"),
+        WORKSPACE_MANIFEST.replace("MEMBERS", "\"crates/atomos-text-editor-model\""),
+    )
+    .expect("written");
+    for place in [DIRECTORY, TABLE, words.path] {
+        let place = root.join(place);
+        let made = if place.extension().is_some() {
+            place.parent().expect("a directory").to_owned()
+        } else {
+            place
+        };
+        std::fs::create_dir_all(made).expect("made");
+    }
+    std::fs::write(
+        root.join(words.manifest),
+        "[package]\nname = \"atomos-text-editor-model\"\nlicense = \"GPL-3.0-or-later\"\n",
+    )
+    .expect("written");
+    for file in FILES {
+        let text = match file {
+            "emoji-data.txt" => "# emoji-data.txt\n# Version: 18.0\n".to_owned(),
+            "DerivedGeneralCategory.txt" => {
+                "# DerivedGeneralCategory-18.0.0.txt\n# @missing: 0000..10FFFF; Cn\n0041 ; Lu\n"
+                    .to_owned()
+            }
+            _ => format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt")),
+        };
+        std::fs::write(root.join(DIRECTORY).join(file), text).expect("written");
+    }
+    let (written, _) = fixed(root, &every()).expect("fixed");
+    assert_eq!(written, [TABLE], "no table of another crate held");
+    std::fs::write(root.join(words.path), "// Edited by hand.\n").expect("written");
+    let (written, _) = fixed(root, &every()).expect("fixed");
+    assert_eq!(written, [words.path]);
+    let general = std::fs::read_to_string(root.join(DIRECTORY).join("DerivedGeneralCategory.txt"))
+        .expect("laid");
+    assert_eq!(
+        std::fs::read_to_string(root.join(words.path)).expect("written"),
+        (words.generated)(&[&general], "GPL-3.0-or-later").expect("a table")
+    );
+    assert_eq!(
+        fixed(root, &every()).expect("fixed"),
+        (Vec::new(), Vec::new())
+    );
+    // The folding table held, its own file missing.
+    std::fs::create_dir_all(root.join(folding.path).parent().expect("a directory")).expect("made");
+    std::fs::write(root.join(folding.path), "// Edited by hand.\n").expect("written");
+    assert!(matches!(
+        fixed(root, &every()),
+        Err(Error::Unread { path, .. }) if path.ends_with("CaseFolding.txt")
+    ));
+    std::fs::remove_file(root.join(folding.path)).expect("removed");
+    // A General Category that leaves code points without one makes no
+    // table of words.
+    std::fs::write(
+        root.join(DIRECTORY).join("DerivedGeneralCategory.txt"),
+        "# DerivedGeneralCategory-18.0.0.txt\n0041 ; Lu\n",
+    )
+    .expect("written");
+    assert!(matches!(
+        fixed(root, &every()),
+        Err(Error::Table(Table::Uncovered { code: 0, .. }))
+    ));
+}
+
 /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
 /// \u{a7}7a rule 17: the fix writes the owner table's entries into
 /// `deny.toml` and `clippy.toml` where they are not the table's, leaves
