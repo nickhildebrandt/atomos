@@ -71,7 +71,10 @@
 //! which runs here as a user of its own, `atomos-wpa-supplicant`, keeping of
 //! root's power the two capabilities it drives the radio with, and called on
 //! the system bus by what drives the radio alone, by atomos's policy in
-//! place of Debian's (decision 0243, point 9); for `bluetooth`: BlueZ's pairing policy and the
+//! place of Debian's (decision 0243, point 9), its reload cleared -- Debian's
+//! signals it by `/bin/kill`, which an image without procps does not carry,
+//! and nothing reloads it: NetworkManager tells it every network over the bus
+//! and it reads no file; for `bluetooth`: BlueZ's pairing policy and the
 //! confinement of its daemon; and for `audio`: the udev rule that sets each
 //! sound card to its initial state as it appears ([`ALSA_INIT_TEXT`]), in
 //! place of alsa-utils' own, which ran a shell line and restored a state no
@@ -687,6 +690,34 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
         "a wireless network is joined through it, which NetworkManager asks for as it starts",
     )?;
     systemd::harden(build.image, &SUPPLICANT)?;
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: SUPPLICANT.unit,
+            slice: None,
+            name: "20-atomos-no-reload",
+            because: &[
+                "Nothing reloads wpa_supplicant: NetworkManager tells it every network over",
+                "the bus and it reads no file. Debian's reload signals it by /bin/kill, which",
+                "the image does not carry, and is cleared.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[],
+            then: &[],
+            stop: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            reloaded: &[],
+            reload_cleared: true,
+        },
+    )?;
     // Its own user, which its hardening runs it as with the two capabilities
     // it keeps, given the name on the bus; its group stays Debian's
     // `netdev`, its control sockets'.

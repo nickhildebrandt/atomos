@@ -1,0 +1,16 @@
+# Debian's keyboard-setup.service, from console-setup-linux in trixie (read 2026-12-31), as the package ships it:
+# a package's unit an image enables, held against what procps took away (M4.133).
+[Unit]
+Description=Set the console keyboard layout
+DefaultDependencies=no
+Before=local-fs-pre.target
+Wants=local-fs-pre.target
+ConditionPathExists=/bin/setupcon
+
+[Service]
+Type=oneshot
+ExecStart=/lib/console-setup/keyboard-setup.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

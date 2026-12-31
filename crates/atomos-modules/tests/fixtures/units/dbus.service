@@ -1,0 +1,16 @@
+# Debian's dbus.service, from dbus in trixie (read 2026-12-31), as the package ships it:
+# a package's unit an image enables, held against what procps took away (M4.133).
+[Unit]
+Description=D-Bus System Message Bus
+Documentation=man:dbus-daemon(1)
+Requires=dbus.socket
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+ExecReload=/usr/bin/dbus-send --print-reply --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig
+OOMScoreAdjust=-900
+User=messagebus
+Group=messagebus
+AmbientCapabilities=CAP_AUDIT_WRITE
