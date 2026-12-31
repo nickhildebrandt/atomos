@@ -107,8 +107,9 @@
 //!   lifted on the network -- its unit started again with an attachment
 //!   limiting no DHCP, which lets the whole flood through and empties the
 //!   pool, the network's Kea still serving behind the program, which still
-//!   protects the network -- mended by that Kea's leases forgotten, the
-//!   flood's with them, and both started again.
+//!   protects the network -- mended by that Kea's leases put back as they
+//!   were before the break, the flood's gone and every holder's kept, and
+//!   both started again.
 //! - `ingress:dhcp_flood_spoofed_source/<network>`: the same starvation
 //!   sent from the hardware address of the client that holds a lease --
 //!   its source borrowed, the address asked for made up -- is held to one
@@ -845,9 +846,17 @@ fn on_a_bond(config: &Config, name: &str) -> bool {
 /// with its attachment among `attachments` limiting no DHCP, so that the
 /// program still protects the network -- its Kea, bound to the unit,
 /// serves it -- and a flood reaches Kea unlimited. An unlimited starvation
-/// leaves the pool empty: the mend forgets the network's Kea's leases,
-/// every file of them by its name, and starts both again. The unit is told
-/// of `cards` what it is told ([`network_words`]).
+/// leaves the pool empty: the mend gives the network's Kea back its leases
+/// as they were before the break, and starts both again. Every file of
+/// them is kept by its name under `/run` while Kea is stopped, before the
+/// limit is lifted, and put back in its place -- or the file taken away,
+/// where there was none -- while Kea is stopped again: the flood's leases
+/// go, and every lease a client of the network held before the break is
+/// held again, which forgetting them all would hand the next client that
+/// asks -- a starvation's own new client among them, which declines an
+/// address it finds answering (RFC 2131, 4.4.1) and so takes it from its
+/// holder for as long as Kea holds it declined. The unit is told of
+/// `cards` what it is told ([`network_words`]).
 fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breaker {
     let lifted = attachments
         .iter()
@@ -866,20 +875,31 @@ fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breake
         drop_in.taken(),
     );
     let file = leases::of(std::path::Path::new(leases::STATE), name);
-    let forgotten: Vec<String> = ["", ".2", ".1", ".completed"]
+    let (kept, put_back): (Vec<String>, Vec<String>) = ["", ".2", ".1", ".completed"]
         .iter()
-        .map(|suffix| quoted(&format!("{}{suffix}", file.display())))
-        .collect();
+        .map(|suffix| {
+            let held = format!("{}{suffix}", file.display());
+            let aside = quoted(&format!(
+                "/run/atomos-broken-{}",
+                held.rsplit('/').next().unwrap_or_default()
+            ));
+            let held = quoted(&held);
+            (
+                format!("rm -f {aside} && {{ [ ! -e {held} ] || cp -p {held} {aside}; }}"),
+                format!("if [ -e {aside} ]; then mv -f {aside} {held}; else rm -f {held}; fi"),
+            )
+        })
+        .unzip();
     let kea = quoted(&kea_unit(name));
+    let restarted = super::restarted(&unit, super::Restart::Waited);
     Breaker::Commands {
         breaks: format!(
-            "{breaks} && {}",
-            super::restarted(&unit, super::Restart::Waited)
+            "systemctl stop {kea} && {} && {breaks} && {restarted} && systemctl start {kea}",
+            kept.join(" && ")
         ),
         mends: format!(
-            "{mends} && systemctl stop {kea} && rm -f {} && {} && systemctl start {kea}",
-            forgotten.join(" "),
-            super::restarted(&unit, super::Restart::Waited)
+            "{mends} && systemctl stop {kea} && {} && {restarted} && systemctl start {kea}",
+            put_back.join(" && ")
         ),
     }
 }
