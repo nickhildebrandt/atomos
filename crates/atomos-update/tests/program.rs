@@ -279,10 +279,7 @@ fn the_kernel_s_command_line_is_read_from_the_credential_the_hardware_s_unit_is_
             ),
         );
     }
-    let bare = atomos_hardware::cpuid::Processor {
-        capabilities: std::collections::BTreeSet::new(),
-        hypervisor: false,
-    };
+    let bare = atomos_hardware::cpuid::Processor::default();
     let command_line =
         atomos_hardware::vulnerability::command_line_handed(handed.credentials.as_deref());
     let read = machine

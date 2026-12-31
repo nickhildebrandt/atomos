@@ -16,9 +16,11 @@
 //! | UEFI | `/sys/firmware/efi` | The kernel makes it where UEFI started it |
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |
 //! | The processor's flaws | `/sys/devices/system/cpu/vulnerabilities` ([`crate::vulnerability`]) | The kernel's word on each flaw and its mitigation; a virtual machine's are its host's ([`crate::hypervisor`]) |
+//! | Memory encryption | CPUID, the kernel's CPU modalias `/sys/devices/system/cpu/modalias`, and the platform security processor's `tsme_status` ([`crate::memory_encryption`]) | The processor's word that it can, the kernel's that the firmware or the kernel switched it on; a virtual machine's is its host's |
+//! | The kernel's use of AMD's SME | the kernel's CPU modalias, corroborated by CPUID ([`crate::memory_encryption`]) | What amdgpu refuses Raven's graphics under; a virtual machine's is its host's |
 //! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size and which disk it is -- its serial as udev spells it ([`crate::serial`]), else its kernel's name, and an `NVMe` namespace's own NGUID, EUI-64 or number beside it ([`Disk::identity`], [`Disk::namespace`]) -- and what it is: its class, sectors, write cache, zone model, error recovery control, RAID, controller, place and model ([`crate::disk`]) | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none. A disk is on `NVMe` by the controller above it in sysfs, never by its name, and only where that controller is on PCI Express: a namespace lent over a fabric is another machine's disk ([`crate::transport::nvme`]) |
 //! | Network ports | `/sys/class/net`: each with a device under it, Ethernet, not wireless, no modem, no virtual function, no switch's conduit | A wired socket of the machine's own: a bridge, a bond, a VLAN, a radio, a mobile modem's interface (`DEVTYPE=wwan`), an SR-IOV virtual function (`device/physfn`) and the interface a DSA switch hangs off (`dsa`) are none -- the switch's own ports are |
-//! | Graphics cards | `/sys/bus/pci/devices`: each function of the display class, by its vendor and device, and its model where udev's hardware database named it ([`crate::graphics`]) | The configuration space's own identifiers, which say the card whether a driver took it or not -- an NVIDIA card has none on atomos (decision 0407) -- and the capability `graphics` where one of them is not NVIDIA's or there is none |
+//! | Graphics cards | `/sys/bus/pci/devices`: each function of the display class, by its vendor and device, and its model where udev's hardware database named it ([`crate::graphics`]) | The configuration space's own identifiers, which say the card whether a driver took it or not -- an NVIDIA card has none on atomos (decision 0407) -- and the capability `graphics` where one of them is not NVIDIA's or there is none; AMD's Raven family among them, which amdgpu refuses under SME |
 //!
 //! Each capability, and the processor's flaws, is a fact in one of four
 //! states ([`crate::fact`]): known, not reported, unread, or a virtual
@@ -44,6 +46,8 @@
 //! capabilities-not-known none
 //! secure-boot on
 //! flaws known spec_store_bypass:Vulnerable
+//! memory-encryption known tme-off
+//! kernel-sme known not-offered
 //! disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
 //! disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list not-reported:only\x20ATA's\x20IDENTIFY\x20says\x20it\x2c\x20and\x20the\x20disk\x20is\x20no\x20ATA\x20disk no-raid namespace=1 controller=0000:00:04.0 port=pci-0000:00:04.0-nvme-1 model=Samsung\x20SSD\x20980\x20PRO\x20256GB
 //! port enp0s2
@@ -55,8 +59,12 @@
 //! state has a reason (`not-reported`, `error`, `host`); every other
 //! capability is known not to be there. `flaws` is the flaws' reading, the
 //! same way, and where known each flaw unmitigated, `<name>:<what the
-//! kernel says>`, comma after comma. A field's colon, comma, equals sign,
-//! backslash and every byte that is no printable ASCII are written `\xNN`.
+//! kernel says>`, comma after comma. `memory-encryption` is the reading of
+//! whether the processor encrypts memory the same way, where known its
+//! state's word ([`MemoryEncryption::word`]); `kernel-sme` the kernel's use
+//! of AMD's SME the same way ([`KernelSme::word`]). A field's colon,
+//! comma, equals sign, backslash and every byte that is no printable ASCII
+//! are written `\xNN`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -71,6 +79,7 @@ use crate::capability::Capability;
 use crate::cpuid::Processor;
 use crate::disk::Disk;
 use crate::fact::{Known, Reading};
+use crate::memory_encryption::{KernelSme, MemoryEncryption};
 use crate::sysfs::SecureBoot;
 use crate::vulnerability::Vulnerability;
 
@@ -133,6 +142,11 @@ pub struct Inventory {
     /// The processor's flaws the kernel says are unmitigated
     /// ([`crate::vulnerability`]).
     pub flaws: Reading<Vec<Vulnerability>>,
+    /// Whether the processor encrypts the machine's memory
+    /// ([`crate::memory_encryption`]).
+    pub memory_encryption: Reading<MemoryEncryption>,
+    /// The kernel's use of AMD's SME ([`crate::memory_encryption`]).
+    pub kernel_sme: Reading<KernelSme>,
     /// Its graphics cards, by their PCI addresses: the capability
     /// [`Capability::Graphics`] wherever one of them is drawn on
     /// ([`crate::graphics::drawn_on`]).
@@ -140,9 +154,11 @@ pub struct Inventory {
 }
 
 /// Nothing: a machine of no memory, processor, capability, disk or port --
-/// every capability known absent, the one fact a default asserts, which is
-/// what a test builds a machine from and nothing outside tests takes -- and
-/// whose flaws, which nobody read, are not reported ([`crate::fact`]).
+/// every capability known absent, no way to encrypt memory known offered,
+/// so no SME the kernel could use, and no graphics card, the facts a
+/// default asserts, which is what a test builds a machine from and nothing
+/// outside tests takes -- and whose flaws, which nobody read, are not
+/// reported ([`crate::fact`]).
 impl Default for Inventory {
     fn default() -> Self {
         Self {
@@ -156,6 +172,8 @@ impl Default for Inventory {
             disks: Vec::new(),
             ports: Vec::new(),
             flaws: Reading::NotReported("not read".into()),
+            memory_encryption: Reading::Known(Known::read(MemoryEncryption::None)),
+            kernel_sme: Reading::Known(Known::read(KernelSme::NotOffered)),
             graphics: Vec::new(),
         }
     }
@@ -264,9 +282,17 @@ impl Inventory {
             ),
             _ => state(&self.flaws),
         };
+        let memory_encryption = match self.memory_encryption.known() {
+            Some(state) => format!("known {}", state.word()),
+            None => state(&self.memory_encryption),
+        };
+        let kernel_sme = match self.kernel_sme.known() {
+            Some(state) => format!("known {}", state.word()),
+            None => state(&self.kernel_sme),
+        };
         let mut text = format!(
             "memory {}\ncores {}\ncapabilities {}\ncapabilities-not-known {}\nsecure-boot {}\n\
-             flaws {flaws}\n",
+             flaws {flaws}\nmemory-encryption {memory_encryption}\nkernel-sme {kernel_sme}\n",
             self.memory,
             self.cores,
             listed(had.collect()),
@@ -343,7 +369,8 @@ impl Inventory {
 
     /// Its rows as a summary shows them, a dimension a row, in the order of
     /// [`Requirements::rows`](crate::requirements::Requirements::rows), then
-    /// Secure Boot's state and the processor's flaws: what it has rounded
+    /// Secure Boot's state, the processor's flaws and whether it encrypts
+    /// memory: what it has rounded
     /// down, never past it, and each capability not known with why.
     #[must_use]
     pub fn rows(&self) -> Vec<[String; 2]> {
@@ -405,6 +432,13 @@ impl Inventory {
                     (None, why) => why.unwrap_or_default(),
                 },
             ],
+            [
+                "Memory encryption".to_owned(),
+                match self.memory_encryption.known() {
+                    Some(state) => state.to_string(),
+                    None => self.memory_encryption.why_not().unwrap_or_default(),
+                },
+            ],
         ]
     }
 
@@ -456,6 +490,7 @@ impl Inventory {
         let online = root.join(ONLINE);
         let said = text(&online)?;
         let cores = crate::cpulist::read(&said).map_err(|_| malformed(&online, &said))?;
+        let encryption = crate::memory_encryption::read(root, processor, &signs);
         Ok(Self {
             memory: memory(root)?,
             cores,
@@ -464,6 +499,8 @@ impl Inventory {
             disks: crate::disk::disks(root)?,
             ports: ports(&root.join(INTERFACES))?,
             flaws: crate::vulnerability::read(root, command_line, &signs),
+            memory_encryption: encryption.memory,
+            kernel_sme: encryption.kernel_sme,
             graphics,
         })
     }
@@ -556,13 +593,22 @@ pub enum Error {
 /// thousand of each well inside it.
 pub const LARGEST: usize = 256 << 10;
 
+/// What a record's line of whether the processor encrypts memory is.
+const MEMORY_ENCRYPTION_LINE: &str = "whether the processor encrypts memory, `memory-encryption \
+                                      <known <state>|not-reported:why|error:why|host>`";
+
+/// What a record's line of the kernel's use of AMD's SME is.
+const KERNEL_SME_LINE: &str = "the kernel's use of AMD's SME, `kernel-sme <known \
+                               <not-offered|unused|used>|not-reported:why|error:why|host>`";
+
 /// The inventory `text` records: its memory, processors, capabilities --
 /// those it has, then those not known -- Secure Boot's state and the
-/// processor's flaws, then each disk as [`Disk::line`] writes it, each
-/// port and each graphics card, in the order they were read, each line in
-/// its one way of being written. A card is recorded by its identifiers
-/// alone, never its model; the capability `graphics` is read as the
-/// capabilities' lines say it, which is what a machine is judged by.
+/// processor's flaws, whether it encrypts memory and the kernel's use of
+/// AMD's SME, then each disk as [`Disk::line`] writes it, each port and
+/// each graphics card, in the order they were read, each line in its one
+/// way of being written. A card is recorded by its identifiers alone,
+/// never its model; the capability `graphics` is read as the capabilities'
+/// lines say it, which is what a machine is judged by.
 ///
 /// # Errors
 ///
@@ -624,6 +670,12 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
                     error:why|host>`";
     let (line, flaws) = value("flaws", expected)?;
     let flaws = flaws_read(flaws).ok_or(refused(line, expected))?;
+    let (line, said) = value("memory-encryption", MEMORY_ENCRYPTION_LINE)?;
+    let memory_encryption = reading(said, |state| state.and_then(MemoryEncryption::of_word))
+        .ok_or(refused(line, MEMORY_ENCRYPTION_LINE))?;
+    let (line, said) = value("kernel-sme", KERNEL_SME_LINE)?;
+    let kernel_sme = reading(said, |state| state.and_then(KernelSme::of_word))
+        .ok_or(refused(line, KERNEL_SME_LINE))?;
     let mut inventory = Inventory {
         memory,
         cores,
@@ -632,13 +684,15 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         disks: Vec::new(),
         ports: Vec::new(),
         flaws,
+        memory_encryption,
+        kernel_sme,
         graphics: Vec::new(),
     };
     listed(&mut inventory, &all)?;
     Ok(inventory)
 }
 
-/// The disks, ports and graphics cards of a record after its six lines of
+/// The disks, ports and graphics cards of a record after its eight lines of
 /// the machine, into `inventory`: each kind after the one before it, each
 /// line in its one way of being written.
 ///
@@ -647,7 +701,7 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
 /// [`Error::Line`] for the first line that is not what is expected there.
 fn listed(inventory: &mut Inventory, all: &[Option<&str>]) -> Result<(), Error> {
     let refused = |line, expected| Error::Line { line, expected };
-    for (line, whole) in (1..).zip(all.iter().copied()).skip(6) {
+    for (line, whole) in (1..).zip(all.iter().copied()).skip(8) {
         let expected = "a disk, `disk <name> <bytes> <identity> <class> <logical>/<physical> \
                         <cache> <zones> <recovery> <raid> [<key>=<value>...]`, a port after \
                         them, `port <name>`, or a graphics card after those, `graphics \
@@ -903,6 +957,22 @@ pub(crate) fn bytes(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
     Ok(Some(read))
 }
 
+/// What `reader` reads in the kernel's file at `path`; none where there is
+/// no file -- a device gone while it was read among them; refused, naming
+/// the file, where it says what the kernel never writes there.
+pub(crate) fn parsed<T>(
+    path: &Path,
+    reader: impl Fn(&str) -> Option<T>,
+) -> Result<Option<T>, Unread> {
+    let Some(read) = bytes(path)? else {
+        return Ok(None);
+    };
+    let said = String::from_utf8_lossy(&read);
+    reader(&said)
+        .map(Some)
+        .ok_or_else(|| malformed(path, &said))
+}
+
 /// What the file at `path` says, as a value: without its line's end and
 /// the padding at either end; none where there is no file or it says
 /// nothing.
@@ -1020,7 +1090,7 @@ pub(crate) mod tests {
     use atomos_uefi_variables::Variable;
     use proptest::prelude::*;
 
-    use super::{Disk, Inventory, SecureBoot, Unread};
+    use super::{Disk, Inventory, KernelSme, MemoryEncryption, SecureBoot, Unread};
     use crate::capability::Capability;
     use crate::cpuid::Processor;
     use crate::disk::Class;
@@ -1043,7 +1113,7 @@ pub(crate) mod tests {
     fn processor() -> Processor {
         Processor {
             capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
-            hypervisor: false,
+            ..Processor::default()
         }
     }
 
@@ -1294,6 +1364,8 @@ pub(crate) mod tests {
                     "w\\xc3\\xa4n".to_owned()
                 ],
                 flaws: unlisted(),
+                memory_encryption: Reading::Known(Known::read(MemoryEncryption::None)),
+                kernel_sme: Reading::Known(Known::read(KernelSme::NotOffered)),
                 graphics: vec![
                     crate::graphics::Card {
                         address: "0000:00:02.0".to_owned(),
@@ -1482,6 +1554,7 @@ pub(crate) mod tests {
              x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot,graphics\n\
              capabilities-not-known none\nsecure-boot on\nflaws \
              not-reported:the\\x20kernel\\x20lists\\x20no\\x20flaws\\x20of\\x20the\\x20processor\\x20(it\\x20lists\\x20them\\x20on\\x20x86\\x20since\\x204.15)\n\
+             memory-encryption known none\nkernel-sme known not-offered\n\
              disk nvme0n1 256060514304 [nvme0n1] nvme 512/512 write-back \
              not-reported:the\\x20disk\\x20declares\\x20no\\x20zones\\x2c\\x20and\\x20its\\x20model\\x20is\\x20on\\x20no\\x20maker's\\x20list \
              not-reported:only\\x20ATA's\\x20IDENTIFY\\x20says\\x20it\\x2c\\x20and\\x20the\\x20disk\\x20is\\x20no\\x20ATA\\x20disk \
@@ -1497,7 +1570,8 @@ pub(crate) mod tests {
         assert_eq!(
             bare.lines(),
             "memory 0\ncores 0\ncapabilities none\ncapabilities-not-known none\nsecure-boot \
-             absent\nflaws not-reported:not\\x20read\n"
+             absent\nflaws not-reported:not\\x20read\nmemory-encryption known none\n\
+             kernel-sme known not-offered\n"
         );
         assert_eq!(super::read(&bare.lines()), Ok(bare));
     }
@@ -1548,6 +1622,10 @@ pub(crate) mod tests {
                     "not reported: the kernel lists no flaws of the processor (it lists them on \
                      x86 since 4.15)"
                 ],
+                [
+                    "Memory encryption",
+                    "none: the processor offers no way to encrypt memory"
+                ],
             ]
             .map(|[name, said]| [name.to_owned(), said.to_owned()])
         );
@@ -1564,7 +1642,8 @@ pub(crate) mod tests {
                 "none",
                 "none",
                 "not in the firmware",
-                "not reported: not read"
+                "not reported: not read",
+                "none: the processor offers no way to encrypt memory"
             ]
         );
     }
@@ -1577,7 +1656,8 @@ pub(crate) mod tests {
     fn a_summary_says_what_is_not_known_and_each_flaw() {
         let read = super::read(
             "memory 0\ncores 1\ncapabilities none\ncapabilities-not-known uefi:host\nsecure-boot \
-             absent\nflaws known tsa:Vulnerable,mds:Vulnerable\n",
+             absent\nflaws known tsa:Vulnerable,mds:Vulnerable\nmemory-encryption host\n\
+             kernel-sme host\n",
         )
         .expect("read");
         let rows = read.rows();
@@ -1588,6 +1668,13 @@ pub(crate) mod tests {
         assert_eq!(
             rows[7],
             ["Processor flaws", "tsa (Vulnerable), mds (Vulnerable)"]
+        );
+        assert_eq!(
+            rows[8],
+            [
+                "Memory encryption",
+                "a virtual machine: its host has it, and lets the guest see it only in part"
+            ]
         );
     }
 
@@ -1701,7 +1788,8 @@ pub(crate) mod tests {
 
     /// A record every line of which is in its one way.
     const GOOD: &str = "memory 1\ncores 1\ncapabilities aes\ncapabilities-not-known none\n\
-                        secure-boot absent\nflaws known\n\
+                        secure-boot absent\nflaws known\nmemory-encryption known none\n\
+                        kernel-sme known not-offered\n\
                         disk sda 2 sda hdd 512/512 write-back not-reported:none not-reported:none no-raid\n\
                         port eno1\n";
 
@@ -1742,16 +1830,16 @@ pub(crate) mod tests {
             refused(&format!(
                 "{good}graphics 0000:00:02.0 8086:a7a0\nport eno2\n"
             )),
-            10
+            12
         );
         assert_eq!(
             refused(&format!(
                 "{good}graphics 0000:00:02.0 8086:a7a0\ndisk sdb 2 sdb hdd 512/512 write-back \
                  not-reported:none not-reported:none no-raid\n"
             )),
-            10
+            12
         );
-        assert_eq!(refused(&format!("{good}graphics 0000:00:02.0 8086\n")), 9);
+        assert_eq!(refused(&format!("{good}graphics 0000:00:02.0 8086\n")), 11);
     }
 
     #[test]
@@ -1793,13 +1881,13 @@ pub(crate) mod tests {
         );
         // A disk's line as Disk::line writes it, or refused at its line;
         // each of its words is held in crate::disk's own tests.
-        assert_eq!(refused(&good.replace(disk, "disk sda 2 sda")), 7);
-        assert_eq!(refused(&good.replace(disk, "disk sda 2 sda nvme")), 7);
-        assert_eq!(refused(&good.replace(" hdd ", " NVMe ")), 7);
-        assert_eq!(refused(&format!("{good}{disk}\n")), 9);
-        assert_eq!(refused(&format!("{good}port\n")), 9);
-        assert_eq!(refused(&format!("{good}port eno1")), 9);
-        assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 9);
+        assert_eq!(refused(&good.replace(disk, "disk sda 2 sda")), 9);
+        assert_eq!(refused(&good.replace(disk, "disk sda 2 sda nvme")), 9);
+        assert_eq!(refused(&good.replace(" hdd ", " NVMe ")), 9);
+        assert_eq!(refused(&format!("{good}{disk}\n")), 11);
+        assert_eq!(refused(&format!("{good}port\n")), 11);
+        assert_eq!(refused(&format!("{good}port eno1")), 11);
+        assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 11);
         assert_eq!(refused(&"x".repeat(super::LARGEST + 1)), 1);
         assert_eq!(
             super::Error::Line {
@@ -1903,6 +1991,75 @@ pub(crate) mod tests {
             back.flaws.why_not().expect("not known"),
         );
         assert!(cut.len() < whole.len() && whole.starts_with(&cut), "{cut}");
+    }
+
+    /// Verifies: M4.202. Technique: partition. Oracle: specification.
+    ///
+    /// M4.202 -- the record writes whether the processor encrypts memory and the kernel's use
+    /// of AMD's SME in their states, and its reader reads them back or refuses them at their
+    /// line. Inputs: each state and each known value's words. Decided by: the record's grammar
+    /// in the module's documentation.
+    #[test]
+    fn memory_encryption_and_the_kernel_s_sme_read_back_and_are_refused_at_their_lines() {
+        let good = GOOD;
+        // Whether the processor encrypts memory, in each state, and each
+        // refused at its line.
+        let encryption = |said: &str| {
+            good.replace(
+                "memory-encryption known none",
+                &format!("memory-encryption {said}"),
+            )
+        };
+        for state in MemoryEncryption::ALL {
+            let read = super::read(&encryption(&format!("known {}", state.word()))).expect("read");
+            assert_eq!(read.memory_encryption, Reading::Known(Known::read(state)));
+            assert_eq!(super::read(&read.lines()), Ok(read));
+        }
+        for state in ["host", "not-reported:none", "error:sys"] {
+            let read = super::read(&encryption(state)).expect(state);
+            assert_eq!(
+                read.memory_encryption.word(),
+                state.split(':').next().expect("a word")
+            );
+            assert_eq!(super::read(&read.lines()), Ok(read));
+        }
+        for refused_at_7 in [
+            "known",
+            "known ",
+            "known tme",
+            "known tme-off ",
+            "known tsme-off",
+            "known sme-off-tsme-unsaid",
+            "maybe",
+            "host:x",
+        ] {
+            assert_eq!(refused(&encryption(refused_at_7)), 7, "{refused_at_7:?}");
+        }
+        assert_eq!(refused(&good.replace("memory-encryption", "encryption")), 7);
+        // The kernel's use of AMD's SME, the same way at its line.
+        let sme = |said: &str| {
+            good.replace(
+                "kernel-sme known not-offered",
+                &format!("kernel-sme {said}"),
+            )
+        };
+        for state in KernelSme::ALL {
+            let read = super::read(&sme(&format!("known {}", state.word()))).expect("read");
+            assert_eq!(read.kernel_sme, Reading::Known(Known::read(state)));
+            assert_eq!(super::read(&read.lines()), Ok(read));
+        }
+        for state in ["host", "not-reported:none", "error:sys"] {
+            let read = super::read(&sme(state)).expect(state);
+            assert_eq!(
+                read.kernel_sme.word(),
+                state.split(':').next().expect("a word")
+            );
+            assert_eq!(super::read(&read.lines()), Ok(read));
+        }
+        for refused_at_8 in ["known", "known used ", "known none", "maybe"] {
+            assert_eq!(refused(&sme(refused_at_8)), 8, "{refused_at_8:?}");
+        }
+        assert_eq!(refused(&good.replace("kernel-sme", "sme")), 8);
     }
 
     // Q-513, amended by Q-622: a machine hosting the plane has
@@ -2069,6 +2226,10 @@ pub(crate) mod tests {
             let record = seed(name);
             assert_eq!(super::read(&record).map(|read| read.lines()), Ok(record));
         }
+        assert_eq!(
+            crate::sysfs::cpu_modalias(&seed("cpu-modalias.bin")).map(|said| said.features.len()),
+            Some(10)
+        );
     }
 
     /// Verifies: REQ-CLI-122. Technique: partition. Oracle: specification.
