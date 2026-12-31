@@ -320,7 +320,7 @@ fn store_lockout_counter(at: &Path) -> u32 {
 #[test]
 fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_password() {
     // The seated desktop, as `acceptance::desktop` gives its machine.
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let guest = store_guest_built(&at);
     let mut seated = a_seated_desktop(&at);
@@ -470,7 +470,7 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
 #[test]
 fn one_person_s_wrong_tries_hold_her_alone_and_an_older_copy_buys_nothing_past_the_gate() {
     // The seated desktop, as `acceptance::desktop` gives its machine.
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let guest = store_guest_built(&at);
     let mut seated = a_seated_desktop(&at);

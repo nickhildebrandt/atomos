@@ -793,8 +793,10 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # machine's probe hands over on its port (`read_probe_pieces`); the
 # oracle a refusal is held to, that it says nothing it read
 # (`read_canonical_json`, `read_yaml`); the journal a machine under
-# test hands out (`judge_journal_stops`); and the words the harness
-# reads off a machine's serial console (`plain_serial_console`).
+# test hands out (`judge_journal_stops`); the words the harness reads off
+# a machine's serial console (`plain_serial_console`); and a VNC server's
+# messages as its viewer reads and applies them
+# (`read_rfb_server_messages`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
@@ -2186,6 +2188,10 @@ path = "targets/judge_journal_stops.rs"
 [[bin]]
 name = "read_probe_pieces"
 path = "targets/read_probe_pieces.rs"
+
+[[bin]]
+name = "read_rfb_server_messages"
+path = "targets/read_rfb_server_messages.rs"
 
 [[bin]]
 name = "read_threat_feeds"

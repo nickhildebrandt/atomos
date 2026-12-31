@@ -4823,6 +4823,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-ci",
  "atomos-conformance",
+ "atomos-debian",
  "atomos-error",
  "atomos-intake",
  "atomos-json",

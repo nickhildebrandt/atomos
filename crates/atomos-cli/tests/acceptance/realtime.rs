@@ -34,7 +34,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::console_lines::asked_as_said;
 use super::desktop::{DesktopMachine, a_desktop_machine};
-use super::desktop_served::SERVING;
+use super::desktop_served::serving;
 use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console, said_when};
 use super::login::{logged_in_as, written_as};
 
@@ -273,9 +273,10 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     // session is in the foreground of seat0 once its compositor serves on
     // the screen, which it does as the session in front: each as the
     // machine says it on its console, then asked once.
+    let serving = serving();
     said_on_the_console(
         &seated.machine,
-        &[SSHD_STARTED, LOGINS_PERMITTED, SERVING],
+        &[SSHD_STARTED, LOGINS_PERMITTED, serving.as_str()],
         Timeout::Boot.duration(),
     );
     let (ada, said) = logged_in_as("ada", port, &seated.key, "true");

@@ -184,7 +184,9 @@ const TRY_NODES: &str = "for node in /dev/dri/card* /dev/dri/renderD*; do \
      else echo \"$node: $( ( : 3<>\"$node\" ) 2>&1 )\"; fi; done";
 
 /// [`TRY_NODES`]'s lines judged by rule 1: one card at least, every card
-/// refused for want of permission, every render node opened.
+/// refused for want of permission, one render node at least -- the
+/// machine's virtio GPU draws in 3D and has one -- and every render node
+/// opened.
 fn every_card_refused(tried: &str, when: &str) {
     let cards: Vec<&str> = tried
         .lines()
@@ -194,18 +196,22 @@ fn every_card_refused(tried: &str, when: &str) {
     for card in &cards {
         assert!(card.ends_with("Permission denied"), "{when}: {card}");
     }
-    for render in tried
+    let renders: Vec<&str> = tried
         .lines()
         .filter(|line| line.starts_with("/dev/dri/renderD"))
-    {
+        .collect();
+    assert!(
+        !renders.is_empty(),
+        "{when}: the machine's GPU has a render node: {tried}"
+    );
+    for render in &renders {
         assert!(render.ends_with(" opened"), "{when}: {render}");
     }
 }
 
 /// Rule 1, as ada's login finds it: every card refused to her, the render
-/// nodes hers. The desktop machine's bochs-drm has no render node, so the
-/// second half is tried where a GPU has one: stage 3's (decision 0293,
-/// "What waits").
+/// nodes hers -- the desktop machine's virtio GPU's among them, as a
+/// GPU's are on hardware (decision 0293, "What waits").
 fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
     let tried = as_ada(
         port,

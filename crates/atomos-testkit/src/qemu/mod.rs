@@ -69,6 +69,7 @@ use atomos_qemu::tpm::{SWTPM, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
+use crate::timeout::Timeout;
 use monitors::MonitorBus;
 use workspaces::{WORKSPACES, workspace_in};
 
@@ -240,6 +241,10 @@ const OWN_LINE_SOCKET: &str = "own-line.sock";
 /// file binds a network to it.
 pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 
+/// The socket QEMU's VNC server serves a machine's screen on, in its
+/// workspace ([`machine::Machine::screen`]).
+const SCREEN: &str = "screen.sock";
+
 /// A machine of `workspace`, as the harness starts one unless a test says
 /// otherwise: a PC on KVM with [`MEMORY`], one processor, rebooting as a PC
 /// does, its variables, its TPM, a machine's screen
@@ -297,10 +302,14 @@ pub fn described(workspace: &Path) -> machine::Machine {
         credentials: Vec::new(),
         ports: Vec::new(),
         display: Display::OF_A_MACHINE,
+        mode: machine::MODE,
         monitors: None,
         serial_loop: None,
         traced: None,
         iommu: machine::Iommu::None,
+        screen: workspace.join(SCREEN),
+        // Chosen as it starts ([`Machine::start`]): vgem's.
+        render_node: None,
         sound: Sound::None,
         measurement: None,
     }
@@ -582,6 +591,54 @@ const ASKED: &str = "asked.sock";
 /// refused.
 const QEMU_LOG: &str = "qemu.log";
 
+/// Why a machine's screen cannot be drawn on this host.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Undrawn {
+    /// It draws in 3D, and this host has no render node of vgem's.
+    #[error(
+        "the machine's screen draws in 3D, and this host has no render node of vgem's to draw it \
+         on (its render nodes: {nodes}): load it, `modprobe vgem`, and put the user in the group \
+         render (ci/host-setup.sh, the setting render-node)"
+    )]
+    NoVgem {
+        /// The render nodes it has, said; `none` where there is none.
+        nodes: String,
+    },
+}
+
+/// `described`, a screen of it that draws in 3D drawn on vgem's render node
+/// among `nodes` where it names none (`atomos_qemu::render::of_vgem`): a
+/// test's pictures are llvmpipe's on this host's processor, the drawer its
+/// references were blessed under, never a GPU's the host may have.
+///
+/// # Errors
+///
+/// [`Undrawn::NoVgem`]: a screen that draws in 3D on a host without
+/// vgem's node.
+fn drawn_on(
+    described: machine::Machine,
+    nodes: &[atomos_qemu::render::RenderNode],
+) -> Result<machine::Machine, Undrawn> {
+    if !described.display.draws_in_3d() || described.render_node.is_some() {
+        return Ok(described);
+    }
+    let vgem = atomos_qemu::render::of_vgem(nodes).ok_or_else(|| Undrawn::NoVgem {
+        nodes: if nodes.is_empty() {
+            "none".to_owned()
+        } else {
+            nodes
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        },
+    })?;
+    Ok(machine::Machine {
+        render_node: Some(vgem.path.clone()),
+        ..described
+    })
+}
+
 /// A running machine: a PC under Secure Boot, on [`Firmware`] that enrols a
 /// db certificate, with a TPM, `swtpm`, its state in its workspace (decision
 /// 0063) -- its kernel held to that at every reading of what it says
@@ -609,8 +666,13 @@ pub struct Machine {
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
-    /// Where a picture of its screen is written.
-    picture: PathBuf,
+    /// Its screen, read over QEMU's VNC server: connected once QEMU has
+    /// answered QMP's capabilities ([`seen_once_served`]), from its
+    /// firmware's first picture on, and held for its life; none where it
+    /// has no screen.
+    screen: Option<std::sync::Mutex<crate::rfb::Screen>>,
+    /// Its workspace, where a picture of its screen is kept.
+    workspace: PathBuf,
     /// What it holds while it runs: the directory its monitors' bus was
     /// addressed through, held open, and its memory, reserved at its run's
     /// broker where the run names one (`atomos_qemu::reservation`), given
@@ -673,6 +735,8 @@ impl Machine {
             }
         }
         let started = journalled(&crate::measured::shared(described), workspace);
+        let started = drawn_on(started, &atomos_qemu::render::host())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // Each read from where its file ends now: an earlier machine of the
         // workspace's are not this one's.
         let journal = appended::Appended::port(&started, JOURNAL_PORT);
@@ -695,13 +759,19 @@ impl Machine {
                 atomos_error::said(&error)
             )
         });
+
+        // Its screen, once QEMU has made its displays; none where QEMU
+        // ended first -- its port taken, its own error said -- which the
+        // machine then says as it ended.
+        let screen = served(&launched).map(std::sync::Mutex::new);
         let mut started = Self {
             monitors,
             launched,
             journal,
             transcript,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
-            picture: workspace.join("screen.ppm"),
+            screen,
+            workspace: workspace.to_owned(),
             _held: (prepared.directory, prepared.reservation),
             records: Records::Console,
             provoked: None,
@@ -909,18 +979,74 @@ impl Machine {
         Ok(())
     }
 
-    /// What its screen shows now.
+    /// What its screen shows now: the frame as of a request for the whole
+    /// of it answered by QEMU's VNC server, which answers at its display's
+    /// next refresh, after every change the guest made before it
+    /// ([`crate::rfb::Screen::shown`]).
     ///
     /// # Errors
     ///
-    /// When QEMU cannot be asked, or the machine has no screen.
+    /// The machine has no screen, or its VNC server did not answer within
+    /// [`Timeout::Answer`] or broke its protocol.
     pub fn screen(&self) -> Result<crate::screen::Picture, crate::screen::Error> {
-        crate::screen::shown(self.launched.monitor(), &self.picture)
+        let mut screen = self.screen_held()?;
+        Ok(screen.shown(Timeout::Answer.duration())?.clone())
     }
 
-    /// `picture` kept among its files as `name`, beside the picture of its
-    /// screen and its serial line, which a failed run's files keep: the
-    /// file it is in.
+    /// The next change of its screen, as its VNC server sends it -- what
+    /// changed of the frame, applied to the frame [`Self::shown`] answers --
+    /// or none where nothing changed by `until`: what a test waits on in
+    /// place of looking at the screen again and again
+    /// ([`crate::rfb::Screen::changed`]).
+    ///
+    /// # Errors
+    ///
+    /// The machine has no screen, or its VNC server broke its protocol or
+    /// the connection.
+    pub fn screen_changed(
+        &self,
+        until: Instant,
+    ) -> Result<Option<crate::rfb::Changed>, crate::screen::Error> {
+        let mut screen = self.screen_held()?;
+        Ok(screen.changed(until)?)
+    }
+
+    /// The frame as the last change of its screen left it, read before
+    /// ([`Self::screen`], [`Self::screen_changed`]), with nothing asked of
+    /// QEMU.
+    ///
+    /// # Errors
+    ///
+    /// The machine has no screen.
+    pub fn shown(&self) -> Result<crate::screen::Picture, crate::screen::Error> {
+        Ok(self.screen_held()?.picture().clone())
+    }
+
+    /// The pointer's image as its VNC server's Cursor pseudo-encoding last
+    /// sent it; none where none was sent, or the last held no pixel.
+    ///
+    /// # Errors
+    ///
+    /// The machine has no screen.
+    pub fn pointer(&self) -> Result<Option<crate::rfb::Cursor>, crate::screen::Error> {
+        Ok(self.screen_held()?.cursor().cloned())
+    }
+
+    /// Its screen's connection, held by this caller until the guard is
+    /// dropped.
+    fn screen_held(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, crate::rfb::Screen>, crate::screen::Error> {
+        let screen = self.screen.as_ref().ok_or(crate::screen::Error::NoScreen)?;
+        // A test that panicked while it held the connection left it as its
+        // last whole update left it: each is applied whole.
+        Ok(screen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// `picture` kept among its files as `name`, beside its serial line,
+    /// which a failed run's files keep: the file it is in.
     ///
     /// # Errors
     ///
@@ -930,7 +1056,7 @@ impl Machine {
         picture: &crate::screen::Picture,
         name: &str,
     ) -> Result<PathBuf, std::io::Error> {
-        let file = self.picture.with_file_name(name);
+        let file = self.workspace.join(name);
         std::fs::write(&file, picture.ppm())?;
         Ok(file)
     }
@@ -1904,6 +2030,47 @@ fn prepared_in(
         directory,
         _starting: starting,
         reservation,
+    }
+}
+
+/// The screen QEMU's VNC server serves at `screen`, connected once QEMU
+/// has answered QMP's `qmp_capabilities` at `qmp`: QEMU runs a QMP command
+/// on its main loop, which runs once QEMU has made its displays -- its VNC
+/// server listening among them -- whereas the greeting alone can come from
+/// the monitor's own thread before (QEMU 10.0, `monitor/qmp.c`), and the
+/// socket QMP is on is made before the displays are. So the screen's
+/// socket listens when it is reached, and is reached once.
+///
+/// # Errors
+///
+/// QMP or the screen cannot be reached, or the screen's server breaks its
+/// protocol.
+fn seen_once_served(qmp: &Path, screen: &Path) -> Result<crate::rfb::Screen, crate::screen::Error> {
+    drop(monitor::Qmp::connect(qmp)?);
+    Ok(crate::rfb::Screen::connect(
+        screen,
+        Timeout::Answer.duration(),
+    )?)
+}
+
+/// [`seen_once_served`] at `launched`'s QMP and screen while its QEMU
+/// runs: none where it has no screen, or QEMU ended before its screen was
+/// served -- the machine says how -- and where QEMU still runs and the
+/// screen cannot be reached, that said.
+///
+/// # Panics
+///
+/// QEMU runs, and its screen cannot be reached.
+fn served(launched: &Launched) -> Option<crate::rfb::Screen> {
+    let screen = launched.screen()?;
+    let ended = || matches!(launched.ended(), Ok(Some(_)));
+    if ended() {
+        return None;
+    }
+    match seen_once_served(launched.monitor(), screen) {
+        Ok(served) => Some(served),
+        Err(_) if ended() => None,
+        Err(error) => panic!("its screen: {}", atomos_error::said(&error)),
     }
 }
 

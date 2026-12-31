@@ -700,6 +700,8 @@ struct Prepared {
     typed: Option<Line>,
     asked: Option<Line>,
     monitor: PathBuf,
+    /// The address its screen is served on, where it has a screen.
+    screen: Option<PathBuf>,
 }
 
 /// [`Prepared`], of `described`: its directory first, which every socket
@@ -730,6 +732,11 @@ fn prepared(described: &Machine) -> Result<Prepared, Error> {
         .map(|socket| Line::of(&directory, socket))
         .transpose()?;
     let monitor = directory.address(&described.monitor)?;
+    let screen = described
+        .display
+        .device()
+        .map(|_| directory.address(&described.screen))
+        .transpose()?;
     Ok(Prepared {
         directory,
         serial,
@@ -737,13 +744,14 @@ fn prepared(described: &Machine) -> Result<Prepared, Error> {
         typed,
         asked,
         monitor,
+        screen,
     })
 }
 
 impl Prepared {
     /// Every socket QEMU is to listen on that this process reaches -- its
-    /// lines and QMP -- taken away where an earlier machine left one at its
-    /// name, so that what is reached there is this machine's.
+    /// lines, QMP and its screen -- taken away where an earlier machine left
+    /// one at its name, so that what is reached there is this machine's.
     fn cleared(&self) {
         for address in self
             .typed
@@ -751,6 +759,7 @@ impl Prepared {
             .chain(&self.asked)
             .map(|line| &line.address)
             .chain([&self.monitor])
+            .chain(&self.screen)
         {
             let _ = std::fs::remove_file(address);
         }
@@ -808,6 +817,7 @@ pub struct Launched {
     own_line: PathBuf,
     log: PathBuf,
     monitor: PathBuf,
+    screen: Option<PathBuf>,
     typed: Option<Line>,
     asked: Option<Line>,
 }
@@ -1109,6 +1119,7 @@ impl Launched {
             own_line: prepared.own_line,
             log: log.to_owned(),
             monitor: prepared.monitor,
+            screen: prepared.screen,
             typed: prepared.typed,
             asked: prepared.asked,
         })
@@ -1125,6 +1136,14 @@ impl Launched {
     #[must_use]
     pub fn monitor(&self) -> &Path {
         &self.monitor
+    }
+
+    /// The address its screen is served on by QEMU's VNC server
+    /// ([`Machine::screen`]), through the directory's descriptor: good
+    /// while this is held; none where it has no screen.
+    #[must_use]
+    pub fn screen(&self) -> Option<&Path> {
+        self.screen.as_deref()
     }
 
     /// The file the line it is read by is kept in: the harness's line,

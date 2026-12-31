@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The compositor started headless on a virtio GPU without 3D: it names the
+//! The compositor started headless: on a virtio GPU without 3D it names the
 //! render node a software rasteriser draws on and tells its clients none
 //! (decision 0113's GR-21, roadmap M22.467) -- what the desktop session's
-//! test on that GPU asks of the machine it booted.
+//! test on the monitors' machine, which draws in software, asks of it; on
+//! a virtio GPU that draws in 3D it is drawn by Mesa's virgl driver on the
+//! GPU's render node and tells its clients that node -- what the test of
+//! the GPU that keeps its buffer asks.
 
 use std::path::Path;
 
@@ -63,6 +66,46 @@ pub(crate) fn the_headless_compositor_tells_no_node_a_software_rasteriser_draws_
     assert!(
         dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): ")
             && dmabuf.ends_with(", on no DRM device, so clients draw in software"),
+        "{dmabuf}"
+    );
+}
+
+/// That the compositor started headless on `port`'s machine, whose virtio
+/// GPU draws in 3D, is drawn by Mesa's virgl driver
+/// ([`crate::acceptance::desktop_served::VIRGL`]) on the GPU's render node
+/// and tells its clients that node, `226:128` (roadmap M22.467): its line
+/// names the node and no refusal of it, and its DMA-BUF buffers are served
+/// on it. Root runs it, by `root`'s key.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn the_headless_compositor_tells_the_node_its_gpu_draws_on(port: u16, root: &Path) {
+    let (_, said) = logged_in_as("root", port, root, HEADLESS);
+    let drawn = said
+        .lines()
+        .find(|line| line.starts_with("the headless screen is drawn by "))
+        .unwrap_or_else(|| {
+            panic!(
+                "the headless compositor did not say what draws it:\n{}",
+                tail(&said)
+            )
+        });
+    println!("the headless compositor said: {drawn}");
+    let virgl = format!(
+        "the headless screen is drawn by {}",
+        crate::acceptance::desktop_served::VIRGL
+    );
+    assert!(
+        drawn.starts_with(&virgl)
+            && drawn.contains(" on /dev/dri/renderD128")
+            && !drawn.contains("names its clients no render node"),
+        "{drawn}"
+    );
+    let dmabuf = headless_dmabuf_line(&said);
+    assert!(
+        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version ")
+            && dmabuf.ends_with(", clients told the DRM device 226:128"),
         "{dmabuf}"
     );
 }

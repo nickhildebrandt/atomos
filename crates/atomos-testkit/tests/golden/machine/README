@@ -53,7 +53,11 @@ harness-directory (started from its ESP, a directory)
 - Its directory on `ide.0`: unchanged, sda.
 
 harness-screen (a kiosk)
-- Its VGA card at 00:01: before, 00:02, after its card.
+- Its GPU at 00:01: before, 00:02, after its card. Since 2026-12-30
+  (block virgltests) a virtio GPU that draws in 3D, `virtio-vga-gl` told
+  the mode it offers (`xres`, `yres`), drawn on vgem's render node by
+  QEMU's `egl-headless` display and served by its VNC server on
+  `screen.sock` in its workspace; QEMU's standard VGA before.
 - Its disk at 00:02: before, 00:03, after both. vda either way.
 - Its card at 00:03: before, 00:01. Bound by its hardware address,
   `NETWORK_CARD`.

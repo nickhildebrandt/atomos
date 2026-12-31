@@ -104,17 +104,6 @@ fn answer(stream: UnixStream, tell: &mpsc::Sender<String>) {
             );
             continue;
         }
-        if let Some(file) = command
-            .split_once(r#""filename":""#)
-            .and_then(|(_, rest)| rest.split_once('"'))
-            .map(|(file, _)| file)
-            .filter(|file| !file.contains("unwritten"))
-        {
-            // Two pixels of one colour, as QEMU writes a screen.
-            let mut picture = b"P6\n2 1\n255\n".to_vec();
-            picture.extend_from_slice(&[10, 20, 30, 10, 20, 30]);
-            std::fs::write(file, picture).expect("the screen");
-        }
         let _ = writeln!(
             writer,
             r#"{{"event": "RESET", "data": {{"guest": false}}}}"#
@@ -144,16 +133,6 @@ fn each_button_and_cable_is_asked_for_as_qmp_documents_it() {
 }
 
 #[test]
-fn a_screen_dump_that_wrote_no_picture_is_said_by_its_file() {
-    let fake = Fake::start("unwritten");
-    let file = fake.socket.with_file_name("unwritten.ppm");
-    let why = screen::shown(&fake.socket, &file)
-        .expect_err("no picture")
-        .to_string();
-    assert!(why.starts_with(&format!("{}: ", file.display())), "{why}");
-}
-
-#[test]
 fn a_refusal_or_no_answer_is_said_and_names_the_command() {
     let fake = Fake::start("refused");
     let refused = monitor::cable(&fake.socket, "nosuchcard", true)
@@ -174,7 +153,7 @@ fn a_refusal_or_no_answer_is_said_and_names_the_command() {
 }
 
 #[test]
-fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
+fn keys_are_pressed_one_by_one_or_together() {
     let fake = Fake::start("keys");
     screen::press(&fake.socket, &["y", "ret"]).expect("pressed");
     screen::press_together(&fake.socket, &["alt", "left"]).expect("pressed together");
@@ -192,17 +171,6 @@ fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
         .to_string();
     assert_eq!(refused, r#""\"x" is not a key QEMU names"#);
     assert_eq!(fake.commands(), Vec::<String>::new());
-
-    let file = fake.socket.with_file_name("screen.ppm");
-    let picture = screen::shown(&fake.socket, &file).expect("a picture");
-    assert_eq!(picture.commonest(), ([10, 20, 30], 1.0));
-    assert_eq!(
-        fake.commands(),
-        [format!(
-            r#"{{"execute":"screendump","arguments":{{"filename":"{}"}}}}"#,
-            file.display()
-        )]
-    );
 }
 
 #[test]

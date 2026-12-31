@@ -38,8 +38,9 @@ You need the following:
 
 - A build machine with Debian 13 and atomos installed on it.
 - QEMU, its UEFI firmware and a software TPM for the last step. These are the
-  Debian packages `qemu-system-x86`, `ovmf`, `swtpm` and `swtpm-tools`, with
-  access to `/dev/kvm`.
+  Debian packages `qemu-system-x86`, `qemu-system-modules-opengl`, `ovmf`,
+  `swtpm` and `swtpm-tools`, with access to `/dev/kvm` and to a render node
+  (the group `render`).
 - A computer whose clock source is `tsc`, as
   `cat /sys/devices/system/clocksource/clocksource0/current_clocksource`
   says it. The machine has no network, so it takes its time from your

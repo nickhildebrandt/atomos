@@ -11,8 +11,8 @@
 pictures:
   - id: desktop-arranged
     source: crates/atomos-cli/tests/golden/desktop/arranged.ppm.gz
-    alt: "The atomos Desktop running: Clocks on its Alarms page and Calculator showing 42 over the Clocks' right edge, on a dark background, with no bar or dock."
-    caption: "Each app has a window of its own, placed here by dragging its header bar, the one used last on top; nothing else surrounds the windows yet."
+    alt: "The atomos Desktop: Clocks on its Alarms page and Calculator showing 42 over the Clocks' right edge, on a dark background under the top bar, with no dock."
+    caption: "Each app has a window of its own, placed here by dragging its header bar, the one used last on top; only the top bar surrounds the windows yet."
   - id: desktop-narrowest
     source: crates/atomos-system-settings/tests/golden/narrow/window.png
     alt: "Settings at 360 by 294 pixels: the panels Wi-Fi, Network, Displays and Sound as rows that fill the window, with no sidebar."
