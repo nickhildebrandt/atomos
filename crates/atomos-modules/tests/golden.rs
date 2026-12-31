@@ -770,6 +770,7 @@ fn backup_writes_its_goldens() {
                 hub.key = Some(public.to_owned());
                 hub.host_key = Some(public.to_owned());
                 backup.signer = Some(public.to_owned());
+                backup.deposit = Some(public.to_owned());
             }
             if let Some(holding) = backup.holding.as_mut() {
                 for source in &mut holding.sources {

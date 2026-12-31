@@ -1274,6 +1274,27 @@ register! {
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
     },
+    /// The project's backup key pair (Q-397): what a machine a hub backs up
+    /// deposits its pools' keys to, wrapped by the vault's recipient wrap.
+    BackupKey = "backup-key" => KeyRow {
+        what: "the project's backup key pair, which machines deposit their pools' keys to",
+        class: Class::KeyAgreement,
+        holder: Holder::Project,
+        home: Home::Vault,
+        kept: &[Place::ProjectVault],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::Signature,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Planned(
+            "made anew in the act that removes a holder of `full` or replaces the recovery key, \
+             every pair it had kept to open what was deposited to it (roadmap M18.23)",
+        ),
+        revocation: "made anew as a holder of `full` leaves, once roadmap M18.23 wires it",
+        loss: "every deposit to it opens no more: the next build makes a new pair, which every \
+               machine built again deposits its keys to",
+    },
     /// The Secure Boot db key the build signs a project's images with
     /// (Q-405).
     SecureBootDb = "secure-boot-db" => KeyRow {

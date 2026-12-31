@@ -15,11 +15,34 @@ use atomos_vault::{DeviceVault, Vault, project};
 
 use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
-    Reason, anchor_now, beside, delete, existing, generations, held_to, key_file_from, locked,
-    made_by, names, of_the_machine, opened, opened_as_read, read_secret, rename, secret_of, set,
-    shadow, strong, verify, witness, witnessed_as_kept,
+    Reason, anchor_now, beside, delete, existing, generations, held_to, kept_off_the_machine,
+    key_file_from, locked, made_by, names, of_the_machine, opened, opened_as_read, read_secret,
+    rename, secret_of, set, shadow, strong, verify, witness, witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
+
+/// Verifies: Q-397, decision 0268 (class S: the project's backup key
+/// and the SSH host authority never on a machine). Technique:
+/// partition -- each such entry, and a secret of the machine's own.
+/// Oracle: specification ([`atomos_vault::NEVER_ON_A_MACHINE`]): a
+/// machine's vault that would hold either is refused, naming it.
+#[test]
+fn a_machine_s_vault_never_holds_the_backup_key_or_the_ssh_host_authority() {
+    for entry in [atomos_vault::deposit::ENTRY, atomos_vault::ssh::ENTRY] {
+        let wanted = ["wifi".to_owned(), entry.to_owned()];
+        let said = format!(
+            "{:#}",
+            kept_off_the_machine("gw", &wanted).expect_err(entry)
+        );
+        assert!(
+            said.contains(&format!(
+                "gw's vault would hold {entry}, which never goes onto a machine"
+            )),
+            "{said}"
+        );
+    }
+    assert!(kept_off_the_machine("gw", &["wifi".to_owned()]).is_ok());
+}
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
 fn judged(passphrase: &str) -> Option<String> {

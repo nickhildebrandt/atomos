@@ -699,6 +699,17 @@ fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_chang
     // holds stays as its first start made it.
     let at = workspace();
     let (mut site, backed_up) = Site::backed_up(&at);
+    // The coordinator's ruling of 2026-12-30 on simpler-r16's finding 3: no
+    // deposit on the machine until the list's writer (roadmap M10.46) takes
+    // it to the hub -- the image of a machine a hub backs up carries the
+    // backup key's public half, and nothing of its pool keeps a deposit,
+    // which a stolen disk would carry unencrypted.
+    let (carried, kept) = site.deposits_kept();
+    assert!(
+        carried.starts_with("ssh-ed25519 "),
+        "the image carries no public half of the project's backup key: {carried:?}"
+    );
+    assert_eq!(kept, Vec::<String>::new(), "a deposit kept on the pool");
     let anew = site.ordered(&site.first(), "anew", &["--at", &backed_up]);
     let said = site.started_anew(&anew, 1);
     assert_eq!(

@@ -45,6 +45,7 @@
 pub mod administrator;
 pub mod authority;
 pub mod compartment;
+pub mod deposit;
 mod device;
 mod early;
 mod escrow;
@@ -72,6 +73,15 @@ pub use unlock::{SOURCE, UNLOCK_KEY, UnlockKey, passphrase_question};
 /// (decision 0033): the one name the build writes them under and the
 /// keyring reads them from (decision 0367).
 pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
+
+/// The entries of a project's vault that never go onto a machine, nor into
+/// any image (a class S invariant): the project's backup key pair, whose
+/// private half opens every key the machines deposited (Q-397), and the
+/// SSH host authority, which certifies a host every machine and
+/// administrator takes (decision 0268). A machine's own vault is made of
+/// the entries its configuration refers to, and one of these is refused
+/// there whatever refers to it.
+pub const NEVER_ON_A_MACHINE: [&str; 2] = [deposit::ENTRY, ssh::ENTRY];
 
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a

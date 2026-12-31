@@ -524,7 +524,6 @@ space of the identifiers here.
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing makes the device's own vault key but atomos Setup, which does not make it yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is not tamper-evident | operational | -- |
-| [`unbuilt-key-escrow`](unbuilt-key-escrow.md) | not built yet | A backup opens with the key of the installation that made it alone | operational | -- |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | What runs the project's workloads and their entries is not all there yet | held until acknowledged | -- |

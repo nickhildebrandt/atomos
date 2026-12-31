@@ -107,6 +107,27 @@ impl Signature {
         Self::from_blob(blob)
     }
 
+    /// A signature without its armour: the base64 between the armour's
+    /// lines, joined, as [`Self::encoded`] writes it -- how a line of the
+    /// backup list carries one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Signature`], saying what about it is not one.
+    pub fn unarmoured(encoded: &str) -> Result<Self, Error> {
+        let blob = atomos_cryptography::base64::decode(encoded).map_err(|_| Error::Signature {
+            why: "it is not base64".to_owned(),
+        })?;
+        Self::from_blob(blob)
+    }
+
+    /// Its blob in standard base64, padded, without the armour: what
+    /// [`Self::unarmoured`] reads.
+    #[must_use]
+    pub fn encoded(&self) -> String {
+        atomos_cryptography::base64::encode(&self.blob)
+    }
+
     /// A signature's blob, unarmoured.
     fn from_blob(blob: Vec<u8>) -> Result<Self, Error> {
         let refused = |why: &str| Error::Signature {
@@ -221,7 +242,7 @@ impl std::fmt::Display for Signature {
     /// Armoured, as `ssh-keygen -Y sign` writes it.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(formatter, "{BEGIN}")?;
-        let encoded = atomos_cryptography::base64::encode(&self.blob);
+        let encoded = self.encoded();
         for line in encoded.as_bytes().chunks(LINE) {
             writeln!(formatter, "{}", String::from_utf8_lossy(line))?;
         }
@@ -318,6 +339,27 @@ TQuHWb5gMfWYqsXTHcgQs=
             .flat_map(|line| [" ", line, "\n"])
             .collect();
         assert_eq!(Signature::read(&indented).expect("indented"), made);
+    }
+
+    #[test]
+    fn a_signature_without_its_armour_reads_as_the_armoured_one() {
+        // Technique: partition (base64 of a signature, of no signature, and
+        // no base64). Oracle: the armoured form, whose base64 is the same.
+        let read = Signature::read(MADE_BY_SSH_KEYGEN).expect("a signature");
+        let encoded: String = MADE_BY_SSH_KEYGEN
+            .lines()
+            .filter(|line| !line.starts_with("-----"))
+            .collect();
+        assert_eq!(read.encoded(), encoded);
+        assert_eq!(Signature::unarmoured(&encoded).expect("unarmoured"), read);
+        for (text, said) in [("!!!!", "not base64"), ("AAAA", "does not start with")] {
+            let refused = Signature::unarmoured(text).expect_err(said);
+            assert!(
+                matches!(&refused, Error::Signature { why } if why.contains(said)),
+                "{said}: {}",
+                atomos_error::said(&refused)
+            );
+        }
     }
 
     #[test]

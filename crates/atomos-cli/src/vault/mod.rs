@@ -1082,6 +1082,31 @@ pub(crate) struct Reason {
     pub(crate) floor: Option<&'static atomos_config::schema::secret_floor::Floor>,
 }
 
+/// Refuses `wanted`, the entries the machine `name`'s vault is to hold,
+/// where one is an entry that never goes onto a machine
+/// ([`atomos_vault::NEVER_ON_A_MACHINE`]), whatever refers to it.
+///
+/// # Errors
+///
+/// The first such entry, and why it stays in the project's vault.
+fn kept_off_the_machine<'a>(
+    name: &str,
+    wanted: impl IntoIterator<Item = &'a String>,
+) -> Result<(), Error> {
+    if let Some(entry) = wanted
+        .into_iter()
+        .find(|entry| atomos_vault::NEVER_ON_A_MACHINE.contains(&entry.as_str()))
+    {
+        anyhow::bail!(
+            "{name}'s vault would hold {entry}, which never goes onto a machine: the project's \
+             backup key opens every key the machines deposited (Q-397), the SSH host authority \
+             certifies a host every machine takes (decision 0268) -- refer to a secret of the \
+             machine's own instead"
+        );
+    }
+    Ok(())
+}
+
 /// [`MachineVault`], made or brought up to date from the vault of
 /// `project`, opened with the administrator's key ([`opened_as_read`]), for
 /// the machine `name` whose configuration refers to `wanted` -- each entry
@@ -1103,6 +1128,7 @@ pub(crate) fn of_the_machine(
     name: &str,
     wanted: &BTreeMap<String, Vec<Reason>>,
 ) -> Result<MachineVault, Error> {
+    kept_off_the_machine(name, wanted.keys())?;
     let vault_path = beside(project.file());
     let compartment = Compartment::machine(name)?;
     let key = administrator_key(asking)?;
