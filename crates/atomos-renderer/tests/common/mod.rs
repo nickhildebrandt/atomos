@@ -100,7 +100,7 @@ pub(crate) fn picture(pixels: &[u8], width: u32) -> String {
                 if pixel == [0, 0, 0, 0] {
                     String::from("........")
                 } else {
-                    hex::encode(pixel)
+                    atomos_hexadecimal::encode(pixel)
                 }
             })
             .collect();

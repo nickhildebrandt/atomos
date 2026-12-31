@@ -27,11 +27,11 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The scale a test's scene is built at (decision 0341).
 atomos-display-scale = { workspace = true }
+# A golden picture's pixels written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The golden pictures of named scenes, compared or blessed (§5d rule 32),
 # and the configuration every property test runs by (§5d rule 51).
 atomos-testkit = { workspace = true }
-# A golden picture's pixels written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # Scenes drawn whole and by damage over their previous frame, over
 # generated scenes (§7).
 proptest = { workspace = true }
