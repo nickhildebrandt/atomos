@@ -1,0 +1,39 @@
+# The router: out by `uplink`, the provider of `lan`, and its resolver
+# asking the resolvers upstream in the clear, on port 53 -- the weakening
+# acknowledged, as a provider's resolver that speaks no TLS would need.
+
+target: vm
+
+networks:
+  - network: uplink
+    role: consumer
+    address: dhcp
+    socket: "52:54:00:00:44:01"
+    tagged: false
+  - network: lan
+    role: provider
+    socket: "52:54:00:00:44:02"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+  tls_name: none
+
+firewall:
+  routes:
+    - from: lan
+      to: uplink
+
+vault:
+  unlock: hypervisor
+
+acknowledge:
+  - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
+    because: a test router; a client that asks it for an address after a restart is the prober's, which probes an address it uses (RFC 5227) and declines one another card holds
+  - warning: dns-in-the-clear
+    digest: c3f7a5ea29c6d5fde5f1abedf6037041e6361c1ba94459c8bc1b60676fefa5bd
+    because: the test asks what the resolver sends in the clear, which only a resolver that asks in the clear sends
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
