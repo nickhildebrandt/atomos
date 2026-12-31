@@ -188,7 +188,7 @@ fn asked_the_kernel(
         trigger = trigger.display()
     )
     .replace("/usr/lib/atomos/atomos-testd", "kernel_says")
-    .replace("timeout 20 systemd-run", "systemd-run")
+    .replace("timeout --foreground 20 systemd-run", "systemd-run")
     .replace("within 10 ", "within 1 ")
     .replace("within 5 ", "within 1 ")
     .replace("echo f > /proc/sysrq-trigger", "echo f | picked")
@@ -231,7 +231,7 @@ fn the_kernel_kills_the_workload_s_first_and_the_base_s_last() {
     // where the claim ends before it.
     assert!(
         script.contains(
-            "pressing=1; timeout 20 systemd-run --quiet --collect --slice=workload.slice \
+            "pressing=1; timeout --foreground 20 systemd-run --quiet --collect --slice=workload.slice \
              --unit=atomos-layers-weighed --property=Type=exec --property=OOMScoreAdjust=1000 \
              --property=KillSignal=SIGKILL sleep infinity"
         ),

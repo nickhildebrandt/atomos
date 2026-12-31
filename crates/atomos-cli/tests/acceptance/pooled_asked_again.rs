@@ -457,7 +457,8 @@ echo "MEASURED terminal opens while five units started: ${opened%, }"
 /// said that it failed to be, an attack
 /// is not claimed with a breaker of commands, or, once every round was
 /// asked, a claim did not hold asked or asked again, or held broken, or its
-/// breaker or its mend failed -- each named with its round.
+/// breaker or its mend failed, or an ask left a process of its own running
+/// -- each named with its round.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -1052,11 +1053,28 @@ fn not_as_it_should(said: &str, step: &str) -> Option<String> {
 #[test]
 fn a_step_that_did_not_go_as_it_should_says_why() {
     // Partitions: held; not held; held on a machine its warming did not
-    // make ready, which says why beside the claim's line.
-    let held = "MEASURED asked exhaustion:memory_bomb round 0 spinning 0 first exit 0 took 9";
+    // make ready, which says why beside the claim's line; held or broken as
+    // it should, its ask leaving processes running (QA's effect run of
+    // 2026-12-31: a broken exhaustion:disk_fill left six, `left 6`).
+    let held = "MEASURED asked exhaustion:memory_bomb round 0 spinning 0 first exit 0 took 9 \
+                wall 9012 left 0 beside 0";
     assert_eq!(not_as_it_should(held, "first"), None);
-    let failed = "MEASURED asked exhaustion:memory_bomb round 0 spinning 0 first exit 1 took 9";
+    let failed = "MEASURED asked exhaustion:memory_bomb round 0 spinning 0 first exit 1 took 9 \
+                  wall 9012 left 0 beside 0";
     assert_eq!(not_as_it_should(failed, "first").as_deref(), Some(failed));
+    let broken = "MEASURED asked exhaustion:disk_fill round 0 spinning 0 breaks 0 broken exit 1 \
+                  took 4 wall 4012 left 0 beside 0 mends 0";
+    assert_eq!(not_as_it_should(broken, "broken"), None);
+    for (step, left) in [
+        ("first", held.replace("left 0", "left 6")),
+        ("broken", broken.replace("left 0", "left 6")),
+    ] {
+        assert_eq!(
+            not_as_it_should(&left, step).as_deref(),
+            Some(left.as_str()),
+            "{step}"
+        );
+    }
     let unwarmed = "warmed: failed: the swap on /dev/zram0 not taken back, at priority none: x";
     assert_eq!(
         not_as_it_should(&format!("{unwarmed}\n{held}"), "first"),
@@ -1138,7 +1156,10 @@ fn the_base_s_tasks_are_read_by_thread_as_the_tracer_names_them() {
 
 /// Whether a step of [`ASKED_AGAIN_STEP`], said as `measured`, went as the
 /// breaking round's should: the claim asked, or asked again, held; broken,
-/// its breaker and its mend ran and the claim did not hold.
+/// its breaker and its mend ran and the claim did not hold; and, held or
+/// not, the claim left no process of its ask's running to the asks after
+/// it (`left 0`; roadmap M4.249: a broken `exhaustion:disk_fill` left its
+/// writers, and one took the file of the ask after its mend).
 fn as_it_should(measured: &str, step: &str) -> bool {
     let words: Vec<&str> = measured.split_whitespace().collect();
     let after = |key: &str, at: usize| {
@@ -1147,15 +1168,16 @@ fn as_it_should(measured: &str, step: &str) -> bool {
             .find(|window| window[0] == key)
             .map(|window| window[at])
     };
-    match step {
-        "broken" => {
-            after("breaks", 1) == Some("0")
-                && after("mends", 1) == Some("0")
-                && after("broken", 1) == Some("exit")
-                && after("broken", 2)
-                    .and_then(|exit| exit.parse::<u8>().ok())
-                    .is_some_and(|exit| exit != 0)
+    after("left", 1) == Some("0")
+        && match step {
+            "broken" => {
+                after("breaks", 1) == Some("0")
+                    && after("mends", 1) == Some("0")
+                    && after("broken", 1) == Some("exit")
+                    && after("broken", 2)
+                        .and_then(|exit| exit.parse::<u8>().ok())
+                        .is_some_and(|exit| exit != 0)
+            }
+            _ => after(step, 1) == Some("exit") && after(step, 2) == Some("0"),
         }
-        _ => after(step, 1) == Some("exit") && after(step, 2) == Some("0"),
-    }
 }
