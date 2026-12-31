@@ -54,12 +54,11 @@ ReserveVT=0
 [Unit]
 Description=Load the enforced AppArmor profiles of the system services
 DefaultDependencies=no
-Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
 Type=oneshot
-Slice=base.slice
+Slice=system.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
