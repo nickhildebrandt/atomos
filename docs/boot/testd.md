@@ -557,7 +557,9 @@ holds or `0`, which `atomos test` boots it on
 ([the world's disks](#the-worlds-disks));
 for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
-prober stands at as the world;
+prober stands at as the world where nobody booted beside runs the network
+-- where somebody does, the prober is a client of it, never at the router's
+address (`provided`);
 for a machine a backup hub pulls, `hub`, the hub's name and the machine's own,
 the hub being a machine of the project the test boots beside it (Q-454,
 [the backup hub of the machine](#the-backup-hub-of-the-machine));
@@ -2375,10 +2377,17 @@ never listens; what the machine heard is the machine's model's to answer.
 **On a network another machine of the project runs** -- in a test that boots
 the project's other machines beside the one under test
 ([the project's test world](../planning/the-project-test-world.md)) -- the
-prober does not serve: handed `provided`, a line each of the network and the
-name the machine under test is answered by there, tab-separated and escaped
-as the claims are, it takes its lease from that network's provider as any
-client does, and finds the machine under test by asking that provider --
+prober does not serve: handed `provided`, a line each of six fields,
+tab-separated and escaped as the claims are -- the network; the name the
+machine under test is answered by there; another device's card, or `-`; the
+address of the machine that runs it, with its prefix length; the range that
+machine hands out, or `-`; and the addresses the project's other machines
+booted beside are written with there, a comma between, or `-` -- it is a
+client of that machine, and never stands at its address, which that machine
+could then not take. Where it
+hands addresses out, the prober takes its lease from it as any client does,
+whatever address the machine under test has there, and finds the machine
+under test at its fixed address, or by asking that provider --
 the router its lease names, whose resolver answers the machines on it by
 their leases' names -- for the name, until it answers or the machine's time
 to arrive is up. A class's device makes its name itself at boot
@@ -2387,9 +2396,15 @@ names the hardware address of its card there instead -- six pairs of hex
 digits, which no name is -- and the prober finds it by that, in an ARP scan
 (`nmap -sn`) of the network it took its lease on. Where another device of its
 class is booted beside it, a third field names that device's card there,
-which `apart` asks of. A network the machine
-joins at an address of its own it stands beside as alone. Not handed `provided`, it is the network wherever the
-machine only joins one, as it always was: on one the internet reaches into,
+which `apart` asks of. Where it hands out none, the prober stands beside a
+machine at an address of its own at the highest address free that is
+neither the machine's, nor its provider's, nor one the sixth field names.
+A machine at a fixed address, leased beside or standing beside, is there
+once it answers ARP for that address. On a way out the machine is on at a
+fixed address that nobody booted beside runs, the prober stands as the
+world at the router the address leaves through (Q-275); on one a machine
+beside runs, that machine is the router. Not handed `provided`, it is the
+network wherever the machine only joins one, as it always was: on one the internet reaches into,
 the internet's provider; on one the internet is behind and does not reach
 into, the router of somebody else's that translates addresses, handing the
 machine an address out of the network's own `range` (Q-330) -- what the

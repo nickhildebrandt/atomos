@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the prober stands on, on a segment of the project's other machines
-//! the image is not on: a neighbour's way out, as the world behind it
-//! (Q-330); and each network on it that the other end of a link of the
-//! image's runs, as a client there, so that what the image claims crosses
-//! the link, and what it claims does not, is asked from the other site's
-//! networks as from its own (Q-274, realuse-r12-1).
+//! the image is not on: a neighbour's way out, as the world behind it --
+//! beyond the provider the test stands in front of one it dials -- (Q-330);
+//! and each network on it that the other end of a link of the image's runs,
+//! as a client there, so that what the image claims crosses the link, and
+//! what it claims does not, is asked from the other site's networks as from
+//! its own (Q-274, realuse-r12-1).
 
 use std::fmt::Write as _;
+use std::path::Path;
 
 use anyhow::{Error, anyhow};
 use atomos_config::expectations::wire::{NETWORKS, Network};
 
-use super::booting::way_out;
+use super::neighbouring::world_beyond;
 use super::{Neighbour, plan};
 
 /// A network the prober stands on: the neighbour's line of it, as its
@@ -23,38 +25,39 @@ pub(super) type Stood = (String, String, bool);
 /// What the prober stands on on `segment`, which the image is not on, of
 /// `neighbours` -- `linked` the names of those at the other end of a link of
 /// the image's: the first way out on it, untagged, and each network on it
-/// that a linked neighbour runs. None where it stands on nothing there.
+/// that a linked neighbour runs. None where it stands on nothing there. With
+/// the provider the test stands in front of a way out the neighbour dials
+/// ([`world_beyond`]), its files under `at`, beyond which the prober stands.
 ///
 /// # Errors
 ///
 /// A neighbour's networks file with a line that is no network, said with
-/// the neighbour's name.
+/// the neighbour's name; and a provider that cannot be stood in front of a
+/// way out dialled, as [`world_beyond`] says.
 pub(super) fn stood_on(
     neighbours: &[Neighbour],
     linked: &[String],
     segment: &plan::Segment,
-) -> Result<Vec<Stood>, Error> {
-    let mut stood = Vec::new();
-    let mut out = false;
+    at: &Path,
+) -> Result<(Vec<Stood>, Option<atomos_provider_simulator::Concentrator>), Error> {
+    let (out, provider) = world_beyond(neighbours, segment, at)?;
+    let mut stood: Vec<Stood> = out
+        .into_iter()
+        .map(|line| (line, segment.name.clone(), false))
+        .collect();
     for (machine, _) in &segment.ports {
         let neighbour = &neighbours[machine - 1];
-        let said = |why: Error| anyhow!("{}: its networks, {why}", neighbour.name);
-        if !out
-            && let Some(line) = way_out(&neighbour.carried.networks, &segment.name).map_err(said)?
-        {
-            stood.push((line, segment.name.clone(), false));
-            out = true;
-        }
         if !linked.contains(&neighbour.name) {
             continue;
         }
+        let said = |why: Error| anyhow!("{}: its networks, {why}", neighbour.name);
         for (network, tagged) in &segment.carries {
             if let Some(line) = served(&neighbour.carried.networks, network).map_err(said)? {
                 stood.push((line, network.clone(), *tagged));
             }
         }
     }
-    Ok(stood)
+    Ok((stood, provider))
 }
 
 /// What the prober is handed of what it `stood` on, its card `prober`
@@ -125,7 +128,9 @@ mod tests {
         let linked = ["gw-hamburg".to_owned()];
         let stood =
             |neighbours: &[super::Neighbour], linked: &[String], on: super::plan::Segment| {
-                super::stood_on(neighbours, linked, &on).expect("read")
+                super::stood_on(neighbours, linked, &on, at)
+                    .expect("read")
+                    .0
             };
         // Its way out: the world behind it, untagged.
         assert_eq!(
@@ -190,7 +195,9 @@ mod tests {
             &neighbours,
             &linked,
             &segment("lan-ham", &[("lan-ham", false)]),
+            at,
         )
+        .map(|(stood, _)| stood)
         .expect_err("a wrong line");
         assert_eq!(
             refused.to_string(),

@@ -198,7 +198,7 @@ mod tests {
             tagged: false,
         };
         let networks = networks(ROUTER).expect("read");
-        let mut prober = standing(plan(&networks, &[wire], &[]).expect("planned"));
+        let mut prober = standing(plan(&networks, &[wire], &[], &[]).expect("planned"));
         prober.targets.insert(
             "private".to_owned(),
             "192.168.10.1".parse().expect("an address"),
