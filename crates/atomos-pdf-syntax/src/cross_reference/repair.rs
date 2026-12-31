@@ -71,19 +71,27 @@ pub(crate) struct Scan {
     pub(crate) catalogues: HeldVec<(ObjectIdentifier, usize)>,
 }
 
-/// Whether `data` holds a header of an object numbered `number`, whatever
-/// its generation and whether its body reads: what makes a reference to
-/// that number no reference to an undefined object (ISO 32000-2 section
-/// 7.3.10). Read as the scan reads headers, token by token.
-pub(crate) fn names_header(data: &[u8], number: u32) -> bool {
+/// The number of every object header `data` holds, whatever its
+/// generation and whether its body reads, sorted, each once: a reference to
+/// one of them is no reference to an undefined object (ISO 32000-2 section
+/// 7.3.10). Read as the scan reads headers, token by token, at a work unit
+/// of the document's budget for each header, and held of its bytes; none
+/// where the budget stops the read, which is said.
+pub(crate) fn header_numbers(data: &[u8], context: &Context) -> Option<HeldVec<u32>> {
+    let budget = context.budget();
+    let mut numbers = HeldVec::new(budget);
     let mut reader = SyntaxReader::new(data);
     while let Some(first) = reader.peek_byte() {
         let offset = reader.offset();
         if first.is_ascii_digit()
             && let Some(identifier) = ObjectIdentifier::read_header(&mut reader)
         {
-            if identifier.number == number {
-                return true;
+            if let Err(stop) = budget.spend(1) {
+                context.stopped(stop, None);
+                return None;
+            }
+            if context.refused_if(numbers.push(identifier.number)) {
+                return None;
             }
         } else {
             reader.forward_while(|byte| !is_white_space_character(byte));
@@ -92,7 +100,8 @@ pub(crate) fn names_header(data: &[u8], number: u32) -> bool {
             }
         }
     }
-    false
+    numbers.sort_and_dedup();
+    Some(numbers)
 }
 
 impl Scan {

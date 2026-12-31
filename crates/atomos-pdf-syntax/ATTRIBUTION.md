@@ -224,8 +224,8 @@ workspace keeps the regression inputs that reach them in its own
 - `hayro-syntax:hayro-syntax/src/pdf.rs` `issue_49` -> `tests/documents.rs` `bytes_that_hold_no_document_are_refused` -- held already: no bytes at all, refused as holding no catalogue
 - `hayro-syntax:hayro-syntax/src/pdf.rs` `pdf_version_header` -> `tests/documents.rs` `the_version_is_the_later_of_header_and_catalogue` -- held already, on a file the crate's writer makes in place of upstream's `tests/pdfs/other/version_header.pdf`
 - `hayro-syntax:hayro-syntax/src/pdf.rs` `pdf_version_catalog` -> `tests/documents.rs` `the_version_is_the_later_of_header_and_catalogue` -- held already, on a file the crate's writer makes in place of upstream's `tests/pdfs/other/version_catalog.pdf`
-- `hayro-syntax:hayro-syntax/src/pdf.rs` `xref_stream_in_encrypted_pdf` -- not ported: it decrypts an AES-encrypted file's cross-reference stream; this crate refuses an encrypted document by its handler until roadmap M22.189 builds the security handlers (REQ-PDF-8; `tests/documents.rs` `an_encrypted_document_is_refused_by_its_handler`)
-- `hayro-syntax:hayro-syntax/src/pdf.rs` `repair_encrypted_pdf_with_catalog_in_object_stream` -- not ported: it repairs and then decrypts an AES-encrypted file; this crate refuses a repaired encrypted document by its handler until roadmap M22.189 (`tests/repair.rs` `a_trailer_naming_encrypt_refuses_the_repaired_document`)
+- `hayro-syntax:hayro-syntax/src/pdf.rs` `xref_stream_in_encrypted_pdf` -> `tests/encryption.rs` `every_revision_qpdf_writes_reads_as_qpdf_decrypts_it` -- held already: `r6-aes-256-object-streams.pdf`, qpdf's AES-256 encryption of a document whose cross-reference data is a stream, the stream read plain as ISO 32000-2 section 7.6.2 has it and every other object decrypted (REQ-PDF-218)
+- `hayro-syntax:hayro-syntax/src/pdf.rs` `repair_encrypted_pdf_with_catalog_in_object_stream` -- not ported: its file, an AES-encrypted one whose repair finds the catalogue in an object stream, is upstream's and not carried; this crate's repair decides an encrypted document's key before any object stream is read and decrypts the stream when it is (REQ-PDF-220), held by `tests/encryption.rs` `the_repair_decides_its_own_encryption_under_no_earlier_key` and `an_object_stream_is_never_read_before_the_key_is_known`
 - `hayro-syntax:hayro-syntax/src/pdf.rs` `repair_with_unsupported_encryption_in_old_trailer` -> `tests/repair.rs` `a_trailer_naming_encrypt_refuses_the_repaired_document` -- held otherwise: where upstream reads past an unknown handler named by an older trailer and finds the objects, this crate refuses a document any trailer of which names `/Encrypt`, by its handler (REQ-PDF-8)
 - `hayro-syntax:hayro-syntax/src/pdf.rs` `repair_with_unsupported_encryption_in_last_trailer` -> `tests/repair.rs` `a_trailer_naming_encrypt_refuses_the_repaired_document` -- held otherwise, as the line above: refused by its handler
 - `hayro-syntax:hayro-syntax/src/pdf.rs` `rebuild_with_unsupported_encryption_in_old_trailer` -> `tests/repair.rs` `a_trailer_naming_encrypt_refuses_the_repaired_document` -- held otherwise, as the line above, for a file whose cross-reference data the repair rebuilds whole
@@ -413,7 +413,7 @@ workspace keeps the regression inputs that reach them in its own
 - `hayro-syntax:hayro-syntax/src/content/ops.rs` `bdc_with_name` -> `tests/content.rs` `an_operator_reads_the_operands_nearest_it` -- held already: a name among an operator's operands
 - `hayro-syntax:hayro-syntax/src/content/ops.rs` `stray_delimiters_between_instructions` -> `tests/content.rs` `a_token_that_is_no_operand_is_an_unknown_operator` -- held otherwise: a stray `)`, `]`, `}` or `>` is an unknown operator of its own, which takes the operands before it, where upstream skips it
 - `hayro-syntax:hayro-syntax/src/content/ops.rs` `inline_image_without_ei` -> `tests/content.rs` `a_token_that_cannot_be_read_stops_the_reading_where_it_is` -- held otherwise: an inline image without its end stops the reading, said with its offset (`Stop::ImageUnterminated`), where upstream ends without a word
-- `hayro-syntax:hayro-syntax/src/crypto/aes.rs` -- not ported: tests upstream's AES, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/crypto/`); PDF's security handlers are M22.189's, on `atomos-cryptography` (decision 0254 section 4)
+- `hayro-syntax:hayro-syntax/src/crypto/aes.rs` -- not ported: tests upstream's AES, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/crypto/`); PDF's security handlers are this crate's `encryption` module (roadmap M22.189), on `atomos-cryptography`'s PDF module (decision 0254 section 4)
 - `hayro-syntax:hayro-syntax/src/crypto/md5.rs` -- not ported: as the line above, for MD5
 - `hayro-syntax:hayro-syntax/src/crypto/rc4.rs` -- not ported: as the line above, for RC4
 - `hayro-syntax:hayro-syntax/src/crypto/sha256.rs` -- not ported: as the line above, for SHA-256
@@ -511,13 +511,13 @@ records of `atomos-jbig2` and `atomos-jpeg2000` account for them.
 `tests/pdfs/load/`, open the file and draw each page; they are the
 lines of the files below.
 
-- `hayro-syntax:tests/tests/load.rs` `metadata_in_object_stream` -- not ported: it decrypts an encrypted file (roadmap M22.189) and reads its Info dictionary, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/metadata.rs`)
+- `hayro-syntax:tests/tests/load.rs` `metadata_in_object_stream` -- not ported: it reads an encrypted file's Info dictionary through upstream's metadata, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/metadata.rs`); the decryption of an object stream's members is held by `tests/encryption.rs` `every_revision_qpdf_writes_reads_as_qpdf_decrypts_it` (`r6-aes-256-object-streams.pdf`)
 - `hayro-syntax:tests/tests/load.rs` `concurrent_object_stream_resolution` -> `tests/concurrency.rs` `eight_threads_that_meet_wrong_entries_read_as_one_thread_does` -- held already: eight threads that decode the same object streams at once, each object held to one thread's reading rather than to its `/V`
 - `hayro-syntax:tests/tests/load.rs` `concurrent_xref_repair_does_not_panic` -> `tests/concurrency.rs` `eight_threads_read_a_repaired_document_as_one_thread_does` -- held already: eight threads on a document the repair rebuilt
 - `hayro-syntax:tests/tests/load.rs` `concurrent_xref_repair_retries_original_entries` -> `tests/concurrency.rs` `eight_threads_that_meet_wrong_entries_read_as_one_thread_does` -- held already: threads that meet wrong entries at once, the entries their headers prove answering after the repair (`tests/repair.rs` `an_entry_its_header_proves_answers_before_and_after_a_repair`)
 - `hayro-syntax:tests/tests/load.rs` `jbig2_globals_chain` -- not ported: a chain of 100,000 streams each naming the next as its `/JBIG2Globals` is decoded by the JBIG2 filter, `hayro-syntax/src/filter/jbig2.rs`, which `atomos-pdf-image` follows and accounts for
-- `hayro-syntax:tests/tests/load.rs` `encrypted_unknown_cfm` -> `tests/documents.rs` `an_encrypted_document_is_refused_by_its_handler` -- held otherwise: every encrypted document is refused by its handler, before its crypt filters are read, until roadmap M22.189
-- `hayro-syntax:tests/tests/load.rs` `encrypted_no_metadata_encryption` -- not ported: it decrypts a file's streams, roadmap M22.189's
+- `hayro-syntax:tests/tests/load.rs` `encrypted_unknown_cfm` -> `tests/encryption.rs` `a_dictionary_whose_parts_do_not_go_together_is_refused` -- held otherwise: a crypt filter method ISO 32000-2 does not define refuses the document by its handler (REQ-PDF-218)
+- `hayro-syntax:tests/tests/load.rs` `encrypted_no_metadata_encryption` -> `tests/encryption.rs` `every_revision_qpdf_writes_reads_as_qpdf_decrypts_it` -- held already: `r4-aes-128-cleartext-metadata.pdf`, qpdf's AES-128 encryption with `/EncryptMetadata false`, its metadata read plain and every other stream decrypted (REQ-PDF-218)
 - `hayro-syntax:tests/tests/render.rs` -- not ported: it draws the files its manifests name and compares each with its reference picture, the interpreter's (roadmap M22.192) and the consensus gate's (M22.194); this crate reads the same files whole through the parse-level gate (lines of the manifests below)
 - `hayro-syntax:tests/tests/text.rs` -- not ported: it extracts the text of `tests/pdfs/text/`'s files, roadmap M22.195's (`atomos-pdf-text`)
 - `hayro-syntax:tests/tests/fonts.rs` -- not ported: the fonts the drawing tests substitute, roadmap M22.190's
@@ -542,7 +542,7 @@ lines of the files below.
 - `hayro-syntax:tests/pdfs/load/xref_stream_zero_width_entries.pdf` -> `tests/object_streams.rs` -- held already by `a_stream_whose_offset_field_cannot_hold_an_offset_is_no_section` (a cross-reference stream whose offset field has width 0)
 - `hayro-syntax:tests/pdfs/load/issue55.pdf` -> `tests/documents.rs` -- held already by `bytes_that_hold_no_document_are_refused`: the file is empty
 - `hayro-syntax:tests/pdfs/load/dict_keys_with_colliding_hashes.pdf` -- not ported: its keys collide under upstream's FxHash; this crate searches a large dictionary's keys sorted (`tests/objects.rs` `the_first_of_duplicate_keys_is_read_at_any_size`) and keys its cross-reference tables by the standard library's SipHash, so no file can choose collisions
-- `hayro-syntax:tests/pdfs/load/encrypted_oob_length.pdf` -- not ported: an encryption dictionary whose key length is out of range; this crate refuses the document by its handler before the length is read (`tests/documents.rs` `an_encrypted_document_is_refused_by_its_handler`), until roadmap M22.189
+- `hayro-syntax:tests/pdfs/load/encrypted_oob_length.pdf` -- not ported: the file, an encryption dictionary whose key length is out of range, is not carried; the class is held by `tests/encryption.rs` `a_key_length_in_bytes_reads_as_its_bits_and_one_of_neither_is_refused` (`/Length 41`, refused by its handler; ISO 32000-2 Table 20)
 - `hayro-syntax:tests/pdfs/load/object_stream_cycle.pdf` -- not ported: a colour space in an object stream that refers to itself, the interpreter's (roadmap M22.192); the syntax's part, a reference cycle resolved one level at a time, is held by `tests/objects.rs` `an_array_that_refers_to_itself_resolves_one_level_at_a_time`
 - `hayro-syntax:tests/pdfs/load/issue50.pdf` -- not ported: the file, a stack overflow upstream met, is not carried and no test of this crate reads it; the class -- depth a file decides -- is bounded here by the nesting bound (`tests/objects.rs` `arrays_and_dictionaries_nest_up_to_sixty_four_levels`), the page tree's limit and the walk of sections without recursion
 - `hayro-syntax:tests/pdfs/load/issue152.pdf` -- not ported: the file, LZW codes that read past upstream's table, is not carried; the class is held by `tests/filters.rs` `a_code_past_the_table_breaks_the_data_after_the_codes_before`
@@ -672,15 +672,15 @@ pdf.rs 9, page.rs 2, reader.rs 1, util.rs 1; in `object/` array.rs 21,
 date.rs 16, dict.rs 14, mod.rs 14, name.rs 21, null.rs 3, number.rs 31,
 ref.rs 7, stream.rs 5, string.rs 28; in `filter/` ascii_hex.rs 4,
 run_length.rs 2, lzw_flate.rs 3; in `content/` ops.rs 10): 79 ported
-with upstream's input or case, 111 held already by a test of this
-crate's own, 11 held otherwise (this crate answers differently) and 7
+with upstream's input or case, 112 held already by a test of this
+crate's own, 11 held otherwise (this crate answers differently) and 6
 not ported. The files of the units not taken hold 25 (bit_reader.rs 12,
 crypto/ 13), none ported. hayro-postscript's hold 93 (token.rs 20,
 string.rs 32, procedure.rs 8, number.rs 9, name.rs 14, lib.rs 10): 70
 ported with upstream's input, 16 held already, 3 held otherwise and 4
 not ported. The documentation examples: hayro-syntax 1, not ported;
 hayro-postscript none. The workspace's `load.rs` holds 7 tests beside
-its tests of one file each: 3 held already, 1 held otherwise, 3 not
+its tests of one file each: 4 held already, 1 held otherwise, 2 not
 ported; its other test files and harness are not ported (the drawing,
 text, fonts and writer are other rows'); its five manifests' files are
 read whole by the parse-level gate. Of `tests/pdfs/load/`'s 101 PDF
