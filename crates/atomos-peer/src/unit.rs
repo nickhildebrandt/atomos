@@ -144,7 +144,7 @@ pub fn session_slices(uid: u32) -> [String; 3] {
 /// unit's own group, whose `cgroup.procs` lists the processes of that unit
 /// and of no group below it, root's to write, everyone's to read. The one
 /// writer of the path, which a service that judges a caller by its unit
-/// reads the group's processes at ([`crate::Rule::SessionUnit`]),
+/// reads the group's processes at ([`crate::Rule::SystemUnit`]),
 /// where it sees no other user's `/proc`; [`Placement::in_session`] reads
 /// the same place from a process's own `cgroup` file.
 #[must_use]

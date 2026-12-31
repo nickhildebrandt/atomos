@@ -162,7 +162,7 @@ by its session's leadership, and nobody else:
   `atomos-greeter.service`, listed in that unit's own control group
   directly in the greeter's account's session slice
   (`/user.slice/user-<g>.slice/user-<g>-session.slice/atomos-greeter.service`),
-  running as the greeter's account (`atomos-peer`'s `Rule::SessionUnit`);
+  running as the greeter's account (`atomos-peer`'s `Rule::SystemUnit`);
 - a lock screen is the leader of a session of class `user` opened through
   `atomos-desktop`, running as a person of this machine.
 

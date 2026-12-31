@@ -82,8 +82,8 @@ fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
     assert_eq!(
         [SOUND_SERVER, PULSE_SERVER],
         [
-            atomos_peer::SessionUnit::Person(atomos_peer::unit::PIPEWIRE),
-            atomos_peer::SessionUnit::Person(atomos_peer::unit::PIPEWIRE_PULSE),
+            atomos_peer::SystemUnit::Person(atomos_peer::unit::PIPEWIRE),
+            atomos_peer::SystemUnit::Person(atomos_peer::unit::PIPEWIRE_PULSE),
         ]
     );
     assert_eq!(Asker::SoundServer.who(), "the sound server");
@@ -145,7 +145,7 @@ fn at_the_console(roots: &Roots, uid: u32, state: &str) {
 
 /// The roots of [`rooted`] for this process in the person's `unit`, their
 /// desktop `c1` behind another session.
-fn desktop_behind(at: &Path, unit: &atomos_peer::SessionUnit<'_>) -> Roots {
+fn desktop_behind(at: &Path, unit: &atomos_peer::SystemUnit<'_>) -> Roots {
     let uid = own_uid();
     let roots = rooted(at, &unit.group(uid), DESKTOP_AND_CONSOLE);
     std::fs::write(roots.sessions.join("c1"), desktop(uid, 7, "online")).expect("a record");
@@ -244,7 +244,7 @@ fn anybody_else_is_refused_and_said() {
         name: "app-org.example.Player.service",
     };
     // WirePlumber, which asks as well and moves no sound.
-    let wireplumber = atomos_peer::SessionUnit::Person(atomos_peer::unit::WIREPLUMBER);
+    let wireplumber = atomos_peer::SystemUnit::Person(atomos_peer::unit::WIREPLUMBER);
     let neither = format!(
         "process {pid} of user {uid} is neither the compositor of a session at a seat's screen \
          nor that person's sound server"

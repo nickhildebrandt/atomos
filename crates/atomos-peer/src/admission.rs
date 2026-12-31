@@ -20,24 +20,24 @@
 //! - [`Rule::Session`] judges a process of an open logind session of a
 //!   kind -- its class and the PAM service that opened it -- as the
 //!   session's leader alone or as any of its processes ([`Role`]).
-//! - [`Rule::SessionUnit`] judges a process of a system unit run directly
-//!   in its own user's session slice ([`unit::session_group`]) -- one of
-//!   its own, or the person's instance of a session service: listed by
-//!   that unit's own group, a system unit's group that delegates nothing
-//!   being root's, so that no process moves itself into it and only root
-//!   makes or changes a system unit. The user is the kernel's word, and
-//!   the slice is that user's alone: the same name in another person's
-//!   slice, in a person's own service manager or in a session's scope
-//!   lists none of its processes here. How a system service that sees no
-//!   other user's `/proc` tells the login screen, a unit of its own, from
-//!   every other process of its account.
-//! - [`Rule::SystemUnit`] judges a process of a system unit in the
-//!   system's slice ([`unit::system_group`]), whichever account it runs
-//!   as: listed by that unit's own group, root's as a session unit's is.
-//!   How a system service that sees no other user's `/proc` tells another
-//!   system service of an account of its own -- the person's credential
-//!   store, to which the login daemon hands their store key -- from every
-//!   other process.
+//! - [`Rule::SystemUnit`], the one kind of a caller in a system unit
+//!   (coretech-r96 N-E1), judges a process of a unit of the system's
+//!   manager by its slice, its name and the account it runs as
+//!   ([`SystemUnit`]): listed by that unit's own group, a system unit's
+//!   group that delegates nothing being root's, so that no process moves
+//!   itself into it and only root makes or changes a system unit. Run
+//!   directly in its own user's session slice ([`unit::session_group`]) --
+//!   one of its own, or the person's instance of a session service --, the
+//!   user is the kernel's word and the slice is that user's alone: the same
+//!   name in another person's slice, in a person's own service manager or
+//!   in a session's scope lists none of its processes here. How a system
+//!   service that sees no other user's `/proc` tells the login screen, a
+//!   unit of its own, from every other process of its account. In the
+//!   system's slice ([`unit::system_group`]) it runs as the account the
+//!   rule names, whichever where it names any: how a system service tells
+//!   another system service of an account of its own -- the person's
+//!   credential store, to which the login daemon hands their store key --
+//!   from every other process.
 //! - [`Rule::ActiveLocalSession`] judges a process of the person in front
 //!   of the machine: its session, as polkitd places a subject
 //!   ([`placed_session`]), in the foreground of a seat and opened at the
@@ -102,7 +102,7 @@ use std::path::Path;
 
 use crate::session::{self, Record};
 use crate::unit::{self, Group};
-use crate::{Refusal, Role, Roots, Rule, SessionKind, SessionUnit, Stranger, UserUnit};
+use crate::{Refusal, Role, Roots, Rule, SessionKind, Stranger, SystemUnit, UserUnit};
 
 /// The groups below a person's slice read at most to find a process's
 /// session, slices and units together: far more than a desktop runs, and a
@@ -121,7 +121,7 @@ pub(crate) fn named(rules: &[Rule<'_>]) -> Result<(), Refusal> {
         .iter()
         .flat_map(|rule| match rule {
             Rule::PersonUnit(unit) => vec![unit.slice, unit.name],
-            Rule::SessionUnit(SessionUnit::Own(unit)) | Rule::SystemUnit(unit) => vec![*unit],
+            Rule::SystemUnit(SystemUnit::Own(unit) | SystemUnit::System(unit, _)) => vec![*unit],
             _ => Vec::new(),
         })
         .find(|word| !one_component(word));
@@ -169,11 +169,8 @@ pub(crate) fn judge(
             Rule::Session(kind, role) => {
                 in_session(uid, number(&mut pid, &mut process)?, roots, kind, role)?
             }
-            Rule::SessionUnit(unit) => {
-                in_session_unit(uid, number(&mut pid, &mut process)?, roots, &unit)?
-            }
             Rule::SystemUnit(unit) => {
-                in_system_unit(uid, number(&mut pid, &mut process)?, roots, unit)?
+                in_system_unit(uid, number(&mut pid, &mut process)?, roots, &unit)?
             }
             Rule::ActiveLocalSession => in_front(uid, number(&mut pid, &mut process)?, roots)?,
             Rule::ActiveLocalUser => Answer::by(fronted(uid, roots)?, || unfronted(uid)),
@@ -392,32 +389,32 @@ fn in_person_unit(
     }))
 }
 
-/// Whether process `pid` of user `uid` is of the system unit `unit`,
-/// directly in that user's session slice, as the unit's own group lists
-/// its processes: a unit that does not run has no group, and lists nobody.
-fn in_session_unit(
+/// Whether process `pid` of user `uid` is of the system unit `unit`, run
+/// as the account it must ([`SystemUnit::runs_as`]): in that user's
+/// session slice, or in the system's, as the unit's own group lists its
+/// processes. A unit that does not run has no group, and lists nobody.
+fn in_system_unit(
     uid: u32,
     pid: u32,
     roots: &Roots,
-    unit: &SessionUnit<'_>,
+    unit: &SystemUnit<'_>,
 ) -> Result<Answer, Refusal> {
-    let group = roots.groups.join(unit.group(uid).trim_start_matches('/'));
     let name = unit.name();
-    Ok(Answer::by(listed_in(&group, uid, name, pid)?, || {
-        format!("not in {name} of user {uid}'s session slice")
-    }))
-}
-
-/// Whether process `pid`, run as user `uid`, is of the system unit `unit`
-/// in the system's slice, as the unit's own group lists its processes: a
-/// unit that does not run has no group, and lists nobody.
-fn in_system_unit(uid: u32, pid: u32, roots: &Roots, unit: &str) -> Result<Answer, Refusal> {
-    let group = roots
-        .groups
-        .join(unit::system_group(unit).trim_start_matches('/'));
-    Ok(Answer::by(listed_in(&group, uid, unit, pid)?, || {
-        format!("not in the system's {unit}")
-    }))
+    if let SystemUnit::System(_, account) = unit
+        && !account.is(uid)
+    {
+        return Ok(Answer::Not(format!(
+            "{name} runs as {account}, not as user {uid}"
+        )));
+    }
+    let group = roots.groups.join(unit.group(uid).trim_start_matches('/'));
+    let listed = listed_in(&group, uid, name, pid)?;
+    Ok(match unit {
+        SystemUnit::System(..) => Answer::by(listed, || format!("not in the system's {name}")),
+        SystemUnit::Own(_) | SystemUnit::Person(_) => Answer::by(listed, || {
+            format!("not in {name} of user {uid}'s session slice")
+        }),
+    })
 }
 
 /// Whether the group at `group` lists process `pid` among its own; a
@@ -572,7 +569,7 @@ mod tests {
 
     use super::{MOST_GROUPS, Role, Rule, fronted, judge, judge_served, session_of};
     use crate::tests::SCREEN;
-    use crate::{Refusal, Roots, SessionKind, SessionUnit, Stranger, UserUnit};
+    use crate::{Account, Refusal, Roots, SessionKind, Stranger, SystemUnit, UserUnit};
 
     /// The person the tests judge.
     const PERSON: u32 = 1000;
@@ -1355,9 +1352,12 @@ mod tests {
             ("a session", Rule::Session(DESKTOP, Role::Member)),
             (
                 "a session's unit",
-                Rule::SessionUnit(SessionUnit::Own(SCREEN)),
+                Rule::SystemUnit(SystemUnit::Own(SCREEN)),
             ),
-            ("a system unit", Rule::SystemUnit(STORE)),
+            (
+                "a system unit",
+                Rule::SystemUnit(SystemUnit::System(STORE, Account::Any)),
+            ),
             ("the person in front", Rule::ActiveLocalSession),
             ("the user in front", Rule::ActiveLocalUser),
         ];
@@ -1377,16 +1377,7 @@ mod tests {
                         group(&roots, &crate::group_of(uid, &unit), &[PID]);
                     }
                     Rule::Session(..) => session(&roots, "c1", &front, &[PID]),
-                    Rule::SessionUnit(unit) => {
-                        group(
-                            &roots,
-                            &crate::unit::session_group(uid, unit.name()),
-                            &[PID],
-                        );
-                    }
-                    Rule::SystemUnit(unit) => {
-                        group(&roots, &crate::unit::system_group(unit), &[PID]);
-                    }
+                    Rule::SystemUnit(unit) => group(&roots, &unit.group(uid), &[PID]),
                     Rule::ActiveLocalSession | Rule::ActiveLocalUser => {
                         person(&roots, uid, "active", Some("c1"));
                         session(&roots, "c1", &front, &[7, PID]);
@@ -1531,7 +1522,7 @@ mod tests {
                 prop_oneof![Just(Role::Leader), Just(Role::Member)]
             )
                 .prop_map(|(kind, role)| Rule::Session(kind, role)),
-            Just(Rule::SessionUnit(SessionUnit::Own(SCREEN))),
+            Just(Rule::SystemUnit(SystemUnit::Own(SCREEN))),
             Just(Rule::ActiveLocalSession),
             Just(Rule::ActiveLocalUser),
         ]

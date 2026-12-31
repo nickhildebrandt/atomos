@@ -2124,7 +2124,7 @@ fn greeter_session() -> Service {
 /// The login screen's unit, for its account of the id `uid` where the
 /// account is made: the greeter, as that account, in the account's session
 /// slice -- the place by which the login daemon and the greeter's
-/// compositor know it (`atomos_peer::Rule::SessionUnit`), which
+/// compositor know it (`atomos_peer::Rule::SystemUnit`), which
 /// no other process of the account's is in. A client of its compositor by
 /// the compositor's socket, and of the login daemon by the daemon's;
 /// started again when it failed, three times in a minute at most, and

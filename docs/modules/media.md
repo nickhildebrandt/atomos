@@ -183,7 +183,7 @@ PipeWire already asks, RealtimeKit's, and gives `SCHED_RR` with
 the caller set `RLIMIT_RTTIME` to at most 200 ms -- to a thread of the
 caller's own, and only to the person's `pipewire@<uid>.service` and
 `pipewire-pulse@<uid>.service` in their session slice, judged by the root-owned
-group (`atomos_peer::SessionUnit::Person`), of the person in front of a seat,
+group (`atomos_peer::SystemUnit::Person`), of the person in front of a seat,
 two threads at most
 ([measurement
 0188](../measurements/0188-the-realtime-threads-the-sound-server-holds.md)).
