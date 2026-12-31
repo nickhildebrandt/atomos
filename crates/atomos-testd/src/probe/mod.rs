@@ -42,6 +42,7 @@ mod ports;
 pub(crate) mod ppp;
 pub(crate) mod proven;
 mod provider;
+mod questions;
 pub(crate) mod reflect;
 mod speaking;
 mod ssh;
@@ -955,6 +956,29 @@ impl Prober {
             (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
                 self.approached((network, network), ECHO, kind == "echo-answered", afresh)
             }
+            // Every IP protocol, scanned at the machine's address on the
+            // network asked from.
+            ("protocols", [network, wanted]) => {
+                self.protocols_answered(network, wanted, &ports::scanning)
+            }
+            // A signed name, asked with DNSSEC's records wanted.
+            ("authenticated", [network, on, name, kind]) => {
+                self.authenticated((network, on), (name, kind), &run)
+            }
+            // Names nobody asked before, whose questions to the world the
+            // world's resolver notes.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the \
+                          firewall's limit on one client's questions to the resolver let fill \
+                          again between bursts, which the machine says to nobody"
+            )]
+            ("unpredictable", [network, on, zone, asked, ports]) => self.unpredictable(
+                (network, on),
+                (zone, asked, ports),
+                (&run, &std::thread::sleep),
+                (&questions::nonce(SystemTime::now()), Path::new(RUN)),
+            ),
             // A route: on a port it lets through, or the echo port.
             ("routes", [from, to]) => {
                 let crossed = self
@@ -1268,9 +1292,9 @@ fn port(written: &str) -> Option<(&str, u16)> {
 
 /// Who asks a claim beside the others, if anybody does: a client on a
 /// network's wire asking the machine itself -- a port, an echo -- one thing
-/// at a time as one client asks; or the scanner, which scans every port of
-/// each network one network at a time, as one scan already sends all a
-/// machine is sent at once.
+/// at a time as one client asks; or the scanner, which scans every port and
+/// every IP protocol of each network one scan at a time, as one scan
+/// already sends all a machine is sent at once.
 ///
 /// Only what is asked of the machine itself: every limit its firewall puts
 /// on what reaches it is a client's own -- an opening's, keyed on the
@@ -1299,7 +1323,7 @@ enum Asker<'a> {
 
 fn asker(claim: &Claim) -> Option<Asker<'_>> {
     match (claim.kind.as_str(), claim.fields.as_slice()) {
-        ("exposed", [_, _, _]) => Some(Asker::Scanner),
+        ("exposed", [_, _, _]) | ("protocols", [_, _]) => Some(Asker::Scanner),
         ("port-open" | "port-closed", [network, port, on])
             if !(port == "udp/67" && network == on) =>
         {

@@ -1344,6 +1344,7 @@ not the decision tables or the mutants.
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
 | crates/atomos-dns/src/dnssec.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md); M0.511 | DNSSEC's records read from outside bytes and written whole, and the canonical form a signature is computed over; a wrong form makes a zone's signatures fail to verify |
 | crates/atomos-dns/src/edns.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md); M0.511 | EDNS's OPT record and its Extended DNS Errors read from outside bytes and written whole; a misread is refused |
+| crates/atomos-dns/src/forgery.rs | major | RFC 5452; M3.384 | a resolver's questions judged by the IDs and source ports a server saw of them; a wrong bound passes questions a forger off the path could guess, or fails a resolver that draws well |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written by the compressing writer; a misread is refused |
 | crates/atomos-dns/src/name.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a name and its compression pointers held to RFC 1035's and RFC 9267's bounds; a misread is refused |

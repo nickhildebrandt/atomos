@@ -513,9 +513,146 @@ fn asking(config: &Config) -> Vec<Expectation> {
     });
 
     out.extend(over_tls(dns));
+    if dns.dnssec.is_none() {
+        out.extend(authenticated(config, &block));
+    }
+    out.extend(unpredictable(config, dns));
     out.extend(of_the_world(config, dns, block));
     out.extend(threats(config));
     out
+}
+
+/// The networks this machine's resolver answers the clients of: each its
+/// ruleset opens the resolver on, in the configuration's order, once.
+fn served(config: &Config) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for opening in crate::openings::openings(config) {
+        if *opening.of() == crate::openings::Of::Resolver
+            && !out.iter().any(|served| served == opening.network())
+        {
+            out.push(opening.network().to_owned());
+        }
+    }
+    out
+}
+
+/// The resolver's validator taken out for a moment, its other modules
+/// kept: `respip` before the iterator, which every machine that asks
+/// upstream runs for its response policy zones (decision 0089), and
+/// without which Unbound refuses its configuration and stops (stage 3 at
+/// 28ae9d3e) -- what breaks every claim that the resolver checks.
+fn without_its_validator() -> Breaker {
+    told_the_resolver(&["server:", "    module-config: \"respip iterator\""])
+}
+
+/// A name, asked from a network of this machine's resolver as a client
+/// asks: what [`Check::Resolves`] asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameFrom {
+    /// The network it is asked from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The name.
+    pub name: String,
+    /// An address it is to be answered with, among any others.
+    pub address: Option<String>,
+    /// Whether the answer is to be authenticated.
+    pub dnssec: bool,
+    /// Whether it is to resolve: answered with an address, or `address`
+    /// among them -- else answered with no address, or not `address`.
+    pub answered: bool,
+}
+
+/// A type of records a client asks a resolver for, as [`Check::Authenticated`]
+/// asks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordKind {
+    /// An IPv4 address (RFC 1035).
+    A,
+    /// DANE's association of a TLS server's certificate (RFC 6698).
+    Tlsa,
+}
+
+impl RecordKind {
+    /// Its mnemonic, as `dig` takes and prints it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::A => "A",
+            Self::Tlsa => "TLSA",
+        }
+    }
+}
+
+/// What a client of each network the resolver serves is given of DNSSEC
+/// (Q-151), where the resolver checks: a name of the world's signed zone,
+/// and DANE's TLSA record of its port 443 (RFC 6698), each with the
+/// signature over it beside it and the answer marked authenticated -- the
+/// resolver passing on what a client may check itself, and vouching for
+/// what it checked (TR-03148-P TP.G.4.1 and TP.G.5.1). Broken by taking
+/// the validator out, after which it vouches for nothing.
+fn authenticated(config: &Config, block: &Origin) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for network in served(config) {
+        for (name, kind) in [
+            (world::DANE.0, RecordKind::A),
+            (world::CERTIFIED, RecordKind::Tlsa),
+        ] {
+            out.push(Expectation {
+                breaker: without_its_validator(),
+                id: format!("dns:authenticated/{network}/{}", kind.word()),
+                level: Level::Four,
+                origin: block.clone(),
+                check: Check::Authenticated {
+                    network: network.clone(),
+                    on: network.clone(),
+                    name: name.to_owned(),
+                    kind,
+                },
+            });
+        }
+    }
+    out
+}
+
+/// How many names the claim that the resolver's questions are
+/// unpredictable asks: two hundred, at which a resolver that draws well
+/// misses RFC 5452's bounds far less than once in a billion and one that
+/// draws badly misses them ([`atomos_dns::forgery`]).
+const ASKED: u16 = 200;
+
+/// That the questions the resolver sends in the clear are unpredictable
+/// (RFC 5452; TR-03148-P TP.G.3.1), where `tls_name: none` asks the
+/// resolvers in the clear: asked from the first network it serves, by
+/// [`ASKED`] names the world delegates unsigned, each new, so that the
+/// world sees a question for every one -- its source port and its ID
+/// drawn as RFC 5452 asks, the ports from
+/// [`crate::schema::dns::QUESTION_PORTS`]. What it asks over TLS a forger
+/// off the path cannot see or answer. The project's own zones, which a
+/// machine on a network another machine of its project runs asks that
+/// machine in the clear (`Config::project_zones`), it asks with the same
+/// draws, the same Unbound's; the claim asks the world's resolvers alone,
+/// which the prober stands for. Broken by narrowing the ports the resolver
+/// may draw from to one.
+fn unpredictable(config: &Config, dns: &crate::schema::dns::Dns) -> Option<Expectation> {
+    let clear = dns.in_the_clear()?;
+    let network = served(config).into_iter().next()?;
+    let pinned = crate::schema::dns::one_question_port();
+    let pinned: Vec<&str> = pinned.iter().map(String::as_str).collect();
+    Some(Expectation {
+        breaker: told_the_resolver(&pinned),
+        id: "dns:unpredictable".to_owned(),
+        level: Level::Four,
+        origin: Origin::placed("dns.tls_name", clear),
+        check: Check::Unpredictable {
+            network: network.clone(),
+            on: network,
+            zone: world::UNSIGNED.0.to_owned(),
+            asked: ASKED,
+            ports: crate::schema::dns::QUESTION_PORTS,
+        },
+    })
 }
 
 /// What the resolver refuses as the threat feeds list it (decision 0089),
@@ -1166,7 +1303,7 @@ fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
 /// none. Broken by telling the resolver to say no reason, `ede: no`, its
 /// validation kept.
 fn validated(block: Origin) -> Vec<Expectation> {
-    let breaker = || told_the_resolver(&["server:", "    module-config: \"respip iterator\""]);
+    let breaker = without_its_validator;
     let asked = |script: String| Check::CommandSucceeds {
         argv: vec!["sh".to_owned(), "-c".to_owned(), script],
     };

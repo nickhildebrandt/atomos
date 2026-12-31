@@ -27,8 +27,8 @@
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Section, Speaks, Stopped,
-    TlsFrom, dropped_in_sections,
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Section, Stopped,
+    dropped_in_sections,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Served};
@@ -572,6 +572,55 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// A TLS server, asked from a network as a client meets it: what
+/// [`Check::TlsAudited`] asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TlsFrom {
+    /// The logical network to ask from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The name its certificate is to be for, which the client names.
+    pub name: String,
+    /// The port it is asked on.
+    pub port: u16,
+    /// What it speaks once the handshake is made.
+    pub speaks: Speaks,
+    /// Whether the project declares an exception for the name
+    /// (`cryptographic_exceptions`, `served:`), which lets a client of a
+    /// classical key agreement in (D-20261227-2253-12): the server reads it
+    /// from its machine's file, and the auditor, on a machine of its own, is
+    /// told it here.
+    pub excepted: bool,
+}
+
+/// What a TLS server speaks once its handshake is made, which decides how a
+/// client meets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Speaks {
+    /// The keys of a clock: the NTS key exchange of `atomos-time serve`
+    /// (RFC 8915), met by its handshake alone -- ALPN `ntske/1`, without
+    /// which it answers no client -- its key agreed as every TLS server's of
+    /// the machine's, in the hybrid where the client offers it (decision
+    /// 0066).
+    Nts,
+    /// The router's resolver over TLS on port 853 (Q-634, RFC 7858), served
+    /// by `atomos-resolver-tls`: met as its clients meet it, `dot` offered by
+    /// ALPN, its key agreed as every TLS server's of the machine's.
+    Dot,
+}
+
+impl Speaks {
+    /// How the wire writes it: `nts`, `dot`.
+    #[must_use]
+    pub fn written(self) -> &'static str {
+        match self {
+            Self::Nts => "nts",
+            Self::Dot => "dot",
+        }
+    }
 }
 
 #[cfg(test)]
