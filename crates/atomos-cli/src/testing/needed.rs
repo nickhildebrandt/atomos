@@ -2,47 +2,61 @@
 
 //! What a machine started by `atomos test` needs of the machine that runs
 //! the command, as the requirements of a test machine judge it
-//! ([`atomos_engine::host`]): KVM, and the files `qemu.rs` starts or
-//! reads -- QEMU, swtpm and what manufactures a TPM, and the firmware with
-//! the variables it starts from -- each with the Debian package that
-//! installs it. The command says what is missing before it builds anything,
-//! and `atomos doctor` judges its test role by the same.
+//! ([`atomos_engine::host`]): KVM, the files `qemu.rs` starts -- QEMU,
+//! swtpm and what manufactures a TPM -- each with the Debian package that
+//! installs it, and atomos's OVMF, the firmware every machine starts on,
+//! laid in atomos's sysroot as its pin
+//! ([`atomos_qemu::firmware::Firmware::laid`]). The command says what is
+//! missing before it builds anything, and `atomos doctor` judges its test
+//! role by the same.
 
 use std::path::Path;
 
 use atomos_qemu::machine::{QEMU, QEMU_PACKAGE};
 use atomos_qemu::tpm::{SWTPM, SWTPM_LOCALCA, SWTPM_SETUP};
-use atomos_qemu::{SECURE_FIRMWARE, VARIABLES};
 
 use super::qemu::Clock;
 
 /// The files a machine started here needs, each with the Debian package
-/// that installs it: QEMU, swtpm -- every machine's TPM (decision 0063) --
-/// and what manufactures it, and the firmware with the variables it starts
-/// from.
-const NEEDED: [(&str, &str); 6] = [
+/// that installs it: QEMU, and swtpm -- every machine's TPM (decision
+/// 0063) -- with what manufactures it.
+const NEEDED: [(&str, &str); 4] = [
     (QEMU, QEMU_PACKAGE),
     (SWTPM, "swtpm"),
     (SWTPM_SETUP, "swtpm-tools"),
     (SWTPM_LOCALCA, "swtpm-tools"),
-    (SECURE_FIRMWARE, "ovmf"),
-    (VARIABLES, "ovmf"),
 ];
 
-/// Of `needed`, each file not there, with the package that installs it.
-fn absent(needed: &[(&str, &str)]) -> Vec<(String, String)> {
+/// Of `needed`, each file not there, said with the package that installs
+/// it.
+fn absent(needed: &[(&str, &str)]) -> Vec<String> {
     needed
         .iter()
         .filter(|(file, _)| !Path::new(file).is_file())
-        .map(|(file, package)| ((*file).to_owned(), (*package).to_owned()))
+        .map(|(file, package)| format!("{file} is not there: Debian's {package} installs it"))
         .collect()
 }
 
 /// What this machine is as a test machine, as the requirements `test.kvm`
 /// and `test.firmware` judge it ([`atomos_engine::host`]): how KVM opened,
-/// and each file of [`NEEDED`] not there, with its package.
-pub(crate) fn host() -> (atomos_engine::host::Kvm, Vec<(String, String)>) {
-    (atomos_engine::host::kvm(Path::new("/")), absent(&NEEDED))
+/// and what is missing -- each file of [`NEEDED`] not there, with its
+/// package, and atomos's OVMF where it is not laid as its pin, with why.
+pub(crate) fn host() -> (atomos_engine::host::Kvm, Vec<String>) {
+    let lacking = lacking(&NEEDED, atomos_qemu::firmware::Firmware::laid());
+    (atomos_engine::host::kvm(Path::new("/")), lacking)
+}
+
+/// Of `needed`, each file not there, said with its package; and the
+/// firmware, where `laid` says it is not laid as its pin, with why.
+fn lacking(
+    needed: &[(&str, &str)],
+    laid: Result<atomos_qemu::firmware::Firmware, atomos_qemu::firmware::Unlaid>,
+) -> Vec<String> {
+    let mut lacking = absent(needed);
+    if let Err(unlaid) = laid {
+        lacking.push(atomos_error::said(&unlaid));
+    }
+    lacking
 }
 
 /// What is missing for a machine to be started here, in one sentence each,
@@ -89,6 +103,8 @@ fn short_of(found: &atomos_engine::host::Found) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     #[test]
     fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -102,12 +118,15 @@ mod tests {
                 (&there, atomos_qemu::machine::QEMU_PACKAGE),
                 (&gone, "swtpm"),
                 // A directory is no program.
-                (&directory, "ovmf"),
+                (&directory, "swtpm-tools"),
             ]),
-            [(gone, "swtpm".to_owned()), (directory, "ovmf".to_owned()),]
+            [
+                format!("{gone} is not there: Debian's swtpm installs it"),
+                format!("{directory} is not there: Debian's swtpm-tools installs it"),
+            ]
         );
-        // QEMU, swtpm and what manufactures a TPM, and the firmware with
-        // its variables: each said.
+        // QEMU, swtpm and what manufactures a TPM: each said. The firmware
+        // is no package's: atomos's own, laid by its sysroot.
         assert_eq!(
             super::NEEDED,
             [
@@ -118,9 +137,34 @@ mod tests {
                 (atomos_qemu::tpm::SWTPM, "swtpm"),
                 (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
                 (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),
-                (atomos_qemu::SECURE_FIRMWARE, "ovmf"),
-                (atomos_qemu::VARIABLES, "ovmf")
             ]
+        );
+    }
+
+    /// Requirement: a machine whose sysroot lays atomos's OVMF as its pin
+    /// is short of nothing for it, and one whose does not is told so, with
+    /// the task that lays it (ovmfsipi addendum R128-6 (2)). Technique:
+    /// specification-based, on the build host as it was set up -- which
+    /// lays it. Oracle: the requirement's own words.
+    #[test]
+    fn the_firmware_laid_as_its_pin_is_found_and_none_said_missing() {
+        let (_, missing) = super::host();
+        assert!(
+            !missing
+                .iter()
+                .any(|said| said.to_lowercase().contains("ovmf")),
+            "{missing:?}"
+        );
+        let unlaid = atomos_qemu::firmware::Firmware::laid_in(Path::new("/nonexistent"));
+        let missing = super::lacking(&[], unlaid);
+        assert!(
+            matches!(
+                missing.as_slice(),
+                [said] if said.starts_with(
+                    "atomos's OVMF is not laid as its pin: `cargo xtask setup` lays it"
+                )
+            ),
+            "{missing:?}"
         );
     }
 
@@ -138,7 +182,9 @@ mod tests {
         };
         let short = super::short_of(&atomos_engine::host::Found {
             kvm: Some(refused),
-            firmware: Some(vec![("/usr/bin/swtpm".to_owned(), "swtpm".to_owned())]),
+            firmware: Some(vec![
+                "/usr/bin/swtpm is not there: Debian's swtpm installs it".to_owned(),
+            ]),
             ..atomos_engine::host::Found::default()
         });
         assert_eq!(short.len(), 2, "{short:?}");

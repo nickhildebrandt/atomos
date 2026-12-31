@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! OVMF's variable store, read and written as edk2 lays it out: stores this
-//! file lays out byte by byte itself, every way one can be wrong, Debian's
-//! own stores as its `ovmf` ships them, and the snakeoil store edk2 itself
-//! enrolled, which a store atomos enrols holds to variable by variable.
+//! file lays out byte by byte itself, every way one can be wrong, the empty
+//! store of atomos's own OVMF as the sysroot lays it, and the stores edk2
+//! itself enrolled in Debian's build -- the snakeoil one a store atomos
+//! enrols holds to variable by variable.
 
 use atomos_qemu::variables::{
     AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE, Guid,
@@ -636,33 +637,42 @@ fn a_variable_that_is_not_one_is_refused_saying_where_and_what() {
     read(&with(&good)).expect("the variable unchanged reads");
 }
 
-/// One of Debian's stores, as its `ovmf` installs it: the build machine
-/// has them (`ci/host-setup.sh`).
-fn debian_s(name: &str) -> Vec<u8> {
-    let path = format!("/usr/share/OVMF/{name}");
-    std::fs::read(&path)
-        .unwrap_or_else(|why| panic!("{path}: {why}; ci/host-setup.sh installs Debian's ovmf"))
+/// The stores edk2 itself enrolled, booted by Debian's build of OVMF --
+/// its `ovmf` 2025.02-8+deb13u1, as it installs them in `/usr/share/OVMF`
+/// -- kept beside this file as the oracle a store atomos enrols is held
+/// to: `OVMF_VARS_4M.snakeoil.fd` (SHA-256
+/// `e875a265aabb3fa97d34583ed3ab70a898062dbde42e374c42d37686e90be8d4`),
+/// whose PK, KEK and db are Debian's snakeoil certificate, and
+/// `OVMF_VARS_4M.ms.fd`
+/// (`0d12f9839018a68f4b13c9819cbf607b8b62d566f9c9dd7966550d93335f06b2`),
+/// Microsoft's keys. atomos's own build makes no enrolled store: a machine's
+/// is enrolled by atomos's writer from the empty one ([`blank`]).
+const SNAKEOIL: &[u8] = include_bytes!("fixtures/debian-ovmf/OVMF_VARS_4M.snakeoil.fd");
+
+/// Debian's store enrolling Microsoft's keys, as [`SNAKEOIL`] says.
+const MICROSOFT: &[u8] = include_bytes!("fixtures/debian-ovmf/OVMF_VARS_4M.ms.fd");
+
+/// The empty store every machine's own is enrolled from: atomos's OVMF's,
+/// as the sysroot lays it, held to its pin.
+fn blank() -> Vec<u8> {
+    let firmware = atomos_qemu::firmware::Firmware::laid()
+        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    std::fs::read(firmware.variables()).expect("the laid store reads")
 }
 
 #[test]
-fn debian_s_own_variable_stores_read_and_write_back_unchanged() {
-    let blank = debian_s("OVMF_VARS_4M.fd");
-    assert_eq!(
-        atomos_qemu::VARIABLES,
-        "/usr/share/OVMF/OVMF_VARS_4M.fd",
-        "the store read here is the one every machine's store is enrolled from"
-    );
-    let store = read(&blank).expect("Debian's empty store");
+fn atomos_s_empty_store_and_the_ones_edk2_enrolled_read_and_write_back_unchanged() {
+    let blank = blank();
+    let store = read(&blank).expect("atomos's empty store");
     assert!(store.variables().is_empty(), "it enrols nothing");
-    // Setup mode: a machine started on it as Debian ships it enforces
-    // nothing, which is why none is (decision 0063).
+    // Setup mode: a machine started on it as it is built enforces nothing,
+    // which is why none is (decision 0063).
     assert_eq!(store.secure_boot(), SecureBoot::SetupMode);
     assert_eq!(store.bytes(), blank);
     // The ones edk2 itself enrolled, booted by Debian's build: each with
     // every variable it ever wrote, deleted ones among them.
-    for name in ["OVMF_VARS_4M.snakeoil.fd", "OVMF_VARS_4M.ms.fd"] {
-        let enrolled = debian_s(name);
-        let store = read(&enrolled).unwrap_or_else(|why| panic!("{name}: {why}"));
+    for (name, enrolled) in [("snakeoil", SNAKEOIL), ("ms", MICROSOFT)] {
+        let store = read(enrolled).unwrap_or_else(|why| panic!("{name}: {why}"));
         assert_eq!(store.bytes(), enrolled, "{name}");
         // edk2 booted it into user mode with Secure Boot on.
         assert_eq!(store.secure_boot(), SecureBoot::Enforced, "{name}");
@@ -690,14 +700,14 @@ fn debian_s_own_variable_stores_read_and_write_back_unchanged() {
 fn a_store_enrolled_here_holds_what_edk2_enrolled_for_the_same_key() {
     // Debian's snakeoil store was enrolled by edk2's own EnrollDefaultKeys,
     // booted: the same certificate in PK, KEK and db. Enrolled here from
-    // Debian's empty store, each holds the same signature list -- but for
+    // atomos's empty store, each holds the same signature list -- but for
     // who it says owns it -- under the same attributes, and Secure Boot is
     // enabled the same way.
-    let theirs = read(&debian_s("OVMF_VARS_4M.snakeoil.fd")).expect("the snakeoil store");
+    let theirs = read(SNAKEOIL).expect("the snakeoil store");
     let their_pk = &theirs.find("PK", GLOBAL_VARIABLE).expect("a PK").data;
     assert_eq!(&their_pk[..16], CERTIFICATE_X509.bytes().as_slice());
     let certificate = &their_pk[44..];
-    let blank = debian_s("OVMF_VARS_4M.fd");
+    let blank = blank();
     let ours = enrolled(&blank, certificate, &[]).expect("room");
     let store = read(&ours).expect("what was written reads");
     for (name, vendor) in [

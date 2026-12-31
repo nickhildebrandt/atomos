@@ -31,7 +31,9 @@
 //!   signs nothing, atomos's own pin alone. The source itself comes the way
 //!   every file of a known hash comes (`fetched`): through the fetch
 //!   scheduler, streamed, in ranges where it is large, resumed where it
-//!   was cut short, and held to its hash on the way.
+//!   was cut short, and held to its hash on the way. A commit pinned by the
+//!   content it holds -- a forge's archive, made anew on each fetch -- is
+//!   kept by that content instead, and held to it on every read.
 //! - **A result** is kept in the step store under the key its module worked
 //!   out, as a layer of every path it holds ([`crate::layer`]).
 //! - **A signature** is the db key's ([`crate::secure_boot::Signer`]), made
@@ -313,13 +315,16 @@ pub struct Release<'a> {
 /// its evidence first by `download` -- a signed list of checksums is
 /// checked before the release, so that a list that does not hold costs no
 /// download of it -- then the release by `files` (`fetched`), held by the
-/// one verifier, [`crate::release::verify`].
+/// one verifier, [`crate::release::verify`]. A commit pinned by the content
+/// it holds -- a forge's archive of it, made anew on each fetch -- is had by
+/// that content instead ([`committed`]), as a branch's commit of the line
+/// is ([`releases`]).
 ///
 /// # Errors
 ///
 /// A [`Refusal`]: what could not be fetched, a key that is not the pinned
 /// one, a signature that does not hold, a list that does not name the hash,
-/// or a file that is not the one pinned.
+/// or a file or a content that is not the one pinned.
 pub fn source(
     cache: &Cache,
     (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
@@ -327,6 +332,9 @@ pub fn source(
     now: SystemTime,
 ) -> Result<Vec<u8>, Refusal> {
     let pinned = release.source;
+    if let Pin::Content(content) = &pinned.pin {
+        return committed((cache, download), release, content, now);
+    }
     let (pinned_sha256, size) = file_pin(pinned)?;
     let (url, sha256) = (pinned.url.to_string(), pinned_sha256.to_string());
     let digest = Digest::from(*pinned_sha256.bytes());
@@ -339,7 +347,7 @@ pub fn source(
                     .map_err(|error| Refusal(atomos_error::said(&error)))?,
             ),
             Authentication::Tag(_) => release.object.map(<[u8]>::to_vec),
-            // A commit's is pinned by its content, which `file_pin` refused.
+            // A commit's is pinned by its content, which `committed` took.
             Authentication::Commit(_) | Authentication::Unsigned { .. } => None,
         };
         if let (Authentication::Checksums { .. }, Some(list)) = (&pinned.authentication, &evidence)
@@ -361,6 +369,49 @@ pub fn source(
         Ok(bytes)
     });
     held_to_pin(named, had)
+}
+
+/// `release`, a commit pinned by `content`, the content its archive holds
+/// -- a forge's archive, made anew on each fetch, so that no digest of its
+/// bytes names it: from the source store, where an earlier build kept it by
+/// that content ([`Cache::tree_archive`]), held to it on every read, or
+/// fetched by `download` and held by the one verifier,
+/// [`crate::release::verify`], before the store keeps it.
+///
+/// # Errors
+///
+/// A [`Refusal`]: an archive that could not be fetched, or one whose
+/// content does not read or is not the one pinned.
+fn committed(
+    (cache, download): (&Cache, &Download<'_>),
+    release: Release<'_>,
+    content: &atomos_recipe::source::Content,
+    now: SystemTime,
+) -> Result<Vec<u8>, Refusal> {
+    let url = release.source.url.to_string();
+    let verified = |bytes: &[u8]| {
+        crate::release::verify(
+            release.source,
+            (release.tag, Some(release.released)),
+            bytes,
+            crate::release::Evidence {
+                evidence: release.object,
+                certificate: release.signer,
+            },
+            now,
+        )
+        .map(drop)
+        .map_err(|error| Refusal(atomos_error::said(&error)))
+    };
+    let pinned = content.sha256.bytes();
+    if let Some(bytes) = cache.tree_archive(pinned, |kept| verified(kept).is_ok()) {
+        return Ok(bytes);
+    }
+    let bytes = download(&url, LARGEST_TREE_ARCHIVE)
+        .map_err(|error| Refusal(atomos_error::said(&error)))?;
+    verified(&bytes)?;
+    unkept(&url, cache.keep_tree_archive(pinned, &bytes));
+    Ok(bytes)
 }
 
 /// What the line carries beside its recipes that verifies a release: each
@@ -907,8 +958,9 @@ fn held_to_pin(
 }
 
 /// The file `pinned` names, by its SHA-256 and size: what the facility
-/// fetches and keeps. A source pinned by its content -- a branch's commit,
-/// whose tree is proven when pinned -- is none it fetches.
+/// fetches and keeps as a file. A source pinned by its content -- a
+/// commit's, whose tree is proven when pinned -- is no such file: [`source`]
+/// has it by that content ([`committed`]).
 ///
 /// # Errors
 ///
@@ -917,8 +969,8 @@ fn file_pin(pinned: &Source) -> Result<(&Sha256, u64), Refusal> {
     match &pinned.pin {
         Pin::File { sha256, size } => Ok((sha256, *size)),
         Pin::Content(_) => Err(Refusal(format!(
-            "{}: pinned by its content, a commit's, which the build facility does not fetch: a \
-             finished release or a pinned source is a file, pinned by its SHA-256 and size",
+            "{}: pinned by its content, a commit's, which is no file the build facility fetches \
+             by its SHA-256 and size",
             pinned.url
         ))),
     }
@@ -1162,8 +1214,8 @@ mod tests {
     use crate::store::{Cache, Retention};
 
     /// Requirement: the facility fetches a pinned source as a file, by its
-    /// SHA-256 and size, and refuses one pinned by its content, naming it
-    /// (roadmap M24.15). Technique: equivalence partitioning, each kind of
+    /// SHA-256 and size, and refuses one pinned by its content as a file,
+    /// naming it (roadmap M24.15). Technique: equivalence partitioning, each kind of
     /// pin of the line's own sources. Oracle: the pins as the line writes
     /// them, and the refusal's words.
     #[test]
