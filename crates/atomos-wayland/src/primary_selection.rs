@@ -129,6 +129,8 @@ impl Protocol for Primary {
 
     const NONE_ON_LEAVING: bool = true;
 
+    const FIELD_KEPT_TO_ITS_CLIENT: bool = true;
+
     fn introduce(
         device: &ZwpPrimarySelectionDeviceV1,
         source: &Source<ZwpPrimarySelectionSourceV1>,
@@ -300,7 +302,10 @@ where
 
 impl<D> Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData, D> for PrimarySelectionState
 where
-    D: Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData> + RetainedHandler + 'static,
+    D: Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData>
+        + RetainedHandler
+        + SelectionHandler
+        + 'static,
 {
     fn request(
         state: &mut D,
@@ -320,7 +325,7 @@ where
                     held.seat.clone()
                 };
                 if marks {
-                    selection::mark_offered::<Primary>(seat.as_ref(), source);
+                    selection::mark_offered::<Primary>(&*state, client, seat.as_ref(), source);
                 }
             }
             // What the source said goes with it.
@@ -329,7 +334,7 @@ where
     }
 
     fn destroyed(
-        _state: &mut D,
+        state: &mut D,
         _client: ClientId,
         source: &ZwpPrimarySelectionSourceV1,
         data: &PrimarySourceData,
@@ -338,7 +343,7 @@ where
         if let Some(seat) = seat.as_ref().and_then(Weak::upgrade) {
             locked(&seat)
                 .selections
-                .source_gone::<Primary>(&Source::Own(source.clone()));
+                .source_gone::<Primary>(&Source::Own(source.clone()), state.monotonic_us());
         }
     }
 }
@@ -363,10 +368,13 @@ where
         };
         let seat = &data.shared;
         let serial = Serial::from(serial);
-        let judged = Judged {
-            granted: state.grants_selection(&client.id(), serial),
-            from_sensitive_field: state.copies_from_sensitive_field(&client.id()),
-        };
+        let offers = source.as_ref().map(Primary::mime_types);
+        let judged = Judged::of(
+            &*state,
+            &client.id(),
+            serial,
+            offers.as_deref().unwrap_or_default(),
+        );
         if let Some(data) = source
             .as_ref()
             .and_then(|source| source.data::<PrimarySourceData>())
@@ -396,10 +404,10 @@ where
 
 impl<D> Dispatch<ZwpPrimarySelectionOfferV1, PrimaryOfferData, D> for PrimarySelectionState
 where
-    D: Dispatch<ZwpPrimarySelectionOfferV1, PrimaryOfferData> + 'static,
+    D: Dispatch<ZwpPrimarySelectionOfferV1, PrimaryOfferData> + SelectionHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         _offer: &ZwpPrimarySelectionOfferV1,
         request: zwp_primary_selection_offer_v1::Request,
@@ -411,13 +419,13 @@ where
             // Destroy, the destructor.
             return;
         };
-        let live = selection::still_offered::<Primary>(&data.seat, &data.source, &client.id());
-        selection::forward::<Primary>(
-            live,
-            &crate::access::holder_of(client),
+        let answer = selection::still_offered::<Primary>(&data.seat, &data.source, &client.id());
+        selection::receive::<Primary>(
+            state,
+            client,
+            answer,
             &data.source,
-            mime_type,
-            fd.get().as_fd(),
+            (mime_type, fd.get().as_fd()),
         );
     }
 }
