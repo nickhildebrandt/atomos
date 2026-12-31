@@ -121,7 +121,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
 │               dns.quad9.net                    59, is one atomos knows, and all prove that name  │
 │ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
-│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 54 of its file)       │
+│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 60 of its file)       │
 │               1.0, for any use)                                                                  │
 │ exempt                                                                                           │
 │ api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com, dns.quad9.net,               │
@@ -330,19 +330,19 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
 │                                                  use ask, never more than the machines carry     │
 │                                                  beside what each keeps for itself (decision     │
-│                                                  0431) (line 151)                                │
+│                                                  0431) (line 157)                                │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 148)                      │
+│                                                  nothing runs it (line 154)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 148)                                │
+│                                                  limit (line 154)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  148)                                            │
+│                                                  154)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 136)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 142)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -352,7 +352,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 148)                           │
+│                        (examples/studio/atomos.project.yaml, line 154)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```

@@ -208,8 +208,10 @@ fn source(config: &Config) -> Origin {
         .value
         .servers
         .first()
-        .map_or(time.defined.line(), |server| server.defined.line());
-    Origin::in_the_project("time.servers", Some(line))
+        .map_or(time.defined.line(), |server| {
+            server.value.name.defined.line()
+        });
+    Origin::in_the_project("time.servers.name", Some(line))
 }
 
 /// Where the machine is built to read its hypervisor's clock -- a virtual
@@ -302,6 +304,44 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
     out.extend(synchronised_by_the_time_service(config));
     out.extend(hypervisor_read_by_the_time_service(config));
     out.extend(routers_asked_first(config));
+    out.extend(located(config));
+    out
+}
+
+/// Where the project writes addresses beside a server's name: the time
+/// service's file holds them beside it, the project's first, each as Rust
+/// writes an address (the time module; the shipped ones after them).
+fn located(config: &Config) -> Vec<Expectation> {
+    let Some(time) = config.time.as_ref() else {
+        return Vec::new();
+    };
+    let routers = crate::schema::time::routers(config);
+    let mut out = Vec::new();
+    for server in &time.value.servers {
+        let Some(first) = server.value.addresses.first() else {
+            continue;
+        };
+        // A router's clock the project names too is written once, as the
+        // router's: asked first, in the router's spelling of its name. A
+        // name is said as it is asked, relative, as the time module writes it.
+        let name = server.value.asked();
+        if routers.iter().any(|clock| clock.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let Ok(address) = first.value.parse::<core::net::IpAddr>() else {
+            continue;
+        };
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("time:located/{name}"),
+            level: Level::One,
+            origin: Origin::in_the_project("time.servers.addresses", Some(first.defined.line())),
+            check: Check::FileContains {
+                path: atomos_time_interface::CONFIGURATION.to_owned(),
+                needle: format!("\n  - name: {name}\n    addresses:\n      - '{address}'\n"),
+            },
+        });
+    }
     out
 }
 

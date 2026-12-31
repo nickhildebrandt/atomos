@@ -3903,6 +3903,10 @@ dependencies = [
 [[package]]
 name = "atomos-time-interface"
 version = "0.1.0"
+dependencies = [
+ "atomos-ip-address",
+ "atomos-tsv",
+]
 
 [[package]]
 name = "atomos-time-record"

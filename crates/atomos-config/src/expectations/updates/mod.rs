@@ -1377,7 +1377,7 @@ mod tests {
         // that it opens for something.
         let mut config = crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-             vlan: 10\ntime:\n  servers: [192.168.10.123]\n",
+             vlan: 10\ntime:\n  servers:\n    - name: 192.168.10.123\n",
             "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");

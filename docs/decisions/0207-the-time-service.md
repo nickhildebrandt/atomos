@@ -113,6 +113,13 @@ covers it** -- a span RFC 5905's select finds allowing for wrong
 operators may hold a gap, and a liar's certainty set the clock where no
 honest interval reached. Written in *Agreement is counted per
 operator*. ·
+**Amended 2026-12-31** (the coordinator's brief clockhints, from the study
+coldstart's circle K8): beside each server's name the build writes its
+addresses -- those atomos ships for the servers it recommends, refreshed
+by the CI's scheduled job `clock-hints`, and those a project writes beside
+its own -- which the synchronising process asks where the name gives
+none, or none that agrees keys, by the name; written in *Addresses beside
+the names*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -518,6 +525,40 @@ NTS servers' addresses with the CD bit (RFC 4035 §3.2.2), and for nothing
 else (`atomos_time::lookup`). That weakens nothing: the key exchange
 proves the server's name with TLS whatever address DNS gave, and a forged
 answer leads to a handshake that fails, not to a clock that is set.
+
+**Addresses beside the names** (amended 2026-12-31, the brief
+clockhints). Checking disabled is not enough where the resolver cannot
+ask at all: a router's Unbound forwards over DNS over TLS alone and judges
+its upstream's certificate by the machine's clock, so that a clock before
+that certificate's start or after its end -- an old image, a long
+power-off across a rotation -- resolves no name, the clock is never set,
+and every client of the router inherits it. So the time service's file
+carries, beside each server's name, its addresses: for the servers atomos
+recommends, those a table of the time service's interface ships
+(`atomos_time_interface::hints`, the data file
+`crates/atomos-time-interface/data/hints.tsv`), as root hints ship beside
+a resolver -- refreshed by the CI's scheduled job `clock-hints`, which
+resolves the names again and compares, and which a person's
+`cargo xtask schedule run clock-hints --write` has write the table, its
+diff read and committed with the day it resolved them, never resolved
+while an image is built; for a project's own server, those the
+project writes beside its name (`time.servers[].addresses`), each an
+address a host may have and reached without a zone. The name is asked
+first; where it gives no address within the lookup's bound, or none of its
+addresses agrees keys, the key exchange is made at the addresses beside
+it that it did not give, in their order, **by the name** -- the name TLS
+asks for and the name the certificate must carry, judged exactly as for
+an address DNS gave (`atomos_time::synchronise::exchanged`); a hint whose
+answer names another host for the time that gives no address has failed,
+and the next is tried. A hint is a
+locator, never a proof: an address that answers with another name's
+certificate agrees nothing, and a stale one answers nothing; the
+quorum, the windows and every rule of this record hold for a server so
+reached as for any. It is no fall back to DNS in the clear (Q-268): no
+name is asked anywhere, the clock's servers are reached without one. The
+status record says of such a server, as its reason, `asked <name> by its
+hint <address>: the name did not resolve` (or `no address the name gave
+agreed keys`), and the journal's agreement says the name's own failure.
 
 **Certificates and the clock** (Q-244, narrowed; amended 2026-12-22 and
 2026-12-23): a server's chain is verified at the later of the clock and

@@ -67,7 +67,9 @@
 //! driver for and the contract stage holds ([`suites`]). The `deps`
 //! stage is the driver's own whole ([`deps`]), judged against the local
 //! snapshots of the advisories and of the toolchain ([`snapshot`]), which
-//! the CI's scheduled jobs refresh ([`schedule`]). A stage moves into Rust
+//! the CI's scheduled jobs refresh ([`schedule`]), among them the addresses
+//! shipped beside the names of the time servers atomos recommends, resolved
+//! again and compared ([`clock_hints`]). A stage moves into Rust
 //! whole, its findings shown identical to the script's, and leaves the
 //! script in the same commit (decision 0200's slices). The library is
 //! linked by `atomos-xtask` alone, the workspace's tasks' one program, and
@@ -135,6 +137,7 @@ pub mod binding;
 pub mod bless;
 pub mod budgets;
 pub mod candidate;
+pub mod clock_hints;
 pub mod commits;
 pub mod conservation;
 pub mod continuous;

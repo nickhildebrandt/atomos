@@ -100,8 +100,12 @@ pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
 /// home and none of the block's removed keys says why it went; else the
 /// reader's own ([`atomos_yaml::Kind::help`]). A renamed key is a key nobody
 /// knows, its successor among its block's keys, and nothing says it was
-/// ever another (decision 0082).
+/// ever another (decision 0082). A time server written as a name where its
+/// entry goes says the entry ([`schema::time::mend`]).
 pub(crate) fn parser_help(error: &atomos_yaml::Error) -> Option<String> {
+    if let Some(mend) = crate::schema::time::mend(error) {
+        return Some(mend);
+    }
     if !matches!(error.kind(), atomos_yaml::Kind::UnknownField { .. }) {
         return error.kind().help();
     }
