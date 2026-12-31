@@ -8,9 +8,11 @@
 mod common;
 
 use std::num::NonZeroUsize;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_event_loop::{EventLoop, Received, Refused, channel, make_ping};
+use atomos_syscall::seccomp::SystemCall;
+use atomos_testkit::blocked::Task;
 use atomos_testkit::timeout::Timeout;
 
 use common::{look, sources};
@@ -32,26 +34,33 @@ fn pings_between_two_dispatches_call_the_callback_once_from_any_thread() {
     look(&mut event_loop, &mut woken);
     look(&mut event_loop, &mut woken);
     assert_eq!(woken, 1);
-    // From another thread, by a clone, a moment after the loop began to
-    // wait: the wait ends as it comes, long before its timeout.
+    // From another thread, by a clone, once the loop's thread is asleep in
+    // its dispatch's `epoll_pwait2(2)`, as the kernel says it: the wait ends
+    // as it comes, long before its timeout. The ping is sent whatever the
+    // look said, so that the dispatch ends either way; whether the loop was
+    // seen asleep is judged first, as it says why a late end was late.
     let sent = ping.clone();
+    let dispatching = Task::current();
     let pinging = std::thread::spawn(move || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the loop's thread waiting in its dispatch before \
-                      the ping, assumed after 50 ms; the event it should wait on instead: the \
-                      thread blocked in epoll_wait, as /proc/<tid>/syscall says, looked for before \
-                      the ping is sent"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
+        let waiting: SystemCall = "epoll_pwait2".parse().expect("a call");
+        let asleep = dispatching.asleep_in(waiting, Timeout::Answer.duration());
         sent.ping();
+        asleep
     });
     let waited = Instant::now();
     event_loop
         .dispatch(Some(Timeout::Answer.duration()), &mut woken)
         .expect("dispatched");
-    assert!(waited.elapsed() < Timeout::Answer.duration());
-    pinging.join().expect("pinged");
+    let ended_after = waited.elapsed();
+    assert_eq!(
+        pinging.join().expect("the pinging thread"),
+        Ok(()),
+        "the loop's thread was never seen asleep in its dispatch"
+    );
+    assert!(
+        ended_after < Timeout::Answer.duration(),
+        "the ping ended the dispatch only after {ended_after:?}"
+    );
     assert_eq!(woken, 2);
 }
 

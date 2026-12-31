@@ -23,8 +23,13 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The system calls a client blocked on its socket sleeps in, named as
+# atomos-syscall names them (decision 0125), which the interrupted tests
+# wait for.
+atomos-syscall = { workspace = true }
 # The pinned Unbound and unbound-control laid over the machine's for the
-# differential oracle (decision 0077).
+# differential oracle (decision 0077), and a thread's call as the kernel
+# says it, waited for until it sleeps in it.
 atomos-testkit = { workspace = true }
 # Any name written and any answer read held to their invariants (§7); the
 # afl target is fuzz/targets/read_unbound_control_reply.rs.
