@@ -1701,11 +1701,11 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
     assert!(!ok && said.contains("between 16 and 4096"), "{said}");
 }
 
-/// Verifies: REQ-BUILD-696. Technique: partition over the vault's
-/// commands that read the project's file -- a vault made, an entry renamed.
-/// Oracle: §14b (the fix round's finding 4): the project's command ran
-/// once in each run.
-fn a_vault_made_and_an_entry_renamed_read_the_project_once() {
+/// Verifies: REQ-CONFIG-724, REQ-BUILD-696. Technique: partition over the
+/// vault's commands that read the project's file -- a vault made, an entry
+/// renamed. Oracle: R139-7's rule -- neither builds an image, so the
+/// project's command ran in neither; each went through all the same.
+fn a_vault_made_and_an_entry_renamed_run_no_variable_s_command() {
     let at = project_of_gw("once");
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
@@ -1718,25 +1718,20 @@ fn a_vault_made_and_an_entry_renamed_read_the_project_once() {
         &[],
     );
     assert!(ok, "{said}");
-    assert_eq!(common::runs_of(&at, "stamp"), 1, "vault init: {said}");
+    assert_eq!(common::runs_of(&at, "stamp"), 0, "vault init: {said}");
     let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         (PHRASE, "hunter2"),
     );
     assert!(ok, "{said}");
-    let before = common::runs_of(&at, "stamp");
     let (ok, said) = run(
         &at,
         &["vault", "rename", "gw.atomos.yaml", "pppoe-isp", "isp"],
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    assert_eq!(
-        common::runs_of(&at, "stamp") - before,
-        1,
-        "vault rename: {said}"
-    );
+    assert_eq!(common::runs_of(&at, "stamp"), 0, "vault rename: {said}");
 }
 
 fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
@@ -2929,8 +2924,8 @@ const TESTS: &[Test] = &[
         body: a_generated_secret_is_letters_and_digits_nobody_typed,
     },
     Test {
-        name: "a_vault_made_and_an_entry_renamed_read_the_project_once",
-        body: a_vault_made_and_an_entry_renamed_read_the_project_once,
+        name: "a_vault_made_and_an_entry_renamed_run_no_variable_s_command",
+        body: a_vault_made_and_an_entry_renamed_run_no_variable_s_command,
     },
     Test {
         name: "an_entry_renamed_keeps_its_secret_and_its_references_are_named",

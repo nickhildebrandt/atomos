@@ -280,6 +280,55 @@ impl Error {
         }
     }
 
+    /// Its refusals parted by `waits`, which says of a place -- a file as
+    /// the commands name it, and a line and column in it -- whether a value
+    /// a reading did not run stands there (R139-7): every refusal none of
+    /// whose places waits, together, where there is any; and each refusal
+    /// one of whose places waits -- a contradiction's of any of its places
+    /// -- in the order they are said. A choice not written and a finding
+    /// that holds the command are of no value put in, and stand.
+    #[must_use]
+    pub fn parted(self, waits: impl Fn(&str, Location) -> bool) -> (Option<Self>, Vec<Self>) {
+        let leaves = match self {
+            Self::Refusals(several) => several,
+            one => vec![one],
+        };
+        let (waiting, standing): (Vec<Self>, Vec<Self>) = leaves
+            .into_iter()
+            .partition(|refused| refused.places().any(|(path, at)| waits(path, at)));
+        (Self::every(standing), waiting)
+    }
+
+    /// The places a refusal is said at, each a file as the commands name
+    /// it and a line and column in it: a contradiction's every place, and
+    /// none of a choice not written or a finding.
+    pub fn places(&self) -> Box<dyn Iterator<Item = (&str, Location)> + '_> {
+        match self {
+            Self::Parse {
+                path,
+                location: Some(location),
+                ..
+            } => Box::new(std::iter::once((path.as_str(), *location))),
+            Self::Invalid(invalid) => {
+                Box::new(std::iter::once((invalid.path.as_str(), invalid.location)))
+            }
+            Self::Contradiction(contradiction) => Box::new(
+                std::iter::once(&contradiction.primary)
+                    .chain(&contradiction.related)
+                    .map(|anchor| {
+                        (
+                            anchor.file.as_deref().unwrap_or(&contradiction.path),
+                            anchor.location,
+                        )
+                    }),
+            ),
+            Self::Refusals(several) => Box::new(several.iter().flat_map(Self::places)),
+            Self::Parse { location: None, .. } | Self::Unwritten(_) | Self::Unacknowledged(_) => {
+                Box::new(std::iter::empty())
+            }
+        }
+    }
+
     /// It, a declaration refused on its own terms said at the field
     /// `refield` makes of the one it names -- a check refused as a check, said
     /// of the place it is written in, among a test's steps or a site's --
@@ -553,6 +602,91 @@ mod tests {
             withheld: false,
         };
         assert_eq!(parse.refielded(steps).field(), "syntax");
+    }
+
+    /// A refusal at `line`, column 1, of `path`.
+    fn invalid_at(path: &str, line: u64) -> Error {
+        Error::from(Box::new(Invalid {
+            path: path.to_owned(),
+            location: Location { line, column: 1 },
+            field: "f".to_owned(),
+            problem: "no".to_owned(),
+            expected: "yes".to_owned(),
+            found: "no".to_owned(),
+            remedy: "mend".to_owned(),
+        }))
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: partition over each kind of
+    /// refusal -- placed and not, a parse error placed and not, a
+    /// contradiction by its first place and by another, a choice not
+    /// written, several and several within several --
+    /// parted by one place that waits. Oracle: `Error::parted`'s contract
+    /// -- a refusal waits where any of its places does, and the rest stand
+    /// together in their order.
+    #[test]
+    fn a_refusal_waits_where_one_of_its_places_waits_and_every_other_stands() {
+        let waits = |path: &str, at: Location| path == "gw.yaml" && at.line == 7;
+        let anchor = |line| Anchor {
+            file: None,
+            location: Location { line, column: 1 },
+            field: "f".to_owned(),
+            note: "here".to_owned(),
+        };
+        let contradiction = |primary, related: u64| {
+            Contradiction {
+                path: "gw.yaml".to_owned(),
+                problem: "both".to_owned(),
+                primary: anchor(primary),
+                related: vec![anchor(related)],
+                remedy: "one".to_owned(),
+            }
+            .at()
+        };
+        let unplaced = Error::Parse {
+            path: "gw.yaml".to_owned(),
+            location: None,
+            field: Box::default(),
+            message: "not YAML".to_owned(),
+            help: None,
+            withheld: false,
+        };
+        let placed = Error::Parse {
+            path: "gw.yaml".to_owned(),
+            location: Some(Location { line: 7, column: 3 }),
+            field: Box::default(),
+            message: "not a number".to_owned(),
+            help: None,
+            withheld: false,
+        };
+        let unwritten = Error::from(Box::new(crate::choices::Unwritten {
+            missing: Vec::new(),
+        }));
+        let (left, waiting) = Error::Refusals(vec![
+            invalid_at("gw.yaml", 7),
+            invalid_at("other.yaml", 7),
+            contradiction(7, 2),
+            contradiction(2, 7),
+            contradiction(2, 3),
+            unplaced,
+            placed,
+            unwritten,
+            Error::Refusals(vec![invalid_at("gw.yaml", 7)]),
+        ])
+        .parted(waits);
+        assert_eq!(waiting.len(), 5, "{waiting:?}");
+        assert!(
+            matches!(
+                &left,
+                Some(Error::Refusals(left)) if left.len() == 4
+                    && matches!(&left[0], Error::Invalid(invalid) if invalid.path == "other.yaml")
+            ),
+            "several stand, the first first: {left:?}"
+        );
+        let (left, waiting) = invalid_at("gw.yaml", 7).parted(waits);
+        assert!(left.is_none() && waiting.len() == 1);
+        let (left, waiting) = invalid_at("gw.yaml", 8).parted(waits);
+        assert!(left.is_some() && waiting.is_empty());
     }
 
     #[test]
