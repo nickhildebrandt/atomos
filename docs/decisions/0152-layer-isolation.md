@@ -458,6 +458,26 @@ third of its pace beside a busy workload at equal shares and all of it at
    fails cannot answer the units that ask it, and only the gate tells the
    version's causes from the machine's. The order above stands whole, and
    the early key's halt with it, but for the measured state's 69.)*
+   *(Noted 2026-12-30, block routerfirst, the coordinator's K3 of
+   2026-12-30 (rulings-1230-0620) and his ruling (C) of 14:55, and
+   D-20261230-0055; this paragraph stays as written (rulings-1230-0036):
+   the keyring answers in two halves -- the vault the image carries from
+   its start, NetworkManager's secrets as soon as the bus is there, and the
+   device vault's only once it is placed, at the first question of
+   `atomos-device-vault-record.service` or the device vault's gate, which
+   systemd starts once the job of the device vault's mount has ended (the
+   pool's dataset mounted, or its import failed); where its pool did not
+   appear the device vault is refused as not open, never made in memory.
+   The keyring's unit waits for no mount of the device vault, and nothing
+   of the network waits for its device vault but a router pair's Kea,
+   given the certificate kept before from it. It still follows systemd's
+   tmpfiles, which make the bus's directory and run after the local
+   filesystems, a pool's among them: NetworkManager, the bus and hostnamed
+   stay where they are until atomos's own network manager replaces them
+   (roadmap M21.27), and the keyring's order after the bus falls away with
+   them; where the TPM opens the vault it still opens it before
+   `sysinit.target`, in PCR 11's window, and an early unit of the
+   keyring's is earlywindow's.)*
 8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
    `layers:manager_share` (amended 2026-12-28, measurement 0491),
    `layers:tasks_from_the_start` and `layers:workload_unpressed`

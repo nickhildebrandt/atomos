@@ -532,6 +532,25 @@ messages! {
         finding: None,
     };
 
+    /// The device vault is on its pool and did not open as it was placed.
+    KEYRING_DEVICE_VAULT_UNOPENED = Message {
+        id: 0xebe2_117c_9d6e_4926_9c05_8a1a_4c61_5561,
+        name: "keyring-device-vault-unopened",
+        subject: "The device vault is on its pool and did not open",
+        explanation: "The keyring opened the device vault once its pool's mount had \
+                      ended, and its file, which the entry names, did not open: it was \
+                      made by another vault, changed since it was written, unreadable, \
+                      or holds a name the vault the image carries holds too. Nothing is \
+                      made in its place, and nothing of it is lost: the SSH server and \
+                      every unit that takes its keys from the device vault, or hands it \
+                      something to keep, is not started, and everything else runs. The \
+                      machine is reached at its console.",
+        remedy: "Read the cause the entry names. A name in both halves is taken out of \
+                 the vault the configuration is built with; a file that cannot be read \
+                 is read again once its disk is mended. Then start the machine again.",
+        finding: None,
+    };
+
     /// The device vault is not open: its pool is not open where it is kept.
     KEYRING_DEVICE_VAULT_NOT_OPEN = Message {
         id: 0xad04_1c3b_f000_4d61_9796_0516_e71d_4936,

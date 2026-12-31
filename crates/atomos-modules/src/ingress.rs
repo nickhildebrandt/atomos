@@ -630,16 +630,29 @@ fn privileged(
 }
 
 /// The unit of `program`, a program of the ingress's that reaches the pins:
-/// started once the pins' file system is mounted.
+/// started once the pins' file system is mounted, and on nothing else of
+/// the machine's start -- early, still waited for by the targets that want
+/// it ([`systemd::Ordering::EarlyWaited`]): what it reads is the program
+/// the image carries, the pins and its network's interface, never a pool
+/// or the vault, so that the program stands in front of the network stack
+/// before any address is given and whatever a pool does (decision 0152 §1;
+/// Q-499; roadmap M5.284).
 fn pinned(program: ProgramManifest) -> Service {
     let mut service = Service::declared(program).in_layer(Layer::Network);
     service.mounts = vec![PINS.to_owned()];
+    service.ordering = systemd::Ordering::EarlyWaited;
     service
 }
 
+/// The unit that applies the kernel's settings at boot, `/etc/sysctl.d`'s
+/// among them, `net.core.bpf_jit_harden` (decision 0086).
+const SYSCTL: &str = "systemd-sysctl.service";
+
 /// The unit that loads the program and pins it, in a network namespace of
 /// its own -- loading reaches no interface -- and takes every pin away as
-/// it stops; started at boot, with every unit in `wanted`.
+/// it stops; started at boot, with every unit in `wanted`, once the
+/// kernel's settings are applied ([`SYSCTL`]), so that what it compiles is
+/// hardened.
 fn loader(wanted: Vec<String>) -> Service {
     let mut service = pinned(ProgramManifest {
         stop_after: vec![vec![PROGRAM.to_owned(), "unload".to_owned()]],
@@ -651,6 +664,11 @@ fn loader(wanted: Vec<String>) -> Service {
         )
     });
     service.wants = wanted;
+    // It loads and compiles the program, so once the kernel's settings are
+    // applied: `net.core.bpf_jit_harden` (decision 0086) blinds the
+    // constants of what is compiled after it alone. The units that attach
+    // it compile nothing and follow this one.
+    service.after = vec![SYSCTL.to_owned()];
     service.at_boot(
         Stage::MultiUser,
         "the XDP program stands in front of the network stack from the start",
@@ -1503,6 +1521,61 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    /// Requirement: the routerfirst block (speed-r4-1; decision 0152 §1,
+    /// Q-499) -- the program stands in front of the network stack from
+    /// early in the start, on nothing of a pool or the vault: its loader,
+    /// each network's unit and each card's drop systemd's default
+    /// dependencies -- which would order them after `sysinit.target`, so
+    /// after every pool's mounts -- and are ordered after what they read
+    /// alone: the pins' file system, the loader, the interface -- the
+    /// loader after the kernel's settings, `bpf_jit_harden` among them
+    /// (decision 0086), as it compiles the program --; the loader
+    /// still waited for by the target that wants it. Technique: equivalence
+    /// partitioning over the ingress's units, a bond's among them. Oracle:
+    /// systemd.service(5), "Default Dependencies", and systemd.target(5).
+    #[test]
+    fn the_program_stands_in_front_of_the_network_stack_early_and_on_nothing_of_a_pool() {
+        let workshop = Workshop::default();
+        let (done, image) = ran(
+            Some(&workshop),
+            &carded(&format!("1:lan=early {TRUNK}"), TRUNK_CARDS),
+        );
+        done.expect("the step runs");
+        let text = |path: &str| {
+            String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
+                .into_owned()
+        };
+        let units = [
+            (
+                "atomos-ingress.service",
+                "\nAfter=systemd-sysctl.service\n",
+                "\nBefore=multi-user.target shutdown.target\n",
+            ),
+            (
+                "atomos-ingress@lan.service",
+                "\nAfter=atomos-ingress.service sys-subsystem-net-devices-lan.device\n",
+                "\nBefore=shutdown.target\n",
+            ),
+            (
+                "atomos-ingress-card@trunk-1.service",
+                "\nAfter=atomos-ingress.service ",
+                "\nBefore=shutdown.target\n",
+            ),
+        ];
+        for (unit, after, before) in units {
+            let written = text(&format!("/etc/systemd/system/{unit}"));
+            for line in [
+                "\nDefaultDependencies=no\n",
+                "\nConflicts=shutdown.target\n",
+                "\nRequiresMountsFor=/run/atomos-ingress/bpf\n",
+                before,
+                after,
+            ] {
+                assert!(written.contains(line), "{line:?} in {unit}:\n{written}");
+            }
+        }
     }
 
     /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.

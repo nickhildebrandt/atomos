@@ -8,6 +8,7 @@
 //! days before. The days go by as the watch is told the time.
 
 mod common;
+mod issuing;
 mod made;
 
 use std::sync::{Arc, RwLock, mpsc};
@@ -391,7 +392,7 @@ fn a_machine_started_with_an_intermediate_that_ended_says_so_every_day() {
     .expect("made")
     .0;
     let (issued, said) =
-        issue::issued_or_kept(&watched_table(), &vault, &mut kept, now, Periods::Shipped);
+        issuing::issued_or_kept(&watched_table(), &vault, &mut kept, now, Periods::Shipped);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Error, "{said:?}");
     assert!(issued.get("server.pem").is_none(), "given to nobody");
@@ -664,7 +665,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     )
     .expect("made")
     .0;
-    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
+    let (_, said) = issuing::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
     assert!(said.is_empty(), "{said:?}");
     let first = kept
         .get(&issue::kept_as(&certificate))
@@ -677,7 +678,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     without
         .put("token", &Buffer::from(&b"a token"[..]))
         .expect("put");
-    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, Periods::Shipped);
+    let (given, _) = issuing::issued_or_kept(&table, &without, &mut kept, made, Periods::Shipped);
     assert!(given.holds_a_kept_one());
     let issued = Arc::new(RwLock::new(given));
     let kept = Arc::new(Mutex::new(kept));
@@ -778,13 +779,13 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     )
     .expect("made")
     .0;
-    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
+    let (_, said) = issuing::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
     assert!(said.is_empty(), "{said:?}");
     let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     without
         .put("token", &Buffer::from(&b"a token"[..]))
         .expect("put");
-    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, Periods::Shipped);
+    let (given, _) = issuing::issued_or_kept(&table, &without, &mut kept, made, Periods::Shipped);
     assert!(given.holds_a_kept_one() && given.watched());
     std::fs::remove_dir_all(&pool).expect("gone");
     let issued = Arc::new(RwLock::new(given));
@@ -807,6 +808,131 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         "{said:?}"
     );
     assert!(said[2].2.contains("atomos-kea@lan.service"), "{said:?}");
+    let again = issued.read().expect("read");
+    assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
+}
+
+/// Requirement: the coordinator's K3 of 2026-12-30 with decision 0128 (F11)
+/// -- a pair member whose certificate was not issued as the keyring
+/// started, and which the watch issued before the device vault was placed,
+/// is kept as issued once it is placed: never given the one kept from
+/// before in its place, nor said as critical. Technique: state transition
+/// -- started without the pair's authority, issued again, then placed.
+/// Oracle: decision 0128 (the newest certificate given and kept).
+#[test]
+fn a_member_issued_again_before_the_device_vault_is_placed_is_kept_as_issued() {
+    use atomos_keyring::device_vault::{Kept, Place};
+
+    let made = SystemTime::now();
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let (vault, table, certificate) = a_member(&passphrase, made);
+    let mut kept = Kept::open(
+        Place::Memory,
+        vault.device_vault_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (mut first, _, unissued) = issue::issued_at_start(&table, &vault, made, Periods::Shipped);
+    let said = issue::kept_as_placed(&table, &mut first, &unissued, &mut kept);
+    assert!(said.is_empty(), "{said:?}");
+    let before = kept
+        .get(&issue::kept_as(&certificate))
+        .expect("kept")
+        .expose_secret()
+        .to_vec();
+
+    // Started without the authority: the member not issued, the device
+    // vault not placed yet; then the watch issued it with the authority.
+    let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    without
+        .put("token", &Buffer::from(&b"a token"[..]))
+        .expect("put");
+    let (_, _, unissued) = issue::issued_at_start(&table, &without, made, Periods::Shipped);
+    assert_eq!(unissued.len(), 1, "{unissued:?}");
+    let mut again =
+        issue::issued(&table, &vault, after(made, 1), Periods::Shipped).expect("issued again");
+    let fresh = again
+        .get(&certificate)
+        .expect("issued")
+        .expose_secret()
+        .to_vec();
+    assert_ne!(fresh, before);
+
+    let said = issue::kept_as_placed(&table, &mut again, &unissued, &mut kept);
+    assert!(said.is_empty(), "{said:?}");
+    assert!(!again.holds_a_kept_one());
+    assert_eq!(
+        again
+            .get(&certificate)
+            .expect("given")
+            .expose_secret()
+            .to_vec(),
+        fresh
+    );
+    assert_eq!(
+        kept.get(&issue::kept_as(&certificate))
+            .expect("kept")
+            .expose_secret(),
+        fresh.as_slice()
+    );
+}
+
+/// Requirement: the coordinator's K3 of 2026-12-30 with decision 0128 (F11)
+/// -- a pair member's certificate the watch issues again while the device
+/// vault is not placed yet is given, and left for the placement to keep
+/// (`decided::placed`): never said as not kept for a device vault that is
+/// only not placed. Technique: state transition -- given a kept one, the
+/// device vault then not placed, the authority back. Oracle: decision 0128
+/// (the newest certificate given) and the watch's own journal.
+#[test]
+fn a_member_issued_again_while_the_device_vault_is_not_placed_is_not_said_unkept() {
+    use std::sync::Mutex;
+
+    use atomos_keyring::device_vault::{Kept, Place};
+
+    let bus = systemd_s_bus("watch-unplaced");
+    let made = SystemTime::now();
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let (vault, table, certificate) = a_member(&passphrase, made);
+    let mut before = Kept::open(
+        Place::Memory,
+        vault.device_vault_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (_, said) = issuing::issued_or_kept(&table, &vault, &mut before, made, Periods::Shipped);
+    assert!(said.is_empty(), "{said:?}");
+    let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    without
+        .put("token", &Buffer::from(&b"a token"[..]))
+        .expect("put");
+    let (given, _) = issuing::issued_or_kept(&table, &without, &mut before, made, Periods::Shipped);
+    assert!(given.holds_a_kept_one());
+    let unplaced = Kept::unplaced(
+        std::path::PathBuf::from("/nowhere"),
+        vault.device_vault_key().expect("a key"),
+        None,
+    );
+    let issued = Arc::new(RwLock::new(given));
+    let mut watch = Watch::new(
+        table,
+        Arc::new(vault),
+        Arc::clone(&issued),
+        Periods::Shipped,
+        Some(bus.address().to_owned()),
+    )
+    .kept_in(Arc::new(Mutex::new(unplaced)));
+    let said = watch.look(after(made, 1));
+    assert_eq!(
+        heard(&said),
+        [
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
+            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name)
+        ],
+        "{said:?}"
+    );
     let again = issued.read().expect("read");
     assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
 }
