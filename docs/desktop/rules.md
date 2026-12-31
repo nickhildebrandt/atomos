@@ -2614,18 +2614,26 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     -- held by the compositor while it awaits the component, and handed on
     once the component has the keyboard --, and the search keeps the
     letters it has when it takes the keyboard's focus, selecting none.
-    They are the search's alone: where anything else takes the keyboard
-    while the component is awaited -- a question of the protected dialog,
-    the lock screen, a popup, the session leaving the front, the overview
-    left -- what was held is dropped, wiped, and never reaches it, and
-    what is typed into a question then is the question's; no key pressed
-    before a surface took the keyboard in the wait is told to it, its
-    release neither, a key a client was told of before stays its own, and
-    none is left held (the coordinator, 2026-12-29, on a held Return that
-    could have answered a question). A choice, said: what was typed for a
-    target that lost the keyboard is never handed on, so that letters
-    typed for the search after a question came and went, in the same wait,
-    are lost with the rest.
+    They are the search's alone. **Amended 2026-12-30** (attack-r33-1; the
+    block overviewkeys): no application's menu takes them -- as the
+    overview opens, every popup holding a grab but the component's own is
+    dismissed, its client told so and told the keyboard left it, and the
+    last press is spent, so that no serial of before the opening grants a
+    grab again, as at the lock and the protected dialog; while the
+    overview shows, the keyboard is a question's, the lock screen's,
+    nobody's, the component's, or a menu of its own or of the top bar
+    opened over it, never another part's or an application's. Where
+    anything else takes the keyboard while the component is awaited -- a
+    question of the protected dialog, the lock screen, the session leaving
+    the front, the overview left -- what was held is dropped, wiped, and
+    never reaches it, and what is typed into a question then is the
+    question's; no key pressed before a surface took the keyboard in the
+    wait is told to it, its release neither, a key a client was told of
+    before stays its own, and none is left held (the coordinator,
+    2026-12-29, on a held Return that could have answered a question). A
+    choice, said: what was typed for a target that lost the keyboard is
+    never handed on, so that letters typed for the search after a question
+    came and went, in the same wait, are lost with the rest.
   - **A click made on what the overview shows goes to what it shows**
     (the brief firstoverviewclick, 2026-12-29: a guest's click on the dock
     half a second after Super opened nothing; M22.751). The component's

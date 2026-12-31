@@ -25,15 +25,19 @@
 //! key's release that came after its menu was granted --, a press outside
 //! that dismisses a grab among them; the focus gone
 //! to another client, the keyboard taken by the switcher, the session away
-//! or locked, it grants nothing more, so that a client cannot steal the
-//! focus later with an old serial. A popup of the topmost grabbing popup,
-//! asking with the serial that grab was granted for, nests in it, as
-//! menus open submenus. Granted, it takes the keyboard, its client alone
-//! has the pointer, and a press anywhere else dismisses it and every popup
-//! above it. A grab asked for otherwise is refused, said with the serials
-//! that decided it, and the popup dismissed, as the protocol lets a
-//! compositor do. A popup holding the grab goes with its window, shown or
-//! not yet: no grab outlives the window it was asked over.
+//! or locked, the overview opened, it grants nothing more, so that a client
+//! cannot steal the focus later with an old serial. A popup of the topmost
+//! grabbing popup, asking with the serial that grab was granted for, nests
+//! in it, as menus open submenus. Granted, it takes the keyboard, its
+//! client alone has the pointer, and a press anywhere else dismisses it and
+//! every popup above it; the lock, a question of the protected dialog and
+//! the overview opening dismiss it too -- the overview every popup holding
+//! a grab but its own component's, so that what is typed after Super is
+//! the search's alone (attack-r33-1). A grab asked for otherwise is
+//! refused, said with the serials that decided it, and the popup
+//! dismissed, as the protocol lets a compositor do. A popup holding the
+//! grab goes with its window, shown or not yet: no grab outlives the window
+//! it was asked over.
 
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::COMPOSITOR_GRAB_REFUSED;
@@ -282,8 +286,38 @@ impl Desktop {
                     && self.window_under(&popup.popup).as_ref() == Some(root)
             })
             .collect();
-        for index in over {
-            let popup = &mut self.popups[index];
+        self.unplace_and_dismiss(&over);
+    }
+
+    /// The overview opens: every popup holding a grab -- shown, or granted
+    /// and not yet shown -- over a window other than the overview's
+    /// component's is dismissed, the topmost first, and the last press
+    /// spent, so that no client keeps the keyboard from the overview's
+    /// search by a menu, nor takes a grab again with a serial of before
+    /// (attack-r33-1), as at the lock and the protected dialog. A popup
+    /// holding none, a tooltip, stays. The keyboard is not moved here: the
+    /// opening gives it once, as it ends (`overview`).
+    pub(super) fn dismiss_grabs_at_opening(&mut self) {
+        let component = self.overview_surface();
+        let grabbing: Vec<usize> = (0..self.popups.len())
+            .rev()
+            .filter(|index| {
+                let popup = &self.popups[*index];
+                popup.grab.is_some() && self.window_under(&popup.popup) != component
+            })
+            .collect();
+        self.pressed = None;
+        self.unplace_and_dismiss(&grabbing);
+        // A popup above one dismissed goes with it, a tooltip of a menu
+        // among them.
+        self.dismiss_orphans();
+    }
+
+    /// Unplaces the popups at `indices` and tells each it is dismissed, in
+    /// the order given.
+    fn unplace_and_dismiss(&mut self, indices: &[usize]) {
+        for index in indices {
+            let popup = &mut self.popups[*index];
             popup.location = None;
             popup.grab = None;
             popup.popup.send_popup_done();
