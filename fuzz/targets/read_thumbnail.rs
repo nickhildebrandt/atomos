@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The thumbnailer's answer, read by `atomos-files-model` from a helper
+//! The thumbnailer's answer, read as Files's model reads it from a helper
 //! that decoded an image Files must not trust (decision 0139; CONTRIBUTING.md
 //! 7: every parser boundary -- a helper the image took over writes what it
 //! likes). What is checked, and nothing more:
@@ -17,11 +17,13 @@
 //!
 //! Checksums: none.
 
-use atomos_files_model::thumbnail::{self, Answer, MAXIMUM_ANSWER_LENGTH, MAXIMUM_SIZE, Request};
+use atomos_files_thumbnailer_interface::{
+    self as protocol, Answer, MAXIMUM_ANSWER_LENGTH, MAXIMUM_SIZE, Request,
+};
 
 /// One run.
 fn exercise(data: &[u8]) {
-    match thumbnail::read(data) {
+    match protocol::read(data) {
         Ok(answer) => {
             assert_eq!(answer.bytes(), data, "an answer is written as it was read");
             if let Answer::Made(made) = &answer {
@@ -48,7 +50,7 @@ fn exercise(data: &[u8]) {
     }
     let mut said = None;
     for end in 0..=data.len().min(64) {
-        match thumbnail::answer_length(&data[..end]) {
+        match protocol::answer_length(&data[..end]) {
             Ok(Some(length)) => {
                 assert!(
                     length <= MAXIMUM_ANSWER_LENGTH,

@@ -37,8 +37,9 @@ name = "confined"
 # The layers the helper lays before it reads a byte of the image, and its
 # list of system calls (decision 0139).
 atomos-confinement = { workspace = true }
-# The protocol the helper answers in, which Files's model asks in.
-atomos-files-model = { workspace = true }
+# The protocol the helper answers in, which Files's model asks in: a
+# crate of its own, so that the helper links nothing of the model.
+atomos-files-thumbnailer-interface = { workspace = true }
 # A photo's orientation, read by the one reader of a picture's metadata
 # (decision 0233), so that a thumbnail turns a photo as the Image Viewer
 # does.
