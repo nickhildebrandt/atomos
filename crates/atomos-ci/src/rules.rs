@@ -2014,6 +2014,7 @@ mod tests {
                     krate: Some("atomos-files".to_owned()),
                     program: "window".to_owned(),
                     test: Some((*test).to_owned()),
+                    unrepeated: None,
                 })
                 .collect(),
             foreign: Vec::new(),
