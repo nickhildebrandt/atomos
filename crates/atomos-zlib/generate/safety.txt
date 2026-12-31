@@ -1,0 +1,8 @@
+#[link(name = "z")]
+// SAFETY: ZL-1. Declaring a foreign function is unsafe because the compiler
+// cannot check it against the library; these declarations are bindgen's
+// translation of zlib's own headers, whose interface libz.so.1 keeps --
+// zlib's and zlib-rs's, which is built to it -- and `inflateInit2_` and
+// `deflateInit2_` are handed the header's version and the structure's size,
+// by which the library refuses another. Each call made through them is an
+// `unsafe` block of its own, with its own comment.

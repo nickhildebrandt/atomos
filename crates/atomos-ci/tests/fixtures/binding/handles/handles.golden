@@ -574,6 +574,191 @@ impl FxSessionRef<'_> {
     }
 }
 
+/// A `fx_stream`, for its use `reading`, in storage of the owner's own, at one address from its
+/// initialisation by `fx_stream_read_open` to its clearing by `fx_stream_read_close` when the
+/// owner is dropped.
+#[derive(Debug)]
+pub(crate) struct FxStreamReading {
+    /// The object, live while the owner is.
+    object: ::core::ptr::NonNull<super::ffi::fx_stream>,
+}
+
+impl FxStreamReading {
+    /// A `fx_stream` holding `value`, initialised in place by `fx_stream_read_open` with the
+    /// arguments after it, in storage of the owner's own.
+    ///
+    /// # Errors
+    ///
+    /// What `fx_stream_read_open` answers where it answers other than `0`: the
+    /// storage goes uncleared, the library having made nothing in it to clear.
+    ///
+    /// # Safety
+    ///
+    /// `value` and the arguments are as `fx_stream_read_open` asks of them, and what their
+    /// pointers reach lives for as long as the owner does.
+    // SAFETY: FX-1: the caller vouches for `value` and the arguments; the owner
+    // holds the storage, initialised, and nothing else.
+    pub(in crate::raw) unsafe fn new(
+        value: super::ffi::fx_stream,
+        window_bits: ::core::ffi::c_int,
+    ) -> ::core::result::Result<Self, ::core::ffi::c_int> {
+        let object = ::core::ptr::NonNull::from(::std::boxed::Box::leak(
+            ::std::boxed::Box::new(value),
+        ));
+        // SAFETY: FX-1: `object` is storage of the owner's own holding `value`,
+        // which stays at its address until the owner is dropped;
+        // `fx_stream_read_open` initialises the value there with the arguments
+        // the caller vouches for.
+        let answer = unsafe { super::ffi::fx_stream_read_open(object.as_ptr(), window_bits) };
+        if answer == 0 {
+            return Ok(Self { object });
+        }
+        // SAFETY: FX-1: the box leaked above, taken back once, here:
+        // `fx_stream_read_open` answered a failure, and the library made
+        // nothing in it to clear.
+        drop(unsafe { ::std::boxed::Box::<super::ffi::fx_stream>::from_raw(object.as_ptr()) });
+        Err(answer)
+    }
+
+    /// The object's pointer, still the owner's.
+    pub(in crate::raw) fn as_ptr(&self) -> *mut super::ffi::fx_stream {
+        self.object.as_ptr()
+    }
+
+    /// The object, lent for as long as the owner lives.
+    pub(crate) fn borrowed(&self) -> FxStreamReadingRef<'_> {
+        FxStreamReadingRef {
+            object: self.object,
+            lent: ::core::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for FxStreamReading {
+    fn drop(&mut self) {
+        // SAFETY: FX-1: the value was initialised by `fx_stream_read_open` when
+        // the owner was made, and is cleared once, here, by
+        // `fx_stream_read_close`.
+        unsafe { super::ffi::fx_stream_read_close(self.object.as_ptr()) };
+        // SAFETY: FX-1: the storage is the box `new` let go of, holding a
+        // `fx_stream` at this address, taken back once, here, after the library
+        // cleared the value: nothing reads it after.
+        let storage = unsafe { ::std::boxed::Box::from_raw(self.object.as_ptr()) };
+        drop(storage);
+    }
+}
+
+/// A `fx_stream` lent by its owner, for no longer than the owner lives.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FxStreamReadingRef<'a> {
+    /// The object, live while the borrow is.
+    object: ::core::ptr::NonNull<super::ffi::fx_stream>,
+    /// The borrow of the owner.
+    lent: ::core::marker::PhantomData<&'a ()>,
+}
+
+impl FxStreamReadingRef<'_> {
+    /// The object's pointer, live for the borrow.
+    pub(in crate::raw) fn as_ptr(self) -> *mut super::ffi::fx_stream {
+        self.object.as_ptr()
+    }
+}
+
+// SAFETY: FX-8: Fixture lets a `fx_stream` be used on another thread than the
+// one that made it, as the line of handles.list cites; the owner holds nothing
+// else bound to a thread.
+unsafe impl Send for FxStreamReading {}
+
+/// A `fx_stream`, for its use `writing`, in storage of the owner's own, at one address from its
+/// initialisation by `fx_stream_open` to its clearing by `fx_stream_close` when the
+/// owner is dropped.
+#[derive(Debug)]
+pub(crate) struct FxStreamWriting {
+    /// The object, live while the owner is.
+    object: ::core::ptr::NonNull<super::ffi::fx_stream>,
+}
+
+impl FxStreamWriting {
+    /// A `fx_stream` holding `value`, initialised in place by `fx_stream_open` with the
+    /// arguments after it, in storage of the owner's own.
+    ///
+    /// # Errors
+    ///
+    /// What `fx_stream_open` answers where it answers other than `0`: the
+    /// storage goes uncleared, the library having made nothing in it to clear.
+    ///
+    /// # Safety
+    ///
+    /// `value` and the arguments are as `fx_stream_open` asks of them, and what their
+    /// pointers reach lives for as long as the owner does.
+    // SAFETY: FX-1: the caller vouches for `value` and the arguments; the owner
+    // holds the storage, initialised, and nothing else.
+    pub(in crate::raw) unsafe fn new(
+        value: super::ffi::fx_stream,
+        level: ::core::ffi::c_int,
+        name: *const ::core::ffi::c_char,
+    ) -> ::core::result::Result<Self, ::core::ffi::c_int> {
+        let object = ::core::ptr::NonNull::from(::std::boxed::Box::leak(
+            ::std::boxed::Box::new(value),
+        ));
+        // SAFETY: FX-1: `object` is storage of the owner's own holding `value`,
+        // which stays at its address until the owner is dropped;
+        // `fx_stream_open` initialises the value there with the arguments the
+        // caller vouches for.
+        let answer = unsafe { super::ffi::fx_stream_open(object.as_ptr(), level, name) };
+        if answer == 0 {
+            return Ok(Self { object });
+        }
+        // SAFETY: FX-1: the box leaked above, taken back once, here:
+        // `fx_stream_open` answered a failure, and the library made nothing in
+        // it to clear.
+        drop(unsafe { ::std::boxed::Box::<super::ffi::fx_stream>::from_raw(object.as_ptr()) });
+        Err(answer)
+    }
+
+    /// The object's pointer, still the owner's.
+    pub(in crate::raw) fn as_ptr(&self) -> *mut super::ffi::fx_stream {
+        self.object.as_ptr()
+    }
+
+    /// The object, lent for as long as the owner lives.
+    pub(crate) fn borrowed(&self) -> FxStreamWritingRef<'_> {
+        FxStreamWritingRef {
+            object: self.object,
+            lent: ::core::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for FxStreamWriting {
+    fn drop(&mut self) {
+        // SAFETY: FX-1: the value was initialised by `fx_stream_open` when the
+        // owner was made, and is cleared once, here, by `fx_stream_close`.
+        unsafe { super::ffi::fx_stream_close(self.object.as_ptr()) };
+        // SAFETY: FX-1: the storage is the box `new` let go of, holding a
+        // `fx_stream` at this address, taken back once, here, after the library
+        // cleared the value: nothing reads it after.
+        let storage = unsafe { ::std::boxed::Box::from_raw(self.object.as_ptr()) };
+        drop(storage);
+    }
+}
+
+/// A `fx_stream` lent by its owner, for no longer than the owner lives.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FxStreamWritingRef<'a> {
+    /// The object, live while the borrow is.
+    object: ::core::ptr::NonNull<super::ffi::fx_stream>,
+    /// The borrow of the owner.
+    lent: ::core::marker::PhantomData<&'a ()>,
+}
+
+impl FxStreamWritingRef<'_> {
+    /// The object's pointer, live for the borrow.
+    pub(in crate::raw) fn as_ptr(self) -> *mut super::ffi::fx_stream {
+        self.object.as_ptr()
+    }
+}
+
 /// An owned `fx_surface` of a `fx_bus`: released once through its parent by
 /// `fx_surface_destroy` when the owner is dropped. It holds a further reference of its parent, so that it
 /// never outlives it.
@@ -724,7 +909,7 @@ unsafe impl Send for FxWindow<'_> {}
 
 #[cfg(test)]
 mod tests {
-    /// Verifies: FX-2, FX-7, FX-3, FX-5, FX-6. Technique: decision-table. Oracle: specification -- each
+    /// Verifies: FX-2, FX-7, FX-3, FX-5, FX-8, FX-6. Technique: decision-table. Oracle: specification -- each
     /// owner and borrowed form is `Send` and `Sync` as its line of handles.list
     /// says, which the compiler holds: a call below does not compile where a
     /// type lacks its verdict; a type the list gives none is neither, by the
@@ -746,6 +931,7 @@ mod tests {
         send::<super::FxKeyRef<'static>>();
         sync::<super::FxKeyRef<'static>>();
         send::<super::FxNumber>();
+        send::<super::FxStreamReading>();
         send::<super::FxSurface>();
         send::<super::FxWindow<'static>>();
     }

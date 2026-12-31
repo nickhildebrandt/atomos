@@ -5,8 +5,9 @@
 //! encoder of atomos, and nothing that decodes. The C libraries beneath are
 //! the ones atomos links (decision 0039 as amended by decision 0300):
 //! zlib's and libbz2's C interfaces built from their Rust ports, zlib-rs and
-//! libbz2-rs, liblzma and libzstd; Brotli is encoded by the `brotli` crate
-//! (decision 0237).
+//! libbz2-rs, each through atomos's own binding of it (`atomos-zlib`,
+//! `atomos-bzip2`, decision 0422), liblzma and libzstd; Brotli is encoded by
+//! the `brotli` crate (decision 0237).
 //!
 //! The crates of those libraries each hold a decoder beside their encoder.
 //! A crate that writes compressed streams and must decode none -- the
@@ -194,19 +195,206 @@ mod library {
         }
     }
 
-    #[cfg(feature = "deflate")]
-    impl Begin for super::Gzip {
-        type Stream<W: Write> = flate2::write::GzEncoder<W>;
+    /// The room a stream of atomos's own bindings -- zlib's, libbzip2's --
+    /// is compressed into at a call, written out after it: deflate's
+    /// largest stored block, 65,535 bytes, and its header, twice over, so
+    /// that a stream of level 0 is cut into blocks by zlib alone, as its
+    /// own `compress2()` cuts it, and never by the room.
+    #[cfg(any(feature = "bzip2", feature = "deflate"))]
+    const ROOM: usize = 128 << 10;
 
+    /// A compressor of atomos's own bindings, as [`Compressing`] drives it.
+    #[cfg(any(feature = "bzip2", feature = "deflate"))]
+    pub trait Compressor {
+        /// One call: as much of `input` as compresses into `output`,
+        /// finishing the stream where `finish` -- the bytes it took, the
+        /// bytes it wrote, and whether the stream ended.
+        fn step(
+            &mut self,
+            input: &[u8],
+            output: &mut [u8],
+            finish: bool,
+        ) -> (usize, usize, Result<bool, io::Error>);
+
+        /// What the stream's container writes after its end: gzip's
+        /// trailer, nothing for the others.
+        fn trailer(&self) -> Vec<u8> {
+            Vec::new()
+        }
+    }
+
+    /// A stream of atomos's own bindings being compressed into `W`: what
+    /// each call makes written out after it, through room of [`ROOM`]
+    /// bytes, and the stream's end -- the library's and its container's --
+    /// written by its end alone.
+    #[cfg(any(feature = "bzip2", feature = "deflate"))]
+    pub struct Compressing<W, C> {
+        /// What the stream is written into.
+        writer: W,
+        /// The library's compressor.
+        compressor: C,
+        /// The room each call writes into.
+        room: Box<[u8]>,
+    }
+
+    #[cfg(any(feature = "bzip2", feature = "deflate"))]
+    impl<W: Write, C: Compressor> Compressing<W, C> {
+        /// `compressor` into `writer`.
+        fn new(writer: W, compressor: C) -> Self {
+            Self {
+                writer,
+                compressor,
+                room: vec![0; ROOM].into_boxed_slice(),
+            }
+        }
+
+        /// One call over `input`, what it made written out: the bytes it
+        /// took, and whether the stream ended.
+        fn step(&mut self, input: &[u8], finish: bool) -> Result<(usize, bool), io::Error> {
+            let (read, written, ended) = self.compressor.step(input, &mut self.room, finish);
+            self.writer.write_all(&self.room[..written])?;
+            Ok((read, ended?))
+        }
+
+        /// The stream ended -- the library's end, then its container's --
+        /// and what it was written into.
+        fn finish(mut self) -> Result<W, io::Error> {
+            while !self.step(&[], true)?.1 {}
+            self.writer.write_all(&self.compressor.trailer())?;
+            self.writer.flush()?;
+            Ok(self.writer)
+        }
+    }
+
+    /// Said by its method alone: the library's state is its own.
+    #[cfg(any(feature = "bzip2", feature = "deflate"))]
+    impl<W, C> std::fmt::Debug for Compressing<W, C> {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.debug_tuple("Compressing").finish_non_exhaustive()
+        }
+    }
+
+    #[cfg(any(feature = "bzip2", feature = "deflate"))]
+    impl<W: Write, C: Compressor> Write for Compressing<W, C> {
+        fn write(&mut self, bytes: &[u8]) -> Result<usize, io::Error> {
+            if bytes.is_empty() {
+                return Ok(0);
+            }
+            // A call that took nothing filled the room, now written out.
+            loop {
+                let (read, _) = self.step(bytes, false)?;
+                if read > 0 {
+                    return Ok(read);
+                }
+            }
+        }
+
+        /// Flushed by its end alone, as every compressed stream of the
+        /// crate is.
+        fn flush(&mut self) -> Result<(), io::Error> {
+            Ok(())
+        }
+    }
+
+    /// zlib's deflater of `framing` at `level`, checked first.
+    #[cfg(feature = "deflate")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "zlib's deflater through atomos-zlib, this crate's alone (C-TECHNOLOGIES-1): \
+                  the owner table grants this file"
+    )]
+    fn deflater(
+        framing: atomos_zlib::Framing,
+        level: u32,
+        method: &str,
+    ) -> Result<atomos_zlib::Deflate, io::Error> {
+        atomos_zlib::Deflate::new(framing, within(level, 0..=9, method)?).map_err(io::Error::other)
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Compressor for atomos_zlib::Deflate {
+        fn step(
+            &mut self,
+            input: &[u8],
+            output: &mut [u8],
+            finish: bool,
+        ) -> (usize, usize, Result<bool, io::Error>) {
+            let step = self.deflate(input, output, finish);
+            (
+                step.read,
+                step.written,
+                step.ended.map_err(io::Error::other),
+            )
+        }
+    }
+
+    /// A gzip member's raw deflate stream, and the CRC-32 and the length of
+    /// what it holds, which its trailer says (RFC 1952 section 2.3.1).
+    #[cfg(feature = "deflate")]
+    #[derive(Debug)]
+    pub struct GzipMember {
+        /// zlib's raw deflater.
+        deflate: atomos_zlib::Deflate,
+        /// The CRC-32 of what it took.
+        crc: u32,
+        /// Its length.
+        length: u64,
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Compressor for GzipMember {
         #[expect(
             clippy::disallowed_methods,
-            reason = "zlib's gzip encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
-                      grants this file"
+            reason = "zlib's own crc32() for gzip's member trailer, this crate's alone (decision \
+                      0234 as amended 2026-12-31): the owner table grants this file"
         )]
-        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
-            Ok(flate2::write::GzEncoder::new(
+        fn step(
+            &mut self,
+            input: &[u8],
+            output: &mut [u8],
+            finish: bool,
+        ) -> (usize, usize, Result<bool, io::Error>) {
+            let (read, written, ended) = self.deflate.step(input, output, finish);
+            self.crc = atomos_zlib::crc32(self.crc, &input[..read]);
+            self.length += read as u64;
+            (read, written, ended)
+        }
+
+        fn trailer(&self) -> Vec<u8> {
+            // ISIZE, the length modulo 2^32: its four bytes of least weight.
+            let length = self.length.to_le_bytes();
+            [&self.crc.to_le_bytes()[..], &length[..4]].concat()
+        }
+    }
+
+    /// gzip's member header (RFC 1952 section 2.3), as zlib's own gzip
+    /// writer lays it -- no name, no time -- its operating system
+    /// "unknown", 255: CM 8, deflate; XFL 2 for the slowest level, 9, and 4
+    /// for the fastest, 0 and 1, as zlib's `deflate()` says them.
+    #[cfg(feature = "deflate")]
+    fn gzip_header(level: u32) -> [u8; 10] {
+        let fastest = match level {
+            9 => 2,
+            0 | 1 => 4,
+            _ => 0,
+        };
+        [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, fastest, 255]
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Begin for super::Gzip {
+        type Stream<W: Write> = Compressing<W, GzipMember>;
+
+        fn begin<W: Write>(self, mut writer: W) -> Result<Self::Stream<W>, io::Error> {
+            let deflate = deflater(atomos_zlib::Framing::Gzip, self.0, "gzip")?;
+            writer.write_all(&gzip_header(self.0))?;
+            Ok(Compressing::new(
                 writer,
-                flate2::Compression::new(within(self.0, 0..=9, "gzip")?),
+                GzipMember {
+                    deflate,
+                    crc: 0,
+                    length: 0,
+                },
             ))
         }
 
@@ -217,18 +405,11 @@ mod library {
 
     #[cfg(feature = "deflate")]
     impl Begin for super::Zlib {
-        type Stream<W: Write> = flate2::write::ZlibEncoder<W>;
+        type Stream<W: Write> = Compressing<W, atomos_zlib::Deflate>;
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "zlib's zlib encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
-                      grants this file"
-        )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
-            Ok(flate2::write::ZlibEncoder::new(
-                writer,
-                flate2::Compression::new(within(self.0, 0..=9, "zlib")?),
-            ))
+            let deflate = deflater(atomos_zlib::Framing::Zlib, self.0, "zlib")?;
+            Ok(Compressing::new(writer, deflate))
         }
 
         fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
@@ -238,18 +419,11 @@ mod library {
 
     #[cfg(feature = "deflate")]
     impl Begin for super::Deflate {
-        type Stream<W: Write> = flate2::write::DeflateEncoder<W>;
+        type Stream<W: Write> = Compressing<W, atomos_zlib::Deflate>;
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "zlib's raw deflate encoder, this crate's alone (C-TECHNOLOGIES-1): the owner \
-                      table grants this file"
-        )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
-            Ok(flate2::write::DeflateEncoder::new(
-                writer,
-                flate2::Compression::new(within(self.0, 0..=9, "deflate")?),
-            ))
+            let deflate = deflater(atomos_zlib::Framing::Raw, self.0, "deflate")?;
+            Ok(Compressing::new(writer, deflate))
         }
 
         fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
@@ -258,19 +432,35 @@ mod library {
     }
 
     #[cfg(feature = "bzip2")]
+    impl Compressor for atomos_bzip2::Compress {
+        fn step(
+            &mut self,
+            input: &[u8],
+            output: &mut [u8],
+            finish: bool,
+        ) -> (usize, usize, Result<bool, io::Error>) {
+            let step = self.compress(input, output, finish);
+            (
+                step.read,
+                step.written,
+                step.ended.map_err(io::Error::other),
+            )
+        }
+    }
+
+    #[cfg(feature = "bzip2")]
     impl Begin for super::Bzip2 {
-        type Stream<W: Write> = bzip2::write::BzEncoder<W>;
+        type Stream<W: Write> = Compressing<W, atomos_bzip2::Compress>;
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "libbz2's encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
-                      grants this file"
+            reason = "libbzip2's compressor through atomos-bzip2, this crate's alone \
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
-            Ok(bzip2::write::BzEncoder::new(
-                writer,
-                bzip2::Compression::new(within(self.0, 1..=9, "bzip2")?),
-            ))
+            let level = within(self.0, 1..=9, "bzip2")?;
+            let compress = atomos_bzip2::Compress::new(level).map_err(io::Error::other)?;
+            Ok(Compressing::new(writer, compress))
         }
 
         fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {

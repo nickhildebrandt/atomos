@@ -73,6 +73,65 @@ const EXTERN_BLOCK: &str = "unsafe extern \"C\" {";
 /// A callback's type, as bindgen writes it.
 const CALLBACK: &str = "unsafe extern \"C\" fn";
 
+/// The width rustfmt breaks a longer line at: its default `max_width`.
+const WIDTH: usize = 100;
+
+/// A line of one callback's type, opened around it. rustfmt keeps a comment
+/// above the line only where the line begins its item: one longer than
+/// [`WIDTH`] it breaks after the item's `=` or `:`, and a type alone on its
+/// line, after a break bindgen made, it joins or leaves there -- in both the
+/// comment above the line would no longer stand directly above the `unsafe`
+/// it is for, or rustfmt drops it. So the type is opened as rustfmt lays a
+/// longer one out, the comment inside its `Option<`, which closes on a line
+/// of its own.
+struct Opened<'a> {
+    /// The line up to and with `Option<`.
+    head: &'a str,
+    /// The callback's type, from its `unsafe extern "C" fn`.
+    inner: &'a str,
+    /// The `>` that closes the `Option`, and what follows it.
+    tail: &'a str,
+}
+
+/// `line` opened around its callback's type, where it holds one inside an
+/// `Option<...>` it ends with, and is longer than [`WIDTH`] or begins with
+/// the type.
+fn opened(line: &str) -> Option<Opened<'_>> {
+    const OPTION: &str = "Option<";
+    let start = line.find(CALLBACK)?;
+    let head = &line[..start];
+    let alone = head.trim_start().starts_with("::");
+    if !head.ends_with(OPTION) || !(alone || line.len() > WIDTH) {
+        return None;
+    }
+    let close = line.rfind('>').filter(|close| *close > start)?;
+    let tail = &line[close..];
+    matches!(tail, ">;" | ">,").then(|| Opened {
+        head,
+        inner: &line[start..close],
+        tail,
+    })
+}
+
+/// `line`, and above a callback's type in it the line `callback`, its
+/// `SAFETY:` comment: directly above the line, or inside the type where
+/// rustfmt would break or join the line ([`opened`]).
+fn commented(line: String, callback: &str) -> Vec<String> {
+    if !line.contains(CALLBACK) {
+        return vec![line];
+    }
+    let indent = &line[..line.len() - line.trim_start().len()];
+    match opened(&line) {
+        Some(opened) => vec![
+            opened.head.to_owned(),
+            format!("{indent}    {callback}"),
+            format!("{indent}    {},", opened.inner),
+            format!("{indent}{}", opened.tail),
+        ],
+        None => vec![format!("{indent}{callback}"), line],
+    }
+}
+
 /// The C library's structure behind a `va_list`, as bindgen names it.
 const VA_LIST_TAG: &str = "__va_list_tag";
 
@@ -973,11 +1032,7 @@ pub fn annotated(
             }
         }
         out.append(&mut pending);
-        if line.contains(CALLBACK) {
-            let indent = &line[..line.len() - line.trim_start().len()];
-            out.push(format!("{indent}{callback}"));
-        }
-        out.push(line);
+        out.extend(commented(line, &callback));
         number += 1;
     }
     if !pending.is_empty() {
@@ -1207,7 +1262,7 @@ mod tests {
 
     use super::{
         Directories, Made, Places, Said, Unannotated, annotated, declared, defined, derived,
-        header, item, kept_as_written, renamed, unsaid, va_listed,
+        header, item, kept_as_written, opened, renamed, unsaid, va_listed,
     };
     use crate::binding::generator::List;
     use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
@@ -1791,6 +1846,73 @@ mod tests {
              \x20   pub fn pam_end(pamh: *mut pam_handle_t) -> ::std::os::raw::c_int;\n\
              }\n";
         assert_eq!(written.as_deref(), Ok(expected));
+    }
+
+    /// Verifies: REQ-CI-640. Technique: boundary, a callback's type on a
+    /// line of 100 bytes and on one of 101, and alone on its line after a
+    /// break. Oracle: rustfmt's default width and its layout of a type alias
+    /// -- the longer line and the lone type are opened as rustfmt lays out a
+    /// longer type, the comment directly above its `unsafe`; the shorter
+    /// line that begins its item stays one line, under it.
+    #[test]
+    fn a_callback_s_type_rustfmt_would_break_is_opened_around_its_comment() {
+        let line = |name: &str| {
+            format!(
+                "pub type {name} = ::core::option::Option<unsafe extern \"C\" fn(opaque: voidpf, items: uInt) -> voidpf>;"
+            )
+        };
+        let short = line("free");
+        let long = line("frees");
+        assert_eq!((short.len(), long.len()), (100, 101));
+        assert!(opened(&short).is_none());
+        let index = [
+            indexed("free", "/usr/include/security/_pam_types.h:81:19", false),
+            indexed("frees", "/usr/include/security/_pam_types.h:82:19", false),
+            indexed("pam_end", "/usr/include/security/pam_appl.h:33:12", false),
+        ]
+        .join("\n");
+        // The one block of foreign declarations every binding holds.
+        let block = "unsafe extern \"C\" {\n    pub fn pam_end(pamh: *mut ::core::ffi::c_void) -> ::core::ffi::c_int;\n}\n";
+        let written = |body: &str| {
+            annotated(
+                &PAM,
+                &system(&PAM),
+                &Said {
+                    body: &format!("{body}{block}"),
+                    index: &index,
+                    defines: DEFINES,
+                },
+                "",
+                "",
+                &List::default(),
+            )
+        };
+        let comment =
+            "// SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.";
+        let kept = written(&format!("{short}\n")).expect("annotated");
+        assert!(kept.contains(&format!("{comment}\n{short}\n")), "{kept}");
+        let laid = written(&format!("{long}\n")).expect("annotated");
+        assert!(
+            laid.contains(&format!(
+                "pub type frees = ::core::option::Option<\n    {comment}\n    \
+                 unsafe extern \"C\" fn(opaque: voidpf, items: uInt) -> voidpf,\n>;\n"
+            )),
+            "{laid}"
+        );
+        let broken = written(
+            "pub type free =\n    ::core::option::Option<unsafe extern \"C\" fn(opaque: voidpf) -> voidpf>;\n",
+        )
+        .expect("annotated");
+        assert!(
+            broken.contains(&format!(
+                "pub type free =\n    ::core::option::Option<\n        {comment}\n        \
+                 unsafe extern \"C\" fn(opaque: voidpf) -> voidpf,\n    >;\n"
+            )),
+            "{broken}"
+        );
+        assert!(
+            opened("    pub field: ::core::option::Option<unsafe extern \"C\" fn()>,").is_none()
+        );
     }
 
     /// Verifies: REQ-CI-640. Technique: a worked example of a binding of

@@ -21,8 +21,9 @@
 //!   stream's end, the pieces end where the stream does.
 //!
 //! Checksums: the CRC32 and the length that end each gzip member and the
-//! CRC16 of a gzip header that flags one, which flate2 checks; the Adler-32
-//! that ends a zlib stream, which zlib checks. Raw deflate carries none.
+//! CRC16 of a gzip header that flags one; the Adler-32 that ends a zlib
+//! stream -- each checked by zlib itself, through atomos-zlib. Raw deflate
+//! carries none.
 
 use std::io::Read as _;
 
