@@ -68,6 +68,8 @@ END {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
     use super::super::tests::{
         MONDAY, Machine, backed_up, days_after, fetched, pulled, site, snapshotted, told,
     };
@@ -76,30 +78,11 @@ mod tests {
     const PARENT: &str = "backups/atomos-backups/files/data/srv";
 
     /// The name a clock standing at `seconds` gives a snapshot, its moment
-    /// alone (`YYYYMMDDTHHMMSSZ`, UTC): the day by H. Hinnant's
-    /// `civil_from_days`, held to the one reader of moments, which reads it
-    /// back as the same second.
+    /// alone (`YYYYMMDDTHHMMSSZ`, UTC): as the one writer of the spelling
+    /// writes it, by jiff's calendar (decision 0107), held to the one reader
+    /// of moments, which reads it back as the same second.
     fn named(seconds: u64) -> String {
-        let (days, second) = (seconds / 86_400, seconds % 86_400);
-        let shifted = days + 719_468;
-        let era = shifted / 146_097;
-        let of_era = shifted - era * 146_097;
-        let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-        let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-        let shifted_month = (5 * of_year + 2) / 153;
-        let day = of_year - (153 * shifted_month + 2) / 5 + 1;
-        let month = if shifted_month < 10 {
-            shifted_month + 3
-        } else {
-            shifted_month - 9
-        };
-        let year = year_of_era + era * 400 + u64::from(month <= 2);
-        let moment = format!(
-            "{year:04}{month:02}{day:02}T{:02}{:02}{:02}Z",
-            second / 3600,
-            second % 3600 / 60,
-            second % 60
-        );
+        let moment = atomos_engine::moment::stamped(UNIX_EPOCH + Duration::from_secs(seconds));
         assert_eq!(
             atomos_backup_moment::Moment::of_snapshot(&format!("atomos-{moment}"))
                 .map(|read| read.seconds()),

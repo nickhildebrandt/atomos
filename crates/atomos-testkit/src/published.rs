@@ -786,6 +786,7 @@ fn worded(status: u16, fields: &[(&str, &str)], body: Vec<u8>) -> Answer {
 ///
 /// If `listed` is no text, or names no release's time.
 fn releases_moved(listed: &[u8], at: jiff::Timestamp) -> Vec<u8> {
+    // The milliseconds of a whole day the times move by.
     const DAY: i64 = 86_400_000;
     const TIME: &str = "\"time\":";
     let text = std::str::from_utf8(listed).expect("a listing of text");
@@ -802,8 +803,13 @@ fn releases_moved(listed: &[u8], at: jiff::Timestamp) -> Vec<u8> {
         .map(|(time, _)| *time)
         .max()
         .expect("a release");
-    let yesterday = at.as_millisecond().div_euclid(DAY) - 1;
-    let moved = (yesterday - newest.div_euclid(DAY)) * DAY;
+    // The days between, jiff's calendar's (decision 0107): the date in UTC
+    // the newest release came out on, and the day before `at`'s.
+    let date = |moment: jiff::Timestamp| jiff::tz::Offset::UTC.to_datetime(moment).date();
+    let newest = jiff::Timestamp::from_millisecond(newest).expect("a release's time jiff holds");
+    let yesterday = date(at).yesterday().expect("a day before the one asked at");
+    let days = (yesterday - date(newest)).get_days();
+    let moved = i64::from(days) * DAY;
     let mut written = first.to_owned();
     for (time, rest) in timed {
         written.push_str(TIME);

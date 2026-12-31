@@ -145,9 +145,13 @@ fn elevation_at(seconds: f64, place: Coordinates) -> f64 {
             - 0.5 * y * y * (4.0 * longitude).sin()
             - 1.25 * eccentricity * eccentricity * (2.0 * anomaly).sin())
         .to_degrees();
-    let minutes_of_day = seconds.rem_euclid(DAY_SECONDS) / 60.0;
+    // The true solar time, in minutes of its day: the minutes since the
+    // epoch, a midnight of UT, moved by the equation of time and the
+    // longitude, within the day by its own remainder -- the whole days
+    // since the epoch fall away with it, so no time of day of the clock is
+    // counted here.
     let solar_minutes =
-        (minutes_of_day + equation_of_time + 4.0 * place.longitude).rem_euclid(1_440.0);
+        (seconds / 60.0 + equation_of_time + 4.0 * place.longitude).rem_euclid(1_440.0);
     let hour_angle = (solar_minutes / 4.0 - 180.0).to_radians();
     let latitude = place.latitude.to_radians();
     let sine =

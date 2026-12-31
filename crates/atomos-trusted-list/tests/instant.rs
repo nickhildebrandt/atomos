@@ -25,8 +25,8 @@ fn days_in(year: i64, month: u8) -> u8 {
 }
 
 /// The year, the month and the day `instant` writes at midnight, read from
-/// its text apart from the writer: `YYYY-MM-DDT00:00:00Z`, the year of any
-/// width and sign.
+/// its text apart from the writer: `YYYY-MM-DDT00:00:00Z`, the year one
+/// of the four digits the writer writes a date with.
 fn date(instant: Instant) -> (i64, u8, u8) {
     let text = instant.to_string();
     let parsed = text.strip_suffix("T00:00:00Z").and_then(|date| {
@@ -127,21 +127,23 @@ fn each_date_the_callers_meet_is_its_day_and_back() {
     }
 }
 
-/// Verifies: M3.336. Technique: boundary values of the count -- the first
-/// and the last instant an `i64` of seconds holds, far past the years jiff's
-/// calendar has. Oracle: the two ends' dates as Howard Hinnant's day count
-/// gives their days (chrono's `DateTime` the same), and their times of day
-/// by the seconds' remainder.
+/// Verifies: M3.336, M3.376. Technique: boundary values of the count --
+/// the second before the first and after the last instant of the four-digit
+/// years, and the first and the last instant an `i64` of seconds holds.
+/// Oracle: RFC 3339, which writes a year of four digits alone -- what lies
+/// beyond is written as the count it is, which no reader takes for a date.
 #[test]
-fn the_ends_of_a_count_are_dates() {
-    assert_eq!(
-        Instant(i64::MAX).to_string(),
-        "292277026596-12-04T15:30:07Z"
-    );
-    assert_eq!(
-        Instant(i64::MIN).to_string(),
-        "-292277022657-01-27T08:29:52Z"
-    );
+fn an_instant_beyond_the_four_digit_years_is_written_as_its_count() {
+    for (seconds, text) in [
+        (-62_167_219_201, "-62167219201 s from 1970-01-01T00:00:00Z"),
+        (253_402_300_800, "253402300800 s from 1970-01-01T00:00:00Z"),
+        (i64::MAX, "9223372036854775807 s from 1970-01-01T00:00:00Z"),
+        (i64::MIN, "-9223372036854775808 s from 1970-01-01T00:00:00Z"),
+    ] {
+        let instant = Instant(seconds);
+        assert_eq!(instant.to_string(), text, "{seconds}");
+        assert!(Instant::parsed(&instant.to_string()).is_err(), "{seconds}");
+    }
 }
 
 proptest! {
@@ -156,11 +158,11 @@ proptest! {
     }
 
     /// Verifies: M3.336. Technique: property-based testing over every day
-    /// an `i64` of seconds counts, far past the years jiff's calendar has.
-    /// Oracle: the calendar's rule -- a month 1 to 12, a day of it, and the
-    /// next day's date the day after this one's.
+    /// of the four-digit years, 0000-01-01 to 9999-12-30 and the day after
+    /// each. Oracle: the calendar's rule -- a month 1 to 12, a day of it,
+    /// and the next day's date the day after this one's.
     #[test]
-    fn every_day_of_a_count_of_seconds_is_a_date(days in (i64::MIN / DAY)..(i64::MAX / DAY)) {
+    fn every_day_of_the_four_digit_years_is_a_date(days in -719_528_i64..2_932_896) {
         let (year, month, day) = date(Instant(days * DAY));
         prop_assert!((1..=12).contains(&month));
         prop_assert!((1..=days_in(year, month)).contains(&day));
