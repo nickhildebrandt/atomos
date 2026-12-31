@@ -544,6 +544,14 @@ pub(crate) fn read_and_planned(
     // build cannot read is found by reading it, the way the build will, and a
     // "valid" above that error would be the one line a script looks for.
     let registry = atomos_modules::registry().context("building the module registry")?;
+    // A command whose service the image does not run is refused as the
+    // build refuses it, at the line that brought it (decision 0409 point 7).
+    let runs: Vec<&'static atomos_programs::Program> = registry
+        .runs(config)
+        .into_iter()
+        .map(|run| run.program)
+        .collect();
+    atomos_config::commands::held(config, &display, &runs)?;
     let sources = crate::program::sources_beside(place.file());
     // Against no material: validating makes no key, because a command that
     // reads a configuration should not leave a private key on the disk. A
@@ -661,8 +669,7 @@ pub(crate) fn validate(
     let claims = config.claims();
     let mut summary = Summary::new("Configuration valid");
     summary.row(["File", display.as_str()]);
-    let name = config.name.value.to_string();
-    summary.row(["Name", name.as_str()]);
+    summary.row(["Name", &config.name.value.to_string()]);
     if let Some(description) = &config.description {
         summary.row(["Description", description.value.as_str()]);
     }
@@ -678,6 +685,9 @@ pub(crate) fn validate(
     // is said with why, never silently: a module nothing in the file asked
     // for is one somebody reads about here first.
     pulled(&mut summary, &modules);
+    // The commands the image carries are said with why, as what the
+    // modules pull in is (decision 0409 point 7).
+    commands(&mut summary, &atomos_config::commands::carried(config));
 
     if show_plan {
         summary.section("Build plan");
@@ -807,6 +817,30 @@ fn pulled(summary: &mut Summary, modules: &atomos_modulekit::instances::Instance
     }
 }
 
+/// The commands the image carries, each as a person types it -- `atomos
+/// <noun>`, and each name of its own -- with why: the apps that recommend
+/// it (decision 0409 point 7). Nothing where it carries none.
+fn commands(summary: &mut Summary, carried: &[atomos_config::commands::Carried]) {
+    if !carried.is_empty() {
+        summary.section("Commands");
+    }
+    for atomos_config::commands::Carried { command, why } in carried {
+        let typed: Vec<String> = command
+            .command
+            .iter()
+            .flat_map(|command| {
+                command
+                    .noun
+                    .map(|(noun, _)| format!("atomos {noun}"))
+                    .into_iter()
+                    .chain(command.names.iter().map(|name| (*name).to_owned()))
+            })
+            .collect();
+        let why: Vec<String> = why.iter().map(ToString::to_string).collect();
+        summary.row([typed.join(", "), why.join(", ")]);
+    }
+}
+
 /// Each claim the image carries, with its level and the place it is derived
 /// from, line and column -- or the default, where the file writes none.
 fn listed(summary: &mut Summary, claims: &[expectations::Expectation]) {
@@ -901,7 +935,7 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_output::Summary;
 
-    use super::{MACHINE, Waited, across, keyed_at_the_build, long_limits, long_said};
+    use super::{MACHINE, Waited, across, commands, keyed_at_the_build, long_limits, long_said};
 
     /// Verifies: REQ-CONFIG-724. Technique: partition over two plans of a
     /// machine read with the one stand-in and with the other -- keys alike
@@ -955,6 +989,67 @@ mod tests {
         };
         assert!(!none.answers(Some("network"), Some("files")));
         assert!(!none.answers(Some(MACHINE), Some("lan")));
+    }
+
+    /// A command of the test's, reached as `atomos open` and typed as
+    /// `xdg-open`.
+    const OPEN: atomos_programs::Program = atomos_programs::Program {
+        name: "atomos-open",
+        package: "atomos-open",
+        role: atomos_programs::Role::Command,
+        path: "/usr/libexec/atomos/commands/atomos-open",
+        identifier: None,
+        data: &[],
+        desktop: false,
+        set: None,
+        needs: &[],
+        recommends: &[],
+        command: Some(atomos_programs::Command {
+            noun: Some(("open", atomos_programs::Area::Files)),
+            summary: "Open a file with its application",
+            names: &["xdg-open"],
+        }),
+        packages: &[],
+        opens: &[],
+        reach: atomos_programs::Reach::Carried,
+        preview: None,
+        plane: false,
+        profile: "release",
+        undumpable: false,
+        opens_beneath: false,
+        session: None,
+        acts: &[],
+        changes: &[],
+    };
+
+    /// Requirement: `validate` says each command the image carries, as a
+    /// person types it, with the apps that bring it, in a section of its
+    /// own; none, no section (decision 0409 point 7: what each image
+    /// carries and why). Technique: equivalence classes -- none, one
+    /// recommended by two apps. Oracle: the summary as written by hand.
+    #[test]
+    fn the_commands_an_image_carries_are_said_with_the_apps_that_bring_them() {
+        let mut none = Summary::new("Configuration valid");
+        commands(&mut none, &[]);
+        assert_eq!(none, Summary::new("Configuration valid"));
+        let mut said = Summary::new("Configuration valid");
+        commands(
+            &mut said,
+            &[atomos_config::commands::Carried {
+                command: &OPEN,
+                why: vec![
+                    atomos_config::commands::Why::RecommendedBy(&atomos_programs::FILES),
+                    atomos_config::commands::Why::RecommendedBy(&atomos_programs::TEXT_EDITOR),
+                ],
+            }],
+        );
+        let mut expected = Summary::new("Configuration valid");
+        expected.section("Commands");
+        expected.row([
+            "atomos open, xdg-open",
+            "recommended by files, recommended by text_editor",
+        ]);
+        assert_eq!(said, expected);
     }
 
     #[test]

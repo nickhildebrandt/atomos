@@ -1168,6 +1168,15 @@ module](../modules/desktop.md)):
   their libraries, entries, icons, catalogues and settings schemas.
   The build takes the desktop's own programs from beside the `atomos` that
   runs it, where a release puts them, or from the directory `--programs` names.
+- **The commands of its applications**: an application brings the
+  commands of its functions ([decision 0409](../decisions/0409-what-a-window-can-do-a-command-can-do.md)),
+  each reached as `atomos <noun>` from
+  `/usr/libexec/atomos/commands`, and a name the command line's standard
+  keeps for one -- `xdg-open` -- in `/usr/bin` with its completion for the
+  atomos Shell, with the helpers each starts. A command that asks a
+  service the machine does not run is refused at the line that chose its
+  application; `atomos validate` says each command an image carries and
+  which application brings it.
 - **The atomos Manual**, built as HTML with its own offline search, at
   `/usr/share/doc/atomos/html`, where every app's Help opens its page --
   the build takes it from beside the `atomos` that runs it, where a release

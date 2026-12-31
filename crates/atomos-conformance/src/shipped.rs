@@ -34,8 +34,6 @@
 //! `derived` to hold; a package the set names that is no member is left to
 //! it.
 
-use std::collections::{BTreeMap, VecDeque};
-
 use crate::manifests::ROOT;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, workspace};
 
@@ -118,37 +116,13 @@ fn shipped(text: &str) -> Vec<&str> {
 /// -- and never into a crate of [`UNSHIPPED`], whose own edges are past the
 /// one that is said. Each is the member itself, as the workspace hands it
 /// on.
-fn reached<'a>(workspace: &'a workspace::Workspace, roots: &[&'a str]) -> Ways<'a> {
-    let mut ways: Ways<'a> = BTreeMap::new();
-    let mut queue = VecDeque::new();
+fn reached<'a>(workspace: &'a workspace::Workspace, roots: &[&'a str]) -> workspace::Ways<'a> {
     // The roots are the set's packages, once each (`shipped`).
-    for member in roots.iter().filter_map(|root| workspace.member(root)) {
-        let name = member.name.as_str();
-        ways.insert(name, (vec![name], member));
-        queue.push_back(member);
-    }
-    while let Some(member) = queue.pop_front() {
-        for (kind, linked) in workspace.edges(member) {
-            let name = linked.name.as_str();
-            if kind != "normal"
-                || ways.contains_key(name)
-                || UNSHIPPED.iter().any(|(unshipped, _)| *unshipped == name)
-            {
-                continue;
-            }
-            let mut way = ways
-                .get(member.name.as_str())
-                .map_or_else(Vec::new, |(way, _)| way.clone());
-            way.push(name);
-            ways.insert(name, (way, linked));
-            queue.push_back(linked);
-        }
-    }
-    ways
+    workspace.ways(
+        roots.iter().filter_map(|root| workspace.member(root)),
+        |name| UNSHIPPED.iter().any(|(unshipped, _)| *unshipped == name),
+    )
 }
-
-/// The crates reached, each with its way and the member it is.
-type Ways<'a> = BTreeMap<&'a str, (Vec<&'a str>, &'a workspace::Member)>;
 
 /// Every edge of a shipped program's closure onto a crate of [`UNSHIPPED`]
 /// or a package of [`FOREIGN`].

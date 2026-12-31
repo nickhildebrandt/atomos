@@ -822,6 +822,8 @@ const APPLYING: atomos_programs::Program = atomos_programs::Program {
     desktop: false,
     set: None,
     needs: &[],
+    recommends: &[],
+    command: None,
     packages: &[],
     opens: &[],
     reach: atomos_programs::Reach::Carried,
