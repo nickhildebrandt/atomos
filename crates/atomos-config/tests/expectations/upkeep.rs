@@ -5,7 +5,7 @@
 //! never by a pool's name, and its profiles loaded at the machine's start
 //! (roadmap M4.9, M19.76; the block enforcedonly).
 
-use atomos_config::expectations::Breaker;
+use atomos_config::expectations::{AUTHORITY_UNIT, Breaker};
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
@@ -74,11 +74,12 @@ fn each_pool_s_upkeep_is_enforced_by_its_kind_never_by_the_pool_s_name() {
     "};
     let config =
         alone(two).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    // Beside the holder of the way to sleep, as the machine may sleep
-    // (decision 0400), the status agent every machine runs (decision 0302),
-    // and the ARC's sizing and the host ID's writer: the pools' upkeep after
-    // them.
+    // Beside atomos's own authority and the status agent every machine
+    // runs (decisions 0297 and 0302), the holder of the way to sleep, as the
+    // machine may sleep (decision 0400), and the ARC's sizing and the host
+    // ID's writer: the pools' upkeep after them.
     let mut expected = vec![
+        AUTHORITY_UNIT.to_owned(),
         "atomos-resident.service".to_owned(),
         "atomos-node-status.service".to_owned(),
         "atomos-zfs-arc.service".to_owned(),

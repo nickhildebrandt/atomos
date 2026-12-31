@@ -73,7 +73,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-cluster-founding /etc/apparmor.d/atomos-device-errors-data /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-node-status /etc/apparmor.d/atomos-pcrphase-pools /etc/apparmor.d/atomos-pod-tasks /etc/apparmor.d/atomos-pool-reserve-data /etc/apparmor.d/atomos-pool-room-data /etc/apparmor.d/atomos-scrub-data /etc/apparmor.d/atomos-trim-data /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/atomos-zfs-hostid
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-authority /etc/apparmor.d/atomos-cluster-founding /etc/apparmor.d/atomos-device-errors-data /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-node-status /etc/apparmor.d/atomos-pcrphase-pools /etc/apparmor.d/atomos-pod-tasks /etc/apparmor.d/atomos-pool-reserve-data /etc/apparmor.d/atomos-pool-room-data /etc/apparmor.d/atomos-scrub-data /etc/apparmor.d/atomos-trim-data /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/atomos-zfs-hostid
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit loads the enforced services' AppArmor profiles into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the services start under them.
@@ -81,7 +81,7 @@ User=root
 Group=root
 PrivatePIDs=yes
 ReadWritePaths=/sys/kernel/security/apparmor
-ReadOnlyPaths=/etc/apparmor.d/atomos-cluster-founding /etc/apparmor.d/atomos-device-errors-data /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-node-status /etc/apparmor.d/atomos-pcrphase-pools /etc/apparmor.d/atomos-pod-tasks /etc/apparmor.d/atomos-pool-reserve-data /etc/apparmor.d/atomos-pool-room-data /etc/apparmor.d/atomos-scrub-data /etc/apparmor.d/atomos-trim-data /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/atomos-zfs-hostid /etc/apparmor.d/abi/4.0
+ReadOnlyPaths=/etc/apparmor.d/atomos-authority /etc/apparmor.d/atomos-cluster-founding /etc/apparmor.d/atomos-device-errors-data /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-node-status /etc/apparmor.d/atomos-pcrphase-pools /etc/apparmor.d/atomos-pod-tasks /etc/apparmor.d/atomos-pool-reserve-data /etc/apparmor.d/atomos-pool-room-data /etc/apparmor.d/atomos-scrub-data /etc/apparmor.d/atomos-trim-data /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/atomos-zfs-hostid /etc/apparmor.d/abi/4.0
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
