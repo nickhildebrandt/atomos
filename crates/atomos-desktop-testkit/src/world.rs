@@ -1045,8 +1045,9 @@ impl SeatHandler for Compositor {
 /// the compositor grants one for its focused client's own last input. The
 /// world offers no text input, so no copy is from a sensitive field; it
 /// never locks, so the clipboard history's control is granted where it is
-/// asked; and it keeps no clipboard history, so no copy outlives its
-/// program.
+/// asked; it keeps no clipboard history, so no copy outlives its program;
+/// and its clock stands, as it keeps no time of its own, so that a secret
+/// copied stays until it is replaced. A read of a secret withheld is said.
 impl SelectionHandler for Compositor {
     fn grants_selection(&self, _client: &ClientId, serial: Serial) -> bool {
         serial == self.serials.latest()
@@ -1062,6 +1063,15 @@ impl SelectionHandler for Compositor {
 
     fn stands_in_for(&self, _client: &Client) -> bool {
         false
+    }
+
+    fn monotonic_us(&self) -> i64 {
+        0
+    }
+
+    fn secret_withheld(&mut self, _client: &Client) {
+        self.said
+            .push(String::from("a read of a copied secret was withheld"));
     }
 }
 
@@ -1276,6 +1286,26 @@ mod tests {
             .expect("a client");
         assert!(SelectionHandler::grants_control(&compositor));
         assert!(!SelectionHandler::stands_in_for(&compositor, &client));
+    }
+
+    /// Verifies: R22.37. Technique: partition. Oracle: specification
+    /// (D-20261227-2253-3).
+    ///
+    /// The world's clock stands, so that a secret copied in it stays until
+    /// it is replaced, and a read of a secret withheld from a client is
+    /// said, as the compositor says it.
+    #[test]
+    fn a_secret_s_clock_stands_and_its_withheld_read_is_said() {
+        let display = Display::<Compositor>::new().expect("a display");
+        let mut compositor = compositor(&display.handle(), ShellRole::Panel).expect("a compositor");
+        let (stream, _other) = UnixStream::pair().expect("a pair");
+        let client = display
+            .handle()
+            .insert_client(stream, Arc::new(ClientAccess::shell(ShellRole::Panel)))
+            .expect("a client");
+        assert_eq!(SelectionHandler::monotonic_us(&compositor), 0);
+        SelectionHandler::secret_withheld(&mut compositor, &client);
+        assert_eq!(compositor.said, ["a read of a copied secret was withheld"]);
     }
 
     /// Verifies: M0.308. Technique: boundary. Oracle: specification.

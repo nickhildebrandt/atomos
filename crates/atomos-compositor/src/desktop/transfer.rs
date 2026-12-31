@@ -35,6 +35,16 @@
 //! set while the session is locked (decision 0303, item 3; data-control
 //! names no serial, so the lock alone decides).
 //!
+//! **A copied secret ends here, once for every program**
+//! (D-20261227-2253-3): the seat unsets a selection marked sensitive two
+//! minutes after it became sensitive, and the loop wakes for it at the
+//! seat's deadline (`Desktop::deadline`, `Desktop::advance`); a primary
+//! selection made in a sensitive field is offered to its own client alone;
+//! and a program reads a secret only once a key, a button or an input
+//! method's text of the person's reached it since it was offered the
+//! copy (`atomos_wayland::selection`). Each end and each read withheld is
+//! said.
+//!
 //! **A drag is granted for the press of a button still held** that began
 //! the pointer's implicit grab on the origin's window, as a window's move
 //! is (`pointer`). From then on the pointer is the drag's: the surface that
@@ -51,11 +61,12 @@ use std::path::Path;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
+    COMPOSITOR_SECRET_ENDED, COMPOSITOR_SECRET_WITHHELD,
 };
 use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
-use atomos_wayland::selection::SelectionHandler;
+use atomos_wayland::selection::{Kind, SelectionHandler};
 use atomos_wayland::serial::Serial;
 use atomos_wayland::text_input::TextInputData;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -100,6 +111,25 @@ impl SelectionHandler for Desktop {
             atomos_syscall::process::getuid().as_raw(),
             Path::new(grant::PROCESSES),
         )
+    }
+
+    /// The time of the dispatch under way: what xdg-activation's tokens
+    /// are aged by too.
+    fn monotonic_us(&self) -> i64 {
+        self.dispatched_us
+    }
+
+    /// Said, naming the program as every line names a client.
+    fn secret_withheld(&mut self, client: &Client) {
+        let named = self.named_client(&client.id());
+        self.said.push((
+            Priority::Info,
+            &COMPOSITOR_SECRET_WITHHELD,
+            format!(
+                "{named} asked to read a copied secret before a key, a button or an input \
+                 method's text of the person's reached it: it read nothing"
+            ),
+        ));
     }
 }
 
@@ -181,6 +211,28 @@ impl DataDeviceHandler for Desktop {
 }
 
 impl Desktop {
+    /// When the next copied secret is to be taken off the seat, where one
+    /// is on it.
+    pub(super) fn secret_deadline(&self) -> Option<i64> {
+        self.seat.secret_deadline()
+    }
+
+    /// Each copied secret whose time is up at `now_us` taken off the seat,
+    /// as the lock takes every selection off it, and said.
+    pub(super) fn end_secrets(&mut self, now_us: i64) {
+        for kind in self.seat.end_secrets(now_us) {
+            let which = match kind {
+                Kind::Clipboard => "the clipboard",
+                Kind::Primary => "the primary selection",
+            };
+            self.said.push((
+                Priority::Info,
+                &COMPOSITOR_SECRET_ENDED,
+                format!("a copied secret was taken off {which}, its time there up"),
+            ));
+        }
+    }
+
     /// The drag let go, as it `ended`: said.
     pub(super) fn drag_let_go(&mut self, ended: Dropped) {
         let how = match ended {

@@ -2194,6 +2194,40 @@ messages! {
         finding: None,
     };
 
+    /// A copied secret was taken off the clipboard or the primary
+    /// selection, its time up.
+    COMPOSITOR_SECRET_ENDED = Message {
+        id: 0x535a_f718_333b_440b_b3ce_b953_542e_f68d,
+        name: "compositor-secret-ended",
+        subject: "A copied secret was taken off the clipboard or the primary selection",
+        explanation: "What a program copied or selected as a secret -- \
+                      marked by the program, or made in a password field -- \
+                      stays two minutes, then the desktop takes it off, as \
+                      a lock does: nothing is pasted from it any more. The \
+                      entry says which selection it was.",
+        remedy: "Nothing: copy the secret again where it is still needed.",
+        finding: None,
+    };
+
+    /// A program's read of a copied secret was withheld.
+    COMPOSITOR_SECRET_WITHHELD = Message {
+        id: 0xd8d4_56c4_448a_470b_9671_f19a_7387_9ceb,
+        name: "compositor-secret-withheld",
+        subject: "A program's read of a copied secret was withheld",
+        explanation: "A program asked to read a secret on the clipboard or \
+                      the primary selection before a key or a button of the \
+                      person's reached it since it was offered the copy: it \
+                      read nothing. A paste the person makes passes; a \
+                      program that reads by itself as it comes to the front \
+                      by the keyboard or the overview does not. A click that \
+                      brings a program to the front is the person's act in \
+                      it, and its read passes. The entry names the program.",
+        remedy: "Nothing, where nothing was pasted. A program that fails to \
+                 paste a secret the person pasted is a defect of the \
+                 desktop's.",
+        finding: None,
+    };
+
     /// An application's window was presented the first time.
     COMPOSITOR_WINDOW_FIRST_PRESENTED = Message {
         id: 0x77f7_0322_fd42_4052_b63d_17a8_a6c9_68a6,

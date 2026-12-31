@@ -15,8 +15,10 @@
 //! as it copies (the owner's clip-1, D-20261226-2101, answered again in
 //! D-20261227-1526-43: our programs, our browser among them, mark what
 //! they copy). Taking a marked copy off the clipboard after a time is the
-//! system's, once for every program (D-20261227-2253-3, built by
-//! `03-secretselectionend`), and no app's.
+//! system's, once for every program (D-20261227-2253-3): the compositor
+//! unsets it two minutes after it was copied
+//! (`atomos_wayland::selection::SECRET_KEPT_US`), and no app keeps a timer
+//! of its own; [`copy_secret`] only marks.
 //!
 //! - [`secret`]: the content of a copied secret -- its text, in every
 //!   form GTK offers a string in, and the mark --, which [`copy_secret`]

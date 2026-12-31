@@ -22,6 +22,7 @@ use super::resolved::{self, ResolvedKey};
 use super::{Inner, SeatState, of_client};
 use crate::locking::locked;
 use crate::quota;
+use crate::selection::Act;
 use crate::serial::{Serial, SerialCounter};
 
 /// The keymap clients read keys by: its text in XKB's format, NUL ended, in
@@ -254,7 +255,9 @@ impl SeatState {
     /// `resolved` says ([`ResolvedKey`]), then to each of its keyboards.
     /// Returns its serial, where a client was told. A key withheld when the
     /// focus was given afresh is told to nobody until it is released, its
-    /// release neither.
+    /// release neither. A press told on a keyboard of the client's is an
+    /// act of the person's in it, which a selection marked sensitive is
+    /// served after ([`crate::selection`]).
     #[must_use = "the serial is what a popup's grab is asked for with"]
     pub fn key(
         &self,
@@ -285,9 +288,14 @@ impl SeatState {
         } else {
             KeyState::Released
         };
+        let mut told = false;
         for keyboard in of_client(&inner.keyboards, &client) {
             resolved::tell(&inner, keyboard, key, resolved);
             keyboard.key(serial.into(), time, key, state);
+            told = true;
+        }
+        if pressed && told {
+            inner.selections.acted(&client, Act::Key);
         }
         Some(serial)
     }

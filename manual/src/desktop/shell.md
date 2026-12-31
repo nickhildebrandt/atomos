@@ -298,22 +298,40 @@ An app of atomos marks what it copies as a secret, such as a password
 you reveal with the eye button of a password field and then copy or cut,
 or the code of a Wi-Fi network in Camera. A marked copy pastes as any
 other, so that you can paste a password where it is asked for, but a
-clipboard history never keeps it. Taking a marked copy off the clipboard
-after two minutes is the desktop's own work, the same for every app
-(decision D-20261227-2253-3, which the block 03-secretselectionend
-builds); no app keeps a timer of its own. While a password field hides its
-password, Copy and Cut do nothing there, and a middle click pastes only
-its dots. Once revealed, its selection also goes to the middle mouse
-button and can be dragged, which the app cannot mark.
+clipboard history never keeps it. The desktop counts as a secret, too,
+what you copy or select in a field that tells it that it holds a
+password, a PIN or hidden text.
+
+The desktop itself looks after a secret on the clipboard, the same for
+every app (decision D-20261227-2253-3); no app keeps a timer of its own:
+
+- Two minutes after you copy a secret, it is taken off the clipboard, as
+  the lock takes everything off: pasting it then pastes nothing.
+- An app gets a secret only after you pressed a key or a mouse button in
+  it since the copy was offered to it: an app that reads the clipboard by
+  itself as you switch to it with the keyboard or the overview reads
+  nothing of a secret, while Ctrl+V or the menu's Paste pastes it as ever,
+  as a middle click pastes a secret you selected. A click that switches to
+  an app counts as your act in it: an app that reads the clipboard as you
+  click into it gets the secret.
+- Text you select in a password field pastes with the middle mouse button
+  only within the app it was selected in.
+
+While a password field hides its password, Copy and Cut do nothing there,
+and a middle click pastes only its dots. Once revealed, its selection goes
+to the middle mouse button within its own app alone, and can be dragged,
+which the app cannot mark.
 
 In Chromium, Copy, Cut and dragging do nothing in a password field. But
 selecting a password there hands the password itself, unmarked, to the
-middle mouse button, where any app you middle-click in can paste it. A
-password a page shows in the clear, after you press its eye button, is
-ordinary text. What Chromium's own password manager copies is not marked
-on Linux, so it counts as ordinary text. Chromium is there for testing
-until the desktop's own browser comes, which marks the passwords it
-copies as the apps of atomos do.
+middle mouse button. Whether another app you middle-click in can paste
+it depends on Chromium telling the desktop that the field holds a
+password, which has not been checked yet. A password a page shows in the
+clear, after you press its eye button, is ordinary text. What Chromium's
+own password manager copies is not marked on Linux, so it counts as
+ordinary text. Chromium is there for testing until the desktop's own
+browser comes, which marks the passwords it copies as the apps of atomos
+do.
 
 ## How the parts fit together
 

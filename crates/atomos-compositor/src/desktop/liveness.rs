@@ -811,7 +811,7 @@ impl Desktop {
     /// window of it ([`named`]), or, with none, by who named it as any
     /// line does ([`ClientName`]) -- a claim no window makes is the empty
     /// one --: `claimed="" (no window)`.
-    fn named_client(&self, client: &ClientId) -> String {
+    pub(super) fn named_client(&self, client: &ClientId) -> String {
         self.window_of_client(client).map_or_else(
             || {
                 let access = self

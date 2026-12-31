@@ -21,8 +21,10 @@ use atomos_testkit::kernel_user;
 use atomos_wayland::clients::passing::{ASKED_PASSES, ASKER_PASSES, HELD_PASSES};
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
+use atomos_wayland::selection::{Kind, SECRET_KEPT_US, SecretTerms};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
+use atomos_wayland_protocols::selection::SECRET_MARK;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat as ServerSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use atomos_wayland_server::Resource;
@@ -32,7 +34,8 @@ use wayland_client::protocol::wl_data_offer::WlDataOffer;
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
 
 use common::client::Event;
-use common::server::{ForeignSeat, Grants, Quiet, Server};
+use common::history::cancelled;
+use common::server::{Field, ForeignSeat, Grants, Quiet, Server, unresolved_key};
 use common::transfer::{
     Devices, Selected, offered_types, partitions, pipe, primary_selection_of,
     primary_source_events, read_all, selection_of, serial, source_events, transfer_events,
@@ -80,6 +83,471 @@ fn copied(
     device.set_selection(Some(&source), world.input());
     world.pump();
     source
+}
+
+/// The key and the button the secrets' tests press: `A` and the left one.
+const KEY_A: u32 = 30;
+const BTN_LEFT: u32 = 0x110;
+
+/// A source of the world's own client offering `text/plain` -- and the
+/// secret's mark where `marked` -- made the clipboard for an input of its
+/// own at `at_us` on the compositor's clock: the client has the focus.
+fn copied_at(world: &mut World, ours: &Devices, marked: bool, at_us: i64) -> WlDataSource {
+    world.server.now_us = at_us;
+    let source = ours.manager.create_data_source(&world.queue(), ());
+    source.offer("text/plain".to_owned());
+    if marked {
+        source.offer(SECRET_MARK.to_owned());
+    }
+    ours.device.set_selection(Some(&source), world.input());
+    world.pump();
+    source
+}
+
+/// What a `receive` of `text/plain` on `offer` by `theirs` reads, the
+/// source answering with `data` where it is asked: the bytes read, and
+/// whether the source was asked.
+fn read_through(
+    world: &mut World,
+    theirs: &mut common::Seated,
+    offer: &wayland_client::protocol::wl_data_offer::WlDataOffer,
+    source: &WlDataSource,
+    data: &[u8],
+) -> (Vec<u8>, bool) {
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    drop(writer);
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    let mut sends = source_events(world.heard(), &source.id());
+    let asked = !sends.is_empty();
+    if let Some(wl_data_source::Event::Send { fd, .. }) = sends.pop() {
+        write_and_close(fd, data);
+    }
+    (read_all(reader), asked)
+}
+
+/// Verifies: R22.37. Technique: boundary, partition. Oracle: specification
+/// (D-20261227-2253-3: "the system clears them after two minutes"; the
+/// manual's "Two minutes after you copy a secret, it is taken off the
+/// clipboard", `manual/src/desktop/shell.md`).
+///
+/// A copy marked sensitive -- its source offers the mark, or it was made
+/// from a sensitive field -- stays the clipboard until [`SECRET_KEPT_US`]
+/// after it was set, not a microsecond less, and is unset then as the lock
+/// unsets it: its source told `cancelled`, the client with the focus told
+/// there is none. A mark told late starts the time when it is told. Read
+/// on the test's own clock, never waited for.
+#[test]
+fn a_secret_on_the_clipboard_is_unset_two_minutes_after_it_became_sensitive() {
+    assert_eq!(SECRET_KEPT_US, 120_000_000, "the manual's two minutes");
+    // Each ground: (the source offers the mark, from a sensitive field, the
+    // mark told late).
+    for (marked, field, late) in [
+        (true, Field::Plain, false),
+        (false, Field::Sensitive, false),
+        (false, Field::Plain, true),
+    ] {
+        let mut world = World::new();
+        let ours = world.devices();
+        let _focused = world.focus_ours();
+        world.server.field = field;
+        let source = copied_at(&mut world, &ours, marked, 5_000_000);
+        let became_us = if late {
+            assert_eq!(
+                world.server.seat.secret_deadline(),
+                None,
+                "not yet a secret"
+            );
+            world.server.now_us = 9_000_000;
+            source.offer(SECRET_MARK.to_owned());
+            world.pump();
+            9_000_000
+        } else {
+            5_000_000
+        };
+        let end_us = became_us + SECRET_KEPT_US;
+        assert_eq!(world.server.seat.secret_deadline(), Some(end_us));
+        let _ = world.heard();
+        assert_eq!(world.server.seat.end_secrets(end_us - 1), []);
+        assert_eq!(
+            transfer_events(&world.heard()),
+            0,
+            "{marked} {field:?} {late}"
+        );
+        assert_eq!(world.server.seat.end_secrets(end_us), [Kind::Clipboard]);
+        let heard = world.heard();
+        assert_eq!(selection_of(&heard, &ours.device), Some(Selected::Nothing));
+        assert!(cancelled(&heard, &source.id()), "{marked} {field:?} {late}");
+        assert_eq!(world.server.seat.secret_deadline(), None);
+        assert_eq!(world.server.seat.end_secrets(end_us + 1), []);
+        world.assert_served();
+    }
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification
+/// (D-20261227-2253-3).
+///
+/// A secret replaced before its end takes its end with it: an ordinary
+/// copy after it has none, and stays past the secret's two minutes; a
+/// secret copied after it ends two minutes after its own copy. A secret
+/// set again -- here from a sensitive field -- keeps the end it had, never
+/// a later one; the lock's unset takes the end too.
+#[test]
+fn a_secret_replaced_or_unset_before_its_end_takes_its_end_with_it() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let _secret = copied_at(&mut world, &ours, true, 1_000_000);
+    assert_eq!(
+        world.server.seat.secret_deadline(),
+        Some(1_000_000 + SECRET_KEPT_US)
+    );
+    let plain = copied_at(&mut world, &ours, false, 50_000_000);
+    assert_eq!(world.server.seat.secret_deadline(), None);
+    let _ = world.heard();
+    assert_eq!(
+        world.server.seat.end_secrets(1_000_000 + SECRET_KEPT_US),
+        []
+    );
+    assert!(
+        !cancelled(&world.heard(), &plain.id()),
+        "the ordinary copy ended"
+    );
+    let second = copied_at(&mut world, &ours, true, 60_000_000);
+    assert_eq!(
+        world.server.seat.secret_deadline(),
+        Some(60_000_000 + SECRET_KEPT_US)
+    );
+    world.server.now_us = 70_000_000;
+    world.server.field = Field::Sensitive;
+    ours.device.set_selection(Some(&second), world.input());
+    world.pump();
+    assert_eq!(
+        world.server.seat.secret_deadline(),
+        Some(60_000_000 + SECRET_KEPT_US),
+        "set again, the end stays"
+    );
+    world.server.seat.unset_selections();
+    assert_eq!(world.server.seat.secret_deadline(), None);
+    world.assert_served();
+}
+
+/// Verifies: R22.37. Technique: state-transition, partition. Oracle:
+/// specification (D-20261227-2253-3: "a program gets a copied secret only
+/// after a click or key in it").
+///
+/// The client with the focus, offered a secret, reads the end of the file
+/// before any act of the person's reached it, its source asked nothing
+/// and the compositor told whose read it withheld, once however often it
+/// asks; after a key pressed in it, it reads the text. Offered anew --
+/// the focus gone and back -- it needs a new act: a press of a button on
+/// it serves it, one on another client's surface does not. An ordinary
+/// copy is read before any act (the control).
+#[test]
+fn a_secret_is_read_only_after_a_key_or_a_button_of_the_person_s_reached_its_reader() {
+    let mut world = World::new();
+    let ours = world.devices();
+    // Our client has a pointer, so that a click on its surface is told.
+    let _pointer = world.seat.get_pointer(&world.queue(), ());
+    world.pump();
+    let ours_on_server = world.focus_ours();
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let their_client = theirs.neighbour.client.id();
+    // The control: an ordinary copy passes at once.
+    let plain = copied_at(&mut world, &ours, false, 1_000_000);
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &their_devices.device)
+        .and_then(Selected::offer)
+        .expect("the ordinary copy offered");
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &plain, b"plain");
+    assert_eq!((read.as_slice(), asked), (&b"plain"[..], true));
+    // The secret: copied by our client with the focus.
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    let secret = copied_at(&mut world, &ours, true, 2_000_000);
+    let offered_secret = |world: &mut World, theirs: &mut common::Seated| {
+        world
+            .server
+            .seat
+            .set_keyboard_focus(Some(&theirs.surface_on_server));
+        let heard = world.neighbour_heard(&mut theirs.neighbour);
+        selection_of(&heard, &their_devices.device)
+            .and_then(Selected::offer)
+            .expect("the secret offered")
+    };
+    let offer = offered_secret(&mut world, &mut theirs);
+    for _ in 0..2 {
+        let (read, asked) = read_through(&mut world, &mut theirs, &offer, &secret, b"secret");
+        assert_eq!((read.as_slice(), asked), (&b""[..], false));
+    }
+    assert_eq!(
+        world.server.secrets_withheld,
+        std::slice::from_ref(&their_client),
+        "said once an offer"
+    );
+    // A key pressed in it: served.
+    let _pressed = world.server.seat.key(0, KEY_A, true, &unresolved_key());
+    let _released = world.server.seat.key(0, KEY_A, false, &unresolved_key());
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &secret, b"secret");
+    assert_eq!((read.as_slice(), asked), (&b"secret"[..], true));
+    // Offered anew: withheld again until a new act; a click on another
+    // client's surface is none of its own.
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    let offer = offered_secret(&mut world, &mut theirs);
+    world
+        .server
+        .seat
+        .set_pointer_focus(Some((&ours_on_server, 1.0, 1.0)), 0);
+    let _elsewhere = world.server.seat.pointer_button(0, BTN_LEFT, true);
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &secret, b"secret");
+    assert_eq!((read.as_slice(), asked), (&b""[..], false));
+    assert_eq!(world.server.secrets_withheld.len(), 2);
+    world
+        .server
+        .seat
+        .set_pointer_focus(Some((&theirs.surface_on_server, 1.0, 1.0)), 0);
+    let _clicked = world.server.seat.pointer_button(0, BTN_LEFT, true);
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &secret, b"secret");
+    assert_eq!((read.as_slice(), asked), (&b"secret"[..], true));
+    world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// What a `receive` of `text/plain` on `offer` by the world's own client
+/// reads, its own `source` answering with `data` where it is asked: the
+/// bytes read, and whether the source was asked.
+fn read_own(
+    world: &mut World,
+    offer: &wayland_client::protocol::wl_data_offer::WlDataOffer,
+    source: &WlDataSource,
+    data: &[u8],
+) -> (Vec<u8>, bool) {
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    drop(writer);
+    let mut sends = source_events(world.heard(), &source.id());
+    let asked = !sends.is_empty();
+    if let Some(wl_data_source::Event::Send { fd, .. }) = sends.pop() {
+        write_and_close(fd, data);
+    }
+    (read_all(reader), asked)
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification
+/// (D-20261227-2253-3: "a program gets a copied secret only after a click
+/// or key in it" -- in it since it was given the secret).
+///
+/// An act counts for the offer it came after: a key pressed in a client
+/// before a secret replaced the selection is none for the secret, which
+/// is withheld until a new key; and a key pressed while the selection was
+/// an ordinary one is none for it once its source marks it late -- it is
+/// offered anew as a secret then, and served after a key since.
+#[test]
+fn an_act_counts_for_the_selection_it_came_after() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _keyboard = world.seat.get_keyboard(&world.queue(), ());
+    world.pump();
+    let ours_on_server = world.focus_ours();
+    // Pressed before the secret replaced the selection: none for it.
+    let _plain = copied_at(&mut world, &ours, false, 1_000_000);
+    let _pressed = world.server.seat.key(0, KEY_A, true, &unresolved_key());
+    let _released = world.server.seat.key(0, KEY_A, false, &unresolved_key());
+    let _ = world.heard();
+    let secret = copied_at(&mut world, &ours, true, 2_000_000);
+    let offer = selection_of(&world.heard(), &ours.device)
+        .and_then(Selected::offer)
+        .expect("the secret offered to its own client");
+    assert_eq!(
+        read_own(&mut world, &offer, &secret, b"secret"),
+        (Vec::new(), false)
+    );
+    let _pressed = world.server.seat.key(0, KEY_A, true, &unresolved_key());
+    assert_eq!(
+        read_own(&mut world, &offer, &secret, b"secret"),
+        (b"secret".to_vec(), true)
+    );
+    // Pressed while it was ordinary, marked late: withheld until a new key.
+    let _released = world.server.seat.key(0, KEY_A, false, &unresolved_key());
+    let late = copied_at(&mut world, &ours, false, 3_000_000);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let offer = selection_of(
+        &world.neighbour_heard(&mut theirs.neighbour),
+        &their_devices.device,
+    )
+    .and_then(Selected::offer)
+    .expect("the ordinary copy offered");
+    let _pressed = world.server.seat.key(0, KEY_A, true, &unresolved_key());
+    late.offer(SECRET_MARK.to_owned());
+    world.pump();
+    assert_eq!(
+        world.server.seat.secret_deadline(),
+        Some(3_000_000 + SECRET_KEPT_US)
+    );
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &late, b"late");
+    assert_eq!((read.as_slice(), asked), (&b""[..], false));
+    let _released = world.server.seat.key(0, KEY_A, false, &unresolved_key());
+    let _pressed = world.server.seat.key(0, KEY_A, true, &unresolved_key());
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &late, b"late");
+    assert_eq!((read.as_slice(), asked), (&b"late"[..], true));
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification
+/// (D-20261227-2253-3: "the system clears them after two minutes" -- the
+/// end holds against the program that copied the secret too).
+///
+/// A secret that ended spends the input it was copied by: its program
+/// asking to set it again, or another copy, by that input's serial is
+/// refused, the source told `cancelled`; a new input of the person's sets
+/// a copy as ever.
+#[test]
+fn a_secret_that_ended_is_not_set_again_by_the_input_it_was_copied_by() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    world.server.now_us = 1_000_000;
+    let input = world.input();
+    let source = ours.manager.create_data_source(&world.queue(), ());
+    source.offer("text/plain".to_owned());
+    source.offer(SECRET_MARK.to_owned());
+    ours.device.set_selection(Some(&source), input);
+    world.pump();
+    let end_us = 1_000_000 + SECRET_KEPT_US;
+    assert_eq!(world.server.seat.end_secrets(end_us), [Kind::Clipboard]);
+    let _ = world.heard();
+    world.server.now_us = end_us;
+    let again = ours.manager.create_data_source(&world.queue(), ());
+    again.offer("text/plain".to_owned());
+    again.offer(SECRET_MARK.to_owned());
+    ours.device.set_selection(Some(&again), input);
+    world.pump();
+    assert_eq!(world.server.seat.secret_deadline(), None, "set again");
+    let heard = world.heard();
+    assert!(cancelled(&heard, &again.id()), "the copy refused");
+    assert_eq!(selection_of(&heard, &ours.device), None);
+    let copied = copied_at(&mut world, &ours, true, end_us);
+    assert_eq!(
+        world.server.seat.secret_deadline(),
+        Some(end_us + SECRET_KEPT_US),
+        "a new input sets it"
+    );
+    assert!(!cancelled(&world.heard(), &copied.id()));
+    world.assert_served();
+}
+
+/// The mime type the test's compositor narrows a secret's terms for, as it
+/// would a dialog's copy meant to be pasted once.
+const ONCE: &str = "application/x-atomos-test-once";
+
+/// Verifies: R22.37. Technique: boundary, partition. Oracle: specification
+/// (decision 0303's amendment of 2026-12-31: one timer and one gate hold
+/// every secret selection, which the compositor may narrow for an offer,
+/// never widen).
+///
+/// Terms of 30 s end a secret 30 s after its copy; terms longer than
+/// [`SECRET_KEPT_US`] end it at [`SECRET_KEPT_US`]; a secret the terms are
+/// not given for keeps the default (the control). Terms asked when the
+/// mark comes late shorten the end from then, and default terms asked at
+/// a later mark never move it later. A gate narrowed to a key withholds
+/// the secret after a button pressed in its reader, and serves it after a
+/// key.
+#[test]
+fn a_secret_s_terms_may_shorten_its_end_and_narrow_its_gate_never_widen_them() {
+    let narrowed = |kept_us| {
+        Some((
+            ONCE,
+            SecretTerms {
+                kept_us,
+                key_only: true,
+            },
+        ))
+    };
+    let made = |world: &mut World, ours: &Devices, types: &[&str]| {
+        let source = ours.manager.create_data_source(&world.queue(), ());
+        for mime_type in types {
+            source.offer((*mime_type).to_owned());
+        }
+        ours.device.set_selection(Some(&source), world.input());
+        world.pump();
+        source
+    };
+    // Shorter, longer, and not given for the offer.
+    for (kept_us, types, end_us) in [
+        (30_000_000, &[SECRET_MARK, ONCE][..], 31_000_000),
+        (
+            500_000_000,
+            &[SECRET_MARK, ONCE][..],
+            1_000_000 + SECRET_KEPT_US,
+        ),
+        (30_000_000, &[SECRET_MARK][..], 1_000_000 + SECRET_KEPT_US),
+    ] {
+        let mut world = World::new();
+        let ours = world.devices();
+        let _focused = world.focus_ours();
+        world.server.narrowed = narrowed(kept_us);
+        world.server.now_us = 1_000_000;
+        let _source = made(&mut world, &ours, types);
+        assert_eq!(
+            world.server.seat.secret_deadline(),
+            Some(end_us),
+            "{kept_us} {types:?}"
+        );
+        world.assert_served();
+    }
+    // Marked late: the terms count from the mark, and never lengthen it.
+    let mut world = World::new();
+    let ours = world.devices();
+    let ours_on_server = world.focus_ours();
+    world.server.narrowed = narrowed(30_000_000);
+    world.server.now_us = 1_000_000;
+    let source = made(&mut world, &ours, &["text/plain", ONCE]);
+    assert_eq!(world.server.seat.secret_deadline(), None);
+    world.server.now_us = 5_000_000;
+    source.offer(SECRET_MARK.to_owned());
+    world.pump();
+    assert_eq!(world.server.seat.secret_deadline(), Some(35_000_000));
+    world.server.narrowed = None;
+    world.server.now_us = 20_000_000;
+    source.offer(SECRET_MARK.to_owned());
+    world.pump();
+    assert_eq!(world.server.seat.secret_deadline(), Some(35_000_000));
+    // The gate narrowed to a key: a button is not enough.
+    world.server.narrowed = narrowed(30_000_000);
+    let secret = made(&mut world, &ours, &["text/plain", SECRET_MARK, ONCE]);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let offer = selection_of(
+        &world.neighbour_heard(&mut theirs.neighbour),
+        &their_devices.device,
+    )
+    .and_then(Selected::offer)
+    .expect("the secret offered");
+    world
+        .server
+        .seat
+        .set_pointer_focus(Some((&theirs.surface_on_server, 1.0, 1.0)), 0);
+    let _clicked = world.server.seat.pointer_button(0, BTN_LEFT, true);
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &secret, b"once");
+    assert_eq!((read.as_slice(), asked), (&b""[..], false));
+    let _pressed = world.server.seat.key(0, KEY_A, true, &unresolved_key());
+    let (read, asked) = read_through(&mut world, &mut theirs, &offer, &secret, b"once");
+    assert_eq!((read.as_slice(), asked), (&b"once"[..], true));
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    world.assert_neighbour_served(&mut theirs.neighbour);
 }
 
 /// Verifies: R22.37. Technique: partition. Oracle: specification.

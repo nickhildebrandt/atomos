@@ -10,7 +10,9 @@
 //! set while it is locked, and a drag under way cancelled (decision
 //! 0303); and the clipboard history told every copy but a sensitive one,
 //! told none at the lock and refused while locked (decision 0303, items 6
-//! and 7).
+//! and 7); and a copied secret taken off the clipboard by the session's
+//! loop two minutes after it was copied, and read by a program only after
+//! the person's key or click in it (D-20261227-2253-3), each said.
 
 mod common;
 
@@ -19,7 +21,9 @@ use std::os::fd::{AsFd as _, BorrowedFd};
 use atomos_compositor::desktop::Ground;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
+    COMPOSITOR_SECRET_ENDED, COMPOSITOR_SECRET_WITHHELD,
 };
+use atomos_wayland::selection::SECRET_KEPT_US;
 use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::AtomosClipboardHistoryV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::ExtDataControlDeviceV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
@@ -28,6 +32,7 @@ use atomos_wayland_protocols::primary_selection::client::{
     zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
 };
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::selection::SECRET_MARK;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
     ContentHint, ContentPurpose,
@@ -1400,4 +1405,146 @@ fn a_copy_of_a_program_the_desktop_cannot_tell_goes_with_it() {
     );
     let told = history_heard(&mut world, &mut history);
     assert!(!told.iter().any(|line| line == "control kept"), "{told:?}");
+}
+
+/// The host copies [`TEXT`] marked as a secret for its own key: its source.
+fn copy_secret(
+    world: &mut World,
+    host: &Devices,
+) -> wayland_client::protocol::wl_data_source::WlDataSource {
+    world.tap(KEY_C);
+    let serial = world.told.pressed.expect("the key's serial");
+    let source = host.manager.create_data_source(&world.handle(), ());
+    source.offer(TEXT.to_owned());
+    source.offer(SECRET_MARK.to_owned());
+    host.device.set_selection(Some(&source), serial);
+    world.pump();
+    source
+}
+
+/// The steps the session's loop is moved through, at the most, to reach a
+/// copied secret's end: its own deadlines, each a turn.
+const STEPS_TO_THE_END: u32 = 10_000;
+
+/// Verifies: R22.37. Technique: boundary, scenario. Oracle: specification
+/// (D-20261227-2253-3: "the system clears them after two minutes").
+///
+/// The session's loop names a copied secret's end among its deadlines and
+/// wakes there by itself: moved from deadline to deadline, as nothing but
+/// its own timers wakes it, it reaches the end two minutes after the copy,
+/// not a microsecond before; there the host is told its sources are
+/// cancelled and the clipboard and the primary selection, a secret it
+/// selected at the same key, none, and the session says each.
+#[test]
+fn a_copied_secret_is_taken_off_the_clipboard_by_the_loop_two_minutes_after_it_was_copied() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let _window = world.shown(100, 80, RED);
+    let _secret = copy_secret(&mut world, &host);
+    let serial = world.told.pressed.expect("the key's serial");
+    let selected = host.primary_manager.create_source(&world.handle(), ());
+    selected.offer(common::wire(TEXT));
+    selected.offer(common::wire(SECRET_MARK));
+    host.primary.set_selection(Some(&selected), serial);
+    world.pump();
+    let copied_us = world.now_us();
+    let end_us = copied_us + SECRET_KEPT_US;
+    let _ = host_heard(&mut world);
+    let _ = world.session.take_said();
+    let mut steps = 0;
+    while world.now_us() < end_us {
+        assert!(world.step(), "the session named no deadline before the end");
+        steps += 1;
+        assert!(steps < STEPS_TO_THE_END, "the end never reached");
+        if world.now_us() < end_us {
+            assert!(
+                !host_heard(&mut world)
+                    .iter()
+                    .any(|line| line == "selection none"),
+                "taken off before its end, at {}",
+                world.now_us()
+            );
+        }
+    }
+    assert_eq!(world.now_us(), end_us, "the loop woke at the end itself");
+    let heard = host_heard(&mut world);
+    for told in [
+        "cancelled",
+        "selection none",
+        "primary cancelled",
+        "primary selection none",
+    ] {
+        assert!(heard.iter().any(|line| line == told), "{told}: {heard:?}");
+    }
+    assert!(said(
+        &mut world,
+        &[
+            (
+                COMPOSITOR_SECRET_ENDED.name,
+                "a copied secret was taken off the clipboard, its time there up"
+            ),
+            (
+                COMPOSITOR_SECRET_ENDED.name,
+                "a copied secret was taken off the primary selection, its time there up"
+            )
+        ]
+    ));
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification
+/// (D-20261227-2253-3: "a program gets a copied secret only after a click
+/// or key in it").
+///
+/// The guest's window, shown after the host copied a secret, takes the
+/// focus and is offered it; its read before the person's key in it reads
+/// nothing, the host asked nothing, and the session says it withheld the
+/// read; after a key typed into it, the guest reads what the host writes.
+#[test]
+fn a_program_reads_a_copied_secret_only_after_the_person_s_key_in_it() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let mut guest = world.guest();
+    let _guest_devices = world.as_guest(&mut guest, devices);
+    let _window = world.shown(100, 80, RED);
+    let _secret = copy_secret(&mut world, &host);
+    let _guest_window = world.as_guest(&mut guest, |world| world.shown(60, 60, BLUE));
+    let offer = world
+        .as_guest(&mut guest, |world| world.told.selections.last().cloned())
+        .flatten()
+        .expect("the secret offered");
+    // The host, which the focus left, was told its primary selection is
+    // none: that is all it heard.
+    assert!(
+        host_heard(&mut world)
+            .iter()
+            .all(|line| !line.starts_with("send ") && line != "cancelled")
+    );
+    let _ = world.session.take_said();
+    assert_eq!(
+        inert(&mut world, &mut guest, |fd| offer
+            .receive(TEXT.to_owned(), fd)),
+        b""
+    );
+    let withheld: Vec<String> = common::named(world.session.take_said())
+        .into_iter()
+        .filter(|(_, message, _)| *message == COMPOSITOR_SECRET_WITHHELD.name)
+        .map(|(_, _, line)| line)
+        .collect();
+    assert!(
+        withheld.len() == 1
+            && withheld[0].ends_with(
+                " asked to read a copied secret before a key, a button or an input \
+                 method's text of the person's reached it: it read nothing"
+            ),
+        "{withheld:?}"
+    );
+    world.tap(KEY_TAB);
+    let (asked, read) = passed(
+        &mut world,
+        &mut guest,
+        |fd| offer.receive(TEXT.to_owned(), fd),
+        b"secret",
+    );
+    assert_eq!(asked, TEXT);
+    assert_eq!(read, b"secret");
 }

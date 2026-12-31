@@ -518,3 +518,167 @@ best systems do and what is the state of the art.** So:
   (`wl-copy --help`; its manual names a `CLIPBOARD_STATE=sensitive` it
   "only ever" leaves unset, since Wayland's clipboard protocols do not
   tell it). `KeePassXC` stands as item 7's example.
+
+## Amendment of 2026-12-31 (block secretselectionend): a copied secret ends in the compositor
+
+The owner answered the three questions of study copiedsecretsothers on
+2026-12-27 at 22:53 (D-20261227-2253-3): "The better protection of copied
+secrets, all three parts: the system clears them after two minutes; a
+shown password's selection is not pasted by the middle button elsewhere;
+a program gets a copied secret only after a click or key in it" -- cso-3
+(b), cso-1 (c) and cso-2 (b), each the study's recommendation. All three
+are the compositor's, in the one selection core
+(`atomos_wayland::selection`), on item 7's mark, with no second selection
+code, no second timer and no second gate:
+
+- **A secret ends after two minutes (cso-3).** A selection marked
+  sensitive on either ground of item 7 is unset
+  `atomos_wayland::selection::SECRET_KEPT_US` (120 s, the one constant)
+  after it became sensitive -- when it was set, or when its source
+  offered the mark later --, as item 1 unsets a selection at the lock:
+  its source told `cancelled`, every offer of it inert, the client with
+  the focus and the clipboard history told there is none. A selection
+  replaced or unset before then takes its end with it; one set again, or
+  marked again, keeps the end it had, never a later one. A secret that
+  ended spends the input it was set for: its program cannot set it, or
+  another copy, again by that input's serial, so the end holds against
+  the program too. The one timer is the compositor's loop's: the seat
+  names its next end (`SeatState::secret_deadline`), the loop wakes there
+  and unsets it (`SeatState::end_secrets`), and the journal says it
+  (`compositor-secret-ended`). The clipboard and the primary selection
+  end alike. No program keeps a timer of its own: the kit's `copy_secret`
+  only marks (the program-side timer the study named, `cleared_after`,
+  never reached develop, and nothing of it is left to remove).
+- **A password field's selection stays in its program (cso-1).** A
+  primary selection set from a sensitive field -- item 7's second ground
+  -- is offered to the client that set it alone: another client with the
+  focus is told there is none, and an offer it held from before is inert.
+  A middle click within the program pastes as before. A primary selection
+  marked by its source alone is offered as any other (the study's "not
+  ground 1": Chromium from 159 marks a private window's selection, which
+  is no password's). The clipboard is not touched by it: a copy is made
+  to be pasted elsewhere.
+- **A secret is served after the person's act (cso-2).** A `receive` on an
+  offer of a sensitive selection is passed on only after an act of the
+  person's reached that client since the selection was offered to it: a
+  key pressed and told to one of its keyboards, or a button pressed and
+  told to one of its pointers (an input method's commit, the screen
+  keyboard's way to paste in D-20261227-1526-27, left with the input
+  method protocols, decision 0222 as amended 2026-12-31). A new offer --
+  the selection changed, the focus moved to another client, or an ordinary
+  selection became a secret by a late mark -- needs a new act. A click
+  that brings a program to the front is the person's act in it, as the
+  owner's "a click or key in it" has it: a program that reads the
+  clipboard as it is clicked into is served. Before it, the read is
+  withheld: the receiver's descriptor is closed unwritten, so it reads the
+  end of the file, the source is asked nothing, and the journal names the
+  program (`compositor-secret-withheld`), once an offer, however often it
+  asks. `wl_data_offer.receive` has no error to refuse with, and none is
+  made up. An ordinary selection is served as before. A touch down counts
+  as the owner's "click" too, but the seat serves no touch screen yet
+  (`wl_touch` is ended by `missing_capability`, `atomos_wayland::seat`):
+  the seat whose touch is served tells it the same way.
+- **Narrower for an offer, never wider (archreview-r101, for
+  35-onepaste).** The end and the gate stay one for every secret
+  selection, and the compositor may narrow both for one offer
+  (`SelectionHandler::secret_terms`, `SecretTerms`): an end sooner than
+  `SECRET_KEPT_US`, and a read after a key alone -- a button no longer
+  enough. A longer end asked is held to `SECRET_KEPT_US`, an end is never
+  moved later, and a gate narrowed to a key stays so until the selection
+  is replaced or unset. The answer is asked when the source is made the
+  selection and when it offers the mark. Nothing narrows them today: the
+  offer that does -- the one-paste copy of a dialog, served once and
+  withdrawn after 30 s -- and what marks it are 35-onepaste's to build on
+  this.
+
+A selection that ends before its time -- cleared to none, or its source
+gone -- is no secret: no end is left behind, set from whatever field it
+was. A secret does not outlive a sleep either, though the compositor's
+clock stands while the machine sleeps: the session locks before every
+sleep (`atomos-compositor`'s `screen_lock`), and the lock unsets both
+selections (item 1).
+
+**The study's sources (its finding G6), which replace this record's lines
+"not read today".** Read on 2026-12-27 at their primary places
+(`copiedsecretsothers-strand-a.md` to `-c.md`, the study's report):
+
+- Windows: `ExcludeClipboardContentFromMonitorProcessing`,
+  `CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` (a DWORD
+  0) keep a copy out of the history and the cloud clipboard, each apart;
+  there is no password mark, and nothing ends by time
+  (learn.microsoft.com, updated 2025-04-15 and 2025-11-21).
+- macOS: `org.nspasteboard.ConcealedType` is a convention of the makers
+  (nspasteboard.org), not Apple's interface; macOS 26 has a clipboard
+  history of its own (Apple Newsroom, 2025-06-09), for which Apple
+  documents no exclusion. iOS and iPadOS: the program sets an
+  `expirationDate`, and the system removes the copy then (iOS 10); a
+  `concealed` key since iOS 27.3, its behaviour undocumented.
+- Android 13 and later clear every clip an hour after its last read or
+  write (`ClipboardService`, `DEFAULT_CLIPBOARD_TIMEOUT_MILLIS` of
+  3,600,000), whatever its mark; `ClipDescription.EXTRA_IS_SENSITIVE` is
+  "essentially a rendering hint" of the copy's preview.
+- KDE: Klipper keeps a copy out of its history only where
+  `x-kde-passwordManagerHint` is exactly `secret`
+  (`historymodel.cpp`:1052), and Plasma 6.8.0 offers "Clear Secret Data";
+  Plasma clears nothing by time, and KDE Connect sends a marked password
+  to the phone by default.
+- GNOME: Mutter keeps every copied text up to 4 MB and offers it again
+  when its program exits, with no check of a mark
+  (`meta-clipboard-manager.c`).
+- Chromium marks confidential and private windows' copies on Linux with
+  `x-kde-passwordManagerHint` = `secret` since 159 (6b7c45030f62,
+  2026-11-05), and from 161 gives a selected password field no primary
+  selection (bcf4380a37ec); on macOS it expires both kinds after five
+  minutes (`clipboard_mac.mm`:531-559). Firefox marks its private copies
+  since 142.
+- **Correction of the amendment of 2026-12-27's correction:**
+  `wl-copy --sensitive` and `CLIPBOARD_STATE=sensitive` are options of
+  wl-clipboard since 2.3.0 (2026-03-22); only Debian 13's 2.2.1 lacks
+  them. Item 7's example of it was right as a convention.
+
+So the systems the owner named either leave a copy's end to the program
+that made it, or, Apple and Android, end it in the system; atomos ends a
+copied secret in the system, one time for every program, as Apple's
+systems enforce an end.
+
+**What counts as a secret (finding G7; the rulebook's R22.37 as amended
+today):** passwords and PINs; keys and recovery keys; one-time codes and
+their seeds; card numbers and security codes. A program of atomos copies
+each through the kit's `copy_secret` (the Camera's codes of a Wi-Fi
+network or a one-time password's key already do).
+
+**Consequences.** A text copied in a private window of a Chromium of 159
+or newer, which marks it, is gone after two minutes too, as Chromium on
+macOS ends it after five. A program that reads the clipboard by itself
+when it comes to the front reads nothing of a secret; a paste the person
+makes passes. The clipboard history and its holder are unchanged: they
+are never told a sensitive selection (item 7).
+
+**Tests:** `atomos-wayland`'s protocol tests on the test's own clock (the
+end at `SECRET_KEPT_US` for each ground and for a mark told late, not a
+microsecond before; a replacement cancelling it; a selection cleared or
+gone leaving no end; the primary selection of a sensitive field offered
+to no other client, with the rule lifted for the clipboard as its
+control; a `receive` before any act reading the end of the file, and
+after a key or a button reading the text; an act counting for
+the offer it came after, a late mark included; an ended secret's input
+spent; terms that shorten the end and narrow the gate, and longer ones
+held to the default) and the compositor's, on a stepped clock in a
+headless session (the loop's deadline, the end said for both selections;
+a read withheld said), and its `gtk::secret_mark` tests with real GTK
+clients: a `GtkPasswordEntry` revealed as its eye button reveals it, its
+text selected by Ctrl+A, is offered to no other client's middle button --
+GTK keeps the field a password's once it is revealed --, the same
+selection in a plain entry offered as its control; and a secret copied
+through the kit is pasted by Ctrl+V in another GTK app, the gate passed
+by the person's key.
+
+**The QEMU claim the brief asked for -- a revealed password copied in
+Settings pastes, and is gone two minutes later -- cannot be built on a
+desktop image today:** Settings shows no password field; the two views
+that do, the polkit dialog and the login prompt, are not on the desktop
+image (polkit) or never offered a selection (the lock screen), and the
+Camera's codes need a camera the QEMU machine has not. The coordinator
+ruled on 2026-12-31 at 11:08 that 36-credentialsapp carries it, the first
+view on a desktop image that copies a secret, after 35-onepaste; this
+amendment needs no QEMU claim of its own (roadmap M22.789).

@@ -27,7 +27,7 @@ use atomos_wayland::seat::{
     RelativePointerState, Repeat, ResolvedKey, SeatData, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
-use atomos_wayland::selection::SelectionHandler;
+use atomos_wayland::selection::{SecretTerms, SelectionHandler};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker};
 use atomos_wayland::session_management::{SessionManagementHandler, SessionManagementState};
@@ -39,6 +39,7 @@ use atomos_wayland::viewporter::ViewporterState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{Handling, Modifier};
 use atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
@@ -249,6 +250,12 @@ pub(crate) struct Server {
     /// The client the compositor tells as a program whose copies go with
     /// it, as it tells Chromium: set by a test.
     pub(crate) unkept: Option<ClientId>,
+    /// Each client whose read of a secret was withheld, in order.
+    pub(crate) secrets_withheld: Vec<ClientId>,
+    /// The terms the compositor gives a secret whose source offers the
+    /// mime type named, as it would give a dialog's copy meant to be
+    /// pasted once; every other secret's are the default: set by a test.
+    pub(crate) narrowed: Option<(&'static str, SecretTerms)>,
     /// Whether a selection or a drag asked for is granted: the
     /// compositor's answer to whether the serial names the client's input.
     pub(crate) grants: Grants,
@@ -334,19 +341,24 @@ pub(crate) struct Server {
     pub(crate) sessions_told: Vec<String>,
 }
 
+/// The globals of the protocols the compositor is told nothing by, made on
+/// `handle`: their globals alone.
+fn announce_alone(handle: &DisplayHandle) {
+    let _ = PresentationState::new::<Server>(handle);
+    let _ = ViewporterState::new::<Server>(handle);
+    let _ = FractionalScaleState::new::<Server>(handle);
+    let _ = FifoState::new::<Server>(handle);
+    let _ = CommitTimingState::new::<Server>(handle);
+    let _ = TearingControlState::new::<Server>(handle);
+}
+
 impl Served for Server {
     fn made(handle: &DisplayHandle) -> Self {
         let serials = Arc::new(SerialCounter::new());
         let output = screen();
         let _ = output.create_global::<Self>(handle);
         let serials_for_lock = serials.clone();
-        // Protocols the compositor is told nothing by: their globals alone.
-        let _ = PresentationState::new::<Self>(handle);
-        let _ = ViewporterState::new::<Self>(handle);
-        let _ = FractionalScaleState::new::<Self>(handle);
-        let _ = FifoState::new::<Self>(handle);
-        let _ = CommitTimingState::new::<Self>(handle);
-        let _ = TearingControlState::new::<Self>(handle);
+        announce_alone(handle);
         let seat = seat::<Self>(handle, serials.clone());
         let _ = PointerGesturesState::new::<Self>(handle, &seat);
         let _ = PointerConstraintsState::new::<Self>(handle, &seat);
@@ -413,6 +425,8 @@ impl Served for Server {
             field: Field::Plain,
             grants_control: Grants::Input,
             unkept: None,
+            secrets_withheld: Vec::new(),
+            narrowed: None,
             seen: Seen::Shown,
             paced: Vec::new(),
             toplevel_tag: ToplevelTagState::new::<Self>(handle),
@@ -544,6 +558,20 @@ impl SelectionHandler for Server {
     fn stands_in_for(&self, client: &Client) -> bool {
         self.unkept.as_ref() != Some(&client.id())
     }
+
+    fn monotonic_us(&self) -> i64 {
+        self.now_us
+    }
+
+    fn secret_withheld(&mut self, client: &Client) {
+        self.secrets_withheld.push(client.id());
+    }
+
+    fn secret_terms(&self, _client: &ClientId, mime_types: &[WireString]) -> SecretTerms {
+        self.narrowed
+            .filter(|(marker, _)| mime_types.iter().any(|offered| offered.as_str() == *marker))
+            .map_or(SecretTerms::DEFAULT, |(_, terms)| terms)
+    }
 }
 
 impl DataDeviceHandler for Server {
@@ -666,6 +694,12 @@ impl SelectionHandler for Quiet {
     fn stands_in_for(&self, _client: &Client) -> bool {
         false
     }
+
+    fn monotonic_us(&self) -> i64 {
+        0
+    }
+
+    fn secret_withheld(&mut self, _client: &Client) {}
 }
 
 impl DataDeviceHandler for Quiet {
