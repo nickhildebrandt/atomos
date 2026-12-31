@@ -26,11 +26,11 @@ const DEPARTURES: [(&str, &str); 53] = [
     // the line sets, or keeps off for the reason given there.
     (
         "CONFIG_RANDOM_KMALLOC_CACHES",
-        "transitional (mm/Kconfig:311@v7.3.10): KMALLOC_PARTITION_CACHES is set",
+        "transitional (mm/Kconfig:311@v7.3.11): KMALLOC_PARTITION_CACHES is set",
     ),
     (
         "CONFIG_CFI_CLANG",
-        "transitional (arch/Kconfig:970@v7.3.10): CFI, off until OpenZFS has PR #19562",
+        "transitional (arch/Kconfig:970@v7.3.11): CFI, off until OpenZFS has PR #19562",
     ),
     ("CONFIG_CFI_PERMISSIVE", "asked of CFI_CLANG, as above"),
     ("CONFIG_CFI_AUTO_DEFAULT", "asked of CFI_CLANG, as above"),
@@ -44,7 +44,7 @@ const DEPARTURES: [(&str, &str); 53] = [
     (
         "CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY",
         "integrity (M24.13): confidentiality refuses kprobes, perf and tracefs \
-         (include/linux/security.h:151-155@v7.3.10)",
+         (include/linux/security.h:151-155@v7.3.11)",
     ),
     (
         "CONFIG_RANDSTRUCT_FULL",
@@ -210,9 +210,11 @@ struct Check {
 /// 2026-12-30, `SELinux` built, which made `LSM_MMAP_MIN_ADDR` the
 /// configuration's again, roadmap M24.103; again on 2026-12-30 from the
 /// golden with IPE, where only `CONFIG_LSM`'s quoted value changed) from
-/// `effective/linux-7.3.10.config` by kernel-hardening-checker 0.6.17.1
-/// (its release tarball, SHA-256
-/// 2383e851b44fe74c9a5db32919b897af05f022e676e8d1184cc53594bb9b344c).
+/// Linux 7.3.10's golden by kernel-hardening-checker 0.6.17.1 (its
+/// release tarball, SHA-256
+/// 2383e851b44fe74c9a5db32919b897af05f022e676e8d1184cc53594bb9b344c); the
+/// same report, byte for byte, of 7.3.11's (2026-12-31, kernel7311), whose
+/// golden differs only in the release its header names.
 /// Oracle: the checker's own verdicts, each one that reads a single option said again of the
 /// golden as the plan's hold step reads it -- so the report is the
 /// golden's.
@@ -221,7 +223,7 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
     let checks: Vec<Check> = atomos_json::from_str(&fixture("kernel/hardening.json"))
         .unwrap_or_else(|error| panic!("the report: {}", atomos_error::said(&error)));
     let golden = Format::Kconfig
-        .read(&fixture("effective/linux-7.3.10.config"))
+        .read(&fixture("effective/linux-7.3.11.config"))
         .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)));
     let line = |option: &str| {
         golden
@@ -286,7 +288,8 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
 /// kernelline, finding 2, and the coordinator's ruling on it). Technique:
 /// golden, the modules the fifth evidence build installed
 /// (`kernel/modules.txt`, every module below `/usr/lib/modules/7.3.10`
-/// before the move, 2026-12-26), against the recipe. Oracle: the modules'
+/// before the move, 2026-12-26; the same list of 7.3.11's build,
+/// 2026-12-31), against the recipe. Oracle: the modules'
 /// own names, as `modules_install` lays them, and B7's list (D-20261222-2254:
 /// no gadget's controller).
 #[test]
