@@ -836,7 +836,10 @@ fn the_management_plane_s_machine_alone_has_a_floor_line_its_test_boots_it_on() 
         plane: "gw".to_owned(),
     };
     assert!(!super::world(&config).contains("floor"));
-    config.management = Management::Plane { perimeter: None };
+    config.management = Management::Plane {
+        perimeter: None,
+        builds: None,
+    };
     let world = super::world(&config);
     assert!(
         world.contains("floor\t17179869184\t256000000000\n"),
