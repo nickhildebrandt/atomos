@@ -213,20 +213,25 @@ impl Watch {
         let mut said = Vec::new();
         match issue::issued(&self.table, &self.vault, now, self.periods) {
             Ok(again) => {
-                if let Some(kept) = &self.kept
-                    && let Err(failure) = issue::keep_members(
-                        &self.table,
-                        &again,
-                        &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
-                    )
-                {
-                    let (message, line) = issue::unkept(
-                        "a router pair member's certificate was issued again",
-                        &failure,
-                    );
-                    said.push((Priority::Warning, message, line));
+                // Kept and given under one hold of what is issued, which
+                // the device vault's placement takes first too: placed
+                // before, it is kept here; not placed yet, the placement
+                // keeps it (`decided::placed`).
+                let mut issued = self.issued.write().unwrap_or_else(PoisonError::into_inner);
+                if let Some(kept) = &self.kept {
+                    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                    if !kept.is_unplaced()
+                        && let Err(failure) = issue::keep_members(&self.table, &again, &mut kept)
+                    {
+                        let (message, line) = issue::unkept(
+                            "a router pair member's certificate was issued again",
+                            &failure,
+                        );
+                        said.push((Priority::Warning, message, line));
+                    }
                 }
-                *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
+                *issued = again;
+                drop(issued);
                 let what = if kept_one {
                     "a router pair member's certificate"
                 } else {
