@@ -4,7 +4,7 @@
 //! the test's own (§7).
 
 /// The configuration this build writes, `configuration`, its include of
-/// OpenSSH's own directory moved into `directory`: never the directory of
+/// `/etc/ssh/sshd_config.d` moved into `directory`: never the directory of
 /// the machine the test runs on, whose files are not the image's.
 pub(super) fn included_from(configuration: &str, directory: &std::path::Path) -> String {
     configuration.replace(
