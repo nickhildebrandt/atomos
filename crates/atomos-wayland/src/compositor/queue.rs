@@ -3,8 +3,9 @@
 //! atomos's own.
 //!
 //! The queue of a surface's content updates, as `wl_surface.commit` has
-//! defined it since wayland 1.23, and the two constraints that hold an
-//! update in it: fifo-v1's barrier and commit-timing-v1's target time.
+//! defined it since wayland 1.23, and the three constraints that hold an
+//! update in it: fifo-v1's barrier, commit-timing-v1's target time and the
+//! readiness of its buffers ([`super::readiness`]).
 //!
 //! **Content updates.** A commit of a surface that is not synchronised
 //! makes a content update and puts it at the end of the surface's queue
@@ -49,9 +50,12 @@
 //! at its commit, as wayland.xml says, where atomos took a synchronised
 //! subsurface's cache when its parent's commit applied -- the same for an
 //! update that waits for nothing, and right for one that waits, which must
-//! not take what its subsurfaces committed after it. Readiness of a
-//! client's buffers (dma-buf fences, `linux-drm-syncobj`) is not a
-//! constraint yet: the porting record's D-28.
+//! not take what its subsurfaces committed after it.
+//!
+//! **Readiness.** An update whose buffer's writers are not done waits for
+//! their fences, shown or not, held in order as the other constraints hold
+//! it ([`readiness`]); `linux-drm-syncobj-v1`'s acquire points join it
+//! through [`super::await_ready`].
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -60,8 +64,9 @@ use std::time::Duration;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{Client, DisplayHandle};
 
+use super::readiness::{self, Fence};
 use super::{
-    Committed, CompositorHandler, Layer, children, exhausted, is_alive, parent, with_inner,
+    Committed, CompositorHandler, Layer, Unready, children, exhausted, is_alive, parent, with_inner,
 };
 use crate::quota;
 
@@ -112,6 +117,9 @@ pub(crate) struct Queue {
     /// Which of the objects that pace the surface's updates live: a
     /// surface may have one of each.
     pub(crate) objects: Paced,
+    /// The fences handed in for the next commit to wait for
+    /// ([`super::await_ready`]).
+    pub(crate) fences: Vec<Fence>,
 }
 
 /// An ancestor's waiting update that claimed a surface's synchronised
@@ -316,7 +324,7 @@ pub fn release<D: CompositorHandler>(
 ) -> Waiting {
     let mut work = vec![surface.clone()];
     while let Some(next) = work.pop() {
-        while let Some(update) = ready(&next, reference, state.pace(&next).shown) {
+        while let Some(update) = ready(&next, reference, state) {
             work.extend(apply_update(&next, update, state));
             work.extend(holders(&next));
         }
@@ -325,12 +333,19 @@ pub fn release<D: CompositorHandler>(
 }
 
 /// The update at the front of `surface`'s queue, taken out of it, where it
-/// may apply for a frame presented at `reference` ([`release`]'s rules).
-fn ready(surface: &WlSurface, reference: Duration, shown: bool) -> Option<Update> {
+/// may apply for a frame presented at `reference` ([`release`]'s rules),
+/// its fences done ([`settle`]).
+fn ready<D: CompositorHandler>(
+    surface: &WlSurface,
+    reference: Duration,
+    state: &mut D,
+) -> Option<Update> {
+    let shown = state.pace(surface).shown;
+    let unready = settle(surface, state);
     let (order, claimed) = with_inner(surface, |inner| {
         let front = inner.queue.waiting.front()?;
         let held = inner.queue.held.iter().any(|held| held.order < front.order);
-        let ready = !held && front.is_ready(inner.queue.barrier, shown, reference);
+        let ready = !held && !unready && front.is_ready(inner.queue.barrier, shown, reference);
         ready.then(|| {
             let claimed: Vec<WlSurface> = front
                 .claimed
@@ -357,6 +372,57 @@ fn ready(surface: &WlSurface, reference: Duration, shown: bool) -> Option<Update
         return None;
     }
     with_inner(surface, |inner| inner.queue.waiting.pop_front()).flatten()
+}
+
+/// The fences of the update at the front of `surface`'s queue -- its own
+/// commit's, and those of each synchronised subsurface's commit it claimed
+/// that is still the subsurface's parent's and alive -- asked at once,
+/// those done let go of, each that signalled with an error told to `state`
+/// ([`Unready::Failed`]): whether one still waits. A claim whose subsurface
+/// left or was destroyed holds the update no longer.
+fn settle<D: CompositorHandler>(surface: &WlSurface, state: &mut D) -> bool {
+    let taken = with_inner(surface, |inner| {
+        let front = inner.queue.waiting.front_mut()?;
+        let claimed: Vec<(WlSurface, WlSurface, Vec<Fence>)> = front
+            .claimed
+            .iter_mut()
+            .map(|claim| {
+                let fences = std::mem::take(&mut claim.committed.fences);
+                (claim.parent.clone(), claim.surface.clone(), fences)
+            })
+            .collect();
+        Some((std::mem::take(&mut front.committed.fences), claimed))
+    })
+    .flatten();
+    let Some((own, claimed)) = taken else {
+        return false;
+    };
+    let mut failed = Vec::new();
+    let own = readiness::pending(own, &mut failed);
+    let claimed: Vec<Vec<Fence>> = claimed
+        .into_iter()
+        .map(|(above, child, fences)| {
+            if is_alive(&child) && parent(&child).as_ref() == Some(&above) {
+                readiness::pending(fences, &mut failed)
+            } else {
+                Vec::new()
+            }
+        })
+        .collect();
+    let waits = !own.is_empty() || claimed.iter().any(|fences| !fences.is_empty());
+    // The front taken above is the front still -- nothing between changed
+    // the queue --: what is left of its fences goes back to it.
+    with_inner(surface, |inner| {
+        let left = [(own, claimed)];
+        for (front, (own, claimed)) in inner.queue.waiting.iter_mut().zip(left) {
+            front.committed.fences = own;
+            for (claim, fences) in front.claimed.iter_mut().zip(claimed) {
+                claim.committed.fences = fences;
+            }
+        }
+    });
+    readiness::tell(surface, state, failed.into_iter().map(Unready::Failed));
+    waits
 }
 
 /// The surfaces whose waiting updates claimed `surface`'s synchronised
@@ -460,6 +526,7 @@ fn apply_one<D: CompositorHandler>(surface: &WlSurface, committed: Committed, st
         mut stack,
         places,
         constraints,
+        fences: _,
     } = committed;
     // A subsurface that left since the commit -- its surface or its
     // wl_subsurface destroyed, or it made another's -- leaves the order,

@@ -50,6 +50,7 @@
 //!   two surfaces, let go of a buffer still on the screen.
 
 mod queue;
+mod readiness;
 mod region;
 mod subsurface;
 mod surface;
@@ -81,6 +82,7 @@ use crate::xdg::RoleState;
 
 pub(crate) use queue::Constraints;
 pub use queue::{Pace, Waiting, clear_barrier, release, waiting};
+pub use readiness::{Unready, await_ready};
 pub use region::{Operation, Region, RegionData};
 pub use subsurface::SubsurfaceData;
 pub(crate) use surface::recount_surface;
@@ -157,11 +159,40 @@ impl BufferAssignment {
 /// too). The count is the buffer's own, in what its `wl_buffer` carries
 /// ([`BufferData`], [`Dmabuf`], [`SinglePixel`]); a buffer of none of them
 /// has none, and each of its holds is its last.
-#[derive(Debug, PartialEq, Eq)]
+///
+/// A hold of a commit the compositor took ([`Attached`]) carries that
+/// commit's `wl_surface.get_release` callbacks, and so does each copy of
+/// it: they are answered once the last of them goes, after the buffer's
+/// `wl_buffer.release` -- a display that scans the buffer out holds a copy,
+/// so that a client told its commit is done never draws into what the
+/// screen still shows.
+#[derive(Debug)]
 pub struct Held {
     buffer: WlBuffer,
     /// Whether it counts: a commit's, not a pending attach's.
     counted: bool,
+    /// The release callbacks of the commit the compositor took, shared by
+    /// every copy of this hold.
+    releases: Option<Arc<Releases>>,
+}
+
+impl PartialEq for Held {
+    fn eq(&self, other: &Self) -> bool {
+        self.buffer == other.buffer && self.counted == other.counted
+    }
+}
+
+impl Eq for Held {}
+
+/// The release callbacks of one commit, answered as the last hold that
+/// carries them goes.
+#[derive(Debug)]
+struct Releases(Vec<WlCallback>);
+
+impl Drop for Releases {
+    fn drop(&mut self) {
+        answer(std::mem::take(&mut self.0));
+    }
 }
 
 impl Held {
@@ -171,6 +202,7 @@ impl Held {
         Self {
             buffer,
             counted: false,
+            releases: None,
         }
     }
 
@@ -185,6 +217,7 @@ impl Held {
         Self {
             buffer,
             counted: true,
+            releases: None,
         }
     }
 
@@ -197,11 +230,13 @@ impl Held {
 
 impl Clone for Held {
     fn clone(&self) -> Self {
-        if self.counted {
+        let mut copy = if self.counted {
             Self::new(self.buffer.clone())
         } else {
             Self::attached(self.buffer.clone())
-        }
+        };
+        copy.releases.clone_from(&self.releases);
+        copy
     }
 }
 
@@ -251,14 +286,17 @@ pub fn buffer_size(buffer: &WlBuffer) -> Option<Size<Buffer>> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Attached {
     held: Held,
-    releases: Vec<WlCallback>,
 }
 
 impl Attached {
-    /// `held`, as a commit attached it with `releases`.
+    /// `held`, as a commit attached it with `releases`, which the hold
+    /// carries from now on, and every copy of it ([`Held`]).
     #[must_use]
-    pub fn new(held: Held, releases: Vec<WlCallback>) -> Self {
-        Self { held, releases }
+    pub fn new(mut held: Held, releases: Vec<WlCallback>) -> Self {
+        if !releases.is_empty() {
+            held.releases = Some(Arc::new(Releases(releases)));
+        }
+        Self { held }
     }
 
     /// The buffer.
@@ -267,15 +305,22 @@ impl Attached {
         self.held.buffer()
     }
 
-    /// Done with for its commit: each of the commit's release callbacks is
-    /// answered, and the hold let go -- the buffer is the client's again
-    /// (`wl_buffer.release`) where nothing else holds it.
+    /// The hold on the buffer: cloned, a hold of its own, which keeps the
+    /// buffer from its client as long as it lives -- a display scanning it
+    /// out holds it so.
+    #[must_use]
+    pub const fn held(&self) -> &Held {
+        &self.held
+    }
+
+    /// Done with for its commit: the hold let go -- the buffer is the
+    /// client's again (`wl_buffer.release`) where nothing else holds it --
+    /// and the commit's release callbacks answered where no copy of the
+    /// hold lives on. The buffer first, as `wl_surface.get_release` orders
+    /// it: a client told the commit is done finds its buffer free already
+    /// (the hold's fields go after its own `drop`).
     pub fn release(self) {
-        let Self { held, releases } = self;
-        // The buffer first, as wl_surface.get_release orders it: a client
-        // told the commit is done finds its buffer free already.
-        drop(held);
-        answer(releases);
+        drop(self);
     }
 }
 
@@ -544,6 +589,26 @@ pub trait CompositorHandler {
     fn subsurface_destroyed(&mut self, surface: &WlSurface) {
         let _ = surface;
     }
+
+    /// A commit of `surface` waits for `fence` -- a copy of a fence of its
+    /// buffer's writers, or one handed in ([`await_ready`]) -- to turn
+    /// readable: the compositor watches it, once, and
+    /// releases what waits ([`release`]) when it does, whatever else it
+    /// waits for. Told once per fence, as the commit is made; the update
+    /// that holds the commit may be an ancestor's, which claims a
+    /// synchronised subsurface's commits. A compositor that watches none
+    /// leaves an update that waits for a fence to the next release after
+    /// the fence turned readable.
+    fn await_fence(&mut self, surface: &WlSurface, fence: std::os::fd::OwnedFd) {
+        let _ = (surface, fence);
+    }
+
+    /// A commit of `surface` applies without its buffer's writers waited
+    /// for, as `unready` says why: the export of their fences refused, or a
+    /// fence that signalled with an error.
+    fn unready(&mut self, surface: &WlSurface, unready: Unready) {
+        let _ = (surface, unready);
+    }
 }
 
 /// A surface's place in the subsurface tree, and what it holds of its own.
@@ -678,12 +743,22 @@ pub(crate) struct Committed {
     places: Vec<(WlSurface, Point<Logical>)>,
     /// When it may apply, and whether it sets the fifo barrier.
     pub(crate) constraints: Constraints,
+    /// The fences it waits for ([`readiness`]): its buffer's writers'
+    /// that were not done as it was made, and those handed in.
+    pub(crate) fences: Vec<readiness::Fence>,
 }
 
 impl Committed {
     /// `later`, a commit that waited after this one, added to it: the state
-    /// adds up, and the order and places are the later commit's.
+    /// adds up, and the order and places are the later commit's. A later
+    /// buffer replaces the earlier one, which is never shown, and so the
+    /// fences it waited for; the fences of both wait otherwise.
     fn absorb(&mut self, later: Self) {
+        if later.state.buffer.is_some() {
+            self.fences = later.fences;
+        } else {
+            self.fences.extend(later.fences);
+        }
         later.state.merge_into(&mut self.state);
         self.stack = later.stack;
         self.places = later.places;
@@ -910,15 +985,27 @@ pub(crate) fn commit<D: CompositorHandler>(
     handle: &DisplayHandle,
     state: &mut D,
 ) {
-    let Some((surface_state, stack, mut constraints)) = with_inner(surface, |inner| {
+    let Some((surface_state, stack, mut constraints, mut fences)) = with_inner(surface, |inner| {
         (
             inner.pending.take_commit(),
             inner.pending_stack.clone(),
             std::mem::take(&mut inner.queue.pending),
+            std::mem::take(&mut inner.queue.fences),
         )
     }) else {
         return;
     };
+    // A DMA-BUF whose writers are not done keeps the commit waiting: one
+    // path, a refused export told and the commit applied.
+    let (writers, refused) = match &surface_state.buffer {
+        Some(BufferAssignment::New(held)) => readiness::of_buffer(held.buffer()),
+        _ => (Vec::new(), None),
+    };
+    fences.extend(writers);
+    readiness::tell(surface, state, refused);
+    for watched in fences.iter().filter_map(readiness::Fence::watched) {
+        state.await_fence(surface, watched);
+    }
     let places = children(&stack)
         .into_iter()
         .map(|child| {
@@ -936,6 +1023,7 @@ pub(crate) fn commit<D: CompositorHandler>(
         stack,
         places,
         constraints,
+        fences,
     };
     if is_synchronised(surface) {
         with_inner(surface, |inner| match inner.cached.as_mut() {
@@ -1041,13 +1129,17 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
+    use atomos_syscall::event::{EventfdFlags, eventfd};
+    use atomos_syscall_process::Errno;
     use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
     use atomos_wayland_server::ObjectId;
     use atomos_wayland_server::{Display, Resource};
 
-    use super::{Damage, Held, SurfaceState, add_damage, commit, exhausted, let_go};
+    use super::{
+        Attached, Damage, Held, SurfaceState, Unready, add_damage, commit, exhausted, let_go,
+    };
     use crate::geometry::{Logical, Point, Rectangle, Size, Transform};
     use crate::quota;
 
@@ -1099,6 +1191,9 @@ mod tests {
         let attached = Held::attached(inert.clone());
         assert_eq!(attached.clone(), attached);
         assert_ne!(attached, held);
+        // A commit's hold, cloned out of what it attached, holds as it does.
+        let committed = Attached::new(held, Vec::new());
+        assert_eq!(committed.held().clone(), again);
     }
 
     /// A compositor that counts the surfaces applied.
@@ -1126,6 +1221,18 @@ mod tests {
         assert_eq!(applied.0, 0);
         // Its cache is none to make an update of either.
         super::apply_cached(&surface, &client, &handle, &mut applied);
+        assert_eq!(applied.0, 0);
+    }
+
+    #[test]
+    fn a_compositor_that_watches_no_fence_takes_a_fence_and_a_commit_unready_as_nothing() {
+        let display = Display::<()>::new().expect("a display");
+        let surface =
+            WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
+        let mut applied = Counting(0);
+        let fence = eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd");
+        super::CompositorHandler::await_fence(&mut applied, &surface, fence);
+        super::CompositorHandler::unready(&mut applied, &surface, Unready::Failed(Errno::IO));
         assert_eq!(applied.0, 0);
     }
 

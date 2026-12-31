@@ -165,6 +165,7 @@ pub(super) enum Settled {
         drawn: Drawn,
         sequence: u64,
         at_us: i64,
+        zero_copy: bool,
         missed: bool,
     },
     /// Committed, its presentation not reported: its monitor went, its
@@ -183,12 +184,13 @@ pub(super) fn line(detail: &Detail, settled: Settled) -> String {
             drawn,
             sequence,
             at_us,
+            zero_copy,
             missed,
         } => (
             Some(drawn),
             // DRM's events count blanks in 32 bits.
             format!(
-                "{{\"sequence\":{},\"time_us\":{at_us},\"vsync\":true,\"zero_copy\":false}}",
+                "{{\"sequence\":{},\"time_us\":{at_us},\"vsync\":true,\"zero_copy\":{zero_copy}}}",
                 sequence & u64::from(u32::MAX)
             ),
             Some(missed),
@@ -292,6 +294,7 @@ pub(super) mod tests {
             drawn,
             sequence: (1 << 32) + 4_000_000_001,
             at_us: 66_668,
+            zero_copy: false,
             missed: true,
         };
         assert_eq!(
@@ -302,6 +305,18 @@ pub(super) mod tests {
              {\"sequence\":4000000001,\"time_us\":66668,\"vsync\":true,\"zero_copy\":false},\
              \"missed\":true,\"planes\":null,\"rejected\":null,\"profile\":{\"cpu\":9,\
              \"run_us\":1800,\"render_us\":1200,\"cpu_khz\":400000,\"gpu_mhz\":1250}}"
+        );
+        // A frame that showed a client's buffer as it is says so (M22.70).
+        let scanned = Settled::Shown {
+            drawn,
+            sequence: 4,
+            at_us: 66_668,
+            zero_copy: true,
+            missed: false,
+        };
+        assert!(
+            line(&aimed, scanned).contains("\"vsync\":true,\"zero_copy\":true}"),
+            "the record of a scanned-out frame"
         );
         // A profile's clocks and processor that nothing said are null.
         aimed.profile = Some(Profile {

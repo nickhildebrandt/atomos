@@ -56,9 +56,9 @@ use crate::malformed::{Malformed, Unreadable};
 use crate::raw;
 
 pub use atomic::{
-    AtomicRequest, ClientCapability, Commit, Object, Plane, Property, PropertyKind, atomic_commit,
-    create_mode_blob, destroy_blob, get_blob, get_plane, get_plane_resources, get_properties,
-    get_property, set_client_capability,
+    AtomicRequest, ClientCapability, Commit, DamageClip, Object, Plane, Property, PropertyKind,
+    atomic_commit, create_damage_blob, create_mode_blob, destroy_blob, get_blob, get_plane,
+    get_plane_resources, get_properties, get_property, set_client_capability,
 };
 pub use formats::FormatModifiers;
 pub use ids::{
@@ -419,6 +419,46 @@ pub struct Buffer {
     pub pitch: u32,
 }
 
+/// `DRM_FORMAT_MOD_INVALID`: no modifier -- the layout the buffer's maker
+/// chose, which its driver knows by the buffer itself.
+pub const IMPLICIT_MODIFIER: u64 = 0x00ff_ffff_ffff_ffff;
+
+/// `DRM_MODE_FB_MODIFIERS`: the framebuffer's request names its layout's
+/// modifier.
+const FB_MODIFIERS: u32 = 1 << 1;
+
+/// One plane of a [`PlanarBuffer`]: the buffer object it lies in, by its
+/// handle on the device, where in it the plane begins, and the bytes from
+/// one row to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferPlane {
+    /// The GEM handle, on the device the framebuffer is made on, of the
+    /// buffer object the plane lies in.
+    pub handle: u32,
+    /// The bytes from one row's start to the next's.
+    pub pitch: u32,
+    /// Where the plane begins in its buffer object, in bytes.
+    pub offset: u32,
+}
+
+/// A buffer of one to four planes -- a client's DMA-BUFs imported --, in
+/// the layout its modifier names: what a framebuffer is made of for a
+/// buffer the device did not make for itself ([`add_planar_framebuffer`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanarBuffer {
+    /// Its width in pixels.
+    pub width: u32,
+    /// Its height in pixels.
+    pub height: u32,
+    /// Its DRM fourcc format (`drm_fourcc.h`).
+    pub format: u32,
+    /// Its layout's modifier, every plane's; [`IMPLICIT_MODIFIER`] for the
+    /// layout the driver knows by the buffer.
+    pub modifier: u64,
+    /// Its planes, from the first.
+    pub planes: Vec<BufferPlane>,
+}
+
 /// A page flip the kernel completed: a `DRM_EVENT_FLIP_COMPLETE` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flip {
@@ -668,6 +708,56 @@ fn encoder_of(
 pub fn add_framebuffer(card: impl AsFd, buffer: &Buffer) -> Result<FramebufferId, Errno> {
     let card = card.as_fd();
     framebuffer_of(buffer, |request| raw::drm::add_framebuffer(card, request))
+}
+
+/// `DRM_IOCTL_MODE_ADDFB2` of a buffer of planes: a framebuffer of
+/// `buffer`, its planes and their layout's modifier named
+/// (`DRM_MODE_FB_MODIFIERS`), or with none where its modifier is
+/// [`IMPLICIT_MODIFIER`] -- the layout its driver knows by the buffer, as
+/// [`add_framebuffer`]'s.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for no plane or more than four, made no request of;
+/// what the kernel answered otherwise: [`Errno::INVAL`] for a format, a
+/// modifier or a layout the device cannot scan out, [`Errno::NOENT`] for
+/// a handle of no buffer object of this open.
+pub fn add_planar_framebuffer(
+    card: impl AsFd,
+    buffer: &PlanarBuffer,
+) -> Result<FramebufferId, Errno> {
+    let card = card.as_fd();
+    planar_framebuffer_of(buffer, |request| raw::drm::add_framebuffer(card, request))
+}
+
+/// The framebuffer of the planes of `buffer` that `ask` makes: each
+/// plane's handle, pitch and offset in its place, the modifier of each
+/// where it names one; its ID as the kernel says it.
+fn planar_framebuffer_of(
+    buffer: &PlanarBuffer,
+    ask: impl FnOnce(&mut raw::drm::FramebufferCommand) -> Result<(), Errno>,
+) -> Result<FramebufferId, Errno> {
+    if buffer.planes.is_empty() || buffer.planes.len() > 4 {
+        return Err(Errno::INVAL);
+    }
+    let named = buffer.modifier != IMPLICIT_MODIFIER;
+    let mut request = raw::drm::FramebufferCommand {
+        width: buffer.width,
+        height: buffer.height,
+        pixel_format: buffer.format,
+        flags: if named { FB_MODIFIERS } else { 0 },
+        ..raw::drm::FramebufferCommand::default()
+    };
+    for (index, plane) in buffer.planes.iter().enumerate() {
+        request.handles[index] = plane.handle;
+        request.pitches[index] = plane.pitch;
+        request.offsets[index] = plane.offset;
+        if named {
+            request.modifier[index] = buffer.modifier;
+        }
+    }
+    ask(&mut request)?;
+    Ok(FramebufferId(request.fb_id))
 }
 
 /// The framebuffer of `buffer` that `ask` makes: one plane, at offset 0,

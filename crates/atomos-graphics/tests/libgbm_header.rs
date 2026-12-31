@@ -9,7 +9,8 @@
 //! type by type and in order. Technique: differential testing against the
 //! reference generator; oracle: bindgen's output. A declaration that drifts
 //! from the header -- a parameter's width, a pointer that should be a
-//! value, a union member moved -- fails the test.
+//! value, a union member moved, a field of the import's structure, the
+//! import's kind -- fails the test.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -21,7 +22,7 @@ use atomos_testkit::timeout::Timeout;
 const HEADER: &str = "/usr/include/gbm.h";
 
 /// The functions `raw.rs` declares, and nothing else of the header.
-const FUNCTIONS: [&str; 16] = [
+const FUNCTIONS: [&str; 19] = [
     "gbm_create_device",
     "gbm_device_destroy",
     "gbm_surface_create",
@@ -38,7 +39,14 @@ const FUNCTIONS: [&str; 16] = [
     "gbm_bo_destroy",
     "gbm_bo_map",
     "gbm_bo_unmap",
+    "gbm_bo_import",
+    "gbm_bo_get_plane_count",
+    "gbm_bo_get_handle_for_plane",
 ];
+
+/// The constants of the header's own `#define`s `raw.rs` passes: the
+/// import's kind.
+const DEFINES: [&str; 1] = ["GBM_BO_IMPORT_FD_MODIFIER"];
 
 /// The flags `raw.rs` passes, by their names in the header: a buffer's
 /// uses, and a mapping's transfer.
@@ -75,6 +83,8 @@ fn generated() -> String {
         .args([functions.as_str()])
         .args(["--allowlist-type", "gbm_bo_flags"])
         .args(["--allowlist-type", "gbm_bo_transfer_flags"])
+        .args(["--allowlist-type", "gbm_import_fd_modifier_data"])
+        .args(["--allowlist-var", "GBM_BO_IMPORT_FD_MODIFIER"])
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| {
@@ -97,10 +107,14 @@ fn collapsed(text: &str) -> String {
 }
 
 /// A type as `raw.rs` writes it: the header's opaque structures are
-/// `c_void` behind their pointers, the union is `GbmBufferHandle`, and C's
-/// `int` is `c_int`.
+/// `c_void` behind their pointers, the union is `GbmBufferHandle`, C's
+/// `int` is `c_int`, and an array's length is a bare number.
 fn normalised(kind: &str) -> String {
-    let mut kind = kind.trim().replace("::std::os::raw::", "");
+    let mut kind = kind
+        .trim()
+        .replace("::std::os::raw::", "")
+        .replace("usize]", "]")
+        .replace("pub ", "");
     for opaque in ["gbm_device", "gbm_surface", "gbm_bo"] {
         kind = kind.replace(&format!("*mut {opaque}"), "*mut c_void");
     }
@@ -157,8 +171,26 @@ fn union_members(text: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
+/// The field names and types of the structure `name` heads in `text`, in
+/// order.
+fn struct_fields(text: &str, name: &str) -> Vec<String> {
+    let start = text
+        .find(&format!("struct {name} {{"))
+        .unwrap_or_else(|| panic!("no struct {name}"));
+    let body = &text[start..];
+    let body = &body[body.find('{').expect("opened") + 1..body.find('}').expect("closed")];
+    body.split(",\n")
+        .filter_map(|field| field.split_once(':'))
+        .map(|(field, kind)| {
+            let field = field.trim().trim_start_matches("pub ");
+            format!("{field}: {}", normalised(kind.trim_end_matches(',')))
+        })
+        .collect()
+}
+
 /// The value of the constant whose name ends in `name` in `text`, its
-/// expression a number or `a << b`.
+/// expression a number -- decimal, or hexadecimal after `0x` -- or
+/// `a << b`.
 fn constant(text: &str, name: &str) -> u64 {
     let text = collapsed(text);
     let start = text
@@ -167,7 +199,13 @@ fn constant(text: &str, name: &str) -> u64 {
     let value = &text[start..];
     let value =
         value[value.find('=').expect("a value") + 1..value.find(';').expect("an end")].trim();
-    let number = |digits: &str| digits.trim().parse::<u64>().expect("a decimal number");
+    let number = |digits: &str| {
+        let digits = digits.trim();
+        digits.strip_prefix("0x").map_or_else(
+            || digits.parse::<u64>().expect("a decimal number"),
+            |hexadecimal| u64::from_str_radix(hexadecimal, 16).expect("a hexadecimal number"),
+        )
+    };
     value.split_once("<<").map_or_else(
         || number(value),
         |(base, shift)| number(base) << number(shift),
@@ -197,6 +235,19 @@ fn differences(raw: &str, generated: &str) -> Vec<String> {
         said.push(format!(
             "union gbm_bo_handle: raw.rs {ours:?}, gbm.h {header:?}"
         ));
+    }
+    let ours = struct_fields(raw, "GbmImportFdModifierData");
+    let header = struct_fields(generated, "gbm_import_fd_modifier_data");
+    if ours != header {
+        said.push(format!(
+            "struct gbm_import_fd_modifier_data: raw.rs {ours:?}, gbm.h {header:?}"
+        ));
+    }
+    for define in DEFINES {
+        let (ours, header) = (constant(raw, define), constant(generated, define));
+        if ours != header {
+            said.push(format!("{define}: raw.rs {ours}, gbm.h {header}"));
+        }
     }
     for flag in FLAGS {
         let (ours, header) = (
@@ -250,6 +301,16 @@ fn a_declaration_that_drifts_from_gbm_h_is_found() {
             "fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;",
             "fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;\n    fn gbm_bo_write(buffer: *mut c_void);",
             "gbm_bo_write",
+        ),
+        (
+            "    num_fds: u32,\n",
+            "    num_fds: u64,\n",
+            "struct gbm_import_fd_modifier_data",
+        ),
+        (
+            "GBM_BO_IMPORT_FD_MODIFIER: u32 = 0x5504;",
+            "GBM_BO_IMPORT_FD_MODIFIER: u32 = 0x5503;",
+            "GBM_BO_IMPORT_FD_MODIFIER",
         ),
     ];
     for (written, drifted, named) in drifts {

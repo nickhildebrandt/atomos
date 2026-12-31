@@ -459,6 +459,74 @@ impl ScanoutBuffer {
     }
 }
 
+/// A client's buffer imported on a renderer's GBM device for scanout
+/// (`gbm_bo_import`, GR-21): each of its planes' GEM handles on the DRM
+/// device the display is made on, which a KMS backend makes a framebuffer
+/// of. The handles are GBM's, valid while it lives and never closed by the
+/// caller: the device's open is the renderer's too, whose import of the
+/// same buffer as a texture GBM's driver shares the handle with, so a
+/// handle closed by anyone else would be taken from under the texture. A
+/// framebuffer made of them holds the buffer itself, so the import may go
+/// once it is made.
+#[derive(Debug)]
+pub struct ImportedBuffer {
+    // Holds the handles: destroyed, GBM gives them back.
+    _import: raw::GbmImport,
+    handles: Vec<u32>,
+}
+
+impl ImportedBuffer {
+    /// `dmabuf` imported for scanout on the GBM device of `renderer`'s
+    /// display: its size, format and modifier, each plane's descriptor,
+    /// stride and offset.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::EglExtension`] where the display is no GBM display, and
+    /// [`Error::GbmImport`] where GBM refuses the buffer -- one of no plane
+    /// or more than four, a layout its driver cannot scan out.
+    pub fn new(renderer: &Renderer, dmabuf: &crate::Dmabuf<'_>) -> Result<Self, Error> {
+        let display = renderer.context.display();
+        let Some(device) = &display.device else {
+            return Err(Error::EglExtension {
+                name: "EGL_KHR_platform_gbm",
+            });
+        };
+        let planes: Vec<raw::ImportPlane<'_>> = dmabuf
+            .planes
+            .iter()
+            .map(|plane| raw::ImportPlane {
+                fd: plane.fd,
+                stride: plane.stride,
+                offset: plane.offset,
+            })
+            .collect();
+        let described = (
+            dmabuf.size.width,
+            dmabuf.size.height,
+            dmabuf.fourcc,
+            dmabuf.modifier,
+        );
+        let import = raw::import_object(&device.gbm, described, &planes).map_err(|source| {
+            Error::GbmImport {
+                size: dmabuf.size,
+                source,
+            }
+        })?;
+        let handles = raw::import_handles(&import);
+        Ok(Self {
+            _import: import,
+            handles,
+        })
+    }
+
+    /// Each plane's GEM handle, GBM's: never close one (GR-21).
+    #[must_use]
+    pub fn handles(&self) -> &[u32] {
+        &self.handles
+    }
+}
+
 /// The pointer's buffers on a renderer's GBM device, by libgbm's calls
 /// (GR-18): the one [`CursorDevice`] on a machine. Its objects are had only
 /// by a [`crate::CursorBuffer`], which alone has the leave to make one

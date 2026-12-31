@@ -148,6 +148,18 @@
 //!   buffer object's accessors ([`buffer_stride`] and its kin) take a
 //!   [`BufferObject`], which only this module makes, from a [`GbmBuffer`]
 //!   or a [`GbmObject`] it borrows: the object lives while it is asked.
+//! - **GR-21** A GBM buffer object imported from a client's DMA-BUFs
+//!   (`gbm_bo_import` of `GBM_BO_IMPORT_FD_MODIFIER`) is asked with a
+//!   `struct gbm_import_fd_modifier_data` that only [`import_request`]
+//!   makes: one to four planes, the count `num_fds` names, each a
+//!   descriptor the caller borrows for the call, its stride and offset
+//!   numbers that fit C's `int`, and the slots past the count nought; GBM
+//!   takes its own reference to the buffer, never the descriptors, as an
+//!   EGL image does (GR-15). The object is held by a [`GbmImport`], which
+//!   keeps the [`GbmDevice`] it is made on alive and destroys it once,
+//!   when it is dropped; each plane's GEM handle is read from the `u32`
+//!   member of the union `gbm_bo_get_handle_for_plane` returns, for the
+//!   planes `gbm_bo_get_plane_count` counts, and is GBM's, as GR-13's is.
 //! - **GR-19** A fence (`EGL_KHR_fence_sync`, core in EGL 1.5) is its
 //!   display's, not a context's: made by [`create_fence`] on the thread
 //!   whose context issued the commands it fences, behind them, sent with
@@ -419,6 +431,9 @@ const GBM_BO_USE_RENDERING: u32 = 1 << 2;
 /// `GBM_BO_USE_LINEAR`: a buffer laid out row after row, untiled, as a
 /// cursor plane scans it.
 const GBM_BO_USE_LINEAR: u32 = 1 << 4;
+/// `GBM_BO_IMPORT_FD_MODIFIER`: an import of a buffer's DMA-BUFs, a
+/// descriptor a plane, in the layout of a modifier (GR-21).
+const GBM_BO_IMPORT_FD_MODIFIER: u32 = 0x5504;
 /// `GBM_BO_TRANSFER_READ_WRITE`, `GBM_BO_TRANSFER_READ` and
 /// `GBM_BO_TRANSFER_WRITE` together: a mapping read and written, which
 /// holds the buffer's content (GR-18).
@@ -433,6 +448,21 @@ union GbmBufferHandle {
     u32: u32,
     s64: i64,
     u64: u64,
+}
+
+/// `struct gbm_import_fd_modifier_data`, as [`import_request`] fills it
+/// (GR-21).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GbmImportFdModifierData {
+    width: u32,
+    height: u32,
+    format: u32,
+    num_fds: u32,
+    fds: [c_int; 4],
+    strides: [c_int; 4],
+    offsets: [c_int; 4],
+    modifier: u64,
 }
 
 #[link(name = "gbm")]
@@ -475,6 +505,14 @@ unsafe extern "C" {
         map_data: *mut *mut c_void,
     ) -> *mut c_void;
     fn gbm_bo_unmap(buffer: *mut c_void, map_data: *mut c_void);
+    fn gbm_bo_import(
+        device: *mut c_void,
+        kind: u32,
+        buffer: *mut c_void,
+        flags: u32,
+    ) -> *mut c_void;
+    fn gbm_bo_get_plane_count(buffer: *mut c_void) -> c_int;
+    fn gbm_bo_get_handle_for_plane(buffer: *mut c_void, plane: c_int) -> GbmBufferHandle;
 }
 
 /// `eglQueryDmaBufFormatsEXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
@@ -725,6 +763,107 @@ impl Drop for GbmObject {
         // destroyed once, here.
         unsafe { gbm_bo_destroy(self.object.as_ptr()) };
     }
+}
+
+/// A GBM buffer object imported from a client's DMA-BUFs
+/// (`gbm_bo_import`), destroyed once when dropped, while the device it
+/// keeps lives (GR-21).
+#[derive(Debug)]
+pub(crate) struct GbmImport {
+    object: NonNull<c_void>,
+    // Dropped once `drop` has destroyed the object (GR-21).
+    _device: GbmDevice,
+}
+
+impl Drop for GbmImport {
+    fn drop(&mut self) {
+        // SAFETY: GR-21, the object was made by gbm_bo_import on the device
+        // this value keeps alive and is destroyed once, here.
+        unsafe { gbm_bo_destroy(self.object.as_ptr()) };
+    }
+}
+
+/// A plane of a client's buffer as GBM imports it: its DMA-BUF, borrowed
+/// for the import, the bytes of a row and where it begins.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ImportPlane<'a> {
+    pub(crate) fd: std::os::fd::BorrowedFd<'a>,
+    pub(crate) stride: u32,
+    pub(crate) offset: u32,
+}
+
+/// The `struct gbm_import_fd_modifier_data` of a buffer of `width` by
+/// `height` pixels of `format` in the layout of `modifier`, of `planes`:
+/// refused as invalid input for no plane or more than four, or a stride or
+/// offset past C's `int` (GR-21).
+fn import_request(
+    (width, height, format, modifier): (u32, u32, u32, u64),
+    planes: &[ImportPlane<'_>],
+) -> Result<GbmImportFdModifierData, std::io::Error> {
+    let invalid = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
+    if planes.is_empty() || planes.len() > 4 {
+        return Err(invalid());
+    }
+    let mut request = GbmImportFdModifierData {
+        width,
+        height,
+        format,
+        num_fds: u32::try_from(planes.len()).map_err(|_| invalid())?,
+        fds: [0; 4],
+        strides: [0; 4],
+        offsets: [0; 4],
+        modifier,
+    };
+    for (index, plane) in planes.iter().enumerate() {
+        request.fds[index] = plane.fd.as_raw_fd();
+        request.strides[index] = c_int::try_from(plane.stride).map_err(|_| invalid())?;
+        request.offsets[index] = c_int::try_from(plane.offset).map_err(|_| invalid())?;
+    }
+    Ok(request)
+}
+
+/// `gbm_bo_import` of `GBM_BO_IMPORT_FD_MODIFIER`: a client's buffer of
+/// `planes`, `(width, height, format, modifier)` its description, imported
+/// on `device` for scanout; GBM's refusal as the error the C library was
+/// left with (GR-21).
+pub(crate) fn import_object(
+    device: &GbmDevice,
+    described: (u32, u32, u32, u64),
+    planes: &[ImportPlane<'_>],
+) -> Result<GbmImport, std::io::Error> {
+    let mut request = import_request(described, planes)?;
+    // SAFETY: GR-21, the device lives, the request is import_request's, and
+    // its descriptors are borrowed through the call; the object made keeps
+    // the device.
+    let object = unsafe {
+        gbm_bo_import(
+            device.0.device.as_ptr(),
+            GBM_BO_IMPORT_FD_MODIFIER,
+            (&raw mut request).cast(),
+            GBM_BO_USE_SCANOUT,
+        )
+    };
+    let object = NonNull::new(object).ok_or_else(std::io::Error::last_os_error)?;
+    Ok(GbmImport {
+        object,
+        _device: device.clone(),
+    })
+}
+
+/// Each plane's GEM handle of `import`, GBM's (GR-21): as many as
+/// `gbm_bo_get_plane_count` counts.
+pub(crate) fn import_handles(import: &GbmImport) -> Vec<u32> {
+    // SAFETY: GR-21, the object lives while it is borrowed.
+    let count = unsafe { gbm_bo_get_plane_count(import.object.as_ptr()) };
+    (0..count.max(0))
+        .map(|plane| {
+            // SAFETY: GR-21, the object lives and `plane` is one it counts.
+            let handle = unsafe { gbm_bo_get_handle_for_plane(import.object.as_ptr(), plane) };
+            // SAFETY: GR-21 as GR-13, the u32 member is the one GBM writes
+            // the GEM handle to, and every member is a plain value.
+            unsafe { handle.u32 }
+        })
+        .collect()
 }
 
 /// A GBM buffer object borrowed from the value that holds it alive -- a
@@ -2232,16 +2371,18 @@ pub(crate) fn is_shader(name: u32) -> bool {
 mod tests {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
+    use std::os::fd::{AsFd as _, AsRawFd as _};
 
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        EGL_BAD_ATTRIBUTE, ImageAttributes, NativeDisplay, OBJECT_FORMAT, bind_pack_buffer,
-        bytes_read, choose_configs, config_attribute, config_count, covers, create_buffer,
-        create_context, create_fence, delete_buffer, display, dmabuf_queries, flush, image_targets,
-        mapped_bytes, pack_buffer_storage, pixel_store, proc_address, query_string, query_surface,
-        read_pack_buffer, read_pixels_packed, terminated, texture_image, texture_sub_image,
-        wait_fence, with_dmabuf_image,
+        EGL_BAD_ATTRIBUTE, GbmImportFdModifierData, ImageAttributes, ImportPlane, NativeDisplay,
+        OBJECT_FORMAT, bind_pack_buffer, bytes_read, choose_configs, config_attribute,
+        config_count, covers, create_buffer, create_context, create_fence, delete_buffer, display,
+        dmabuf_queries, flush, image_targets, import_request, mapped_bytes, pack_buffer_storage,
+        pixel_store, proc_address, query_string, query_surface, read_pack_buffer,
+        read_pixels_packed, terminated, texture_image, texture_sub_image, wait_fence,
+        with_dmabuf_image,
     };
     use crate::khronos::{
         EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE, EGL_PLATFORM_SURFACELESS_MESA,
@@ -2511,6 +2652,57 @@ mod tests {
             refused.to_string(),
             "GBM mapped 64 rows of 64 pixels 255 bytes apart, which no slice of them covers"
         );
+    }
+
+    /// Technique: equivalence partitions of a buffer's planes -- none,
+    /// one, four, five -- and boundary values of a stride and an offset
+    /// against C's `int`. Oracle: GR-21 -- the request names as many
+    /// descriptors as it carries, each plane's numbers in its place, the
+    /// slots past them nought, and none is made of a buffer GBM's
+    /// structure cannot describe.
+    ///
+    /// Verifies: GR-21
+    #[test]
+    fn an_import_request_names_each_plane_and_no_other_gr_21() {
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        let plane = |stride, offset| ImportPlane {
+            fd: null.as_fd(),
+            stride,
+            offset,
+        };
+        let described = (1920, 1080, u32::from_le_bytes(*b"NV12"), 7);
+        let request =
+            import_request(described, &[plane(2048, 0), plane(2048, 2048 * 1088)]).expect("two");
+        let fd = null.as_raw_fd();
+        assert_eq!(
+            request,
+            GbmImportFdModifierData {
+                width: 1920,
+                height: 1080,
+                format: u32::from_le_bytes(*b"NV12"),
+                num_fds: 2,
+                fds: [fd, fd, 0, 0],
+                strides: [2048, 2048, 0, 0],
+                offsets: [0, 2048 * 1088, 0, 0],
+                modifier: 7,
+            }
+        );
+        assert_eq!(
+            import_request(described, &[plane(1, 0); 4])
+                .expect("four")
+                .num_fds,
+            4
+        );
+        for refused in [
+            import_request(described, &[]),
+            import_request(described, &[plane(1, 0); 5]),
+            import_request(described, &[plane(u32::MAX, 0)]),
+            import_request(described, &[plane(4, 1 << 31)]),
+        ] {
+            let refused = refused.expect_err("no request");
+            assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        }
+        assert!(import_request(described, &[plane(i32::MAX.cast_unsigned(), 0)]).is_ok());
     }
 
     /// A slice shorter than what GL reads is refused before the call.

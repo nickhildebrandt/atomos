@@ -1529,11 +1529,7 @@ mod tests {
         let (mut kms, script, _desktop) = pointed();
         let now = now();
         let interval = interval_of(60_000);
-        let frame = Scanout {
-            _buffer: (),
-            framebuffer: FramebufferId::new(900),
-            fences: None,
-        };
+        let frame = Scanout::drawn((), FramebufferId::new(900), None, Vec::new());
         kms.hold_or_commit(0, frame, Some(now + 4 * interval), interval, now)
             .expect("held");
         let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
@@ -1570,11 +1566,7 @@ mod tests {
         });
         assert!(kms.commit_cursors(now, &[None, None]).expect("waiting"));
         let point = kms.cursor_deadline().expect("the move's point");
-        let frame = Scanout {
-            _buffer: (),
-            framebuffer: FramebufferId::new(900),
-            fences: None,
-        };
+        let frame = Scanout::drawn((), FramebufferId::new(900), None, Vec::new());
         kms.hold_or_commit(0, frame, Some(blank_us + 3 * interval), interval, now)
             .expect("held");
         let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
@@ -1606,11 +1598,7 @@ mod tests {
         });
         assert!(kms.commit_cursors(now, &[None, None]).expect("waiting"));
         let point = kms.cursor_deadline().expect("the move's point");
-        let frame = Scanout {
-            _buffer: (),
-            framebuffer: FramebufferId::new(900),
-            fences: None,
-        };
+        let frame = Scanout::drawn((), FramebufferId::new(900), None, Vec::new());
         let presentation = blank_us + 2 * interval;
         kms.hold_or_commit(0, frame, Some(presentation), interval, now)
             .expect("held");

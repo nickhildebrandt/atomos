@@ -30,8 +30,9 @@
 use atomos_graphics::{Error, Frame, Rect, Renderer, Size};
 
 use crate::desktop::Desktop;
+use crate::kms::scanout::Choice;
 use crate::paint::{self, BACKGROUND, View};
-use crate::scene::{Painted, Scene, draw_whole};
+use crate::scene::{Element, Painted, Scene, draw_whole};
 
 /// What a frame is drawn into: a buffer of an age, as EGL's
 /// `EGL_EXT_buffer_age` says it, and a frame begun on it.
@@ -76,6 +77,9 @@ pub struct Composer {
     scene: Scene,
     checking: bool,
     check: Check,
+    /// Whether the last frame was shown without drawing ([`Self::pass`]):
+    /// the target's buffers hold none of the frames since.
+    passed: bool,
 }
 
 impl Composer {
@@ -87,6 +91,7 @@ impl Composer {
             scene: Scene::new(size),
             checking: false,
             check: Check::Off,
+            passed: false,
         }
     }
 
@@ -106,10 +111,28 @@ impl Composer {
         self.checking = on;
     }
 
-    /// What the last frame drawn drew.
+    /// What the last frame drew: nothing, where it was shown without
+    /// drawing.
     #[must_use]
     pub const fn painted(&self) -> Painted {
-        self.scene.painted()
+        if self.passed {
+            Painted {
+                damaged: 0,
+                drawn: 0,
+                elements: 0,
+                told_changed: None,
+                scanout: Choice::Composite,
+            }
+        } else {
+            self.scene.painted()
+        }
+    }
+
+    /// What the last frame drawn changed since the frame before it
+    /// ([`Scene::changes`]).
+    #[must_use]
+    pub const fn changes(&self) -> &crate::scene::region::Region {
+        self.scene.changes()
     }
 
     /// What the check found of the last frame drawn.
@@ -136,17 +159,37 @@ impl Composer {
     ) -> Result<bool, Error> {
         desktop.upload(renderer);
         let elements = paint::elements(desktop, view);
+        self.draw(renderer, target, &elements)
+    }
+
+    /// Draws what of `elements`, bottom to top, changed into `target`, as
+    /// [`Self::compose`] draws a desktop's: the first frame after frames
+    /// shown without drawing ([`Self::pass`]) whole, as the target's
+    /// buffers hold none of them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::compose`]'s.
+    pub fn draw(
+        &mut self,
+        renderer: &mut Renderer,
+        target: &mut impl Target,
+        elements: &[Element<'_>],
+    ) -> Result<bool, Error> {
+        if std::mem::take(&mut self.passed) {
+            self.scene.invalidate();
+        }
         let age = target.age(renderer)?;
         self.check = Check::Off;
-        if !self.scene.prepare(&elements, age) {
+        if !self.scene.prepare(elements, age) {
             return Ok(false);
         }
         let mut frame = target.begin(renderer)?;
         frame.set_layer_by_layer(self.checking);
-        self.scene.paint(&elements, &mut frame, BACKGROUND);
+        self.scene.paint(elements, &mut frame, BACKGROUND);
         if self.checking {
             let drawn = frame.read()?;
-            draw_whole(&elements, &mut frame, self.size, BACKGROUND);
+            draw_whole(elements, &mut frame, self.size, BACKGROUND);
             let whole = frame.read()?;
             self.check = compared(&drawn, &whole, self.size);
             if self.check != Check::Same {
@@ -156,6 +199,16 @@ impl Composer {
         }
         frame.finish()?;
         Ok(true)
+    }
+
+    /// Takes `elements`, bottom to top, as a frame shown without drawing
+    /// it -- a client's buffer scanned out ([`crate::kms::scanout`]) --:
+    /// whether it changed anything since the frame before, what it changed
+    /// then [`Self::changes`]. The next frame drawn is drawn whole.
+    pub fn pass(&mut self, elements: &[Element<'_>]) -> bool {
+        self.check = Check::Off;
+        self.passed = true;
+        self.scene.prepare(elements, 0)
     }
 }
 
@@ -201,9 +254,10 @@ pub fn compared(drawn: &[u8], whole: &[u8], size: Size) -> Check {
 
 #[cfg(test)]
 mod tests {
-    use atomos_graphics::{Rect, Size};
+    use atomos_graphics::{Colour, Display, Error, Frame, Offscreen, Rect, Renderer, Size};
 
-    use super::{Check, compared};
+    use super::{Check, Composer, Target, compared};
+    use crate::scene::{Content, Element, Opaque, Painted};
 
     const SIZE: Size = Size {
         width: 3,
@@ -249,5 +303,79 @@ mod tests {
                 within: Rect::of(SIZE),
             }
         );
+    }
+
+    /// A framebuffer that keeps what the last frame drew: one frame old
+    /// once one was begun on it.
+    struct Kept {
+        framebuffer: Offscreen,
+        drawn: bool,
+    }
+
+    impl Target for Kept {
+        fn age(&mut self, _renderer: &mut Renderer) -> Result<u32, Error> {
+            Ok(u32::from(self.drawn))
+        }
+
+        fn begin<'r>(&mut self, renderer: &'r mut Renderer) -> Result<Frame<'r>, Error> {
+            self.drawn = true;
+            renderer.frame(&mut self.framebuffer)
+        }
+    }
+
+    #[test]
+    fn a_frame_shown_without_drawing_draws_nothing_and_the_next_drawn_is_whole() {
+        let mut renderer = Renderer::new(&Display::surfaceless().expect("the surfaceless display"))
+            .expect("a renderer");
+        let mut target = Kept {
+            framebuffer: renderer.offscreen(SIZE).expect("a framebuffer"),
+            drawn: false,
+        };
+        let dot = |x: i32| Element {
+            content: Content::Fill(Colour {
+                red: 1.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            }),
+            destination: Rect {
+                x,
+                y: 0,
+                width: 1,
+                height: 1,
+            },
+            clip: Rect::of(SIZE),
+            alpha: 1.0,
+            opaque: Opaque::NONE,
+        };
+        let mut composer = Composer::new(SIZE);
+        let mut draw = |composer: &mut Composer, x: i32| {
+            composer
+                .draw(&mut renderer, &mut target, &[dot(x)])
+                .expect("a frame")
+        };
+        assert!(draw(&mut composer, 0));
+        assert_eq!(composer.painted().damaged, 6);
+        assert!(!draw(&mut composer, 0));
+        // Moved, and shown from a client's buffer: what changed is where
+        // it was and where it is, and nothing is drawn.
+        assert!(composer.pass(&[dot(1)]));
+        assert_eq!(composer.painted(), Painted::default());
+        let mut changed = composer.changes().rectangles().to_vec();
+        changed.sort_by_key(|rect| rect.x);
+        assert_eq!(
+            changed
+                .iter()
+                .map(|rect| rect.width * rect.height)
+                .sum::<u32>(),
+            2
+        );
+        assert_eq!(composer.check(), Check::Off);
+        assert!(!composer.pass(&[dot(1)]));
+        // Drawn again, unchanged since: whole, as the buffers hold none of
+        // what was shown.
+        assert!(draw(&mut composer, 1));
+        assert_eq!(composer.painted().damaged, 6);
+        assert_eq!(composer.painted().elements, 1);
     }
 }

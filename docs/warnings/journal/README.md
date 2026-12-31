@@ -257,6 +257,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
 | [`compositor-first-frame-after-mode-set`](#compositor-first-frame-after-mode-set) | `atomos-compositor` | A monitor showed its first frame since its mode was set |
+| [`compositor-direct-scanout`](#compositor-direct-scanout) | `atomos-compositor` | A monitor shows a client's buffer as it is, or composites again |
 | [`compositor-no-monitor-shown`](#compositor-no-monitor-shown) | `atomos-compositor` | No monitor can be shown |
 | [`compositor-edid-not-read`](#compositor-edid-not-read) | `atomos-compositor` | A monitor's EDID could not be read |
 | [`compositor-monitors-laid-out`](#compositor-monitors-laid-out) | `atomos-compositor` | The monitors shown changed |
@@ -290,6 +291,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-client-disconnected`](#compositor-client-disconnected) | `atomos-compositor` | A client was disconnected for what it did |
 | [`compositor-sandbox-socket-lost`](#compositor-sandbox-socket-lost) | `atomos-compositor` | A sandboxed app's socket was given up |
 | [`compositor-buffer-refused`](#compositor-buffer-refused) | `atomos-compositor` | A client's buffer was refused |
+| [`compositor-buffer-unready`](#compositor-buffer-unready) | `atomos-compositor` | A client's buffer was shown without its drawing waited for |
 | [`compositor-window-not-told`](#compositor-window-not-told) | `atomos-compositor` | A window is not told to the shell |
 | [`compositor-shell-part-served`](#compositor-shell-part-served) | `atomos-compositor` | A part of the shell connected |
 | [`compositor-client-unit-unknown`](#compositor-client-unit-unknown) | `atomos-compositor` | A client's unit could not be told |
@@ -4083,6 +4085,18 @@ A monitor whose mode the compositor set showed the first frame drawn for it: the
 
 Nothing: it is a record. A long time on a machine is worth reporting with the monitor and its GPU.
 
+## compositor-direct-scanout
+
+**A monitor shows a client's buffer as it is, or composites again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a61d918418644656a4b6213e50852dc1`
+
+### What it says
+
+A client's buffer covered a monitor whole -- a video or a game full screen -- and the monitor shows it as it is, scanned out with no copy and the GPU idle; or it composites its frames again, because no client's buffer covers it any more, or one that does is refused for the reason the entry names: something drawn over it, the pointer drawn in the frame, a buffer the compositor copied, one turned, scaled or translucent, a format or modifier the monitor's plane does not scan out, or the GPU's refusal of the buffer. Each change is said once; the frame statistics count every frame.
+
+### What to do
+
+Nothing: it is a record. A video full screen that is refused every time for its format or the GPU's refusal is worth reporting with the monitor and its GPU.
+
 ## compositor-no-monitor-shown
 
 **No monitor can be shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94f0460be11c47a3a0b813eed68243cc`
@@ -4478,6 +4492,18 @@ A client attached a buffer the compositor could not take or read -- a DMA-BUF it
 ### What to do
 
 Report the entry against the program whose window shows nothing new.
+
+## compositor-buffer-unready
+
+**A client's buffer was shown without its drawing waited for.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5c0e7d2a93b44f188a61d4e207c9b3f5`
+
+### What it says
+
+A client's frame waits until the GPU has finished drawing its buffer, so that the window keeps its last picture meanwhile and nothing half drawn is shown. For the client the entry names, that wait was given up for the reason it says: the kernel would not say when the drawing ends, or the GPU's drawing failed -- a GPU reset among the causes. Its frame was shown as it stood. Said once for each client.
+
+### What to do
+
+Nothing, where it happens once. Where the GPU's drawing failed, read the kernel's entries of the GPU before this one, and report them with this entry.
 
 ## compositor-window-not-told
 

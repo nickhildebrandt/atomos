@@ -12,7 +12,7 @@ use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::commit_timing::CommitTimingState;
-use atomos_wayland::compositor::{self, CompositorHandler, CompositorState, Pace};
+use atomos_wayland::compositor::{self, CompositorHandler, CompositorState, Pace, Unready};
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::fifo::FifoState;
@@ -220,6 +220,9 @@ pub(crate) struct Server {
     /// Each surface whose `wl_subsurface` was destroyed, with the parent it
     /// had as the compositor was told.
     pub(crate) subsurfaces_destroyed: Vec<(WlSurface, Option<WlSurface>)>,
+    /// Each commit applied without its buffer's writers waited for, with
+    /// why, as the compositor was told.
+    pub(crate) unready: Vec<(WlSurface, Unready)>,
     /// Each window made.
     pub(crate) toplevels: Vec<ToplevelSurface>,
     /// Each popup made.
@@ -382,6 +385,7 @@ impl Served for Server {
             committed: Vec::new(),
             destroyed: Vec::new(),
             subsurfaces_destroyed: Vec::new(),
+            unready: Vec::new(),
             toplevels: Vec::new(),
             popups: Vec::new(),
             toplevels_destroyed: Vec::new(),
@@ -485,6 +489,10 @@ impl CompositorHandler for Server {
     fn subsurface_destroyed(&mut self, surface: &WlSurface) {
         self.subsurfaces_destroyed
             .push((surface.clone(), compositor::parent(surface)));
+    }
+
+    fn unready(&mut self, surface: &WlSurface, unready: Unready) {
+        self.unready.push((surface.clone(), unready));
     }
 }
 

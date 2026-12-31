@@ -85,8 +85,31 @@
 //! latches it, and is a commit of that plane alone otherwise, at the
 //! latest point before that blank.
 //!
-//! Not here yet (roadmap M22.9): a KMS
-//! thread, overlay planes, direct scanout and the secondary-GPU copy. The
+//! A flip tells the primary plane what of the frame changed since the
+//! frame before (`FB_DAMAGE_CLIPS`, [`plan::damage_clips`]), so that a
+//! panel that updates in part -- Intel's selective update -- fetches no
+//! more; a mode set tells every plane that has the property nothing.
+//!
+//! **Direct scanout** ([`scanout`]): where a client's buffer of DMA-BUFs
+//! covers a head whole, opaque, unscaled and untransformed, with nothing
+//! over it but the pointer on its plane, the head's primary plane shows
+//! that buffer itself -- no copy into the head's surface, the GPU idle --
+//! and every frame that cannot is counted by its reason (R22.31). A
+//! framebuffer is made of a client's buffer once, for as long as its
+//! client has it, and its first flip is asked of the device with a
+//! `TEST_ONLY` commit first; a buffer the device refuses, at the test or at
+//! its flip, is not asked again, and the frame is composited at once. The
+//! frame of a client's buffer holds the buffer, so that its client has it
+//! back only once the frame left the screen, and its surface's
+//! presentation feedback says no copy was made (`zero_copy`). The head's
+//! surface holds none of those frames: the first frame composited again is
+//! drawn whole.
+//!
+//! Not here yet (roadmap M22.9): a KMS thread, overlay planes, the scanout
+//! tranche of `linux-dmabuf`'s feedback and the wait for a client's buffer
+//! to be ready (porting record D-28), the head's own buffers in the
+//! modifiers the plane takes (roadmap M22.70, measured first), and the
+//! secondary-GPU copy. The
 //! module runs whole only on a machine with a display, which no build
 //! machine has: the release tier measures it in the desktop test's machine, on
 //! QEMU's standard VGA and on a virtio GPU (`ci/coverage-machines.tsv`,
@@ -106,6 +129,7 @@
 
 pub mod cursor;
 pub mod plan;
+pub mod scanout;
 pub mod udev;
 
 use std::collections::HashMap;
@@ -118,12 +142,13 @@ use std::time::Duration;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
 use atomos_graphics::{
-    CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
+    CursorBuffer, CursorDevice, Display, Frame, GbmTarget, ImportedBuffer, Renderer, ScanoutBuffer,
+    Size,
 };
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_EDID_NOT_READ,
-    COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN,
+    COMPOSITOR_DIRECT_SCANOUT, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
+    COMPOSITOR_EDID_NOT_READ, COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN,
     COMPOSITOR_MONITOR_ON_ANOTHER_GPU, COMPOSITOR_MONITOR_SHOWN, COMPOSITOR_NO_MONITOR_SHOWN,
     COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
 };
@@ -131,23 +156,28 @@ use atomos_journal::{Priority, Said};
 use atomos_monitor::{Candidate, edid};
 use atomos_monotonic::{Monotonic, Now};
 use atomos_syscall::drm::{
-    self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
-    CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
+    self, AtomicRequest, Blank, BlobId, Buffer, BufferPlane, Capability, ClientCapability, Commit,
+    ConnectorId, CrtcId, DamageClip, Flip, FramebufferId, Mode, PlanarBuffer, PlaneId, PropertyId,
 };
 use atomos_syscall::malformed::{Malformed, Unreadable};
 use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
+use atomos_wayland::linux_dmabuf::{Dmabuf, Format};
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_server::{ObjectId, Resource as _};
 
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
+use crate::desktop::direct::described;
 use crate::drawing::Told;
 use crate::logind::DeviceNumber;
-use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
-use crate::scene::Painted;
+use crate::paint::{self, BACKGROUND, HANDOVER_BLACK, View};
+use crate::scene::{Element, Painted};
 use crate::session::{self, Head, Rendered, Screen, Session};
 use crate::time::now_us;
 use crate::timing::Timing;
 use plan::{Assignment, Carried, Inventory, Object, PlaneKind};
+use scanout::{Choice, Kind, Known, Refusal};
 
 /// How long after udev's word of a hot plug the device is read again: the
 /// words of one plugging, and of a storm, are read as one (R22.41).
@@ -224,6 +254,13 @@ pub trait Card: Sized + std::fmt::Debug {
     /// The kernel's refusal.
     fn create_mode_blob(&self, mode: &Mode) -> Result<BlobId, Errno>;
 
+    /// [`drm::create_damage_blob`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn create_damage_blob(&self, clips: &[DamageClip]) -> Result<BlobId, Errno>;
+
     /// [`drm::destroy_blob`].
     ///
     /// # Errors
@@ -273,6 +310,20 @@ pub trait Card: Sized + std::fmt::Debug {
     /// The kernel's refusal, or what it gave not as it writes events.
     fn read_flips(&self) -> Result<Vec<Flip>, Unreadable>;
 
+    /// A framebuffer of the client's buffer `dmabuf` in the format
+    /// `fourcc` -- its own, or its own without alpha ([`scanout::choose`])
+    /// --: imported on `renderer`'s GBM device, which draws on the card's
+    /// own open (the free function `client_framebuffer`).
+    ///
+    /// # Errors
+    ///
+    /// The kernel's or GBM's refusal.
+    fn client_framebuffer(
+        &self,
+        renderer: &Renderer,
+        buffer: (&atomos_graphics::Dmabuf<'_>, u32),
+    ) -> Result<FramebufferId, Errno>;
+
     /// A cursor plane's buffer of `size`, made on `renderer`'s GBM device
     /// ([`CursorBuffer::new`]).
     ///
@@ -303,6 +354,10 @@ impl Card for File {
         drm::create_mode_blob(self, mode)
     }
 
+    fn create_damage_blob(&self, clips: &[DamageClip]) -> Result<BlobId, Errno> {
+        drm::create_damage_blob(self, clips)
+    }
+
     fn destroy_blob(&self, blob: BlobId) -> Result<(), Errno> {
         drm::destroy_blob(self, blob)
     }
@@ -329,6 +384,14 @@ impl Card for File {
 
     fn read_flips(&self) -> Result<Vec<Flip>, Unreadable> {
         Flip::read_from(self)
+    }
+
+    fn client_framebuffer(
+        &self,
+        renderer: &Renderer,
+        buffer: (&atomos_graphics::Dmabuf<'_>, u32),
+    ) -> Result<FramebufferId, Errno> {
+        client_framebuffer(self, renderer, buffer)
     }
 
     fn cursor_buffer(
@@ -407,18 +470,60 @@ fn all_or_none<I, T, E>(
     Ok(kept)
 }
 
-/// A frame scanned out, or waiting for its flip.
+/// A frame scanned out, or waiting for its flip: a buffer drawn on the
+/// head's surface, or a client's.
 #[derive(Debug)]
 struct Scanout<B> {
-    _buffer: B,
+    _buffer: Option<B>,
+    /// The client's buffer it is, where it is one: its framebuffer is the
+    /// head's, kept for the buffer ([`scanout::Buffers`]), not the frame's.
+    client: Option<Client>,
     framebuffer: FramebufferId,
     /// The fences its drawing left on the buffer, as a sync file, where
     /// the buffer could be asked for them: read once its flip completed,
     /// they say when the GPU finished drawing it.
     fences: Option<OwnedFd>,
+    /// What of it changed since the frame before, as its flip tells the
+    /// plane ([`plan::damage_clips`]): none for a frame drawn whole.
+    clips: Vec<DamageClip>,
+    /// How its head chose to make it ([`Kms::chose`]), said once the frame
+    /// is shown, at its flip: none for a frame no choice made.
+    choice: Option<Choice>,
+}
+
+/// A client's buffer a frame shows.
+#[derive(Debug)]
+struct Client {
+    /// A hold of the frame's own on the buffer: its client has it back
+    /// only once no frame shows it ([`Desktop::showing`]).
+    held: atomos_wayland::compositor::Held,
+    /// The buffer's id ([`scanout::Buffer::id`]).
+    id: u64,
+    /// The surface it is of, whose presentation feedback says it was
+    /// shown with no copy (`zero_copy`).
+    surface: ObjectId,
 }
 
 impl<B> Scanout<B> {
+    /// A frame of `buffer`, drawn on the head's surface, scanned out of
+    /// `framebuffer`, its drawing's `fences` taken where they could be,
+    /// its changes since the frame before told by `clips`.
+    const fn drawn(
+        buffer: B,
+        framebuffer: FramebufferId,
+        fences: Option<OwnedFd>,
+        clips: Vec<DamageClip>,
+    ) -> Self {
+        Self {
+            _buffer: Some(buffer),
+            client: None,
+            framebuffer,
+            fences,
+            clips,
+            choice: None,
+        }
+    }
+
     /// What its fences say of its drawing, once its flip completed: they
     /// are read once and let go.
     fn drawing(&mut self) -> session::Drawing {
@@ -487,6 +592,23 @@ struct Running<C: Card, S: Surface> {
     /// after it, which says how long after them it came
     /// ([`shown_after_the_mode_set`]).
     mode_set_us: Option<(i64, i64)>,
+    /// The pixels its last frame's flip told the primary plane changed
+    /// ([`plan::told_changed`]); none where the plane has no
+    /// `FB_DAMAGE_CLIPS`.
+    told_changed: Option<u64>,
+    /// The clients' buffers it scanned out or tried, each with the
+    /// framebuffer made of it once, or why it is refused.
+    buffers: scanout::Buffers<FramebufferId, WlBuffer>,
+    /// The framebuffers of clients' buffers it let go of -- gone, or
+    /// refused -- that a frame may still show: removed once none does.
+    orphans: Vec<FramebufferId>,
+    /// Whether its last frame was shown from a client's buffer, or why
+    /// not ([`scanout::Choice`]).
+    choice: scanout::Choice,
+    /// What it said last of the clients' buffers ([`scanout::said`]).
+    said_choice: Option<scanout::Choice>,
+    /// The surface told its scanout tranche ([`scanout::Tranche`]).
+    tranche: scanout::Tranche<ObjectId>,
 }
 
 impl<C: Card, S: Surface> Running<C, S> {
@@ -547,6 +669,12 @@ impl<C: Card> Running<C, GbmTarget> {
             head,
             renewing: false,
             mode_set_us: None,
+            told_changed: None,
+            buffers: scanout::Buffers::default(),
+            orphans: Vec::new(),
+            choice: scanout::Choice::Composite,
+            said_choice: None,
+            tranche: scanout::Tranche::default(),
         }
     }
 }
@@ -592,6 +720,9 @@ struct Objects {
     /// (`SIZE_HINTS`, [`cursor::plan::size_hints`]): none where it names
     /// none.
     size_hints: Vec<Vec<(u32, u32)>>,
+    /// The formats each plane scans out, with their modifiers where it
+    /// names them (`IN_FORMATS`): what a client's buffer is held to.
+    scanned: Vec<scanout::Scanned>,
     properties: HashMap<Object, HashMap<String, PropertyId>>,
 }
 
@@ -740,6 +871,7 @@ impl Reader<'_> {
             crtcs: self.mask_of(found.possible_crtcs()),
             scans_renderer_format: found.formats().contains(&XRGB8888),
             current: found.crtc().and_then(|crtc| self.place_of(crtc)),
+            damage_clips: properties.contains_key("FB_DAMAGE_CLIPS"),
         });
         self.objects.planes.push(plane);
         self.objects
@@ -753,6 +885,18 @@ impl Reader<'_> {
             .and_then(|blob| drm::get_blob(self.card, blob).ok())
             .map_or_else(Vec::new, |blob| cursor::plan::size_hints(&blob));
         self.objects.size_hints.push(hints);
+        // A blob that cannot be read names no modifiers: the plane is
+        // taken to scan its formats in the implicit layout alone.
+        let scanned = properties
+            .get("IN_FORMATS")
+            .and_then(|&(_, value)| BlobId::of(value))
+            .and_then(|blob| drm::get_blob(self.card, blob).ok())
+            .and_then(|blob| drm::FormatModifiers::read(&blob).ok())
+            .map_or_else(
+                || scanout::Scanned::implicit(found.formats()),
+                |read| scanout::Scanned::with_modifiers(read.formats()),
+            );
+        self.objects.scanned.push(scanned);
         self.keep(Object::Plane(index), properties);
         Ok(())
     }
@@ -1151,11 +1295,7 @@ impl Kms {
         frame.finish()?;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &buffer)?;
-        Ok(Scanout {
-            _buffer: buffer,
-            framebuffer,
-            fences: None,
-        })
+        Ok(Scanout::drawn(buffer, framebuffer, None, Vec::new()))
     }
 
     /// The frame of `desktop` on `view` for the head at `index`, drawn
@@ -1173,11 +1313,7 @@ impl Kms {
             .compose(&mut self.renderer, &mut running.target, desktop, view)?;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &buffer)?;
-        Ok(Scanout {
-            _buffer: buffer,
-            framebuffer,
-            fences: None,
-        })
+        Ok(Scanout::drawn(buffer, framebuffer, None, Vec::new()))
     }
 }
 
@@ -1197,9 +1333,15 @@ impl<C: Card, S: Surface> Kms<C, S> {
         for running in &mut self.heads {
             let flipping = running.flipping.take().map(|(_, scanout)| scanout);
             let held = running.held.take().map(|held| held.scanout);
-            for scanout in [running.shown.take(), flipping, held].into_iter().flatten() {
+            let drawn = [running.shown.take(), flipping, held]
+                .into_iter()
+                .flatten()
+                .filter(|scanout| scanout.client.is_none())
+                .map(|scanout| scanout.framebuffer);
+            let clients = running.buffers.forget_all();
+            for framebuffer in drawn.chain(clients).chain(running.orphans.drain(..)) {
                 // One the device no longer knows is gone already.
-                let _removed = self.card.remove_framebuffer(scanout.framebuffer);
+                let _removed = self.card.remove_framebuffer(framebuffer);
             }
             // Its surface goes now, the buffers that held the picture with
             // it; where a new one cannot be made yet, the next frame makes
@@ -1213,41 +1355,295 @@ impl<C: Card, S: Surface> Kms<C, S> {
         self.let_go_of_cursors();
     }
 
-    /// A head no longer shown: its framebuffers freed.
-    fn drop_head(&self, running: Running<C, S>) {
+    /// A head no longer shown: its framebuffers freed, those made of
+    /// clients' buffers among them.
+    fn drop_head(&self, mut running: Running<C, S>) {
         let flipping = running.flipping.map(|(_, scanout)| scanout);
         let held = running.held.map(|held| held.scanout);
-        for scanout in [running.shown, flipping, held].into_iter().flatten() {
-            let _freed = self.card.remove_framebuffer(scanout.framebuffer);
+        let drawn = [running.shown, flipping, held]
+            .into_iter()
+            .flatten()
+            .filter(|scanout| scanout.client.is_none())
+            .map(|scanout| scanout.framebuffer);
+        let clients = running.buffers.forget_all();
+        for framebuffer in drawn.chain(clients).chain(running.orphans) {
+            let _freed = self.card.remove_framebuffer(framebuffer);
         }
     }
 
     /// `scanout` is on the head at `index` now: the one before it is freed.
+    /// A client's buffer's framebuffer is the head's, kept for the buffer;
+    /// what is let go of it goes once no frame shows it ([`Kms::sweep`]).
     fn retire(&mut self, index: usize, scanout: Option<Scanout<S::Buffer>>) {
-        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
+        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout)
+            && old.client.is_none()
+        {
             // A framebuffer the device no longer shows; failing to free it
             // leaks one handle until the device is closed.
             let _freed = self.card.remove_framebuffer(old.framebuffer);
         }
+        self.sweep(index);
     }
 
-    /// Draws what of `desktop` changed on `view`, the head at `head`,
-    /// since the frame its surface's back buffer holds -- into a new
-    /// surface first where the head is renewing ([`Running::renew`]) --:
-    /// whether a frame was drawn, none where nothing changed. The drawing
-    /// of [`Screen::render`]'s frame.
+    /// Removes the framebuffers of clients' buffers the head at `index`
+    /// let go of ([`Running::orphans`]) that no frame of it shows, waits
+    /// for or holds any more: removing one shown would turn its plane off.
+    fn sweep(&mut self, index: usize) {
+        let card = &self.card;
+        let running = &mut self.heads[index];
+        let showing: Vec<FramebufferId> = [
+            running.shown.as_ref(),
+            running.flipping.as_ref().map(|(_, scanout)| scanout),
+            running.held.as_ref().map(|held| &held.scanout),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|scanout| scanout.framebuffer)
+        .collect();
+        running.orphans.retain(|framebuffer| {
+            let shown = showing.contains(framebuffer);
+            if !shown {
+                let _freed = card.remove_framebuffer(*framebuffer);
+            }
+            shown
+        });
+    }
+
+    /// The client's buffer `id`, which `buffer` tells the life of, refused
+    /// on the head at `index` for `refusal` until its client destroys it:
+    /// its framebuffer let go of.
+    fn taint(&mut self, index: usize, (id, buffer): (u64, &WlBuffer), refusal: Refusal) {
+        let running = &mut self.heads[index];
+        let tainted = Known::Tainted(refusal);
+        if let Some(framebuffer) = running.buffers.learn(id, buffer.clone(), tainted) {
+            running.orphans.push(framebuffer);
+        }
+        self.sweep(index);
+    }
+
+    /// The framebuffer of the client's buffer `id` -- which `buffer` tells
+    /// the life of, `described` its DMA-BUFs -- in the format `fourcc`, on
+    /// the head at `index`: made once for the buffer, and its first flip
+    /// tested before it is committed (`TEST_ONLY`, wlroots 99da6ccc), so
+    /// that a frame the device would refuse is composited at once; or why
+    /// it cannot be shown. A buffer refused once is not asked again: the
+    /// device would refuse it again.
+    fn client_framebuffer(
+        &mut self,
+        index: usize,
+        (id, buffer): (u64, &WlBuffer),
+        (described, fourcc): (&atomos_graphics::Dmabuf<'_>, u32),
+    ) -> Result<FramebufferId, Refusal> {
+        let known = if let Some(known) = self.heads[index].buffers.known(id) {
+            known
+        } else {
+            let made = self
+                .card
+                .client_framebuffer(&self.renderer, (described, fourcc))
+                .map_or(Known::Tainted(Refusal::Imported), Known::Made);
+            self.heads[index].buffers.learn(id, buffer.clone(), made);
+            if made == Known::Tainted(Refusal::Imported) {
+                return Err(Refusal::Imported);
+            }
+            made
+        };
+        match known {
+            Known::Taken(framebuffer) => Ok(framebuffer),
+            Known::Tainted(_) => Err(Refusal::Tainted),
+            Known::Made(framebuffer) => {
+                let primary = self.heads[index].plan.primary;
+                let tested = self
+                    .request(&plan::tested(primary, framebuffer.value()), &[])
+                    .is_ok_and(|request| self.card.atomic_commit(&request, Commit::Test).is_ok());
+                if tested {
+                    let taken = Known::Taken(framebuffer);
+                    self.heads[index].buffers.learn(id, buffer.clone(), taken);
+                    Ok(framebuffer)
+                } else {
+                    self.taint(index, (id, buffer), Refusal::Tested);
+                    Err(Refusal::Tested)
+                }
+            }
+        }
+    }
+
+    /// The frame of `desktop` on `view` for the head at `head`, into a new
+    /// surface first where the head is renewing ([`Running::renew`]): the
+    /// client's buffer that covers the head shown as it is, where the
+    /// device takes it ([`Kms::direct`]); else what changed since the
+    /// frame its surface's back buffer holds, drawn; none where nothing
+    /// changed. The drawing of [`Screen::render`]'s frame.
     fn draw(
         &mut self,
         head: usize,
         desktop: &mut Desktop,
         view: &View,
-    ) -> Result<bool, session::Error> {
+    ) -> Result<Framed<S::Buffer>, session::Error> {
+        self.heads[head].renew(&mut self.renderer)?;
+        desktop.upload(&mut self.renderer);
+        let (elements, kinds) = paint::elements_and_kinds(desktop, view);
+        let (choice, scanout) = self.direct(head, desktop, &elements, &kinds);
+        self.chose(head, choice);
+        if matches!(choice, Choice::Scanout { .. }) {
+            return Ok(scanout.map_or(Framed::Unchanged, Framed::Scanned));
+        }
         let running = &mut self.heads[head];
-        running.renew(&mut self.renderer)?;
-        Ok(running
+        let drawn = running
             .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, view)?)
+            .draw(&mut self.renderer, &mut running.target, &elements)?;
+        Ok(if drawn {
+            Framed::Drawn
+        } else {
+            Framed::Unchanged
+        })
     }
+
+    /// The frame of `elements`, each of the kind of the same place in
+    /// `kinds`, of `desktop`, on the head at `head`, as direct scanout
+    /// makes it ([`scanout`]): whether it is shown from a client's buffer,
+    /// or why not, and the frame of that buffer, where anything changed
+    /// since the frame before. The framebuffers of clients' buffers gone
+    /// since are let go of first.
+    fn direct(
+        &mut self,
+        head: usize,
+        desktop: &Desktop,
+        elements: &[Element<'_>],
+        kinds: &[Kind],
+    ) -> (Choice, Option<Scanout<S::Buffer>>) {
+        let gone = self.heads[head].buffers.forget_gone(WlBuffer::is_alive);
+        self.heads[head].orphans.extend(gone);
+        self.sweep(head);
+        let running = &self.heads[head];
+        let none = scanout::Scanned::default();
+        let scanned = self
+            .objects
+            .scanned
+            .get(running.plan.primary)
+            .unwrap_or(&none);
+        let choice = scanout::choose(elements, kinds, running.head.size, scanned);
+        self.tell_tranche(head, desktop, elements, kinds, choice);
+        let Choice::Scanout { element, fourcc } = choice else {
+            return (choice, None);
+        };
+        let Some(&Kind::Dmabuf(buffer)) = kinds.get(element) else {
+            return (Choice::Composite, None);
+        };
+        let Some((surface, hold)) = desktop.showing(buffer.id) else {
+            return (Choice::Composite, None);
+        };
+        let made = hold.buffer().data::<Dmabuf>().map(|dmabuf| {
+            described(dmabuf, |described| {
+                self.client_framebuffer(head, (buffer.id, hold.buffer()), (described, fourcc))
+            })
+        });
+        let framebuffer = match made {
+            Some(Ok(framebuffer)) => framebuffer,
+            Some(Err(refusal)) => return (Choice::Refused(refusal), None),
+            None => return (Choice::Composite, None),
+        };
+        let running = &mut self.heads[head];
+        if !running.composer.pass(elements) {
+            return (choice, None);
+        }
+        let clips = self.tell_changed(head);
+        let client = Client {
+            held: hold,
+            id: buffer.id,
+            surface,
+        };
+        let scanout = Scanout {
+            _buffer: None,
+            client: Some(client),
+            framebuffer,
+            fences: None,
+            clips,
+            choice: Some(choice),
+        };
+        (choice, Some(scanout))
+    }
+
+    /// The frame of `elements`, each of the kind of the same place in
+    /// `kinds`, on the head at `head`, made as `choice` says: its
+    /// candidate for scanout counted ([`scanout::Tranche`]), and where the
+    /// surface told the head's scanout tranche changes, the one before told
+    /// the default feedback again and the new one the formats the head's
+    /// primary plane scans out.
+    fn tell_tranche(
+        &mut self,
+        head: usize,
+        desktop: &Desktop,
+        elements: &[Element<'_>],
+        kinds: &[Kind],
+        choice: Choice,
+    ) {
+        let running = &self.heads[head];
+        let candidate = scanout::candidate(elements, kinds, running.head.size, choice)
+            .and_then(|index| match kinds.get(index) {
+                Some(Kind::Dmabuf(buffer)) => desktop.showing(buffer.id),
+                _ => None,
+            })
+            .map(|(surface, _)| surface);
+        let Some((untold, told)) = self.heads[head].tranche.frame(candidate) else {
+            return;
+        };
+        if let Some(surface) = untold {
+            desktop.tell_scanout(&surface, None);
+        }
+        if let Some(surface) = told {
+            let none = scanout::Scanned::default();
+            let primary = self.heads[head].plan.primary;
+            let scanned = self.objects.scanned.get(primary).unwrap_or(&none);
+            let takes = |format: Format| scanned.takes(format.fourcc, format.modifier).is_ok();
+            desktop.tell_scanout(&surface, Some(&takes));
+        }
+    }
+
+    /// What the frame just made on the head at `head` changed since the
+    /// frame before, as the clips its flip tells the primary plane
+    /// ([`plan::damage_clips`]), and how many pixels they tell, kept where
+    /// the plane has `FB_DAMAGE_CLIPS` ([`Running::told_changed`]).
+    fn tell_changed(&mut self, head: usize) -> Vec<DamageClip> {
+        let running = &mut self.heads[head];
+        let size = running.head.size;
+        let clips = plan::damage_clips(running.composer.changes(), size);
+        running.told_changed = self
+            .inventory
+            .planes
+            .get(running.plan.primary)
+            .filter(|plane| plane.damage_clips)
+            .map(|_| plan::told_changed(&clips, size));
+        clips
+    }
+
+    /// The head at `head` makes its frame as `choice` says: counted with
+    /// the frame ([`Screen::painted`]). The frame carries it, and it is
+    /// said once the frame is shown ([`Kms::say_chosen`]): a frame that
+    /// changed nothing, or whose flip was refused, is never shown.
+    fn chose(&mut self, head: usize, choice: Choice) {
+        self.heads[head].choice = choice;
+    }
+
+    /// A frame of the head at `head` made as `choice` says was shown: said
+    /// where it is news ([`scanout::said`]).
+    fn say_chosen(&mut self, head: usize, choice: Choice) {
+        let running = &mut self.heads[head];
+        if let Some(line) = scanout::said(&running.head.name, &mut running.said_choice, choice) {
+            self.said
+                .push((Priority::Info, &COMPOSITOR_DIRECT_SCANOUT, line));
+        }
+    }
+}
+
+/// What a head's frame came to ([`Kms::draw`]).
+#[derive(Debug)]
+enum Framed<B> {
+    /// Nothing changed on the head: nothing is drawn or committed.
+    Unchanged,
+    /// Drawn on the head's surface, to be scanned out of its buffer.
+    Drawn,
+    /// A client's buffer, shown as it is.
+    Scanned(Scanout<B>),
 }
 
 /// What the screen asks of its card whatever its heads are drawn on.
@@ -1292,6 +1688,9 @@ impl<C: Card, S: Surface> Kms<C, S> {
             .flipping
             .take()
             .map(|(_, scanout)| scanout);
+        if let Some(choice) = done.as_ref().and_then(|scanout| scanout.choice) {
+            self.say_chosen(index, choice);
+        }
         // The kernel waited for the buffer's fences before it latched it:
         // they say when its drawing finished.
         let shown = session::Flip {
@@ -1377,17 +1776,69 @@ impl<C: Card, S: Surface> Kms<C, S> {
     ) -> Result<(), session::Error> {
         self.numbered += 1;
         let number = self.numbered;
-        self.heads[head].flipping = Some((number, scanout));
         let primary = self.heads[head].plan.primary;
-        let committed = self.commit_with_cursor(head, number, &plan::flip(head, primary));
-        if committed.is_err() {
+        let mut flip = plan::flip(head, primary);
+        let blob = self.damage_of(head, &scanout.clips, &mut flip);
+        self.heads[head].flipping = Some((number, scanout));
+        let committed = self.commit_with_cursor(head, number, &flip);
+        if let Some(blob) = blob {
+            // The plane's new state holds the blob as long as it shows
+            // the frame, as a CRTC holds its mode's ([`Kms::configure`]).
+            let _destroyed = self.card.destroy_blob(blob);
+        }
+        if let Err(error) = &committed {
             if let Some((_, dropped)) = self.heads[head].flipping.take() {
-                let _freed = self.card.remove_framebuffer(dropped.framebuffer);
+                match dropped.client {
+                    None => {
+                        let _freed = self.card.remove_framebuffer(dropped.framebuffer);
+                    }
+                    // A client's buffer the device refused is not asked
+                    // again; one refused for want of DRM's master is.
+                    Some(client) if !matches!(error, session::Error::Away) => {
+                        let buffer = (client.id, client.held.buffer());
+                        self.taint(head, buffer, Refusal::Flipped);
+                    }
+                    Some(_) => {}
+                }
             }
             // The frame was never shown: the next is drawn whole.
             self.heads[head].composer.invalidate();
         }
         committed
+    }
+
+    /// Adds to `flip` what of the frame `clips` says changed, where the
+    /// plane at `primary` has `FB_DAMAGE_CLIPS`: the blob of the clips,
+    /// returned to be destroyed once the commit was made, or none -- the
+    /// whole -- where there are none, or the device refused their blob,
+    /// which costs a part update and nothing else.
+    fn damage_of(
+        &mut self,
+        head: usize,
+        clips: &[DamageClip],
+        flip: &mut Vec<Assignment>,
+    ) -> Option<BlobId> {
+        let primary = self.heads[head].plan.primary;
+        if !self
+            .inventory
+            .planes
+            .get(primary)
+            .is_some_and(|plane| plane.damage_clips)
+        {
+            return None;
+        }
+        let blob = if clips.is_empty() {
+            None
+        } else {
+            self.card.create_damage_blob(clips).ok()
+        };
+        if blob.is_none() {
+            // The flip tells the whole: so do the statistics.
+            let running = &mut self.heads[head];
+            running.told_changed = Some(plan::told_changed(&[], running.head.size));
+        }
+        flip.push(plan::damage(primary, blob.map(BlobId::value)));
+        blob
     }
 
     /// Hands `scanout`, the frame drawn by `now_us` on the head at `head`
@@ -1481,7 +1932,9 @@ impl<C: Card, S: Surface> Kms<C, S> {
     ///
     /// # Errors
     ///
-    /// The device's refusal of the frame, which is let go.
+    /// The device's refusal of the frame, which is let go;
+    /// [`session::Error::ScanoutRefused`] for a frame of a client's buffer
+    /// the device refused, which is composited next.
     fn commit_held(&mut self, head: usize, now_us: i64) -> Result<(), session::Error> {
         let Some(running) = self.heads.get(head) else {
             return Ok(());
@@ -1496,7 +1949,15 @@ impl<C: Card, S: Surface> Kms<C, S> {
             .is_some_and(|held| plan::held_due(held.at_us, now_us, plane_flipping))
             && let Some(held) = self.heads[head].held.take()
         {
-            self.commit_scanout(head, held.scanout)?;
+            let client = held.scanout.client.is_some();
+            match self.commit_scanout(head, held.scanout) {
+                // A client's buffer refused is tainted: the session draws
+                // the head again, composited.
+                Err(error) if client && !matches!(error, session::Error::Away) => {
+                    return Err(session::Error::ScanoutRefused);
+                }
+                committed => committed?,
+            }
         }
         Ok(())
     }
@@ -1619,18 +2080,31 @@ impl Screen for Kms {
             return Ok(Rendered::Shown(now_us()?));
         }
         self.heads[head].mode_set = mode_set;
-        if !self.draw(head, desktop, view)? {
-            return Ok(Rendered::Unchanged);
+        match self.draw(head, desktop, view)? {
+            Framed::Unchanged => return Ok(Rendered::Unchanged),
+            Framed::Drawn => {}
+            Framed::Scanned(scanout) => {
+                match self.hold_or_commit(head, scanout, presentation_us, interval_us, now_us()?) {
+                    Ok(()) => return Ok(Rendered::Flipping),
+                    Err(session::Error::Away) => return Err(session::Error::Away),
+                    // Refused, the buffer is tainted: the frame is
+                    // composited at once, and drawn whole.
+                    Err(_) => {}
+                }
+                self.chose(head, Choice::Refused(Refusal::Flipped));
+                let running = &mut self.heads[head];
+                running
+                    .composer
+                    .compose(&mut self.renderer, &mut running.target, desktop, view)?;
+            }
         }
+        let clips = self.tell_changed(head);
         let running = &mut self.heads[head];
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &buffer)?;
         let fences = write_fences(&buffer);
-        let scanout = Scanout {
-            _buffer: buffer,
-            framebuffer,
-            fences,
-        };
+        let mut scanout = Scanout::drawn(buffer, framebuffer, fences, clips);
+        scanout.choice = Some(self.heads[head].choice);
         self.hold_or_commit(head, scanout, presentation_us, interval_us, now_us()?)?;
         Ok(Rendered::Flipping)
     }
@@ -1638,7 +2112,25 @@ impl Screen for Kms {
     fn painted(&self, head: usize) -> Painted {
         self.heads
             .get(head)
-            .map_or_else(Painted::default, |running| running.composer.painted())
+            .map_or_else(Painted::default, |running| Painted {
+                told_changed: running.told_changed,
+                scanout: running.choice,
+                ..running.composer.painted()
+            })
+    }
+
+    /// The surface of the client's buffer the head at `head`'s last frame
+    /// shows as it is, where it shows one: the frame held for its blank,
+    /// or waiting for its flip.
+    fn scanned_out(&self, head: usize) -> Option<ObjectId> {
+        let running = self.heads.get(head)?;
+        running
+            .held
+            .as_ref()
+            .map(|held| &held.scanout)
+            .or_else(|| running.flipping.as_ref().map(|(_, scanout)| scanout))
+            .and_then(|scanout| scanout.client.as_ref())
+            .map(|client| client.surface.clone())
     }
 
     fn invalidate(&mut self) {
@@ -1859,6 +2351,39 @@ fn framebuffer_of(card: &impl Card, buffer: &ScanoutBuffer) -> Result<Framebuffe
         pitch: buffer.stride(),
     })
     .map_err(refused("make a framebuffer"))
+}
+
+/// A framebuffer of the client's buffer `dmabuf` in the format `fourcc`,
+/// made on the card's open `card` ([`Card::client_framebuffer`]). The
+/// renderer draws on the card's own open, whose handles GBM counts for the
+/// textures it samples: the buffer is imported through GBM
+/// (`gbm_bo_import`, [`ImportedBuffer`]), whose handles are never closed
+/// here, and let go once the framebuffer holds the buffer.
+fn client_framebuffer(
+    card: &File,
+    renderer: &Renderer,
+    (dmabuf, fourcc): (&atomos_graphics::Dmabuf<'_>, u32),
+) -> Result<FramebufferId, Errno> {
+    let imported = ImportedBuffer::new(renderer, dmabuf).map_err(|_| Errno::INVAL)?;
+    drm::add_planar_framebuffer(
+        card,
+        &PlanarBuffer {
+            width: dmabuf.size.width,
+            height: dmabuf.size.height,
+            format: fourcc,
+            modifier: dmabuf.modifier,
+            planes: imported
+                .handles()
+                .iter()
+                .zip(dmabuf.planes)
+                .map(|(&handle, plane)| BufferPlane {
+                    handle,
+                    pitch: plane.stride,
+                    offset: plane.offset,
+                })
+                .collect(),
+        },
+    )
 }
 
 /// A renderer on the card's own open, whose surfaces each head draws into:

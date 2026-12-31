@@ -59,6 +59,7 @@ mod attributed;
 mod bar;
 mod chrome;
 mod copies;
+pub(crate) mod direct;
 mod dock;
 mod expose;
 mod focus;
@@ -92,12 +93,11 @@ mod workspace;
 
 use std::collections::{HashMap, HashSet};
 use std::mem;
-use std::os::fd::AsFd as _;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use atomos_display_scale::Scale;
-use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
+use atomos_graphics::{Colour, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED,
     COMPOSITOR_IMAGE_NOT_DRAWN,
@@ -294,6 +294,10 @@ struct Content {
     /// The factor it was drawn at at its last commit
     /// (`wp_alpha_modifier_surface_v1`): nought before its first.
     multiplier: u32,
+    /// Whether its texture is a single-pixel buffer's opaque black: what
+    /// a client lays under a translucent buffer it would have scanned out
+    /// ([`crate::kms::scanout`]).
+    black: bool,
 }
 
 /// How a surface's level of the tree is laid out: its window geometry, its
@@ -1323,22 +1327,31 @@ impl Desktop {
     /// frame's reads left waiting ([`Desktop::grant_reads`]) shows its old
     /// pixels in this frame: its feedback waits with the buffer, for the
     /// frame that reads it. A frame that read nothing -- dropped, or drawn
-    /// from what was read before -- holds back no other.
-    pub fn take_feedback(&mut self) -> Vec<WpPresentationFeedback> {
+    /// from what was read before -- holds back no other. The feedback of
+    /// the surface `scanned`, where the frame shows its client's buffer as
+    /// it is ([`crate::kms::scanout`]), is apart, after the rest: it is told
+    /// no copy was made (`zero_copy`).
+    pub fn take_feedback(
+        &mut self,
+        scanned: Option<&ObjectId>,
+    ) -> (Vec<WpPresentationFeedback>, Vec<WpPresentationFeedback>) {
         let shown = self.surfaces_of(self.placed());
         let mut presented = Vec::new();
+        let mut zero_copy = Vec::new();
         let mut waiting = HashMap::new();
         for (id, (surface, feedback)) in mem::take(&mut self.feedback) {
             if !surface.is_alive() || !shown.contains(&id) {
                 atomos_wayland::presentation::discarded(feedback);
             } else if self.reads_waiting.contains(&id) {
                 waiting.insert(id, (surface, feedback));
+            } else if scanned == Some(&id) {
+                zero_copy.extend(feedback);
             } else {
                 presented.extend(feedback);
             }
         }
         self.feedback = waiting;
-        presented
+        (presented, zero_copy)
     }
 
     /// Every surface of `placed`, by its id: each tree placed, a drag's
@@ -2293,6 +2306,7 @@ fn refresh(
     rows: &mut Vec<u8>,
     holding: &mut u64,
 ) -> Result<Refreshed, Refused> {
+    content.black = false;
     if let Some(dmabuf) = buffer.data::<Dmabuf>() {
         let texture = imported.get(&dmabuf.id()).ok_or(Refused::Destroyed)?;
         let old = content.texture.as_deref().map_or(0, uploaded_bytes);
@@ -2612,6 +2626,14 @@ impl CompositorHandler for Desktop {
         self.keep_paced(surface);
     }
 
+    fn await_fence(&mut self, _surface: &WlSurface, fence: std::os::fd::OwnedFd) {
+        self.keep_fence(fence);
+    }
+
+    fn unready(&mut self, _surface: &WlSurface, unready: atomos_wayland::compositor::Unready) {
+        self.say_unready(unready);
+    }
+
     fn subsurface_destroyed(&mut self, surface: &WlSurface) {
         // It left its parent's tree: what was drawn of it goes.
         if self.contents.contains_key(&surface.id()) {
@@ -2831,27 +2853,7 @@ impl DmabufHandler for Desktop {
         dmabuf: &Dmabuf,
     ) -> Option<Result<(), atomos_graphics::Error>> {
         let (_, importer) = self.dmabuf.as_ref()?;
-        let planes: Vec<DmabufPlane<'_>> = dmabuf
-            .planes()
-            .iter()
-            .map(|plane| DmabufPlane {
-                fd: plane.fd().as_fd(),
-                offset: plane.offset(),
-                stride: plane.stride(),
-            })
-            .collect();
-        let size = dmabuf.size();
-        let texture = importer.import(&atomos_graphics::Dmabuf {
-            // The protocol took only positive sides.
-            size: atomos_graphics::Size {
-                width: u32::try_from(size.width).unwrap_or_default(),
-                height: u32::try_from(size.height).unwrap_or_default(),
-            },
-            fourcc: dmabuf.format().fourcc,
-            modifier: dmabuf.format().modifier,
-            planes: &planes,
-            y_inverted: dmabuf.is_y_inverted(),
-        });
+        let texture = direct::described(dmabuf, |described| importer.import(described));
         Some(match texture {
             Ok(texture) => {
                 self.imported.insert(dmabuf.id(), Rc::new(texture));
@@ -2882,6 +2884,8 @@ impl DmabufHandler for Desktop {
         // A surface showing it keeps its texture until a later buffer
         // takes its place.
         self.imported.remove(&dmabuf.id());
+        // A commit that waited for its writers waits no more.
+        let _applied = self.release_due(self.dispatched_us);
     }
 }
 

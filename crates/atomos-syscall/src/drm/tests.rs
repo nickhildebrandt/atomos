@@ -17,7 +17,7 @@ use super::{
     ATTEMPTS, Buffer, ConnectorId, CrtcId, CrtcMask, EVENT_HEADER, EVENT_LENGTH_AT, EVENT_TYPE_AT,
     Encoder, EncoderId, FLIP_COMPLETE, Flip, FramebufferId, MICROSECONDS_AT, Mode, Resources,
     SECONDS_AT, SEQUENCE_AT, USER_DATA_AT, VBLANK_EVENT, connector_of, encoder_of, framebuffer_of,
-    resources,
+    planar_framebuffer_of, resources,
 };
 use crate::malformed::{Malformed, Unreadable};
 use crate::raw::drm::{
@@ -736,8 +736,9 @@ mod lists {
     use super::{
         ATTEMPTS, Buffer, CardResources, ConnectorId, CrtcId, CrtcMask, Device, EncoderId, Errno,
         FramebufferCommand, FramebufferId, GetConnector, GetEncoder, Mode, ModeInfo, connector_of,
-        encoder_of, framebuffer_of, mode, resources,
+        encoder_of, framebuffer_of, mode, planar_framebuffer_of, resources,
     };
+    use crate::drm::{BufferPlane, IMPLICIT_MODIFIER, PlanarBuffer};
 
     /// The device's resources as `drm_mode_getresources` answers.
     fn asked(
@@ -991,6 +992,92 @@ mod lists {
             Ok(())
         });
         assert_eq!(made, Ok(FramebufferId(88)));
+    }
+
+    /// Technique: equivalence partitions of a buffer's planes -- none,
+    /// one to four, five -- and of its modifier, named or implicit.
+    /// Oracle: `struct drm_mode_fb_cmd2` as the kernel reads it: each
+    /// plane in its place, the modifier with `DRM_MODE_FB_MODIFIERS` for
+    /// each plane, or neither for the implicit layout.
+    #[test]
+    fn a_framebuffer_of_planes_names_each_plane_and_their_modifier() {
+        // NV12 of an Intel GPU's Y tiling: two planes in one buffer.
+        let nv12 = PlanarBuffer {
+            width: 1920,
+            height: 1080,
+            format: u32::from_le_bytes(*b"NV12"),
+            modifier: 0x0100_0000_0000_0002,
+            planes: vec![
+                BufferPlane {
+                    handle: 4,
+                    pitch: 2048,
+                    offset: 0,
+                },
+                BufferPlane {
+                    handle: 4,
+                    pitch: 2048,
+                    offset: 2048 * 1088,
+                },
+            ],
+        };
+        let made = planar_framebuffer_of(&nv12, |request: &mut FramebufferCommand| {
+            assert_eq!((request.width, request.height), (1920, 1080));
+            assert_eq!(request.pixel_format, u32::from_le_bytes(*b"NV12"));
+            assert_eq!(request.handles, [4, 4, 0, 0]);
+            assert_eq!(request.pitches, [2048, 2048, 0, 0]);
+            assert_eq!(request.offsets, [0, 2048 * 1088, 0, 0]);
+            assert_eq!(request.flags, 1 << 1, "DRM_MODE_FB_MODIFIERS");
+            assert_eq!(
+                request.modifier,
+                [0x0100_0000_0000_0002, 0x0100_0000_0000_0002, 0, 0]
+            );
+            request.fb_id = 89;
+            Ok(())
+        });
+        assert_eq!(made, Ok(FramebufferId(89)));
+        // The implicit layout: no flag and no modifier, as a buffer of
+        // the device's own.
+        let implicit = PlanarBuffer {
+            modifier: IMPLICIT_MODIFIER,
+            ..nv12.clone()
+        };
+        let made = planar_framebuffer_of(&implicit, |request: &mut FramebufferCommand| {
+            assert_eq!((request.flags, request.modifier), (0, [0; 4]));
+            assert_eq!(request.handles, [4, 4, 0, 0]);
+            Ok(())
+        });
+        assert_eq!(made, Ok(FramebufferId(0)));
+        // Four planes fit; none and five are refused before the kernel.
+        let plane = nv12.planes[0];
+        for (count, answer) in [
+            (0, Err(Errno::INVAL)),
+            (4, Ok(FramebufferId(0))),
+            (5, Err(Errno::INVAL)),
+        ] {
+            let buffer = PlanarBuffer {
+                planes: vec![plane; count],
+                ..nv12.clone()
+            };
+            let mut asked = false;
+            let made = planar_framebuffer_of(&buffer, |_| {
+                asked = true;
+                Ok(())
+            });
+            assert_eq!(made, answer, "{count} plane(s)");
+            assert_eq!(asked, answer.is_ok(), "{count} plane(s)");
+        }
+        // The kernel's refusal is the caller's.
+        assert_eq!(
+            planar_framebuffer_of(&nv12, |_| Err(Errno::INVAL)),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn the_implicit_modifier_is_the_kernel_s_drm_format_mod_invalid() {
+        // `fourcc_mod_code(NONE, DRM_FORMAT_RESERVED)`: vendor 0, the
+        // 56 bits of the reserved value all set.
+        assert_eq!(IMPLICIT_MODIFIER, (1 << 56) - 1);
     }
 }
 
@@ -1271,6 +1358,21 @@ mod calls {
             pitch: 256,
         };
         assert_eq!(add_framebuffer(&null, &buffer).err(), not_a_device);
+        let planar = crate::drm::PlanarBuffer {
+            width: 64,
+            height: 64,
+            format: u32::from_le_bytes(*b"XR24"),
+            modifier: crate::drm::IMPLICIT_MODIFIER,
+            planes: vec![crate::drm::BufferPlane {
+                handle: 1,
+                pitch: 256,
+                offset: 0,
+            }],
+        };
+        assert_eq!(
+            crate::drm::add_planar_framebuffer(&null, &planar).err(),
+            not_a_device
+        );
         assert_eq!(
             remove_framebuffer(&null, FramebufferId(1)).err(),
             not_a_device
@@ -1290,6 +1392,16 @@ mod calls {
         assert_eq!(get_blob(&null, BlobId(1)).err(), not_a_device);
         let mode = Mode(mode(64, 64, 0, 0));
         assert_eq!(create_mode_blob(&null, &mode).err(), not_a_device);
+        let clip = crate::drm::DamageClip {
+            left: 0,
+            top: 0,
+            right: 1,
+            bottom: 1,
+        };
+        assert_eq!(
+            crate::drm::create_damage_blob(&null, &[clip]).err(),
+            not_a_device
+        );
         assert_eq!(destroy_blob(&null, BlobId(1)).err(), not_a_device);
         let mut request = AtomicRequest::new();
         request.set(ConnectorId(1), PropertyId(2), 3);
@@ -1511,11 +1623,11 @@ mod vkms {
 
     use super::{Buffer, Errno, Flip, FramebufferId};
     use crate::drm::{
-        AtomicRequest, BlobId, Capability, ClientCapability, Commit, ConnectorId, CrtcId, Mode,
-        Object, PlaneId, PropertyId, add_framebuffer, atomic_commit, close_framebuffer,
-        create_mode_blob, crtc_sequence, destroy_blob, get_capability, get_connector, get_encoder,
-        get_plane, get_plane_resources, get_properties, get_property, get_resources,
-        remove_framebuffer, set_client_capability,
+        AtomicRequest, BlobId, Capability, ClientCapability, Commit, ConnectorId, CrtcId,
+        DamageClip, Mode, Object, PlaneId, PropertyId, add_framebuffer, atomic_commit,
+        close_framebuffer, create_damage_blob, create_mode_blob, crtc_sequence, destroy_blob,
+        get_capability, get_connector, get_encoder, get_plane, get_plane_resources, get_properties,
+        get_property, get_resources, remove_framebuffer, set_client_capability,
     };
     use crate::event::{PollFd, PollFlags, poll};
     use crate::raw;
@@ -2153,6 +2265,73 @@ mod vkms {
         );
         remove_framebuffer(&card, framebuffer).expect("removed");
         raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
+        screen.release(&card);
+    }
+
+    /// Technique: equivalence partitions of a damage clip against the
+    /// framebuffer -- inside, past its edge, empty -- and a blob of none.
+    /// Oracle: the kernel's answers (`drm_atomic_plane_check`): a flip
+    /// telling clips inside is taken, made and flipped; one past the
+    /// framebuffer or empty is refused; a blob of no clip is never made.
+    #[test]
+    fn a_flip_tells_its_damage_clips_inside_its_framebuffer_and_no_other() {
+        let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
+        let card = card();
+        let screen = screen(&card);
+        let [(_, first), (_, second)] = screen.framebuffers;
+        let clips_property = *screen.properties[2]
+            .get("FB_DAMAGE_CLIPS")
+            .expect("vkms's primary plane takes damage clips");
+        let mode = create_mode_blob(&card, &screen.mode).expect("the mode's blob");
+        let shown = screen.shown(mode, first);
+        atomic_commit(&card, &shown, Commit::Modeset).expect("the mode set");
+        destroy_blob(&card, mode).expect("the blob destroyed");
+        let (width, height) = screen.mode.size();
+        let (width, height) = (i32::from(width), i32::from(height));
+        let flip_telling = |clips: &[DamageClip]| {
+            let blob = create_damage_blob(&card, clips).expect("a blob of clips");
+            let mut request = screen.flip(second);
+            request.set(screen.plane, clips_property, blob.value());
+            (request, blob)
+        };
+        let clip = |left, top, right, bottom| DamageClip {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let inside = [
+            clip(0, 0, 16, 16),
+            clip(width - 8, height - 8, width, height),
+        ];
+        let (request, blob) = flip_telling(&inside);
+        atomic_commit(&card, &request, Commit::Test).expect("clips inside, tested");
+        atomic_commit(&card, &request, Commit::Flip(31)).expect("clips inside, flipped");
+        // The plane's state holds the blob: destroyed at once, the flip
+        // still completes.
+        destroy_blob(&card, blob).expect("the blob destroyed");
+        let frame_us = i64::from(screen.mode.htotal()) * i64::from(screen.mode.vtotal()) * 1000
+            / i64::from(screen.mode.clock_khz());
+        assert_eq!(flips(&card, frame_us)[0].number(), 31);
+        for refused in [
+            clip(width - 8, 0, width + 1, 8),
+            clip(0, height - 1, 8, height + 1),
+            clip(-1, 0, 8, 8),
+            clip(8, 8, 8, 9),
+        ] {
+            let (request, blob) = flip_telling(&[refused]);
+            assert_eq!(
+                atomic_commit(&card, &request, Commit::Test),
+                Err(Errno::INVAL),
+                "{refused:?}"
+            );
+            destroy_blob(&card, blob).expect("the blob destroyed");
+        }
+        assert_eq!(create_damage_blob(&card, &[]), Err(Errno::INVAL));
+        // Told nothing -- the property 0 -- the whole changed.
+        let mut whole = screen.flip(first);
+        whole.set(screen.plane, clips_property, 0);
+        atomic_commit(&card, &whole, Commit::Test).expect("the whole, tested");
         screen.release(&card);
     }
 }
