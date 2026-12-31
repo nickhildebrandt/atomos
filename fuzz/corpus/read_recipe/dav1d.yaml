@@ -28,6 +28,7 @@
 # Its moment is the one that signature states, the only moment VideoLAN
 # gives the release, cited at the directory it is published in.
 name: dav1d
+project: dav1d
 version: 1.6.0
 tag: 1.6.0
 released: 2026-12-26T06:36:52Z

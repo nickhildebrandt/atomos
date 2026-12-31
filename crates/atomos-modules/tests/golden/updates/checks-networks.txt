@@ -1585,7 +1585,7 @@ ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=simple
-Slice=base-agent.slice
+Slice=base-agent-atomos\x2dupdate\x2dreceive.slice
 OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=journal

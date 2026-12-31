@@ -21,7 +21,7 @@
 
 #![expect(
     clippy::disallowed_types,
-    reason = "the mask's own module: its type, the call that adds a watch with it, and their tests (ci/owners.tsv)"
+    reason = "the mask's own module and the watch of Kea's state directory's: their types, the call that adds a watch with the mask, and their tests (ci/owners.tsv)"
 )]
 
 use std::ffi::OsString;

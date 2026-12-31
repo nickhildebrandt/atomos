@@ -33,6 +33,7 @@
 # Unsigned: Kvazaar publishes its release tarballs on GitHub with no
 # signature (below).
 name: kvazaar
+project: kvazaar
 version: 2.3.2
 tag: v2.3.2
 # Unsigned, so no signed moment: the time is the GitHub release's

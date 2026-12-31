@@ -60,6 +60,7 @@
 # 8aa0f58e1b1dd05bfebfe4efa1daee82aedc88d41ce7ecbc450dd9e957d88ef2);
 # loadkeys and setfont link libc alone and load nothing by dlopen.
 name: kbd
+project: kbd
 version: 2.10.0
 tag: v2.10.0
 released: 2026-05-25T07:40:28Z
