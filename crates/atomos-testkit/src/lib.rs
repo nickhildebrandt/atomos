@@ -27,6 +27,8 @@
 //! [`run`]s to its end, typed its input, what it says kept, within a
 //! timeout of its own time that ends its whole process group. And a
 //! verdict's [`decision_table`] judged whole against its specification.
+//! And rows that hold every pair of levels of a test's factors,
+//! [`pairwise`], or every triple, [`triplewise`].
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
@@ -248,6 +250,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod triplewise;
 pub mod udev;
 pub mod uki;
 pub mod variants;

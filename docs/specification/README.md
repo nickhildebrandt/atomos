@@ -3229,7 +3229,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
 | crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
-| crates/atomos-testkit/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236) |
+| crates/atomos-testkit/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623, REQ-TEST-908 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236), and the growth of every strength the triplewise rows are drawn by too |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | the files a peer test stands the machine in by, and the control group namespace a test's process is told as the host in |
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
 | crates/atomos-testkit/src/postgres.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); [0158](../decisions/0158-the-postgresql-pooler.md) | the PostgreSQL the pooler's and atomos-db's oracle tests share, and its connection |
@@ -3265,6 +3265,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
 | crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
+| crates/atomos-testkit/src/triplewise.rs | major | CONTRIBUTING §7a; REQ-TEST-908 | triplewise combinations, the rows a critical requirement's interacting parameters take (CONTRIBUTING §7a rule 11); a triple left out leaves a combination untested and passes no verdict itself, as a pair left out by pairwise does |
 | crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
 | crates/atomos-testkit/src/uki.rs | minor | M9.84 | the one maker of the UKIs an ESP's tests lay, entries systemd-boot makes of them |
 | crates/atomos-testkit/src/variants.rs | major | CONTRIBUTING §7a; REQ-TEST-236, REQ-TEST-623 | the configuration's pairwise variants, which the acceptance tests build and boot (REQ-TEST-236) |
