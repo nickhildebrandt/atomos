@@ -295,6 +295,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "judge" => judge(rest, output),
         "rerun" => crate::verdict::rerun::main(rest, output),
         crate::first_answer::TASK => crate::first_answer::main(rest, output),
+        crate::machine_tests::TASK => crate::machine_tests::main(rest, output),
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
         crate::pdf_corpus::NAME => crate::pdf_corpus::main(rest, &Program::cargo(), output),

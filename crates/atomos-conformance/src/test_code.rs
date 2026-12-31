@@ -310,6 +310,66 @@ pub(crate) fn tops(tree: &Tree, root: &str) -> Vec<Top> {
     inline.chain(declared).collect()
 }
 
+/// Where each Rust file of the crates' `tests/` in `tree` lies in the
+/// module graph of the test targets that take it, as the compiler resolves
+/// it, a `#[path]` among the ways (`#[path = "qemu/floor.rs"] mod floor;`):
+/// each target's unit -- its root's path without `.rs`, or the directory
+/// of its `main.rs` -- with the file's modules within it, by the target's
+/// root first. A file two targets take, a module they share
+/// (`tests/common/`), is said with each; a file no target takes, with
+/// none. A file that does not lex declares nothing; a file is placed in a
+/// target once, so a cycle of `#[path]`s is cut where it would take a file
+/// again.
+pub(crate) fn test_modules(tree: &Tree) -> BTreeMap<String, Vec<(&str, Vec<String>)>> {
+    let mut placed: BTreeMap<String, Vec<(&str, Vec<String>)>> = BTreeMap::new();
+    for (root, _) in tree.under(&[CRATES]) {
+        let Some(unit) = test_target_unit(root) else {
+            continue;
+        };
+        // The root's modules lie beside it, as a file's a `#[path]` takes.
+        let mut open: Vec<(String, Vec<String>, bool)> = vec![(root.to_owned(), Vec::new(), true)];
+        while let Some((file, module, beside)) = open.pop() {
+            let taken_by = placed.entry(file.clone()).or_default();
+            if taken_by.iter().any(|(taken, _)| *taken == unit) {
+                continue;
+            }
+            taken_by.push((unit, module.clone()));
+            let Some(Ok((_, tokens))) = tree
+                .file(&file)
+                .map(|bytes| syntax::lexed(&file, bytes, ""))
+            else {
+                continue;
+            };
+            for declared in Read::of(tokens.stream()).declared {
+                for target in
+                    declared.targets(&file, beside, |candidate| tree.file(candidate).is_some())
+                {
+                    let mut within = module.clone();
+                    within.extend(declared.within.iter().cloned());
+                    within.push(declared.name.clone());
+                    open.push((target, within, declared.named.is_some()));
+                }
+            }
+        }
+    }
+    placed
+}
+
+/// The unit of the test target whose root is the file at `path`: a file
+/// of a crate's `tests/`, its path without `.rs`, or a directory's
+/// `main.rs` there, the directory -- Cargo's targets; none for any other
+/// file.
+pub(crate) fn test_target_unit(path: &str) -> Option<&str> {
+    let below = path.strip_prefix(CRATES)?;
+    let (_, within) = below.split_once('/')?;
+    let target = within.strip_prefix("tests/")?;
+    match target.split('/').collect::<Vec<_>>().as_slice() {
+        [_] => path.strip_suffix(".rs"),
+        [_, "main.rs"] => path.strip_suffix("/main.rs"),
+        _ => None,
+    }
+}
+
 /// The features the file at `path`, holding `bytes`, requires of itself by
 /// the `#![cfg]`s before its first item; none for a file that does not
 /// lex, which the rule that reads it says.
@@ -863,5 +923,111 @@ mod tests {
         assert_eq!(roots("crates/w/src/lib.rs"), Vec::<String>::new());
         // A cycle is cut at the deepest graph, and leads to no root.
         assert_eq!(roots("crates/c/src/a.rs"), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CI-6222. Technique: partition (a target's file and a
+    /// directory's `main.rs`; a module beside its root, one a `#[path]` in
+    /// the root takes, one a `#[path]` in such a file takes beside it, one
+    /// in an inline module's directory, a `mod.rs`; a module two targets
+    /// share; a file no target takes; a root that does not lex; a cycle of
+    /// `#[path]`s). Oracle: specification -- the Rust reference's module
+    /// resolution, and Cargo's test targets.
+    #[test]
+    fn a_test_file_s_modules_are_its_place_in_each_target_that_takes_it() {
+        let tree = tree(&[
+            (
+                "crates/a/tests/qemu.rs",
+                "mod acceptance;\nmod common;\n#[path = \"qemu/floor.rs\"]\nmod floor;\n\
+                 mod outer {\n    mod inner;\n}\n",
+            ),
+            (
+                "crates/a/tests/qemu/floor.rs",
+                "#[path = \"floor_said.rs\"]\nmod said;\nmod beside;\n",
+            ),
+            ("crates/a/tests/qemu/floor_said.rs", "fn f() {}\n"),
+            ("crates/a/tests/qemu/beside.rs", "fn f() {}\n"),
+            ("crates/a/tests/outer/inner.rs", "fn f() {}\n"),
+            (
+                "crates/a/tests/acceptance/mod.rs",
+                "pub(crate) mod desktop;\n",
+            ),
+            ("crates/a/tests/acceptance/desktop.rs", "fn f() {}\n"),
+            ("crates/a/tests/common/mod.rs", "fn f() {}\n"),
+            ("crates/a/tests/t/main.rs", "mod common;\nmod m;\n"),
+            ("crates/a/tests/t/m.rs", "fn f() {}\n"),
+            ("crates/a/tests/t/common.rs", "fn f() {}\n"),
+            ("crates/a/tests/u.rs", "mod common;\n"),
+            ("crates/a/tests/alone/x.rs", "fn f() {}\n"),
+            ("crates/a/tests/broken.rs", "fn f() { \"open }\nmod m;\n"),
+            (
+                "crates/a/tests/round.rs",
+                "#[path = \"round.rs\"]\nmod again;\n",
+            ),
+            ("crates/a/src/lib.rs", "mod x;\n"),
+        ]);
+        let modules = super::test_modules(&tree);
+        let places = |path: &str| -> Vec<(String, String)> {
+            modules
+                .get(path)
+                .into_iter()
+                .flatten()
+                .map(|(unit, module)| ((*unit).to_owned(), module.join("::")))
+                .collect()
+        };
+        let one = |unit: &str, module: &str| vec![(unit.to_owned(), module.to_owned())];
+        let qemu = "crates/a/tests/qemu";
+        assert_eq!(places("crates/a/tests/qemu.rs"), one(qemu, ""));
+        assert_eq!(places("crates/a/tests/qemu/floor.rs"), one(qemu, "floor"));
+        assert_eq!(
+            places("crates/a/tests/qemu/floor_said.rs"),
+            one(qemu, "floor::said")
+        );
+        assert_eq!(
+            places("crates/a/tests/qemu/beside.rs"),
+            one(qemu, "floor::beside")
+        );
+        assert_eq!(
+            places("crates/a/tests/outer/inner.rs"),
+            one(qemu, "outer::inner")
+        );
+        assert_eq!(
+            places("crates/a/tests/acceptance/desktop.rs"),
+            one(qemu, "acceptance::desktop")
+        );
+        assert_eq!(
+            places("crates/a/tests/common/mod.rs"),
+            [
+                (qemu.to_owned(), "common".to_owned()),
+                ("crates/a/tests/u".to_owned(), "common".to_owned())
+            ]
+        );
+        assert_eq!(
+            places("crates/a/tests/t/m.rs"),
+            one("crates/a/tests/t", "m")
+        );
+        assert_eq!(
+            places("crates/a/tests/t/common.rs"),
+            one("crates/a/tests/t", "common")
+        );
+        assert_eq!(places("crates/a/tests/alone/x.rs"), Vec::new());
+        assert_eq!(places("crates/a/src/lib.rs"), Vec::new());
+        assert_eq!(
+            places("crates/a/tests/broken.rs"),
+            one("crates/a/tests/broken", "")
+        );
+        assert_eq!(
+            places("crates/a/tests/round.rs"),
+            one("crates/a/tests/round", "")
+        );
+        for (path, unit) in [
+            ("crates/a/tests/qemu.rs", Some(qemu)),
+            ("crates/a/tests/t/main.rs", Some("crates/a/tests/t")),
+            ("crates/a/tests/t/m.rs", None),
+            ("crates/a/tests/notes.txt", None),
+            ("crates/a/src/main.rs", None),
+            ("fuzz/tests/x.rs", None),
+        ] {
+            assert_eq!(super::test_target_unit(path), unit, "{path}");
+        }
     }
 }
