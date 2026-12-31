@@ -279,7 +279,7 @@ fn wide(
             key: public(ben),
             seeded: seeded(),
             expires: expires(),
-            rights: Grants::new(grants).expect("grants"),
+            rights: Grants::new(grants).expect("grants").into(),
         },
     )
 }
