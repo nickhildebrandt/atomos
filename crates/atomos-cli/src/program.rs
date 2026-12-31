@@ -218,7 +218,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Diff(arguments) => crate::diff::command(arguments, output),
         Command::Publish(arguments) => publish::command(arguments, yes, output),
         Command::Approve(arguments) => approve::command(arguments, yes, output),
-        Command::Brake { what } => brake::command(what),
+        Command::Brake { what } => brake::command(what, yes, output),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)

@@ -9,8 +9,11 @@ the project's file, naming the limit, by its field and window, as its subject.
 
 The project's `brake` block writes a rate above atomos's default for its
 class: how many acts of one class one administrator may make in an hour or
-a day before the next is blocked ([decision
-0097](../decisions/0097-the-velocity-brake.md)). Said at the rate's line,
+a day before the next is past it -- blocked where its administrator holds
+no `full`, and where they hold `full` done all the same, recorded as
+exceeded and said at the highest priority, as no count blocks an owner
+([decision 0097](../decisions/0097-the-velocity-brake.md), [decision
+0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md)). Said at the rate's line,
 naming the class, the window, the rate written and the default, by every
 command that reads a machine of the project -- once for each limit raised,
 whose subject is its field and its window, `brake.device_admissions per
@@ -19,11 +22,12 @@ and a reason for the hour's never answers the day's.
 
 ## Why it is held
 
-The brake is what stops a stolen administrator key, or a script gone wrong,
-before it adds fifty administrators or deletes every backup: the limits are
-how much damage is done before anything stops it. A limit raised lets that
-much more through, on every machine that counts the class. Lowering a limit
-is never warned of.
+The brake is what stops a stolen key of narrower rights, or a script gone
+wrong, before it adds fifty administrators or deletes every backup, and what
+raises the alarm when an owner's key does the same: the limits are how much
+is done before anything stops it or every administrator is alarmed. A limit
+raised lets that much more through unseen, on every machine that counts the
+class. Lowering a limit is never warned of.
 
 ## What to do
 

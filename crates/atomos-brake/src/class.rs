@@ -41,8 +41,11 @@ pub enum Class {
     /// A certificate revoked that is no device's: a service's, a host's, an
     /// issuing CA's (T1489).
     CertificateRevocations,
-    /// A shell certificate issued to a person for a machine, counted per
-    /// machine (T1021.004).
+    /// A shell granted to a person for a machine, as it takes effect: a
+    /// grant through the shell relay by a holder of `full`, naming a key
+    /// for at most four hours (roadmap M17.33), or a user certificate for
+    /// a client outside atomos (roadmap M18.11) -- the brake's one
+    /// velocity alarm on shell access (T1021.004).
     ShellAccess,
     /// A secret of the vault read through a service (T1555, T1552).
     SecretReads,
@@ -127,7 +130,10 @@ impl Class {
             Self::DeviceAdmissions => "a device admitted",
             Self::DeviceLocks => "a device locked or revoked",
             Self::CertificateRevocations => "a certificate revoked that is no device's",
-            Self::ShellAccess => "a shell certificate issued for a machine",
+            Self::ShellAccess => {
+                "a shell granted to a person: through the shell relay, or by a user certificate \
+                 for a client outside atomos"
+            }
             Self::SecretReads => "a secret of the vault read through a service",
             Self::SecretChanges => "a secret of the vault replaced, rotated or removed",
             Self::Deletions => {

@@ -96,6 +96,10 @@ const SETTINGS: &str = "it reads a machine's settings file, which a person write
 /// run.
 const ADDED: &str = "it needs a machine added to the project after `atomos init` made its keys";
 
+/// Why an example that confirms acts past a limit of the velocity brake is
+/// not run.
+const EXCEEDED: &str = "it needs an act a machine did past a limit of the velocity brake";
+
 /// Why an example that confirms a use of the recovery key is not run.
 const RECOVERED: &str = "it needs an administrator the project's recovery key admitted";
 
@@ -203,15 +207,26 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos brake",
         &[Example {
-            does: "Show each machine's count of what was published, and what is blocked.",
+            does: "Show each machine's count of what was published, and what is past a limit.",
             line: "atomos brake show",
             runs: Runs::InTheProject,
         }],
     ),
     (
+        "atomos brake confirm",
+        &[Example {
+            does: "Confirm the acts a machine did past a limit of the velocity brake, saying \
+                   what was found.",
+            line: "atomos brake confirm \
+                   9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 --because \
+                   \"the second site's twelve machines, planned\"",
+            runs: Runs::Elsewhere(EXCEEDED),
+        }],
+    ),
+    (
         "atomos brake show",
         &[Example {
-            does: "Show each machine's count of what was published, and what is blocked.",
+            does: "Show each machine's count of what was published, and what is past a limit.",
             line: "atomos brake show",
             runs: Runs::InTheProject,
         }],

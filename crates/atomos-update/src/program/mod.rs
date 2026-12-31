@@ -908,9 +908,11 @@ impl std::fmt::Display for Unsensed<'_> {
 }
 
 /// What a writer says to `journal` of the brake's passing `version`: an
-/// epoch begun, at the highest priority; an approval that let it pass; and
-/// every act at half a limit or more, a warning -- what every administrator
-/// reading the machine sees.
+/// epoch begun, at the highest priority; an approval that let it pass;
+/// every act at half a limit or more, a warning; and every act past a limit
+/// by its signer, who holds `full` and whom no count blocks, at the highest
+/// priority, with the rule it exceeded -- what every administrator reading
+/// the machine sees.
 fn passed_the_brake(version: &str, braked: &crate::braked::Passed, journal: &mut dyn Journal) {
     kept_said(&braked.kept, journal);
     if let Some(by) = &braked.approvers {
@@ -934,17 +936,31 @@ fn passed_the_brake(version: &str, braked: &crate::braked::Passed, journal: &mut
             );
         }
     }
+    // An act of a statement approved -- by the consents that stay until
+    // the second signature goes (decision 0418) -- is recorded as approved.
+    let recorded = braked.approvers.as_ref().map_or("exceeded", |_| "approved");
     for judgement in &braked.judgements {
-        if judgement.stage == atomos_brake::decision::Stage::Alerted {
-            journal.say(
+        match (judgement.stage, judgement.rule()) {
+            (atomos_brake::decision::Stage::Alerted, _) => journal.say(
                 Priority::Warning,
                 &update::BRAKE_HALF_LIMIT,
                 format_args!(
                     "{version} reaches half a limit of the velocity brake -- {judgement}: it is \
                      written, and every administrator is told; the next past the limit is \
-                     blocked"
+                     written too, recorded as exceeded and said at the highest priority"
                 ),
-            );
+            ),
+            (atomos_brake::decision::Stage::Exceeded, Some(rule)) => journal.say(
+                Priority::Critical,
+                &update::BRAKE_EXCEEDED,
+                format_args!(
+                    "{version} is written past {rule} -- {judgement}: its signer holds `full`, \
+                     whom no count blocks; its acts are counted, recorded as {recorded}, and \
+                     every administrator is told. Where they were not meant, revoke the \
+                     signer's key"
+                ),
+            ),
+            _ => {}
         }
     }
 }
@@ -964,9 +980,9 @@ fn kept_said(kept: &crate::braked::Kept, journal: &mut dyn Journal) {
             Priority::Critical,
             &update::BRAKE_EPOCH,
             format_args!(
-                "the velocity brake begins an epoch: {} -- every act is held for an approval \
-                 for a day, as no count is known, and the ledger is never taken for one with \
-                 nothing in it (decision 0097)",
+                "the velocity brake begins an epoch: {} -- for a day every act counted is taken \
+                 as past its limit, as no count is known, and the ledger is never taken for one \
+                 with nothing in it (decision 0097)",
                 cause.said()
             ),
         );
@@ -1042,7 +1058,8 @@ impl std::fmt::Display for Unread<'_> {
         write!(
             formatter,
             "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a new one \
-             begun, and every act held for an approval for a day, as no count is known",
+             begun, and for a day every act counted is taken as past its limit, as no count is \
+             known",
             self.0
         )
     }
@@ -1278,7 +1295,8 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
                 &update::BRAKE_LEDGER_PUT_ASIDE,
                 format!(
                     "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a \
-                     new one is begun with an epoch, and every act is held for a day",
+                     new one is begun with an epoch, and for a day every act counted is taken as \
+                     past its limit",
                     atomos_error::said(&unread)
                 ),
             );

@@ -54,10 +54,11 @@ and acknowledged by nothing: an acknowledgement of it is refused as
    the run -- the build's record, which the build signs with its image where
    it signs one -- and shown by the command that met it; `atomos doctor`
    and the monitoring show them once they read the records (roadmap
-   M3.113). Where two administrators confirm each other in operation -- a
-   use of the recovery key confirmed by another one admitted independently
-   of it -- they do so in the operation itself, never by an
-   acknowledgement; with one administrator, nothing blocks.
+   M3.113). Where an administrator confirms an event in operation -- a
+   use of the recovery key, an act past a limit of the velocity brake,
+   confirmed by one owner, the actor too (decision 0418) -- they do so in
+   the event's own record, signed, never by an acknowledgement; nothing
+   blocks.
 3. **Information** -- what has no bearing on security, reliability or
    correctness: a very small group, said as `note[<id>]`.
 4. **Refused** -- what cannot work: an error at its line, never

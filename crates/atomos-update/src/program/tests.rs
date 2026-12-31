@@ -6,7 +6,7 @@
 
 use atomos_brake::approval::Approvers;
 use atomos_brake::class::Class;
-use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
+use atomos_brake::decision::{Act, Authority, Consent, Count, Judgement, Stage};
 use atomos_brake::ledger::Cause;
 use atomos_brake::limits::{Scope, Window};
 use atomos_journal::message::{Message, update};
@@ -147,6 +147,7 @@ fn judgement(stage: Stage, with: u64) -> Judgement {
         act: Act {
             class: Class::AdministratorGrants,
             actor: "nick".to_owned(),
+            authority: Authority::Full,
             weight: 2,
             objects: vec!["anna".to_owned(), "ben".to_owned()],
             consent: Consent::Counted,
@@ -158,6 +159,7 @@ fn judgement(stage: Stage, with: u64) -> Judgement {
             count(Scope::Project, Window::Day),
         ],
         unsound: None,
+        held: false,
         stage,
     }
 }
@@ -253,6 +255,63 @@ fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
     assert_eq!(said.said(), [update::BRAKE_APPROVED.name]);
     let text = &said.entries[0].text;
     assert!(text.contains("nick") && text.contains("anna"), "{said:?}");
+}
+
+/// Requirement: D-20261224-1452 and decision 0418 item 3 -- a version
+/// written past a limit, its signer an owner whom no count blocks, is said
+/// at the highest priority with the rule it exceeded and the counts, and
+/// with the way out where the acts were not meant. Technique: equivalence
+/// partitioning over the stages. Oracle: the messages and priorities
+/// decision 0256 gives each.
+#[test]
+fn a_version_written_past_a_limit_is_said_at_the_highest_priority_with_its_rule() {
+    let exceeded = Passed {
+        judgements: vec![judgement(Stage::Alerted, 3), judgement(Stage::Exceeded, 6)],
+        ..Passed::default()
+    };
+    let mut said = Recording::default();
+    passed_the_brake("20261216t0100z", &exceeded, &mut said);
+    assert_eq!(
+        identities(&said),
+        [
+            (update::BRAKE_HALF_LIMIT.name, Priority::Warning),
+            (update::BRAKE_EXCEEDED.name, Priority::Critical),
+        ]
+    );
+    let text = &said.entries[1].text;
+    assert!(
+        text.starts_with(
+            "20261216t0100z is written past the actor's limit of 5 in the last hour, at 6 -- 2 \
+             administrator grants by nick (anna, ben): "
+        ) && text.contains("its signer holds `full`, whom no count blocks")
+            && text.ends_with("revoke the signer's key"),
+        "{text}"
+    );
+    assert!(
+        said.entries[0]
+            .text
+            .ends_with("the next past the limit is written too, recorded as exceeded and said at the highest priority"),
+        "{said:?}"
+    );
+    assert!(text.contains("recorded as exceeded"), "{text}");
+    // Its statement approved for a consent: recorded as approved, and said
+    // so.
+    let approved = Passed {
+        approvers: Some(Approvers {
+            names: vec!["anna".to_owned()],
+            recovery: false,
+            passed_over: Vec::new(),
+        }),
+        ..exceeded
+    };
+    let mut said = Recording::default();
+    passed_the_brake("20261216t0100z", &approved, &mut said);
+    let text = &said.entries[2].text;
+    assert!(
+        identities(&said)[2] == (update::BRAKE_EXCEEDED.name, Priority::Critical)
+            && text.contains("recorded as approved"),
+        "{said:?}"
+    );
 }
 
 /// Requirement: decision 0097 -- a block says at the highest priority

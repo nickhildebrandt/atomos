@@ -9,15 +9,16 @@
 //! nothing reports it back, so the project keeps a record of its own,
 //! beside its file, in `atomos.project.brake/` -- one record a machine,
 //! `<machine>.record`: the entries a machine's ledger holds, a line each as
-//! its log holds them as leaves ([`Ledger::text`]), which `atomos publish`
-//! and `atomos approve` append to. A record is no log of the one log
-//! engine: it is advice, and a log's word is its evidence's (decision
-//! 0307). Each publication is counted against it as the machine will count it
-//! --
-//! against the version published before, with the lower of the two limits
-//! -- and recorded as the machine will decide it: done, or blocked until
-//! approved. What alerts or is blocked there is said before anything else
-//! by every `atomos` run in the project's directory.
+//! its log holds them as leaves ([`Ledger::text`]), which `atomos publish`,
+//! `atomos approve` and `atomos brake confirm` append to. A record is no
+//! log of the one log engine: it is advice, and a log's word is its
+//! evidence's (decision 0307). Each publication is counted against it as
+//! the machine will count it -- against the version published before, with
+//! the lower of the two limits -- and recorded as the machine will decide
+//! it: done, done past a limit, or blocked for a consent until approved.
+//! What alerts, is past a limit nobody confirmed, or is blocked there is
+//! said before anything else by every `atomos` run in the project's
+//! directory.
 //!
 //! The record is advice. It measures by this computer's wall clock, as its
 //! administrator keeps it, and a machine that missed versions, or whose
@@ -31,29 +32,247 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_brake::clock::Reading;
-use atomos_brake::decision::{Act, Consent, Decided, Judgement, Stage, judged};
-use atomos_brake::ledger::Ledger;
+use atomos_brake::decision::{Act, Consent, Decided, Judgement, judged};
+use atomos_brake::ledger::{CONFIRMATION, Confirmed, Ledger, Outcome, Record};
 use atomos_brake::limits::Limits;
-use atomos_output::Output;
+use atomos_output::{Output, Summary};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_update::braked::Publish;
 use atomos_update::manifest::{Declared, Manifest};
 use atomos_vault::administrator::Administrator;
 
-use crate::command_line::arguments::Brakes;
+use crate::command_line::arguments::{Brakes, Rehearsal};
 use crate::publish::store::{self, BEFORE, MANIFEST, PLANNED};
 use crate::reading;
 
-/// `atomos brake <verb>`.
+/// `atomos brake <verb>`: `show`, and `confirm`, asked as `yes` says.
 ///
 /// # Errors
 ///
-/// As [`shown`].
-pub(crate) fn command(what: &Brakes) -> Result<(), Error> {
-    let Brakes::Show { config } = what;
-    let project = reading::found(config.as_deref())?;
-    atomos_output::answer(&shown(&project, &now())?);
+/// As [`shown`] and [`confirmed`].
+pub(crate) fn command(what: &Brakes, yes: bool, output: &Output) -> Result<(), Error> {
+    match what {
+        Brakes::Show { config } => {
+            let project = reading::found(config.as_deref())?;
+            atomos_output::answer(&shown(&project, &now())?);
+            Ok(())
+        }
+        Brakes::Confirm {
+            statement,
+            project,
+            because,
+            rehearsal,
+        } => confirmed(
+            &reading::found(project.project.as_deref())?,
+            (statement, because),
+            (*rehearsal, &crate::vault::Asking::new(yes)),
+            output,
+        ),
+    }
+}
+
+/// `atomos brake confirm <statement> --because <why>`: the acts of the
+/// statement done past a limit on the machine whose record holds them, and
+/// no holder of `full` confirmed, confirmed by the administrator at the
+/// keyboard -- one who holds `full`, the actor too (decision 0418 item 4)
+/// -- signing the machine, the statement and `because`, appended to that
+/// record. It ends the reminder every run says first, never the record:
+/// `atomos brake show` says who confirmed and why. Rehearsed, every check
+/// made by the public half of the key at the keyboard, and nothing written
+/// or asked.
+///
+/// # Errors
+///
+/// A reason that is none or more than a line, a statement that is no
+/// SHA-256 or holds no act past a limit that waits -- a confirmation that
+/// does not hold closes nothing ([`checked`]) -- a key of nobody who holds
+/// `full`, a project that does not read, or a record that cannot be read
+/// or written.
+pub(crate) fn confirmed(
+    project: &Path,
+    (statement, because): (&str, &str),
+    (rehearsal, asking): (Rehearsal, &crate::vault::Asking),
+    output: &Output,
+) -> Result<(), Error> {
+    anyhow::ensure!(
+        !because.trim().is_empty() && !because.chars().any(char::is_control),
+        "`--because` says, on one line, what was found and why the acts were right"
+    );
+    let named = atomos_hexadecimal::decode_either_case::<[u8; 32]>(statement)
+        .ok()
+        .with_context(|| {
+            format!(
+                "{statement:?} names no statement: `atomos brake show` names each by its \
+                 SHA-256, 64 hexadecimal digits"
+            )
+        })?;
+    let read = crate::reading::resolution(project)?;
+    let owners = crate::admin::signers(read.display(), read.project());
+    let mut waiting = None;
+    for machine in recorded_machines(project) {
+        let checked = checked(project, &machine, Some(&owners))?;
+        let acts = open(&checked.held, &named);
+        if !acts.is_empty() {
+            waiting = Some((machine, checked.kept, acts));
+            break;
+        }
+    }
+    let Some((machine, mut ledger, acts)) = waiting else {
+        anyhow::bail!(
+            "no act of {statement} done past a limit waits to be confirmed in {}",
+            records(project).display()
+        );
+    };
+    let own = if rehearsal.dry_run {
+        None
+    } else {
+        asking.ready(&crate::vault::opening_asks(project))?;
+        crate::vault::asked_for_opening(project, asking)?;
+        Some(crate::vault::administrator_key(asking)?)
+    };
+    let admin = match &own {
+        Some(own) => crate::admin::acting(project, own)?,
+        None => crate::admin::acting_rehearsed(project)?,
+    };
+    let mut confirmation = Confirmed {
+        statement: named,
+        by: admin.name.clone(),
+        signature: String::new(),
+        because: because.to_owned(),
+    };
+    let mut summary = Summary::new(if own.is_some() {
+        "Acts past a limit confirmed"
+    } else {
+        "Acts past a limit would be confirmed"
+    });
+    summary.row(["Machine", &machine]);
+    summary.row(["Acts", &acts.join("; ")]);
+    summary.row(["By", &admin.name]);
+    summary.row(["Because", because]);
+    let Some(own) = own else {
+        summary.row([
+            "Asked when it runs",
+            "the passphrase of your administrator key, which signs the acts and the reason",
+        ]);
+        output.summary(&summary);
+        return Ok(());
+    };
+    let signature = atomos_vault::administrator::Signature::made(
+        &own,
+        CONFIRMATION,
+        &confirmation.message(&machine),
+    )?;
+    confirmation.signature = signature
+        .to_string()
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+    ledger
+        .append(now(), Record::Confirmed(confirmation))
+        .context("recording the confirmation in the project's record of the brake")?;
+    keep(project, &machine, &ledger)?;
+    summary.row([
+        "Said",
+        "no more first by every run; `atomos brake show` keeps the acts, with who confirmed \
+         them and why, for every administrator",
+    ]);
+    output.summary(&summary);
     Ok(())
+}
+
+/// The acts of `statement` that `ledger` holds as done past a limit, and
+/// no confirmation names, each said as a person reads it.
+fn open(ledger: &Ledger, statement: &[u8; 32]) -> Vec<String> {
+    let confirmed = ledger.entries().iter().any(|entry| {
+        matches!(&entry.record, Record::Confirmed(confirmed) if confirmed.statement == *statement)
+    });
+    if confirmed {
+        return Vec::new();
+    }
+    ledger
+        .entries()
+        .iter()
+        .filter_map(|entry| match &entry.record {
+            Record::Act(acted)
+                if acted.statement == *statement && acted.outcome == Outcome::Exceeded =>
+            {
+                Some(format!(
+                    "{} {} by {}",
+                    acted.weight, acted.class, acted.actor
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The record of a machine, as it is kept and as it holds.
+struct Checked {
+    /// The record as [`record`] reads it, to append to.
+    kept: Ledger,
+    /// The same with only the confirmations that hold: what is open and
+    /// what alerts is read from it.
+    held: Ledger,
+    /// Each confirmation that does not hold, said: it closes nothing.
+    unheld: Vec<String>,
+}
+
+/// The record of `machine` as [`record`] reads it, each confirmation in it
+/// held to `owners` -- the project's administrators who hold `full` now.
+/// One that does not hold closes nothing and is said: a confirmation
+/// changed by hand, or of an administrator removed or holding `full` no
+/// more, whose word leaves with them as their word on a recovery key's use
+/// does, so that the acts it closed are said again until an owner confirms
+/// them. Where the project did not read, and so names no owners, its
+/// confirmations are taken as written, never as void, and that they were
+/// not held to anyone is said once: the command that reads the project
+/// says why it does not read.
+///
+/// # Errors
+///
+/// As [`record`].
+fn checked(
+    project: &Path,
+    machine: &str,
+    owners: Option<&[Administrator]>,
+) -> Result<Checked, Error> {
+    let kept = record(project, machine)?;
+    let Some(owners) = owners else {
+        let unheld = kept
+            .entries()
+            .iter()
+            .any(|entry| matches!(entry.record, Record::Confirmed(_)))
+            .then(|| {
+                "the confirmations in its record are held to no owner, as the project does not \
+                 read"
+                    .to_owned()
+            })
+            .into_iter()
+            .collect();
+        return Ok(Checked {
+            held: kept.clone(),
+            kept,
+            unheld,
+        });
+    };
+    let mut held = Ledger::default();
+    let mut unheld = Vec::new();
+    for entry in kept.entries() {
+        if let Record::Confirmed(confirmed) = &entry.record
+            && let Err(refusal) = confirmed.holds(machine, owners)
+        {
+            unheld.push(format!(
+                "the confirmation of {} by {} closes nothing: {} -- `atomos brake confirm` \
+                 it again",
+                atomos_hexadecimal::encode(confirmed.statement),
+                confirmed.by,
+                atomos_error::said(&refusal)
+            ));
+            continue;
+        }
+        held.append(entry.at, entry.record.clone())?;
+    }
+    Ok(Checked { kept, held, unheld })
 }
 
 /// Where the versions of `machine` of the project whose file is `project`
@@ -157,7 +376,6 @@ pub(crate) fn acts(
             version: &manifest.version,
             declared: &manifest.declared,
         },
-        &[],
     )
 }
 
@@ -185,14 +403,6 @@ pub(crate) struct Forecast {
 }
 
 impl Forecast {
-    /// Whether the machine blocks it: an act past a limit, or wanting more
-    /// than its count.
-    pub(crate) fn blocked(&self) -> bool {
-        self.judgements
-            .iter()
-            .any(|judgement| judgement.stage == Stage::Blocked)
-    }
-
     /// The consent an approval has to give it, as the machine asks it
     /// ([`atomos_brake::decision::wanted`]).
     pub(crate) fn wants(&self) -> Consent {
@@ -276,8 +486,10 @@ pub(crate) struct Counted {
 /// publication does where several administrators are trusted, or the
 /// recovery key: a publication every machine would block until approved is
 /// approved before any counts it, and a routine second pair of eyes never
-/// alerts. Otherwise recorded as the machine will decide it, an alert where
-/// its count blocks it.
+/// alerts. Otherwise recorded as the machine will decide it: done, and,
+/// past a limit, exceeded -- written all the same, as its signer holds
+/// `full` and no count blocks a holder of `full` (D-20261224-1452) -- an
+/// alert naming the rule it exceeds.
 ///
 /// # Errors
 ///
@@ -316,18 +528,19 @@ pub(crate) fn counted(
             held_back: true,
         });
     }
-    if forecast.blocked() {
+    for (judgement, rule) in forecast
+        .judgements
+        .iter()
+        .filter_map(|judgement| judgement.rule().map(|rule| (judgement, rule)))
+    {
         said.push(Said::Alert(format!(
-            "{machine} will block this publication, {statement}, and keep the version it runs \
-             until an approval names its acts: `atomos approve {statement}`"
+            "{machine} will write this publication, {statement}, past {rule}: its {} {} are \
+             recorded as exceeded there and said at the highest priority, and every \
+             administrator is told -- no count blocks you, as you hold `full`",
+            judgement.act.weight, judgement.act.class
         )));
     }
-    let decided = if forecast.blocked() {
-        Decided::Blocked
-    } else {
-        Decided::Done
-    };
-    forecast.recorded(&mut ledger, now, &decided)?;
+    forecast.recorded(&mut ledger, now, &Decided::Done)?;
     keep(project, machine, &ledger)?;
     Ok(Counted {
         said,
@@ -349,8 +562,8 @@ fn limits_of(project: &crate::reading::Resolution) -> Result<Limits, Error> {
 }
 
 /// The limits the project's file at `project` sets, as [`limits_of`] says
-/// them of the project read: for what is handed the project's file alone --
-/// the alerts every command says first, and the admission register's acts.
+/// them of the project read: for what is handed the project's file alone,
+/// the admission register's acts.
 ///
 /// # Errors
 ///
@@ -374,27 +587,44 @@ fn recorded_machines(project: &Path) -> Vec<String> {
 }
 
 /// What the record of the project whose file is `project` alerts of as of
-/// `now`, a sentence each, the machine's name first: what is blocked, a
-/// count at half its limit or more, and a record that does not read. The
-/// project's file is read for its limits only where there is a record to
-/// hold to them: a project that never published from here is not read
-/// before the command reads it (§14b). A project that does not read holds
-/// the records to atomos's limits here, and is said by the command that
-/// reads it.
+/// `now`, a sentence each, the machine's name first: what is blocked, an
+/// act past a limit nobody confirmed, a count at half its limit or more,
+/// and a record that does not read or holds a confirmation that does not
+/// hold. The project's file is read for its limits only where there is a
+/// record to hold to them: a project that never published from here is not
+/// read before the command reads it (§14b). A project that does not read
+/// holds the records to atomos's limits here, and is said by the command
+/// that reads it.
 pub(crate) fn alerts(project: &Path, now: &Reading) -> Vec<String> {
     let machines = recorded_machines(project);
     if machines.is_empty() {
         return Vec::new();
     }
-    let limits = project_limits(project).unwrap_or_default();
+    let read = crate::reading::resolution(project).ok();
+    let limits = read
+        .as_ref()
+        .and_then(|read| limits_of(read).ok())
+        .unwrap_or_default();
+    let owners = read
+        .as_ref()
+        .map(|read| crate::admin::signers(read.display(), read.project()));
     let mut said = Vec::new();
     for machine in machines {
-        match record(project, &machine) {
-            Ok(ledger) => said.extend(
-                atomos_brake::decision::alerts(&ledger, &limits, now)
-                    .into_iter()
-                    .map(|alert| format!("{machine}: {alert} -- `atomos brake show`")),
-            ),
+        match checked(project, &machine, owners.as_deref()) {
+            Ok(checked) => {
+                said.extend(
+                    checked
+                        .unheld
+                        .iter()
+                        .map(|line| format!("{machine}: {line}")),
+                );
+                said.extend(
+                    atomos_brake::decision::unconfirmed(&checked.held)
+                        .into_iter()
+                        .chain(atomos_brake::decision::alerts(&checked.held, &limits, now))
+                        .map(|alert| format!("{machine}: {alert} -- `atomos brake show`")),
+                );
+            }
             Err(error) => said.push(format!("{machine}: {}", atomos_error::said(error.as_ref()))),
         }
     }
@@ -433,22 +663,30 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
     if machines.is_empty() {
         text.push_str("\nNothing recorded: nothing was published from here.\n");
     }
+    let owners = crate::admin::signers(read.display(), read.project());
     for machine in &machines {
         let _ = writeln!(text, "\n== {machine}");
-        match record(project, machine) {
-            Ok(ledger) => {
-                text.push_str(&atomos_update::braked::overview(&ledger, &limits, now));
+        match checked(project, machine, Some(&owners)) {
+            Ok(checked) => {
+                for line in checked
+                    .unheld
+                    .iter()
+                    .chain(&atomos_brake::decision::unconfirmed(&checked.held))
+                {
+                    let _ = writeln!(text, "ALERT: {line}");
+                }
+                text.push_str(&atomos_update::braked::overview(
+                    &checked.held,
+                    &limits,
+                    now,
+                ));
             }
             Err(error) => {
                 let _ = writeln!(text, "ALERT: {}", atomos_error::said(error.as_ref()));
             }
         }
     }
-    let held = held(
-        project,
-        &read,
-        &crate::admin::signers(read.display(), read.project()),
-    );
+    let held = held(project, &read, &owners);
     text.push_str("\n== What the versions kept hold\n");
     if held.is_empty() {
         text.push_str("Nothing published.\n");
@@ -515,7 +753,7 @@ pub(crate) mod tests {
     use atomos_brake::class::Class;
     use atomos_brake::clock::Reading;
     use atomos_brake::decision::Decided;
-    use atomos_brake::ledger::{Block, Outcome};
+    use atomos_brake::ledger::Outcome;
     use atomos_brake::limits::{Limit, Limits, Scope};
     use atomos_update::manifest::{Declared, Held, Manifest};
     use atomos_vault::administrator::{Administrator, PrivateKey};
@@ -687,8 +925,13 @@ pub(crate) mod tests {
         assert_eq!(record(&file, "gw").expect("read").entries(), []);
     }
 
+    /// Requirement: D-20261224-1452 and decision 0418 item 3 -- a
+    /// publication past a limit by its signer, who holds `full`, is pushed,
+    /// alerted with the rule it exceeds, and recorded as exceeded, as the
+    /// machine will decide it. Technique: boundary at the limit. Oracle:
+    /// decision 0097 as amended by 0418.
     #[test]
-    fn a_publication_blocked_by_its_count_alone_is_pushed_alerted_and_recorded_as_blocked() {
+    fn a_publication_past_a_limit_is_pushed_alerted_and_recorded_as_exceeded() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-brake-")
             .tempdir()
@@ -697,7 +940,8 @@ pub(crate) mod tests {
         let ada = administrator("ada");
         let before = manifest("20261201t0000z", std::slice::from_ref(&ada));
         // One publication an hour: the second published all the same, as
-        // the machine is to say it blocks it, alerted and recorded so.
+        // the machine is to write it past the limit, alerted and recorded
+        // so.
         let mut lowered = manifest("20261204t0000z", std::slice::from_ref(&ada));
         lowered.declared.limits =
             Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 1 });
@@ -712,19 +956,23 @@ pub(crate) mod tests {
             first.said.iter().all(|said| matches!(said, Said::Note(_))),
             "{first:?}"
         );
-        let blocked = counted(
+        let exceeded = counted(
             (&file, "gw"),
             (Some(&before.declared), &lowered, b"second"),
             ("ada", false),
         )
         .expect("recorded");
-        assert!(!blocked.held_back);
-        assert!(
-            matches!(blocked.said.last(), Some(Said::Alert(alert)) if alert.starts_with(&format!(
-                "gw will block this publication, {}",
+        assert!(!exceeded.held_back);
+        assert_eq!(
+            exceeded.said.last(),
+            Some(&Said::Alert(format!(
+                "gw will write this publication, {}, past the actor's limit of 1 in the last \
+                 hour, at 2: its 1 publications are recorded as exceeded there and said at the \
+                 highest priority, and every administrator is told -- no count blocks you, as \
+                 you hold `full`",
                 atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"second"))
             ))),
-            "{blocked:?}"
+            "{exceeded:?}"
         );
         let ledger = record(&file, "gw").expect("read");
         assert_eq!(
@@ -733,9 +981,16 @@ pub(crate) mod tests {
                 .iter()
                 .filter_map(|entry| entry.acted().map(|acted| acted.outcome.clone()))
                 .collect::<Vec<_>>(),
-            [Outcome::Executed, Outcome::Blocked(Block::Count)]
+            [Outcome::Executed, Outcome::Exceeded]
         );
-        assert_eq!(alerts(&file, &super::now()).len(), 1, "blocked");
+        // Said first by every run: the act past the limit, and the
+        // counts at half or more.
+        assert!(
+            alerts(&file, &super::now())
+                .iter()
+                .any(|alert| alert.contains("1 publications by ada done past a limit")),
+            "exceeded"
+        );
         // A publication alone passes and is recorded as done.
         let said =
             counted((&file, "nas"), (None, &before, b"first"), ("ada", false)).expect("recorded");
@@ -750,10 +1005,10 @@ pub(crate) mod tests {
             nas.entries()[0].acted().map(|acted| &acted.outcome),
             Some(&Outcome::Executed)
         );
-        // Shown: both machines, the blocked one alerting.
+        // Shown: both machines, the one past its limit alerting.
         let text = shown(&file, &super::now()).expect("shown");
         assert!(
-            text.contains("== gw\nALERT: 1 publications by ada blocked"),
+            text.contains("== gw\nALERT: 1 publications by ada done past a limit"),
             "{text}"
         );
         assert!(text.contains("== nas\n"), "{text}");

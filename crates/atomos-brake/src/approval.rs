@@ -664,7 +664,7 @@ mod tests {
         Approval, Approvers, Error, FIRST_LINE, Named, Refusal, Statement, read, required,
     };
     use crate::class::Class;
-    use crate::decision::{Act, Consent};
+    use crate::decision::{Act, Authority, Consent};
 
     fn today() -> Day {
         "2026-12-16".parse().expect("a day")
@@ -717,6 +717,7 @@ mod tests {
         Act {
             class,
             actor: "nick".to_owned(),
+            authority: Authority::Full,
             weight: objects.len().max(1) as u64,
             objects: objects.iter().map(|object| (*object).to_owned()).collect(),
             consent,

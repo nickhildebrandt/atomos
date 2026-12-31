@@ -468,9 +468,7 @@ holds `full` -- the one the use admitted too -- confirms it with `atomos
 admin confirm <name> --because <why>`. That signs the use and the reason,
 on one line, under the use's `confirmed`. Confirming ends the warning,
 never the telling: every other administrator is told of the use, with who
-confirmed it and why. Until the work roadmap M3.113's note of 2026-12-27
-names lands, `atomos admin confirm` still refuses the administrator the
-use admitted, and one whose admission leads back through that use.
+confirmed it and why.
 
 The warning cannot be silenced like other warnings. An entry in the
 `acknowledge` block would silence the next use too, before anyone read it,

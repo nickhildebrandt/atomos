@@ -688,11 +688,14 @@ A stolen administrator key, or an administrator's own mistake, does its harm
 by doing much at once: every administrator replaced in an hour, every backup
 deleted in a day. The project's `brake` block (decision 0097) says how many
 acts of each class one administrator may make within an hour and within a
-day before the machine that carries them out blocks the next, until an
-approval releases it (`atomos approve`), and how many all of them together
-may (under `project`). Known bulk work is planned instead: approved before,
-naming every act (`atomos publish --planned`, then `atomos approve
---machine`).
+day, and how many all of them together may (under `project`), before the
+executor that carries them out takes the next as past the limit: an act of
+an administrator without `full` is blocked, and one of an owner, whom no
+count blocks (decision 0418), is done, recorded as exceeded and said at the
+highest priority until an owner -- the actor too -- confirms it with a
+reason (`atomos brake confirm`). Known bulk work is planned instead:
+approved before, naming every act (`atomos publish --planned`, then `atomos
+approve --machine`).
 
 ```yaml
 # atomos.project.yaml
@@ -719,7 +722,7 @@ together.
 | `device_admissions` | devices admitted to the project | `[50/h, 100/d]` |
 | `device_locks` | devices locked out | `[50/h, 100/d]` |
 | `certificate_revocations` | certificates revoked | `[20/h, 50/d]` |
-| `shell_access` | shells opened on machines | `[20/h, 50/d]` |
+| `shell_access` | shells granted to a person: through the shell relay, or by a user certificate for a client outside atomos | `[20/h, 50/d]` |
 | `secret_reads` | secrets read | `[50/h, 200/d]` |
 | `secret_changes` | secrets changed | `[20/h, 50/d]` |
 | `deletions` | data deleted | `[10/h, 20/d]` |
@@ -3327,7 +3330,7 @@ recovery:
 | `scope` | What the key is derived for: the project's `name` the day it was made, on one line. A rename of the project leaves it, so that the paper written then still opens the vault and admits |
 | `made` | The administrator who vouched for it, `by`, an administrator the list admits, and `signature`, their key's over the recovery key, its day and its scope, as `ssh-keygen -Y sign -n atomos-recovery-key` writes it. Where that administrator renews their key, the new key vouches for it again; they are removed only with the key replaced (`atomos admin remove --rotate-recovery`) |
 | `used` | Every use, oldest first, as `atomos admin add --recovery` writes it: `on`, the day; `admitted`, the administrator it admitted, whose entry says `by: recovery`; `fingerprint`, their key's; `admission`, the digest of the admission's signature; and `signature`, the recovery key's over the five, as `ssh-keygen -Y sign -n atomos-recovery-use` writes it -- by the current key, or by one of `rotated` whose replacement covers the use |
-| `used.confirmed` | Another administrator's word that the use is known, as `atomos admin confirm` writes it: `by`, their name -- an administrator the list admits independently of the use: not the one it admitted, nor one whose admission leads back through them or through another use nobody independent confirmed; `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-confirmation`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
+| `used.confirmed` | An administrator's word that the use is known, as `atomos admin confirm` writes it: `by`, their name -- one the list admits with `full`, the one the use admitted too (decision 0418); `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-confirmation`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
 | `rotated` | The keys it replaced, oldest first, as `atomos key rotate recovery` writes them: each its `key`, `created`, `scope`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key and its scope, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
 
 Each is refused at its field: a key that is no Ed25519 key, or is an
@@ -3339,7 +3342,7 @@ before, or more than there are; a use not signed by a recovery key of the
 block, over another record, dated before the key was made, or signed by a
 key replaced past what its replacement covers; a `fingerprint` or an
 `admission` that is no digest; a confirmation without a reason, or by
-an administrator not independent of the use. An entry `admitted` `by: recovery` is
+an administrator who holds no `full`. An entry `admitted` `by: recovery` is
 refused where the project has no recovery key, where no use names it, its
 key and its admission's digest on a day its key was made by, and where the
 signature is not the key's that recorded the use, or is one a key replaced

@@ -3,7 +3,10 @@
 //! The velocity brake's limits (decision 0097): for a class of
 //! security-critical acts, how many one administrator may make in an hour
 //! and in a day, and how many every administrator together may, before the
-//! executor blocks the next until an approval names it.
+//! executor takes the next as past the limit: blocked where its
+//! administrator holds no `full`; done, recorded as exceeded and said at the
+//! highest priority where they hold `full`, whom no count blocks (decision
+//! 0418).
 //!
 //! ```yaml
 //! brake:
@@ -69,7 +72,8 @@ pub struct Brake {
     /// Certificates revoked.
     #[serde(default)]
     pub certificate_revocations: Option<Rates>,
-    /// Shells opened on machines.
+    /// Shells granted to a person: through the shell relay, or by a user
+    /// certificate for a client outside atomos.
     #[serde(default)]
     pub shell_access: Option<Rates>,
     /// Secrets read.
@@ -233,7 +237,8 @@ impl Described for Brake {
                         "`[20/h, 50/d]`; a window written alone keeps the other's default, an \
                             hour's held to a day written below it",
                     ),
-                    "Shells opened on machines.",
+                    "Shells granted to a person: through the shell relay, or by a user \
+                     certificate for a client outside atomos.",
                 ),
                 Field::of(
                     secret_reads,
@@ -345,7 +350,8 @@ pub struct Together {
     /// Certificates revoked.
     #[serde(default)]
     pub certificate_revocations: Option<Rates>,
-    /// Shells opened on machines.
+    /// Shells granted to a person: through the shell relay, or by a user
+    /// certificate for a client outside atomos.
     #[serde(default)]
     pub shell_access: Option<Rates>,
     /// Secrets read.
@@ -500,7 +506,8 @@ impl Described for Together {
                         "`[40/h, 100/d]`; a window written alone keeps the other's default, an \
                             hour's held to a day written below it",
                     ),
-                    "Shells opened on machines.",
+                    "Shells granted to a person: through the shell relay, or by a user \
+                     certificate for a client outside atomos.",
                 ),
                 Field::of(
                     secret_reads,

@@ -23,7 +23,8 @@ the co-signer a fresh epoch excludes; the keeper's carry, withdrawn
 consent of four eyes, no approval form, no acknowledgement by a second
 person; the owners' warning for continuity and notice);
 [0349](0349-the-project-ledger.md) (2026-12-27: which count lives in the
-register and which in the project ledger) · **Amends:**
+register and which in the project ledger); onepermbrake, 2026-12-31 (one
+verdict function; exceeded built, and its closing) · **Amends:**
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-25 (one partial
 form a tile, as the brake's log on the ESP measured)
 
@@ -326,6 +327,40 @@ form a tile, as the brake's log on the ESP measured)
 > people -- or the one, or the recovery key" and the co-signer's right.
 > The code follows with the removal block onepermbrake (roadmap M4.56's
 > note); until it lands, the machine's updater asks the consents below.
+
+> **Amended 2026-12-31** (onepermbrake, part one of three, roadmap M4.56;
+> the coordinator's addendum acts-r6 D1 and ruling of 2026-12-27 20:45):
+> **one function judges every act.** `atomos_brake::decision::verdict`
+> computes the verdict from its inputs alone -- the limits, the prior acts
+> each with its own time, the blocks and lifts among them, the act and its
+> time -- and reads no clock. The machine's ledger calls it with its
+> records' times; the register (decision 0379, items 4 and 11) is to call
+> it with each entry's `logged` time, its writer and acceptors alike
+> (02-onepermlimits, with the limits act, the refusal entry and the lift;
+> 47-registerstream's addendum D1), so that no second count stands
+> anywhere.
+> - **Its stages:** passed; alerted at half a limit; exceeded -- an act of
+>   a holder of `full` past a limit, or under an epoch's first day, done,
+>   recorded as `exceeded` in the ledger and said at the highest priority;
+>   blocked -- an act of anyone else there.
+> - **A block holds until it is lifted** (Q-481, as the coordinator ruled
+>   at 20:45): an actor without `full` once blocked for their own count in
+>   a class stays blocked in it until a holder of `full` lifts the block; a
+>   window sliding on lifts nothing.
+> - **Closing:** one holder of `full`, the actor too, closes an exceeded
+>   act with `atomos brake confirm <statement> --because <why>`, a signed
+>   word kept in the project's brake record beside the machine's: the
+>   namespace `atomos-brake-confirmation`, over the machine, the
+>   statement, the confirming owner's name and the reason
+>   (`atomos_brake::ledger::Confirmed`). It ends the reminder `atomos`
+>   gives, never the record or the telling of the other administrators.
+> - **On the machine** every signer is an owner, who holds `full`, so
+>   nothing there is blocked for a count; the removal of an actor the
+>   machine blocked, a response before, is no longer one, and its
+>   responses are one's own key revoked and a containment.
+> - **Epochs** keep the causes the ledger names: a ledger taken away or
+>   emptied stands behind its anchor's count and so begins one; no third
+>   cause is promised.
 
 ## Context
 

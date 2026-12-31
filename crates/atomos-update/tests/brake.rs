@@ -5,8 +5,10 @@
 //! running image carries -- its publication, its administrators, its
 //! recovery key, its limits -- from the ledger on the ESP, as of the least
 //! of the wall clock, the boot's clock and the TPM's; passed below a limit,
-//! blocked past it or wanting a consent, and so until an approval naming
-//! every act gives it; the ledger never taken for one with nothing in it.
+//! exceeded past it -- written, as its signer holds `full`, and recorded
+//! and said so -- blocked wanting a consent, and so until an approval
+//! naming every act gives it; the ledger never taken for one with nothing
+//! in it.
 
 mod common;
 
@@ -20,7 +22,7 @@ use atomos_brake::limits::{Limit, Limits, Scope};
 use atomos_ledger::anchor::BEGUN;
 use atomos_update::braked::{self, Clocks, Publish};
 use atomos_update::manifest::{Declared, Manifest};
-use atomos_update::written::{self, Error, Newest, Pass};
+use atomos_update::written::{self, Newest, Pass};
 use atomos_vault::administrator::{Administrator, PrivateKey};
 
 use common::{Handing, Machine, NEWER, Update, today};
@@ -95,6 +97,20 @@ fn passed(newest: Newest) -> braked::Passed {
     }
 }
 
+/// The same, passed past a limit: an act exceeded, as its signer holds
+/// `full`, and none blocked.
+fn exceeded(newest: Newest) -> braked::Passed {
+    let braked = passed(newest);
+    assert!(
+        braked
+            .judgements
+            .iter()
+            .any(|judgement| judgement.stage == Stage::Exceeded),
+        "{braked:?}"
+    );
+    braked
+}
+
 /// The same, blocked.
 fn blocked(newest: Newest) -> braked::Blocked {
     match newest {
@@ -157,7 +173,7 @@ fn named(machine: &Machine, manifest: &Manifest, signer: &str) -> Vec<Named> {
         version: &manifest.version,
         declared: &manifest.declared,
     };
-    braked::acts(&running, &publish, &[])
+    braked::acts(&running, &publish)
         .iter()
         .map(Named::of)
         .collect()
@@ -211,8 +227,14 @@ fn a_publish_is_one_publication_counted_once_and_decided_once() {
     );
 }
 
+/// Requirement: D-20261224-1452 and decision 0418 item 3 -- an owner's
+/// burst of publications past the limit is never blocked: each past it is
+/// written, counted, recorded as exceeded and said; below it, passed and
+/// alerted at half. Technique: state transition over a burst, boundary at
+/// the limit (the fifth and the sixth in an hour). Oracle: decision 0097
+/// as amended by 0418, `publications 5 20`.
 #[test]
-fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_approved() {
+fn a_burst_of_publishes_alerts_at_half_and_past_the_limit_is_written_recorded_and_said() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     // Five an hour pass, the third on alerted.
@@ -226,77 +248,51 @@ fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_a
         };
         assert_eq!(braked.judgements[0].stage, expected, "{n}");
     }
-    // The sixth is blocked, and nothing is written.
-    let (mut files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
-    let first = blocked(newest(&machine, &files, later(5 * MINUTE)));
-    assert_eq!(first.statement, statement);
-    assert!(!first.before);
-    assert_eq!(first.wants, Consent::FourEyes);
-    assert!(first.judgements[0].past());
+    // The sixth and the seventh: past the limit, written all the same.
+    for n in 5..7 {
+        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let braked = exceeded(newest(&machine, &files, later(u64::from(n) * MINUTE)));
+        let judgement = &braked.judgements[0];
+        assert!(judgement.past());
+        assert_eq!(judgement.wants(), Consent::Counted);
+        assert_eq!(
+            judgement.rule().map(|rule| rule.to_string()),
+            Some(format!(
+                "the actor's limit of 5 in the last hour, at {}",
+                n + 1
+            ))
+        );
+    }
+    // Written: slot B holds the seventh.
     let slot_b = machine.slot_b();
-    let error = written::written(
+    let (files, _) = handed_over(&Update::of(&version(7), &machine.key), &machine.key);
+    written::written(
         &machine.updater(),
-        &Handing::of(files.clone()),
-        at(later(6 * MINUTE)),
+        &Handing::of(files),
+        at(later(7 * MINUTE)),
         atomos_update::machine::SlotName::B,
     )
-    .expect_err("blocked");
-    assert!(
-        matches!(&error, Error::Blocked { version: held, signer, blocked }
-            if *held == version(5) && signer == "nick" && blocked.statement == statement),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(machine.slot_b() == slot_b, "slot B changed");
-    // Two days on, below every limit: still blocked, as waiting is no
-    // release -- and still wanting four eyes, the one administrator's
-    // where there is one, though its count alone would ask nothing (the
-    // security review, finding 2).
-    machine.sensed(BOOT, Some(5 * HOUR + 2 * DAY));
-    let again = blocked(newest(&machine, &files, later(2 * DAY)));
-    assert!(again.before);
-    assert!(!again.judgements[0].past());
-    assert_eq!(again.wants, Consent::FourEyes);
-    // An approval nobody the machine trusts signed releases nothing.
-    let acts = named(
-        &machine,
-        &Update::of(&version(5), &machine.key).manifest,
-        "nick",
-    );
-    let stranger = PrivateKey::generate().expect("a key");
-    let (name, bytes) = approval((statement, "nick", acts), &[&stranger]);
-    files.insert(name, bytes);
-    let unsigned = blocked(newest(&machine, &files, later(2 * DAY + MINUTE / 2)));
-    assert!(
-        unsigned
-            .unapproved
-            .as_deref()
-            .is_some_and(|why| why.contains("no signature of an administrator's")),
-        "{unsigned:?}"
+    .expect("written past the limit");
+    assert!(machine.slot_b() != slot_b, "slot B unchanged");
+    // The machine's ledger, read back: every one counted, the three past
+    // the limit recorded as exceeded.
+    let recorded: Vec<Outcome> = outcomes(&machine)
+        .into_iter()
+        .map(|(_, _, outcome)| outcome)
+        .collect();
+    assert_eq!(
+        recorded,
+        [vec![Outcome::Executed; 5], vec![Outcome::Exceeded; 3]].concat()
     );
     assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
-    );
-    // The one administrator releases it alone.
-    let acts = named(
-        &machine,
-        &Update::of(&version(5), &machine.key).manifest,
-        "nick",
-    );
-    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
-    files.insert(name, bytes);
-    let braked = passed(newest(&machine, &files, later(2 * DAY + MINUTE)));
-    assert_eq!(braked.approvers.expect("approved").names, ["nick"]);
-    assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(
+        atomos_brake::decision::counted(
+            &ledger(&machine),
             Class::Publications,
-            1,
-            Outcome::Released {
-                by: vec!["nick".to_owned()]
-            }
-        ))
+            Some("nick"),
+            atomos_brake::limits::Window::Hour,
+            &ledger(&machine).last_reading().copied().expect("a reading")
+        ),
+        8
     );
 }
 
@@ -489,77 +485,6 @@ fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
 }
 
 #[test]
-fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
-    // The security review, finding 1: every publication of a machine that
-    // trusts several administrators wants four eyes, so each of them is
-    // blocked for a consent at once -- which stops nobody, and is no ground
-    // to remove them without four eyes.
-    let machine = Machine::new(None);
-    machine.sensed(BOOT, Some(5 * HOUR));
-    let (mut running, anna, ben) = three(&machine);
-    running.limits =
-        Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 9 });
-    machine.trusts(&running);
-    let (files, _) = handed_over(&update(&machine, &version(0), &running, |_| ()), &ben);
-    blocked(newest(&machine, &files, common::now()));
-    assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Consent)))
-    );
-    let without = |name: &'static str| {
-        move |declared: &mut Declared| declared.administrators.retain(|each| each.name != name)
-    };
-    let removal = |held: &braked::Blocked| {
-        held.judgements
-            .iter()
-            .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
-            .map(|judgement| judgement.act.consent)
-    };
-    let (files, _) = handed_over(
-        &update(&machine, &version(1), &running, without("ben")),
-        &machine.key,
-    );
-    let held = blocked(newest(&machine, &files, later(MINUTE)));
-    assert_eq!(removal(&held), Some(Consent::FourEyes));
-    // anna past her own hour -- two publications where one is her limit:
-    // blocked by her count, whose removal is then a response.
-    let (files, _) = handed_over(&update(&machine, &version(2), &running, |_| ()), &anna);
-    let acts = named(
-        &machine,
-        &update(&machine, &version(2), &running, |_| ()).manifest,
-        "anna",
-    );
-    let statement = atomos_cryptography::digest::content(&files["manifest"]);
-    let mut files = files;
-    let (name, bytes) = approval((statement, "anna", acts), &[&anna, &ben]);
-    files.insert(name, bytes);
-    passed(newest(&machine, &files, later(2 * MINUTE)));
-    let (files, _) = handed_over(&update(&machine, &version(3), &running, |_| ()), &anna);
-    blocked(newest(&machine, &files, later(3 * MINUTE)));
-    assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
-    );
-    let removing = update(&machine, &version(4), &running, without("anna"));
-    let (mut files, statement) = handed_over(&removing, &machine.key);
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
-    assert_eq!(removal(&held), Some(Consent::Response));
-    // A response still signed by someone other than its actor, or by the
-    // recovery key: the version carrying it wants four eyes, so nick's
-    // own approval alone releases nothing, and ben's second pair of eyes
-    // does.
-    let acts = named(&machine, &removing.manifest, "nick");
-    let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key]);
-    files.insert(name.clone(), bytes);
-    let alone = blocked(newest(&machine, &files, later(5 * MINUTE)));
-    assert!(alone.unapproved.is_some(), "{alone:?}");
-    let (_, bytes) = approval((statement, "nick", acts), &[&machine.key, &ben]);
-    files.insert(name, bytes);
-    passed(newest(&machine, &files, later(6 * MINUTE)));
-    assert!(outcomes(&machine).contains(&(Class::AdministratorRemovals, 1, Outcome::Responded)));
-}
-
-#[test]
 fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counted() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
@@ -640,7 +565,7 @@ fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
         &update(&machine, &version(2), &running, lower),
         &machine.key,
     );
-    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(2 * MINUTE)));
     assert!(held.judgements[0].past());
 }
 
@@ -788,7 +713,6 @@ fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_co
                 version: NEWER,
                 declared: &declared,
             },
-            &[],
         )
         .into_iter()
         .map(|act| (act.class, act.objects, act.consent))
@@ -853,7 +777,7 @@ fn a_wall_clock_set_forward_does_not_shorten_a_window() {
         ..common::now()
     };
     let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
-    blocked(newest(&machine, &files, jumped));
+    exceeded(newest(&machine, &files, jumped));
 }
 
 #[test]
@@ -871,7 +795,7 @@ fn a_restart_does_not_reset_the_count() {
         ..common::now()
     };
     let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
-    blocked(newest(&machine, &files, restarted));
+    exceeded(newest(&machine, &files, restarted));
 }
 
 #[test]
@@ -894,11 +818,17 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
             boottime: 10_000,
             ..later(2 * DAY)
         };
-        match newest(&machine, &files, after) {
-            Newest::Newer { .. } => assert!(synchronised),
-            Newest::Blocked { .. } => assert!(!synchronised),
-            _ => panic!("not judged"),
-        }
+        // Its signer holds `full`: written either way, past the limit
+        // where the window did not end.
+        let written = passed(newest(&machine, &files, after));
+        assert_eq!(
+            written
+                .judgements
+                .iter()
+                .any(|judgement| judgement.stage == Stage::Exceeded),
+            !synchronised,
+            "{written:?}"
+        );
         // Unset, a boot that has run a day: what was counted before it
         // began is a day old at least -- never counted for ever.
         if !synchronised {
@@ -907,9 +837,13 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
                 boottime: DAY + 10_000,
                 ..later(DAY)
             };
+            let written = passed(newest(&machine, &files, a_day_on));
             assert!(
-                matches!(newest(&machine, &files, a_day_on), Newest::Newer { .. }),
-                "a day of this boot ends the day's window"
+                written
+                    .judgements
+                    .iter()
+                    .all(|judgement| judgement.stage < Stage::Exceeded),
+                "a day of this boot ends the day's window: {written:?}"
             );
         }
     }
@@ -959,14 +893,14 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     // The counter ahead: the ledger lost its tail, or was put back.
     machine.anchor(9);
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(3 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert_eq!(ledger(&machine).anchor(), Some(10));
     // The anchor not read: said, and held to the history alone.
     let (files, _) = handed_over(&Update::of(&version(4), &machine.key), &machine.key);
     std::fs::remove_dir_all(machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/')))
         .expect("taken away");
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(4 * MINUTE)));
     assert!(held.kept.unanchored.is_some());
     // The TPM refused it: said with what the unit said.
     machine.write(
@@ -977,7 +911,9 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
         ),
         "TPM2_NV_Read: 0x921, the TPM is in lockout\n",
     );
-    let held = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    // Its decision found: passed, judged no more.
+    let held = passed(newest(&machine, &files, later(5 * MINUTE)));
+    assert_eq!(held.judgements, []);
     assert_eq!(
         held.kept.unanchored.as_deref(),
         Some(
@@ -1013,21 +949,22 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     assert_eq!(ledger(&machine).anchor(), Some(732));
     machine.anchor(732);
     // Taken away: no history says so on an installed machine, the TPM
-    // does -- every act held for a day, said.
+    // does -- for a day every act counted is past its limit, exceeded and
+    // said.
     machine.ledger_taken_away();
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(2 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert!(matches!(held.judgements[0].unsound, Some(Cause::Anchor)));
     // Emptied, the same.
     machine.ledger_emptied();
-    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(3 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     // The TPM cleared, its counter gone, under a ledger anchored: behind
     // too.
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
 }
@@ -1072,7 +1009,7 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     // count its record holds -- behind it.
     machine.ledger_put_back(copy.path());
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
 }
 
@@ -1135,7 +1072,7 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
     machine.anchor(41);
     machine.ledger_put_back(copy.path());
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(HOUR + MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(HOUR + MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
 }
 
@@ -1194,17 +1131,17 @@ fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
     // Back four hours: reset.
     machine.sensed(NEXT_BOOT, Some(HOUR));
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    let held = exceeded(newest(&machine, &files, later(2 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Clock]);
 }
 
 #[test]
-fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
+fn a_ledger_that_does_not_read_is_put_aside_and_every_act_a_day_after_is_past_its_limit() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.ledger_spoilt();
-    let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, common::now()));
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let held = exceeded(newest(&machine, &files, common::now()));
     assert!(held.kept.unread.is_some());
     assert!(held.judgements[0].unsound.is_some());
     assert_eq!(
@@ -1221,11 +1158,14 @@ fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
         ledger(&machine).entries()[0].record,
         Record::Broken(Cause::Unread { .. })
     ));
-    let acts = named(&machine, &Update::of(NEWER, &machine.key).manifest, "nick");
-    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
-    files.insert(name, bytes);
+    assert_eq!(
+        outcomes(&machine),
+        [(Class::Publications, 1, Outcome::Exceeded)]
+    );
+    // The next pass reads the new ledger and finds the decision.
     let braked = passed(newest(&machine, &files, later(MINUTE)));
     assert_eq!(braked.kept.unread, None);
+    assert_eq!(braked.judgements, []);
 }
 
 #[test]
@@ -1289,12 +1229,18 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let at = later(2 * MINUTE);
     let now = machine.updater().reading(at).now;
     let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
+    // Past the limit: history on the machine, with no reminder of a
+    // confirmation the machine never receives -- the project's record
+    // reminds of it.
     let alert = format!(
-        "ALERT: 1 publications by nick blocked until approved -- `atomos approve {}`",
-        atomos_hexadecimal::encode(statement)
+        "Exceeded: {} publications by nick, 1 ({})",
+        atomos_hexadecimal::encode(statement),
+        version(5)
     );
+    assert!(!shown.contains("open until"), "{shown}");
+    // The sixth, past the limit, written and counted.
     let counts = "publications: at most 5 an hour and 20 a day by one administrator, 10 and 40 \
-                  by all\n  all: 5 in the last hour, 5 in the last day\n  nick: 5 in the last \
+                  by all\n  all: 6 in the last hour, 6 in the last day\n  nick: 6 in the last \
                   hour";
     for said in [
         alert.as_str(),
@@ -1310,24 +1256,51 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
         &now,
         &["nick".to_owned()],
     );
-    let blocked = exposed
-        .iter()
-        .find(|family| family.name().as_str() == "de.ts13.atomos.Brake.Blocked")
-        .expect("the blocked family");
-    let atomos_metrics::Points::Gauge(values) = blocked.points() else {
-        panic!("a gauge: {blocked:?}");
-    };
-    assert_eq!(
+    // Exposed as decided: one publication exceeded, none blocked.
+    let of_publications = |name: &str, outcome: Option<&str>| {
+        let family = exposed
+            .iter()
+            .find(|family| family.name().as_str() == name)
+            .expect("the family");
+        let atomos_metrics::Points::Gauge(values) = family.points() else {
+            panic!("a gauge: {family:?}");
+        };
         values
             .iter()
-            .find(|(subject, _)| subject
-                .labels
-                .iter()
-                .any(|(field, value)| field.as_str() == "class" && value == "publications"))
-            .map(|(_, value)| *value),
-        Some(atomos_metrics::Number::from(1_u32)),
-        "{blocked:?}"
+            .find(|(subject, _)| {
+                let labelled = |field: &str, word: &str| {
+                    subject
+                        .labels
+                        .iter()
+                        .any(|(name, value)| name.as_str() == field && value == word)
+                };
+                labelled("class", "publications")
+                    && outcome.is_none_or(|outcome| labelled("outcome", outcome))
+            })
+            .map(|(_, value)| *value)
+    };
+    assert_eq!(
+        of_publications("de.ts13.atomos.Brake.Blocked", None),
+        Some(atomos_metrics::Number::from(0_u32))
     );
+    assert_eq!(
+        of_publications("de.ts13.atomos.Brake.Decisions", Some("exceeded")),
+        Some(atomos_metrics::Number::from(1_u32))
+    );
+}
+
+/// Verifies: REQ-UPDATE-113. Technique: scenario. Oracle: decision 0097
+/// as amended by 0418. A ledger's history is said once: an act that names
+/// no object, decided twice, as decided last; a confirmation of acts past
+/// a limit with who gave it and why.
+#[test]
+fn a_plan_and_a_confirmation_are_said_once_as_history() {
+    let now = atomos_brake::clock::Reading {
+        wall: 1_767_139_200_000,
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    };
     // An act that names no object, decided twice: said once, as decided
     // last.
     let mut planned = Ledger::default();
@@ -1361,6 +1334,27 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
         "{shown}"
     );
     assert!(!shown.contains("blocked until approved"), "{shown}");
+    // A confirmation of acts past a limit, where a record holds one: who
+    // gave it and why, as history.
+    planned
+        .append(
+            now,
+            Record::Confirmed(atomos_brake::ledger::Confirmed {
+                statement: [9; 32],
+                by: "nick".to_owned(),
+                signature: "AAAA".to_owned(),
+                because: "the move of the archive".to_owned(),
+            }),
+        )
+        .expect("appended");
+    let shown = braked::overview(&planned, &Limits::default(), &now);
+    assert!(
+        shown.contains(&format!(
+            "Confirmed past a limit: {}, by nick: the move of the archive",
+            "09".repeat(32)
+        )),
+        "{shown}"
+    );
 }
 
 /// What a machine that runs `kept` volumes declares, its administrators the
@@ -1381,10 +1375,11 @@ fn keeping(machine: &Machine, kept: usize) -> Declared {
 /// many entries go, and blocked past the class's limit until approved.
 /// Technique: boundary value analysis at one actor's hour's limit of
 /// deletions, ten. Oracle: decision 0097's limits (`deletions 10 20 20
-/// 40`) -- the count at the limit passes, one more is blocked, and the
-/// entries kept or added count nothing.
+/// 40`) -- the count at the limit passes, one more is exceeded -- written,
+/// as its signer holds `full`, and recorded so -- and the entries kept or
+/// added count nothing.
 #[test]
-fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() {
+fn entries_taken_out_are_deletions_counted_to_their_limit_and_exceeded_past_it() {
     for (removed, passes) in [(10, true), (11, false)] {
         let machine = Machine::new(None);
         machine.sensed(BOOT, Some(5 * HOUR));
@@ -1414,7 +1409,6 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
                 version: NEWER,
                 declared: &newer.manifest.declared,
             },
-            &[],
         );
         let deletions = acts
             .iter()
@@ -1428,13 +1422,14 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
             passed(newest(&machine, &files, common::now()));
             assert!(outcomes(&machine).contains(&(Class::Deletions, 10, Outcome::Executed)));
         } else {
-            let held = blocked(newest(&machine, &files, common::now()));
+            let held = exceeded(newest(&machine, &files, common::now()));
             let judged = held
                 .judgements
                 .iter()
                 .find(|judgement| judgement.act.class == Class::Deletions)
                 .expect("judged");
-            assert_eq!(judged.stage, Stage::Blocked);
+            assert_eq!(judged.stage, Stage::Exceeded);
+            assert!(outcomes(&machine).contains(&(Class::Deletions, 11, Outcome::Exceeded)));
         }
     }
     // Nothing taken out: no deletion at all.
@@ -1448,7 +1443,6 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
             version: NEWER,
             declared: &running,
         },
-        &[],
     );
     assert!(acts.iter().all(|act| act.class != Class::Deletions));
 }

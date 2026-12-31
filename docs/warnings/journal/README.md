@@ -971,6 +971,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`brake-passed-approved`](#brake-passed-approved) | `atomos-update` | An update passes the velocity brake approved |
 | [`recovery-key-approved`](#recovery-key-approved) | `atomos-update` | The recovery key approved an update |
 | [`brake-half-limit`](#brake-half-limit) | `atomos-update` | An update reaches half a limit of the velocity brake |
+| [`brake-exceeded`](#brake-exceeded) | `atomos-update` | An update is written past a limit of the velocity brake |
 | [`brake-blocked`](#brake-blocked) | `atomos-update` | The velocity brake blocks an update |
 | [`brake-still-blocked`](#brake-still-blocked) | `atomos-update` | The velocity brake still blocks an update |
 | [`approval-not-releasing`](#approval-not-releasing) | `atomos-update` | An approval does not release an update |
@@ -12586,11 +12587,11 @@ Mend what the entry names; the writer puts a ledger that does not read aside at 
 
 ### What it says
 
-The velocity brake's ledger on the ESP did not read: it is put aside, a new one begun, and every act is held for an approval for a day, as no count is known. The entry says why it did not read.
+The velocity brake's ledger on the ESP did not read: it is put aside, a new one begun, and for a day every act counted is taken as past its limit, as no count is known. The entry says why it did not read.
 
 ### What to do
 
-Approve what is to pass within the day with `atomos approve`, and find what changed the ESP.
+Find what changed the ESP; each version written within the day is said as exceeded.
 
 ## brake-epoch-begun
 
@@ -12598,11 +12599,11 @@ Approve what is to pass within the day with `atomos approve`, and find what chan
 
 ### What it says
 
-The velocity brake begins an epoch: no count of earlier acts is known -- the ledger lost, rolled back or not anchored where it was -- so every act is held for an approval for a day, and the ledger is never taken for one with nothing in it (decision 0097). The entry says the cause.
+The velocity brake begins an epoch: no count of earlier acts is known -- the ledger lost, rolled back or not anchored where it was -- so for a day every act counted is taken as past its limit, and the ledger is never taken for one with nothing in it (decision 0097). The entry says the cause.
 
 ### What to do
 
-Approve what is to pass within the day with `atomos approve`, and find the cause the entry names.
+Find the cause the entry names; each version written within the day is said as exceeded.
 
 ## brake-boot-unsensed
 
@@ -12658,11 +12659,23 @@ Confirm with every administrator that the use was meant; where it was not, the p
 
 ### What it says
 
-A version written reaches half a limit of the velocity brake: it is written, and every administrator is told; the next act past the limit is blocked. The entry names the version and the counts.
+A version written reaches half a limit of the velocity brake: it is written, and every administrator is told; the next act past the limit is written too, recorded as exceeded and said at the highest priority. The entry names the version and the counts.
 
 ### What to do
 
 Nothing, where the acts were meant; plan known bulk work as an approved plan.
+
+## brake-exceeded
+
+**An update is written past a limit of the velocity brake.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8ff9ada3b5a446088b1465634ca9b4c6`
+
+### What it says
+
+A version is written past a limit of the velocity brake, or while an epoch leaves no count known: its signer holds `full`, and no count blocks a holder of `full` (decision 0418). Its acts are counted, recorded as exceeded, and every administrator is told. The entry names the version, the rule it exceeded and the counts.
+
+### What to do
+
+Where the acts were meant, a holder of `full` confirms them with a reason; where they were not, revoke the signer's key.
 
 ## brake-blocked
 
@@ -12670,7 +12683,7 @@ Nothing, where the acts were meant; plan known bulk work as an approved plan.
 
 ### What it says
 
-A version pushed is not written: its acts go past a limit of the velocity brake, or want a consent, and the machine keeps the version it runs. The entry names the version, its signer, the counts, and the statement an approval names.
+A version pushed is not written: its acts want a consent of the velocity brake -- past a limit its signer, an owner, is never blocked -- and the machine keeps the version it runs. The entry names the version, its signer, the counts, and the statement an approval names.
 
 ### What to do
 

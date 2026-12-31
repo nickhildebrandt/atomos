@@ -12,12 +12,14 @@
 //! done (`act`): its class, its actor, its weight, the objects it touched
 //! -- the administrators added or removed, the version published, the
 //! limits raised -- the SHA-256 of the statement it came in and the outcome:
-//! executed, executed as a response ([`Outcome::Responded`]), planned or
+//! executed, executed as a response ([`Outcome::Responded`]), executed past
+//! a limit by a holder of `full` ([`Outcome::Exceeded`]), planned or
 //! released by an approval, or blocked -- by the actor's own count, or for
 //! a consent ([`Block`]). An entry is a leaf, its clocks first:
 //!
 //! ```text
 //! 1734300000000 nts 5e9a...2e3f:912000 13673142 act publications nick 1 20261216t0100z 9f86...0a08 executed
+//! 1734300600000 nts 5e9a...2e3f:1512000 14273142 act publications nick 1 20261216t0110z 4c2e...71d0 exceeded
 //! 1734300000000 nts 5e9a...2e3f:912000 13673142 act administrator_grants nick 2 anna,ben 9f86...0a08 blocked consent
 //! 1734300900000 nts 5e9a...2e3f:1812000 14573142 act administrator_grants nick 2 anna,ben 9f86...0a08 released cleo,nick
 //! ```
@@ -25,10 +27,11 @@
 //! **Never taken for one with nothing in it.** A ledger that does not
 //! read, one that its anchor in the TPM shows cut, and one whose TPM clock
 //! went back, each
-//! begins an epoch with an entry that says why (`broken`): every act is
-//! held for an approval until a day has passed since, the longest window
-//! any count looks back over, and every entry before it counts as made no
-//! later than it ([`Ledger::ages`]).
+//! begins an epoch with an entry that says why (`broken`): until a day has
+//! passed since, the longest window any count looks back over, every act
+//! counted is taken as past its limit -- a holder of `full`'s executed past
+//! it and said, anyone else's held -- and every entry before it counts as
+//! made no later than it ([`Ledger::ages`]).
 //!
 //! **Written only as it reads.** An entry is appended only where its leaf
 //! reads back as the entry itself ([`Ledger::append`]): an approval
@@ -44,8 +47,8 @@
 //! never by a clock that was not authenticated, which a person could have
 //! set forward -- and past every window the brake counts by its own clocks,
 //! so that no count changes -- but while an epoch is a day old or less,
-//! which dates every entry before it at itself and holds every act
-//! whatever the counts, and under a wall clock set back past the period,
+//! which dates every entry before it at itself and takes every act as past
+//! its limit, and under a wall clock set back past the period,
 //! which dates them now. The last decision of a statement still
 //! blocked is carried forward first (`carried`), never counted again -- so that waiting is no release,
 //! past any period. The log takes away whole tiles of 256 leaves alone; so
@@ -60,7 +63,7 @@
 use std::fmt::Write as _;
 
 use crate::class::Class;
-use crate::clock::{Reading, authenticated, elapsed};
+use crate::clock::{Reading, authenticated};
 use crate::limits::Window;
 use crate::names;
 
@@ -119,6 +122,112 @@ pub enum Record {
     Carried(Acted),
     /// An epoch begun: no count before it is known.
     Broken(Cause),
+    /// The acts of a statement done past a limit, confirmed by one
+    /// administrator who holds `full` -- the actor too -- with a signed
+    /// reason (decision 0418 item 4): what ends the reminder of them, never
+    /// the record.
+    Confirmed(Confirmed),
+}
+
+/// The namespace an administrator signs a confirmation of acts past a
+/// limit under ([`Confirmed`]).
+pub const CONFIRMATION: &str = "atomos-brake-confirmation";
+
+/// One administrator's confirmation of the acts of a statement done past a
+/// limit (decision 0418 item 4): who, why, and their signature over both
+/// and the machine and statement it names. An entry writes the signature's
+/// base64 -- its armour's lines, joined -- and the reason last, as it was
+/// given, on one line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Confirmed {
+    /// The SHA-256 of the statement whose acts it confirms.
+    pub statement: [u8; 32],
+    /// Who confirmed them: an administrator who holds `full`, by name.
+    pub by: String,
+    /// Their signature over [`Confirmed::message`], its base64 alone.
+    pub signature: String,
+    /// Why the acts were right, or what was found: one line.
+    pub because: String,
+}
+
+impl Confirmed {
+    /// What the signature is over, for the record of `machine`: the form,
+    /// the machine, the statement, who and why, one a line.
+    #[must_use]
+    pub fn message(&self, machine: &str) -> Vec<u8> {
+        format!(
+            "atomos brake confirmation\nmachine: {machine}\nstatement: {}\nby: {}\nbecause: \
+             {}\n",
+            atomos_hexadecimal::encode(self.statement),
+            self.by,
+            self.because
+        )
+        .into_bytes()
+    }
+
+    /// Its signature, armoured as `ssh-keygen -Y sign` writes it.
+    #[must_use]
+    pub fn armoured(&self) -> String {
+        format!(
+            "-----BEGIN SSH SIGNATURE-----\n{}\n-----END SSH SIGNATURE-----\n",
+            self.signature
+        )
+    }
+
+    /// Whether it holds for the record of `machine`, among `owners`, the
+    /// administrators who hold `full`: signed for [`CONFIRMATION`] over
+    /// its message by the key of the owner it names.
+    ///
+    /// # Errors
+    ///
+    /// [`Unconfirmed`]: a signature that does not read or hold, or a
+    /// signer who is no owner by that name.
+    pub fn holds(
+        &self,
+        machine: &str,
+        owners: &[atomos_vault::administrator::Administrator],
+    ) -> Result<(), Unconfirmed> {
+        let signature = atomos_vault::administrator::Signature::read(&self.armoured())?;
+        signature.verify(CONFIRMATION, &self.message(machine))?;
+        if owners
+            .iter()
+            .any(|owner| owner.name == self.by && &owner.key == signature.signer())
+        {
+            Ok(())
+        } else {
+            Err(Unconfirmed::Signer {
+                by: self.by.clone(),
+                key: signature.signer().fingerprint(),
+            })
+        }
+    }
+
+    /// Its fields as an entry writes them, after `confirmed`.
+    fn written(&self) -> String {
+        format!(
+            "{} {} {} {}",
+            atomos_hexadecimal::encode(self.statement),
+            self.by,
+            self.signature,
+            self.because
+        )
+    }
+}
+
+/// Why a confirmation does not hold.
+#[derive(Debug, thiserror::Error)]
+pub enum Unconfirmed {
+    /// Its signature does not read, or is not over what it says.
+    #[error("its signature does not hold")]
+    Signature(#[from] atomos_vault::administrator::Error),
+    /// Signed by a key that is not the owner's it names.
+    #[error("it is signed by {key}, which is no key of an owner named {by:?}")]
+    Signer {
+        /// The owner it names.
+        by: String,
+        /// The fingerprint of the key that signed it.
+        key: String,
+    },
 }
 
 /// Why an epoch was begun.
@@ -182,9 +291,14 @@ pub struct Acted {
 pub enum Outcome {
     /// Executed, and counted.
     Executed,
-    /// Executed as a response -- a key revoked by its own holder, an actor
-    /// this executor blocked revoked -- counted, and never blocked.
+    /// Executed as a response -- a key revoked by its own holder, a
+    /// containment -- counted, and never blocked.
     Responded,
+    /// Executed past a limit by an administrator who holds `full`, whom no
+    /// count blocks (D-20261224-1452): counted, said at the highest
+    /// priority and recorded so; the project's record reminds of it until
+    /// a holder of `full` confirms it there (decision 0418 item 4).
+    Exceeded,
     /// Executed under an approval signed before any block: a plan.
     Planned {
         /// Who signed it, by name, [`RECOVERY`] for the recovery key.
@@ -204,8 +318,8 @@ pub enum Outcome {
 /// past the project's count -- which every administrator's acts fill -- or
 /// past an epoch, says nothing of them, and every publication wants four
 /// eyes where several administrators are trusted. So only a block by count
-/// makes the actor one this executor stopped, whose removal by another is a
-/// response ([`Ledger::blocked`]).
+/// stops the actor: a block on them for the class, until a holder of
+/// `full` lifts it ([`crate::decision::Prior::Refused`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Block {
     /// The actor's own count past a limit, in either window.
@@ -228,7 +342,14 @@ impl Block {
 
 impl Outcome {
     /// Every word, in the order the metrics expose them.
-    pub const WORDS: [&str; 5] = ["executed", "responded", "planned", "released", "blocked"];
+    pub const WORDS: [&str; 6] = [
+        "executed",
+        "responded",
+        "exceeded",
+        "planned",
+        "released",
+        "blocked",
+    ];
 
     /// The word the ledger and the metrics write it with.
     #[must_use]
@@ -236,6 +357,7 @@ impl Outcome {
         match self {
             Self::Executed => "executed",
             Self::Responded => "responded",
+            Self::Exceeded => "exceeded",
             Self::Planned { .. } => "planned",
             Self::Released { .. } => "released",
             Self::Blocked(_) => "blocked",
@@ -278,7 +400,7 @@ impl Acted {
             Outcome::Blocked(block) => {
                 let _ = write!(line, " {}", block.word());
             }
-            Outcome::Executed | Outcome::Responded => {}
+            Outcome::Executed | Outcome::Responded | Outcome::Exceeded => {}
         }
         line
     }
@@ -292,6 +414,7 @@ impl Entry {
             Record::Act(acted) => format!("act {}", acted.written()),
             Record::Carried(acted) => format!("carried {}", acted.written()),
             Record::Broken(cause) => format!("broken {}", cause.written()),
+            Record::Confirmed(confirmed) => format!("confirmed {}", confirmed.written()),
         };
         format!("{} {record}", self.at.written())
     }
@@ -301,7 +424,7 @@ impl Entry {
     pub fn acted(&self) -> Option<&Acted> {
         match &self.record {
             Record::Act(acted) | Record::Carried(acted) => Some(acted),
-            Record::Broken(_) => None,
+            Record::Broken(_) | Record::Confirmed(_) => None,
         }
     }
 }
@@ -466,44 +589,18 @@ impl Ledger {
         granted
     }
 
-    /// Who had acts blocked by their own count a day ago or less as of
-    /// `now`, in the order first blocked: an actor the executor stopped,
-    /// whose revocation is a response
-    /// ([`crate::decision::Consent::Response`]). An act blocked for a
-    /// consent stops nobody ([`Block`]): every publication of a machine
-    /// that trusts several administrators wants four eyes, and none of
-    /// them is an intruder for it.
-    #[must_use]
-    pub fn blocked(&self, now: &Reading) -> Vec<String> {
-        let mut blocked: Vec<String> = Vec::new();
-        for (entry, age) in self.entries.iter().zip(self.ages(now)) {
-            if let Record::Act(acted) = &entry.record
-                && acted.outcome == Outcome::Blocked(Block::Count)
-                && age < Window::Day.milliseconds()
-                && !blocked.contains(&acted.actor)
-            {
-                blocked.push(acted.actor.clone());
-            }
-        }
-        blocked
-    }
-
     /// How long ago each entry was made as of `now`, in the order of the
-    /// entries: the least the clocks say ([`elapsed`]), and no less than
+    /// entries: the least the clocks say ([`crate::clock::elapsed`]), and no less than
     /// the last epoch begun after it -- an entry before a `broken` one is
     /// measured by no clock that was sound, and counts as made then.
     #[must_use]
     pub fn ages(&self, now: &Reading) -> Vec<u64> {
-        let mut ages = vec![0; self.entries.len()];
-        let mut epoch: u64 = 0;
-        for (place, entry) in self.entries.iter().enumerate().rev() {
-            let age = elapsed(&entry.at, now).max(epoch);
-            if matches!(entry.record, Record::Broken(_)) {
-                epoch = epoch.max(age);
-            }
-            ages[place] = age;
-        }
-        ages
+        crate::decision::ages(
+            self.entries
+                .iter()
+                .map(|entry| (&entry.at, matches!(entry.record, Record::Broken(_)))),
+            now,
+        )
     }
 
     /// How long ago each entry was made at least as of `now`, by
@@ -526,14 +623,8 @@ impl Ledger {
     /// while one was, no count can be known.
     #[must_use]
     pub fn unsound(&self, now: &Reading) -> Option<Cause> {
-        self.entries
-            .iter()
-            .zip(self.ages(now))
-            .rev()
-            .find_map(|(entry, age)| match entry.record {
-                Record::Broken(cause) if age < Window::Day.milliseconds() => Some(cause),
-                _ => None,
-            })
+        let prior = crate::decision::prior(self);
+        crate::decision::epoch(&prior, &crate::decision::aged(&prior, now))
     }
 
     /// The ledger kept for `period` milliseconds as of `now`, its log's
@@ -688,6 +779,24 @@ fn entry(index: u64, leaf: &[u8]) -> Option<Entry> {
         }),
         ("broken", &["anchor"]) => Record::Broken(Cause::Anchor),
         ("broken", &["clock"]) => Record::Broken(Cause::Clock),
+        ("confirmed", &[statement, by, signature, ref because @ ..]) => {
+            let because = because.join(" ");
+            let signature_written = !signature.is_empty()
+                && signature
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte));
+            let because_written =
+                !because.trim().is_empty() && !because.chars().any(char::is_control);
+            if !(signature_written && because_written && names::is_token(by)) {
+                return None;
+            }
+            Record::Confirmed(Confirmed {
+                statement: atomos_hexadecimal::decode(statement).ok()?,
+                by: by.to_owned(),
+                signature: signature.to_owned(),
+                because,
+            })
+        }
         _ => return None,
     };
     Some(Entry { index, at, record })
@@ -721,6 +830,7 @@ fn acted(fields: &[&str]) -> Option<Acted> {
     let outcome = match (outcome, approvers) {
         ("executed", []) => Outcome::Executed,
         ("responded", []) => Outcome::Responded,
+        ("exceeded", []) => Outcome::Exceeded,
         ("blocked", &["count"]) => Outcome::Blocked(Block::Count),
         ("blocked", &["consent"]) => Outcome::Blocked(Block::Consent),
         ("planned", &[written]) => Outcome::Planned { by: by(written)? },
@@ -792,7 +902,8 @@ pub enum Error {
 mod tests {
 
     use super::{
-        Acted, Block, Cause, Entry, Error, FIRST_LINE, Ledger, Outcome, RECOVERY, Record, SUMMED,
+        Acted, Block, CONFIRMATION, Cause, Confirmed, Entry, Error, FIRST_LINE, Ledger, Outcome,
+        RECOVERY, Record, SUMMED, Unconfirmed,
     };
     use crate::class::Class;
     use crate::clock::{Boot, Reading};
@@ -1048,6 +1159,7 @@ mod tests {
             [
                 Outcome::Executed,
                 Outcome::Responded,
+                Outcome::Exceeded,
                 Outcome::Planned { by: Vec::new() },
                 Outcome::Released { by: Vec::new() },
                 Outcome::Blocked(Block::Count)
@@ -1055,11 +1167,124 @@ mod tests {
             .map(|outcome| outcome.word())
         );
         assert!(Outcome::Responded.done() && !Outcome::Blocked(Block::Consent).done());
+        assert!(Outcome::Exceeded.done() && !Outcome::Exceeded.blocked());
         assert!(Outcome::Blocked(Block::Count).blocked() && !Outcome::Executed.blocked());
     }
 
+    /// Requirement: decision 0418 item 4 -- an act past a limit is
+    /// confirmed by one holder of `full`, the actor too, by a signed word
+    /// with a reason: the word reads back as written, holds only signed by
+    /// the owner it names over the machine, the statement and the reason,
+    /// and no other form reads. Technique: round trip, breakers over each
+    /// field. Oracle: the signature's own check (`ssh-keygen -Y verify`'s
+    /// format, atomos-vault).
     #[test]
-    fn who_was_blocked_by_their_own_count_in_the_last_day_is_known() {
+    fn a_confirmation_reads_back_and_holds_only_as_its_owner_signed_it() {
+        use atomos_vault::administrator::{Administrator, PrivateKey, Signature};
+        let ada = PrivateKey::generate().expect("a key");
+        let owner = |name: &str, key: &PrivateKey| Administrator {
+            name: name.to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        };
+        let mut confirmed = Confirmed {
+            statement: [7; 32],
+            by: "ada".to_owned(),
+            signature: String::new(),
+            because: "the second site's twelve machines,  planned".to_owned(),
+        };
+        let signed = Signature::made(&ada, CONFIRMATION, &confirmed.message("gw"))
+            .expect("signed")
+            .to_string();
+        confirmed.signature = signed
+            .lines()
+            .filter(|line| !line.starts_with("-----"))
+            .collect();
+        let mut ledger = Ledger::default();
+        ledger
+            .append(at(1_000), Record::Confirmed(confirmed.clone()))
+            .expect("appended");
+        let read = Ledger::read(ledger.text().as_bytes()).expect("reads");
+        assert_eq!(read.entries(), ledger.entries());
+        assert_eq!(read.entries()[0].acted(), None);
+        assert!(ledger.text().contains(&format!(
+            " confirmed {} ada {} the second site's twelve machines,  planned\n",
+            "07".repeat(32),
+            confirmed.signature
+        )));
+        let owners = [owner("ada", &ada)];
+        confirmed.holds("gw", &owners).expect("holds");
+        // For another machine, under another name, by a key not hers, with
+        // another reason: none holds.
+        assert!(matches!(
+            confirmed.holds("nas", &owners),
+            Err(Unconfirmed::Signature(_))
+        ));
+        let eve = PrivateKey::generate().expect("a key");
+        assert!(matches!(
+            confirmed.holds("gw", &[owner("ada", &eve)]),
+            Err(Unconfirmed::Signer { .. })
+        ));
+        assert!(
+            Confirmed {
+                because: "nothing to see".to_owned(),
+                ..confirmed.clone()
+            }
+            .holds("gw", &owners)
+            .is_err()
+        );
+        assert!(
+            Confirmed {
+                signature: "AAAA".to_owned(),
+                ..confirmed.clone()
+            }
+            .holds("gw", &owners)
+            .is_err()
+        );
+        let said = atomos_error::said(&Unconfirmed::Signer {
+            by: "ada".to_owned(),
+            key: "SHA256:x".to_owned(),
+        });
+        assert_eq!(
+            said,
+            "it is signed by SHA256:x, which is no key of an owner named \"ada\""
+        );
+        // Only its one form is written: no reason, a reason on two lines,
+        // a signer that is no name, a signature that is no base64.
+        for wrong in [
+            Confirmed {
+                because: " ".to_owned(),
+                ..confirmed.clone()
+            },
+            Confirmed {
+                because: "one\ntwo".to_owned(),
+                ..confirmed.clone()
+            },
+            Confirmed {
+                by: RECOVERY.to_owned(),
+                ..confirmed.clone()
+            },
+            Confirmed {
+                signature: "not base64!".to_owned(),
+                ..confirmed.clone()
+            },
+            Confirmed {
+                signature: String::new(),
+                ..confirmed.clone()
+            },
+        ] {
+            assert!(
+                Ledger::default()
+                    .append(at(1_000), Record::Confirmed(wrong.clone()))
+                    .is_err(),
+                "{wrong:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_block_by_its_actor_s_own_count_stops_its_actor() {
         let mut ledger = ledger();
         // anna held for a consent -- four eyes, as every publication of a
         // machine of several administrators is: stopped by nothing she did,
@@ -1070,8 +1295,18 @@ mod tests {
         ledger
             .append(at(4_000), Record::Act(held))
             .expect("appended");
-        assert_eq!(ledger.blocked(&at(5_000)), ["nick"]);
-        assert_eq!(ledger.blocked(&at(DAY + 2_000)), Vec::<String>::new());
+        let refused: Vec<crate::decision::Prior<'_>> = crate::decision::prior(&ledger)
+            .into_iter()
+            .map(|(_, what)| what)
+            .filter(|what| matches!(what, crate::decision::Prior::Refused { .. }))
+            .collect();
+        assert_eq!(
+            refused,
+            [crate::decision::Prior::Refused {
+                class: Class::AdministratorGrants,
+                actor: "nick"
+            }]
+        );
         // The word each block is written with.
         assert_eq!(
             [Block::Count, Block::Consent].map(Block::word),
@@ -1393,7 +1628,7 @@ mod tests {
     /// The coordinator's ruling of 2026-12-23 ("what the brake counts must not
     /// change") -- the two ways an entry taken away comes back into a window
     /// of the whole history: an epoch, which dates every entry before it at
-    /// itself for its first day, while every act is held for an approval
+    /// itself for its first day, while every act counted is taken as past its limit
     /// whatever the counts; and a wall clock set back, which makes the whole
     /// history count an act its other clocks date days ago. Neither lets the
     /// ledger count less than its clocks honestly say.
@@ -1695,7 +1930,7 @@ mod tests {
                     weight,
                     objects: vec![object.clone()],
                     statement: [u8::try_from(step % 256).expect("a byte"); 32],
-                    outcome: Outcome::Executed,
+                    outcome: if step % 2 == 0 { Outcome::Executed } else { Outcome::Exceeded },
                 })).expect("appended");
             }
             let read = Ledger::of_leaves(0, ledger.appended(), None).expect("reads");
@@ -1804,12 +2039,12 @@ mod tests {
 
     /// What the brake counts of `ledger`, as its keeper left it, against
     /// the whole history's, `whole`, as of `now` -- every class, window and
-    /// scope, whom it stopped, what each actor granted: the same -- or,
+    /// scope, what each actor granted: the same -- or,
     /// while an epoch is a day old or less, no more, and a grant the kept
     /// log does not count only one the keeper took away:
     /// an epoch dates every entry before it at itself ([`Ledger::ages`]),
     /// the ones taken away among them in the whole history, and every act
-    /// is held for an approval then whatever the counts
+    /// counted is past its limit then whatever the counts
     /// ([`Ledger::unsound`]), which both say alike.
     fn counts_held(
         ledger: &Ledger,
@@ -1818,14 +2053,8 @@ mod tests {
     ) -> Result<(), proptest::test_runner::TestCaseError> {
         let unsound = whole.unsound(now);
         proptest::prop_assert_eq!(ledger.unsound(now), unsound);
-        // Who the executor stopped, and whom each actor granted a day ago
-        // or less: the same, or, while an epoch is, among the whole's.
-        let (stopped, all) = (ledger.blocked(now), whole.blocked(now));
-        if unsound.is_some() {
-            proptest::prop_assert!(stopped.iter().all(|actor| all.contains(actor)));
-        } else {
-            proptest::prop_assert_eq!(stopped, all);
-        }
+        // Whom each actor granted a day ago or less: the same, or, while
+        // an epoch is, among the whole's.
         for actor in ["ada", "ben", "cleo"] {
             let (granted, all) = (ledger.granted(actor, now), whole.granted(actor, now));
             if unsound.is_none() {

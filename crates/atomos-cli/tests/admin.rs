@@ -1448,10 +1448,10 @@ fn the_recovery_key_admits_an_administrator_by_a_succession_and_the_use_is_said(
             && said.contains("used 1 time(s), 1 not confirmed"),
         "{said}"
     );
-    confirmed_only_by_another(&at, &bert);
+    confirmed_by_hand_not_at_all(&at, &bert);
 
     on_probation_as_ada_would_leave(&at, &bert, (&key, &words));
-    confirmed_by_nobody_yet(&at, &bert);
+    confirmed_by_the_one_it_admitted(&at, &bert);
 }
 
 /// `add`, the recovery key's admission of bert -- his key at `bert` -- in
@@ -1539,43 +1539,55 @@ fn on_probation_as_ada_would_leave(at: &Path, bert: &Path, (key, words): (&Recov
 }
 
 /// In the project in `at`, whose recovery key admitted bert -- his key at
-/// `bert` -- by a succession that suspended ada, the first: carl, whom bert
-/// admits, rests on the use and cannot confirm it, and the use is said for
-/// ada, admitted independently, to confirm; bert removes carl, and is told
-/// to replace the key where carl saw its paper.
-fn confirmed_by_nobody_yet(at: &Path, bert: &Path) {
-    let carl = at.join("carl/id_atomos");
-    common::asks(at, &carl, "carl", PHRASE);
-    let carl_s = opened(&carl).public().expect("public").fingerprint();
-    let (ok, said) = run_as(
-        at,
-        bert,
-        &[
-            "admin",
-            "add",
-            "carl",
-            "--right=full",
-            "--fingerprint",
-            &carl_s,
-        ],
-        &[PHRASE],
+/// `bert` -- by a succession that suspended ada, the first: erin, whom bert
+/// admits to a narrower right, cannot confirm the use, and bert, whom it
+/// admitted and who holds `full`, confirms it himself (decision 0418 item
+/// 4), which ends its warning; bert admits carl and removes him, and is
+/// told to replace the key where carl saw its paper.
+fn confirmed_by_the_one_it_admitted(at: &Path, bert: &Path) {
+    let [carl, erin] = ["carl", "erin"].map(|name| at.join(format!("{name}/id_atomos")));
+    for (name, right, held) in [
+        ("carl", "--right=full", &carl),
+        ("erin", "--right=diagnostics", &erin),
+    ] {
+        common::asks(at, held, name, PHRASE);
+        let fingerprint = opened(held).public().expect("public").fingerprint();
+        let (ok, said) = run_as(
+            at,
+            bert,
+            &["admin", "add", name, right, "--fingerprint", &fingerprint],
+            &[PHRASE],
+        );
+        assert!(ok, "{said}");
+    }
+    let confirm = ["admin", "confirm", "bert", "--because", "ada lost her key"];
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let (ok, said) = run_as(at, &erin, &confirm, &[PHRASE]);
+    assert!(
+        !ok && said.contains("one the project admits with `full`"),
+        "{said}"
     );
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
+        project
+    );
+    let (ok, said) = run_as(at, bert, &["--yes", "validate"], &[]);
+    assert!(
+        ok && said.contains("warning[recovery-key-used]")
+            && said.contains("bert too")
+            && said.contains("atomos admin confirm bert"),
+        "{said}"
+    );
+    confirmation_rehearsed(at, (bert, "bert"), &confirm);
+    let (ok, said) = run_as(at, bert, &confirm, &[PHRASE]);
+    assert!(
+        ok && said.contains("Use of the recovery key confirmed") && says_whole(&said, "By bert"),
+        "{said}"
+    );
+    let (ok, said) = run_as(at, bert, &["--yes", "validate"], &[]);
+    assert!(ok && !said.contains("recovery-key-used"), "{said}");
+    let (ok, said) = run_as(at, bert, &["admin", "remove", "erin"], &[PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run_as(
-        at,
-        &carl,
-        &["admin", "confirm", "bert", "--because", "bert said so"],
-        &[PHRASE],
-    );
-    assert!(
-        !ok && said.contains("leads back through bert, whom the use admitted"),
-        "{said}"
-    );
-    let (ok, said) = run_as(at, &carl, &["--yes", "validate"], &[]);
-    assert!(
-        ok && said.contains("`atomos admin confirm bert --because <why>`"),
-        "{said}"
-    );
     let (ok, said) = run_as(at, bert, &["admin", "remove", "carl"], &[PHRASE]);
     assert!(
         ok && said.contains("where carl ever saw its paper"),
@@ -1626,7 +1638,7 @@ fn confirmation_rehearsed(at: &Path, (key, name): (&Path, &str), arguments: &[&s
 
 /// Verifies: REQ-IDENTITY-325. Technique: scenario. Oracle: specification.
 #[test]
-fn an_administrator_admitted_independently_confirms_a_use_and_holds_while_suspended() {
+fn another_owner_confirms_a_use_and_holds_while_suspended() {
     let at = Workspace::new("recovery-confirmed");
     let words = initialised(&at);
     register_begun(&at, &common::administrator_key(&at), &its_machine(&at).1);
@@ -1651,7 +1663,7 @@ fn an_administrator_admitted_independently_confirms_a_use_and_holds_while_suspen
     // The succession that enters bert suspends ada's key and dora's.
     let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &words);
     assert!(ok, "{said}");
-    // dora, whom ada admitted, rests on no use: her word clears it.
+    // dora, another owner, confirms it: one holder of `full` is enough.
     let confirm = [
         "admin",
         "confirm",
@@ -1711,9 +1723,9 @@ fn suspended_while_on_probation(at: &Path, dora: &Path, words: &str) {
 }
 
 /// In the project in `at`, whose recovery key admitted bert -- his key at
-/// `bert` -- and nobody confirmed it: a confirmation written by hand
-/// is refused, and bert confirms not his own.
-fn confirmed_only_by_another(at: &Path, bert: &Path) {
+/// `bert` -- and nobody confirmed it: a confirmation written by hand, and
+/// signed by nobody, is refused.
+fn confirmed_by_hand_not_at_all(at: &Path, bert: &Path) {
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -1730,17 +1742,6 @@ fn confirmed_only_by_another(at: &Path, bert: &Path) {
         "{said}"
     );
     std::fs::write(at.join("atomos.project.yaml"), &project).expect("written");
-    let (ok, said) = run_as(
-        at,
-        bert,
-        &["admin", "confirm", "bert", "--because", "I needed it"],
-        &[PHRASE],
-    );
-    assert!(!ok && said.contains("the use admitted you"), "{said}");
-    assert_eq!(
-        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
-        project
-    );
 }
 
 #[test]
