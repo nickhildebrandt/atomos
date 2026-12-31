@@ -24,7 +24,9 @@
 //! character's eighth bit, tmux writing a keypad
 //! keysym as a character and `'` for Shift, Alt and Tab, the Linux console
 //! composing a character for Alt and a keypad digit and sending F17 for
-//! keypad Equal, kitty sending its paste's shortcut as a key.
+//! keypad Equal, kitty sending its paste's shortcut as a key. F3 with a
+//! modifier in xterm's form, `CSI 1 ; m R`, the form of the cursor position
+//! report any program can make the terminal send, is no key (REQ-CLI-294).
 //!
 //! What every row is read as stands in a listing a peer,
 //! `tests/golden/decoded/<peer>.txt`: no oracle of its own, since it is
@@ -629,6 +631,20 @@ fn peer_s_own(peer: &str, row: &Row, events: &[Event]) -> Option<&'static str> {
     }
 }
 
+/// Why `row`, a key the decoder reads as no key, is not read: F3 with a
+/// modifier in xterm's form, `CSI 1 ; m R`, which is also the cursor
+/// position report any program can make the terminal send, and so is never
+/// a key (REQ-CLI-294); nothing where it is not that.
+fn report_s_form(row: &Row, events: &[Event]) -> Option<&'static str> {
+    let bytes = sent(row);
+    let form = bytes
+        .strip_prefix(b"\x1b[1;")
+        .and_then(|rest| rest.strip_suffix(b"R"))
+        .is_some_and(|modifiers| !modifiers.is_empty() && modifiers.iter().all(u8::is_ascii_digit));
+    (form && asked(&row.input).is_empty() && *events == [Event::Unrecognised(bytes)])
+        .then_some("F3 with a modifier in a cursor position report's form")
+}
+
 /// `events` as a listing writes them, in ASCII.
 fn listed(events: &[Event]) -> String {
     let words: Vec<String> = events
@@ -670,7 +686,7 @@ fn every_recorded_peer_s_bytes_are_read_as_what_the_peer_did() {
         let mut listing = String::new();
         for row in &recording.rows {
             let events = decoded(row, &recording.confirmed);
-            let own = peer_s_own(peer, row, &events);
+            let own = peer_s_own(peer, row, &events).or_else(|| report_s_form(row, &events));
             if let Some(finding) = finding(row, &events, recording).filter(|_| own.is_none()) {
                 findings.push(format!("{peer} {} {}: {finding}", row.mode, row.input));
             }
