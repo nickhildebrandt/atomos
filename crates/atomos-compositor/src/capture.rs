@@ -25,29 +25,34 @@
 //! screen, the protected dialog's question and its badge, and the clipboard
 //! history -- with its subsurfaces and popups, a cursor surface or a drag's
 //! icon of such a client, and what is drawn for its window, its dimming
-//! and its close button; each is not drawn, and what lies beneath it shows
-//! in its place: the dimmed desktop beneath the question, the top bar's
-//! region beneath the badge. The pointer is left out while it is the
-//! compositor's own -- a question shown, the session locked --, for where
-//! it points then is the person's alone. One predicate ([`leaves_out`])
-//! read by one function ([`elements`]), which every capture draws by: by
-//! construction, never a check of each capture's own. Left out means drawn
-//! as what lies beneath, the row's own form, and not as a solid fill in the
-//! surface's shape: the picture is what the person would see were the
-//! surface not there, no shape of it is drawn that nobody saw, and nothing
-//! says that something was hidden there. It is the one form for every
-//! cause of leaving out: a surface its client marks protected (block
-//! uiprotectedsurface, which adds its mark to [`leaves_out`]) is left out
-//! the same way -- a protected subsurface shows its parent's pixels, and
-//! where nothing is beneath, the background (the coordinator, 2026-12-27;
-//! the user interface library's design, section 2.3, notes it). Every frame
+//! and, in the overview, its close button and its caption; and every
+//! surface its client marked protected (`atomos_protected_surface_v1`,
+//! roadmap M22.491: a password field revealed, the design of the user
+//! interface library, section 2.3) with its subsurfaces, and what is drawn
+//! for its window where it is a window's own
+//! ([`protected_surface::is_protected`]). Each is not drawn, and what lies
+//! beneath it shows in its place: the dimmed desktop beneath the question,
+//! the top bar's region beneath the badge, a protected field's window
+//! beneath the field. The pointer is left out while it is the compositor's
+//! own -- a question shown, the session locked --, for where it points then
+//! is the person's alone. One predicate ([`leaves_out`]) read by one
+//! function ([`elements`]), which every capture draws by: by construction,
+//! never a check of each capture's own. Left out means drawn as what lies
+//! beneath, the row's own form, and not as a solid fill in the surface's
+//! shape: the picture is what the person would see were the surface not
+//! there, no shape of it is drawn that nobody saw, and nothing says that
+//! something was hidden there. It is the one form for every cause of
+//! leaving out: a surface its client marks protected is left out the same
+//! way -- a protected subsurface shows its parent's pixels, and where
+//! nothing is beneath, the background (the coordinator, 2026-12-27; the
+//! user interface library's design, section 2.3, notes it). Every frame
 //! draws a surface from its own buffer, its shadow and the outside of its
 //! rounded corners included, whether it shows, moves or fades: none of it
-//! is in any frame a capture draws. Neither
-//! the flash nor the handover frame is among the elements; the login
-//! passage's baton, a trusted surface too (decision 0294 point 4), is not
-//! built yet, and the block that builds it (roadmap M22.16) keeps it out of
-//! [`elements`] and tests that it is.
+//! is in any frame a capture draws. Neither the flash nor the handover
+//! frame is among the elements; the login passage's baton, a trusted
+//! surface too (decision 0294 point 4), is not built yet, and the block
+//! that builds it (roadmap M22.16) keeps it out of [`elements`] and tests
+//! that it is.
 //!
 //! **Refused while the session is locked or a question shows.** A capture
 //! asked then is refused, and says why ([`admitted`]): never blurred, and
@@ -94,6 +99,7 @@ use atomos_graphics::{Colour, Readbacks, Rect, Renderer, Ticket};
 use atomos_motion::Curve;
 use atomos_wayland::access;
 use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::protected_surface;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::Resource as _;
@@ -227,16 +233,18 @@ pub fn admitted(desktop: &Desktop) -> Result<(), Error> {
 }
 
 /// Whether every capture leaves `surface` out: a surface of a client of a
-/// role left out of captures ([`ShellRole::is_left_out_of_captures`]). The
-/// one predicate of what a capture leaves out, which [`elements`] alone
-/// reads.
+/// role left out of captures ([`ShellRole::is_left_out_of_captures`]), or
+/// one marked protected, itself or a surface above it in its tree
+/// ([`protected_surface::is_protected`]). The one predicate of what a
+/// capture leaves out, which [`elements`] alone reads, of every surface it
+/// draws.
 #[must_use]
 pub fn leaves_out(surface: &WlSurface) -> bool {
     // A surface whose client is gone, whose role nobody can tell any more,
     // is left out too: what a capture leaves out fails closed.
     surface.client().is_none_or(|client| {
         access::role_of(&client).is_some_and(ShellRole::is_left_out_of_captures)
-    })
+    }) || protected_surface::is_protected(surface)
 }
 
 /// What a capture taken when the session had locked `taken_at` times
@@ -269,8 +277,9 @@ fn kept(surface: &WlSurface) -> bool {
 
 /// The elements of a capture of `desktop` on `view`, bottom to top: what a
 /// frame shows of the windows ([`paint::windows`]) but every surface
-/// [`leaves_out`] leaves out and what is drawn for its window -- its
-/// dimming, its close button --, what lies beneath it showing in its
+/// [`leaves_out`] leaves out -- each surface of every tree asked -- and
+/// what is drawn for a window whose root it leaves out -- its dimming, its
+/// close button, its caption --, what lies beneath it showing in its
 /// place; and the pointer where `cursor` asks for it, but none where its
 /// image is a surface left out, and none while the pointer is the
 /// compositor's own ([`Desktop::guards_pointer`]: a question shown, the
