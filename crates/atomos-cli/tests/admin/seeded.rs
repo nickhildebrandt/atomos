@@ -150,8 +150,14 @@ fn the_seed_lies_beside_the_key_its_keys_in_the_entry_and_no_file_holds_its_logi
         &[("SSH_AUTH_SOCK", None)],
     );
     assert_ne!(unrestricted.0, Some(0));
+    // The refusal's whole sentence, its next step a command a person runs:
+    // a sentence cut short fails here (clarity-r72, N72-1).
     assert!(
-        unrestricted.1.contains("`atomos ssh admit`"),
+        unrestricted.1.lines().any(|line| line.ends_with(
+            "records no machine's SSH host key, and the key is handed to an agent only \
+             restricted to the project's machines: `atomos ssh admit <machine> --key <key> \
+             --fingerprint <fingerprint>` records a machine's SSH host key first"
+        )),
         "{}",
         unrestricted.1
     );

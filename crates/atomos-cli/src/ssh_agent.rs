@@ -81,7 +81,8 @@ fn hops(
     anyhow::ensure!(
         !hops.is_empty(),
         "{display} records no machine's SSH host key, and the key is handed to an agent only \
-         restricted to the project's machines: `atomos ssh admit` records a machine's"
+         restricted to the project's machines: `atomos ssh admit <machine> --key <key> \
+         --fingerprint <fingerprint>` records a machine's SSH host key first"
     );
     Ok(hops)
 }
