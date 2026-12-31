@@ -26,7 +26,7 @@
 use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -34,6 +34,8 @@ use std::time::Duration;
 use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_KEPT_INDEX_UNREAD, SEARCH_NOT_SERVING, SEARCH_SERVING,
@@ -60,13 +62,15 @@ const OPENING: Duration = Duration::from_secs(5);
 /// home is no faster (measurement 0151); fewer where the machine has fewer.
 const WALKERS: usize = 4;
 
-/// Says `text`, an instance of the catalogue's `message`, to the journal at
-/// `priority`, on standard error as text, which journald reads: the one
-/// place the program writes a line (§5d rule 27).
+/// Says `text`, an instance of the catalogue's `message`, with `fields` of
+/// its own beside it, to the journal at `priority`, on standard error as
+/// text, which journald reads: the one place the program writes a line
+/// (§5d rule 27). A person's path is a field ([`follower::PATH`]), never
+/// part of `text`.
 #[track_caller]
-fn say(priority: Priority, message: &'static Message, text: &str) {
+fn say(priority: Priority, message: &'static Message, text: &str, fields: &[Field]) {
     let journal: &mut dyn Journal = &mut Stream;
-    journal.say(priority, message, text);
+    journal.record(&Entry::new(priority, message, text).with(fields));
 }
 
 fn main() -> ExitCode {
@@ -82,10 +86,16 @@ fn main() -> ExitCode {
     match served() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
+            // The home that could not be opened, a field of its own.
+            let home: Vec<Field> = match &error {
+                Error::Home { path, .. } => vec![Field::new(follower::PATH, &Personal(path))],
+                _ => Vec::new(),
+            };
             say(
                 Priority::Error,
                 &SEARCH_NOT_SERVING,
                 &atomos_error::said(&error),
+                &home,
             );
             ExitCode::FAILURE
         }
@@ -102,10 +112,15 @@ enum Error {
     /// is no text.
     #[error(transparent)]
     Unnamed(#[from] address::Unnamed),
-    /// The home could not be opened: what the kernel answered. Said
-    /// without its path, a person's place (CONTRIBUTING §12d).
+    /// The home could not be opened.
     #[error("the home could not be opened")]
-    Home(#[source] Errno),
+    Home {
+        /// The home.
+        path: PathBuf,
+        /// What the kernel answered.
+        #[source]
+        source: Errno,
+    },
     /// The signals of the session's end could not be taken.
     #[error("the signals of the session's end could not be taken")]
     Signals(#[source] Errno),
@@ -147,7 +162,10 @@ fn served() -> Result<(), Error> {
         OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
     )
-    .map_err(Error::Home)?;
+    .map_err(|source| Error::Home {
+        path: home_path.clone(),
+        source,
+    })?;
     let asked = client::requested(Path::new(atomos_search_feed_interface::SOCKET), &opened);
     let (home, source) = follower::followed(opened, asked, OwnGroup::new, &say);
     let kept = home_path.join(KEPT);
@@ -164,6 +182,7 @@ fn served() -> Result<(), Error> {
         Priority::Info,
         &SEARCH_SERVING,
         &format!("serving {} for the home", atomos_search_interface::NAME),
+        &[Field::new(follower::PATH, &Personal(&home_path))],
     );
     let stop = serving::stop().map_err(Error::Descriptors)?;
     let ended = serving::stop().map_err(Error::Descriptors)?;
@@ -218,6 +237,7 @@ fn kept_names(kept: &Path) -> Option<Names> {
             "the index kept by the last session is not read, and the home is walked before it \
              answers: {refused}"
         ),
+        &[Field::new(follower::PATH, &Personal(kept))],
     );
     None
 }
