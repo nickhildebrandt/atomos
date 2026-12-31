@@ -37,7 +37,7 @@ emulator,id=tpm0,chardev=tpm
 -device
 tpm-crb,tpmdev=tpm0
 -drive
-if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/kiosk/disk.qcow2
+if=none,id=disk0,format=qcow2,node-name=disk0-format,file.node-name=disk0-file,file.driver=file,file.filename=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/kiosk/disk.qcow2
 -device
 virtio-blk-pci,drive=disk0,addr=0x02
 -netdev
