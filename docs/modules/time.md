@@ -310,6 +310,16 @@ is outvoted by the other two, and one unreachable leaves two that still
 set it. Netnod's NTS handshake hands over another of its addresses for the
 time itself, which NTS allows.
 
+One lying operator moves the clock at most across two honest operators'
+intervals: wherever the time is set it lies within an honest operator's
+interval, and a liar whose answers move from one side to the other
+between polls swings it across both (decision 0207, amended
+2026-12-31). Servers named by an address, or by a name in no registrable
+domain, are of no known operator: together they count as one voice and
+never towards the quorum of known operators, so a project that adds
+servers of its own names them in the domain of whoever runs them, and
+each operator is counted as itself.
+
 Each is asked as its category is: time servers, of which none of the
 public ones atomos recommends agrees a post-quantum key exchange yet, have
 a minimum of their own, which every time server is asked at -- a name
