@@ -224,7 +224,8 @@ mod screen;
 #[path = "qemu/screen_console.rs"]
 mod screen_console;
 // Kiosks touched: a touchpad's gestures heard by a GTK program and a page
-// pinched (roadmap M22.425).
+// pinched (roadmap M22.425); a touch screen and a pen touching and drawing
+// on a GTK program (roadmap M22.155).
 #[path = "qemu/touched.rs"]
 mod touched;
 // A kiosk's page that locks the pointer, reads the mouse's motion through

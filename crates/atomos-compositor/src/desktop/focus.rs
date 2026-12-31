@@ -422,6 +422,8 @@ impl Desktop {
         if !in_front {
             self.pressed = None;
             self.let_go_of_buttons();
+            self.touch_cancel();
+            self.tools_leave();
             self.finish_switcher_fade();
         }
         self.focus_keyboard();
@@ -432,8 +434,12 @@ impl Desktop {
     /// `resolution`, composed by the seat's composer and told to the client
     /// with the keyboard's focus. Counted where it was handed on
     /// ([`Desktop::keys_handed`]): a key of the seat's keyboards, and one
-    /// held for the overview's component only once it is handed on.
-    pub fn key(&mut self, time_us: i64, code: u32, pressed: bool, resolution: &Resolution) {
+    /// held for the overview's component only once it is handed on. Returns
+    /// whether it went to the keyboards of the focused client's: a press
+    /// that did is one the compositor repeats while it is held
+    /// ([`crate::input::repeat`]); a key held while an opening of the
+    /// overview awaits its component is handed on later and not repeated.
+    pub fn key(&mut self, time_us: i64, code: u32, pressed: bool, resolution: &Resolution) -> bool {
         // A key typed while an opening of the overview awaits its
         // component is held with what it means (`ready`): copied only
         // once a hold is under way, and wiped where it is held, as every
@@ -446,10 +452,11 @@ impl Desktop {
                 resolution: resolution.clone(),
             })
         {
-            return;
+            return false;
         }
         let handed = self.type_to_client(milliseconds(time_us), code, pressed, resolution);
         self.count_handed(handed);
+        handed
     }
 
     /// Counts a key of the seat's keyboards as handed on, where `handed`
@@ -472,6 +479,13 @@ impl Desktop {
     ) -> bool {
         let composed = self.text_composer.key(code, pressed, resolution);
         self.key_to_client(time, code, pressed, &resolved(resolution, composed))
+    }
+
+    /// The key `code`, held, repeated at `time` for the client with the
+    /// keyboard's focus; whether it is still held there, so that it
+    /// repeats on.
+    pub fn key_repeated(&mut self, time: u32, code: u32) -> bool {
+        self.seat.key_repeated(time, code).is_some()
     }
 
     /// The key `code` pressed or released at `time`, meaning `resolved`,

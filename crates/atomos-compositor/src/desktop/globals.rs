@@ -5,6 +5,8 @@
 //! those made after every other, those of typing, and those of the atomos
 //! user interface library.
 
+use std::sync::Arc;
+
 use atomos_wayland::alpha_modifier::AlphaModifierState;
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::commit_timing::CommitTimingState;
@@ -20,9 +22,11 @@ use atomos_wayland::protected_surface::ProtectedSurfaceState;
 use atomos_wayland::seat::{
     PointerConstraintsState, PointerGesturesState, RelativePointerState, SeatState,
 };
+use atomos_wayland::serial::SerialCounter;
 use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::single_pixel_buffer::SinglePixelBufferState;
+use atomos_wayland::tablet::TabletState;
 use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::ViewporterState;
@@ -47,8 +51,14 @@ impl Desktop {
     /// The globals made after every other one, in this order, each after
     /// those before it, so that every global made before them is announced
     /// at the place it had; `seat` is the seat whose pointer the gestures,
-    /// the constraints and the relative pointers are of.
-    pub(super) fn globals_made_last(display: &DisplayHandle, seat: &SeatState) {
+    /// the constraints and the relative pointers are of, and `serials` the
+    /// counter tablets' serials come from. Returns tablet-v2's state, made
+    /// last.
+    pub(super) fn globals_made_last(
+        display: &DisplayHandle,
+        seat: &SeatState,
+        serials: Arc<SerialCounter>,
+    ) -> TabletState {
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made after the globals above, so that each of
         // them is announced at the place it had.
@@ -84,6 +94,11 @@ impl Desktop {
         // every global before them, which keep their places.
         let _pointer_constraints = PointerConstraintsState::new::<Self>(display, seat).global();
         let _relative_pointer = RelativePointerState::new::<Self>(display, seat).global();
+        // Drawing tablets, their tools and pads: public, as the pointer is,
+        // told to the client under a tool and to the keyboard's for a pad
+        // (`tablet`, roadmap M22.155). After every global before it, which
+        // keep their places.
+        TabletState::new::<Self>(display, serials)
     }
     /// The global of typing beside `seat`, made on `display`: keys
     /// resolved and composed once, for every client that reads them so

@@ -90,8 +90,11 @@ pub mod relative_pointer;
 /// The protocol `atomos_protected_surface_v1`.
 pub mod atomos_protected_surface;
 
+/// The protocol `tablet_v2`.
+pub mod tablet;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 113] = [
+pub static ERRORS: [(&str, u32, &str); 114] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -205,6 +208,7 @@ pub static ERRORS: [(&str, u32, &str); 113] = [
     ("zwp_pointer_constraints_v1", 1, "already_constrained"),
     ("atomos_protected_surface_manager_v1", 0, "already_constructed"),
     ("atomos_protected_surface_v1", 0, "no_surface"),
+    ("zwp_tablet_tool_v2", 0, "role"),
 ];
 
 /// The name the XML gives the error `code` of `interface`: `role` for `xdg_wm_base`'s 0; none where the interface defines no such error.

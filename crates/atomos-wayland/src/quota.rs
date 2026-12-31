@@ -144,10 +144,16 @@ pub const MIME_TYPES: usize = 64;
 /// `wl_display.invalid_method`, a malformed request.
 pub const MIME_TYPE_BYTES: usize = 255;
 
+/// Tablet seats one client may make (`zwp_tablet_manager_v2`), each told
+/// of every tablet, tool and pad, whose objects it is handed: GTK makes one
+/// a seat. The objects a tablet seat is handed are bounded by the devices
+/// plugged, not by the client.
+pub const TABLET_SEATS: usize = 8;
+
 /// Seats, keyboards, pointers and their swipe, pinch, hold and relative
-/// pointer objects one client may bind or make, together: each is told of
-/// every key, motion and gesture its client is, so the bound is one of the
-/// work a single event makes. GTK makes one of each.
+/// pointer objects, and touches, one client may bind or make, together:
+/// each is told of every key, motion and gesture its client is, so the
+/// bound is one of the work a single event makes. GTK makes one of each.
 pub const SEAT_OBJECTS: usize = 64;
 
 /// Bytes of a keymap the compositor hands its clients, its NUL among them.
@@ -511,8 +517,8 @@ mod tests {
         atomos_protected_surface, commit_timing, desktop_shell, ext_data_control, ext_idle_notify,
         ext_session_lock, fifo, fractional_scale, linux_dmabuf, pointer_constraints,
         pointer_gestures, presentation_time, primary_selection, relative_pointer, security_context,
-        single_pixel_buffer, tearing_control, text_input, viewporter, wayland, xdg_activation,
-        xdg_session_management, xdg_shell, xdg_toplevel_tag,
+        single_pixel_buffer, tablet, tearing_control, text_input, viewporter, wayland,
+        xdg_activation, xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
@@ -525,7 +531,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 86] = [
+    const INTERFACES: [&Interface; 95] = [
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
@@ -572,6 +578,15 @@ mod tests {
         &security_context::interfaces::WP_SECURITY_CONTEXT_MANAGER_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE,
         &single_pixel_buffer::interfaces::WP_SINGLE_PIXEL_BUFFER_MANAGER_V1_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_MANAGER_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_SEAT_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_TOOL_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_RING_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_STRIP_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_GROUP_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_DIAL_V2_INTERFACE,
         &tearing_control::interfaces::WP_TEARING_CONTROL_MANAGER_V1_INTERFACE,
         &tearing_control::interfaces::WP_TEARING_CONTROL_V1_INTERFACE,
         &text_input::interfaces::ZWP_TEXT_INPUT_V3_INTERFACE,
