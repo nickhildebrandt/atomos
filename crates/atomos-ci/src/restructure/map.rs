@@ -1,32 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Where every path goes: a set of moves -- a directory or a file, its
-//! path before and after -- and the crates a decision renames. The
-//! structure's map is read from the members' declarations
-//! (`atomos_conformance::domains::declared`, each `Declared::target`), so
-//! that nothing but the manifests says where a crate belongs; the tests'
-//! map is made by [`super::tests_modules`] from the modules it splits.
+//! path before and after. The structure's map is read from the members'
+//! declarations (`atomos_conformance::domains::declared`, each
+//! `Declared::target`), so that nothing but the manifests says where a
+//! crate belongs; the tests' map is made by [`super::tests_modules`] from
+//! the modules it splits.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::tree::Tree;
 
-/// Where the fuzz targets are before the move, and after it: the folder
-/// cargo-fuzz names (roadmap M3.82). The path before is spelt in two
-/// parts, as every path before the move is in the move's own program, so
-/// that the move, which rewrites every whole one, leaves its program as it
-/// is: it carries branches begun before the move after it.
-pub const FUZZ_TARGETS: (&str, &str) = (concat!("fuzz/", "targets"), "fuzz/fuzz_targets");
-
-/// Where paths go, and which crates are renamed.
+/// Where paths go.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Map {
     /// Each moved path before, and after: a directory, with all below it,
     /// or a file.
     moves: BTreeMap<String, String>,
-    /// Each renamed crate's name before, and after.
-    renames: BTreeMap<String, String>,
 }
 
 /// Why the structure's map could not be made.
@@ -46,15 +37,14 @@ pub enum Refused {
 }
 
 impl Map {
-    /// The map of `moves` and `renames`.
+    /// The map of `moves`.
     #[must_use]
-    pub fn new(moves: BTreeMap<String, String>, renames: BTreeMap<String, String>) -> Self {
-        Self { moves, renames }
+    pub fn new(moves: BTreeMap<String, String>) -> Self {
+        Self { moves }
     }
 
     /// The structure's map of `tree`: every member's directory to its
-    /// declared place, the renames its members declare, and the fuzz
-    /// targets' folder to cargo-fuzz's name where the tree has it.
+    /// declared place.
     ///
     /// # Errors
     ///
@@ -75,35 +65,25 @@ impl Map {
         if flat.is_empty() {
             return Err(Refused::Nothing);
         }
-        let mut moves = BTreeMap::new();
-        let mut renames = BTreeMap::new();
-        for member in flat {
-            moves.insert(member.directory.clone(), member.target());
-            if let Some(name) = &member.declaration.renamed {
-                renames.insert(member.package.clone(), name.clone());
-            }
-        }
-        if tree.is_directory(FUZZ_TARGETS.0) {
-            moves.insert(FUZZ_TARGETS.0.to_owned(), FUZZ_TARGETS.1.to_owned());
-        }
+        let moves: BTreeMap<String, String> = flat
+            .into_iter()
+            .map(|member| (member.directory.clone(), member.target()))
+            .collect();
         if let Some(occupied) = moves.values().find(|target| tree.exists(target)) {
             return Err(Refused::Occupied(occupied.clone()));
         }
-        Ok(Self { moves, renames })
+        Ok(Self { moves })
     }
 
-    /// The map back: each move and rename the other way.
+    /// The map back: each move the other way.
     #[must_use]
     pub fn inverse(&self) -> Self {
-        let flip = |pairs: &BTreeMap<String, String>| {
-            pairs
+        Self {
+            moves: self
+                .moves
                 .iter()
                 .map(|(before, after)| (after.clone(), before.clone()))
-                .collect()
-        };
-        Self {
-            moves: flip(&self.moves),
-            renames: flip(&self.renames),
+                .collect(),
         }
     }
 
@@ -115,17 +95,10 @@ impl Map {
             .map(|(before, after)| (before.as_str(), after.as_str()))
     }
 
-    /// The renames, each crate's name before and after.
-    pub fn renames(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.renames
-            .iter()
-            .map(|(before, after)| (before.as_str(), after.as_str()))
-    }
-
-    /// Whether it moves and renames nothing.
+    /// Whether it moves nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.moves.is_empty() && self.renames.is_empty()
+        self.moves.is_empty()
     }
 
     /// The move `path` lies in -- the longest moved path that is `path`
@@ -149,19 +122,13 @@ impl Map {
             None => Cow::Borrowed(path),
         }
     }
-
-    /// The crate `name` is after the renames.
-    #[must_use]
-    pub fn renamed(&self, name: &str) -> Option<&str> {
-        self.renames.get(name).map(String::as_str)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{FUZZ_TARGETS, Map, Refused};
+    use super::{Map, Refused};
     use crate::restructure::tree::{Entry, Tree};
 
     fn pairs(list: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -193,15 +160,13 @@ mod tests {
 
     /// Verifies: REQ-CI-597. Technique: scenario. Oracle: specification.
     #[test]
-    fn the_map_is_every_member_to_its_declared_place_and_the_fuzz_targets_to_cargo_fuzz_s_folder() {
+    fn the_map_is_every_member_to_its_declared_place() {
         let mut tree = workspace(&[
             ("atomos-alpha", "domain = \"foundation\""),
-            (
-                "atomos-beta",
-                "domain = \"desktop/apps/calculator\"\nrenamed = \"atomos-calculator-beta\"",
-            ),
+            ("atomos-beta", "domain = \"desktop/apps/calculator\""),
         ]);
-        tree.insert(format!("{}/read_x.rs", FUZZ_TARGETS.0), Entry::file("x"));
+        // A folder that is no member's stays where it is.
+        tree.insert("fuzz/targets/read_x.rs", Entry::file("x"));
         let map = Map::of(&tree).unwrap();
         assert_eq!(
             map.moves().collect::<Vec<_>>(),
@@ -209,17 +174,14 @@ mod tests {
                 ("crates/atomos-alpha", "crates/foundation/atomos-alpha"),
                 (
                     "crates/atomos-beta",
-                    "crates/desktop/apps/calculator/atomos-calculator-beta"
+                    "crates/desktop/apps/calculator/atomos-beta"
                 ),
-                FUZZ_TARGETS,
             ]
         );
         assert_eq!(
-            map.renames().collect::<Vec<_>>(),
-            [("atomos-beta", "atomos-calculator-beta")]
+            map.image("fuzz/targets/read_x.rs"),
+            "fuzz/targets/read_x.rs"
         );
-        assert_eq!(map.renamed("atomos-beta"), Some("atomos-calculator-beta"));
-        assert_eq!(map.renamed("atomos-alpha"), None);
         assert_eq!(
             map.image("crates/atomos-alpha/src/lib.rs"),
             "crates/foundation/atomos-alpha/src/lib.rs"
@@ -238,7 +200,10 @@ mod tests {
             back.image("crates/foundation/atomos-alpha/src/lib.rs"),
             "crates/atomos-alpha/src/lib.rs"
         );
-        assert_eq!(back.renamed("atomos-calculator-beta"), Some("atomos-beta"));
+        assert_eq!(
+            back.image("crates/desktop/apps/calculator/atomos-beta"),
+            "crates/atomos-beta"
+        );
         assert!(!map.is_empty());
         assert!(Map::default().is_empty());
     }
@@ -270,13 +235,10 @@ mod tests {
     /// Verifies: REQ-CI-597. Technique: boundary. Oracle: specification.
     #[test]
     fn a_file_moves_alone_and_the_longest_move_wins() {
-        let map = Map::new(
-            pairs(&[
-                ("crates/a", "crates/x/a"),
-                ("crates/a/src/b.rs", "crates/a/src/b/mod.rs"),
-            ]),
-            BTreeMap::new(),
-        );
+        let map = Map::new(pairs(&[
+            ("crates/a", "crates/x/a"),
+            ("crates/a/src/b.rs", "crates/a/src/b/mod.rs"),
+        ]));
         assert_eq!(map.image("crates/a/src/b.rs"), "crates/a/src/b/mod.rs");
         assert_eq!(map.image("crates/a/src/c.rs"), "crates/x/a/src/c.rs");
         assert_eq!(map.moved("crates"), None);

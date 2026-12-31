@@ -19,7 +19,9 @@
 //! `crate::*` reaches every module. **Not reached**: a module named in a
 //! comment, the file's test module -- `#[cfg(test)] mod tests`, the last
 //! item of the file (CONTRIBUTING.md §5d rule 29, held by the contract
-//! stage), which no result of the build runs -- and a `mod x;` declaration
+//! stage), which no result of the build runs, and so its file of its own,
+//! `tests.rs` beside the file, where the file declares it `#[cfg(test)] mod
+//! tests;` ([`tests_apart`], roadmap M3.83) -- and a `mod x;` declaration
 //! in the root, which declares and calls nothing.
 //!
 //! **An `impl` reaches back.** A method or a trait's implementation written
@@ -100,7 +102,7 @@ pub enum Included {
 #[must_use]
 pub fn read(text: &str, depth: usize, identifier: Option<&str>) -> Reached {
     let mut tokens = tokens::of(text);
-    if let Some(at) = test_module(&tokens) {
+    if let Some((at, _)) = test_module(&tokens) {
         tokens.truncate(at);
     }
     let mut reading = Reading {
@@ -172,9 +174,19 @@ fn only_by(tokens: &[Token<'_>], name: &str, identifier: &str) -> bool {
     found
 }
 
-/// Where the file's test module starts: `#[cfg(test)]`, any attributes
-/// after it, and `mod tests`.
-fn test_module(tokens: &[Token<'_>]) -> Option<usize> {
+/// Whether the file `text` declares its test module in a file of its own,
+/// `#[cfg(test)] mod tests;`: the file `tests.rs` beside it, or below its
+/// folder for a `mod.rs`, a crate's `lib.rs` or `main.rs`, is that module,
+/// whose reach is left out as the inline module's is.
+#[must_use]
+pub fn tests_apart(text: &str) -> bool {
+    let tokens = tokens::of(text);
+    test_module(&tokens).is_some_and(|(_, after)| tokens.get(after) == Some(&Token::Mark(';')))
+}
+
+/// Where the file's test module starts -- `#[cfg(test)]`, any attributes
+/// after it, and `mod tests` -- and the token after its name.
+fn test_module(tokens: &[Token<'_>]) -> Option<(usize, usize)> {
     const TEST_ONLY: [Token<'static>; 7] = [
         Token::Mark('#'),
         Token::Mark('['),
@@ -184,9 +196,9 @@ fn test_module(tokens: &[Token<'_>]) -> Option<usize> {
         Token::Mark(')'),
         Token::Mark(']'),
     ];
-    (0..tokens.len()).find(|&at| {
+    (0..tokens.len()).find_map(|at| {
         if !tokens[at..].starts_with(&TEST_ONLY) {
-            return false;
+            return None;
         }
         let mut after = at + TEST_ONLY.len();
         while tokens.get(after) == Some(&Token::Mark('#')) {
@@ -198,8 +210,9 @@ fn test_module(tokens: &[Token<'_>]) -> Option<usize> {
                 after = closing(tokens, after, '(', ')');
             }
         }
-        tokens.get(after) == Some(&Token::Name("mod"))
-            && tokens.get(after + 1) == Some(&Token::Name("tests"))
+        (tokens.get(after) == Some(&Token::Name("mod"))
+            && tokens.get(after + 1) == Some(&Token::Name("tests")))
+        .then_some((at, after + 2))
     })
 }
 
@@ -899,6 +912,31 @@ mod tests {
             read("#[cfg(test)] #! mod tests { use crate::z; }", 1, None)
                 .top
                 .contains("z")
+        );
+    }
+
+    /// Verifies: REQ-BUILD-728. Technique: partition of the declaration's
+    /// forms. Oracle: the Reference's module declarations -- `mod tests;`
+    /// takes its body from `tests.rs`, `mod tests { .. }` holds it.
+    #[test]
+    fn a_test_module_in_a_file_of_its_own_is_declared_with_a_semicolon() {
+        assert!(super::tests_apart(
+            "pub fn f() {}\n\n#[cfg(test)]\nmod tests;\n"
+        ));
+        assert!(super::tests_apart(
+            "#[cfg(test)]\n#[expect(x)]\npub(crate) mod tests;\n"
+        ));
+        assert!(!super::tests_apart(
+            "#[cfg(test)]\nmod tests {\n    use super::f;\n}\n"
+        ));
+        assert!(!super::tests_apart("mod tests;\n"));
+        assert!(!super::tests_apart("#[cfg(test)]\nmod other;\n"));
+        assert!(!super::tests_apart("#[cfg(test)]\nmod tests"));
+        // The declaration leaves out what follows it, as the block does.
+        assert!(
+            read("#[cfg(test)]\nmod tests;\nuse crate::z;\n", 1, None)
+                .top
+                .is_empty()
         );
     }
 
