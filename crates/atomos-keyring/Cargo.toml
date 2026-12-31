@@ -109,6 +109,10 @@ thiserror = { workspace = true }
 # The vault's places the image's units name, which the keyring's own are
 # held to (decision 0258).
 atomos-config = { workspace = true }
+# The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
+# a feature for the tests alone, which no program is built with
+# (C-CRYPTO-3's `testing-only`).
+atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
 # The crashes of a power cut, injected before each step of the device
 # vault's one writer (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

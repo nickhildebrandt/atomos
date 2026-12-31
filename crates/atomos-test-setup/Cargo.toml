@@ -46,6 +46,10 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
+# a feature for the tests alone, which no program is built with
+# (C-CRYPTO-3's `testing-only`).
+atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
 # Every wait of a test bounded by its category, and a software TPM of the
 # test's own (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
