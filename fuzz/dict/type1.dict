@@ -6,7 +6,12 @@
 # marker slowly byte by byte. The private dictionary's words help only
 # where its cipher is mutated into clear text; the charstring commands
 # (`callsubr`, `callothersubr`, `seac`) are bytes inside the cipher, no
-# words, and are not here.
+# words, and are not here. The numbers at the edge of 16.16 fixed point
+# at each scale its reader reads them at -- a /FontMatrix at a thousand
+# times its size, the other keys as written --, and the keys of a
+# multiple-master and a CID-keyed program whose values it holds there or
+# sizes by, so that a mutation lands on the edge the guard holds
+# (REQ-PDF-249).
 header="%!FontType1-1.0: "
 header_adobe="%!PS-AdobeFont-1.0: "
 eexec="currentfile eexec"
@@ -46,3 +51,15 @@ pfb_end="\x80\x03"
 current_dictionary_end="currentdict end"
 define_font="definefont"
 close_file="mark currentfile closefile"
+edge_matrix_within="32.767"
+edge_matrix_past="32.768"
+edge_whole_within="32767"
+edge_whole_past="32768"
+edge_exponent_past="1e1001"
+edge_long_fraction="32767.99999999999999"
+weight_vector="/WeightVector"
+blend_design_positions="/BlendDesignPositions"
+blend_design_map="/BlendDesignMap"
+cid_count="/CIDCount"
+cid_resource="%!PS-Adobe-3.0 Resource-CIDFont"
+start_data="StartData"

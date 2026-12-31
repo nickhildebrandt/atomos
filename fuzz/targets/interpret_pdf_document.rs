@@ -11,6 +11,11 @@
 //! small, ending in pixels, none, or the budget's stop. The file is any
 //! PDF a person opens or prints.
 //!
+//! Seeds: beside the documents of pages, forms and images, a page whose
+//! text a font draws from an embedded program of each kind -- Type 1 by
+//! `/FontFile`, a bare CFF program, TrueType, OpenType --, as written and
+//! deflated (`font-*`, `crates/atomos-pdf-font/tests/seeds.rs`).
+//!
 //! Dictionary: `fuzz/dict/pdf.dict`, PDF's keywords, keys and operators,
 //! given to AFL with `-x`.
 //!

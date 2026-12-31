@@ -7,8 +7,8 @@
 use std::collections::HashSet;
 
 use atomos_pdf_lab::hostile::{
-    ARRAY_DEPTH, CHAINED_FILTERS, DICTIONARY_DEPTH, Hostile, MOST_CELLS_SIDE, NESTING,
-    SAVED_STATES, file,
+    ARRAY_DEPTH, CHAINED_FILTERS, CID_COUNT, DICTIONARY_DEPTH, Hostile, MOST_CELLS_SIDE, NESTING,
+    RECORDS, SAVED_STATES, file,
 };
 
 /// The offsets the file's cross-reference table gives its objects, from
@@ -108,4 +108,20 @@ fn each_class_is_of_the_size_it_states() {
         count(&file(Hostile::PatternCellsPastBound), past.as_bytes()),
         1
     );
+    let matrix = file(Hostile::Type1MatrixPastFixed);
+    assert_eq!(count(&matrix, b"/FontMatrix [32.768 0 0 0.001 0 0]"), 1);
+    assert_eq!(count(&matrix, b"/FontFile 7 0 R"), 1);
+    // The CID-keyed program is deflated: its count stands in no byte of
+    // the file, which is a small fraction of the map it inflates to.
+    let cids = file(Hostile::CidCountPastBound);
+    assert_eq!(count(&cids, b"/Subtype /CIDFontType0"), 1);
+    assert!(cids.len() < (1 << 20), "{} bytes", cids.len());
+    assert_eq!(CID_COUNT, 1 << 26);
+    // Each record of the inner composite: flags, glyph and arguments.
+    let records = file(Hostile::CompositeRecordsPastBound);
+    assert_eq!(count(&records, &[0x00, 0x22, 0, 0, 0, 0]), RECORDS - 1);
+    let wide = file(Hostile::ComponentOf24Bits);
+    assert_eq!(count(&wide, &[0x20, 0x02, 0, 0, 2]), 1);
+    let reliant = file(Hostile::HintReliantProgram);
+    assert_eq!(count(&reliant, b"ABCDEF+DLCx"), 1);
 }

@@ -82,7 +82,8 @@ function's: a campaign on `read_postscript_tokens` or
 `decode_postscript_strings` gives it them, with
 `-x fuzz/dict/postscript.dict`.
 So is a Type 1 font program, its header, its dictionaries' entries and
-procedures, `eexec` and its trailer, and PFB's markers: a campaign on
+procedures, `eexec` and its trailer, PFB's markers, and the numbers at
+16.16's edge its clear text's values are read at: a campaign on
 `read_type1` gives it them, with `-x fuzz/dict/type1.dict`.
 A number's text reaches MPFR only through its alphabet, and the exponent
 range's ends are nine digits AFL seldom writes: a campaign on
