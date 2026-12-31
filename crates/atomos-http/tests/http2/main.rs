@@ -21,10 +21,17 @@
 //!   `go_away.rs`).
 //! - `advisories`: every advisory and attack class of HTTP/2 since 2023,
 //!   one test each with its breaker (the study httpcore, section 4).
+//! - `bounds`: what a connection holds and writes, held to its caller's
+//!   limits: its replies within the output's bound, a field block's
+//!   buffers given back, a block nobody takes decoded whole.
+//! - `answers`: a request the server does not take, handed to its caller
+//!   to answer with its problem.
 //! - `model`: a model of RFC 9113 section 5.1's states and section 6.9's
 //!   windows against random frames, its invariants held after every step.
 
 mod advisories;
+mod answers;
+mod bounds;
 mod connection;
 mod exchanges;
 mod flow;
