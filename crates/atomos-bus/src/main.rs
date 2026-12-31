@@ -7,10 +7,12 @@
 //! It is handed its end of the controller at descriptor 3, which
 //! `ATOMOS_BUS_CONTROLLER` names, and the journal's stream as standard
 //! error, and reads nothing else: it takes the controller first, on its one
-//! thread, while a descriptor may still be taken, confines itself, and
-//! serves the bus its launcher tells it ([`atomos_bus::program`]). It takes
-//! no word ([`atomos_bus::command_line`]), and answers `--help` and
-//! `--version` before it takes its controller.
+//! thread, while a descriptor may still be taken, makes what its
+//! confinement refuses later -- its loop's wait, and a copy of the
+//! controller's socket for that wait --, confines itself, and serves the
+//! bus its launcher tells it ([`atomos_bus::program`]). It takes no word
+//! ([`atomos_bus::command_line`]), and answers `--help` and `--version`
+//! before it takes its controller.
 
 #![forbid(unsafe_code)]
 
@@ -49,9 +51,11 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(UNSTARTED.status);
     };
+    // What its list of system calls will refuse, made first.
+    let prepared = program::Prepared::of(controller);
     let descriptors = program::confine();
     ExitCode::from(program::serve(
-        controller,
+        prepared,
         descriptors,
         &mut std::io::stderr(),
     ))
