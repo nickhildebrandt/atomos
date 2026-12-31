@@ -342,7 +342,7 @@ impl<S: Served> World<S> {
     /// The compositor made by `made`, and the client taken in as `admitted`
     /// says, else by the display with `kept`.
     fn served_with(made: impl FnOnce(&DisplayHandle) -> S, admitted: Option<Admitted>) -> Self {
-        let mut display = Display::<S>::new().expect("a display");
+        let mut display = Display::<S>::new(atomos_wayland::quota::IDS).expect("a display");
         let mut server = made(&display.handle());
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());

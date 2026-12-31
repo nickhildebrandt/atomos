@@ -68,6 +68,10 @@ struct Served {
     idle: BTreeSet<u32>,
 }
 
+/// The ids of each side the display keeps for the daemon's connection:
+/// the daemon holds a handful of objects, far fewer.
+const IDS: usize = 1024;
+
 /// The client's data, of which the compositor keeps nothing.
 struct Nothing;
 
@@ -128,7 +132,7 @@ fn serve(
     asked: Arc<Mutex<BTreeMap<u32, u32>>>,
     stopped: &AtomicBool,
 ) {
-    let mut display: Display<Served> = Display::new().expect("a display");
+    let mut display: Display<Served> = Display::new(IDS).expect("a display");
     let handle = display.handle();
     let spare = offered.seat.then(|| {
         handle.create_global::<Served, WlSeat, ()>(1, ());

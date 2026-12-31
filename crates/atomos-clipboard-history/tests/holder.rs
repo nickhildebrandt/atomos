@@ -108,7 +108,7 @@ impl Drop for Compositor {
 
 /// The compositor's thread: its clients served until it is told to end.
 fn serve(program: UnixStream, history: UnixStream, commands: &Receiver<Command>, wake: &File) {
-    let mut display = Display::<Harness>::new().expect("a display");
+    let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut harness = Harness::new(&display.handle()).expect("the reference compositor");
     let _program = display
         .handle()

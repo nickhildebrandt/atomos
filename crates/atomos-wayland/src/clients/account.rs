@@ -509,7 +509,7 @@ mod tests {
     /// `N` clients of one display of the test's, told apart: their ids,
     /// which outlive it. Two displays number their clients alike.
     fn clients<const N: usize>() -> [ClientId; N] {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let mut handle = display.handle();
         std::array::from_fn(|_| {
             let (theirs, _ours) = UnixStream::pair().expect("a pair");
