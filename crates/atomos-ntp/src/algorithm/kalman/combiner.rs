@@ -76,9 +76,13 @@ fn majority(said: &[Option<NtpLeapIndicator>]) -> Option<NtpLeapIndicator> {
     })
 }
 
-/// The selection combined; none where nothing was selected.
+/// The selection combined, the leap second voted by `voters` -- every
+/// source that agrees, those that only vouch for the time among them, so
+/// that one operator giving the time alone never decides a leap; none where
+/// nothing was selected.
 pub(super) fn combine<Index: Copy>(
     selection: &[SourceSnapshot<Index>],
+    voters: &[SourceSnapshot<Index>],
     algorithm: &AlgorithmConfiguration,
 ) -> Option<Combine<Index>> {
     let first = selection.first()?;
@@ -108,7 +112,7 @@ pub(super) fn combine<Index: Copy>(
         estimate,
         sources: used.into_iter().map(|(index, _)| index).collect(),
         delay,
-        leap_indicator: vote_leap(selection),
+        leap_indicator: vote_leap(voters),
     })
 }
 
@@ -153,7 +157,8 @@ mod tests {
             snapshot(0, 1.0, 1e-2, NtpLeapIndicator::NoWarning),
             snapshot(1, 0.0, 1e-6, NtpLeapIndicator::NoWarning),
         ];
-        let combined = combine(&selection, &AlgorithmConfiguration::default()).expect("combined");
+        let combined =
+            combine(&selection, &selection, &AlgorithmConfiguration::default()).expect("combined");
         assert_eq!(combined.sources, [1, 0]);
         assert!(
             combined.estimate.offset() < 0.01,
@@ -166,9 +171,9 @@ mod tests {
             ignore_server_dispersion: true,
             ..AlgorithmConfiguration::default()
         };
-        let without = combine(&selection, &ignoring).expect("combined");
+        let without = combine(&selection, &selection, &ignoring).expect("combined");
         assert!(without.estimate.offset_variance() < combined.estimate.offset_variance());
-        assert!(combine::<usize>(&[], &ignoring).is_none());
+        assert!(combine::<usize>(&[], &[], &ignoring).is_none());
     }
 
     /// Verifies: REQ-TIME-12, REQ-TIME-18, REQ-TIME-39. Technique: decision-table. Oracle: specification.

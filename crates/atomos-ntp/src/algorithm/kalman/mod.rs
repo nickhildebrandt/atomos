@@ -94,6 +94,19 @@ impl<Index: Copy> SourceSnapshot<Index> {
     }
 }
 
+/// The sources used: those that give the time, `giving`, the most certain
+/// first, and after them those of `agreeing` that only vouch for it --
+/// every one that agrees.
+fn used(mut giving: Vec<SourceId>, agreeing: &[SourceSnapshot<SourceId>]) -> Vec<SourceId> {
+    let vouching: Vec<SourceId> = agreeing
+        .iter()
+        .map(|snapshot| snapshot.index)
+        .filter(|index| !giving.contains(index))
+        .collect();
+    giving.extend(vouching);
+    giving
+}
+
 /// The controller's word to every source's filter: what it did to the
 /// clock, which their estimates follow.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -349,6 +362,27 @@ impl KalmanClockController {
         self.timedata
     }
 
+    /// The selection over `candidates`. A source whose server's
+    /// certificate had lapsed counts only where a second, independent
+    /// operator agrees with it (decision 0207): where the operators that
+    /// give the time are fewer than two -- one that only vouches for it is
+    /// no second giving the same -- the selection is made again without
+    /// such sources.
+    fn selected(
+        &self,
+        mut candidates: Vec<SourceSnapshot<SourceId>>,
+    ) -> Option<select::Selection<SourceId>> {
+        let selection = select::select(self.synchronisation, &self.algorithm, &candidates);
+        if selection
+            .as_ref()
+            .is_some_and(|selection| self.vouched_alone(&selection.steering))
+        {
+            candidates.retain(|snapshot| !self.lapsed(snapshot));
+            return select::select(self.synchronisation, &self.algorithm, &candidates);
+        }
+        selection
+    }
+
     /// The selection and the combination at `time`, and what follows for
     /// the clock at `now`.
     fn update_clock(&mut self, time: NtpTimestamp, now: NtpTimestamp) -> StateUpdate {
@@ -389,21 +423,15 @@ impl KalmanClockController {
         // In a fixed order, so that the merge and its rounding do not
         // follow the map's.
         candidates.sort_by_key(|snapshot| snapshot.index);
-        let mut selection = select::select(self.synchronisation, &self.algorithm, &candidates);
-        // A source whose server's certificate had lapsed counts only where
-        // a second, independent operator agrees with it (decision 0207):
-        // where the operators selected are fewer than two, the selection is
-        // made again without such sources.
-        if selection
-            .as_ref()
-            .is_some_and(|selection| self.vouched_alone(&selection.sources))
-        {
-            candidates.retain(|snapshot| !self.lapsed(snapshot));
-            selection = select::select(self.synchronisation, &self.algorithm, &candidates);
-        }
+        let selection = self.selected(candidates);
         // No agreement: none of them is used now, and the clock is left.
+        // The time is the steering sources' alone: one that only vouches
+        // for it, its centre outside the span, never pulls it out; the leap
+        // second is every agreeing operator's vote (decision 0207, amended
+        // 2026-12-31).
         let Some((selection, mut combined)) = selection.and_then(|selection| {
-            combine(&selection.sources, &self.algorithm).map(|combined| (selection, combined))
+            combine(&selection.steering, &selection.agreeing, &self.algorithm)
+                .map(|combined| (selection, combined))
         }) else {
             return StateUpdate {
                 time_snapshot: Some(self.timedata),
@@ -411,15 +439,16 @@ impl KalmanClockController {
                 ..StateUpdate::default()
             };
         };
-        // The time held within the span the operators agree in: an
-        // operator agrees by the intersection of its servers' intervals,
-        // but each server's own offset weighs in the combination, and a
-        // server of small uncertainty whose interval only meets the span
-        // would pull the time out of it -- past the honest operator's own
-        // interval (decision 0207, amended 2026-12-31).
+        // The time held within the span the operators agree in, and the
+        // core of every operator that only vouches: an operator agrees by
+        // the intersection of its servers' intervals, but each server's own
+        // offset weighs in the combination, and a server of small
+        // uncertainty whose interval only meets the span would pull the
+        // time out of it -- past the honest operator's own interval
+        // (decision 0207, amended 2026-12-31).
         combined.estimate = combined
             .estimate
-            .held_within(selection.span.low, selection.span.high);
+            .held_within(selection.held.low, selection.held.high);
 
         let frequency_delta = combined.estimate.frequency() - self.desired_frequency;
         let frequency_uncertainty = combined.estimate.frequency_variance().sqrt();
@@ -433,7 +462,7 @@ impl KalmanClockController {
         // frequency at every reading, so it leaves the frequency as it is.
         // A slew lasts eight seconds at least (`slew_minimum_duration`).
         let steers = self.desired_frequency == 0.0
-            || !selection.sources.iter().any(|chosen| chosen.starting);
+            || !selection.steering.iter().any(|chosen| chosen.starting);
         let mut update = if !self.set && beyond {
             // Not set since the boot: the whole offset is stepped, however
             // small, so that the clock first reported synchronised is right
@@ -497,7 +526,7 @@ impl KalmanClockController {
         let leap = announced(combined.leap_indicator, now);
         update.clock.push(ClockAction::Leap(leap));
         self.timedata.leap_indicator = leap;
-        update.used_sources = Some(combined.sources);
+        update.used_sources = Some(used(combined.sources, &selection.agreeing));
         update.time_snapshot = Some(self.timedata);
         update
     }
@@ -770,6 +799,47 @@ pub(super) mod tests {
         );
         let variance = controller.timedata().root_variance_base;
         assert!(variance >= sqr(0.232), "{variance}");
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: scenario. Oracle: specification.
+    #[test]
+    fn two_first_answers_of_unequal_width_18_microseconds_apart_step_the_clock_in_either_order() {
+        // The year-before run of 2026-12-31: netnod's narrow answer and
+        // PTB's wide one, whose centre lies outside netnod's interval,
+        // handed over 18 microseconds apart. The second steps the clock to
+        // netnod's time whichever came first; PTB only vouches for it.
+        let heard = |id: u32, centre: f64, uncertainty: f64, delay: f64, after: f64| {
+            let mut inner = snapshot(SourceId(id), server(id), centre, uncertainty);
+            inner.delay = delay;
+            let at = now() + NtpDuration::from_seconds(after);
+            inner.state.time = at;
+            inner.last_update = at;
+            KalmanSourceMessage { inner }
+        };
+        let netnod = |id, after| heard(id, 3_434_082.929_518, 0.000_301, 0.000_602, after);
+        let ptb = |id, after| heard(id, 3_434_082.928_224, 0.001_714, 0.003_427, after);
+        for (order, first, second, narrow) in [
+            ("netnod first", netnod(1, 0.0), ptb(2, 0.000_018), 1),
+            ("PTB first", ptb(1, 0.0), netnod(2, 0.000_018), 2),
+        ] {
+            let mut controller = controller(0.0);
+            let alone = controller.source_message(first.inner.index, first, now());
+            assert_eq!(alone.clock, [], "{order}");
+            let both = controller.source_message(second.inner.index, second, now());
+            let Some(ClockAction::Step(step)) = both.clock.first() else {
+                panic!("{order}: a step: {:?}", both.clock);
+            };
+            assert!(
+                (step.to_seconds() - 3_434_082.929_518).abs() < 1e-6,
+                "{order}: {step:?}"
+            );
+            let wide = 3 - narrow;
+            assert_eq!(
+                both.used_sources,
+                Some(vec![SourceId(narrow), SourceId(wide)]),
+                "{order}"
+            );
+        }
     }
 
     /// Verifies: REQ-TIME-15. Technique: fault-injection, state-transition. Oracle: specification.
