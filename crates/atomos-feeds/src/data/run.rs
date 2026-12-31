@@ -46,6 +46,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_journal::Priority;
+use atomos_syscall_process::bounded;
 
 use crate::data::catalogue::{self, Kind, Program, Row};
 use crate::data::expires;
@@ -639,9 +640,9 @@ struct Held {
 /// holds none: its text and what is known of it, each where it reads.
 fn held(row: &'static Row, set: &Path, baseline: &Path) -> Held {
     let from = |place: &Path| {
-        let text =
-            kept::read_within(&set::list_file(place, row.word), crate::feed::HEAVIEST).ok()?;
-        let known = kept::read_within(&set::kept_file(place, row.word), kept::KNOWN_MOST)
+        let text = bounded::read_file_text(&set::list_file(place, row.word), crate::feed::HEAVIEST)
+            .ok()?;
+        let known = bounded::read_file_text(&set::kept_file(place, row.word), kept::KNOWN_MOST)
             .ok()
             .and_then(|known| kept::read(&known).ok())?;
         Some((text, known))
@@ -764,11 +765,11 @@ fn asked_of(
         .is_some_and(|known| late(known.fetched, interval, context.now));
     let due = Due {
         interval,
-        refused: kept::read_within(&refused_file(directory, row), kept::KNOWN_MOST)
+        refused: bounded::read_file_text(&refused_file(directory, row), kept::KNOWN_MOST)
             .ok()
             .and_then(|text| kept::read(&text).ok())
             .filter(|_| !stale),
-        asked: kept::read_within(&asked_file(directory, row), kept::KNOWN_MOST)
+        asked: bounded::read_file_text(&asked_file(directory, row), kept::KNOWN_MOST)
             .ok()
             .and_then(|text| text.trim().parse().ok()),
     };

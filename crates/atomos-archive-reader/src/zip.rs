@@ -10,7 +10,7 @@
 //! as mojibake (GNOME issues 16 and 48). A time is the extended
 //! timestamp's where there is one, and MS-DOS's local time otherwise.
 
-use std::io::{BufReader, Read as _, Seek};
+use std::io::{BufReader, Seek};
 
 use atomos_archive::zip::{Kind, Method};
 use atomos_archive_manager_model::format::Compression;
@@ -19,6 +19,7 @@ use atomos_archive_manager_model::protocol::{
 };
 use atomos_archive_manager_model::time::{Civil, Modified};
 use atomos_archive_read::zip as format;
+use atomos_syscall_process::bounded;
 
 use crate::channel::Channel;
 use crate::decoding;
@@ -98,8 +99,9 @@ fn member(
     })
 }
 
-/// What the symbolic link `file` is: its target, which is its data; a
-/// special file where the target is encrypted, empty or longer than a
+/// What the symbolic link `file` is: its target, which is its data, read
+/// whole through the one bounded read (`atomos_syscall_process::bounded`);
+/// a special file where the target is encrypted, empty or longer than a
 /// message carries.
 fn link_target(
     source: &mut BufReader<Source<'_, '_>>,
@@ -109,10 +111,8 @@ fn link_target(
     if file.encryption.is_some() || file.size == 0 || file.size > bound {
         return Ok((MemberKind::Special, Named::default()));
     }
-    let mut target = Vec::new();
-    data(source, file)?
-        .take(bound)
-        .read_to_end(&mut target)
+    let target = bounded::read(data(source, file)?, bound)
+        .map_err(std::io::Error::from)
         .map_err(Step::of_io)?;
     Ok((MemberKind::SymbolicLink, Named::of(&target)))
 }

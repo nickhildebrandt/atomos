@@ -64,6 +64,7 @@ use std::fmt;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::feed::Feed;
@@ -559,29 +560,6 @@ pub fn resized(set: &str, before: u64, addresses: u64) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// What `place` holds, as text, where it weighs no more than `most` bytes:
-/// what the firewall's loader reads of what the fetcher kept, so that a
-/// file grown without end is refused before the unit's memory is spent.
-///
-/// # Errors
-///
-/// What the system says, or one of the kind `InvalidData` where it is
-/// heavier or no UTF-8.
-pub fn read_within(place: &Path, most: u64) -> Result<String, std::io::Error> {
-    use std::io::Read as _;
-    let mut text = String::new();
-    std::fs::File::open(place)?
-        .take(most.saturating_add(1))
-        .read_to_string(&mut text)?;
-    if u64::try_from(text.len()).unwrap_or(u64::MAX) > most {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("it weighs more than {most} bytes"),
-        ));
-    }
-    Ok(text)
-}
-
 /// Where `feed`'s zone is kept under `directory`.
 #[must_use]
 pub fn zone_file(directory: &Path, feed: Feed) -> PathBuf {
@@ -621,20 +599,24 @@ pub fn waiting_file(directory: &Path, word: &str) -> PathBuf {
     directory.join(format!("{word}.waiting"))
 }
 
-/// What is kept of `feed` under `directory`: none where nothing was.
+/// What is kept of `feed` under `directory`: none where nothing was. Read
+/// through the one bounded read (`atomos_syscall_process::bounded`) to
+/// `KNOWN_MOST`, so that a file grown without end is refused before the
+/// unit's memory is spent.
 ///
 /// # Errors
 ///
-/// What the system says where the file cannot be read, and [`Error`] where
-/// it says something else than [`Kept`] writes, as an [`std::io::Error`] of
-/// the kind `InvalidData`.
+/// What the system says where the file cannot be read, and -- as an
+/// [`std::io::Error`] of the kind `InvalidData` -- a file heavier than its
+/// bound or no UTF-8, and [`Error`] where it says something else than
+/// [`Kept`] writes.
 pub fn known(directory: &Path, feed: Feed) -> Result<Option<Kept>, std::io::Error> {
-    match read_within(&kept_file(directory, feed), KNOWN_MOST) {
+    match bounded::read_file_text(&kept_file(directory, feed), KNOWN_MOST) {
         Ok(text) => read(&text)
             .map(Some)
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
+        Err(error) if error.kind() == Some(std::io::ErrorKind::NotFound) => Ok(None),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -643,7 +625,7 @@ pub fn known(directory: &Path, feed: Feed) -> Result<Option<Kept>, std::io::Erro
 /// not read -- a fetch then asks.
 #[must_use]
 pub fn waiting(directory: &Path, word: &str) -> Option<u64> {
-    read_within(&waiting_file(directory, word), KNOWN_MOST)
+    bounded::read_file_text(&waiting_file(directory, word), KNOWN_MOST)
         .ok()
         .and_then(|text| text.trim().parse().ok())
 }
@@ -852,10 +834,10 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::{
-        Changes, ENDS, Error, Kept, Refusal, Version, checked, grouped, keep, kept_file, known,
-        list_file, overreaching, packed_file, published_file, reached, read, read_within, resized,
-        unreachable, unreached, unreached_file, validator, wait, waiting, waiting_file, widened,
-        withdrawn, zone_file,
+        Changes, ENDS, Error, KNOWN_MOST, Kept, Refusal, Version, checked, grouped, keep,
+        kept_file, known, list_file, overreaching, packed_file, published_file, reached, read,
+        resized, unreachable, unreached, unreached_file, validator, wait, waiting, waiting_file,
+        widened, withdrawn, zone_file,
     };
     use crate::feed::Feed;
 
@@ -1464,23 +1446,6 @@ mod tests {
     #[test]
     fn what_weighs_more_than_its_bound_is_never_read_whole() {
         let directory = tempfile::tempdir().expect("a directory");
-        let place = directory.path().join("list");
-        std::fs::write(&place, "12345").expect("written");
-        assert_eq!(read_within(&place, 5).expect("within"), "12345");
-        let heavier = read_within(&place, 4).expect_err("refused");
-        assert_eq!(heavier.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(heavier.to_string(), "it weighs more than 4 bytes");
-        std::fs::write(&place, [0xff, 0xfe]).expect("written");
-        assert_eq!(
-            read_within(&place, 5).expect_err("no text").kind(),
-            std::io::ErrorKind::InvalidData
-        );
-        assert_eq!(
-            read_within(&directory.path().join("absent"), 5)
-                .expect_err("absent")
-                .kind(),
-            std::io::ErrorKind::NotFound
-        );
         // What is kept of a version, grown past any it writes, is refused.
         let known_place = kept_file(directory.path(), Feed::Drop);
         std::fs::write(
@@ -1491,6 +1456,29 @@ mod tests {
         assert_eq!(
             known(directory.path(), Feed::Drop)
                 .expect_err("refused")
+                .kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        // One byte past the bound of its weight is refused by the bounded
+        // read, saying the file and the bound, and bytes no UTF-8 as well.
+        std::fs::write(
+            &known_place,
+            vec![b'#'; usize::try_from(KNOWN_MOST).expect("a size") + 1],
+        )
+        .expect("written");
+        let heavier = known(directory.path(), Feed::Drop).expect_err("refused");
+        assert_eq!(heavier.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(
+            heavier.to_string(),
+            format!(
+                "{} holds more than the {KNOWN_MOST} bytes it is read to",
+                known_place.display()
+            )
+        );
+        std::fs::write(&known_place, [0xff, 0xfe]).expect("written");
+        assert_eq!(
+            known(directory.path(), Feed::Drop)
+                .expect_err("no text")
                 .kind(),
             std::io::ErrorKind::InvalidData
         );

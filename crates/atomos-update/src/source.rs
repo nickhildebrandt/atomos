@@ -17,6 +17,8 @@
 use std::io::{Read, Write};
 use std::time::Duration;
 
+use atomos_syscall_process::bounded;
+
 use crate::manifest::Part;
 
 /// How long the administrator's command may say nothing before the writer
@@ -281,36 +283,34 @@ impl<R: Read> Read for Handed<R> {
 }
 
 /// At most `largest` bytes of what `source` hands over for `request`: the
-/// manifest, which is read whole before anything about it is believed.
+/// manifest, which is read whole before anything about it is believed --
+/// through the one bounded read (`atomos_syscall_process::bounded`), the
+/// refusal naming the request's file.
 ///
 /// # Errors
 ///
 /// What the source said, and [`std::io::ErrorKind::InvalidData`] for more
 /// than `largest`.
-pub fn bounded(
+pub fn read_request(
     source: &dyn Source,
     request: &Request,
     largest: u64,
 ) -> Result<Vec<u8>, std::io::Error> {
-    let mut read = Vec::new();
-    source
-        .open(request)?
-        .take(largest + 1)
-        .read_to_end(&mut read)?;
-    if read.len() as u64 > largest {
-        return Err(std::io::Error::new(
+    let read = bounded::read(source.open(request)?, largest);
+    read.map_err(|error| match error {
+        bounded::Error::Longer { .. } => std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             format!("the {} is longer than {largest} bytes", request.file()),
-        ));
-    }
-    Ok(read)
+        ),
+        error @ bounded::Error::Unread { .. } => error.into(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
 
-    use super::{Handed, Handing, PIECE, Request, Source, bounded};
+    use super::{Handed, Handing, PIECE, Request, Source, read_request};
     use crate::manifest::Part;
 
     #[test]
@@ -428,19 +428,20 @@ mod tests {
     fn the_manifest_is_read_whole_up_to_its_bound_and_refused_beyond_it() {
         let source = Holding(Some(b"atomos-update\n"));
         assert_eq!(
-            bounded(&source, &Request::Manifest, 64).expect("read"),
+            read_request(&source, &Request::Manifest, 64).expect("read"),
             b"atomos-update\n"
         );
         // At the bound, and one byte beyond it.
         assert_eq!(
-            bounded(&source, &Request::Manifest, 14).expect("read"),
+            read_request(&source, &Request::Manifest, 14).expect("read"),
             b"atomos-update\n"
         );
-        let refused = bounded(&source, &Request::Manifest, 13).expect_err("too long");
+        let refused = read_request(&source, &Request::Manifest, 13).expect_err("too long");
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
         assert_eq!(refused.to_string(), "the manifest is longer than 13 bytes");
         // A source that cannot be reached is said as it failed.
-        let unreached = bounded(&Holding(None), &Request::Manifest, 64).expect_err("nobody there");
+        let unreached =
+            read_request(&Holding(None), &Request::Manifest, 64).expect_err("nobody there");
         assert_eq!(unreached.kind(), std::io::ErrorKind::ConnectionRefused);
     }
 

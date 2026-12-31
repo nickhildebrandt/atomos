@@ -64,6 +64,7 @@ use atomos_dbus::service::{self, Activation};
 use atomos_dbus::specified::{BUS, SERVICE_UNKNOWN, SPAWN_FAILED, TIMED_OUT};
 use atomos_monotonic::{Monotonic, Now};
 use atomos_namespace::ReverseDomainName;
+use atomos_syscall_process::bounded;
 use atomos_systemd_client::Answer;
 use atomos_systemd_client::manager::{self, Instance, Job, JobRemoved, Mode};
 
@@ -162,7 +163,7 @@ pub enum LeftOut {
     Named,
     /// It could not be read whole as text.
     #[error("it could not be read as text")]
-    Unread(#[source] std::io::Error),
+    Unread(#[source] bounded::Unreadable),
     /// It is no service file a bus starts a service by.
     #[error(transparent)]
     Refused(#[from] service::Error),
@@ -174,16 +175,17 @@ pub enum LeftOut {
 /// The name the service file at `path` makes activatable and the unit of
 /// `person`'s that starts it; `None` for systemd's own.
 fn one(path: &Path, person: u32) -> Result<Option<(String, String)>, LeftOut> {
-    use std::io::Read as _;
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(LeftOut::Named)?;
     let longest = u64::try_from(service::LONGEST).unwrap_or(u64::MAX);
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .and_then(|file| file.take(longest + 1).read_to_string(&mut text))
-        .map_err(LeftOut::Unread)?;
+    let text = bounded::read_file_text(path, longest).map_err(|error| match error {
+        bounded::Unreadable::Read(bounded::Error::Longer { .. }) => {
+            LeftOut::Refused(service::Error::Long)
+        }
+        error => LeftOut::Unread(error),
+    })?;
     let read = service::read(file_name, &text)?;
     match read.activation {
         Activation::Awaited => Ok(None),

@@ -4,8 +4,9 @@
 //! the values of the process's environment variables name them.
 
 use std::ffi::OsString;
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::bounded;
 
 use crate::user;
 
@@ -327,28 +328,39 @@ impl Directories {
         let text = match contents(&path) {
             Ok(Some(text)) => text,
             Ok(None) => return Err(Error::Irregular { path }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(bounded::Error::Longer { .. }) => {
+                return Err(Error::Refused {
+                    path,
+                    source: user::Error::Large,
+                });
+            }
+            Err(error) if error.kind() == Some(std::io::ErrorKind::NotFound) => {
                 return Ok(user::Paths::default());
             }
-            Err(source) => return Err(Error::Read { path, source }),
+            Err(error) => {
+                return Err(Error::Read {
+                    path,
+                    source: error.into(),
+                });
+            }
         };
         user::read(&text, home).map_err(|source| Error::Refused { path, source })
     }
 }
 
-/// The bytes of the regular file `path`, up to one byte past
-/// [`user::BOUND`], so that a larger file is told from one of the bound's
-/// length; none where it is no regular file. It is looked at before it is
+/// The bytes of the regular file `path`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`) to [`user::BOUND`], a larger file
+/// refused; none where it is no regular file. It is looked at before it is
 /// opened: opening a pipe waits for a writer.
-fn contents(path: &Path) -> Result<Option<Vec<u8>>, std::io::Error> {
-    if !std::fs::metadata(path)?.is_file() {
-        return Ok(None);
+fn contents(path: &Path) -> Result<Option<Vec<u8>>, bounded::Error> {
+    match std::fs::metadata(path) {
+        Ok(kind) if !kind.is_file() => Ok(None),
+        Ok(_) => bounded::read_file(path, user::BOUND as u64).map(Some),
+        Err(source) => Err(bounded::Error::Unread {
+            place: Some(path.to_path_buf()),
+            source,
+        }),
     }
-    let mut text = Vec::new();
-    std::fs::File::open(path)?
-        .take(user::BOUND as u64 + 1)
-        .read_to_end(&mut text)?;
-    Ok(Some(text))
 }
 
 #[cfg(test)]

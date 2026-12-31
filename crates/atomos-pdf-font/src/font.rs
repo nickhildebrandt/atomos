@@ -12,7 +12,6 @@
 use std::any::Any;
 use std::fmt::{Debug, Formatter};
 use std::fs::File;
-use std::io::Read as _;
 use std::ops::Deref;
 use std::sync::Arc;
 
@@ -23,6 +22,7 @@ use atomos_pdf_syntax::object::keys::{
     MM_TYPE1, OPEN_TYPE, SUBTYPE, TO_UNICODE, TRUE_TYPE, TYPE0, TYPE1, TYPE3,
 };
 use atomos_pdf_syntax::object::{Dictionary, Name, ObjectIdentifier, Stream};
+use atomos_syscall_process::bounded;
 use kurbo::{BezPath, Vec2};
 
 use crate::cmap::{self, BfString, CMap, CMapName};
@@ -194,11 +194,12 @@ impl Fonts {
             self.said(Code::BudgetExhausted, dictionary);
             return None;
         };
-        let mut bytes = Vec::with_capacity(usize::try_from(length).ok()?);
-        if file.take(length).read_to_end(&mut bytes).is_err() {
+        // Read whole through the one bounded read, to the length reserved:
+        // a file grown since its length was asked is refused, not cut.
+        let Ok(bytes) = bounded::read(file, length) else {
             unreadable("its file cannot be read");
             return None;
-        }
+        };
         let sink = self.sink(None);
         match Program::read(
             Arc::new(bytes),

@@ -36,6 +36,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use atomos_fat::read::Reader;
+use atomos_syscall_process::bounded;
 
 use crate::gpt::{self, Guid, Kind};
 use crate::load_option::{HardDrive, LoadOption};
@@ -833,13 +834,12 @@ fn held<'r, R: Read + Seek + 'r>(
 }
 
 /// Whether `file` is a VMDK descriptor, by how it begins
-/// ([`crate::vmdk::FIRST_LINE`]); read from its start, and left there.
+/// ([`crate::vmdk::FIRST_LINE`]), its beginning read as a prefix through
+/// the one bounded read (`atomos_syscall_process::bounded`); read from its
+/// start, and left there.
 fn descriptor<R: Read + Seek>(file: &mut R) -> Result<bool, std::io::Error> {
     let first = crate::vmdk::FIRST_LINE.as_bytes();
-    let mut start = Vec::with_capacity(first.len());
-    file.by_ref()
-        .take(first.len() as u64)
-        .read_to_end(&mut start)?;
+    let start = bounded::prefix(file.by_ref(), first.len() as u64)?;
     file.seek(SeekFrom::Start(0))?;
     Ok(start == first)
 }

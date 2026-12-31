@@ -57,6 +57,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::bounded;
 use atomos_text_location::Location;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -684,7 +685,7 @@ pub fn sources(pins: &Pins, protocols: &Path) -> Result<Vec<Source>, Error> {
         .iter()
         .map(|pinned| {
             let path = protocols.join(pinned.file());
-            let bytes = bounded(&path)?;
+            let bytes = contents(&path)?;
             let found = sha256(&bytes);
             if found != pinned.sha256 {
                 return Err(Error::Changed {
@@ -704,7 +705,7 @@ pub fn sources(pins: &Pins, protocols: &Path) -> Result<Vec<Source>, Error> {
 ///
 /// [`Error::Encoding`] for XML that is not UTF-8, [`Error::Refused`] for XML
 /// that is no protocol -- the reader's bound past for one read by
-/// [`bounded`].
+/// [`contents`].
 pub fn source(pinned: &Pinned, path: &Path, bytes: Vec<u8>) -> Result<Source, Error> {
     let text = String::from_utf8(bytes).map_err(|_| Error::Encoding {
         path: path.to_path_buf(),
@@ -745,24 +746,24 @@ fn capped(mut protocol: Protocol, version: u32) -> Protocol {
     protocol
 }
 
-/// The file at `path`, read up to one byte past the reader's bound: a file
-/// that large is refused by its pin or by the reader, never held whole.
+/// The file at `path`, read whole through the one bounded read
+/// (`atomos_syscall_process::bounded`) to the reader's bound: a file larger
+/// than [`MOST_BYTES`] is refused as one not read, never held whole.
 ///
 /// # Errors
 ///
-/// [`Error::Unread`] for a file that is not read.
-pub fn bounded(path: &Path) -> Result<Vec<u8>, Error> {
-    use std::io::Read as _;
+/// [`Error::Unread`] for a file that is not read, or is larger than
+/// [`MOST_BYTES`].
+pub fn contents(path: &Path) -> Result<Vec<u8>, Error> {
     let unread = |cause| Error::Unread {
         path: path.to_path_buf(),
         cause,
     };
     let file = std::fs::File::open(path).map_err(unread)?;
-    let mut bytes = Vec::new();
-    file.take(u64::try_from(MOST_BYTES).unwrap_or(u64::MAX) + 1)
-        .read_to_end(&mut bytes)
-        .map_err(unread)?;
-    Ok(bytes)
+    let most = u64::try_from(MOST_BYTES).unwrap_or(u64::MAX);
+    bounded::read(file, most)
+        .map_err(std::io::Error::from)
+        .map_err(unread)
 }
 
 /// The code of the protocols the pins in the crate at `root` name: what
@@ -775,7 +776,7 @@ pub fn bounded(path: &Path) -> Result<Vec<u8>, Error> {
 /// and code that is not generated.
 pub fn regenerated(root: &Path) -> Result<Tree, Error> {
     let path = root.join(PINS);
-    let bytes = bounded(&path)?;
+    let bytes = contents(&path)?;
     let text = String::from_utf8(bytes).map_err(|_| Error::Encoding { path: path.clone() })?;
     let pins = read(&text, &path.to_string_lossy())?;
     let sources = sources(&pins, &root.join(PROTOCOLS))?;
