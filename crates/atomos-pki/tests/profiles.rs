@@ -153,7 +153,7 @@ fn the_project_s_chain_says_what_its_profiles_say_and_nothing_else() {
         // Each name once, in lower case, in its order; no subject, the
         // names critical (RFC 5280, 4.2.1.6).
         assert_eq!(
-            leaf.dns_names(),
+            leaf.dns_names().expect("its names"),
             ["gw.office.example.com", "gw.lan.office.example.com"]
         );
         holds(
@@ -520,7 +520,7 @@ fn an_admission_is_what_a_receiver_takes_and_no_more() {
         ("ada", "update:gw")
     );
     let read = Certificate::read_der(&shown).expect("read");
-    assert_eq!(read.uris(), ["update:gw"]);
+    assert_eq!(read.uris().expect("its names"), ["update:gw"]);
     assert_eq!(read.subject_common_name(), None);
     assert_eq!(read.issuer_common_name().as_deref(), Some("ada"));
     holds(
@@ -540,7 +540,7 @@ fn the_pinned_the_signer_s_and_the_world_s_certificates_say_their_profile() {
     let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let pem = key.pem().expect("PEM");
     let pinned = profile::pinned("GW", pem.expose_secret().as_bytes(), NOW).expect("pinned");
-    assert_eq!(pinned.dns_names(), ["gw"]);
+    assert_eq!(pinned.dns_names().expect("its names"), ["gw"]);
     assert!(pinned.certifies(&key));
     assert_eq!(
         (
@@ -766,7 +766,10 @@ fn a_workload_s_svid_names_its_spiffe_id_alone_in_the_project_s_trust_domain() {
         NOW + DAY,
     )
     .expect("an SVID");
-    assert_eq!(svid.uris(), ["spiffe://office.example.com/workload/web"]);
+    assert_eq!(
+        svid.uris().expect("its names"),
+        ["spiffe://office.example.com/workload/web"]
+    );
     assert_eq!(svid.alternative_names(), 1);
     holds(
         &text(&svid),
@@ -904,7 +907,10 @@ fn a_machine_name_of_63_bytes_is_certified_whole() {
         NOW + DAY,
     )
     .expect("a leaf");
-    assert_eq!(leaf.dns_names(), std::slice::from_ref(&host));
+    assert_eq!(
+        leaf.dns_names().expect("its names"),
+        std::slice::from_ref(&host)
+    );
     assert_eq!(leaf.subject_common_name(), None);
 }
 

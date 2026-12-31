@@ -174,7 +174,8 @@ crates/atomos-trusted-list/src/instant.rs	An XML Schema dateTime a trusted list'
 crates/atomos-trusted-list/src/anchors.rs	The anchors' file an image ships and the judgment of an issuer by it -- read from outside (M0.17)
 crates/atomos-xml/src/document.rs	A document as written, which every reader of XML and a signature's canonical form are read from -- read from outside (M0.17)
 crates/atomos-xml/src/canonical.rs	Exclusive XML Canonicalization 1.0, the bytes an XML signature is computed over -- read from outside (M0.17)
-crates/atomos-cryptography/src/certificate.rs	A certificate someone else issued, and a signature someone else made verified by its key -- read from outside (M0.17)
+crates/atomos-cryptography/src/certificate/mod.rs	A certificate someone else issued, and a signature someone else made verified by its key -- read from outside (M0.17)
+crates/atomos-cryptography/src/certificate/request.rs	A certification request someone sends, read with its self-signature verified -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): DNS's wire format, which
 # every crate that speaks DNS reads with (decision 0271) -- a resolver's,

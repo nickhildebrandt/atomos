@@ -505,7 +505,10 @@ fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
         .server(&["telemetry.office.example.com"], now, i64::MAX)
         .expect("issued");
     let leaf = Certificate::read_pem(server.certificate().as_bytes()).expect("the leaf");
-    assert_eq!(leaf.dns_names(), ["telemetry.office.example.com"]);
+    assert_eq!(
+        leaf.dns_names().expect("its names"),
+        ["telemetry.office.example.com"]
+    );
 }
 
 #[test]
