@@ -119,7 +119,7 @@ pub(crate) fn a_network_s_ceilings_have_connections_to_hold(
             None,
             "a network's ceilings hold the connections its clients have forwarded: a route \
              from the network, its clients reaching each other through this machine, or a \
-             link it sends across carries them -- or take the ceilings out",
+             link that names it to cross carries them -- or take the ceilings out",
         ));
     }
     Ok(())
@@ -128,8 +128,8 @@ pub(crate) fn a_network_s_ceilings_have_connections_to_hold(
 /// Whether this machine forwards anything a client of `network` starts: a
 /// route from it, its clients reaching each other through it -- all of
 /// them, or, kept apart, a machine of the project there on what it opens
-/// (Q-492) -- or a link between sites -- which carries every network its
-/// end provides (Q-274), and a network's ceilings reach its provider alone.
+/// (Q-492) -- or a link between sites that names it to cross (Q-274,
+/// realuse-r12-1), which only its provider ends.
 fn forwards_from(config: &Config, network: &Network) -> bool {
     let name = network.name.value.as_str();
     let provides = network.role.value == Role::Provider;
@@ -142,7 +142,11 @@ fn forwards_from(config: &Config, network: &Network) -> bool {
         || crate::openings::hairpins(config)
             .iter()
             .any(|hairpin| hairpin.network == name)
-        || (provides && !config.links.is_empty())
+        || (provides
+            && config
+                .links
+                .iter()
+                .any(|link| link.sends.iter().any(|sent| sent == name)))
 }
 
 fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), Error> {
