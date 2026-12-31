@@ -3,7 +3,7 @@
 //! The path by which this machine's firmware names a disk (decision 0102):
 //! the nodes before the partition's in the boot entry `atomos install`
 //! writes, read from where the kernel keeps the disk in sysfs and laid out
-//! as the firmware lays out its own (UEFI 2.10, section 10.3; EDK2's bus
+//! as the firmware lays out its own (UEFI 2.11, section 10.3; EDK2's bus
 //! drivers, on which HP's firmware builds, as the GUID its own entries
 //! carry shows):
 //!

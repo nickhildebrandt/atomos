@@ -362,7 +362,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     // by an entry for the systemd-boot at its fallback path that hands it
     // nothing, by the disk's path as the firmware names it where the
     // kernel shows it. Technique: state transition -- written, then
-    // written again with every variable read-only. Oracle: UEFI 2.10's
+    // written again with every variable read-only. Oracle: UEFI 2.11's
     // load option and boot order encodings (`atomos_image`).
     use atomos_image::boot_order::{self, VENDOR};
     use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption, Node};

@@ -475,7 +475,7 @@ struct Layout {
 }
 
 /// The sectors one partition holds, from its first to its last, both
-/// included, as its entry stores them (the UEFI Specification 2.10, 5.3.3:
+/// included, as its entry stores them (the UEFI Specification 2.11, 5.3.3:
 /// `StartingLBA` and `EndingLBA`).
 ///
 /// Made only by the one check of a table's partitions, so that an extent is
@@ -562,7 +562,7 @@ impl<'a> Claim<'a> {
 /// Every reason a table would be well-formed and wrong, of a table whose
 /// partitions may lie from the first of `usable` to its last, both
 /// included -- the one check of a table's partitions, of one to be written
-/// and of one read alike (the UEFI Specification 2.10, 5.3.2 and 5.3.3:
+/// and of one read alike (the UEFI Specification 2.11, 5.3.2 and 5.3.3:
 /// each partition inside the usable sectors, its first no later than its
 /// last, and no two of them on one sector): each partition's extent, in
 /// order, or the place of the first that is refused and why.
@@ -786,7 +786,7 @@ pub struct Held {
 /// [`front_bytes`]: the protective MBR, the primary header and the entry
 /// array -- as every common tool writes one: 128 entries of 128 bytes from
 /// the third sector, both checksums holding -- and as the UEFI
-/// Specification 2.10 says a table is valid (5.3.2, 5.3.3): its usable
+/// Specification 2.11 says a table is valid (5.3.2, 5.3.3): its usable
 /// sectors between its own entries and its backup's, and every partition
 /// inside them, its first no later than its last, none on another's
 /// sectors. The checksums say a table is the one its tool wrote; these say
@@ -844,7 +844,7 @@ pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
 
 /// The usable sectors a header says, `(first, last)`, of a table whose
 /// backup header is at `backup`: refused where they begin inside its own
-/// entries, end before they begin (the UEFI Specification 2.10, 5.3.2;
+/// entries, end before they begin (the UEFI Specification 2.11, 5.3.2;
 /// Linux's `is_gpt_valid` refuses the same), or reach into the sectors
 /// right before the backup header, where every common tool writes the
 /// backup's entries and [`Found::written`] writes them.

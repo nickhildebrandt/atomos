@@ -3,7 +3,7 @@
 //! atomos's NV indices in a machine's TPM 2.0, as data: decision 0094's
 //! table of them as one type ([`NvIndex`]), each index's handle, the
 //! attributes it is defined with, its size, and the Name the TPM gives it
-//! (TPM 2.0 Part 1, §16; Part 2, §13.5) -- what every program that defines,
+//! (TPM 2.0 Part 1, §16; Part 2, §13.6) -- what every program that defines,
 //! reads, writes or claims an index holds it to before it acts.
 //!
 //! Linking no TPM library, so that the configuration's claims and the
@@ -313,7 +313,7 @@ impl std::fmt::Display for NvIndex {
 }
 
 /// An NV index's public area as TPM 2.0 lays it out (`TPMS_NV_PUBLIC`,
-/// Part 2, §13.5): what the TPM answers `TPM2_NV_ReadPublic` with, and
+/// Part 2, §13.6): what the TPM answers `TPM2_NV_ReadPublic` with, and
 /// what a definition hands it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NvPublic {

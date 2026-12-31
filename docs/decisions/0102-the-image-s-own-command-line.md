@@ -119,15 +119,17 @@ installer writes its own boot entry, without load options, first.
 - **The disk's whole path, as the firmware names the disk itself** (QA,
   2026-12-17 21:45, a quirk of HP's firmware): HP's firmware deletes at its
   next start an entry it did not make whose path starts at the partition --
-  the short form `efibootmgr` writes, which UEFI 2.10 section 3.1.2 lets the
-  firmware expand -- and puts its own entry first again (the laptop's
-  `Boot0007`, and an earlier entry on 2026-12-09/10). An entry the firmware
-  made through its own menu, by the whole path, stayed. So atomos's entry
-  names the disk from the PCI root bridge down, as EDK2's bus drivers name
-  it -- on which HP's firmware builds: its `Boot0003` carries EDK2's GUID --
-  read from sysfs (`atomos-cli`'s `install::device_path`):
-  `PciRoot(<_UID>)`, a `Pci(<device>,<function>)` for every PCI device on
-  the way, then the disk on its controller -- nothing more on virtio,
+  the short form `efibootmgr` writes, which UEFI 2.11 section 3.1.2, *Load
+  Option Processing*, lets the firmware expand (*amended 2026-12-30*,
+  boottexts: the edition cited was 2.10) -- and puts its own entry first
+  again (the laptop's `Boot0007`, and an earlier entry on 2026-12-09/10).
+  An entry the firmware made through its own menu, by the whole path,
+  stayed. So atomos's entry names the disk from the PCI root bridge down,
+  as EDK2's bus drivers name it -- on which HP's firmware builds: its
+  `Boot0003` carries EDK2's GUID -- read from sysfs (`atomos-cli`'s
+  `install::device_path`): `PciRoot(<_UID>)`, a
+  `Pci(<device>,<function>)` for every PCI device on the way, then the
+  disk on its controller -- nothing more on virtio,
   `NVMe(<namespace>,<EUI-64>)`, `Sata(<port>,0xFFFF,<unit>)` on an AHCI
   controller, or on USB a
   `USB(<port>,<interface>)` for every hub and the disk, with `Unit(<unit>)`

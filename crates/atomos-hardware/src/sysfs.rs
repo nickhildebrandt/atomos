@@ -389,7 +389,7 @@ pub fn device_type(uevent: &str) -> Option<&str> {
 }
 
 /// Whether Secure Boot is there and enforced, as the firmware says it in
-/// the EFI global variables (UEFI 2.10, §3.3).
+/// the EFI global variables (UEFI 2.11, §3.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SecureBoot {

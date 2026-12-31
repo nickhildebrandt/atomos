@@ -114,7 +114,7 @@ fn shaped(index: NvIndex, public: &[u8]) -> bool {
 }
 
 /// The `TPMA_NV` of `public` -- `TPMS_NV_PUBLIC` as the TPM answered it
-/// (TPM 2.0 Part 2, §13.5: after the handle and the name algorithm); none
+/// (TPM 2.0 Part 2, §13.6: after the handle and the name algorithm); none
 /// where the bytes end before it.
 pub(crate) fn attributes(public: &[u8]) -> Option<u32> {
     public
@@ -485,7 +485,7 @@ mod tests {
 
     /// Verifies: REQ-TPM-22. Technique: boundary -- the public area cut at
     /// every length, and one whose policy runs past its end. Oracle:
-    /// specification (TPM 2.0 Part 2, §13.5 `TPMS_NV_PUBLIC`): only a whole
+    /// specification (TPM 2.0 Part 2, §13.6 `TPMS_NV_PUBLIC`): only a whole
     /// public area of the index's handle, algorithm, attributes and size is
     /// of its shape, whatever its policy.
     #[test]
@@ -504,7 +504,7 @@ mod tests {
     /// Verifies: REQ-TPM-22. Technique: partition -- one field of the
     /// public area changed at a time: the handle, the name algorithm, an
     /// attribute other than `TPMA_NV_WRITTEN`, the size; and the policy,
-    /// written or not. Oracle: specification (TPM 2.0 Part 2, §13.5
+    /// written or not. Oracle: specification (TPM 2.0 Part 2, §13.6
     /// `TPMS_NV_PUBLIC`): an index of another handle, algorithm, attribute
     /// or size is of no shape of the index's, whatever its policy and
     /// whether it was written.
