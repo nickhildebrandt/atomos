@@ -12,8 +12,8 @@ use std::path::PathBuf;
 
 use atomos_ci::inputs::{self, Inputs};
 use atomos_ci::machine::Machine;
-use atomos_ci::model::Tier;
 use atomos_ci::plan::{self, Asked, GIB};
+use atomos_task_grammar::model::Tier;
 
 /// A machine of `cores` and `gibibytes`.
 fn machine(cores: usize, gibibytes: u64) -> Machine {

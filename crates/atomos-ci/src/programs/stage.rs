@@ -64,12 +64,12 @@ use crate::process::{Exit, Program};
 
 /// The status of a program that could not be started, as a shell says it
 /// of a command it cannot run.
-pub const NOT_STARTED: u8 = 126;
+pub const NOT_STARTED: u8 = atomos_task_grammar::grammar::UNSTARTED.status;
 
 /// The stage's status where the program passed and left a process running:
 /// the status `timeout(1)` and `env(1)` end with where they themselves
 /// failed, as the stage did, the program having passed.
-pub const LEFT_RUNNING: u8 = 125;
+pub const LEFT_RUNNING: u8 = atomos_task_grammar::grammar::LEFT_RUNNING.status;
 
 /// The signals the stage notes rather than ends by.
 const NOTED: [Signal; 3] = [Signal::INT, Signal::TERM, Signal::HUP];
@@ -110,12 +110,12 @@ pub enum Unstarted {
     Exec(std::io::Error),
 }
 
-/// `cargo xtask __programs enter`, as its tree read it ([`super::ENTER`]):
-/// the program `entered` names started as the module says, and waited for;
-/// the stage's status, the program's but where it left a process running
-/// ([`LEFT_RUNNING`]). Says why on its standard output -- the program's
-/// log -- through `output`, and ends with [`NOT_STARTED`] where the program
-/// is not started.
+/// `cargo xtask __programs enter`, as its tree read it
+/// ([`atomos_task_grammar::programs::ENTER`]): the program `entered` names
+/// started as the module says, and waited for; the stage's status, the
+/// program's but where it left a process running ([`LEFT_RUNNING`]). Says why
+/// on its standard output -- the program's log -- through `output`, and ends
+/// with [`NOT_STARTED`] where the program is not started.
 pub fn enter(entered: &Entered, output: &Output) -> ExitCode {
     let mut child = match started(entered) {
         Ok(child) => child,
@@ -166,7 +166,10 @@ fn started(entered: &Entered) -> Result<std::process::Child, Unstarted> {
     let driver = std::env::current_exe().map_err(Unstarted::Driver)?;
     let environment: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     Ok(Program::new(driver)
-        .args([super::PROGRAMS.name, super::BOND.name])
+        .args([
+            atomos_task_grammar::programs::PROGRAMS.name,
+            atomos_task_grammar::programs::BOND.name,
+        ])
         .arg(std::process::id().to_string())
         .arg("--")
         .args(words)

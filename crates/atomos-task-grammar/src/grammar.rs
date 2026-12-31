@@ -12,9 +12,10 @@
 //!
 //! The tree is one: its root, the stage tiers' verbs and the flags several
 //! commands take are declared here, each command of a module of the driver
-//! beside the work it does, and `atomos-manual-build`'s commands with the
-//! manual's (`crate::task::manual`), so that its help, its surface and
-//! every reading of it are written from one declaration. A flag several
+//! in this crate's module of the same name, and `atomos-manual-build`'s
+//! commands with the manual's ([`crate::manual`]), so that its help, its
+//! surface and every reading of it are written from one declaration, which
+//! both programs link and neither's work. A flag several
 //! commands take is one `static` item they all name (CLI-035). Commands no
 //! person types -- those the driver, `ci/legacy.sh`, cargo or a unit of the
 //! CI's machines start -- begin with `__` and are hidden (CLI-006).
@@ -23,7 +24,7 @@ use atomos_arguments::{
     Argument, Arity, Command, Exit, Flag, Kind, Operand, Order, Program, Relation,
 };
 
-use crate::model::{Kept, Stage};
+use crate::model::{Kept, STAGE_CHOICES};
 
 /// The program's name, as a person types it and as every refusal and the
 /// help write it.
@@ -43,12 +44,12 @@ pub static FAILED: Exit = Exit {
 
 /// Passed in part: the CI's status for a run whose every job ran to its
 /// end and whose every failure was classified by its run, each said
-/// ([`super::CLASSIFIED`], decision 0424 point 4), and the like of each
+/// (decision 0424 point 4), and the like of each
 /// command's help -- something held, unmet or unreadable; the one table of
 /// `docs/cli/standard.md` takes its place with 26-clicontract (roadmap
 /// M3.42).
 pub static PARTLY: Exit = Exit {
-    status: super::CLASSIFIED,
+    status: 2,
     meaning: "if it passed in part: every failure classified and said, or something held, \
               unmet or unreadable",
 };
@@ -61,10 +62,10 @@ pub static USAGE: Exit = Exit {
 };
 
 /// Not whole: the CI's status for a run in which a check did not run
-/// ([`super::INCOMPLETE`], decision 0424 point 4: a skip has its own code),
+/// (decision 0424 point 4: a skip has its own code),
 /// and of a finding that waits for a person.
 pub static FOUND: Exit = Exit {
-    status: super::INCOMPLETE,
+    status: 4,
     meaning: "if it is not whole: a check did not run, or something was found that a person \
               must look at",
 };
@@ -79,7 +80,7 @@ pub static AGAIN: Exit = Exit {
 /// A test program that passed and left a process running, which its stage
 /// ended (`__programs enter`): one status, one meaning, in every command.
 pub static LEFT_RUNNING: Exit = Exit {
-    status: crate::programs::stage::LEFT_RUNNING,
+    status: 125,
     meaning: "if the program passed but left a process running, which was ended and said",
 };
 
@@ -87,7 +88,7 @@ pub static LEFT_RUNNING: Exit = Exit {
 /// round's conditions failed before it, why said (`__programs enter`,
 /// `__programs bond`, `__flakes enter`).
 pub static UNSTARTED: Exit = Exit {
-    status: crate::programs::stage::NOT_STARTED,
+    status: 126,
     meaning: "if the program was not started; why is said",
 };
 
@@ -321,7 +322,7 @@ pub static RECORD: Flag = Flag::long(
 .takes(Argument::new("RUN", Kind::Text).read_as::<String>());
 
 /// `--after-landing`: the tier after landing, run on `develop` after each
-/// move by its runner (`crate::after_landing`): a tier of `test`'s, as the
+/// move by its runner (`atomos_ci::after_landing`): a tier of `test`'s, as the
 /// feature tier is, asked by name.
 pub static AFTER_LANDING: Flag = Flag::long(
     "after-landing",
@@ -331,7 +332,7 @@ pub static AFTER_LANDING: Flag = Flag::long(
 );
 
 /// `--first`: a change's first answer, the tests it affects nearest
-/// first, ended at the first red (`crate::first_answer`).
+/// first, ended at the first red (`atomos_ci::first_answer`).
 pub static FIRST: Flag = Flag::long(
     "first",
     "answer first: check the crates the change affects, run their tests nearest first, and \
@@ -361,14 +362,15 @@ pub static FOR: Flag = Flag::long(
     "for",
     "the stages, or the groups all, compile, workspace and tests, comma-separated",
 )
-.takes(Argument::new("STAGE[,STAGE]...", Kind::Text).read_as::<crate::tools::Scope>());
+.takes(Argument::new("STAGE[,STAGE]...", Kind::Text).read_as::<crate::tools::Stages>());
 
-/// The words of a registry as a choice's list (`Kind::Choice`), each the
-/// one word of its value: the words of the one place a kind is declared --
-/// the pipeline's stages and suites, the harness's claims and topics, the
-/// bench's scenarios, the layout's checks -- and never a list of the
-/// grammar's own, so that a new one needs no line here and a
-/// later change to the registry meets nothing of the grammar.
+/// The words of a list as a choice's list (`Kind::Choice`), each the one
+/// word of its value: a kind's words declared once, beside the commands
+/// that take them -- the pipeline's stages and suites, the harness's
+/// claims and topics, the bench's scenarios, the layout's checks -- and the
+/// driver's registry of the kind, which links the work, held to them word
+/// for word in its order by a test of the driver's, so that what the tree
+/// takes and what the driver reads are one list.
 #[must_use]
 pub const fn choices<const N: usize>(
     words: &'static [&'static str; N],
@@ -384,7 +386,7 @@ pub const fn choices<const N: usize>(
 
 /// The stages `test` and `publish` run alone, where they are named.
 const STAGES: Operand = Operand::new(
-    Argument::choice::<Stage>("STAGE"),
+    Argument::new("STAGE", Kind::Choice(&STAGE_CHOICES)),
     Arity::Any,
     "a stage to run alone, in no tier, as the CI's stage of that name; the whole tier where none \
      is named",
@@ -406,8 +408,8 @@ pub static VALIDATE: Command = Command {
         &crate::restructure::VALIDATE_LAYOUT,
         &crate::schedule::VALIDATE_SCHEDULE,
         &crate::judging::VALIDATE_TIMES,
-        &crate::task::manual::VALIDATE_MANUAL,
-        &crate::task::manual::VALIDATE_COMPLIANCE,
+        &crate::manual::VALIDATE_MANUAL,
+        &crate::manual::VALIDATE_COMPLIANCE,
         &crate::sysroot::VALIDATE_SYSROOT,
     ],
     alone: true,
@@ -563,23 +565,23 @@ pub static BUILD_COVERAGE_GAPS: Command = Command {
 pub static BUILD: Command = Command {
     commands: &[
         &crate::binding::BUILD_BINDING,
-        &crate::task::manual::BUILD_CORPUS,
+        &crate::manual::BUILD_CORPUS,
         &BUILD_COVERAGE_GAPS,
         &crate::derive::BUILD_DERIVED,
-        &crate::task::manual::BUILD_DESKTOP,
+        &crate::manual::BUILD_DESKTOP,
         &crate::features::BUILD_FEATURES,
         &crate::generate::BUILD_GENERATED,
         &crate::bless::BUILD_GOLDEN,
         &crate::restructure::BUILD_BRANCH,
         &crate::restructure::BUILD_LAYOUT,
-        &crate::task::manual::BUILD_MANUAL,
-        &crate::task::manual::BUILD_ORACLES,
+        &crate::manual::BUILD_MANUAL,
+        &crate::manual::BUILD_ORACLES,
         &crate::partition::BUILD_PART_TIMES,
-        &crate::release::programs::BUILD_PROGRAMS,
+        &crate::release::BUILD_PROGRAMS,
         &crate::release::BUILD_RELEASE,
-        &crate::task::manual::BUILD_SEEDS,
-        &crate::task::manual::BUILD_SITE,
-        &crate::task::manual::BUILD_SYSROOT,
+        &crate::manual::BUILD_SEEDS,
+        &crate::manual::BUILD_SITE,
+        &crate::manual::BUILD_SYSROOT,
         &crate::bench::BUILD_SYNTHETIC,
         &crate::unicode::BUILD_UNICODE,
         &crate::schedule::UNITS_BUILT,
@@ -605,7 +607,7 @@ pub static SETUP: Command = Command {
                   lists for the stages named, or for every stage: sudo only for what needs \
                   root. The command beneath lays what a run on this host needs besides.",
     flags: &[&DRY_RUN, &FOR],
-    commands: &[&crate::task::manual::SETUP_CORPUS],
+    commands: &[&crate::manual::SETUP_CORPUS],
     alone: true,
     examples: &[atomos_arguments::Example {
         line: "cargo xtask setup --for fuzz,mutation",
@@ -621,7 +623,7 @@ pub static SETUP: Command = Command {
 
 /// `format [FILE]...`: the lint stage's order written into the files the
 /// change touches, or the files under those named, then rustfmt
-/// (`crate::fix`).
+/// (`atomos_ci::fix`).
 pub static FORMAT: Command = Command {
     description: "Writes into the files the change touches against its base, or the files Git \
                   lists under those named, every order a rule of form holds -- derive order and \
@@ -756,7 +758,7 @@ pub static SUITES: Command = Command {
     shown: false,
     operands: &[
         Operand::new(
-            Argument::choice::<crate::suites::Suite>("SUITE"),
+            Argument::new("SUITE", Kind::Choice(&crate::suites::LISTED_CHOICES)),
             Arity::One,
             "the suite",
         ),
@@ -850,32 +852,32 @@ pub static ROOT: Command = Command {
         &crate::base::BASE,
         &crate::bench::BUDGET,
         &crate::continuous::CAMPAIGN,
-        &crate::task::manual::COMPLIANCE,
+        &crate::manual::COMPLIANCE,
         &crate::adopted::COMPONENT,
         &crate::hardware::headless::NOUN,
-        &crate::task::manual::CORPUS,
+        &crate::manual::CORPUS,
         &crate::judging::DEADLINE,
         &EVIDENCE,
         &crate::fold::FOLD,
         &crate::frametrace::FRAME,
         &crate::judging::HISTORY_NOUN,
-        &crate::task::manual::INTRUSION_RULES,
+        &crate::manual::INTRUSION_RULES,
         &crate::landing::LANDING,
         &crate::frametrace::LATENCY,
         &crate::restructure::LAYOUT,
         &crate::hardware::MACHINE,
-        &crate::task::manual::MANUAL,
-        &crate::task::manual::ORACLE,
-        &crate::task::manual::PROTOCOL,
+        &crate::manual::MANUAL,
+        &crate::manual::ORACLE,
+        &crate::manual::PROTOCOL,
         &crate::release::RELEASE,
         &crate::partition::RUN,
-        &crate::task::manual::RUST_RELEASE,
+        &crate::manual::RUST_RELEASE,
         &crate::bench::SCENARIO,
         &crate::schedule::SCHEDULE,
-        &crate::task::manual::SITE,
+        &crate::manual::SITE,
         &STAGE,
         &SUITE,
-        &crate::task::manual::SYSROOT,
+        &crate::manual::SYSROOT,
         &crate::frametrace::TRACE,
         &crate::hardware::compare::TREND,
         &crate::admission::ACCEPTANCE,
@@ -883,7 +885,7 @@ pub static ROOT: Command = Command {
         &crate::affected::AFFECTED,
         &crate::after_landing::AFTER_LANDING,
         &crate::after_landing::BISECT_TEST,
-        &crate::task::claims::NOUN,
+        &crate::claims::NOUN,
         &CONSERVATION,
         &crate::continuous::CONTINUOUS,
         &crate::control_groups::CONTROL_GROUPS,
@@ -892,7 +894,7 @@ pub static ROOT: Command = Command {
         &crate::judging::DEADLINES,
         &crate::flakes::FLAKES,
         &GATING,
-        &crate::task::manual::GENERATE,
+        &crate::manual::GENERATE,
         &JOB,
         &crate::machine_tests::MACHINE_TESTS,
         &crate::continuous::MUTATION,
@@ -900,10 +902,10 @@ pub static ROOT: Command = Command {
         &crate::programs::PROGRAMS,
         &crate::recipes::RECIPES,
         &crate::release::RELEASE_INTERNAL,
-        &crate::task::manual::SANDBOX,
+        &crate::manual::SANDBOX,
         &SHARES,
         &SUITES,
-        &crate::verdict::program::VERDICT,
+        &crate::verdict::VERDICT,
     ],
     examples: &[
         atomos_arguments::Example {
@@ -930,3 +932,29 @@ pub static PROGRAM: Program = Program {
     usage: USAGE.status,
     exits: EXITS,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::{PROGRAM, choices};
+
+    /// Verifies: M3.221, a choice's words, a list's words in its order (the
+    /// coordinator's design change of 2026-12-27). Technique: boundary --
+    /// no word, one, several. Oracle: specification (each word of the list
+    /// a choice of that one word, in the list's order).
+    #[test]
+    fn a_list_s_words_are_a_choice_word_for_word_in_its_order() {
+        static NONE: [&str; 0] = [];
+        static ONE: [&str; 1] = ["office-cold"];
+        static SEVERAL: [&str; 3] = ["V5", "V6", "V11"];
+        assert_eq!(choices(&NONE), [] as [&[&str]; 0]);
+        assert_eq!(choices(&ONE), [&["office-cold"][..]]);
+        assert_eq!(choices(&SEVERAL), [&["V5"][..], &["V6"][..], &["V11"][..]]);
+    }
+
+    /// Verifies: M3.221, the tree is whole. Technique: the reader's own
+    /// checks of a tree. Oracle: atomos-arguments' `faults`.
+    #[test]
+    fn the_tree_has_no_fault() {
+        assert_eq!(atomos_arguments::faults(&PROGRAM), Vec::<String>::new());
+    }
+}

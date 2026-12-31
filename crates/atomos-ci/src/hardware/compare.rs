@@ -43,13 +43,14 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use atomos_arguments::{Argument, Command, Example, Exit, Flag, Invocation, Kind, Relation};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
 use atomos_quantity_notation::{Notation, Share};
 use atomos_statistics::{Level, differed};
+use atomos_task_grammar::hardware::compare::{AGAIN, REFERENCE};
 
 use super::record::{Row, Verdict};
-use crate::task::grammar::{CANDIDATE, DONE, FAILED, USAGE};
+use crate::task::grammar::CANDIDATE;
 use crate::task::{self, Misread};
 
 /// The confidence of every interval: 99 %, since some hundred figures are
@@ -460,64 +461,6 @@ pub struct Comparison {
     pub again: Option<PathBuf>,
 }
 
-/// `--reference`: the reference's trend.
-static REFERENCE: Flag = Flag::long(
-    "reference",
-    "the reference's trend: the desktop held against, GNOME's frozen records",
-)
-.takes(Argument::new("FILE", Kind::Path));
-
-/// `--again`: a second trend of the candidate's image.
-static AGAIN: Flag = Flag::long(
-    "again",
-    "a second trend of the candidate's image, whose distance from the first is the day's noise",
-)
-.takes(Argument::new("FILE", Kind::Path));
-
-/// A trend that mixes images, or a second trend of another image.
-pub static MIXED_EXIT: Exit = Exit {
-    status: MIXED,
-    meaning: "if a trend mixes images, or the second trend is of another image than the candidate's",
-};
-
-/// A trend that could not be read.
-pub static UNREAD_EXIT: Exit = Exit {
-    status: UNREAD,
-    meaning: "if a trend could not be read",
-};
-
-/// `trend verify`: two trends held against each other.
-pub static VERIFY: Command = Command {
-    description: "Each figure both trends hold for a claim is compared by the Hodges-Lehmann \
-                  estimate and its exact 99 % interval against the figure's least change, \
-                  raised to the candidate's own noise where --again names a second trend of its \
-                  image: better, equal within noise, worse or undecided; a figure one trend \
-                  lacks is said not comparable.",
-    flags: &[&REFERENCE, &CANDIDATE, &AGAIN],
-    relations: &[
-        Relation::AtLeastOne(&[&REFERENCE]),
-        Relation::AtLeastOne(&[&CANDIDATE]),
-    ],
-    examples: &[Example {
-        line: "cargo xtask trend verify --reference gnome.jsonl --candidate atomos.jsonl",
-        says: "atomos's records held against GNOME's, figure by figure",
-    }],
-    exits: &[&DONE, &FAILED, &USAGE, &MIXED_EXIT, &UNREAD_EXIT],
-    ..Command::named(
-        "verify",
-        "Hold one desktop's trend against another's, figure by figure",
-    )
-};
-
-/// The noun `trend`.
-pub static TREND: Command = Command {
-    commands: &[&VERIFY],
-    ..Command::named(
-        "trend",
-        "A machine's records of its claims, held against another desktop's",
-    )
-};
-
 /// The comparison the command `invocation` names asks.
 ///
 /// # Errors
@@ -580,11 +523,11 @@ pub fn rows(path: &Path) -> Result<Vec<Row>, Unread> {
 }
 
 /// The status of a comparison a trend of could not be read: `EX_IOERR`.
-pub const UNREAD: u8 = 74;
+pub const UNREAD: u8 = atomos_task_grammar::hardware::compare::UNREAD_EXIT.status;
 
 /// The status of a comparison of a trend that mixes images, or of a second
 /// trend of another image than the candidate's: `EX_DATAERR`.
-pub const MIXED: u8 = 65;
+pub const MIXED: u8 = atomos_task_grammar::hardware::compare::MIXED_EXIT.status;
 
 /// The images `rows` were recorded on, one unknown where a row names none.
 fn images(rows: &[Row]) -> std::collections::BTreeSet<&str> {

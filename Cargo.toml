@@ -86,6 +86,7 @@ members = [
     "crates/atomos-layout",
     "crates/atomos-xtask",
     "crates/atomos-ci",
+    "crates/atomos-task-grammar",
     "crates/atomos-conformance",
     "crates/atomos-manual-build",
     "crates/atomos-manual-pictures",
@@ -910,6 +911,7 @@ atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", ver
 atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }
 atomos-system-clock = { path = "crates/atomos-system-clock", version = "0.1.0" }
 atomos-mime = { path = "crates/atomos-mime", version = "0.1.0" }
+atomos-task-grammar = { path = "crates/atomos-task-grammar", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-handed = { path = "crates/atomos-test-handed", version = "0.1.0" }
 atomos-test-harness = { path = "crates/atomos-test-harness", version = "0.1.0" }
