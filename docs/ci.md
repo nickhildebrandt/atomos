@@ -206,6 +206,16 @@ own, so that it is never lexed twice (roadmap M0.524). Beside them it
 reads and judges the change, and says what the rules took together and on
 the clock (roadmap M0.576). Every other set's job runs on one, and reads
 the same way.
+Beside `lint/rules` runs `lint/selection`, in every tier of the stage: the affected
+stage's reading of the crates (`atomos_ci::affected::readable`, the one
+the selection makes) asked with no change of the files the index holds.
+The selection reads every crate's sources whatever the change, and
+refuses every selection on a tree where one crate names the repository's
+root or climbs to it rather than naming the paths it reads (M0.27): after
+cut 4 one such test on `develop` left the affected stage and every first
+answer without an answer (2026-12-31). Each such place fails the job at
+its file and line, in the stage 1 of the change that brings it (roadmap
+M0.767, REQ-CI-6245).
 
 **The packages a change touched.** In the commit tier `format/rustfmt`
 judges only the packages the change touched since its base: the run's own
