@@ -16,8 +16,9 @@
 use std::time::{Duration, SystemTime};
 
 use super::entries::{
-    BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, FILE_SYSTEM_ROOM, IO_PRESSURE,
-    MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED, UNIT_RESTARTING,
+    BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, ESP_CARRIED_TWICE,
+    FILE_SYSTEM_ROOM, IO_PRESSURE, MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH,
+    UNIT_FAILED, UNIT_RESTARTING,
 };
 use super::{Exact, Judged, Marked, Observed};
 use crate::status::Verdict;
@@ -205,14 +206,28 @@ pub fn unit_restarting(unit: &str, restarts: Option<u32>) -> Judged {
     Judged::of(&UNIT_RESTARTING, Some(unit), &observed)
 }
 
+/// `esp-carried-twice`: `named` partitions on other disks than the one the
+/// machine started from that carry the GUID of its ESP, as the journal of
+/// the boot holds atomos-init's `esp-guid-on-another-disk` entries -- none
+/// for a boot with no such entry.
+#[must_use]
+pub fn esp_carried_twice(named: Option<usize>) -> Judged {
+    let observed = named
+        .and_then(|named| i64::try_from(named).ok())
+        .map_or(Observed::Unreadable, |named| {
+            Observed::Exact(Exact::whole(named))
+        });
+    Judged::of(&ESP_CARRIED_TWICE, None, &observed)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        backup_late, battery_low, certificate_expiring, clock_offset, esp_carried_twice,
+        file_system_room, io_pressure, memory_pressure, pool_health, pool_room, temperature_high,
+        unit_failed, unit_restarting,
     };
     use crate::runtime::Marked;
     use crate::runtime::entries::{ENTRIES, TEMPERATURE_HIGH, entry};
@@ -364,6 +379,21 @@ mod tests {
         assert_eq!(unit_failed("kea.service", Some("active")).verdict, Fine);
         assert_eq!(unit_restarting("kea.service", Some(2)).verdict, Fine);
         assert_eq!(unit_restarting("kea.service", Some(3)).verdict, Warning);
+    }
+
+    /// Verifies: REQ-BOOT-268. Technique: boundary -- no other carrier, one,
+    /// several, and a journal that could not be read. Oracle: decision 0067
+    /// as amended 2026-12-31: a machine has one ESP, and one partition more
+    /// carrying its GUID is a disk to be looked at.
+    #[test]
+    fn a_partition_on_another_disk_carrying_the_esp_s_guid_is_a_warning_on_the_machine_s_root() {
+        assert_eq!(
+            said(&esp_carried_twice(Some(0))),
+            ("esp-carried-twice", Some("image.root".to_owned()), Fine)
+        );
+        assert_eq!(esp_carried_twice(Some(1)).verdict, Warning);
+        assert_eq!(esp_carried_twice(Some(2)).verdict, Warning);
+        assert_eq!(esp_carried_twice(None).verdict, Unknown);
     }
 
     /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification
@@ -608,6 +638,7 @@ mod tests {
             temperature_high("s", None).expect("an unread sensor is judged"),
             unit_failed("kea.service", None),
             unit_restarting("kea.service", None),
+            esp_carried_twice(None),
         ];
         let evaluated: std::collections::BTreeSet<&str> =
             unread.iter().map(|judged| judged.entry.id).collect();

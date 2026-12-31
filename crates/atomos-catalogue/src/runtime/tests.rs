@@ -266,9 +266,9 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
     use std::time::{Duration, SystemTime};
 
     use super::evaluate::{
-        backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        backup_late, battery_low, certificate_expiring, clock_offset, esp_carried_twice,
+        file_system_room, io_pressure, memory_pressure, pool_health, pool_room, temperature_high,
+        unit_failed, unit_restarting,
     };
     let (numerator, denominator) = match observed {
         Observed::Exact(quantity) => quantity.parts(),
@@ -330,6 +330,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
             "kea.service",
             Some(u32::try_from(whole()).expect("a count")),
         ),
+        "esp_carried_twice" => esp_carried_twice(Some(usize::try_from(whole()).expect("a count"))),
         other => panic!("no evaluator {other}"),
     })
 }

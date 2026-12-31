@@ -77,7 +77,10 @@ const OLDER: &str = "20261212t0000z";
 /// files the root carries for it under `/probe/<act>/` laid in, as an
 /// update writes a version's entries, the UKI copied under each name
 /// `/probe/<act>/ukis` lists, and the entries `/probe/<act>/gone` lists
-/// taken away -- and last the names of the entries and the UKIs on the ESP
+/// taken away, and where `/probe/<act>/broken` is there the verity
+/// partition the root is read through -- the smaller of the device-mapper's
+/// two -- written over with noughts, so that the next start finds no slot
+/// -- and last the names of the entries and the UKIs on the ESP
 /// `atomos-init` mounted at `/efi`. Before them, the shipped
 /// `atomos-trial-generator` run as systemd runs it, with three directories
 /// of its own, its exit status, the units it laid a drop-in over, then
@@ -124,6 +127,16 @@ for act in $ACT; do
       for gone in $($B cat /probe/$act/gone 2>/dev/null); do $B rm "$E/$gone"; done
       $B cp /probe/$act/entries/* $E/ 2>/dev/null
       for uki in $($B cat /probe/$act/ukis 2>/dev/null); do $B cp $U/$($B cat /probe/uki) $U/$uki; done
+      if [ -e /probe/$act/broken ]; then
+        V=
+        for slave in /sys/block/dm-*/slaves/*; do
+          if [ -z "$V" ] || [ "$($B cat $slave/size)" -lt "$($B cat /sys/class/block/$V/size)" ]; then
+            V=${slave##*/}
+          fi
+        done
+        $B dd if=/dev/zero of=/dev/$V bs=65536 conv=fsync 2>/dev/null
+        echo "PROBE broken $V"
+      fi
       ;;
   esac
 done
@@ -137,7 +150,7 @@ $B poweroff -f
 
 /// The files an act of the probe lays in, under `/probe/<act>/` ([`PROBE`]):
 /// the entries it writes, by their names, the names it copies the UKI under,
-/// and the entries it takes away.
+/// the entries it takes away, and whether it breaks the slot.
 pub(super) struct Act {
     /// Its name, as [`ACT`] asks for it.
     name: &'static str,
@@ -147,6 +160,8 @@ pub(super) struct Act {
     ukis: Vec<String>,
     /// The entries taken away.
     gone: Vec<String>,
+    /// Whether the verity partition is written over.
+    broken: bool,
 }
 
 /// A failed update's entries of `version`, as [`Act`] `name` lays them in:
@@ -172,6 +187,7 @@ fn failed_update(name: &'static str, version: &str, before: Option<&str>) -> Act
             ),
         ],
         ukis: vec![format!("{}.efi", atomos_image::disk::version_name(version))],
+        broken: false,
         gone: before.map_or_else(Vec::new, |before| {
             let before = Version::new(before).expect("a version");
             let system = entries::id(before, Kind::System);
@@ -205,6 +221,7 @@ fn cut_while_put_in_place(name: &'static str, with_setup: bool) -> Act {
         },
         ukis: vec![format!("{}.efi", atomos_image::disk::version_name(NEWER))],
         gone: Vec::new(),
+        broken: false,
     }
 }
 
@@ -256,6 +273,7 @@ fn power_cut() -> Act {
             entries::id(older, Kind::Setup),
             entries::id(own, Kind::System),
         ],
+        broken: false,
     }
 }
 
@@ -271,7 +289,48 @@ fn unmend() -> Act {
             "../{}",
             entries::LOADER_CONF.trim_start_matches("loader/")
         )],
+        broken: false,
     }
+}
+
+/// A version marked good put on trial again with the last of its three
+/// tries left (`+1-2`), as [`Act`] `name` lays it in, and its slot broken:
+/// the next start counts that try off and stops before a slot is verified,
+/// so its trial reads the names of an ESP no verified slot points to.
+pub(super) fn last_try_broken(name: &'static str) -> Act {
+    let own = Version::new(VERSION).expect("a version");
+    let system = entries::id(own, Kind::System);
+    Act {
+        name,
+        entries: vec![(
+            format!(
+                "{}+1-2{}",
+                system.trim_end_matches(entries::ENDING),
+                entries::ENDING
+            ),
+            entries::installed(own, Kind::System),
+        )],
+        ukis: Vec::new(),
+        gone: vec![system],
+        broken: true,
+    }
+}
+
+/// The files `acts` lay in under `/probe/` ([`Act`]), each its path in the
+/// root and its text.
+fn laid_by(acts: &[Act]) -> Vec<(String, String)> {
+    let mut texts: Vec<(String, String)> = Vec::new();
+    for act in acts {
+        for (name, text) in &act.entries {
+            texts.push((format!("probe/{}/entries/{name}", act.name), text.clone()));
+        }
+        texts.push((format!("probe/{}/ukis", act.name), lines_of(&act.ukis)));
+        texts.push((format!("probe/{}/gone", act.name), lines_of(&act.gone)));
+        if act.broken {
+            texts.push((format!("probe/{}/broken", act.name), String::new()));
+        }
+    }
+    texts
 }
 
 /// A root whose init is [`PROBE`], with a shell to run it, the `os-release`
@@ -369,15 +428,8 @@ pub(super) fn root_probing_the_entries(parts: &Parts, acts: &[Act]) -> Vec<u8> {
     }
     let uki = format!("{}.efi", atomos_image::disk::version_name(VERSION));
     tree.add("probe/uki", node(0o644, uki.as_bytes())).unwrap();
-    let mut texts: Vec<(String, String)> = Vec::new();
-    for act in acts {
-        for (name, text) in &act.entries {
-            texts.push((format!("probe/{}/entries/{name}", act.name), text.clone()));
-        }
-        texts.push((format!("probe/{}/ukis", act.name), lines_of(&act.ukis)));
-        texts.push((format!("probe/{}/gone", act.name), lines_of(&act.gone)));
-    }
-    for (path, text) in &texts {
+    let laid = laid_by(acts);
+    for (path, text) in &laid {
         tree.add(path, node(0o644, text.as_bytes())).unwrap();
     }
     for directory in ["etc", "proc", "sys", "dev", "run", "tmp", "efi"] {

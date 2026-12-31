@@ -135,6 +135,13 @@ mod installer;
 // PID 1's wait for a USB stick's disk (B4-12): a seam of its own.
 #[path = "qemu/stick.rs"]
 mod stick;
+
+// A disk carrying the GUID of the machine's ESP beside it at power-on:
+// never its ESP, named by PID 1, never written (attack-r42-1; decision
+// 0067, amended 2026-12-31).
+#[path = "qemu/carried_twice.rs"]
+mod carried_twice;
+
 // PCR 7 across Secure Boot's certificate update of 2023, each start's event
 // log replayed and the second start's PCR 7 predicted (archreview-r28,
 // R28-3): a seam of its own.
@@ -1126,6 +1133,8 @@ $B grep ' /proc proc ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "
 $B grep ' /sys sysfs ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE sys_flags inert"
 $B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_flags nosuid"
 $B grep -q ' /efi vfat ' /proc/mounts && echo "PROBE efi mounted" || echo "PROBE efi unmounted"
+echo "PROBE efi_source $($B awk '$2 == "/efi" {print $1}' /proc/mounts)"
+echo "PROBE machine_id $($B cat /etc/machine-id)"
 $B grep ' /run/systemd/overlay-sysroot tmpfs ' /proc/mounts | $B grep -q ' ro,nosuid,nodev,noexec' && echo "PROBE layer_flags inert"
 echo "PROBE layer_mode $($B stat -c %a /run/systemd/overlay-sysroot)"
 $B test -e /run/systemd/overlay-sysroot || echo "PROBE layer unshown"

@@ -467,6 +467,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`ssh-host-key-sealed`](#ssh-host-key-sealed) | `atomos-init` | The machine's SSH host key is sealed to its TPM |
 | [`ssh-host-key-made-anew`](#ssh-host-key-made-anew) | `atomos-init` | The first SSH host key is sealed where a record named another |
 | [`ssh-host-key-unopened`](#ssh-host-key-unopened) | `atomos-init` | The machine's SSH host key did not open, and is kept |
+| [`esp-guid-on-another-disk`](#esp-guid-on-another-disk) | `atomos-init` | Another disk carries the GUID of the machine's ESP |
 | [`instance-listener-misused`](#instance-listener-misused) | `atomos-instance-listener` | The instance channel's listener was given arguments it does not take, and ended |
 | [`instance-listener-not-handed`](#instance-listener-not-handed) | `atomos-instance-listener` | The instance channel's listener was handed no one socket, and ended |
 | [`instance-socket-failed`](#instance-socket-failed) | `atomos-instance-listener` | The instance channel's socket takes no connection, and the listener ended |
@@ -6652,6 +6653,18 @@ The SSH host key sealed on the ESP did not open at this start. It is kept as it 
 ### What to do
 
 Do the next step the entry names, which follows from the cause. Where the state the key was sealed in can come back -- the TPM switched on or put back, Secure Boot's state, the version that sealed it, the file put back where a copy of it is kept -- the start after it serves the machine's key again. Where it cannot -- the TPM cleared or gone, db, dbx or the firmware updated -- no start makes another key while this one is kept: installing the machine anew makes one, to be admitted to the project (`atomos ssh admit`); never roll dbx back, which lets revoked boot programs in again.
+
+## esp-guid-on-another-disk
+
+**Another disk carries the GUID of the machine's ESP.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3276340ee3c1d2343b4380773fc57491`
+
+### What it says
+
+At this start atomos-init found the GUID of the ESP the firmware started from on a partition of another disk than the one the verified system is on, as well as on the machine's own. The GUID is no secret: the firmware's variable is anyone's to read. The machine runs with the ESP of the disk its verified slot is on, and the other partition, which the entry names beside it, is never mounted, read or written (decision 0067, amended 2026-12-31). It is a copy of the machine's disk, or a disk made to pass for it.
+
+### What to do
+
+Find the disk the entry names and take it away, or find out who put it there: a copy of the machine's disk left at its ports, or a disk made to be taken for its own. The runtime catalogue's `esp-carried-twice` judges the machine by it.
 
 ## instance-listener-misused
 

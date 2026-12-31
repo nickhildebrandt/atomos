@@ -8,7 +8,14 @@
 //! M4.276). It says its entries on its standard error, as text, which
 //! journald takes from the stream its unit hands it and shows on the
 //! console as well. As the machine's first process it says what it does in
-//! the kernel's log, before any journal runs, which no message names.
+//! the kernel's log, before any journal runs, which no message names but
+//! one: a partition on another disk carrying the GUID of the machine's ESP
+//! ([`INIT_ESP_GUID_ON_ANOTHER_DISK`]), whose line names its message at its
+//! head after the program's name, `atomos-init: [esp-guid-on-another-disk]
+//! ...`, as journald's reader of the kernel's log takes the name before the
+//! colon for the program (`SYSLOG_IDENTIFIER`) and the rest for its text,
+//! which `atomos_journal::identity` reads the message's name from
+//! (decision 0256 as amended 2026-12-27).
 
 use super::Message;
 use super::declaration::messages;
@@ -156,6 +163,31 @@ messages! {
                  anew makes one, to be admitted to the project (`atomos ssh \
                  admit`); never roll dbx back, which lets revoked boot \
                  programs in again.",
+        finding: None,
+    };
+
+    /// A partition on another disk carries the GUID of the ESP the machine
+    /// started from: named beside the machine's own, and never mounted,
+    /// read or written.
+    INIT_ESP_GUID_ON_ANOTHER_DISK = Message {
+        id: 0x3276_340e_e3c1_d234_3b43_8077_3fc5_7491,
+        name: "esp-guid-on-another-disk",
+        subject: "Another disk carries the GUID of the machine's ESP",
+        explanation: "At this start atomos-init found the GUID of the ESP \
+                      the firmware started from on a partition of another \
+                      disk than the one the verified system is on, as well \
+                      as on the machine's own. The GUID is no secret: the \
+                      firmware's variable is anyone's to read. The machine \
+                      runs with the ESP of the disk its verified slot is on, \
+                      and the other partition, which the entry names beside \
+                      it, is never mounted, read or written (decision 0067, \
+                      amended 2026-12-31). It is a copy of the machine's \
+                      disk, or a disk made to pass for it.",
+        remedy: "Find the disk the entry names and take it away, or find \
+                 out who put it there: a copy of the machine's disk left \
+                 at its ports, or a disk made to be taken for its own. \
+                 The runtime catalogue's `esp-carried-twice` judges the \
+                 machine by it.",
         finding: None,
     };
 }
