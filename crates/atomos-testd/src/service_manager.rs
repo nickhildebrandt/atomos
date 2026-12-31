@@ -13,10 +13,12 @@
 //! - `list STATE PATTERN`: `ListUnitsByPatterns`, a unit's name a line;
 //! - `start NAME`: `StartUnit`, its job waited for to its end (`Job=`);
 //! - `run NAME SECONDS`: a run of the unit's own, begun once no run of it
-//!   is under way or queued, and named once it ended (`Waited=` for each
-//!   state waited out, `InvocationID=`; [`crate::fresh_run`]), within the
-//!   seconds given, a day at most, counted once the bus is reached --
-//!   failing, as `start` does, where its job ended otherwise than `done`;
+//!   is under way or queued and the journal's end was taken, and named
+//!   once it ended (`Waited=` for each run waited out, `Cursor=`, from
+//!   which the run's lines are read by its unit, `InvocationID=`;
+//!   [`crate::fresh_run`]), within the seconds given, a day at most,
+//!   counted once the bus is reached -- failing, as `start` does, where
+//!   its job ended otherwise than `done`;
 //! - `freeze NAME`, `thaw NAME`: `FreezeUnit`, `ThawUnit`, and the
 //!   unit's freezer state after (`FreezerState=`);
 //! - `unit-of PID`: `GetUnitByPIDFD` of the process's pidfd (`Id=`,
@@ -77,6 +79,10 @@ pub(crate) enum Failed {
     /// now.
     #[error("{0:?} from now is past what the clock counts")]
     Uncounted(Duration),
+    /// The journal's end, from which a run of a unit's own is read, could
+    /// not be taken: why, in words.
+    #[error("the journal's end could not be taken before the start: {0}")]
+    Cursor(String),
 }
 
 impl Failed {
@@ -144,22 +150,26 @@ impl Question {
     }
 }
 
-/// `service-manager`, run against the bus at `address`: the answer on
-/// standard output, or why there is none, the refusal's type first.
+/// `service-manager`, run against the bus at `address` and the journal as
+/// `journalctl` reads it: the answer on standard output, or why there is
+/// none, the refusal's type first.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn asked(address: &str, question: &Question) -> Result<(), String> {
-    answered(address, question, &mut |line| println!("{line}"))
-        .map_err(|failed| format!("{}{}", failed.kind(), atomos_error::said(&failed)))
+pub(crate) fn asked(address: &str, journalctl: &str, question: &Question) -> Result<(), String> {
+    answered((address, journalctl), question, &mut |line| {
+        println!("{line}");
+    })
+    .map_err(|failed| format!("{}{}", failed.kind(), atomos_error::said(&failed)))
 }
 
 /// The lines that answer `question`, asked of the manager on the bus at
-/// `address`, each given to `said` as it comes: a run's `Waited=` while
-/// the run is waited out.
+/// `address` -- and of the journal as `journalctl` reads it, for a run's
+/// cursor -- each given to `said` as it comes: a run's `Waited=` while the
+/// run is waited out, and its `Cursor=` before its start.
 fn answered(
-    address: &str,
+    (address, journalctl): (&str, &str),
     question: &Question,
     said: &mut dyn FnMut(String),
 ) -> Result<(), Failed> {
@@ -195,7 +205,7 @@ fn answered(
             ])
         }
         Question::Run(name, within) => {
-            let ran = fresh_run(&mut bus, name, *within, said)?;
+            let ran = fresh_run(&mut bus, (name, *within), journalctl, said)?;
             said(format!(
                 "InvocationID={}",
                 atomos_hexadecimal::encode(&ran.invocation)
@@ -347,10 +357,42 @@ mod tests {
     use super::{Failed, Question, answered, asked};
 
     /// The lines answered to `words`, asked of the manager on the bus at
-    /// `address`, in the order they came.
+    /// `address` and of a journal [`journal`] plays, in the order they
+    /// came.
     fn lines(address: &str, words: &[&str]) -> Result<Vec<String>, Failed> {
+        let (_directory, journalctl) = journal();
+        let (answer, said) = heard((address, &journalctl), words);
+        answer.map(|()| said)
+    }
+
+    /// The answer to `words`, asked of the manager on the bus at `address`
+    /// and of `journalctl`, and the lines said before it, in the order
+    /// they came.
+    fn heard(
+        (address, journalctl): (&str, &str),
+        words: &[&str],
+    ) -> (Result<(), Failed>, Vec<String>) {
         let mut said = Vec::new();
-        answered(address, &arguments(words), &mut |line| said.push(line)).map(|()| said)
+        let answer = answered((address, journalctl), &arguments(words), &mut |line| {
+            said.push(line);
+        });
+        (answer, said)
+    }
+
+    /// The program's answer to `words`, asked as [`lines`] asks them.
+    fn said_to(address: &str, words: &[&str]) -> Result<(), String> {
+        let (_directory, journalctl) = journal();
+        asked(address, &journalctl, &arguments(words))
+    }
+
+    /// `journalctl` played: `--sync` answered, and `--show-cursor` with
+    /// the cursor `s=` and its own count of runs, so that a cursor taken
+    /// twice -- each a synchronisation and a read -- says so.
+    fn journal() -> (tempfile::TempDir, String) {
+        crate::journal::tests::counting(
+            "journalctl",
+            "case \"$*\" in *--show-cursor*) echo \"-- cursor: s=$n\" ;; esac",
+        )
     }
 
     /// The played units that wait for a run of their own: `idle` at rest,
@@ -359,9 +401,14 @@ mod tests {
     /// and a change of another shape said first --, `stuck` in a run that
     /// never ends, `unbegun`, whose start begins no run, `refusing`, a
     /// oneshot whose run fails, `unending`, whose start's run never ends,
-    /// `queued`, at rest but for a start queued before the step's, and
-    /// `restarting`, waiting to be started again.
-    const RUNS: [&str; 8] = [
+    /// `queued`, at rest but for a start queued before the step's,
+    /// `restarting`, waiting to be started again, and `raced`, at rest as
+    /// the step first asks and in a run (3) begun before its second ask,
+    /// once the cursor was taken, and `collected`, at rest and held by
+    /// nothing but the step: unheld, systemd collects it before the start,
+    /// which loads it anew and says its run by `UnitNew` alone, never by
+    /// `PropertiesChanged` (2026-12-27, the restore check's unit).
+    const RUNS: [&str; 10] = [
         "idle.service",
         "busy.service",
         "stuck.service",
@@ -370,6 +417,8 @@ mod tests {
         "unending.service",
         "queued.service",
         "restarting.service",
+        "raced.service",
+        "collected.service",
     ];
 
     /// The job queued for `queued` as the step asks: a start another
@@ -446,15 +495,23 @@ mod tests {
         .expect("a signal")
     }
 
-    /// The Unit interface's properties of `id`, as `GetAll` answers them.
-    fn unit_properties(id: &str) -> Value {
-        let (active, sub, job) = match id {
-            "idle.service" | "unbegun.service" | "refusing.service" | "unending.service" => {
-                ("inactive", "dead", 0)
-            }
-            "queued.service" => ("inactive", "dead", QUEUED),
-            "restarting.service" => ("activating", "auto-restart", 0),
-            _ => ("active", "running", 0),
+    /// The Unit interface's properties of `id`, as `GetAll` answers them
+    /// once it was asked `asked` times before: a unit waited out stands as
+    /// its course left it.
+    fn unit_properties(id: &str, asked: usize) -> Value {
+        let (active, sub, job, run) = match (id, asked) {
+            (
+                "idle.service" | "unbegun.service" | "refusing.service" | "unending.service"
+                | "collected.service",
+                _,
+            )
+            | ("busy.service", 1..)
+            | ("raced.service", 0) => ("inactive", "dead", 0, 1),
+            ("queued.service", 0) => ("inactive", "dead", QUEUED, 1),
+            ("queued.service", _) | ("raced.service", 2..) => ("inactive", "dead", 0, 3),
+            ("raced.service", _) => ("active", "running", 0, 3),
+            ("restarting.service", _) => ("activating", "auto-restart", 0, 1),
+            _ => ("active", "running", 0, 1),
         };
         let drop_ins = Array::new(
             Type::String,
@@ -473,7 +530,7 @@ mod tests {
                 ("DropInPaths".to_owned(), Value::Array(drop_ins)),
             ]
             .into_iter()
-            .chain(course(active, sub, job, 1)),
+            .chain(course(active, sub, job, run)),
         ))
     }
 
@@ -497,8 +554,13 @@ mod tests {
     }
 
     /// What the played manager answers `call`, and the signals it sends
-    /// after, by the call's member and first argument.
-    fn answer_of(call: &Message, sender: &str) -> (Message, Vec<Message>) {
+    /// after, by the call's member and first argument, and by `asked`, how
+    /// often the unit's properties were asked before.
+    fn answer_of(
+        call: &Message,
+        sender: &str,
+        (asked, held): (usize, bool),
+    ) -> (Message, Vec<Message>) {
         let member = call.member().map_or_default(ToString::to_string);
         let body = call.body().unwrap_or_default();
         let first = body.first().and_then(Value::string).unwrap_or_default();
@@ -528,6 +590,7 @@ mod tests {
                 &UnitPath::read(call.path().map_or_default(ToString::to_string).as_str())
                     .and_then(|path| path.name())
                     .unwrap_or_default(),
+                asked,
             )]),
             ("Get", _) => {
                 let property = body.get(1).and_then(Value::string).unwrap_or_default();
@@ -558,15 +621,16 @@ mod tests {
         let unit = UnitPath::read(call.path().map_or_default(ToString::to_string).as_str())
             .and_then(|path| path.name())
             .unwrap_or_default();
-        let after = match (member.as_str(), first) {
-            ("GetAll", _) if unit == "busy.service" => std::iter::once(removed("done"))
-                .chain(stopping(sender, &unit))
+        let after = match (member.as_str(), first, asked) {
+            ("GetAll", _, 0) if unit == "busy.service" => std::iter::once(removed("done"))
+                .chain(stopping(sender, &unit, 1))
                 .collect(),
-            ("GetAll", _) if unit == "queued.service" => queued_run(sender, &unit).into(),
-            ("StartUnit", "restarting.service") => restarted(sender, first, removed("done")),
+            ("GetAll", _, 0) if unit == "queued.service" => queued_run(sender, &unit).into(),
+            ("GetAll", _, 1) if unit == "raced.service" => stopping(sender, &unit, 3).into(),
+            ("StartUnit", "restarting.service", _) => restarted(sender, first, removed("done")),
             // Its run's invocation said at rest first, as systemd 257 says
             // it: never the run's end.
-            ("StartUnit", "unending.service") => vec![
+            ("StartUnit", "unending.service", _) => vec![
                 changed(sender, first, course("inactive", "dead", 7, 2)),
                 changed(sender, first, course("active", "running", 7, 2)),
                 removed("done"),
@@ -574,8 +638,16 @@ mod tests {
             // As systemd 257's system manager said the threat feed's
             // fetcher on its guest: the run's invocation said with the unit
             // still at rest and the job queued, the run begun, its job
-            // ended, and the run ended.
-            ("StartUnit", "idle.service" | "busy.service" | "queued.service") => vec![
+            // ended, and the run ended. `collected` so only where the step
+            // held it (`Ref`): unheld, it was collected and loaded anew by
+            // the start, its run said by `UnitNew` alone, which the step
+            // does not hear -- only its job's end, as any other start's.
+            (
+                "StartUnit",
+                "idle.service" | "busy.service" | "queued.service" | "raced.service"
+                | "collected.service",
+                _,
+            ) if held || first != "collected.service" => vec![
                 changed(sender, first, course("inactive", "dead", 7, 2)),
                 changed(sender, first, course("activating", "start", 7, 2)),
                 changed(sender, first, course("active", "running", 7, 2)),
@@ -583,18 +655,18 @@ mod tests {
                 changed(sender, first, course("inactive", "dead", 0, 2)),
             ],
             // A oneshot's job ends with its run, as the run ended.
-            ("StartUnit", "refusing.service") => vec![
+            ("StartUnit", "refusing.service", _) => vec![
                 changed(sender, first, course("activating", "start", 7, 2)),
                 changed(sender, first, course("failed", "failed", 7, 2)),
                 removed("failed"),
                 changed(sender, first, course("failed", "failed", 0, 2)),
             ],
-            ("StartUnit", "unbegun.service") => vec![
+            ("StartUnit", "unbegun.service", _) => vec![
                 changed(sender, first, course("inactive", "dead", 7, 1)),
                 removed("canceled"),
             ],
-            ("StartUnit", "failing.service") => vec![removed("failed")],
-            ("StartUnit", _) if answer.kind() == Kind::MethodReturn => vec![removed("done")],
+            ("StartUnit", "failing.service", _) => vec![removed("failed")],
+            ("StartUnit", _, _) if answer.kind() == Kind::MethodReturn => vec![removed("done")],
             _ => Vec::new(),
         };
         (answer, after)
@@ -663,15 +735,15 @@ mod tests {
     /// end of a job of another unit's: a change that says its state alone
     /// -- none of the four the step reads --, the run said once more under
     /// way as it stops, waited for once, and ended.
-    fn stopping(sender: &str, unit: &str) -> [Message; 3] {
+    fn stopping(sender: &str, unit: &str, run: u8) -> [Message; 3] {
         [
             changed(
                 sender,
                 unit,
                 [("ActiveState".to_owned(), "deactivating".into())],
             ),
-            changed(sender, unit, course("deactivating", "stop-sigterm", 0, 1)),
-            changed(sender, unit, course("inactive", "dead", 0, 1)),
+            changed(sender, unit, course("deactivating", "stop-sigterm", 0, run)),
+            changed(sender, unit, course("inactive", "dead", 0, run)),
         ]
     }
 
@@ -707,11 +779,33 @@ mod tests {
         );
         let sender = manager.unique_name().to_string();
         std::thread::spawn(move || {
+            let mut asked = std::collections::HashMap::<String, usize>::new();
+            // The units held by a caller (`Ref`), by their object.
+            let mut held = std::collections::HashSet::<String>::new();
             while let Ok(received) = manager.receive(patience) {
                 let Some(call) = received.filter(|call| call.kind() == Kind::MethodCall) else {
                     continue;
                 };
-                let (answer, after) = answer_of(&call, &sender);
+                let times = if call.member().is_some_and(|member| *member == "GetAll") {
+                    let times = asked
+                        .entry(call.path().map_or_default(ToString::to_string))
+                        .or_default();
+                    *times += 1;
+                    *times - 1
+                } else {
+                    0
+                };
+                let object = call.path().map_or_default(ToString::to_string);
+                if call.member().is_some_and(|member| *member == "Ref") {
+                    held.insert(object);
+                }
+                let started = call
+                    .body()
+                    .unwrap_or_default()
+                    .first()
+                    .and_then(Value::string)
+                    .is_some_and(|name| held.contains(UnitPath::of(name).as_ref()));
+                let (answer, after) = answer_of(&call, &sender, (times, started));
                 for signal in before_of(&call, &sender) {
                     let _ = manager.send(&signal, patience);
                 }
@@ -876,25 +970,29 @@ mod tests {
     }
 
     #[test]
-    fn a_run_is_named_only_once_begun_after_the_unit_came_to_rest() {
+    fn a_run_is_named_only_once_begun_after_the_unit_came_to_rest_and_the_cursor() {
         // The race made certain, on a played manager: `busy` is in a run
         // (1) as the step asks, which a start would join; the step waits it
-        // out, says so as it begins to, and names the run its start began
-        // (2). `idle` is at rest, as the manager answers, an older run (9)
-        // said under way before the answer: neither waited for nor named.
-        // Oracle: the manager's words the played manager sends, as systemd
-        // 257 sends them.
+        // out, says so as it begins to, takes the journal's end once it has
+        // ended -- the cursor of the played journal's second run, after its
+        // synchronisation -- and names the run its start began (2). `idle`
+        // is at rest, as the manager answers, an older run (9) said under
+        // way before the answer: neither waited for nor named. Oracle: the
+        // manager's words the played manager sends, as systemd 257 sends
+        // them, and the played journal's count of runs.
         let bus = played();
+        let named = format!("InvocationID={}", "02".repeat(16));
         assert_eq!(
             lines(bus.address(), &["run", RUNS[1], "60"]).expect("named"),
             [
                 format!("Waited={}", "01".repeat(16)),
-                format!("InvocationID={}", "02".repeat(16)),
+                "Cursor=s=2".to_owned(),
+                named.clone(),
             ]
         );
         assert_eq!(
             lines(bus.address(), &["run", RUNS[0], "60"]).expect("named"),
-            [format!("InvocationID={}", "02".repeat(16))]
+            ["Cursor=s=2".to_owned(), named.clone()]
         );
         // `queued` at rest but for a start queued before the step's, which
         // a start would join: the step waits out the job -- naming the run
@@ -905,14 +1003,45 @@ mod tests {
             [
                 format!("Waited={}", "01".repeat(16)),
                 format!("Waited={}", "03".repeat(16)),
-                format!("InvocationID={}", "02".repeat(16)),
+                "Cursor=s=2".to_owned(),
+                named.clone(),
             ]
         );
         // `restarting` waits to be started again: at rest, its start
         // hurries the restart into a run begun at the request, named.
         assert_eq!(
             lines(bus.address(), &["run", RUNS[7], "60"]).expect("named"),
-            [format!("InvocationID={}", "02".repeat(16))]
+            ["Cursor=s=2".to_owned(), named.clone()]
+        );
+        // `raced` is at rest as the step first asks, and in a run (3) once
+        // the cursor was taken -- begun between the two, its first lines
+        // before the cursor: the cursor taken is never said; the run is
+        // waited out, the cursor taken again after it (the played journal's
+        // fourth run), and the run the start began named.
+        assert_eq!(
+            lines(bus.address(), &["run", RUNS[8], "60"]).expect("named"),
+            [
+                format!("Waited={}", "03".repeat(16)),
+                "Cursor=s=4".to_owned(),
+                named,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_unit_nothing_else_holds_is_held_by_the_step_so_that_its_run_is_heard() {
+        // `collected`, at rest and held by nothing but the step: held from
+        // its loading on (`Ref`), the start finds the object the step
+        // listens to, and the run it began is said there and named. Oracle:
+        // the played manager, which collects a unit no caller holds, as
+        // systemd does, and says its next run by `UnitNew` alone.
+        let bus = played();
+        assert_eq!(
+            lines(bus.address(), &["run", RUNS[9], "60"]).expect("named"),
+            [
+                "Cursor=s=2".to_owned(),
+                format!("InvocationID={}", "02".repeat(16))
+            ]
         );
     }
 
@@ -920,8 +1049,7 @@ mod tests {
     fn a_run_not_named_says_what_it_got() {
         let bus = played();
         // A run under way past the deadline: which.
-        let stuck =
-            asked(bus.address(), &arguments(&["run", RUNS[2], "3"])).expect_err("never at rest");
+        let stuck = said_to(bus.address(), &["run", RUNS[2], "3"]).expect_err("never at rest");
         assert_eq!(
             stuck,
             format!(
@@ -931,8 +1059,7 @@ mod tests {
             )
         );
         // A start that began no run: what its job ended as.
-        let unbegun =
-            asked(bus.address(), &arguments(&["run", RUNS[3], "60"])).expect_err("no run");
+        let unbegun = said_to(bus.address(), &["run", RUNS[3], "60"]).expect_err("no run");
         assert_eq!(
             unbegun,
             format!(
@@ -942,8 +1069,7 @@ mod tests {
             )
         );
         // A run begun and never ended by the deadline: which, and how far.
-        let unending =
-            asked(bus.address(), &arguments(&["run", RUNS[5], "3"])).expect_err("never ended");
+        let unending = said_to(bus.address(), &["run", RUNS[5], "3"]).expect_err("never ended");
         assert_eq!(
             unending,
             format!(
@@ -954,16 +1080,31 @@ mod tests {
                 run = "02".repeat(16)
             )
         );
-        // A run named whose start's job failed: named, and failed as
-        // `systemctl start` fails.
-        let mut said = Vec::new();
-        let refused = answered(
-            bus.address(),
-            &arguments(&["run", RUNS[4], "60"]),
-            &mut |line| said.push(line),
-        );
+        // A run named whose start's job failed: named, its cursor said
+        // before the start, and failed as `systemctl start` fails.
+        let (_directory, journalctl) = journal();
+        let (refused, said) = heard((bus.address(), &journalctl), &["run", RUNS[4], "60"]);
         assert!(matches!(refused, Err(Failed::Job(result)) if result == "failed"));
-        assert_eq!(said, [format!("InvocationID={}", "02".repeat(16))]);
+        assert_eq!(
+            said,
+            [
+                "Cursor=s=2".to_owned(),
+                format!("InvocationID={}", "02".repeat(16))
+            ]
+        );
+        // A journal whose end cannot be taken: no start, and why.
+        let (_directory, failing) =
+            crate::journal::tests::counting("journalctl", "echo 'no journal' >&2; exit 1");
+        let (unread, said) = heard((bus.address(), &failing), &["run", RUNS[0], "60"]);
+        let unread = unread.expect_err("no cursor");
+        assert!(said.is_empty(), "{said:?}");
+        let why = atomos_error::said(&unread);
+        assert!(
+            why.starts_with("the journal's end could not be taken before the start: ")
+                && why.contains("--sync exited with exit status: 1")
+                && why.contains("no journal"),
+            "{why}"
+        );
         // Seconds that are no number ask nothing, nor more than a day:
         // the tree refuses them (`command_line`'s refusals).
         for seconds in ["soon", "86401"] {
@@ -981,7 +1122,7 @@ mod tests {
     #[test]
     fn each_refusal_is_said_by_its_type_and_what_failed_by_its_cause() {
         let bus = played();
-        let said = |words: &[&str]| asked(bus.address(), &arguments(words)).expect_err("refused");
+        let said = |words: &[&str]| said_to(bus.address(), words).expect_err("refused");
         assert!(said(&["start", "denied.service"]).starts_with("access-denied: "));
         assert!(said(&["start", "asking.service"]).starts_with("authorisation-required: "));
         assert!(said(&["unit", "absent.service"]).starts_with("no-such-unit: "));
@@ -991,19 +1132,12 @@ mod tests {
             gone.starts_with(&format!("process {} could not be opened: ", i32::MAX)),
             "{gone}"
         );
-        let why = asked(
-            "unix:path=/dev/null/bus",
-            &arguments(&["unit", "a.service"]),
-        )
-        .expect_err("no bus");
+        let why = said_to("unix:path=/dev/null/bus", &["unit", "a.service"]).expect_err("no bus");
         assert!(
             why.starts_with("the system bus could not be reached: "),
             "{why}"
         );
-        assert_eq!(
-            asked(bus.address(), &arguments(&["thaw", "a.service"])),
-            Ok(())
-        );
+        assert_eq!(said_to(bus.address(), &["thaw", "a.service"]), Ok(()));
         assert!(
             atomos_error::said(&Failed::Manager(atomos_systemd_client::Error::Unexpected {
                 method: "GetUnit"
