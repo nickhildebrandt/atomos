@@ -195,6 +195,7 @@ fn assemble_one(
         backup: None,
         services: machine.services,
         vault: machine.vault,
+        boot: machine.boot,
         pools: machine.pools,
         retention: chosen.retention,
         file_cache: chosen.file_cache,

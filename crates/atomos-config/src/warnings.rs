@@ -538,6 +538,19 @@ entries! {
     /// (Q-509): every written `headroom` held.
     POOL_HEADROOM_LOWERED = "pool-headroom-lowered", Reliability, Held(Medium), Configuration, Some("pool"),
         "A pool keeps a written share of itself free, not its medium's";
+    /// `boot.disks: 1` (Q-508, decision 0100): one disk carries the boot
+    /// region, and the machine does not start once it is lost, whatever its
+    /// pools survive -- held on every machine, low where nothing requires
+    /// it redundant and weighed medium where the risk analysis does.
+    BOOT_WITHOUT_REDUNDANCY = "boot-without-redundancy", Reliability, Held(Low), Configuration, None,
+        "One disk carries the boot region, and the machine does not start without it";
+    /// `boot.disks: 1` on a machine whose pools fit that one disk too -- no
+    /// pool, or one pool of one disk (the storage design's §3.1): the boot
+    /// set's weakening and the pool's are one fact, said and acknowledged
+    /// once: low where nothing requires the machine redundant, and weighed
+    /// high, as a pool without integrity is, where the risk analysis does.
+    SINGLE_DISK_MACHINE = "single-disk-machine", Reliability, Held(Low), Configuration, None,
+        "The machine may be one disk: losing it loses the machine and what it keeps";
     /// A dataset's `zfs` block that keeps only some of its metadata twice
     /// (zfs-tuning §10.3).
     DATASET_METADATA_LESS_REDUNDANT = "dataset-metadata-less-redundant", Reliability, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
@@ -950,6 +963,14 @@ entries! {
     /// A machine with fewer network ports than its image recommends.
     BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held(Low), Hardware, None,
         "The machine has fewer network ports than its image recommends";
+    /// A disk of the boot set anybody can take out -- one that carries a
+    /// member of a pool whose configuration says `external: true` -- which
+    /// `atomos install` and atomos Setup refuse until the configuration
+    /// acknowledges that the machine starts from it by design (the storage
+    /// design's §3.4): taken out, the machine's start goes with it, and a
+    /// copy put in its place is started.
+    BOOT_ON_AN_EXTERNAL_DISK = atomos_hardware::EXTERNAL_BOOT, Hardware, Held(Medium), Hardware, None,
+        "A copy of the boot region may be on a disk anybody can take out";
     /// A fact of the machine's hardware an image or a rule needed was
     /// there and could not be read, or said what its writer never writes
     /// (decision 0308's `unread`: detected and warned of, never repaired;

@@ -790,6 +790,13 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "a class's, derived from its entry as it is assembled, never written; a variant is one \
          machine, named by its entry",
     ),
+    (
+        "boot",
+        "the boot set's level, which changes no build step but the image's installation file \
+         and the claim `target:boot_set`: atomos-config's boot-set tests hold every level's \
+         refusals, findings and golden plans, and the QEMU admission tests lay the disks by role \
+         (Q-508)",
+    ),
     ("users", "brought by the users' and the kiosk's factors"),
     (
         "desktop",

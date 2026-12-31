@@ -71,6 +71,9 @@
 //! - [`free`]: the memory a machine has free now, its control group's room
 //!   among it, which `atomos test` sizes how many machines it boots at once
 //!   by;
+//! - [`roles`]: what each disk carries by its role -- the boot region on
+//!   the one to three disks of the boot set alone, a pool's member after it
+//!   or alone -- and how large each member is made;
 //! - [`taken`]: what a virtual machine's host took from it over a span --
 //!   its processors' steal, and the time none of them was accounted --
 //!   which the test daemon says first in every failed answer.
@@ -114,6 +117,7 @@ pub mod parts;
 pub(crate) mod pci;
 pub mod redundancy;
 pub mod requirements;
+pub mod roles;
 pub mod serial;
 pub mod signatures;
 pub mod smbios;
@@ -132,3 +136,11 @@ pub mod vulnerability;
 /// says by this one string, as the installer says a hardware shortfall by
 /// its finding's ([`judged::Dimension::finding`]).
 pub const ERASURE_UNCONFIRMED: &str = "erasure-unconfirmed";
+
+/// The finding a copy of the boot region on a disk anybody can take out
+/// raises, which only a configuration's acknowledgement admits (the storage
+/// design's §3.4; [`roles`]): a disk of the boot set that carries a member
+/// of a pool whose configuration says `external: true`, the machine
+/// starting from it by design. A disk of the boot set alone is never one
+/// -- the installer refuses it, acknowledged or not.
+pub const EXTERNAL_BOOT: &str = "boot-on-an-external-disk";

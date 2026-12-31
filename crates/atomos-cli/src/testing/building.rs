@@ -1277,10 +1277,12 @@ pub(super) mod tests {
             &atomos_image::disk::Layout {
                 sector: atomos_boot_disk::sector::Size::Bytes512,
                 guid: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
-                esp: atomos_boot_disk::gpt::Guid::from_bytes([2; 16]),
-                uki: &built,
-                beside: &updated,
-                system: Some(a_system(&image, &written)),
+                boot: Some(atomos_image::disk::Boot {
+                    esp: atomos_boot_disk::gpt::Guid::from_bytes([2; 16]),
+                    uki: &built,
+                    beside: &updated,
+                    system: Some(a_system(&image, &written)),
+                }),
                 data: Vec::new(),
                 whole: None,
             },

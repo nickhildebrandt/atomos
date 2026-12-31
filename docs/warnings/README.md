@@ -233,6 +233,8 @@ Each held entry's own impact:
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
 | [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | high |
 | [`pool-headroom-lowered`](pool-headroom-lowered.md) | medium |
+| [`boot-without-redundancy`](boot-without-redundancy.md) | low, medium where the risk analysis requires the machine redundant, a weight `risk::judged` keeps |
+| [`single-disk-machine`](single-disk-machine.md) | low, high, as `pool-without-integrity`, where the risk analysis requires the machine or its pool redundant, a weight `risk::judged` keeps |
 | [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | low |
 | [`data-without-backup`](data-without-backup.md) | high |
 | [`backups-held-once`](backups-held-once.md) | medium |
@@ -277,6 +279,7 @@ Each held entry's own impact:
 | [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | medium |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
 | [`scanner-results-open`](scanner-results-open.md) | high |
+| [`boot-on-an-external-disk`](boot-on-an-external-disk.md) | medium |
 
 ## Acknowledging a finding
 
@@ -543,6 +546,8 @@ space of the identifiers here.
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
 | [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | reliability | A pool survives fewer failed disks than the standard | held until acknowledged | pool |
 | [`pool-headroom-lowered`](pool-headroom-lowered.md) | reliability | A pool keeps a written share of itself free, not its medium's | held until acknowledged | pool |
+| [`boot-without-redundancy`](boot-without-redundancy.md) | reliability | One disk carries the boot region, and the machine does not start without it | held until acknowledged | -- |
+| [`single-disk-machine`](single-disk-machine.md) | reliability | The machine may be one disk: losing it loses the machine and what it keeps | held until acknowledged | -- |
 | [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | reliability | A dataset keeps only some of its metadata twice | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
 | [`backups-held-once`](backups-held-once.md) | reliability | The site's backups are held in one copy, here | held until acknowledged | -- |
@@ -623,6 +628,7 @@ space of the identifiers here.
 | [`processor-vulnerable`](processor-vulnerable.md) | the hardware | The processor has a flaw the kernel leaves unmitigated | held until acknowledged | -- |
 | [`memory-readable-after-reset`](memory-readable-after-reset.md) | the hardware | The memory is not encrypted where the processor can encrypt it | held until acknowledged | -- |
 | [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | the hardware | The graphics' driver refuses the GPU while memory is encrypted | held until acknowledged | -- |
+| [`boot-on-an-external-disk`](boot-on-an-external-disk.md) | the hardware | A copy of the boot region may be on a disk anybody can take out | held until acknowledged | -- |
 | [`hardware-unread`](hardware-unread.md) | the hardware | A fact of the machine's hardware could not be read | operational | -- |
 | [`hardware-selection-not-detected`](hardware-selection-not-detected.md) | the hardware | The hardware selection was not detected on the machine that installs it | operational | -- |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | operational | -- |

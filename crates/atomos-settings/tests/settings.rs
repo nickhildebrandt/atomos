@@ -8,7 +8,7 @@
 //! not take — and the round trip, because this file is written by a program and
 //! then read by a person at the worst possible moment.
 
-use atomos_settings::{Address, Bond, Declared, Error, Mode, Pool, Settings, Wiring};
+use atomos_settings::{Address, Bond, Declared, Error, Mode, Pool, Role, Settings, Wiring};
 
 /// A machine with one uplink on a bond of two sockets, one internal network,
 /// and a guest network tagged on the same socket as the internal one.
@@ -40,6 +40,7 @@ fn gateway() -> Settings {
                 tagged: true,
             },
         ],
+        boot: vec!["S3Z8NB0KA12345".to_owned(), "S3Z8NB0KA67890".to_owned()],
         pools: vec![Pool {
             pool: "data".to_owned(),
             disks: vec!["S3Z8NB0KA12345".to_owned(), "S3Z8NB0KA67890".to_owned()],
@@ -278,6 +279,7 @@ fn pooled(serials: &[String], sizes: &[usize]) -> Settings {
         hostname: Some("box".to_owned()),
         bonds: Vec::new(),
         networks: Vec::new(),
+        boot: Vec::new(),
         pools,
         layout: None,
     }
@@ -382,6 +384,7 @@ fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
             4,
         ),
         ("layout: \"\"\n", "layout", 2),
+        ("boot: [S1, \"\"]\n", "boot", 2),
     ] {
         let Err(error) = Settings::read(&bare(rest)) else {
             panic!("{named} empty is not a {named}");
@@ -397,6 +400,86 @@ fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
             atomos_error::said(&error)
         );
     }
+}
+
+#[test]
+fn a_disk_named_twice_in_the_boot_set_is_refused_at_its_second_place() {
+    // Q-508: each disk of the boot set carries one copy of the boot region,
+    // so a disk named twice leaves the set a copy short. Technique: example
+    // at the second naming; oracle: the refusal's place, as every refusal
+    // of the file names the second of two (`Places`).
+    let Err(error) = Settings::read(&bare("boot:\n  - S1\n  - S2\n  - S1\n")) else {
+        panic!("a disk named twice in the boot set");
+    };
+    assert!(
+        matches!(&error.error, Error::BootDiskTwice { disk } if disk == "S1"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(error.position.map(|(at, _)| at), Some(5));
+    // A disk of the boot set that carries a pool's member is named in both:
+    // the boot set and the pool are two roles of one disk.
+    let both = Settings::read(&bare(
+        "boot: [S1, S2]\npools:\n  - pool: data\n    disks: [S1, S2, S3]\n",
+    ))
+    .expect("two roles of one disk");
+    assert_eq!(both.boot, ["S1", "S2"]);
+    // Every disk once, by its roles: the boot set's first, in its order,
+    // then each pool's not among them; a member's number its place in its
+    // pool's list (Technique: example over every combination of roles;
+    // oracle: `Settings::disks`' specification).
+    let roles = Settings::read(&bare(
+        "boot: [S4, S2]\npools:\n  - pool: data\n    disks: [S1, S2]\n  - pool: safe\n    \
+         disks: [S3]\n",
+    ))
+    .expect("settings");
+    let disk = |serial, role| atomos_settings::Disk { serial, role };
+    assert_eq!(
+        roles.disks(),
+        [
+            disk("S4", Role::Boot),
+            disk("S2", Role::BootAndMember(("data", 2))),
+            disk("S1", Role::Member(("data", 1))),
+            disk("S3", Role::Member(("safe", 1))),
+        ]
+    );
+    // What each says of itself: whether it boots, its member, and its roles
+    // in words.
+    let disks = roles.disks();
+    let booted: Vec<bool> = disks.iter().map(|disk| disk.role.boot()).collect();
+    assert_eq!(booted, [true, true, false, false]);
+    let members: Vec<Option<(&str, u32)>> = disks
+        .iter()
+        .map(|disk| disk.role.member().copied())
+        .collect();
+    assert_eq!(
+        members,
+        [
+            None,
+            Some(("data", 2)),
+            Some(("data", 1)),
+            Some(("safe", 1))
+        ]
+    );
+    let words: Vec<String> = disks
+        .iter()
+        .map(|disk| disk.role.said(|&(pool, _)| pool))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            " of the boot set",
+            " of the boot set and of the pool data",
+            " of the pool data",
+            " of the pool safe"
+        ]
+    );
+    assert_eq!(Role::Member(1).map(|number| number + 1), Role::Member(2));
+    assert_eq!(
+        Role::BootAndMember(1).map(|number| number + 1),
+        Role::BootAndMember(2)
+    );
+    assert_eq!(Role::<u32>::Boot.map(|number| number + 1), Role::Boot);
 }
 
 #[test]

@@ -3355,13 +3355,15 @@ pool	data	2	536870912
 ```
 
 The prober reads past it too. `atomos test` makes a disk for each member the
-image does not carry itself: a sparse file in the run's directory of 1 GiB,
-or the least partition and its table where that is more, holding nothing but
-a partition table with one partition, from the first mebibyte to the end, of
-atomos's pool member type and named `<pool>:<n>` -- what the installer
-writes on a disk beside the one that boots
-(`atomos_image::disk::member_disk`) -- and hands it to the image after its
-cards. The machine finds every member there and empty, creates the pool, and
+image does not carry itself: a sparse file in the run's directory as large
+as a boot disk, or the room whose member holds the least partition and its
+tables where that is more, holding nothing but a partition table with one
+partition from the first mebibyte, of atomos's pool member type and named
+`<pool>:<n>`, as large as the installer makes a member of the room the disk
+gives -- rounded down to a gibibyte, less one
+(`atomos_hardware::roles::member`) -- what the installer writes on a disk
+that carries a member alone (`atomos_image::disk::Layout` with no boot
+region) -- and hands it to the image after its cards. The machine finds every member there and empty, creates the pool, and
 its claims `storage:*` are answered on a real pool.
 
 A virtual machine's pools are partitions of its own disk, which the installer

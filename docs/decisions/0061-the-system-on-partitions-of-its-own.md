@@ -371,7 +371,7 @@ Part 3, the installer beside other systems, 2026-12-13: `atomos install
 system under its root hash's UUIDs, slot B `_empty` -- adding their four
 entries to the table it finds, every entry it held kept byte for byte
 (`atomos_boot_disk::gpt::read`, `Found::with`), and atomos's files onto the ESP
-it shares, FAT32 written in place (`atomos_init::esp::shared`): the UKI as
+it shares, FAT32 written in place (`atomos_boot_disk::esp::shared`): the UKI as
 `EFI/atomos/atomos.efi`, the settings, the machine ID where there is none;
 the fallback path only where a UKI of atomos's is there already, which is
 kept as `EFI/atomos/previous.efi`. A configuration with a pool is refused
@@ -453,7 +453,7 @@ Part 3, updates and boot counting, 2026-12-13:
   signed for that version, laid beside the UKI by the build, an
   installation and the writer alike, names its bytes, as nothing signs a
   name. FAT32 holds such a name as
-  a long name beside an alias of its own (`atomos_init::esp::long_names`),
+  a long name beside an alias of its own (`atomos_boot_disk::esp::long_names`),
   written by the build's ESP writer and by `--beside`'s in place, and read
   back by both and by `atomos test`'s reader. *Amended 2026-12-23*
   (above): the version is the moment of the build's locked inputs, in the
@@ -496,6 +496,22 @@ Part 3, updates and boot counting, 2026-12-13:
   another system whose partition stays the same bytes -- compiled here,
   booted on the laptop -- and, since decision 0067, of an update changed
 after it was signed, refused with nothing changed.
+
+The layout by role, 2026-12-28 (block bootset, roadmap M19.30 and
+M19.31): the boot region -- the ESP, both slots and their verity -- is laid
+on the disks of the boot set alone, as many as the image's `boot.disks`
+says, two where it says nothing (Q-508); every other disk of a pool is one
+member partition over the disk, its table showing no boot region
+(`atomos_image::disk::Layout::boot`, `atomos_installer::install::laid_out`).
+Each pool's members are one size, the smallest room among its disks rounded
+down to a gibibyte, less one (`atomos_hardware::roles::member`); the
+installer refuses a copy of the region asked of a disk beyond the boot set's
+number, reads a member-only disk back by its table, and writes a boot entry
+for the boot set's disks alone. The partitions keep their names --
+`atomos-a`, `atomos-a-verity`, `atomos-b`, `atomos-b-verity`, the ESP's
+`EFI System` and each member's `<pool>:<n>` -- where the roadmap row wrote
+`slot-a` and `slot-b`: the names `atomos-init`, the updater and the claims
+find the slots by stay one way.
 
 Still to come: the version
 command, room made at the end of a partition of atomos's own, the

@@ -74,7 +74,7 @@ pub const INSTALLED: &str = "/run/atomos-setup/installed";
 
 /// What is installed: what its image declares, what it needs of a
 /// machine's hardware, its UKI -- with where it was read -- and the system
-/// for every disk's slot A.
+/// for slot A of every disk of the boot set.
 #[derive(Debug, Clone, Copy)]
 pub struct Image<'a> {
     /// What the image declares.
@@ -132,7 +132,7 @@ impl Needs {
 }
 
 /// The settings of the machine installed: where they were read, and their
-/// text, which every disk's ESP carries.
+/// text, which the ESP of every disk of the boot set carries.
 #[derive(Debug, Clone, Copy)]
 pub struct Settings<'a> {
     /// Where they were read.
@@ -287,7 +287,7 @@ pub trait FrontEnd {
 }
 
 /// The disks of an installation, admitted ([`admitted`]): the settings read
-/// and held to the image, with their text, which every disk's ESP carries;
+/// and held to the image, with their text, which every boot disk's ESP carries;
 /// the machine they name; each disk, and what it was admitted as, opened as
 /// it is written ([`install::targets`]); and whose they are.
 #[derive(Debug)]
@@ -538,22 +538,20 @@ pub fn settings_parsed(
     // machine's hardware record, atomos Setup and udev's links show -- and
     // never by what no serial is spelled as: a disk that shows none, which
     // the record names by its kernel's name in brackets.
-    for pool in &read.pools {
-        if let Some(disk) = pool
-            .disks
-            .iter()
-            .find(|disk| !atomos_hardware::serial::is_spelled(disk))
-        {
-            return Err(Error::new(format!(
-                "{}: the disk {disk:?} of the pool {} is named by no serial as udev spells one{} \
-                 -- a disk is named by its serial as the machine's hardware record, atomos \
-                 Setup and udev's links in /dev/disk/by-id show it, and one that shows no \
-                 serial by none",
-                settings.at.display(),
-                pool.pool,
-                spellings(disk)
-            )));
-        }
+    if let Some(disk) = read
+        .disks()
+        .into_iter()
+        .find(|disk| !atomos_hardware::serial::is_spelled(disk.serial))
+    {
+        let of = disk.role.said(|&(pool, _)| pool);
+        return Err(Error::new(format!(
+            "{}: the disk {:?}{of} is named by no serial as udev spells one{} -- a disk is \
+             named by its serial as the machine's hardware record, atomos Setup and udev's \
+             links in /dev/disk/by-id show it, and one that shows no serial by none",
+            settings.at.display(),
+            disk.serial,
+            spellings(disk.serial)
+        )));
     }
     Ok(read)
 }
@@ -600,8 +598,9 @@ fn spellings(disk: &str) -> String {
 }
 
 /// The settings `settings` read ([`settings_parsed`]), held to who names
-/// the machine, to the socket rule and to the pools the image declares, as
-/// `declared` says each ([`crate::install::pools_given`]): the first hold
+/// the machine, to the socket rule, to the boot set and to the pools the
+/// image declares, as `declared` says each ([`crate::install::boot_given`],
+/// [`crate::install::pools_given`]): the first hold
 /// of [`admitted`], and the one `atomos installer write` holds each
 /// machine's settings to before a medium carries them for Setup --
 /// whatever Setup holds them to that needs no disk.
@@ -609,7 +608,7 @@ fn spellings(disk: &str) -> String {
 /// # Errors
 ///
 /// Settings that do not read or do not fit the image, naming where, or
-/// whose disks do not make the pools it declares.
+/// whose disks do not make the boot set and the pools it declares.
 pub fn settings_read(
     settings: Settings<'_>,
     declared: &Declared,
@@ -627,6 +626,7 @@ pub fn settings_read(
         .iter()
         .flat_map(|pool| pool.disks.iter().map(|_| pool.pool.as_str()))
         .collect();
+    crate::install::boot_given(declared, read.boot.len())?;
     crate::install::pools_given(declared, &given)?;
     Ok(read)
 }
@@ -651,10 +651,9 @@ pub fn located(
     output: &Output,
 ) -> Result<BTreeMap<String, PathBuf>, Error> {
     let serials: Vec<&str> = settings
-        .pools
-        .iter()
-        .flat_map(|pool| &pool.disks)
-        .map(String::as_str)
+        .disks()
+        .into_iter()
+        .map(|disk| disk.serial)
         .filter(|serial| !named.contains_key(*serial))
         .collect();
     let mut located = named.clone();

@@ -108,15 +108,17 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     let layout = Layout {
         sector,
         guid: guid(0),
-        esp: guid(1),
-        uki: &built,
-        beside: &beside,
-        system: Some(disk::System {
-            image: &image,
-            verity: &held.partition,
-            held: held.verity,
-            version: BUILT,
-            loader: b"MZ, systemd-boot",
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &built,
+            beside: &beside,
+            system: Some(disk::System {
+                image: &image,
+                verity: &held.partition,
+                held: held.verity,
+                version: BUILT,
+                loader: b"MZ, systemd-boot",
+            }),
         }),
         data: vec![Data {
             name: "data".to_owned(),

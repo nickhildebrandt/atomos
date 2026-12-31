@@ -345,7 +345,7 @@ disk they put in, on any bus — USB, an SD card, Thunderbolt, FireWire, a SATA
 disk plugged in while the machine runs. So whoever marks a member also
 **lists** it, by its partition's GUID, on the ESP the machine boots from:
 `EFI/ATOMOS/members.id`, a line per member, `<pool>:<n> <partition GUID>
-<transport>` — `atomos install` on every disk's ESP, `atomos installer
+<transport>` — `atomos install` on every ESP of the boot set, `atomos installer
 write` on a virtual machine's disk, and `atomos test` for the disks it
 stands in. A member is a partition whose GUID is listed for its pool and number
 **and** whose type and name are what the list says, carried as the list says,
@@ -1206,14 +1206,21 @@ lost, a scrub's end, a checksum error — in the journal, under `zed`.
 
 ### Beside the pools: the system's slots
 
-A pool's partitions are never alone on a boot disk. Every boot disk carries,
-before them, the ESP of 1 GiB and the system's two slots -- system A, verity
-A, system B, verity B, 8 GiB and 256 MiB each -- the same on every disk, as
-copies written by atomos rather than a mirror ([decision
-0061](../decisions/0061-the-system-on-partitions-of-its-own.md), Q-403). So a
-disk of a pool holds 17.5 GiB before the pool's first byte; a virtual
-machine's pool partition, the `capacity` the pool says, comes after them, and
-an installed machine's takes the rest of the disk. On a disk that holds
+The disks of the boot set -- two, mirrored boot, unless the machine's file
+writes `boot.disks` (Q-508) -- carry, before any pool's partition, the ESP of
+1 GiB and the system's two slots -- system A, verity A, system B, verity B,
+8 GiB and 256 MiB each -- the same on every one, as copies written by atomos
+rather than a mirror ([decision
+0061](../decisions/0061-the-system-on-partitions-of-its-own.md) as amended
+2026-12-20, Q-403). So a disk of the boot set holds 17.5 GiB before the
+pool's first byte; every other disk of a pool is its member alone, one
+partition over the disk, and never takes a copy of the boot region. A virtual
+machine's one disk is of its boot set, its pool partitions the `capacity`
+each pool says after the region; an installed machine's members are each of
+one size, the smallest room among the pool's disks rounded down to a
+gibibyte, less one (roadmap M19.31) -- the gibibyte kept back lets a
+replacement a little smaller than the disk it replaces take its place, as
+OpenZFS refuses a replacement smaller than the member it replaces. On a disk that holds
 another system, the slots come from free space or the end of a partition of
 atomos's own, and a pool's partition is never shrunk to make them where it
 holds more than its room and a margin allow

@@ -295,6 +295,8 @@ it is one of a closed set, `block` where it holds others.
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
 | `vault.pin` | removed | none | none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080) |
+| `boot` | part | block | the standard, mirrored boot: two disks of the machine carry the boot region -- the ESP and both slots with their verity -- either of which starts it, and the settings name them by serial (Q-508; decisions 0003 and 0061 as amended 2026-12-20) |
+| `boot.disks` | fact | count | Refused: the block's one field, how many disks carry the boot region: `boot` is written only to depart from the standard's two -- `1`, a single boot disk, held until acknowledged as `boot-without-redundancy`, or as `single-disk-machine` where the machine's pools fit that one disk too; `3`, three-way mirrored boot, a strengthening --; two written, none, and four and more are turned away, and `boot` on `target: vm` is, whose one disk the installer writes (decision 0141) |
 | `pools` | list | list of block | none, and a stateless machine |
 | `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |
 | `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |

@@ -184,6 +184,73 @@ fn persistence_follows_the_pools_and_names_the_target() {
     );
 }
 
+/// A file of one pool `data` of `disks` disks, with one dataset.
+fn with_a_pool_of(disks: u32) -> String {
+    format!(
+        "pools:\n  - name: data\n    disks: {disks}\n    datasets:\n      - name: srv\n        \
+         path: /srv\n"
+    )
+}
+
+#[test]
+fn the_boot_set_is_said_by_its_level_and_where_it_comes_from() {
+    // Requirement: Q-508 and the storage design's §3.1, the boot set's
+    // level among what validate says it decided -- written or the standard
+    // -- and three recommended where a pool survives two of its disks.
+    // Technique: partition -- the standard, each level written, a pool
+    // that survives one and one that survives two, a virtual machine.
+    // Oracle: §3.1's table and its names.
+    let standard = decided("");
+    let said = about(&standard, "boot set");
+    assert_eq!(
+        said.decided,
+        "2 disks, mirrored boot: the machine starts with 1 of them lost"
+    );
+    assert_eq!(
+        said.because,
+        "it is atomos's standard where `boot.disks` is not written (Q-508, decision 0100)"
+    );
+    let single = decided("boot:\n  disks: 1\n");
+    let said = about(&single, "boot set");
+    assert_eq!(
+        said.decided,
+        "1 disk, a single boot disk: the machine does not start once it is lost"
+    );
+    assert_eq!(said.because, "`boot.disks: 1`, line 2 of its file");
+    let three = decided("boot:\n  disks: 3\n");
+    assert_eq!(
+        about(&three, "boot set").decided,
+        "3 disks, three-way mirrored boot: the machine starts with 2 of them lost"
+    );
+    // A pool of two disks survives one: the standard alone.
+    let mirrored = decided(&with_a_pool_of(2));
+    assert!(
+        !about(&mirrored, "boot set").because.contains("recommended"),
+        "{:?}",
+        about(&mirrored, "boot set")
+    );
+    // A pool of four survives two: three boot disks recommended.
+    let four = decided(&with_a_pool_of(4));
+    assert_eq!(
+        about(&four, "boot set").because,
+        "it is atomos's standard where `boot.disks` is not written (Q-508, decision 0100); the \
+         pool data survives 2 of its disks, and `boot.disks: 3` starts the machine as long as \
+         it lives where three of its disks suit -- recommended (the storage design's §3.1)"
+    );
+    // Written, nothing is recommended over it.
+    let written = decided(&format!("boot:\n  disks: 3\n{}", with_a_pool_of(4)));
+    assert_eq!(
+        about(&written, "boot set").because,
+        "`boot.disks: 3`, line 2 of its file"
+    );
+    // A virtual machine's one disk is the hypervisor's to keep.
+    assert!(
+        !decided("target: vm\n")
+            .iter()
+            .any(|decision| decision.about == "boot set")
+    );
+}
+
 #[test]
 fn a_machine_with_a_pool_is_told_its_filesystem_is_zfs_and_one_without_is_told_nothing() {
     let pooled = decided(WITH_A_POOL);
@@ -208,13 +275,17 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("");
     let said = about(&stateless, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
+    // The clarity review r27: an installation without a pool is installed
+    // onto its own disks all the same (C16-f(1), option (a)).
     assert!(
         said.because.ends_with(
             "nothing written while it runs outlives a boot, and atomos Setup creates none when it \
-             installs the machine (Q-370 as amended)"
+             installs the machine (Q-370 as amended), but lays out the disks of its boot set all \
+             the same"
         ),
         "{said:?}"
     );
+    assert!(!said.because.contains("no installer"), "{said:?}");
     assert!(
         said.because
             .contains("declares no pool, so nothing written while it runs outlives a boot"),
@@ -479,6 +550,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "forwarding",
             "persistence",
             "state",
+            "boot set",
             "journal",
             "detail",
             "proprietary",

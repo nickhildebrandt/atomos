@@ -1,8 +1,16 @@
 # A machine installed beside another system by `atomos install --beside`
 # (decision 0061, M8.15): no pool, whose members would be disks of its own,
-# and nothing else to it.
+# and nothing else to it -- one disk, the other system's, its boot set.
 
 target: installation
+
+boot:
+  disks: 1
+
+acknowledge:
+  - warning: single-disk-machine
+    digest: 1d8f3ba292b00b96d5385b0b709983289bf6f77f929bfbdb124bb2ec0499e50e
+    because: it shares the one disk of the machine with another system
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

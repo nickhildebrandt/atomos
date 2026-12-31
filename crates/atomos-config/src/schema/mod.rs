@@ -13,6 +13,7 @@ pub mod address;
 pub mod administrators;
 pub mod backup;
 pub mod bonds;
+pub mod boot;
 pub mod brake;
 pub mod buckets;
 pub mod cache;
@@ -203,6 +204,10 @@ pub struct Config {
     /// How the vault opens (Q-123, Q-405): required once anything needs a
     /// vault, and meaningless before that.
     pub vault: Option<Spanned<vault::Vault>>,
+
+    /// How many disks carry the boot region (Q-508, [`boot`]): absent, two,
+    /// the standard.
+    pub boot: Option<Spanned<boot::Boot>>,
 
     /// Everything persistent: the ZFS pools, and the datasets mounted from
     /// them. More than one is normal: `system` and `backup`, say. None is a
@@ -1531,6 +1536,12 @@ impl Config {
 }
 
 impl Config {
+    /// How many disks carry the machine's boot region ([`boot::level`]).
+    #[must_use]
+    pub fn boot_level(&self) -> atomos_hardware::roles::Level {
+        boot::level(self.boot.as_ref(), self.target.value)
+    }
+
     /// Check that the configuration describes a system that could exist.
     ///
     /// Two levels, in order: every declaration on its own terms, then the file
@@ -1569,6 +1580,7 @@ impl Config {
         if let Some(domain) = &self.domain {
             validate_domain(path, domain)?;
         }
+        boot::validate(path, self.boot.as_ref(), &self.target)?;
         storage::validate(path, &self.pools)?;
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;

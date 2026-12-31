@@ -20,10 +20,10 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::drivers::measured_script;
 use crate::{
-    BEFORE, GUEST_MEMORY, LAPTOP, LOADER_VARIABLES, PROBE, PROJECT, Parts, SMALL_GUEST_MEMORY,
-    STALE, THEIR_ESP, THEIRS, VERSION, WHOLE, add_with_its_libraries, add_with_their_libraries,
-    another_system_s_disk, disk_guest, finished_builds, firmware, guid, one_guest, reported,
-    uki_of, utf_16, vm_disk, with_finished_builds,
+    BEFORE, CHOICES, GUEST_MEMORY, LAPTOP, LOADER_VARIABLES, PROBE, PROJECT, Parts,
+    SMALL_GUEST_MEMORY, STALE, THEIR_ESP, THEIRS, VERSION, WHOLE, add_with_its_libraries,
+    add_with_their_libraries, another_system_s_disk, disk_guest, finished_builds, firmware, guid,
+    one_guest, reported, uki_of, utf_16, vm_disk, with_finished_builds,
 };
 
 /// The project the medium is written of: the laptop's, and a second
@@ -105,10 +105,16 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
         std::fs::read(atomos_testkit::measured::programs().join("atomos"))
             .expect("atomos is readable"),
     );
-    // Each machine installed onto a pool of one disk, as its settings say.
+    // Each machine installed onto one disk, its boot region and its pool on
+    // it, as its settings say.
+    // The finding of a machine of one disk names its pool: acknowledged
+    // by the digest of those facts, as its refusal says to copy.
     let pooled = format!(
-        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    \
-         datasets:\n      - name: srv\n        path: /srv\n"
+        "{CHOICES}file_cache: 50%\nboot:\n  disks: 1\npools:\n  - name: data\n    disks: \
+         1\n    datasets:\n      - name: srv\n        path: /srv\nacknowledge:\n  - warning: \
+         single-disk-machine\n    digest: \
+         3cde5c7336e674cac79d6e668357cf272a1a7f1659e48024d3dba95a40fe973f\n    because: a \
+         test's machine, whose one disk is thrown away with it\n"
     );
     let mut builds = finished_builds(
         parts,
@@ -119,7 +125,7 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
         builds.push((
             format!("project/{machine}.settings.yaml"),
             format!(
-                "hostname: {machine}\npools:\n  - pool: data\n    disks: [{}-1]\n",
+                "hostname: {machine}\nboot: [{0}-1]\npools:\n  - pool: data\n    disks: [{0}-1]\n",
                 machine.to_uppercase()
             )
             .into_bytes(),
