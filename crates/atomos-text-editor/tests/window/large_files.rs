@@ -39,6 +39,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{completed, until_undrained, waited};
 use atomos_syscall_process::random::Seeded;
 use atomos_testkit::timeout::Timeout;
+use atomos_text_editor::consent::Consent;
 use atomos_text_editor::document::{
     Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, SLICE, SLICE_LINES, refusal,
 };
@@ -648,7 +649,11 @@ fn remembered() {
     let syntax = Language::Id(python.clone());
     completed("the read", {
         let document = document.clone();
-        async move { document.load(Some(&syntax)).await }
+        async move {
+            document
+                .load(super::pages::consented(&document), Some(&syntax))
+                .await
+        }
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     in_mode(&page, LargeFileMode::LongLine);
@@ -685,8 +690,13 @@ fn shrunk() {
 
 /// Reads `page`'s document again from its file, and waits until it is.
 fn read_again_from_its_file(page: &Page) {
-    let page = page.clone();
-    completed("the read again", async move { page.reload().await });
+    let document = page.document();
+    let consent = Consent::unchanged(&document)
+        .unwrap_or_else(|| panic!("the document read again holds changes"));
+    completed("the read again", async move {
+        document.reload(consent, None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// Requirement: standard input is weighed as a file is: a line of more
@@ -754,7 +764,12 @@ fn refused_above_the_largest() {
     drained();
     let read = completed("the refusal", {
         let document = document.clone();
-        async move { document.load(None).await.map(|_| ()) }
+        async move {
+            document
+                .load(super::pages::consented(&document), None)
+                .await
+                .map(|_| ())
+        }
     });
     let Err(error) = read else {
         panic!("a file above the largest was read");
@@ -820,8 +835,16 @@ fn read_before_the_layout() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -883,8 +906,16 @@ fn moved_between_frames() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -949,8 +980,16 @@ fn line_end_moved_whole() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -1004,8 +1043,16 @@ fn short_lines_moved_in_bounded_steps() {
             let done = Rc::clone(&done);
             async move {
                 match charset {
-                    None => document.load(None).await,
-                    Some(charset) => document.reload(Some(charset)).await,
+                    None => {
+                        document
+                            .load(super::pages::consented(&document), None)
+                            .await
+                    }
+                    Some(charset) => {
+                        document
+                            .reload(super::pages::consented(&document), Some(charset))
+                            .await
+                    }
                 }
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
                 done.set(true);
@@ -1024,19 +1071,21 @@ fn short_lines_moved_in_bounded_steps() {
     closed_with_fresh_preferences(window);
 }
 
-/// A text of 24,000 characters on its first line and a byte of no
-/// encoding after GtkSourceView's loader's first block, which it reads as
-/// an escape: a line of more than [`LONG_LINE`] characters.
+/// A text of 24,000 characters on its first line, marked UTF-8 by its byte
+/// order mark, and a byte of no UTF-8 after it, which the read shows as its
+/// code (`encoding::Reading::Shown`): a line of more than [`LONG_LINE`]
+/// characters.
 fn escaped_long_line() -> Vec<u8> {
-    let mut contents = b"ascii ".repeat(4000);
+    let mut contents = b"\xef\xbb\xbf".to_vec();
+    contents.extend_from_slice(&b"ascii ".repeat(4000));
     contents.extend_from_slice(b"\ncaf\xe9\n");
     contents
 }
 
 /// Verifies: R12.6. Technique: decision-table. Oracle: specification.
 ///
-/// A text read with escapes -- a byte of no encoding after the loader's
-/// first block (GtkSourceView's `CONVERSION_FALLBACK`) -- is weighed as any
+/// A text read with escapes -- a byte of no UTF-8 in a file its mark says
+/// is UTF-8, shown as its code (`CONVERSION_FALLBACK`) -- is weighed as any
 /// text read: with a line of more than [`LONG_LINE`] characters it is shown
 /// in the large-file mode, its language set aside, whether read again into
 /// a page that highlighted C or opened anew; the read says its escapes.
@@ -1060,10 +1109,16 @@ fn fallback_weighed() {
     std::fs::write(&path, escaped_long_line()).unwrap_or_else(|error| panic!("{}", said(&error)));
     let reading = document.clone();
     let read = completed("the reading again", async move {
-        reading.reload(None).await.map(|_| ())
+        reading
+            .reload(super::pages::consented(&reading), None)
+            .await
+            .map(|_| ())
     });
+    assert!(read.is_ok(), "the text was not read: {read:?}");
     assert!(
-        read.is_err_and(|error| error.matches(sourceview5::FileLoaderError::ConversionFallback)),
+        document.failure().is_some_and(|failure| {
+            failure.matches(sourceview5::FileLoaderError::ConversionFallback)
+        }),
         "the escapes were not said"
     );
     assert_eq!(
@@ -1103,6 +1158,9 @@ fn fallback_weighed() {
 /// -- the character as GtkSourceView's loader writes the byte 0, the escape
 /// `\00` (the test `standard_input_no_encoding_reads_is_said`) --, and the
 /// read says so as the loader's does: no character is lost without a word.
+/// The file carries UTF-8's mark: one with a zero byte and none is no text,
+/// and is not opened (the coordinator's ruling on U+0000 of 2026-12-29); the
+/// mark's three bytes read in Latin-1 are three characters of their own.
 /// GTK's buffer refuses a text holding U+0000; before the review of block
 /// largedocument the step that held one was lost, and its characters
 /// counted all the same. The loader's own read of the file is no reference:
@@ -1111,24 +1169,24 @@ fn fallback_weighed() {
 fn nul_escaped() {
     let scratch = large_scratch();
     let window = window();
-    let (page, _) = opened(&window, scratch.path(), "nul.txt", b"a\0b\nc\n");
+    let (page, _) = opened(&window, scratch.path(), "nul.txt", b"\xef\xbb\xbfa\0b\nc\n");
     let document = page.document();
     let reading = document.clone();
     let read = completed("the reading in Latin-1", async move {
-        reading.reload(Some("ISO-8859-1")).await.map(|_| ())
+        reading
+            .reload(super::pages::consented(&reading), Some("ISO-8859-1"))
+            .await
+            .map(|_| ())
     });
-    assert!(
-        read.is_err_and(|error| error.matches(sourceview5::FileLoaderError::ConversionFallback)),
-        "a character read as an escape was not said"
-    );
+    assert!(read.is_ok(), "the text was not read: {read:?}");
     assert_eq!(
         text_of(&document),
-        "a\\00b\nc",
+        "\u{ef}\u{bb}\u{bf}a\\00b\nc",
         "U+0000 was not read as the loader's escape"
     );
     assert_eq!(
         document.char_count(),
-        7,
+        10,
         "the characters read are not the buffer's"
     );
     assert_eq!(document.charset(), "ISO-8859-1");
@@ -1554,7 +1612,7 @@ fn timed_read(document: &Document) -> Duration {
         let done = Rc::clone(&done);
         async move {
             document
-                .load(None)
+                .load(super::pages::consented(&document), None)
                 .await
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
             done.set(Some(start.elapsed()));
@@ -1873,7 +1931,7 @@ fn opening_measured() {
             let read = Rc::clone(&read);
             async move {
                 document
-                    .load(None)
+                    .load(super::pages::consented(&document), None)
                     .await
                     .unwrap_or_else(|error| panic!("{}", said(&error)));
                 read.set(true);

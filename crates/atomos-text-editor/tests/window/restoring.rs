@@ -53,8 +53,9 @@ use sourceview5::prelude::*;
 
 use self::session_file::{
     BROKEN, FILE_DRAFT, FIRST_DRAFT, LISTED_DRAFT, MISSING_DRAFT, NOTHING_DRAFT, ORPHAN_DRAFT,
-    OTHER_DRAFT, PAGE_DRAFT, SECOND_DRAFT, UNUSED_DRAFT, draft, kept_page, kept_window,
-    offered_at_its_last_change, position_at, read_state, uri, write_state, written_file,
+    OTHER_DRAFT, PAGE_DRAFT, SECOND_DRAFT, UNUSED_DRAFT, broken, draft, kept_page, kept_window,
+    listed, looping_session, offered_at_its_last_change, position_at, read_state, stash, too_large,
+    unreadable_session, uri, write_state, written_file,
 };
 use self::shown::{
     listed_file, listed_recents, mark_at, newest, of_draft, page_of_file, pages, pages_said,
@@ -198,6 +199,10 @@ fn reading_tests() -> Vec<Test> {
         Test::new(
             "a_remnant_s_draft_read_back_is_said_to_be_one_again",
             remnant_restored,
+        ),
+        Test::new(
+            "a_draft_showing_codes_read_back_shows_them_as_codes_again",
+            codes_restored,
         ),
         Test::new(
             "a_read_begun_as_a_draft_is_written_is_not_drafted",
@@ -372,17 +377,7 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
         ),
     ];
     let title = Title::from_str("Listed").unwrap_or_else(|error| panic!("{}", said(&error)));
-    state
-        .drafts
-        .stash(Draft {
-            id: draft(LISTED_DRAFT),
-            title: Some(title),
-            uri: None,
-            stamp: None,
-            stashed: 100,
-            remnant: false,
-        })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    listed(&mut state, LISTED_DRAFT, Some(title), None, 100);
     write_state(kept, &state);
     (first, second)
 }
@@ -495,31 +490,6 @@ fn fingerprint(path: &Path) -> Option<(bool, u64)> {
     std::fs::symlink_metadata(path)
         .ok()
         .map(|metadata| (metadata.is_dir(), metadata.len()))
-}
-
-/// Makes a session file longer than a session can be, without its bytes.
-fn too_large(file: &Path) {
-    let length = u64::try_from(model::LARGEST_FILE + 1).unwrap_or(u64::MAX);
-    std::fs::File::create(file)
-        .and_then(|made| made.set_len(length))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-}
-
-/// Makes a session file that is no JSON.
-fn broken(file: &Path) {
-    written_file(file, BROKEN);
-}
-
-/// Makes a session file that cannot be read: a directory.
-fn unreadable_session(file: &Path) {
-    written_file(&file.join("inside"), b"x");
-}
-
-/// Makes a session file that is a link to itself, which GIO tells as a
-/// broken link: its bytes cannot be read.
-fn looping_session(file: &Path) {
-    std::os::unix::fs::symlink(model::FILE_NAME, file)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// A session file too large, broken, unreadable or whose information
@@ -872,6 +842,7 @@ fn write_remembered(kept: &Path, first: &Path, second: &Path) {
             }),
             stashed: 50,
             remnant: false,
+            codes: false,
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     write_state(kept, &state);
@@ -1044,17 +1015,13 @@ fn recent_opened() {
         ..State::default()
     };
     state.history.visit(&uri(&recent_file), 100);
-    state
-        .drafts
-        .stash(Draft {
-            id: draft(LISTED_DRAFT),
-            title: Title::from_str("Remembered").ok(),
-            uri: None,
-            stamp: None,
-            stashed: 200,
-            remnant: false,
-        })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    listed(
+        &mut state,
+        LISTED_DRAFT,
+        Title::from_str("Remembered").ok(),
+        None,
+        200,
+    );
     write_state(&kept, &state);
     let windows = own(&kept, true, false);
     windows.activate();
@@ -1513,32 +1480,21 @@ fn last_window_restored() {
     session_ended(&windows);
 }
 
-/// Makes a FIFO at `path`: reading it waits until it is written.
-fn made_fifo(path: &Path) {
-    atomos_syscall::fs::mknodat(
-        atomos_syscall::fs::CWD,
-        path,
-        atomos_syscall::fs::FileType::Fifo,
-        atomos_syscall::fs::Mode::from_raw_mode(0o600),
-        0,
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-}
-
-/// Writes `text` into the FIFO at `path` once a reader has opened it:
-/// opened without waiting, it refuses a writer until then.
-fn handed_over(path: &Path, text: &[u8]) {
-    use atomos_syscall::fs::{Mode, OFlags};
-    until("the FIFO handed over", || {
-        atomos_syscall::fs::open(path, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty())
-            .map_err(std::io::Error::from)
-            .and_then(|writer| std::fs::File::from(writer).write_all(text))
-            .is_ok()
-    });
+/// The lock of the draft `id` of the store in `drafts` held by the test
+/// alone: the store still says it holds the draft, and every read of it
+/// waits until the lock is dropped (the store's `.locks/<draft>`).
+fn draft_lock_held(drafts: &Path, id: &str) -> atomos_syscall_process::locked::Locked {
+    let locks = drafts.join(".locks");
+    std::fs::create_dir_all(&locks).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file =
+        atomos_syscall_process::locked::opened(&locks.join(super::draft_name(id).word()), true)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_syscall_process::locked::Locked::exclusive(file)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// A draft whose auto-save delay ends while its document is being read
-/// again -- as the administrator, say, through a slow address -- is not
+/// again -- through a slow address, say -- is not
 /// written: the read's end replaces the text, and asks for the draft due
 /// then; another document's draft, due later, is written.
 fn autosave_waits_for_reading() {
@@ -1715,17 +1671,7 @@ fn full_draft_list() {
         ..State::default()
     };
     for _ in 0..model::MOST_DRAFTS {
-        state
-            .drafts
-            .stash(Draft {
-                id: draft(&glib::uuid_string_random()),
-                title: None,
-                uri: None,
-                stamp: None,
-                stashed: 100,
-                remnant: false,
-            })
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        listed(&mut state, &glib::uuid_string_random(), None, None, 100);
     }
     write_state(&kept, &state);
     let windows = own(&kept, true, false);
@@ -1803,17 +1749,7 @@ fn listed_once_room() {
         .map(|_| glib::uuid_string_random().to_string())
         .collect();
     for id in &ids {
-        state
-            .drafts
-            .stash(Draft {
-                id: draft(id),
-                title: None,
-                uri: None,
-                stamp: None,
-                stashed: 100,
-                remnant: false,
-            })
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        listed(&mut state, id, None, None, 100);
     }
     write_state(&kept, &state);
     let windows = own(&kept, true, false);
@@ -1904,8 +1840,12 @@ fn draft_kept_while_reading() {
     seeded(&drafts, PAGE_DRAFT, &whole);
     let reading = Document::restored(&drafts, PAGE_DRAFT, None, None);
     let restoring = reading.clone();
-    completed("the draft read", async move { restoring.load(None).await })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    completed("the draft read", async move {
+        restoring
+            .load(super::pages::consented(&restoring), None)
+            .await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     let writer = half_read(&reading);
     let writing = reading.clone();
     completed("the write while reading", async move {
@@ -1974,7 +1914,10 @@ fn failed_read(drafts: &Path, folder: &Path) -> Document {
     );
     let loading = failed.clone();
     assert!(
-        completed("the failing read", async move { loading.load(None).await }).is_err(),
+        completed("the failing read", async move {
+            loading.load(super::pages::consented(&loading), None).await
+        })
+        .is_err(),
         "a folder was read as a document"
     );
     assert!(failed.read_failed());
@@ -2135,7 +2078,15 @@ fn remnant_kept() {
     assert!(document.read_failed(), "a folder was read as a document");
     document.set_text("the part read");
     std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A read again would set the text typed aside: asked first, and
+    // Cancel, the default, keeps it.
     activate(&page, "page.retry");
+    let question = super::encodings::alert(&window);
+    assert_eq!(question.default_response().as_deref(), Some("cancel"));
+    respond(&question, "_Cancel");
+    assert_eq!(text_of(&document), "the part read", "Cancel set it aside");
+    activate(&page, "page.retry");
+    respond(&super::encodings::alert(&window), "_Discard");
     until("the read again", || {
         !document.read_failed() && !document.busy()
     });
@@ -2216,17 +2167,18 @@ fn remnant_restored() {
         )],
         ..State::default()
     };
-    state
-        .drafts
-        .stash(Draft {
+    stash(
+        &mut state,
+        Draft {
             id: draft(PAGE_DRAFT),
             title: Title::from_str("gone.txt").ok(),
             uri: Some(uri(&gone)),
             stamp: None,
             stashed: 100,
             remnant: true,
-        })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+            codes: false,
+        },
+    );
     write_state(&kept, &state);
     let windows = own(&kept, true, true);
     windows.activate();
@@ -2256,6 +2208,52 @@ fn remnant_restored() {
         "the remnant opened is no remnant"
     );
     assert_eq!(revealed_banners(&page), [REMNANT_SAID]);
+    session_ended(&windows);
+    fresh_settings();
+}
+
+/// Requirement: M22.706 and the review's finding 2: a draft whose text
+/// shows bytes as their codes, read back at the next start, shows them as
+/// codes again -- the bar, no save by itself, and read-only (the ruling on
+/// U+0000 of 2026-12-29). Technique: state-based testing from a session file as such a
+/// page leaves it, its draft listed with its codes. Oracle: the text read
+/// back, the document's state, and the info bar's page.
+fn codes_restored() {
+    let scratch = scratch();
+    let kept = scratch.path().join("kept");
+    let file = scratch.path().join("coded.txt");
+    written_file(&file, b"\xef\xbb\xbfcaf\xe9\n");
+    draft_at(&drafts_of(&kept), PAGE_DRAFT).write(b"typed caf\\E9\n");
+    let mut state = State {
+        shutdown: true,
+        windows: vec![kept_window(
+            true,
+            vec![kept_page(Some(&file), PAGE_DRAFT, position_at(0, 0), true)],
+        )],
+        ..State::default()
+    };
+    stash(
+        &mut state,
+        Draft {
+            id: draft(PAGE_DRAFT),
+            title: Title::from_str("coded.txt").ok(),
+            uri: Some(uri(&file)),
+            stamp: None,
+            stashed: 100,
+            remnant: false,
+            codes: true,
+        },
+    );
+    write_state(&kept, &state);
+    let windows = own(&kept, true, true);
+    windows.activate();
+    until("the draft restored", || {
+        of_draft(&windows, PAGE_DRAFT)
+            .is_some_and(|document| !document.busy() && text_of(&document) == "typed caf\\E9")
+    });
+    let document = of_draft(&windows, PAGE_DRAFT).unwrap_or_else(|| panic!("no page"));
+    assert!(document.shows_codes(), "the codes restored as text");
+    assert!(!document.read_failed());
     session_ended(&windows);
     fresh_settings();
 }
@@ -2327,12 +2325,11 @@ fn failed_saved_elsewhere() {
     assert!(failed.read_failed(), "the lock lifted");
 }
 
-/// One read at a time: while a page is read, a second read -- again, in
-/// another encoding, as the administrator, from standard input -- or a
-/// save is refused, the actions that read are not offered, and the draft
-/// on disk stays whole, none written meanwhile; once the read ends, they
-/// are offered again, but for Discard Changes, which a draft without a file
-/// never offers.
+/// One read at a time: while a page is read, a second read -- again, or
+/// from standard input -- or a save is refused, the actions that read are
+/// not offered, and the draft on disk stays whole, none written meanwhile;
+/// once the read ends, they are offered again, but for Discard Changes and
+/// Reopen With Encoding, which a draft without a file never offers.
 fn second_read_refused() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
@@ -2344,9 +2341,16 @@ fn second_read_refused() {
     let draft = draft_at(&drafts_of(&kept), &document.draft_id());
     let whole = b"the person's whole text\n".to_vec();
     draft.write(&whole);
+    // The consent of the read refused below, given while the text has
+    // nothing to lose: a busy document refuses before it is looked at.
+    let again = super::pages::consented(&document);
     let restoring = document.clone();
-    completed("the draft read", async move { restoring.load(None).await })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    completed("the draft read", async move {
+        restoring
+            .load(super::pages::consented(&restoring), None)
+            .await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     let reads = || {
         of_type::<gtk::Button>(&page)
             .into_iter()
@@ -2362,12 +2366,21 @@ fn second_read_refused() {
             .collect::<Vec<_>>()
     };
     assert_eq!(reads().len(), atomos_text_editor::page::READS.len());
-    // Each read is offered while the page is idle, Discard Changes not for
-    // a draft without a file.
+    // Each read is offered while the page is idle, Discard Changes and
+    // Reopen With Encoding not for a draft without a file, Retry and Reload
+    // only while their bar shows (the review's finding 4): neither does.
     let offered = || {
         reads().iter().all(|button| {
             button.is_sensitive()
-                != (button.action_name().as_deref() == Some("page.discard-changes"))
+                != matches!(
+                    button.action_name().as_deref(),
+                    Some(
+                        "page.discard-changes"
+                            | "page.reopen-with-encoding"
+                            | "page.retry"
+                            | "page.reload"
+                    )
+                )
         })
     };
     assert!(document.is_draft());
@@ -2389,21 +2402,7 @@ fn second_read_refused() {
     refused(
         "a read again",
         completed("a read again", async move {
-            reading.load(None).await.map(|_| ())
-        }),
-    );
-    let reading = document.clone();
-    refused(
-        "a read in another encoding",
-        completed("a read in another encoding", async move {
-            reading.reload(Some("ISO-8859-1")).await.map(|_| ())
-        }),
-    );
-    let reading = document.clone();
-    refused(
-        "a read as the administrator",
-        completed("a read as the administrator", async move {
-            reading.load_as_administrator().await.map(|_| ())
+            reading.load(again, None).await.map(|_| ())
         }),
     );
     let reading = document.clone();
@@ -2436,10 +2435,9 @@ fn second_read_refused() {
     session_ended(&windows);
 }
 
-/// An empty page without a file read again -- by Retry here, as the
-/// administrator alike -- whose draft is not in yet, the store held by
-/// another meanwhile, is kept in the session written at quit, as a
-/// restored page being read is.
+/// An empty page without a file read again, whose draft is not in yet,
+/// the store held by another meanwhile, is kept in the session written at
+/// quit, as a restored page being read is.
 fn read_again_at_quit() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
@@ -2452,8 +2450,14 @@ fn read_again_at_quit() {
     assert_eq!(document.char_count(), 0);
     // The store held: reading the draft waits until it is let go.
     let held = store_held(&drafts);
-    page.activate_action("page.retry", None)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    glib::spawn_future_local({
+        let document = document.clone();
+        async move {
+            let _ = document
+                .load(super::pages::consented(&document), None)
+                .await;
+        }
+    });
     until("the read begun", || document.loading());
     windows.quit();
     until("the session written at quit", || {
@@ -2478,13 +2482,15 @@ fn read_again_at_quit() {
 fn still_reading() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    // A pipe as the page's file: reading it waits until it is written.
-    let pipe = scratch.path().join("pipe");
-    made_fifo(&pipe);
+    let drafts = drafts_of(&kept);
+    draft_at(&drafts, PAGE_DRAFT).write(b"late text\n");
+    // The draft's own lock held: the store holds the draft, and reading it
+    // waits until the lock is let go.
+    let held = draft_lock_held(&drafts, PAGE_DRAFT);
     let state = State {
         windows: vec![kept_window(
             true,
-            vec![kept_page(Some(&pipe), PAGE_DRAFT, position_at(0, 0), true)],
+            vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
         )],
         ..State::default()
     };
@@ -2509,9 +2515,9 @@ fn still_reading() {
             .any(|page| page.draft.as_str() == PAGE_DRAFT),
         "the page being read was left out"
     );
-    handed_over(&pipe, b"late text\n");
-    // GtkSourceView reads no pipe as a document: the read ends, as failed.
+    drop(held);
     until("the read ended", || !document.busy());
+    assert_eq!(text_of(&document), "late text");
     session_ended(&windows);
 }
 
@@ -2650,28 +2656,15 @@ fn history_forgotten() {
     state
         .history
         .visit(&uri(&scratch.path().join("y.txt")), 200);
-    state
-        .drafts
-        .stash(Draft {
-            id: draft(LISTED_DRAFT),
-            title: Title::from_str("Forgotten").ok(),
-            uri: None,
-            stamp: None,
-            stashed: 300,
-            remnant: false,
-        })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    listed(
+        &mut state,
+        LISTED_DRAFT,
+        Title::from_str("Forgotten").ok(),
+        None,
+        300,
+    );
     let file_s = uri(&scratch.path().join("z.txt"));
-    state
-        .drafts
-        .stash(Draft {
-            id: draft(OTHER_DRAFT),
-            title: None,
-            uri: Some(file_s.clone()),
-            stashed: 400,
-            remnant: false,
-        })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    listed(&mut state, OTHER_DRAFT, None, Some(file_s.clone()), 400);
     write_state(&kept, &state);
     let windows = own(&kept, true, false);
     windows.activate();

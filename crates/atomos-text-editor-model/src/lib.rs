@@ -10,6 +10,9 @@
 //! - which settings a document has: its [`modeline`], the [`editorconfig`]
 //!   files above it, the [`defaults`] of its language and the person's own,
 //!   layered by [`settings`];
+//! - the [`encoding`]s a document is read and saved in, whether a file's
+//!   bytes are text, which encoding they are read in, and what an encoding
+//!   cannot hold of a text;
 //! - what is kept between runs: the [`session`]'s windows and pages, its
 //!   drafts and its recent documents;
 //! - what a person names on the command line ([`arguments`]) and in the
@@ -35,6 +38,7 @@ pub mod arguments;
 pub mod defaults;
 pub mod editing;
 pub mod editorconfig;
+pub mod encoding;
 pub mod gitignore;
 pub mod modeline;
 pub mod path;
