@@ -27,9 +27,9 @@
 
 use atomos_display_scale::Scale;
 use atomos_graphics::Size;
+use atomos_hardware::edid::Edid;
 use atomos_journal::message::compositor::COMPOSITOR_MONITOR_SHOWN;
 use atomos_journal::{Priority, Said};
-use atomos_monitor::edid::Edid;
 use atomos_monitor::{Candidate, Identity};
 use atomos_syscall::drm::DamageClip;
 
@@ -168,7 +168,7 @@ pub fn size_millimetres(connector: &Connector) -> (u32, u32) {
     connector
         .edid
         .as_ref()
-        .and_then(|edid| edid.size_millimetres)
+        .and_then(Edid::size_millimetres)
         .unwrap_or_default()
 }
 
@@ -217,8 +217,9 @@ pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
             taken[cursor] = true;
         }
         // Every connector here has a mode: those without were set aside.
-        let preferred = found.edid.as_ref().and_then(|edid| edid.preferred.as_ref());
-        let mode = atomos_monitor::choose_mode(&found.modes, preferred).unwrap_or_default();
+        let preferred = found.edid.as_ref().and_then(Edid::preferred);
+        let mode =
+            atomos_monitor::choose_mode(&found.modes, preferred.as_ref()).unwrap_or_default();
         let (across, down) = size_millimetres(found);
         let size_millimetres = (across > 0 && down > 0).then_some((across, down));
         heads.push(Head {
@@ -762,8 +763,8 @@ pub fn describe(
 ) -> crate::session::Head {
     let edid = connector.edid.as_ref();
     let model = edid
-        .and_then(|edid| edid.name.clone())
-        .or_else(|| edid.map(|edid| format!("0x{:04x}", edid.product)))
+        .and_then(Edid::product_name)
+        .or_else(|| edid.map(|edid| format!("0x{:04x}", edid.product())))
         .unwrap_or_else(|| connector.name.clone());
     let description = if connector.built_in {
         String::from("Built-in display")
@@ -773,7 +774,7 @@ pub fn describe(
     crate::session::Head {
         name: connector.name.clone(),
         description,
-        make: edid.map_or_else(|| String::from("Unknown"), |edid| edid.manufacturer.clone()),
+        make: edid.map_or_else(|| String::from("Unknown"), Edid::manufacturer),
         model,
         size_millimetres: size_millimetres(connector),
         size: atomos_graphics::Size {
@@ -831,9 +832,9 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 mod tests {
     use atomos_display_scale::Scale;
     use atomos_graphics::{Rect, Size};
+    use atomos_hardware::edid::{Edid, HEADER, read};
     use atomos_journal::Priority;
     use atomos_monitor::Candidate;
-    use atomos_monitor::edid::Edid;
     use atomos_syscall::drm::DamageClip;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
@@ -846,6 +847,42 @@ mod tests {
     use crate::frame_clock::interval_of;
     use crate::kms::cursor::plan::latch_after;
     use crate::scene::region::{MOST_RECTANGLES, Region};
+
+    /// A monitor's EDID, read: made by `manufacturer` (three capitals), its
+    /// product `product` and serial number `serial`, its screen
+    /// `centimetres` across and down, and in its first descriptors a
+    /// display descriptor of each tag and text of `texts` -- `0xfc` its
+    /// name, `0xff` its serial number as text, twelve characters at most.
+    fn edid(
+        manufacturer: [u8; 3],
+        product: u16,
+        serial: u32,
+        centimetres: (u8, u8),
+        texts: &[(u8, &str)],
+    ) -> Edid {
+        let mut block = [0_u8; 128];
+        block[..8].copy_from_slice(&HEADER);
+        // The letters' five bits each: `A` is 1.
+        let [first, second, third] = manufacturer.map(|letter| u16::from(letter - b'A' + 1));
+        block[8..10].copy_from_slice(&((first << 10) | (second << 5) | third).to_be_bytes());
+        block[10..12].copy_from_slice(&product.to_le_bytes());
+        block[12..16].copy_from_slice(&serial.to_le_bytes());
+        // Structure 1.4.
+        block[18..20].copy_from_slice(&[1, 4]);
+        (block[21], block[22]) = centimetres;
+        for (at, &(tag, text)) in texts.iter().enumerate() {
+            let descriptor = &mut block[54 + 18 * at..72 + 18 * at];
+            descriptor[3] = tag;
+            descriptor[5..].fill(b' ');
+            descriptor[5..5 + text.len()].copy_from_slice(text.as_bytes());
+            descriptor[5 + text.len()] = b'\n';
+        }
+        let total = block[..127]
+            .iter()
+            .fold(0_u8, |total, &byte| total.wrapping_add(byte));
+        block[127] = 0_u8.wrapping_sub(total);
+        read(&block).expect("an EDID")
+    }
 
     #[test]
     fn a_frame_is_committed_half_a_refresh_before_its_blank_s_latch() {
@@ -1207,15 +1244,7 @@ mod tests {
         let (heads, _) = plan(&inventory);
         assert_eq!(heads[0].scale.to_string(), "1.2");
         // The kernel's size, quirks applied, comes before the EDID's.
-        inventory.connectors[2].edid = Some(Edid {
-            manufacturer: String::from("BOE"),
-            product: 1,
-            serial: Some(2),
-            serial_text: None,
-            name: None,
-            size_millimetres: Some((344, 194)),
-            preferred: None,
-        });
+        inventory.connectors[2].edid = Some(edid(*b"BOE", 1, 2, (34, 19), &[]));
         let (heads, _) = plan(&inventory);
         assert_eq!(heads[0].scale.to_string(), "1.2");
         assert_eq!(heads[0].identity.manufacturer.as_deref(), Some("BOE"));
@@ -1224,7 +1253,7 @@ mod tests {
         inventory.connectors[2].size_millimetres = (0, 174);
         let (heads, _) = plan(&inventory);
         assert_eq!(heads[0].scale, Scale::ONE);
-        assert_eq!(size_millimetres(&inventory.connectors[2]), (344, 194));
+        assert_eq!(size_millimetres(&inventory.connectors[2]), (340, 190));
         inventory.connectors[2].edid = None;
         assert_eq!(size_millimetres(&inventory.connectors[2]), (0, 0));
     }
@@ -1729,16 +1758,7 @@ mod tests {
         );
         // A desk monitor by its EDID: its name, or its product's number.
         let mut monitor = inventory.connectors[heads[1].connector].clone();
-        let mut edid = Edid {
-            manufacturer: String::from("DEL"),
-            product: 0xa0b1,
-            serial: None,
-            serial_text: None,
-            name: Some(String::from("DELL U2720Q")),
-            size_millimetres: None,
-            preferred: None,
-        };
-        monitor.edid = Some(edid.clone());
+        monitor.edid = Some(edid(*b"DEL", 0xa0b1, 0, (0, 0), &[(0xfc, "DELL U2720Q")]));
         let described = describe(&monitor, &heads[1], (3840, 2160), &timing, 6);
         assert_eq!(described.description, "DELL U2720Q");
         assert_eq!(
@@ -1752,8 +1772,7 @@ mod tests {
                 monitor.name, described.scale
             )
         );
-        edid.name = None;
-        monitor.edid = Some(edid);
+        monitor.edid = Some(edid(*b"DEL", 0xa0b1, 0, (0, 0), &[]));
         let described = describe(&monitor, &heads[1], (3840, 2160), &timing, 6);
         assert_eq!(described.model, "0xa0b1");
         assert_eq!(described.description, "0xa0b1");

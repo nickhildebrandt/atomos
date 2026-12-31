@@ -145,6 +145,7 @@ use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, ImportedBuffer, Renderer, ScanoutBuffer,
     Size,
 };
+use atomos_hardware::edid;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DIRECT_SCANOUT, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
@@ -153,7 +154,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
 };
 use atomos_journal::{Priority, Said};
-use atomos_monitor::{Candidate, edid};
+use atomos_monitor::Candidate;
 use atomos_monotonic::{Monotonic, Now};
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, BufferPlane, Capability, ClientCapability, Commit,

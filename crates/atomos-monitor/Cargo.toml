@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's layout -- modes, rotations, scales, arrangement and primary -- each person's own and the machine's last used, remembered and read back, what a switch of person costs each monitor, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output"
+description = "The monitors of a machine without a device (decision 0341): a monitor known by its EDID as `atomos-hardware` reads it, its mode and scale chosen, a set of monitors recognised by who they are, each set's layout -- modes, rotations, scales, arrangement and primary -- each person's own and the machine's last used, remembered and read back, what a switch of person costs each monitor, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output"
 
 [package.metadata.atomos]
 domain = "desktop/session/compositor"
@@ -30,6 +30,11 @@ version = "1f5167d7627a43e9bed07b1b5a893c12d5d37a87"
 # A monitor's scale, the one type of it, which the compositor draws at
 # (decision 0341).
 atomos-display-scale = { workspace = true }
+# A monitor's EDID -- who made it, which one it is, its size and preferred
+# timing -- read by the one reader of EDIDs, an Apache leaf the compositor
+# and the hardware test harness read with too (CONTRIBUTING section 11: a
+# GPL crate may depend on an Apache one).
+atomos-hardware = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
