@@ -20,6 +20,10 @@ host = "release-tool"
 # D-20261224-1329-2, amending 0103): the PDF lab it links reads a page by
 # the decode helper's PNG decoder. The tool, not the manual it builds.
 licence = "GPL-3.0-or-later"
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+testing-only = ["network"]
 
 [package.metadata.atomos.origin]
 kind = "own"
