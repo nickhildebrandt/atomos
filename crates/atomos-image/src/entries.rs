@@ -274,7 +274,7 @@ pub const SETUP_PROBES: [&str; 2] = [
 /// system entry has a try left, the first entry they take is a Setup entry,
 /// which counts no try and so sorts before them, and systemd-boot starts
 /// Setup unasked -- they pin. The one judge of a pin: the updater's, the
-/// `updates:unpinned` claim's and the hardware harness's.
+/// `updates:unheld` claim's and the hardware harness's.
 #[must_use]
 pub fn unpinned(pattern: &str) -> bool {
     SYSTEM_PROBES

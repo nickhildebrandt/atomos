@@ -845,9 +845,6 @@ pub(crate) enum Scripted {
     /// `updates:units`: every updater unit and every unit it needs is loaded, and the clock set.
     /// 03-claimsrunner2 types it: it calls `bash` or `awk`.
     UpdatesUnits,
-    /// `updates:unpinned`: nothing pins an entry over the newest version. 03-claimsrunner2 types
-    /// it: it calls `bash` or `awk`.
-    UpdatesUnpinned,
     /// `updates:writer`: the writer's instance is confined as written. 03-claimsrunner2 types it:
     /// it calls `bash` or `awk`.
     UpdatesWriter,
@@ -1841,7 +1838,6 @@ impl Scripted {
                 Variable::None,
             ),
             Self::UpdatesUnits => ("updates:units", Carrier::ClaimsRunner2, Variable::None),
-            Self::UpdatesUnpinned => ("updates:unpinned", Carrier::ClaimsRunner2, Variable::None),
             Self::UpdatesWriter => ("updates:writer", Carrier::ClaimsRunner2, Variable::None),
             Self::UpdatesWriterAlone => (
                 "updates:writer_alone",
@@ -1935,7 +1931,7 @@ mod tests {
     /// it that are breaches of it (D-20270101-1950-2, D-20270102-0310-2);
     /// laid on cut 10's top. It only falls: a block that types a family's
     /// claims removes its member and lowers it.
-    const MEMBERS: usize = 251;
+    const MEMBERS: usize = 250;
 
     /// Every member, in the order the enum declares them.
     const ALL: [Scripted; MEMBERS] = [
@@ -2168,7 +2164,6 @@ mod tests {
         Scripted::UpdatesSlot,
         Scripted::UpdatesTrialRestartsByItsReason,
         Scripted::UpdatesUnits,
-        Scripted::UpdatesUnpinned,
         Scripted::UpdatesWriter,
         Scripted::UpdatesWriterAlone,
         Scripted::UpdatesWriterClock,
@@ -2432,28 +2427,27 @@ mod tests {
             Scripted::UpdatesSlot => 226,
             Scripted::UpdatesTrialRestartsByItsReason => 227,
             Scripted::UpdatesUnits => 228,
-            Scripted::UpdatesUnpinned => 229,
-            Scripted::UpdatesWriter => 230,
-            Scripted::UpdatesWriterAlone => 231,
-            Scripted::UpdatesWriterClock => 232,
-            Scripted::UpdatesWriterDevReadOnly => 233,
-            Scripted::UpdatesWriterUnreached => 234,
-            Scripted::UsersDisksRefused => 235,
-            Scripted::UsersGroup => 236,
-            Scripted::UsersId => 237,
-            Scripted::UsersMask => 238,
-            Scripted::UsersRunsAs => 239,
-            Scripted::UsersServiceId => 240,
-            Scripted::VaultAskedOnTheSerialLine => 241,
-            Scripted::VaultClosedBeforeThePools => 242,
-            Scripted::VaultDeviceVaultDataset => 243,
-            Scripted::VaultDeviceVaultOnPool => 244,
-            Scripted::VaultHoldsOnly => 245,
-            Scripted::VaultNetworkNeverWaits => 246,
-            Scripted::VaultNotOpenedFallsBack => 247,
-            Scripted::VaultNotOpenedStopsItself => 248,
-            Scripted::VaultSealedMomentClosed => 249,
-            Scripted::WireguardUp => 250,
+            Scripted::UpdatesWriter => 229,
+            Scripted::UpdatesWriterAlone => 230,
+            Scripted::UpdatesWriterClock => 231,
+            Scripted::UpdatesWriterDevReadOnly => 232,
+            Scripted::UpdatesWriterUnreached => 233,
+            Scripted::UsersDisksRefused => 234,
+            Scripted::UsersGroup => 235,
+            Scripted::UsersId => 236,
+            Scripted::UsersMask => 237,
+            Scripted::UsersRunsAs => 238,
+            Scripted::UsersServiceId => 239,
+            Scripted::VaultAskedOnTheSerialLine => 240,
+            Scripted::VaultClosedBeforeThePools => 241,
+            Scripted::VaultDeviceVaultDataset => 242,
+            Scripted::VaultDeviceVaultOnPool => 243,
+            Scripted::VaultHoldsOnly => 244,
+            Scripted::VaultNetworkNeverWaits => 245,
+            Scripted::VaultNotOpenedFallsBack => 246,
+            Scripted::VaultNotOpenedStopsItself => 247,
+            Scripted::VaultSealedMomentClosed => 248,
+            Scripted::WireguardUp => 249,
         }
     }
 

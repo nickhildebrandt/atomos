@@ -19,6 +19,7 @@
 //! rejoin none
 //! published 5e9a1c0d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2e3 nick 20261213t1200z 1765627500000
 //! pending 20261220t1200z deadline none waited
+//! held "loader/loader.conf on the ESP tells the boot loader to start ..."
 //! ```
 //!
 //! The project and the machine the image was built for, which the
@@ -44,12 +45,17 @@
 //! where there is none -- with the deadline its manifest signs
 //! ([`Pending`]): `none` for a version not marked security-critical, whose
 //! restart waits for a person in front of the machine or an inhibitor as
-//! long as they hold it ([`crate::restart`]); and whether the unit that
+//! long as they hold it ([`crate::restart`]); whether the unit that
 //! waits for that restart runs ([`Waited`]): `waited` where it marked that
 //! it waits, and where it does not -- refused its start, killed, failed and
 //! not yet started again -- `unwaited` with the last words of it the
 //! machine's journal holds of this boot, one quoted value, so that no
-//! version stands written as waiting for a restart nothing waits for.
+//! version stands written as waiting for a restart nothing waits for; and
+//! a `held` line for each state that holds the machine back from its
+//! updates, as the machine says it, one quoted value too
+//! (`crate::held_back`, decision 0067 as amended 2026-12-30): none where
+//! nothing does. Where nothing ships the machine's journal, this is where
+//! an administrator reads the states, and `atomos publish` says each.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -69,8 +75,10 @@ use crate::published::Published;
 /// a form, as none is written before 1.0 (Q-535).
 pub const FIRST_LINE: &str = "atomos-report";
 
-/// The longest report a reader takes: a few hundred bytes are one.
-pub const LARGEST: u64 = 4096;
+/// The longest report a reader takes: a few hundred bytes are one, and
+/// each state that holds the machine back a few hundred more -- the
+/// refused list's said at most as many lines as the writer keeps.
+pub const LARGEST: u64 = 16384;
 
 /// Where the version that runs is in its life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +265,9 @@ pub struct Report {
     pub published: Option<Published>,
     /// The version written and not yet run: none where there is none.
     pub pending: Option<Pending>,
+    /// Each state that holds the machine back from its updates, as the
+    /// machine says it, on one line.
+    pub held: Vec<String>,
 }
 
 /// A version written and not yet run (M9.63).
@@ -375,6 +386,9 @@ impl Report {
                 .as_ref()
                 .map_or_else(|| "none".to_owned(), Pending::text)
         );
+        for held in &self.held {
+            let _ = writeln!(text, "held {}", Foreign::new(held.as_bytes()).quoted());
+        }
         text
     }
 
@@ -403,9 +417,6 @@ pub enum Error {
         /// What was expected there.
         expected: &'static str,
     },
-    /// More than its lines.
-    #[error("the machine's report goes on after its last line")]
-    Longer,
 }
 
 /// The report `bytes` hold.
@@ -413,25 +424,12 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`] for anything that is not every line in its one way of being
-/// written, in order, and nothing after them.
+/// written, in order, and nothing after them but `held` lines.
 pub fn read(bytes: &[u8]) -> Result<Report, Error> {
     let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    // Line `number`, from one, whole and beginning with `key` and a space:
-    // what follows, and the refusal of it as not `expected`.
-    let line = |number: usize, key: &str, expected: &'static str| {
-        let refused = || Error::Line {
-            line: number,
-            expected,
-        };
-        lines
-            .get(number - 1)
-            .and_then(|line| line.strip_suffix('\n'))
-            .and_then(|whole| whole.strip_prefix(key))
-            .and_then(|rest| rest.strip_prefix(' '))
-            .map(|value| (value, refused()))
-            .ok_or_else(refused)
-    };
+    let line =
+        |number: usize, key: &str, expected: &'static str| line_of(&lines, number, (key, expected));
     if lines.first() != Some(&format!("{FIRST_LINE}\n").as_str()) {
         return Err(Error::Name);
     }
@@ -501,9 +499,7 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
          <moment>|none waited|unwaited <what the wait said last>`",
     )?;
     let pending = crate::published::none_or(pending, Pending::read, refused)?;
-    if lines.len() > 11 {
-        return Err(Error::Longer);
-    }
+    let held = held_from(&lines, 12)?;
     Ok(Report {
         project,
         machine,
@@ -515,7 +511,54 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         rejoin,
         published,
         pending,
+        held,
     })
+}
+
+/// Line `number` of `lines`, from one, whole and beginning with `key` and a
+/// space: what follows, and the refusal of it as not `expected`.
+fn line_of<'a>(
+    lines: &[&'a str],
+    number: usize,
+    (key, expected): (&str, &'static str),
+) -> Result<(&'a str, Error), Error> {
+    let refused = || Error::Line {
+        line: number,
+        expected,
+    };
+    lines
+        .get(number - 1)
+        .and_then(|line| line.strip_suffix('\n'))
+        .and_then(|whole| whole.strip_prefix(key))
+        .and_then(|rest| rest.strip_prefix(' '))
+        .map(|value| (value, refused()))
+        .ok_or_else(refused)
+}
+
+/// The `held` lines of `lines` from line `first`, from one, to the end:
+/// each one quoted value, in its one quoted form, of a text not empty -- a
+/// line reads back only as it is written again.
+///
+/// # Errors
+///
+/// [`Error::Line`] for the first line that is no such `held` line.
+fn held_from(lines: &[&str], first: usize) -> Result<Vec<String>, Error> {
+    (first..=lines.len())
+        .map(|number| {
+            let (held, refused) = line_of(
+                lines,
+                number,
+                (
+                    "held",
+                    "a state that holds the machine back, `held <what>`, or the report's end",
+                ),
+            )?;
+            unquoted(held)
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .filter(|text| !text.is_empty() && Foreign::new(text.as_bytes()).quoted() == held)
+                .ok_or(refused)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -537,6 +580,7 @@ mod tests {
             rejoin: Rejoin::None,
             published: None,
             pending: None,
+            held: Vec::new(),
         }
     }
 
@@ -548,6 +592,41 @@ mod tests {
                 at: jiff::Timestamp::constant(1_798_372_800, 0),
             }),
             waited: Waited::For,
+        }
+    }
+
+    #[test]
+    fn each_state_that_holds_the_machine_back_is_a_held_line_of_its_own() {
+        // The review of 2026-12-30, finding 2: the states read where the
+        // machine's journal is shipped nowhere -- a line each, after the
+        // rest, in the order said, and one line whatever a state says: one
+        // quoted value (§6b), read back whole.
+        let held = Report {
+            held: vec![
+                "LoaderEntryDefault tells the boot loader to start atomos_x.efi".to_owned(),
+                "a planted line\n\u{1b}[31m".to_owned(),
+            ],
+            ..report()
+        };
+        let text = held.text();
+        assert!(
+            text.ends_with(
+                "rejoin none\npublished none\npending none\nheld \"LoaderEntryDefault tells \
+                 the boot loader to start atomos_x.efi\"\nheld \"a planted line\\n\\x1b[31m\"\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(held));
+        // Not quoted, quoted empty, and not in its one quoted form.
+        let written = report().text();
+        for line in ["held a pin\n", "held \"\"\n", "held \"\\x41\"\n"] {
+            assert!(
+                matches!(
+                    read(format!("{written}{line}").as_bytes()),
+                    Err(Error::Line { line: 12, .. })
+                ),
+                "{line:?}"
+            );
         }
     }
 
@@ -860,11 +939,17 @@ mod tests {
         assert_eq!(refused("pending none", "pending nothing"), 11);
         assert_eq!(refused("pending none\n", "pending none"), 11);
         let said = read(format!("{written}more\n").as_bytes()).expect_err("longer");
-        assert_eq!(said, Error::Longer);
+        assert!(matches!(said, Error::Line { line: 12, .. }), "{said:?}");
         assert_eq!(
             said.to_string(),
-            "the machine's report goes on after its last line"
+            "line 12 of the machine's report is not a state that holds the machine back, \
+             `held <what>`, or the report's end"
         );
+        // A held line whose end is not a line's.
+        assert!(matches!(
+            read(format!("{written}held a pin").as_bytes()),
+            Err(Error::Line { line: 12, .. })
+        ));
         assert_eq!(read(&[0xff]), Err(Error::Text));
         assert_eq!(
             read(b"").expect_err("empty").to_string(),

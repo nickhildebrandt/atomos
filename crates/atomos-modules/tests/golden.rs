@@ -701,6 +701,10 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
         atomos_update::program::REFUSED
     );
     assert_eq!(
+        atomos_config::schema::update::HELD_BACK_STATUS,
+        atomos_update::program::HELD_BACK
+    );
+    assert_eq!(
         atomos_config::schema::update::RECEIVER_KEY,
         atomos_update::program::RECEIVER_KEY
     );

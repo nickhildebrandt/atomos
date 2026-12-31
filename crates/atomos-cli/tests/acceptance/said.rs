@@ -125,3 +125,17 @@ pub(crate) fn held(said: &impl AsRef<Transcript>, claims: &[&str]) {
 pub(crate) fn after_the_last<'a>(said: &'a str, marker: &str) -> &'a str {
     said.rfind(marker).map_or("", |at| &said[at..])
 }
+
+/// What a machine held back from its updates fails, told to its daemon so
+/// that it is not waited for: `updates:unheld` asks the one judgement,
+/// which says the state the scenario makes -- a version below its floor or
+/// its record, one out of tries, a pin, an older version chosen at the
+/// menu (decision 0067 as amended 2026-12-30). Told only: each scenario
+/// asserts what it says of the state itself.
+pub(crate) const HELD: &[&str] = &["updates:unheld"];
+
+/// `failing`, and [`HELD`] beside it: what a scenario of a version held
+/// back tells its machine's daemon.
+pub(crate) fn told_held<'a>(failing: &[&'a str]) -> Vec<&'a str> {
+    failing.iter().chain(HELD).copied().collect()
+}
