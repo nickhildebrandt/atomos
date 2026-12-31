@@ -6,6 +6,146 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 §12 ("Secure Boot and TPM in the first release"), §13 · **Amended by:**
 [0080](0080-physical-access-and-the-pin.md); [0260](0260-atomos-setup-the-uki-s-second-profile.md)
 
+> **Amended 2026-12-29** (roadmap M4.60, REQ-BOOT-124, REQ-VAULT-113; the
+> brief `earlywindow`): **on a machine with a pool the moment ends before
+> any pool is read**, not at `sysinit`. Found in the code and in a start
+> under QEMU with swtpm (the test
+> `early_sealed::an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start`
+> before the change): the pool was created and imported first
+> (`atomos-pool-import-data.service` finished at 5.00 s), the early unit
+> opened the seal after it (5.24 s), the keyring opened it a second time
+> after the local filesystems (5.93 s), and `systemd-pcrphase-sysinit`
+> closed the moment only after both (6.10 s) -- so whatever a crafted pool
+> did to the kernel as ZFS read it met a TPM that would still open the
+> seal, for root or anyone who reached `/dev/tpmrm0`.
+> - **The order now.** Where the TPM opens the vault: the early unit,
+>   `atomos-early-unlock.service`, opens the unlock key K from the seal on
+>   the ESP -- in the moment, before `sysinit.target`, after systemd's
+>   early TPM units and ordered after nothing of a pool's; then the
+>   barrier `atomos-pcrphase-pools.service` measures the phase word
+>   **`atomos-pools`** into PCR 11, which ends the moment; then each pool
+>   is created where it is new and imported, by the GUID `pools.id` keeps
+>   and from the members `members.id` names (Q-370) -- each of those units
+>   requires the barrier and is ordered after it --; then the early key,
+>   derived from K, is loaded, and the keyring takes K from the early unit
+>   and never asks the TPM. The early unit holds K by no clock until the
+>   keyring takes it, or until systemd stops it because the keyring's unit
+>   ended without it (`BindsTo=`; the coordinator's ruling of 2026-12-30):
+>   a timer would leave a slow first start's vault shut until the next.
+>   The early unit and the barrier wait for systemd's units that measure
+>   before `sysinit` and for `systemd-tpm2-setup-early.service`, which
+>   makes the storage root key, but not for `systemd-tpm2-setup.service`,
+>   which only copies that key's public half to `/var` (systemd 257.13's
+>   units and `tpm2-setup.c`, read 2026-12-30). Where a person's passphrase or the
+>   hypervisor's credential opens the vault, nothing of the vault is
+>   sealed to the moment: the barrier stands before the pools all the
+>   same -- one order for every way where it holds --, and the early unit
+>   stays after the import it needs, as the order of opening and closing
+>   the moment means nothing there.
+> - **One phase vocabulary, an atomos word only where systemd has none.**
+>   systemd 257's phases are `enter-initrd` and `leave-initrd` (an
+>   initrd's own: `atomos-init` is the initramfs, no systemd runs in it),
+>   `sysinit` (after `sysinit.target`, after the local filesystems, so
+>   after the pools), `ready`, `shutdown` and `final`. None stands between
+>   the seal's opening and the import, so the word is atomos's. It is
+>   measured by systemd's own `systemd-pcrextend`, through its Varlink
+>   service (`systemd-pcrextend.socket`, `io.systemd.PCRExtend.Extend`
+>   with `pcr` 11 and `text` `atomos-pools`, asked by `varlinkctl call`),
+>   so that systemd's record of its measurements,
+>   `/run/log/systemd/tpm2-measure.log`, names it beside `sysinit`. Two
+>   QEMU runs with swtpm ruled out running `systemd-pcrextend` itself in
+>   the barrier's walls. First, `--graceful` as systemd's barriers run it:
+>   in a PID namespace of its own it takes itself for a container's, said
+>   "No complete TPM2 support detected, exiting gracefully" and succeeded
+>   having measured nothing, the pools then read with the moment open.
+>   Second, among the machine's processes and without `--graceful`: it
+>   measured, but systemd 257 marks its record as being written (the
+>   sticky bit) before it reads the boot's identifier from `/proc/sys`,
+>   which the baseline's `ProcSubset=pid` hides, and so left the record
+>   marked unfinished -- every later measurement, `sysinit`'s too, went
+>   unrecorded. Only the claims saw either. The service runs in systemd's
+>   own unit, among the machine's processes, and answers root alone over
+>   a socket that is root's; the barrier is shown that socket alone of
+>   `/run/systemd` (`PCR_EXTENSION`, by the unit module, for the one case
+>   of root's that asks for a measurement) and fails where the service
+>   answers with an error. The signed policy names PCR 11 as the stub leaves it,
+>   before any phase word: `atomos-pools` -- and, on a machine without a
+>   pool, `sysinit` -- is the first word measured after it, and either
+>   ends the moment. The barrier halts the machine where it cannot measure
+>   (`FailureAction=halt`, as `sysinit`'s), runs only where the stub
+>   measured the image (`ConditionSecurity=measured-uki`) and never in
+>   atomos Setup; it is root's (`Root::Barrier`): the service answers
+>   root alone. It runs under the AppArmor profile its manifest gives it,
+>   enforced and loaded before it by the one loader of the enforced
+>   profiles, `atomos-apparmor-profiles.service` (D-20261230-0038-3,
+>   D-20261230-1133); the profile lets it write that one
+>   socket, granted for the case that asks for a measurement, and attaches
+>   what no mount of its namespace holds beneath `/atomos-disconnected`,
+>   read there alone: `varlinkctl` asks the kind of such a thing as it
+>   ends, once for its own PID namespace and once for its own `/run`, which
+>   `AppArmor` refused as a disconnected path until the compiler could say
+>   it (seen under QEMU, 2026-12-30; the coordinator's ruling of 14:55).
+> - **The boot's phase words, in their order, written here once:** the
+>   early unit opens the seal before any phase word; the barrier measures
+>   `atomos-pools` (on a machine with a pool); systemd measures `sysinit`;
+>   systemd measures `ready`. A word measured before these, or between
+>   them, is added to this list by the change that adds it.
+> - **The roles** do not grow: the barrier reaches no TPM itself, systemd's
+>   measuring service does.
+> - **The journal's anchor key** signs "in the initramfs and the early
+>   units alone": on a machine with a pool, that is before the pools are
+>   read now, and the signer of M4.123 has to sign there -- its keys and
+>   anything else sealed to the moment cannot be kept on a pool.
+> - **Claimed** by `vault:closed_before_the_pools` (the barrier taken as
+>   written, its word in systemd's record, ordered before every pool's
+>   units and, for the TPM's way, after the early unit) and by
+>   `vault:seal_shut/tpm` (root asks the TPM for the seal once the claims
+>   are asked, after the pools were read, and the TPM refuses it for its
+>   policy: `atomos-keyring shut`). That claim is asked after `sysinit`,
+>   which ends the moment on every machine; what holds the barrier to its
+>   place is a QEMU test that asks the same as root at once after the
+>   import, before `sysinit.target`, where the TPM refuses -- and opens the
+>   seal there, the claim of the order failing, where a drop-in leaves the
+>   phase word out
+>   (`early_sealed::the_seal_is_shut_at_once_after_the_import_and_opens_there_where_the_phase_is_left_out`).
+> - **The order closes the seal, not K, against a broken kernel.** K is
+>   opened before the import and held in the early unit's memory until the
+>   keyring takes it, after the local filesystems (`BindsTo=` ends it
+>   earlier where the keyring fails or is stopped): a crafted pool that
+>   breaks the kernel as ZFS reads it can read K there -- and the early key
+>   -- as before the change it could have had the TPM open the seal. What
+>   the order takes away is the seal itself: after the import, root, and
+>   anyone who reaches `/dev/tpmrm0` (a user space broken through `zpool`
+>   or anything else after the pools are read), is refused by the TPM, so
+>   no later step of an attack opens the vault from the seal. A kernel
+>   broken while K is in memory is not answered by any order of units:
+>   K is sealed once (decision 0258), and a K read is lost until the vault
+>   is sealed anew by Setup.
+> - **What still reads storage nobody signed while the moment is open:**
+>   the kernel's reading of each disk's partition table as it finds it,
+>   and udev's probe of each block device (`blkid`, ZFS's labels among
+>   what it reads) -- both before any unit of atomos's, and neither
+>   ordered by anything here. Named, not closed.
+> - **What the order costs the start, measured** (the same QEMU test's
+>   second start, `early_sealed::an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start`,
+>   three paired starts before and after on one build machine, in the
+>   order before, after, after, before, before, after; 2026-12-30): the
+>   pools wait for systemd's early TPM units, the seal's opening and the
+>   barrier, which before ran beside the import, and no longer for
+>   `systemd-tpm2-setup.service`, which only copies the storage key's
+>   public half to `/var/lib/systemd` and measures nothing (systemd 257's
+>   `tpm2-setup.c`). From `tpm2.target`, before and after: the local
+>   filesystems 3.55, 3.28, 3.72 s against 4.00, 3.62, 2.29 s;
+>   `sysinit.target` 4.09, 4.02, 4.18 s against 4.49, 4.35, 2.73 s;
+>   `multi-user.target` 9.47, 8.42, 8.34 s against 9.85, 8.88, 6.16 s.
+>   Two pairs put the order 0.3 to 0.5 s later, the third 1.4 s earlier
+>   with the whole start faster; the starts spread wider than the order
+>   moves them, so the cost is not resolved by three: at most about half a
+>   second to `sysinit.target`, the medians 0.07 s later to the local
+>   filesystems and 0.26 s to `sysinit.target`. The seal is opened once
+>   per start where it was opened twice. The order stays whatever it costs
+>   (the coordinator's ruling of 2026-12-30).
+
 > **Amended 2026-12-23** (roadmap M18.4 and M4.69, their identity-free
 > core): **the moment governs atomos's own TPM objects too**, not only
 > what `systemd-creds` seals.

@@ -40,6 +40,13 @@ pub const POLICY_PROFILES: &str = "/sys/kernel/security/apparmor/profiles";
 /// policy: `.remove` in [`POLICY`], as a test holds.
 pub const POLICY_REMOVE: &str = "/sys/kernel/security/apparmor/.remove";
 
+/// Where a profile that takes them attaches the names no mount of the
+/// program's own namespace holds ([`crate::Disconnected`],
+/// `attach_disconnected.path=`): a place of no file, which no other rule of
+/// any profile grants, so that such a name is never taken for a real one --
+/// narrower than attaching them beneath `/`.
+pub const DISCONNECTED: &str = "/atomos-disconnected";
+
 /// The unit that loads every enforced `AppArmor` profile of a machine into
 /// the kernel, in one run of the parser, before any service it confines
 /// starts: one on a machine where a profile is enforced, whatever their

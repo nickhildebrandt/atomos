@@ -21,8 +21,8 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::machine::Subsystem;
 use crate::schema::vault::{
-    CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYBOARD_OPTION, KEYRING_UNIT, OPENED_UNIT,
-    PROGRAM, SEALED, Unlock,
+    BARRIER_UNIT, CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_UNIT, KEYBOARD_OPTION,
+    KEYRING_UNIT, OPENED_UNIT, POOLS_PHASE, PROGRAM, SEALED, Unlock,
 };
 use crate::schema::{Config, Target};
 
@@ -318,6 +318,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             _ => None,
         });
     claims.extend(kept_on_its_pool(config));
+    claims.extend(closed_before_the_pools(config, way));
     if let Some((field, line)) = secret {
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
@@ -332,6 +333,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     if way == Unlock::Tpm {
         claims.push(sealed(origin()));
+        claims.push(seal_shut(origin()));
         // The moment its seal opens in, claimed once a machine: the SSH host
         // key's claims ask it where the host key is sealed too.
         if !config.seals_its_host_key() {
@@ -432,6 +434,67 @@ fn sealed(origin: Origin) -> Expectation {
         },
     }
 }
+
+/// `vault:closed_before_the_pools` (roadmap M4.60, REQ-BOOT-124): where the
+/// machine keeps its device vault on a pool, the barrier that measures
+/// `atomos-pools` into PCR 11 -- ending the moment the vault's seal opens
+/// in -- measured it, stops the machine where it fails, and is ordered
+/// before every pool's creation and import, and, where the TPM opens the
+/// vault, after the early unit that opens its seal. None without a pool.
+fn closed_before_the_pools(config: &Config, way: Unlock) -> Option<Expectation> {
+    use crate::schema::storage::{create_unit, import_unit};
+    let pool = config.device_vault_pool()?;
+    let before = config
+        .pools
+        .iter()
+        .flat_map(|each| [create_unit(&each.name.value), import_unit(&each.name.value)])
+        .collect();
+    let after = match way {
+        Unlock::Tpm => vec![EARLY_UNIT.to_owned()],
+        Unlock::Hypervisor | Unlock::Passphrase => Vec::new(),
+    };
+    Some(super::ssh::barrier_held(
+        "vault:closed_before_the_pools",
+        Origin::declared("pools", pool.name.defined.line()),
+        &super::ssh::Barrier {
+            unit: BARRIER_UNIT,
+            word: POOLS_PHASE,
+            before,
+            after,
+        },
+    ))
+}
+
+/// `vault:seal_shut/tpm` (roadmap M4.60, REQ-VAULT-113): once the moment
+/// the vault's seal opens in is over -- as the claims are asked, after the
+/// pools were read -- the TPM refuses it, asked by root as the early unit asks
+/// it: `atomos-keyring shut` succeeds only where every seal on the ESP was
+/// refused for its policy -- by the TPM, or as made for another Secure Boot
+/// state, which no moment of this one opens -- and says what opened or what
+/// was not asked.
+/// Shown able to fail by the keyring's own tests and its TPM's oracle,
+/// which open the seal in the moment: nothing on a started machine can open
+/// the moment again. Asked after `sysinit`, which ends the moment on every
+/// machine, it holds of any start; that the barrier ends it before the
+/// pools is `vault:closed_before_the_pools`'s, and a QEMU test asks the same
+/// as root at once after the import, where the TPM opens the seal if the
+/// barrier's word is left out.
+fn seal_shut(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(Why::Elsewhere, SHUT_ELSEWHERE),
+        id: "vault:seal_shut/tpm".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![PROGRAM.to_owned(), atomos_vault::SEAL_SHUT.to_owned()],
+        },
+    }
+}
+
+/// Why `vault:seal_shut/tpm` is not broken on the machine.
+const SHUT_ELSEWHERE: &str = "the moment the seal opens in is over once PCR 11 was measured on, \
+                              which nothing on the machine takes back: the keyring's tests and \
+                              its TPM's oracle ask a seal in the moment and after it";
 
 /// Where the carried vault keeps an entry aside while a claim about it is
 /// broken.

@@ -102,6 +102,15 @@ pub enum Root {
     /// its directory made, the key opened and sealed (decision 0065): the key
     /// and its sealed copy are root's; `systemd-creds` works as root alone.
     HostKey,
+    /// The barrier before the pools (roadmap M4.60, decision 0065 as amended
+    /// 2026-12-29): it asks systemd's own measuring service,
+    /// `systemd-pcrextend`'s Varlink service ([`crate::PCR_EXTENSION`]), to
+    /// measure a phase word into PCR 11 and to append it to systemd's record
+    /// of its measurements -- a service that answers root alone
+    /// (`SD_VARLINK_SERVER_ROOT_ONLY`), over a socket that is root's alone.
+    /// It reaches the TPM through it and no other way, opens nothing and
+    /// runs to its end.
+    Barrier,
     /// The keyring, which opens the vault at boot and holds it (Q-115,
     /// decision 0031): the vault's keys are root's, and NetworkManager,
     /// which asks it for two of them, is root (Q-120). It keeps running, and
@@ -267,8 +276,8 @@ impl Root {
                  its pidfd",
             ),
             Self::EarlyKey => Some(
-                "it reads which unit asks it for the early key from /proc/<pid>, the process \
-                 the kernel names by its pidfd",
+                "it reads which unit asks it for the early key or the unlock key from \
+                 /proc/<pid>, the process the kernel names by its pidfd",
             ),
             Self::PasswordAgent => Some(
                 "it asks whether the process behind a question is still there, by the number \
@@ -292,6 +301,7 @@ impl Root {
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
+            | Self::Barrier
             | Self::Update
             | Self::Consoles
             | Self::Sizing
@@ -348,7 +358,8 @@ impl Root {
             | Self::PoolEvents
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::HostKeyMaking => true,
+            | Self::HostKeyMaking
+            | Self::Barrier => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -364,6 +375,17 @@ impl Root {
             | Self::VaultOpened
             | Self::Policy => false,
         }
+    }
+
+    /// Whether it asks systemd's measuring service to measure into a PCR
+    /// ([`crate::PCR_EXTENSION`]), the one Varlink service of systemd's in
+    /// `/run/systemd` a case is shown: the barrier before the pools, argued
+    /// above. That service extends a PCR by what it is sent and nothing
+    /// else -- it starts nothing, and a PCR is only ever extended, never set
+    /// -- so the case asks for no more than its own measurement.
+    #[must_use]
+    pub fn asks_for_a_measurement(self) -> bool {
+        self == Self::Barrier
     }
 
     /// Why it runs in the machine's user namespace though it may open a
@@ -433,6 +455,7 @@ impl Root {
             | Self::HostKeyMaking
             | Self::DeviceVault
             | Self::DeviceVaultRecord
+            | Self::Barrier
             | Self::Policy => None,
         }
     }
@@ -461,6 +484,7 @@ impl Root {
             | Self::Storage
             | Self::JournalRetention
             | Self::HostKey
+            | Self::Barrier
             | Self::Update
             | Self::Consoles
             | Self::ConsoleHolder
@@ -505,8 +529,9 @@ impl Root {
                  root's alone"
             }
             Self::EarlyKey => {
-                "derives the early key of the first pool's encrypted datasets, which is root's, \
-                 before the local filesystems are mounted"
+                "opens the vault's unlock key, and derives from it the early key of the first \
+                 pool's encrypted datasets where it has any, both root's, before the local \
+                 filesystems are mounted"
             }
             Self::PasswordAgent => {
                 "answers a question for a passphrase of a unit of root's, on the socket the \
@@ -529,6 +554,10 @@ impl Root {
                 "removes the journal's files once the security evidence's period has passed, from journald's \
                  directories, which are root's: never a user's of the moment, whose uid the next \
                  service is given"
+            }
+            Self::Barrier => {
+                "asks systemd's measuring service to measure a phase word into PCR 11, which \
+                 answers root alone, over a socket that is root's alone"
             }
             Self::HostKey => {
                 "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \

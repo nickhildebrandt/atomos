@@ -244,8 +244,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
-/// vault's two units (D-20261225-0413-3), the observer of overlaps, a
-/// unit that came after the rule that a new unit brings its own profile
+/// vault's two units (D-20261225-0413-3), the observer of overlaps, the
+/// barrier before the pools (decision 0065 as amended 2026-12-29), units
+/// that came after the rule that a new unit brings its own profile
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
@@ -267,6 +268,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
+    crate::schema::vault::BARRIER_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
 ];
 
@@ -1298,6 +1300,11 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-trim-*.service"),
     unprofiled("atomos-device-errors-*.service"),
     unprofiled("atomos-early-key.service"),
+    // The next to profit from a profile's rule for what no mount of its
+    // namespace holds (atomos_program_manifest::Disconnected): its seal's
+    // systemd-creds is refused so as it ends, as the barrier before the
+    // pools' varlinkctl was; enforced after 02-oneprofileloader (the
+    // coordinator's ruling of 2026-12-30 14:55).
     unprofiled("atomos-ssh-host-key-*.service"),
     unprofiled("atomos-backup-*.service"),
     unprofiled("atomos-restore-*.service"),
@@ -1970,13 +1977,18 @@ fn confined_daemons(config: &Config) -> Vec<String> {
 }
 
 /// The device vault's gate, where a pool keeps it, which asks the keyring
-/// over its socket, confined as it is, and the unit that reads its pool's
-/// record and tells the keyring (D-20261225-0413-3), each with its ceiling.
+/// over its socket, confined as it is, the unit that reads its pool's
+/// record and tells the keyring (D-20261225-0413-3), and the barrier before
+/// its pools (decision 0065 as amended 2026-12-29), each with its ceiling.
 fn device_vault(config: &Config) -> Vec<String> {
     if config.device_vault_pool().is_some() {
         vec![
             crate::schema::vault::KEPT_UNIT.to_owned(),
             crate::schema::vault::RECORD_UNIT.to_owned(),
+            // And the barrier before its pools, which ends the vault's
+            // moment whichever way the vault opens (decision 0065 as
+            // amended 2026-12-29).
+            crate::schema::vault::BARRIER_UNIT.to_owned(),
         ]
     } else {
         Vec::new()

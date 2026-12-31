@@ -14,8 +14,10 @@
 //! derives nothing from a passphrase -- sealed once, at installation, by the
 //! TPM under the moment of the machine's next start, on every ESP of the
 //! boot set ([`SEALED`] on the one it started from), and opened by the
-//! keyring itself -- its unit and the early unit, each in its own -- before
-//! `sysinit.target`. The machine seals nothing and writes nothing of it. A
+//! keyring itself before `sysinit.target` -- on a machine with a pool by
+//! the early unit alone, before any pool is read, which hands the keyring
+//! the key ([`EARLY_UNIT`], [`BARRIER_UNIT`]). The machine seals nothing
+//! and writes nothing of it. A
 //! passphrase is never asked for on a machine the TPM opens (Q-484): a seal
 //! that no longer opens is recovered through atomos Setup (M8.24).
 
@@ -35,10 +37,29 @@ pub const DEVICE_VAULT_DATASET: &str = "atomos-keyring";
 /// The early unit (Q-399): `atomos-keyring early`, which opens the vault the
 /// way it opens -- before the local filesystems are mounted -- derives the
 /// early key from the unlock key that opened it, kept nowhere, and gives it
-/// to [`super::storage::EARLY_KEY_UNIT`] -- and, where a passphrase opened
-/// it, typed or the hypervisor's, the unlock key it gave to the keyring.
-/// Root's, as the keyring is.
+/// to [`super::storage::EARLY_KEY_UNIT`], and gives the keyring the unlock
+/// key the vault opened with, so that a start opens the vault once. Where
+/// the TPM opens the vault, it opens the seal before any pool is read, and
+/// is there for every machine with a pool, its pool encrypted or not
+/// (roadmap M4.60). Root's, as the keyring is.
 pub const EARLY_UNIT: &str = "atomos-early-unlock.service";
+
+/// The barrier before the pools (roadmap M4.60; decision 0065 as amended
+/// 2026-12-29): the unit that measures [`POOLS_PHASE`] into PCR 11 before
+/// any pool of a machine whose vault opens at boot is created or imported
+/// -- after the early unit, where the TPM opens the vault -- so that the
+/// moment the image's signed PCR policy opens the vault's seal in is over
+/// before the machine reads storage nobody signed. Where it fails, the
+/// machine stops, as at `sysinit`'s barrier.
+pub const BARRIER_UNIT: &str = "atomos-pcrphase-pools.service";
+
+/// The phase word [`BARRIER_UNIT`] has systemd's `systemd-pcrextend`
+/// measure into PCR 11, as it measures systemd's own: atomos's, since no phase of
+/// systemd's stands between the TPM's early units and the pools' import --
+/// its first in a booted system, `sysinit`, comes after the local
+/// filesystems, which the pools are -- and named apart from systemd's
+/// words, which never begin so.
+pub const POOLS_PHASE: &str = "atomos-pools";
 
 /// The early unit's runtime directory: root's alone.
 pub const EARLY_DIRECTORY: &str = "/run/atomos-early";
@@ -334,14 +355,6 @@ impl Unlock {
             Self::Tpm => "tpm",
             Self::Hypervisor => "hypervisor",
         }
-    }
-
-    /// Whether the early unit hands the unlock key that opened the vault on
-    /// to the keyring: [`atomos_vault::hands_on_the_unlock_key`], the one
-    /// answer the early unit reads too.
-    #[must_use]
-    pub fn hands_on_the_unlock_key(self) -> bool {
-        atomos_vault::hands_on_the_unlock_key(self.word())
     }
 
     /// What it means for the machine, as a summary says it: who or what opens

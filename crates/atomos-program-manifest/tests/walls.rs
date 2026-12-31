@@ -910,6 +910,23 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         assert_eq!(case.shares_processes(), None);
         assert!(!case.local_sockets());
     }
+    // The barrier before the pools asks systemd's measuring service over a
+    // local socket (roadmap M4.60), and is the one case that does; it reads
+    // no process, each command the first of a PID namespace of its own.
+    let barrier = ProgramManifest {
+        user: User::Root(Root::Barrier),
+        ..plain()
+    };
+    assert_eq!(
+        values(&barrier.walls().decided(), "ProtectProc"),
+        ["invisible"]
+    );
+    assert_eq!(Root::Barrier.shares_processes(), None);
+    assert!(Root::Barrier.local_sockets());
+    assert!(Root::Barrier.asks_for_a_measurement());
+    for case in [Root::Vault, Root::EarlyKey, Root::Storage, Root::Install] {
+        assert!(!case.asks_for_a_measurement(), "{case:?}");
+    }
     // The device vault's two units tell or ask the keyring over its socket,
     // and read no process but their own (D-20261225-0413-3); the one that
     // reads its pool's record alone runs in the machine's user namespace,
@@ -947,6 +964,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::Storage,
         Root::JournalRetention,
         Root::HostKey,
+        Root::Barrier,
         Root::Vault,
         Root::EarlyKey,
         Root::PasswordAgent,
