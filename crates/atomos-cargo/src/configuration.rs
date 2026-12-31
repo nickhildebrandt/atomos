@@ -33,16 +33,20 @@
 //! list of keys refused, which a key Cargo learns later would pass:
 //!
 //! - `[target.x86_64-unknown-linux-gnu] rustflags`, as pairs of `-C` and a
-//!   `target-cpu` setting, and the one pair that has the linker compress a
+//!   `target-cpu` setting, the one pair that has the linker compress a
 //!   program's debug sections with zlib ([`COMPRESSED_DEBUG_SECTIONS`]):
 //!   a test program's line tables at a quarter of their size, which the
 //!   standard library's backtrace reads as they are (measurement 0495), and
-//!   nothing a program does changed by it;
+//!   nothing a program does changed by it; the one pair that names the
+//!   form of the symbols' hash table ([`HASH_STYLE`]), which the host's C
+//!   compiler driver chose before;
 //! - `[target.x86_64-unknown-linux-gnu] rustdocflags`, of the same form:
 //!   rustdoc reads its own flags, never rustc's, so that without them
 //!   `cargo doc` and every doctest compile for the oldest x86-64;
 //! - `[env] CFLAGS_x86_64_unknown_linux_gnu`, of `-march` and `-mtune`
-//!   flags, which the `cc` crate passes to the C it compiles;
+//!   flags and the flags of the base line's build profile for C
+//!   ([`PROFILE_C_FLAGS`]), which the `cc` crate passes to the C it
+//!   compiles, so that a crate's C is hardened as a recipe's is;
 //! - `[alias] xtask`, the workspace's own tasks (decision 0045), and as
 //!   the repository writes it, read and left out of the compile. An alias
 //!   of another name is refused: one named for an external subcommand --
@@ -180,6 +184,42 @@ const RUSTDOCFLAGS: &str = "rustdocflags";
 /// compress: the release profile strips them.
 pub const COMPRESSED_DEBUG_SECTIONS: &str = "link-arg=-Wl,--compress-debug-sections=zlib";
 
+/// The codegen setting that has the linker write the dynamic symbols' hash
+/// table in GNU's form alone (`DT_GNU_HASH`, which glibc's loader reads
+/// since 2006, and no System V `DT_HASH` beside it): said here, since rustc
+/// links through the host's C compiler driver, whose own default it was --
+/// Debian's GCC passes `--hash-style=gnu` by its specs -- and not the
+/// linker's, LLD's being both tables. rustc says the rest of what such a
+/// driver adds itself: `--as-needed`, `-z relro -z now`, `-z noexecstack`
+/// and a position-independent program, by its target's own settings.
+pub const HASH_STYLE: &str = "link-arg=-Wl,--hash-style=gnu";
+
+/// The linker's arguments rustc's and rustdoc's flags may give, each
+/// passed on as written.
+const LINKED: [&str; 2] = [COMPRESSED_DEBUG_SECTIONS, HASH_STYLE];
+
+/// The flags of the base line's build profile for C, in their order --
+/// `atomos_recipe::profile::PROFILE`'s compile half, which a test of
+/// `atomos-recipe` holds this to, and the C half the `cc` crate compiles a
+/// crate's C with: the C a crate brings, its bundled library or its
+/// assembly, is hardened as a recipe's is. Each passed on exactly as
+/// written, none of another spelling: a flag of the C compiler can load a
+/// plugin (`-fplugin=`) or hand the linker or the assembler anything
+/// (`-Wl,`, `-Wa,`), so no form of them is read, only these.
+pub const PROFILE_C_FLAGS: [&str; 11] = [
+    "-g",
+    "-D_FORTIFY_SOURCE=3",
+    "-fstack-protector-strong",
+    "-fstack-clash-protection",
+    "-fcf-protection=full",
+    "-ftrivial-auto-var-init=zero",
+    "-fstrict-flex-arrays=3",
+    "-Wformat",
+    "-Werror=format-security",
+    "-ffunction-sections",
+    "-fdata-sections",
+];
+
 /// The variable of the flags the `cc` crate compiles C for the target with.
 const CFLAGS: &str = "CFLAGS_x86_64_unknown_linux_gnu";
 
@@ -267,9 +307,10 @@ pub enum Malformed {
     /// A line that is none of the keys the repository uses.
     #[error(
         "line {line}, {text:?}, is no setting of Cargo's configuration the repository uses: only \
-         [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the processor \
-         and compress the debug sections, and [env] CFLAGS_x86_64_unknown_linux_gnu, which \
-         chooses the processor, the same for each sanitizer's target, \
+         [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the \
+         processor, compress the debug sections and name the hash table's form, and [env] \
+         CFLAGS_x86_64_unknown_linux_gnu, which chooses the processor and the build profile's C \
+         flags, the same for each sanitizer's target, \
          x86_64-unknown-linux-gnuasan and x86_64-unknown-linux-gnutsan, with \
          [target.<its triple>.tss2-esys] rustc-link-lib and version, and [alias] xtask, each as \
          the repository writes it; anything else could take a crate from elsewhere or run a \
@@ -281,12 +322,14 @@ pub enum Malformed {
         /// What it says.
         text: String,
     },
-    /// A flag that chooses more than the processor, but for the debug
-    /// sections' compression.
+    /// A flag that chooses more than the processor, but for the linker's
+    /// arguments the file may give and the build profile's C flags.
     #[error(
         "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= for \
          rustc and rustdoc, -march= or -mtune= for C -- nor the debug sections' compression, -C \
-         {COMPRESSED_DEBUG_SECTIONS}"
+         {COMPRESSED_DEBUG_SECTIONS}, nor the hash table's form, -C {HASH_STYLE}, nor for C one \
+         of the build profile's flags, as written: {}",
+        PROFILE_C_FLAGS.join(" ")
     )]
     Flag {
         /// The line.
@@ -583,7 +626,10 @@ fn lines(text: &str, processor: Processor) -> Result<(Settings, [Given; 3]), Mal
             }
             (Table::Env, Some((name, value)), Some(index)) => {
                 let flags = basic_string(value).ok_or_else(unpassed)?;
-                for flag in flags.split(' ') {
+                for flag in flags
+                    .split(' ')
+                    .filter(|flag| !PROFILE_C_FLAGS.contains(flag))
+                {
                     held(flag, &C_FLAGS, number, processor)?;
                 }
                 let target = of(&mut given, index);
@@ -782,10 +828,10 @@ impl Settings {
 
 /// The flags of `flags`, rustc's or rustdoc's for the target, line
 /// `line`: each a `-C` and a setting of [`CODEGEN`], held to `processor`,
-/// or the debug sections' compression.
+/// or one of the linker's arguments of [`LINKED`].
 fn rustflags(flags: &[String], line: usize, processor: Processor) -> Result<(), Malformed> {
     flags.chunks(2).try_for_each(|pair| match pair {
-        [option, setting] if option == "-C" && setting == COMPRESSED_DEBUG_SECTIONS => Ok(()),
+        [option, setting] if option == "-C" && LINKED.contains(&setting.as_str()) => Ok(()),
         [option, setting] if option == "-C" => held(setting, &CODEGEN, line, processor),
         _ => Err(Malformed::Flag {
             line,
@@ -858,8 +904,9 @@ mod tests {
     use atomos_hardware::level::BASELINE;
 
     use super::{
-        ADDRESS_SANITIZER, COMPRESSED_DEBUG_SECTIONS, LINK_LIBRARIES, Malformed, Processor,
-        SANITIZER_TARGETS, Settings, THREAD_SANITIZER, VERSION, XTASK_COMMAND,
+        ADDRESS_SANITIZER, COMPRESSED_DEBUG_SECTIONS, HASH_STYLE, LINK_LIBRARIES, Malformed,
+        PROFILE_C_FLAGS, Processor, SANITIZER_TARGETS, Settings, THREAD_SANITIZER, VERSION,
+        XTASK_COMMAND,
     };
 
     /// `text` with each `BASELINE` the baseline's name, so that the tests
@@ -881,10 +928,16 @@ mod tests {
     /// The workspace's own, as it is.
     const OURS: &str = include_str!("../../../.cargo/config.toml");
 
+    /// The C flags the workspace's own file gives every target: the
+    /// processor, then the build profile's.
+    fn our_cflags() -> String {
+        on_the_baseline(&format!("-march=BASELINE {}", PROFILE_C_FLAGS.join(" ")))
+    }
+
     /// Verifies: REQ-DEP-2. Technique: scenario, the workspace's own file.
-    /// Oracle: specification -- read, the processor's flags and the debug
-    /// sections' compression given, and written for cargo's home as they
-    /// are.
+    /// Oracle: specification -- read, the processor's flags, the debug
+    /// sections' compression, the hash table's form and the build
+    /// profile's C flags given, and written for cargo's home as they are.
     #[test]
     fn the_workspace_s_own_file_gives_the_processor_the_compression_and_nothing_else() {
         let settings = read(OURS).expect("ours reads");
@@ -894,11 +947,13 @@ mod tests {
                 "-C".to_owned(),
                 on_the_baseline("target-cpu=BASELINE"),
                 "-C".to_owned(),
-                COMPRESSED_DEBUG_SECTIONS.to_owned()
+                COMPRESSED_DEBUG_SECTIONS.to_owned(),
+                "-C".to_owned(),
+                HASH_STYLE.to_owned()
             ]
         );
         assert_eq!(settings.rustdocflags, settings.rustflags);
-        assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
+        assert_eq!(settings.cflags, Some(our_cflags()));
         assert_eq!(settings.sanitizers, SANITIZER_TARGETS);
         assert_eq!(
             settings.tss2,
@@ -909,14 +964,21 @@ mod tests {
         );
         assert_eq!(
             settings.written("/cargo/registry/src/index"),
-            on_the_baseline(
-                "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
-             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\", \
-             \"-C\", \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\
-             rustdocflags = [\"-C\", \"target-cpu=BASELINE\", \"-C\", \
-             \"link-arg=-Wl,--compress-debug-sections=zlib\"]\n\n\
-             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
+            format!(
+                "{}{}\"\n",
+                on_the_baseline(
+                    "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\n\
+                     directory = \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
+                     [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
+                     \"target-cpu=BASELINE\", \"-C\", \
+                     \"link-arg=-Wl,--compress-debug-sections=zlib\", \"-C\", \
+                     \"link-arg=-Wl,--hash-style=gnu\"]\n\
+                     rustdocflags = [\"-C\", \"target-cpu=BASELINE\", \"-C\", \
+                     \"link-arg=-Wl,--compress-debug-sections=zlib\", \"-C\", \
+                     \"link-arg=-Wl,--hash-style=gnu\"]\n\n\
+                     [env]\nCFLAGS_x86_64_unknown_linux_gnu = \""
+                ),
+                our_cflags()
             )
         );
     }
@@ -1010,15 +1072,15 @@ mod tests {
             [
                 (
                     "CFLAGS_x86_64_unknown_linux_gnu",
-                    std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
+                    std::ffi::OsString::from(our_cflags())
                 ),
                 (
                     "CFLAGS_x86_64_unknown_linux_gnuasan",
-                    std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
+                    std::ffi::OsString::from(our_cflags())
                 ),
                 (
                     "CFLAGS_x86_64_unknown_linux_gnutsan",
-                    std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
+                    std::ffi::OsString::from(our_cflags())
                 ),
                 (
                     "ATOMOS_SYSROOT",
@@ -1380,47 +1442,74 @@ mod tests {
     }
 
     /// Verifies: REQ-DEP-2, REQ-CI-6136. Technique: equivalence
-    /// partitioning over the linker's arguments -- the one compression, in
-    /// either reading, and the compression by zstd, another of its
-    /// spellings and another argument of the linker's. Oracle:
-    /// specification (measurement 0495) -- the one passed on as it is
-    /// written, every other refused naming it.
+    /// partitioning over the linker's arguments and the C compiler's flags
+    /// -- GNU's hash table and every flag of the build profile, in either
+    /// reading; the System V form or both, the hash style unwrapped, packed
+    /// relocations (not taken, measurement 0571), a profile's flag of
+    /// another value or spelling, and flags that load a plugin or hand the
+    /// linker or the assembler an argument. Oracle: specification -- the
+    /// argument and the profile's flags passed on as written, every other
+    /// refused naming it.
     #[test]
-    fn the_debug_sections_compression_by_zlib_alone_is_passed_on() {
-        let compressed = on_the_baseline(
-            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
-             \"link-arg=-Wl,--compress-debug-sections=zlib\", \"-C\", \"target-cpu=BASELINE\"]\n\
-             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
-        );
-        let expected = [
-            "-C".to_owned(),
-            COMPRESSED_DEBUG_SECTIONS.to_owned(),
-            "-C".to_owned(),
-            on_the_baseline("target-cpu=BASELINE"),
-        ];
-        assert_eq!(read(&compressed).expect("it reads").rustflags, expected);
-        assert_eq!(keys(&compressed).expect("it reads").rustflags, expected);
-        for flag in [
-            "link-arg=-Wl,--compress-debug-sections=zstd",
-            "link-arg=--compress-debug-sections=zlib",
-            "link-arg=-Wl,--strip-debug",
-        ] {
-            let text = on_the_baseline(&format!(
+    fn the_link_s_defaults_and_the_build_profile_s_c_flags_alone_are_passed_on() {
+        let text = |rustflag: &str, cflags: &str| {
+            on_the_baseline(&format!(
                 "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\", \
-                 \"-C\", \"{flag}\"]\n"
-            ));
-            let refused = keys(&text).expect_err(&text);
+                 \"-C\", \"{rustflag}\"]\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"{cflags}\"\n"
+            ))
+        };
+        let readings: [Reading; 2] = [read, keys];
+        for reading in readings {
+            let settings = reading(&text(HASH_STYLE, &our_cflags())).expect("it reads");
+            assert_eq!(
+                settings.rustflags,
+                [
+                    "-C".to_owned(),
+                    on_the_baseline("target-cpu=BASELINE"),
+                    "-C".to_owned(),
+                    HASH_STYLE.to_owned()
+                ]
+            );
+            assert_eq!(settings.cflags, Some(our_cflags()));
+        }
+        for flag in [
+            "link-arg=-Wl,--hash-style=sysv",
+            "link-arg=-Wl,--hash-style=both",
+            "link-arg=--hash-style=gnu",
+            "link-arg=-Wl,-z,pack-relative-relocs",
+            "link-arg=-Wl,--pack-dyn-relocs=relr",
+        ] {
+            assert_eq!(
+                keys(&text(flag, &on_the_baseline("-march=BASELINE"))),
+                Err(Malformed::Flag {
+                    line: 2,
+                    flag: flag.to_owned()
+                })
+            );
+        }
+        for flag in [
+            "-D_FORTIFY_SOURCE=2",
+            "-fstack-protector",
+            "-fcf-protection=none",
+            "-Werror=format",
+            "-fplugin=p",
+            "-Wl,-z,lazy",
+            "-Wa,--noexecstack",
+            "-B/tmp",
+        ] {
+            let refused =
+                keys(&text(HASH_STYLE, &format!("{} {flag}", our_cflags()))).expect_err(flag);
             assert_eq!(
                 refused,
                 Malformed::Flag {
-                    line: 2,
+                    line: 4,
                     flag: flag.to_owned()
                 }
             );
             assert!(
                 refused
                     .to_string()
-                    .contains("nor the debug sections' compression, -C link-arg=-Wl,--compress-debug-sections=zlib"),
+                    .contains(&format!("as written: {}", PROFILE_C_FLAGS.join(" "))),
                 "{}",
                 atomos_error::said(&refused)
             );

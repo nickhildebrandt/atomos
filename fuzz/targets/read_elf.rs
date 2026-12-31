@@ -7,10 +7,11 @@
 //! dynamic symbols and their versions, whether it keeps LLVM's coverage
 //! counters, how it was linked to be hard to exploit, its property note
 //! among it, whether it is a library or a program, a library's interface
-//! to a linker, and what its `.comment` section says made it -- what the
-//! build reads of every program it lays into an image and of each library
-//! one needs, and what a recipe's artefact's interface digest reads of a
-//! library (§7: every parser boundary). Whatever the
+//! to a linker, whether its header alone says a relocatable object (of
+//! either class and byte order), and what its `.comment` section says
+//! made it -- what the build reads of every program it lays into an image
+//! and of each library one needs, and what a recipe's artefact's interface
+//! digest reads of a library (§7: every parser boundary). Whatever the
 //! bytes hold -- headers that point past their end, a count of sections the
 //! first header says, names past their table, a hash table's chain that
 //! never ends, versions that name one another, a file type no reader reads
@@ -86,6 +87,28 @@ fn exercise(data: &[u8]) {
                 assert_eq!(atomos_elf::section(data, b".comment"), Err(error));
             }
         }
+    }
+    // Whether it is a relocatable object, of either class and byte order,
+    // is said by its file header alone; such an object that is ELF64,
+    // little-endian, whole to its header and of x86-64 is no program to any
+    // reader, and no program or library any reader reads is one.
+    let relocatable = atomos_elf::is_relocatable(data);
+    assert_eq!(
+        relocatable,
+        atomos_elf::is_relocatable(&data[..data.len().min(atomos_elf::HEADER)])
+    );
+    if relocatable
+        && data.len() >= atomos_elf::HEADER
+        && data.get(4..6) == Some(&[2, 1][..])
+        && data.get(18..20) == Some(&[62, 0][..])
+    {
+        assert_eq!(library, Err(atomos_elf::Error::NotProgram));
+    }
+    if library.is_ok() {
+        assert!(
+            !relocatable,
+            "a library or a program is no relocatable object"
+        );
     }
     if let Ok(entries) = dlopen {
         assert!(entries.iter().all(|entry| !entry.sonames.is_empty()));
