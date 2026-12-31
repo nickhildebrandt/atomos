@@ -18,20 +18,78 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    BEFORE, GUEST_MEMORY, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_their_libraries,
+    BEFORE, CHOICES, GUEST_MEMORY, PROBE, PROJECT, Parts, STALE, add_with_their_libraries,
     another_system_s_disk, disk_guest, finished_builds, firmware, measured_script, reported,
     uki_of, vm_disk, with_finished_builds,
 };
 
-/// The machine `box` of [`admitted_guest`]: [`LAPTOP`]'s choices, a pool
-/// mirrored over two disks, which `atomos install` writes one after the
-/// other, and the share of memory that caches it, which a machine with a
-/// pool chooses.
+/// The machine `box` of [`admitted_guest`]: [`CHOICES`], a pool mirrored
+/// over two disks, which `atomos install` writes one after the other, and
+/// the share of memory that caches it, which a machine with a pool chooses
+/// -- its boot set of one disk, so that the second carries its member
+/// alone (roadmap M19.31), the finding of it acknowledged by the digest of
+/// its facts, as the refusal of it says to copy.
 fn a_pool_of_two() -> String {
     format!(
-        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 2\n    \
-         datasets:\n      - name: srv\n        path: /srv\n"
+        "{CHOICES}file_cache: 50%\nboot:\n  disks: 1\npools:\n  - name: data\n    disks: 2\n    \
+         datasets:\n      - name: srv\n        path: /srv\nacknowledge:\n  - warning: \
+         boot-without-redundancy\n    digest: \
+         0fc616e9c2d89e08e401fc99a12fbd0e692175b59f742b106e4816b405336b60\n    because: a test's \
+         machine, whose disks are thrown away with it\n"
     )
+}
+
+/// The disks of `box` as an installation writes them by their roles
+/// (decision 0061 as amended 2026-12-20, roadmap M19.31): `boot`, of the
+/// boot set, holding the UKI `built` and, after the boot region, the
+/// member `data:1`; `alone` the member `data:2` from its first mebibyte,
+/// and nothing else -- both members of one size, as each pool's members
+/// are. `said` is the guest's, said with a failure.
+fn laid_by_role(boot: &Path, alone: &Path, built: &[u8], said: &str) {
+    use std::os::unix::fs::FileExt as _;
+    assert_eq!(
+        atomos_image::read::image(boot)
+            .unwrap_or_else(|error| panic!("{}\n{said}", atomos_error::said(&error)))
+            .uki,
+        built,
+        "{} does not hold the UKI built",
+        boot.display()
+    );
+    let sector = atomos_boot_disk::sector::Size::Bytes512;
+    let held = |at: &Path| {
+        let mut front = vec![0; atomos_boot_disk::gpt::front_bytes(sector)];
+        std::fs::File::open(at)
+            .and_then(|file| file.read_exact_at(&mut front, 0))
+            .expect("its table read");
+        atomos_boot_disk::gpt::read(&front, sector)
+            .unwrap_or_else(|error| {
+                panic!("{}: {}\n{said}", at.display(), atomos_error::said(&error))
+            })
+            .held()
+    };
+    let (boot, alone) = (held(boot), held(alone));
+    let names = |held: &[atomos_boot_disk::gpt::Held]| {
+        held.iter().map(|one| one.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(&boot),
+        [
+            "EFI System",
+            "atomos-a",
+            "atomos-a-verity",
+            "atomos-b",
+            "atomos-b-verity",
+            "data:1"
+        ],
+        "{said}"
+    );
+    assert_eq!(names(&alone), ["data:2"], "{said}");
+    assert_eq!(alone[0].extent.first(), 2048, "from its first mebibyte");
+    assert_eq!(
+        alone[0].extent.sectors(),
+        boot[5].extent.sectors(),
+        "the pool's members of one size"
+    );
 }
 
 /// How large each disk of [`admitted_guest`] is: room for the ESP, both
@@ -99,8 +157,9 @@ $B poweroff -f
 /// ([`admitted_guest`], [`serial_guest`], [`offering_guest`]): the script,
 /// busybox, the modules of FAT and `modules` beside, the shipped `atomos`
 /// and `programs` beside, each with its libraries, and the project and
-/// finished build of `box`, whose settings put its pool on the disks
-/// `ADMISSION-1` and `ADMISSION-2`. The UKI of `box`'s build beside.
+/// finished build of `box`, whose settings put its boot set on the disk
+/// `ADMISSION-1` and its pool on it and on `ADMISSION-2`. The UKI of
+/// `box`'s build beside.
 fn admitted_guest_image(
     parts: &Parts,
     script: &str,
@@ -142,7 +201,9 @@ fn admitted_guest_image(
     let mut builds = finished_builds(parts, (&project, &a_pool_of_two()), &[("box", PROBE)]);
     builds.push((
         "project/box.settings.yaml".to_owned(),
-        b"hostname: box\npools:\n  - pool: data\n    disks: [ADMISSION-1, ADMISSION-2]\n".to_vec(),
+        b"hostname: box\nboot: [ADMISSION-1]\npools:\n  - pool: data\n    disks: \
+          [ADMISSION-1, ADMISSION-2]\n"
+            .to_vec(),
     ));
     let uki = builds
         .iter()
@@ -319,22 +380,13 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
         exactly_as_made(&first),
         "a refused installation wrote its first disk:\n{said}"
     );
-    // The control: released, both disks written, each holding the UKI built.
+    // The control: released, both disks written, each by its role.
     assert_eq!(
         probe.get("installed").copied(),
         Some("0"),
         "the installation onto released disks did not succeed:\n{said}"
     );
-    for written in [&mounted, &held] {
-        assert_eq!(
-            atomos_image::read::image(written)
-                .unwrap_or_else(|error| { panic!("{}\n{said}", atomos_error::said(&error)) })
-                .uki,
-            built,
-            "{} does not hold the UKI built",
-            written.display()
-        );
-    }
+    laid_by_role(&mounted, &held, &built, &said);
 }
 
 /// What PID 1 does in the guest that installs the machine `box` onto two
@@ -446,8 +498,9 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
     );
     assert!(
         said.contains(
-            "the disk ADMISSION-1 of the pool data: /dev/vdc is not the disk whose serial is \
-             ADMISSION-1: the kernel shows the serial ADMISSION-2 -- and nothing has been written"
+            "the disk ADMISSION-1 of the boot set and of the pool data: /dev/vdc is not the disk \
+             whose serial is ADMISSION-1: the kernel shows the serial ADMISSION-2 -- and nothing \
+             has been written"
         ),
         "the refusal does not name the path and both serials:\n{said}"
     );
@@ -458,7 +511,7 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
         );
     }
     // The control: named as they are, both written, each said by its
-    // serial and holding the UKI built.
+    // serial and laid out by its role.
     assert_eq!(
         probe.get("installed").copied(),
         Some("0"),
@@ -470,16 +523,7 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
             "the installation does not say {named:?} by its serial:\n{said}"
         );
     }
-    for written in [&first, &second] {
-        assert_eq!(
-            atomos_image::read::image(written)
-                .unwrap_or_else(|error| { panic!("{}\n{said}", atomos_error::said(&error)) })
-                .uki,
-            built,
-            "{} does not hold the UKI built",
-            written.display()
-        );
-    }
+    laid_by_role(&first, &second, &built, &said);
 }
 
 /// The modules [`offering_guest`] loads beside FAT's, in the order they

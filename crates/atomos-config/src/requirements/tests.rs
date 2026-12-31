@@ -103,7 +103,9 @@ fn a_bare_machine_needs_what_every_image_needs() {
     );
     // Nothing recommended beyond it, nothing being measured to cost.
     assert_eq!(bare.recommended, bare.minimum);
-    assert_eq!(bare.minimum.disks, [BOOT_DISK]);
+    // The boot set's two disks, the standard's mirrored boot (Q-508),
+    // each a boot disk's least.
+    assert_eq!(bare.minimum.disks, [BOOT_DISK, BOOT_DISK]);
     assert_eq!(bare.minimum.ports, 0);
 }
 /// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.
@@ -584,18 +586,33 @@ fn a_share_is_what_was_held_with_a_quarter_to_spare_in_mebibytes_for_each_counte
 }
 
 #[test]
-fn every_pool_member_is_a_boot_disk_with_its_partition() {
+fn each_disk_is_needed_by_its_role_and_only_the_boot_set_s_carry_the_region() {
+    // Requirement: decision 0099 as amended 2026-12-20 and roadmap
+    // M19.31 -- the boot region on the boot set's disks alone, a member
+    // beside it on as many of them as the pools give, every other
+    // member a disk of its own with its tables, each member's room the
+    // member rule's (a gibibyte above its least, rounded up to one).
+    // Technique: example of two pools on four disks under the standard
+    // boot set. Oracle: the rule by hand.
     let pooled = config(
         "pools:\n  - name: tank\n    disks: 3\n    encrypted: true\n    datasets:\n      - \
          name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    \
          datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
     );
     let needs = derived(&pooled, &image());
-    let first = pooled.least_member("tank");
-    assert_eq!(needs.minimum.disks.len(), 4);
-    assert_eq!(needs.minimum.disks[0], BOOT_DISK.max(FIXED + first));
-    assert!(needs.minimum.disks.iter().all(|disk| *disk >= BOOT_DISK));
-    assert_eq!(super::disk(FIXED, first), needs.minimum.disks[0]);
+    let (tank, data) = (pooled.least_member("tank"), pooled.least_member("data"));
+    let room = |least: u64| (least.div_ceil(GIB) + 1) * GIB;
+    // The two largest members take the boot set's region.
+    let mut members = [tank, tank, tank, data];
+    members.sort_unstable_by(|one, other| other.cmp(one));
+    let mut expected = vec![
+        super::disk(FIXED, room(members[0])),
+        super::disk(FIXED, room(members[1])),
+        atomos_hardware::roles::TABLES + room(members[2]),
+        atomos_hardware::roles::TABLES + room(members[3]),
+    ];
+    expected.sort_unstable_by(|one, other| other.cmp(one));
+    assert_eq!(needs.minimum.disks, expected);
 }
 
 #[test]
@@ -649,8 +666,9 @@ fn each_socket_named_is_a_port_and_a_bond_its_sockets() {
 
 /// A machine as its hardware's record says it, read as the writer reads
 /// one ([`atomos_hardware::inventory::read`]): `memory`, `cores`, every
-/// capability every image needs at its minimum, Secure Boot on, a disk
-/// of 64 GB, the processor's flaws as `flaws` writes them and the
+/// capability every image needs at its minimum, Secure Boot on, two
+/// disks of 64 GB each -- the boot set the standard has (Q-508) -- the
+/// processor's flaws as `flaws` writes them and the
 /// capabilities not known as `not_known` does.
 fn recorded(
     memory: u64,
@@ -669,7 +687,8 @@ fn recorded(
         "memory {memory}\ncores {cores}\ncapabilities {}\ncapabilities-not-known \
          {not_known}\nsecure-boot on\nflaws {flaws}\nmemory-encryption known none\n\
          kernel-sme known not-offered\ndisk sda 64000000000 [sda] hdd 512/512 \
-         write-back not-reported:none not-reported:none no-raid\n",
+         write-back not-reported:none not-reported:none no-raid\ndisk sdb 64000000000 [sdb] \
+         hdd 512/512 write-back not-reported:none not-reported:none no-raid\n",
         had.join(",")
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -911,7 +930,8 @@ fn encrypting(
          capabilities-not-known none\nsecure-boot on\nflaws known\n\
          memory-encryption {memory_encryption}\nkernel-sme {kernel_sme}\n\
          disk sda 1000000000000 [sda] ssd 512/512 write-back not-reported:none \
-         not-reported:none no-raid\nport enp1s0\nport enp2s0\n{card}",
+         not-reported:none no-raid\ndisk sdb 1000000000000 [sdb] ssd 512/512 write-back \
+         not-reported:none not-reported:none no-raid\nport enp1s0\nport enp2s0\n{card}",
         64 * GIB
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -1915,18 +1935,28 @@ fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
     let acknowledged = super::acknowledged_findings(&plane_machine());
     let held =
         |inventory: &Inventory| held(&judged(&needs, TAKEN, inventory), inventory, &acknowledged);
+    // The second disk of the boot set the standard has (Q-508).
+    let second = || {
+        "disk sdb 32000000000 [sdb] ssd 512/512 write-back not-reported:none \
+         not-reported:none no-raid\n"
+            .to_owned()
+    };
     assert_eq!(
-        held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
+        held(&machine(16 * GIB, vec![nvme(256_000_000_000), second()])),
         Ok(atomos_hardware::judged::Held::default())
     );
-    let short =
-        held(&machine(16 * GIB - MIB, vec![nvme(256_000_000_000)])).expect_err("a mebibyte short");
+    let short = held(&machine(
+        16 * GIB - MIB,
+        vec![nvme(256_000_000_000), second()],
+    ))
+    .expect_err("a mebibyte short");
     let short = atomos_error::said(&short);
     assert!(
         short.contains("memory: 16\u{a0}GiB at the minimum, and the machine has 15.9\u{a0}GiB"),
         "{short}"
     );
-    let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");
+    let small =
+        held(&machine(16 * GIB, vec![nvme(255_000_000_000), second()])).expect_err("255 GB");
     let small = atomos_error::said(&small);
     assert!(small.contains("an NVMe disk of"), "{small}");
     let beside = held(&machine(

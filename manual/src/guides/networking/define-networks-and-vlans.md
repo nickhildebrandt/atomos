@@ -131,6 +131,8 @@ Check gw.settings.yaml · 1 step
 │ staff     a4:bb:6d:00:1f:02  untagged beside VLANs, on the socket named staff_port [..]
 │ admin     a4:bb:6d:00:1f:02  tagged, on top of staff_port [..]
 │ printers  a4:bb:6d:00:1f:02  tagged, on top of staff_port [..]
+├─ Boot set ─[..]
+│ no disk named yet [..]
 ├─ Pools ─[..]
 │ no pool bound yet [..]
 └─[..]

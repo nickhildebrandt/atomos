@@ -37,6 +37,28 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
+    // The boot set the image declares its installation lays out (Q-508;
+    // roadmap M19.30): its level's count of disks, `boot <n>`, in the file
+    // atomos Setup's install program holds the settings' `boot` to -- the
+    // standard's two where the file writes nothing, a virtual machine's
+    // one.
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "target:boot_set".to_owned(),
+        level: Level::Two,
+        origin: Origin::written(
+            "boot.disks",
+            config
+                .boot
+                .as_ref()
+                .map(|boot| crate::schema::at(&boot.value.disks)),
+        ),
+        check: Check::FileContains {
+            path: atomos_hardware::requirements::DECLARED.to_owned(),
+            needle: format!("\nboot {}\n", config.boot_level().disks()),
+        },
+    });
+
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
         id: "target:recorded".to_owned(),

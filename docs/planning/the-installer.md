@@ -493,15 +493,19 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
    (`atomos_installer::erasure`); `--yes` still answers in advance, and a
    file standing for a disk is not asked.
 4. **Each disk written as a virtual machine's disk is**, by atomos's own
-   writers: the partition table, an ESP with the UKI, a copy of the settings
-   and the machine's ID -- the same on every disk, as the firmware may start
-   any of them (Q-130) -- the two slots, slot A holding the system and its
-   verity partition as the build wrote them and slot B empty until the first
-   update ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
-   and the pool's partition, the rest of the disk, empty and marked as the
-   pool's `n`th member: atomos's own GPT type, named `<pool>:<n>`. atomos
-   Setup creates the pool on its members when it installs the machine,
-   every disk the pool declares (Q-370 as amended,
+   writers, by its role (decisions 0003 and 0061 as amended 2026-12-20): a
+   disk of the boot set gets the partition table, an ESP with the UKI, a
+   copy of the settings and the machine's ID -- the same on every disk of
+   the set, as the firmware may start any of them (Q-130) -- the two slots,
+   slot A holding the system and its verity partition as the build wrote
+   them and slot B empty until the first update
+   ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+   and, where it carries one, the pool's partition after them; every other
+   disk its table and the pool's partition alone. A partition is empty and
+   marked as the pool's `n`th member, every member of a pool one size (the
+   smallest room less a gibibyte): atomos's own GPT type, named
+   `<pool>:<n>`. atomos Setup creates the pool on its members when it
+   installs the machine, every disk the pool declares (Q-370 as amended,
    [decision 0054](../decisions/0054-zfs-the-one-filesystem.md) as
    amended) -- never the installer that writes the disks.
 5. **Confirmed**, as everything the installer writes is (§7): each disk read

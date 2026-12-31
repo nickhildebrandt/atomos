@@ -99,9 +99,11 @@ use atomos_quantity_notation::{Notation, Stored};
 use super::firmware::{self, SecureBoot};
 use crate::assignment::Assigned;
 use kernel::{esp_device, esp_direct, esp_known, esp_medium};
+use one_disk::on_one_disk;
 use starting::{Entry, Starting};
 
 mod kernel;
+mod one_disk;
 mod starting;
 
 /// Where atomos's own files go on a shared ESP: eight and three, as the
@@ -217,7 +219,7 @@ pub(super) fn prepared(
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let config = project.alone(name, output)?.machine.config.into_config();
     super::keyed_by_setup_alone(name, &config)?;
-    poolless(&config, at)?;
+    on_one_disk(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with
     // the systems on it: every fact of it the opened device's, by its
     // numbers -- a link in /dev/disk/by-id is named for a serial, not for
@@ -359,7 +361,10 @@ pub(super) fn finished(
     let version = Version::new(image.system.version)?;
     let entries = entries_of(version);
     let files = Files {
-        uki: (&atomos_boot_disk::disk::boot_image(image.system.version), &uki),
+        uki: (
+            &atomos_boot_disk::disk::boot_image(image.system.version),
+            &uki,
+        ),
         entries: &entries,
         loader: image.system.loader,
         settings: &settings,
@@ -737,22 +742,6 @@ fn within(
     }
 }
 
-/// A configuration with a pool is installed on disks of its own: the pool's
-/// members are whole partitions the machine creates it on (Q-370), and a
-/// disk shared with another system has none to give.
-fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<(), Error> {
-    if let Some(pool) = config.pools.first() {
-        anyhow::bail!(
-            "the configuration declares the pool {}, whose members are disks of its own, and {} \
-             holds another system: install the machine onto its pools' disks with --disk, or \
-             beside the other system without a pool",
-            pool.name.value,
-            at.display()
-        );
-    }
-    Ok(())
-}
-
 /// Where everything goes, from the table found on the disk.
 #[derive(Debug)]
 struct Plan {
@@ -1086,8 +1075,8 @@ pub(crate) mod tests {
     /// largest, as the test knows every file there.
     pub(super) const WHOLE: u32 = u32::MAX;
 
-    /// A project of the machine `laptop`, its configuration `configured`,
-    /// its settings naming it, in `at`.
+    /// A project of the machine `laptop`, its configuration `configured`
+    /// after a boot set of one disk, its settings naming it, in `at`.
     pub(super) fn laptop(at: &Path, configured: &str) -> (reading::Place, PathBuf) {
         std::fs::write(
             at.join("atomos.project.yaml"),
@@ -1095,7 +1084,12 @@ pub(crate) mod tests {
              - name: laptop\n    instances: one\n",
         )
         .expect("a project");
-        std::fs::write(at.join("laptop.atomos.yaml"), configured).expect("a machine");
+        // Beside another system, the machine is that one disk (Q-508).
+        std::fs::write(
+            at.join("laptop.atomos.yaml"),
+            format!("boot:\n  disks: 1\n{configured}"),
+        )
+        .expect("a machine");
         atomos_config::recommended::write(at).expect("its choices written");
         let settings = at.join("laptop.settings.yaml");
         std::fs::write(&settings, "hostname: laptop\n").expect("settings");
@@ -1236,7 +1230,7 @@ pub(crate) mod tests {
 
     /// The machine `place` with its settings `settings`, as `atomos install
     /// --beside` holds them to it.
-    fn assigned<'a>(place: &'a reading::Place, settings: &'a PathBuf) -> Assigned<'a> {
+    pub(super) fn assigned<'a>(place: &'a reading::Place, settings: &'a PathBuf) -> Assigned<'a> {
         crate::assignment::alone(place, Some(settings)).expect("its settings name it")
     }
 

@@ -440,7 +440,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "backup",
         "reference.atomos.yaml backup:endpoint",
-        "pools.holds:315:13",
+        "pools.holds:326:13",
     ),
     ("base", "reference.atomos.yaml base:firmware", "target:44:9"),
     (
@@ -501,7 +501,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:738:28",
+        "updates.reachable_from:749:28",
     ),
     (
         "ingress",
@@ -526,7 +526,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "kiosk",
         "reference.atomos.yaml kiosk:shows",
-        "kiosk.url:416:8",
+        "kiosk.url:427:8",
     ),
     (
         "links",
@@ -541,7 +541,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "memory",
         "reference.atomos.yaml memory:logins/bounded",
-        "kiosk:414:3",
+        "kiosk:425:3",
     ),
     (
         "networks",
@@ -581,12 +581,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "state",
         "reference.atomos.yaml state:outlived/var/lib/kea",
-        "pools.name:278:11",
+        "pools.name:289:11",
     ),
     (
         "storage",
         "reference.atomos.yaml storage:imported/system",
-        "pools.name:278:11",
+        "pools.name:289:11",
     ),
     (
         "system",
@@ -595,8 +595,8 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     ),
     (
         "target",
-        "reference.atomos.yaml target:recorded",
-        "target:44:9",
+        "reference.atomos.yaml target:boot_set",
+        "boot.disks:284:10",
     ),
     (
         "telemetry",
@@ -606,7 +606,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:439:14",
+        "tests.command:450:14",
     ),
     (
         "time",

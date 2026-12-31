@@ -923,9 +923,12 @@ mod tests {
              organisation: Example Studio\ntitle: The office's machines\nlanguage: en\n",
         )
         .expect("a project");
-        // A machine installed is its disks: a pool on one, each.
-        let pool = "file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    \
-                    datasets:\n      - name: srv\n        path: /srv\n";
+        // A machine installed is its disks: one each, its boot region and
+        // its pool on it.
+        let pool = "file_cache: 50%\nboot:\n  disks: 1\npools:\n  - name: data\n    disks: 1\n    \
+                    datasets:\n      - name: srv\n        path: /srv\n"
+            .to_owned()
+            + ONE_DISK;
         for (machine, target) in [
             ("laptop", format!("target: installation\n{pool}")),
             ("desk", format!("target: installation\n{pool}")),
@@ -949,11 +952,18 @@ mod tests {
         }
     }
 
-    /// The settings the office gives `machine`: its name, and its pool on
-    /// the one disk of its serial.
+    /// The acknowledgement of a machine of one disk -- a boot set of one,
+    /// its pool on that disk -- as the refusal of the finding says to copy,
+    /// by the digest of its facts.
+    const ONE_DISK: &str = "acknowledge:\n  - warning: single-disk-machine\n    digest: \
+                            3cde5c7336e674cac79d6e668357cf272a1a7f1659e48024d3dba95a40fe973f\n    because: a \
+                            test's machine, whose one disk is thrown away with it\n";
+
+    /// The settings the office gives `machine`: its name, and its boot set
+    /// and its pool on the one disk of its serial.
     fn settled(machine: &str) -> String {
         format!(
-            "hostname: {machine}\npools:\n  - pool: data\n    disks: [{}-1]\n",
+            "hostname: {machine}\nboot: [{0}-1]\npools:\n  - pool: data\n    disks: [{0}-1]\n",
             machine.to_uppercase()
         )
     }
@@ -1421,9 +1431,9 @@ mod tests {
         // Settings that put the machine on no disk, or on a pool it does
         // not declare: refused as Setup would refuse them on the machine.
         for (text, says) in [
-            ("hostname: desk\n", "the settings put no pool on a disk"),
+            ("hostname: desk\n", "the settings name 0 disk(s) in boot"),
             (
-                "hostname: desk\npools:\n  - pool: cache\n    disks: [DESK-1]\n",
+                "hostname: desk\nboot: [DESK-1]\npools:\n  - pool: cache\n    disks: [DESK-1]\n",
                 "the configuration declares no pool called cache",
             ),
         ] {
@@ -1746,8 +1756,11 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         office(at);
-        let pools = "pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
-                     datasets:\n      - name: srv\n        path: /srv\n";
+        let pools = "boot:\n  disks: 1\npools:\n  - name: data\n    disks: 1\n    \
+                     encrypted: true\n    datasets:\n      - name: srv\n        \
+                     path: /srv\n"
+            .to_owned()
+            + ONE_DISK;
         let written = |config: &str, destination: &Path| {
             refused(command(
                 &Medium::Write {
@@ -2434,6 +2447,7 @@ mod tests {
                     wiring("vpn", "pci-0000:00:11.0"),
                     wiring("lan", "pci-0000:00:10.0"),
                 ],
+                boot: Vec::new(),
                 pools: Vec::new(),
                 layout: None,
             },
