@@ -44,6 +44,7 @@
 # libcap/Makefile:30,125): upstream makes the library runnable
 # (`libcap.so --summary`); that is the release's design, not a defect.
 name: libcap
+project: libcap
 version: "2.78"
 tag: libcap-2.78
 released: 2026-04-05T18:09:50Z

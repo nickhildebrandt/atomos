@@ -15,6 +15,7 @@
 # (CMakeLists.txt:390-391): no switch leaves them out; declared development
 # (D-20261223-0309 puts the documentation on the web).
 name: brotli
+project: brotli
 version: 1.2.1
 tag: v1.2.1
 # Unsigned: CHANGELOG.md:10 dates 1.2.1 2026-10-21; the time is the GitHub
