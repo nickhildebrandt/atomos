@@ -4,10 +4,11 @@
 //! signature or a key are made of -- CMS's `SignedData` ([`crate::cms`]),
 //! PKCS #1's RSA public key and an encrypted PKCS #8 key's
 //! `EncryptedPrivateKeyInfo` ([`crate::key`]), a certificate's name
-//! constraints ([`crate::certificate`]), an ECDSA signature given as its
-//! two integers and an RSA public key as PKCS #1 writes it, the
-//! fingerprint a signed PCR policy names it by ([`crate::public_key`]).
-//! The crate's one writer of DER.
+//! constraints and a certification request around the signature a caller's
+//! signer made ([`crate::certificate`]), an ECDSA signature given as its
+//! two integers and an RSA public key as PKCS #1 writes it, the fingerprint
+//! a signed PCR policy names it by ([`crate::public_key`]). The crate's one
+//! writer of DER.
 //!
 //! A structure, not cryptography: what is signed and how is OpenSSL's
 //! (decision 0040), and its binding has no general writer or reader for
@@ -128,6 +129,12 @@ pub(crate) fn null() -> Vec<u8> {
 /// A `BIT STRING` of no bits.
 pub(crate) fn no_bits() -> Vec<u8> {
     tagged(BIT_STRING, &[0])
+}
+
+/// A `BIT STRING` of whole bytes: none of its last byte's bits unused, as a
+/// signature's value is written (RFC 2986, 4.2; RFC 5280, 4.1.1.3).
+pub(crate) fn bits(bytes: &[u8]) -> Vec<u8> {
+    tagged(BIT_STRING, &[&[0], bytes].concat())
 }
 
 /// A value wrapped explicitly in the context tag `number`: constructed, with
@@ -379,8 +386,8 @@ impl<'a> Reader<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Arcs, Malformed, Reader, bmp, explicit, implicit, integer, no_bits, null, octets, oid,
-        sequence, set_of, tagged, unsigned,
+        Arcs, Malformed, Reader, bits, bmp, explicit, implicit, integer, no_bits, null, octets,
+        oid, sequence, set_of, tagged, unsigned,
     };
 
     /// Verifies: REQ-SIGN-198. Technique: partition. Oracle: reference.
@@ -412,6 +419,7 @@ mod tests {
         assert_eq!(integer(200), [0x02, 0x02, 0x00, 0xc8]);
         assert_eq!(null(), [0x05, 0x00]);
         assert_eq!(no_bits(), [0x03, 0x01, 0x00]);
+        assert_eq!(bits(&[0xff, 0x01]), [0x03, 0x03, 0x00, 0xff, 0x01]);
         assert_eq!(octets(b"ab"), [0x04, 0x02, b'a', b'b']);
         assert_eq!(bmp("<"), [0x1e, 0x02, 0x00, b'<']);
         assert_eq!(
