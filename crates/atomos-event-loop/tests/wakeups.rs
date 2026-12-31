@@ -8,40 +8,14 @@
 mod common;
 
 use std::num::NonZeroUsize;
-use std::path::Path;
 use std::time::Instant;
 
 use atomos_event_loop::{EventLoop, Received, Refused, channel, make_ping};
-use atomos_testkit::own_time::Within;
+use atomos_syscall::seccomp::SystemCall;
+use atomos_testkit::blocked::Task;
 use atomos_testkit::timeout::Timeout;
 
 use common::{look, sources};
-
-/// The system call a thread waiting on an epoll instance waits in:
-/// `epoll_pwait2`, numbered as x86-64 numbers it -- the one architecture
-/// atomos builds for (§5).
-const EPOLL_PWAIT2: &str = "441";
-
-/// Returns once the thread whose `/proc` directory is `task` waits in
-/// `epoll_pwait2(2)`, as its `syscall` file says (`proc_pid_syscall(5)`).
-/// The kernel tells no waiter of a thread's entry into a call -- `/proc` is
-/// only read, inotify(7) does not serve it, and ptrace(2) refuses a thread
-/// of the tracer's own group -- so the file is read again, the processor
-/// yielded between reads, as the crate's `interrupted` target waits.
-fn waiting_in_epoll(task: &Path) {
-    let syscall = task.join("syscall");
-    // Bounded on the process's own time, which a loaded machine's run
-    // queue does not spend (§5d rule 44).
-    let within = Within::new(Timeout::Answer);
-    loop {
-        let waiting = std::fs::read_to_string(&syscall).expect("the thread's system call");
-        if waiting.split_whitespace().next() == Some(EPOLL_PWAIT2) {
-            return;
-        }
-        assert!(!within.passed(), "never waited: {waiting}");
-        std::thread::yield_now();
-    }
-}
 
 #[test]
 fn pings_between_two_dispatches_call_the_callback_once_from_any_thread() {
@@ -60,21 +34,33 @@ fn pings_between_two_dispatches_call_the_callback_once_from_any_thread() {
     look(&mut event_loop, &mut woken);
     look(&mut event_loop, &mut woken);
     assert_eq!(woken, 1);
-    // From another thread, by a clone, once the loop waits in its
-    // dispatch: the wait ends as the ping comes, long before its timeout.
+    // From another thread, by a clone, once the loop's thread is asleep in
+    // its dispatch's `epoll_pwait2(2)`, as the kernel says it: the wait ends
+    // as it comes, long before its timeout. The ping is sent whatever the
+    // look said, so that the dispatch ends either way; whether the loop was
+    // seen asleep is judged first, as it says why a late end was late.
     let sent = ping.clone();
-    let task = Path::new("/proc")
-        .join(std::fs::read_link("/proc/thread-self").expect("the kernel's /proc"));
+    let dispatching = Task::current();
     let pinging = std::thread::spawn(move || {
-        waiting_in_epoll(&task);
+        let waiting: SystemCall = "epoll_pwait2".parse().expect("a call");
+        let asleep = dispatching.asleep_in(waiting, Timeout::Answer);
         sent.ping();
+        asleep
     });
     let waited = Instant::now();
     event_loop
         .dispatch(Some(Timeout::Answer.duration()), &mut woken)
         .expect("dispatched");
-    assert!(waited.elapsed() < Timeout::Answer.duration());
-    pinging.join().expect("pinged");
+    let ended_after = waited.elapsed();
+    assert_eq!(
+        pinging.join().expect("the pinging thread"),
+        Ok(()),
+        "the loop's thread was never seen asleep in its dispatch"
+    );
+    assert!(
+        ended_after < Timeout::Answer.duration(),
+        "the ping ended the dispatch only after {ended_after:?}"
+    );
     assert_eq!(woken, 2);
 }
 

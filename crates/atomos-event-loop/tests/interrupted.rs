@@ -18,13 +18,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
+use atomos_syscall::seccomp::SystemCall;
 use atomos_test_harness::{Threads, Trial};
+use atomos_testkit::blocked::Task;
 use atomos_testkit::timeout::Timeout;
-
-/// The system call a thread waiting on an epoll instance waits in:
-/// `epoll_pwait2`, numbered as x86-64 numbers it -- the one architecture
-/// atomos builds for (§5).
-const EPOLL_PWAIT2: &str = "441";
 
 /// How long the process is held stopped while a timer is pending.
 const STOPPED: Duration = Duration::from_millis(200);
@@ -61,8 +58,7 @@ fn main() -> ExitCode {
 /// lets it continue `held` later; joined, it says when it told the shell to
 /// stop it.
 fn stop_while_waiting(held: Duration) -> JoinHandle<Instant> {
-    let task = std::fs::read_link("/proc/thread-self").expect("the kernel's /proc");
-    let syscall = std::path::Path::new("/proc").join(task).join("syscall");
+    let task = Task::current();
     let us = std::process::id();
     let mut stopper = atomos_testkit::run::command("/bin/sh")
         .arg("-c")
@@ -74,15 +70,14 @@ fn stop_while_waiting(held: Duration) -> JoinHandle<Instant> {
         .spawn()
         .expect("the stopper");
     std::thread::spawn(move || {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        loop {
-            let waiting = std::fs::read_to_string(&syscall).expect("the thread's system call");
-            if waiting.split_whitespace().next() == Some(EPOLL_PWAIT2) {
-                break;
-            }
-            assert!(Instant::now() < deadline, "never waited: {waiting}");
-            std::thread::yield_now();
-        }
+        // Asleep in `epoll_pwait2(2)`, the call a thread waiting on an
+        // epoll instance waits in.
+        let waiting: SystemCall = "epoll_pwait2".parse().expect("a call");
+        assert_eq!(
+            task.asleep_in(waiting, Timeout::Answer),
+            Ok(()),
+            "never waited"
+        );
         let mut go = stopper.stdin.take().expect("the stopper's input");
         let told = Instant::now();
         go.write_all(b"go\n").expect("the stopper told");

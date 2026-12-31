@@ -8983,8 +8983,13 @@ C, `en_US` and `de_DE` to CLDR 49's.
     itself, made so that the terminal's echo of the typed line cannot show
     them (the shell's own arithmetic, `end-$((N))`), never by where a prompt
     falls: a prompt comes before or after a line's echo as the shell is
-    quick or slow (measurement 0170). A window test of an app on GTK waits by
-    `atomos_desktop_testkit::wait` -- `until`, `until_within`,
+    quick or slow (measurement 0170). A thread a test needs asleep in a
+    call -- a caller a seccomp listener was handed, a loop in its wait --
+    is looked at until the kernel says so (`atomos_testkit::blocked`),
+    never judged by one look at its `syscall` in proc(5): a call reaches
+    whoever it tells before its caller sleeps in it, and the caller is
+    `running` meanwhile (measurement 0545). A window test of an app on GTK
+    waits by `atomos_desktop_testkit::wait` -- `until`, `until_within`,
     `until_undrained`, and `until_telling`, whose failure says how the
     window stood -- the main loop blocked until the dispatch that tells of
     the event, never by a copy of its own that sleeps between looks on the
@@ -9057,7 +9062,8 @@ C, `en_US` and `de_DE` to CLDR 49's.
     that is no wait says why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
     statement: a product's backoff or pacing, a window or a slow start that
     is the case's subject, the test kit's own timed wait where the kernel
-    says nothing (a socket starting to listen); its file is named in
+    says nothing (a socket starting to listen, a thread going to sleep in a
+    call); its file is named in
     `std::thread::sleep`'s row of the owner table (§7a rule 17). A pause that waits for a
     while where an event exists, and is not converted yet, is a debt with
     a row of its function -- named by its inline modules, its type
