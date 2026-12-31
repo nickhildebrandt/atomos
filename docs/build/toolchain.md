@@ -3,7 +3,7 @@
 The C library and the compiler's runtime every image of the base line
 ships, and the root every other recipe of the line is compiled against,
 are built by atomos from their projects' releases ([the
-recipes](recipes.md); decision 0300, roadmap M24.5): Linux 7.3.10's
+recipes](recipes.md); decision 0300, roadmap M24.5): Linux 7.3.11's
 headers, GNU binutils 2.47, GCC 16.2.0 with GMP 6.3.0, MPFR 4.2.2 and MPC
 1.3.1 beside it, the GNU C library 2.44 from its maintained branch
 `release/2.44/master` at a pinned commit (the owner, D-20261224-0130), and
