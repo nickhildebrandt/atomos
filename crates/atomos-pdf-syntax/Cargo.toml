@@ -10,6 +10,10 @@ description = "The PDF engine's syntax (decision 0254), adopted from hayro-synta
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+testing-only = ["network"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
