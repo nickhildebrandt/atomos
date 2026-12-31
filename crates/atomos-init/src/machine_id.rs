@@ -264,16 +264,22 @@ enum Kept {
     NoDisk,
 }
 
-/// The ESP the machine started from: its device.
+/// The ESP the machine started from: its device and its unique GUID.
 pub(crate) struct Booted {
     partition: String,
+    guid: [u8; 16],
 }
 
 /// Put the machine's ID into the new root, under `root`, and say what came of
-/// it.
-pub(crate) fn keep(lower: &Path, root: &Path) {
+/// it; the unique GUID of the ESP it is kept on, where it is.
+pub(crate) fn keep(lower: &Path, root: &Path) -> Option<[u8; 16]> {
     use atomos_journal::Priority::{Info, Warning};
-    let (said, priority) = match kept(lower, root) {
+    let kept = kept(lower, root);
+    let guid = match &kept {
+        Ok(Kept::Read { booted, .. } | Kept::Made { booted, .. }) => Some(booted.guid),
+        Ok(Kept::NoDisk) | Err(_) => None,
+    };
+    let (said, priority) = match kept {
         Ok(Kept::Read { id, booted }) => (
             format!(
                 "atomos-init: the machine ID is {id}, kept on {}, which is at {} for the machine\n",
@@ -306,6 +312,78 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
         ),
     };
     crate::say(priority, &said);
+    guid
+}
+
+/// The ESP's machine record, read off every ESP the kernel shows before the
+/// vault opens -- `booted`, the one the machine started from, first -- and
+/// handed on below `root` to the unit that opens the vault
+/// ([`esp::record`], decision 0304 §3); what was found said. Never a reason
+/// to stop the start: a machine whose record is not handed opens its vault
+/// from the seal its ESP's tree keeps, where it keeps one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "PID 1 links the C library alone: the kernel's SHA-256 (decision 0039, CONTRIBUTING.md §13)"
+)]
+pub(crate) fn record(root: &Path, booted: Option<[u8; 16]>) {
+    let mut read = Vec::new();
+    for disk in disks() {
+        let Some((entries, size)) = entries_on(&disk) else {
+            continue;
+        };
+        for (number, guid) in esp::record::esps(&entries, size) {
+            let Some(device) = node(&disk, number) else {
+                continue;
+            };
+            let copies = std::fs::File::open(&device)
+                .and_then(|mut file| Ok((file.seek(SeekFrom::End(0))?, file)))
+                .map_or_else(esp::record::unopened, |(length, file)| {
+                    esp::record::copies(&file, guid, length, atomos_syscall::net::alg::sha256)
+                });
+            read.push((Some(guid) == booted, device.display().to_string(), copies));
+        }
+    }
+    read.sort_by_key(|(first, _, _)| !*first);
+    let read: Vec<(String, [esp::record::Copy; 2])> = read
+        .into_iter()
+        .map(|(_, device, copies)| (device, copies))
+        .collect();
+    for (priority, line) in record_said(&esp::record::hand(root, &read)) {
+        crate::say(priority, &line);
+    }
+}
+
+/// What PID 1 says of the machine record `handed` on, one line each with
+/// its priority: every finding and the count of the sets handed on, or why
+/// nothing was -- and nothing of a machine that keeps no record.
+fn record_said(
+    handed: &Result<Option<esp::record::Handed>, std::io::Error>,
+) -> Vec<(Priority, String)> {
+    use Priority::{Info, Warning};
+    match handed {
+        Ok(None) => Vec::new(),
+        Ok(Some(handed)) => handed
+            .findings
+            .iter()
+            .map(|finding| (Info, format!("atomos-init: the machine record: {finding}")))
+            .chain(std::iter::once((
+                Info,
+                format!(
+                    "atomos-init: the sets of the vault's files the machine record hands on to \
+                     the unit that opens it: {}",
+                    handed.sets
+                ),
+            )))
+            .collect(),
+        Err(why) => vec![(
+            Warning,
+            format!(
+                "atomos-init: the machine record is not handed on, so the vault opens from the \
+                 seal its ESP's tree keeps, where it keeps one: {}",
+                atomos_error::said(why)
+            ),
+        )],
+    }
 }
 
 /// A class's device named from its ID (Q-273), under `root`: the `?` of the
@@ -487,6 +565,7 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     };
     let booted = Booted {
         partition: partition.display().to_string(),
+        guid: wanted,
     };
     Ok(if made {
         Kept::Made { id, booted }
@@ -1174,7 +1253,7 @@ mod tests {
 
     use super::{
         Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
-        repairs,
+        record_said, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1840,5 +1919,149 @@ mod tests {
         std::io::Write::write_all(&mut writer, b"x").expect("written");
         let failed = Kernel::over(pipe.into()).heard(deadline);
         assert!(matches!(failed, Err(Error::Unheard { .. })), "{failed:?}");
+    }
+
+    /// Verifies: REQ-BOOT-251. Technique: partition (the record handed on,
+    /// and not). Oracle: specification -- each finding said on a line of
+    /// its own, the count of the sets, and why nothing was handed, each
+    /// line of words apart by one space.
+    #[test]
+    fn what_pid_1_says_of_the_machine_record_is_one_line_each() {
+        let handed = esp::record::Handed {
+            sets: 2,
+            left: 0,
+            findings: vec!["/dev/vda1 A: generation 3".to_owned()],
+        };
+        let said = record_said(&Ok(Some(handed)));
+        assert_eq!(record_said(&Ok(None)), []);
+        assert_eq!(
+            said,
+            [
+                (
+                    Priority::Info,
+                    "atomos-init: the machine record: /dev/vda1 A: generation 3".to_owned()
+                ),
+                (
+                    Priority::Info,
+                    "atomos-init: the sets of the vault's files the machine record hands on to \
+                     the unit that opens it: 2"
+                        .to_owned()
+                ),
+            ]
+        );
+        let unhanded = record_said(&Err(std::io::ErrorKind::ReadOnlyFilesystem.into()));
+        assert_eq!(
+            unhanded,
+            [(
+                Priority::Warning,
+                "atomos-init: the machine record is not handed on, so the vault opens from the \
+                 seal its ESP's tree keeps, where it keeps one: read-only filesystem or storage \
+                 medium"
+                    .to_owned()
+            )]
+        );
+        for (_, line) in said.iter().chain(&unhanded) {
+            assert!(!line.contains("  ") && !line.contains('\n'), "{line:?}");
+        }
+    }
+
+    /// The messages the tests of `esp::record` hash, each beside the
+    /// SHA-256 `sha256sum` took of it.
+    mod known {
+        include!("esp/known_digests.rs");
+    }
+
+    /// Verifies: REQ-BOOT-249. Technique: reference (every message the
+    /// record's reader is tested with). Oracle: reference (GNU coreutils'
+    /// `sha256sum`, whose digests the table holds beside each message).
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "PID 1 links the C library alone: the kernel's SHA-256 (decision 0039, CONTRIBUTING.md §13)"
+    )]
+    fn the_kernel_s_sha256_is_each_digest_sha256sum_took() {
+        for (message, digest) in known::KNOWN {
+            let hashed =
+                atomos_syscall::net::alg::sha256(&known::bytes_of(message)).expect("hashed");
+            assert_eq!(hashed.to_vec(), known::bytes_of(digest), "{message}");
+        }
+    }
+
+    /// Verifies: REQ-BOOT-74, REQ-BOOT-249. Technique: scenario (the ID
+    /// read, the record read beside it with no SHA-256 taken of its copy,
+    /// the ID read again). Oracle: specification (Q-130: the machine's ID is
+    /// its ESP's file, read where it is and made only where none is;
+    /// decision 0304 §3: what PID 1 reads of the record before the vault is
+    /// the vault's files alone).
+    #[test]
+    fn the_machine_id_is_the_fat_file_s_whatever_a_copy_of_the_record_beside_it_holds() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-record-beside-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        // The ESP as atomos lays it, its ID in its FAT tree, and copy A of a
+        // record in the room it keeps, holding another machine's ID.
+        let path = temporary.path().join("esp.img");
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(BYTES))
+            .expect("sized");
+        let file = an_esp(&path);
+        let old = b"0123456789abcdef0123456789abcdef\n";
+        let guid = [0x5A; 16];
+        let mut record = atomos_machine_record::record::Record::new();
+        record
+            .put(atomos_machine_record::entry::Entry::File(
+                atomos_machine_record::entry::File::MachineId,
+                b"fedcba9876543210fedcba9876543210\n".to_vec(),
+            ))
+            .expect("bounded");
+        let header = atomos_machine_record::copy::Header {
+            partition: guid,
+            generation: 1,
+            anchored: None,
+        };
+        let copy = atomos_machine_record::copy::Message::of(&header, &record)
+            .expect("fits")
+            .sealed([0; 32], [0; 32]);
+        let room = atomos_machine_record::region::Region::Reserved
+            .within(BYTES)
+            .expect("the room");
+        file.write_all_at(&copy, room.start).expect("laid");
+        // The tree PID 1 mounts it as: its ID file.
+        let mounted = temporary.path().join("efi");
+        std::fs::create_dir_all(mounted.join(esp::DIRECTORY)).expect("made");
+        std::fs::write(mounted.join(esp::ID_FILE), old).expect("written");
+
+        // PID 1's order: the ID first, from the FAT file.
+        let first = read_or_make(&mounted).expect("read");
+        assert_eq!(
+            first,
+            ("0123456789abcdef0123456789abcdef".to_owned(), false)
+        );
+        // Then the record: its copy read, the kernel taking no SHA-256.
+        let copies = esp::record::copies(&file, guid, BYTES, |_| Err::<[u8; 32], _>("no AF_ALG"));
+        assert!(
+            matches!(&copies[0].1, Err(esp::record::Missing::Unhashed(why)) if why == "no AF_ALG"),
+            "{:?}",
+            copies[0].1
+        );
+        let run = temporary.path().join("run");
+        let handed = esp::record::hand(&run, &[("/dev/vda1".to_owned(), copies)])
+            .expect("handed")
+            .expect("a trace of a record is said");
+        assert_eq!(handed.sets, 0);
+        // The ID stays the file's, read and not made, and no file of it,
+        // on the tree or on the volume, was written anew.
+        assert_eq!(read_or_make(&mounted).expect("read"), first);
+        assert_eq!(
+            std::fs::read(mounted.join(esp::ID_FILE)).expect("there"),
+            old
+        );
+        let volume = atomos_fat::edit::Editor::open(&file, 0, BYTES).expect("FAT32");
+        assert_eq!(
+            volume.file(esp::ID_FILE, WHOLE).expect("read"),
+            Some(old.to_vec()),
+            "the copy in the room is outside the tree"
+        );
     }
 }

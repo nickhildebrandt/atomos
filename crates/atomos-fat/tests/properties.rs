@@ -9,7 +9,7 @@
 use atomos_fat::boot::{Kind, Sector};
 use atomos_fat::check::{self, Volume};
 use atomos_fat::read::Reader;
-use atomos_fat::write::{self, File, Format, Layout};
+use atomos_fat::write::{self, File, Format, Layout, Room};
 use proptest::prelude::{Strategy, any, prop_oneof};
 
 /// A name of the set atomos writes: an eight-and-three name in upper case,
@@ -100,6 +100,7 @@ proptest::proptest! {
             cluster: Some(512),
             label: *b"NO NAME    ",
             serial: 7,
+            room: Room::Whole,
         };
         let layout = Layout {
             hidden: 0,
@@ -149,6 +150,7 @@ fn a_directory_spelled_in_two_cases_is_one_name_asked_for_twice() {
         cluster: Some(512),
         label: *b"NO NAME    ",
         serial: 7,
+        room: Room::Whole,
     };
     let layout = Layout {
         hidden: 0,

@@ -44,6 +44,10 @@ atomos-error = { workspace = true }
 # accept's pause and the early unit's deadline timers of it: nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
+# Where atomos-init hands on the sets of the vault's files the ESPs'
+# machine record holds, which are tried before the seal of the ESP's tree
+# (decision 0304 §3).
+atomos-machine-record = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }

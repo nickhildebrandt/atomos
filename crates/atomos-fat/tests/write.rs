@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::path::Path;
 
 use atomos_fat::boot::Sector as Size;
-use atomos_fat::write::{self as fat, Error, File, Format, Layout};
+use atomos_fat::write::{self as fat, Error, File, Format, Layout, Room};
 
 /// Big enough to be FAT32 at all: the specification's floor is 65 525 clusters,
 /// which at four kilobytes each is a little over 256 MiB.
@@ -22,6 +22,13 @@ const SECTORS: u32 = 768 * 1024 * 2;
 /// Where the volumes here begin on their disk, in its sectors: a mebibyte
 /// in, as every disk atomos lays out places its ESP.
 const FIRST: u32 = 2048;
+
+/// The bytes an ESP keeps before its first table, in sectors of either
+/// size: four mebibytes, the machine record's copy A among them (decision
+/// 0304 §3, [`Room::MachineRecord`]). Its partition's last four mebibytes
+/// lie beyond the volume, which the smallest partitions below count beside
+/// their reserved sectors.
+const RESERVED_BYTES: usize = 4 << 20;
 
 /// The most a test reads of a file on a volume it made itself: FAT's
 /// largest, as the test knows every file there.
@@ -149,7 +156,7 @@ fn a_file_larger_than_a_cluster_gets_a_chain() {
     // The table starts after the reserved sectors; entry two is the root
     // directory, so the file's own chain starts at three.
     let entry = |index: usize| {
-        let at = 32 * 512 + index * 4;
+        let at = RESERVED_BYTES + index * 4;
         u32::from_le_bytes([image[at], image[at + 1], image[at + 2], image[at + 3]])
     };
     assert_eq!(entry(0), 0x0FFF_FFF8, "the media descriptor every FAT has");
@@ -193,7 +200,7 @@ fn an_empty_file_has_no_cluster() {
         .expect("the reserved sectors and the tables")
         .bytes;
     let entry = |index: usize| {
-        let at = 32 * 512 + index * 4;
+        let at = RESERVED_BYTES + index * 4;
         u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]])
     };
     assert_eq!(entry(3), 0x0FFF_FFFF, "the file with a byte in it");
@@ -348,10 +355,10 @@ fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
 /// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
-    // The smallest volume FAT32 permits -- 65 525 clusters of four kilobytes,
-    // its two tables and the reserved sectors -- and a file larger than the data
-    // area it leaves.
-    let smallest = 32 + 2 * 512 + 65_525 * 8;
+    // The smallest partition FAT32 permits an ESP -- 65 525 clusters of four
+    // kilobytes, its two tables, the reserved sectors and the record's room
+    // beyond the volume -- and a file larger than the data area it leaves.
+    let smallest = 8192 + 2 * 512 + 65_525 * 8 + 8192;
     let big = vec![0u8; 300 * 1024 * 1024];
     let Err(error) = write(
         &[File {
@@ -956,7 +963,7 @@ fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
     // exactly a cluster's 128 entries -- three directories, 123 files, `.`
     // and `..` -- takes one, and one of 129 takes two; on a volume each, a
     // file the rest of it to the byte fits, and a byte more does not.
-    let smallest = 32 + 2 * 512 + 65_525 * 8;
+    let smallest = 8192 + 2 * 512 + 65_525 * 8 + 8192;
     let mut full: Vec<String> = (0..123)
         .map(|number| format!("EFI/MANY/F{number:03}"))
         .collect();
@@ -1017,7 +1024,7 @@ fn large_esp(uki: &[u8]) -> Vec<u8> {
 #[test]
 fn a_volume_of_4096_byte_sectors_counts_in_them_a_cluster_one_sector() {
     // A FAT whose sector is the disk's own: 4096 bytes, one to a cluster of
-    // the same four kibibytes, 32 reserved sectors, the boot sector's backup
+    // the same four kibibytes, 1024 reserved sectors, the boot sector's backup
     // at sector six and the information sector at the second -- each a
     // sector of 4096, its fields where the specification places them.
     let image = large_esp(b"MZ");
@@ -1026,8 +1033,8 @@ fn a_volume_of_4096_byte_sectors_counts_in_them_a_cluster_one_sector() {
     let u32_at = |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().expect("four"));
     assert_eq!(u16_at(11), 4096, "bytes per sector");
     assert_eq!(image[13], 1, "sectors per cluster");
-    assert_eq!(u16_at(14), 32, "reserved sectors");
-    assert_eq!(u32_at(32), LARGE_SECTORS, "the volume's sectors");
+    assert_eq!(u16_at(14), 1024, "reserved sectors");
+    assert_eq!(u32_at(32), LARGE_SECTORS - 1024, "the volume's sectors");
     assert_eq!(&image[82..90], b"FAT32   ");
     assert_eq!(&image[510..512], &[0x55, 0xAA], "the signature at 510");
     assert_eq!(
@@ -1040,8 +1047,85 @@ fn a_volume_of_4096_byte_sectors_counts_in_them_a_cluster_one_sector() {
         (0x4161_5252, 0x6141_7272, 0xAA55_0000),
         "the information sector at the second sector of 4096"
     );
-    // The first table after the reserved sectors, at byte 32 * 4096.
-    assert_eq!(u32_at(32 * 4096), 0x0FFF_FFF8, "the media descriptor");
+    // The first table after the reserved sectors, at byte 1024 * 4096.
+    assert_eq!(u32_at(RESERVED_BYTES), 0x0FFF_FFF8, "the media descriptor");
+}
+
+/// Verifies: REQ-BOOT-247. Technique: partition (each sector size; the
+/// ESP's room and none). Oracle: specification (decision 0304 §3: four
+/// mebibytes reserved before the tables, the volume ending four mebibytes
+/// before its partition).
+#[test]
+fn an_esp_keeps_the_machine_record_s_room_before_its_tables_and_beyond_its_end() {
+    let files = [File {
+        path: "EFI/BOOT/BOOTX64.EFI",
+        contents: b"MZ",
+    }];
+    for (sector, sectors, reserved) in [
+        (Size::Bytes512, SECTORS, 8192),
+        (Size::Bytes4096, LARGE_SECTORS, 1024),
+    ] {
+        let image = write_in(&files, sectors, sector)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let u16_at = |at: usize| u16::from_le_bytes([image[at], image[at + 1]]);
+        let u32_at = |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().expect("four"));
+        let bytes = usize::try_from(sector.bytes()).expect("small");
+        assert_eq!(image.len(), 768 << 20, "{sector:?}: the partition, whole");
+        assert_eq!(u16_at(14), reserved, "{sector:?}: the reserved sectors");
+        assert_eq!(
+            usize::from(u16_at(14)) * bytes,
+            RESERVED_BYTES,
+            "{sector:?}: four mebibytes"
+        );
+        // The boot sector counts the volume alone: the partition less the
+        // record's room beyond it, which nothing is written to.
+        assert_eq!(
+            u32_at(32),
+            sectors - u32::from(reserved),
+            "{sector:?}: the volume's sectors"
+        );
+        let beyond = image.len() - RESERVED_BYTES;
+        assert!(
+            image[beyond..].iter().all(|byte| *byte == 0),
+            "{sector:?}: the room beyond the volume"
+        );
+        // Copy A's room, from 256 KiB to the first table: past the boot
+        // sector, the information sector and their backups, and empty.
+        assert!(
+            image[256 << 10..RESERVED_BYTES]
+                .iter()
+                .all(|byte| *byte == 0),
+            "{sector:?}: copy A's room"
+        );
+        assert_eq!(u32_at(RESERVED_BYTES), 0x0FFF_FFF8, "{sector:?}: the table");
+    }
+    // A volume whose format keeps no room is its whole partition, with the
+    // 32 reserved sectors FAT32 keeps.
+    let whole = fat::write(
+        &files,
+        Layout {
+            hidden: FIRST,
+            sectors: SECTORS,
+            sector: Size::Bytes512,
+        },
+        &Format {
+            room: Room::Whole,
+            ..Format::ESP
+        },
+    )
+    .expect("a filesystem");
+    let head = &whole
+        .pieces
+        .iter()
+        .find(|piece| piece.at == 0)
+        .expect("the reserved sectors")
+        .bytes;
+    assert_eq!(u16::from_le_bytes([head[14], head[15]]), 32);
+    assert_eq!(
+        u32::from_le_bytes(head[32..36].try_into().expect("four")),
+        SECTORS
+    );
+    assert_eq!(whole.bytes, u64::from(SECTORS) * 512);
 }
 
 /// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
@@ -1184,7 +1268,7 @@ fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not
 fn a_volume_of_4096_byte_sectors_below_fat32_s_floor_is_refused() {
     // The floor is clusters, not sectors: 65 525 clusters of four kibibytes,
     // whatever counts them -- one sector short of it is refused.
-    let smallest = 32 + 2 * 64 + 65_525;
+    let smallest = 1024 + 2 * 64 + 65_525 + 1024;
     let files = [File {
         path: "EFI/BOOT/BOOTX64.EFI",
         contents: b"MZ",
@@ -1304,6 +1388,7 @@ fn kind_format(kind: atomos_fat::boot::Kind, cluster: Option<u32>) -> Format {
         cluster,
         label: *b"NO NAME    ",
         serial: 1,
+        room: Room::Whole,
     }
 }
 
@@ -1428,6 +1513,7 @@ fn a_volume_of_some_megabytes_in_4096_byte_sectors_is_the_kind_its_clusters_make
         cluster: None,
         label: *b"NO NAME    ",
         serial: 1,
+        room: Room::Whole,
     };
     let layout = Layout {
         hidden: 256,

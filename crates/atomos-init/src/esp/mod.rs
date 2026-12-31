@@ -18,9 +18,15 @@
 //! editor ([`atomos_fat::edit`], D-20261223-0355): what `atomos install
 //! --beside` puts on another system's ESP, and what PID 1 repairs before
 //! the volume is mounted -- one file under two names, which the kernel's
-//! driver leaves when a power cut stops a rename (decision 0067).
+//! driver leaves when a power cut stops a rename (decision 0067). And the
+//! ESP's machine record, read off every ESP before the vault opens and
+//! handed on to the unit that opens it ([`record`], decision 0304 §3), and
+//! the partition behind a mounted ESP, which the record's writer reaches
+//! its rooms by ([`partition`]).
 
 pub mod boot_count;
+pub mod partition;
+pub mod record;
 pub mod trial;
 
 /// The variable systemd-stub sets, as efivarfs names it: the GUID of the
@@ -250,10 +256,12 @@ pub fn entries(header: &[u8], block: u64) -> Option<Entries> {
 }
 
 /// The number of the partition whose unique GUID is `wanted`, counted from
-/// one as the kernel counts them, among `entries` of `size` bytes each.
+/// one as the kernel counts them, among `entries` of `size` bytes each --
+/// none where an entry of that size cannot hold its unique GUID.
 #[must_use]
 pub fn partition_number(entries: &[u8], size: u32, wanted: [u8; 16]) -> Option<u32> {
-    let size = usize::try_from(size).ok()?;
+    // An entry too short to hold its unique GUID is no table's.
+    let size = usize::try_from(size).ok().filter(|size| *size >= 32)?;
     entries
         .chunks_exact(size)
         .position(|entry| entry.get(16..32) == Some(&wanted[..]))
@@ -1085,6 +1093,15 @@ mod tests {
         let mut typed = vec![0u8; 128];
         typed[..16].copy_from_slice(&ESP_BYTES);
         assert_eq!(partition_number(&typed, 128, ESP_BYTES), None);
+        // An entry too short for its unique GUID is no table's: no entry,
+        // whatever the bytes hold -- not a chunk of nothing (a crash the
+        // fuzz target read_esp found).
+        let mut short = vec![0u8; 64];
+        short[16..32].copy_from_slice(&ESP_BYTES);
+        assert_eq!(partition_number(&short, 32, ESP_BYTES), Some(1));
+        for size in [0, 1, 16, 31] {
+            assert_eq!(partition_number(&short, size, ESP_BYTES), None, "{size}");
+        }
     }
 
     #[test]

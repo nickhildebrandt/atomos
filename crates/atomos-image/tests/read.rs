@@ -1214,7 +1214,6 @@ impl Volume {
             })
             .expect("an ESP in the table");
         let first = u64::from_le_bytes(entry[32..40].try_into().expect("eight"));
-        let last = u64::from_le_bytes(entry[40..48].try_into().expect("eight"));
         let boot: [u8; 512] = peek(raw, first * 512);
         assert_eq!(
             (u16::from_le_bytes([boot[11], boot[12]]), boot[13]),
@@ -1222,13 +1221,16 @@ impl Volume {
             "sectors of 512 bytes, eight to a cluster"
         );
         let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+        // The volume's own length, which its boot sector says: the ESP keeps
+        // the machine record's room past it (`atomos_fat::write::Room::MachineRecord`).
+        let sectors = u64::from(u32::from_le_bytes(boot[32..36].try_into().expect("four")));
         let tables = u64::from(boot[16])
             * u64::from(u32::from_le_bytes(boot[36..40].try_into().expect("four")))
             * 512;
         Self {
             table: first * 512 + reserved,
             data: first * 512 + reserved + tables,
-            clusters: ((last - first + 1) * 512 - reserved - tables) / 4096,
+            clusters: (sectors * 512 - reserved - tables) / 4096,
             root: u32::from_le_bytes(boot[44..48].try_into().expect("four")),
         }
     }

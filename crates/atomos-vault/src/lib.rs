@@ -51,6 +51,7 @@ mod escrow;
 mod format;
 pub mod generation;
 pub mod project;
+mod record;
 pub mod ssh;
 mod unlock;
 
@@ -64,6 +65,7 @@ pub use device::{KeyWrap, MasterWrap};
 pub use early::{EARLY_KEY, EarlyKey, hands_on_the_unlock_key};
 pub use escrow::Escrow;
 pub use format::Error;
+pub use record::{RECORD_TAG, RecordKey};
 pub use unlock::{SOURCE, UNLOCK_KEY, UnlockKey, passphrase_question};
 
 /// Where an image carries the tables of who is given and who keeps which of
@@ -390,6 +392,20 @@ impl Vault {
     /// key of this length.
     pub fn early_key(&self) -> Result<EarlyKey, Error> {
         EarlyKey::of(&self.unlock)
+    }
+
+    /// The key the machine record's copies are tagged under (decision 0304
+    /// §3, roadmap M7.33): derived from the unlock key that opened this
+    /// vault by HKDF-SHA256 under the label `atomos machine record`, stored
+    /// nowhere, so that only a start whose vault opened tags or verifies a
+    /// copy, and two devices never share it (D-20261224-0120).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn machine_record_key(&self) -> Result<RecordKey, Error> {
+        RecordKey::of(&self.unlock)
     }
 
     /// The names in a vault, without opening it.
@@ -1008,6 +1024,24 @@ mod tests {
             ),
             Err(Error::Damaged { .. })
         ));
+    }
+
+    /// Verifies: REQ-BOOT-250. Technique: partition. Oracle: specification
+    /// (the record's key is the one the opened vault's unlock key gives).
+    #[test]
+    fn an_opened_vault_gives_the_record_key_of_its_unlock_key() {
+        let unlock = || crate::UnlockKey::unsealed(&[3; KEY]).expect("32 bytes");
+        let vault =
+            Vault::open_with(&wrapped_for(&[3; KEY], Cost::FLOOR), unlock()).expect("it opens");
+        let of_the_key = crate::RecordKey::of(&unlock()).expect("derived");
+        assert_eq!(
+            vault
+                .machine_record_key()
+                .expect("derived")
+                .tag(b"a copy")
+                .expect("tagged"),
+            of_the_key.tag(b"a copy").expect("tagged")
+        );
     }
 
     #[test]

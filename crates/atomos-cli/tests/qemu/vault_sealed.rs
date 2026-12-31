@@ -23,12 +23,16 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use atomos_config::schema::vault::SEALED;
-use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
+use atomos_journal::message::test_setup::{
+    TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_MACHINE_RECORD_WRITTEN,
+};
 use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
+use atomos_machine_record::handed;
 use atomos_testkit::qemu::{DAEMON, Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
+use crate::acceptance::esp::records_zeroed;
 use crate::acceptance::keyring_order;
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_from, the_firmware};
 use crate::acceptance::slots::{
@@ -51,10 +55,33 @@ static SEAL_WRITTEN: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// What the keyring says of the unlock key it opened from the ESP's seal.
+/// What the keyring says of the unlock key it opened from the first set of
+/// the vault's files the machine record handed on: a machine whose TPM
+/// holds atomos's NV indices -- one that takes updates -- has its record
+/// begun at Setup's start, and the sets it hands on are tried before the
+/// seal of the ESP's tree (decision 0304 §3).
 pub(super) fn opened_by_the_tpm() -> String {
-    format!("the vault's unlock key is opened by the TPM from {SEALED}")
+    format!("{OPENED_FROM}{}", handed_seal())
 }
+
+/// The words before the place the keyring opened the vault's unlock key
+/// from, whichever it was.
+pub(super) const OPENED_FROM: &str = "the vault's unlock key is opened by the TPM from ";
+
+/// Where the first set of the vault's files the machine record hands on
+/// keeps its seal.
+fn handed_seal() -> String {
+    format!("{}/{}", handed::set(1), handed::SEAL)
+}
+
+/// What the stand-in for atomos Setup says as it begins the machine record
+/// on an ESP, by its message's name.
+static RECORD_BEGUN: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "[{}] the machine record is begun on ",
+        TEST_SETUP_MACHINE_RECORD_WRITTEN.name
+    )
+});
 
 /// The claims a machine the TPM opens makes of its vault, each held at
 /// every start that opened it.
@@ -116,6 +143,7 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     for line in [
         format!("{}{SEALED}", *SEAL_WRITTEN),
         SEALED_BY_THE_STAND_IN.clone(),
+        RECORD_BEGUN.clone(),
     ] {
         assert!(setup.contains(&line), "{line}:\n{}", tail(&setup));
     }
@@ -303,6 +331,8 @@ fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
 
 /// The breaker of [`another_secure_boot_state`]: the same version on trial,
 /// in the Secure Boot state it was sealed in, its seal on the ESP damaged --
+/// in the ESP's tree, and both copies of the machine record zeroed, which
+/// would otherwise hand on the seal they hold ([`records_zeroed`]) --
 /// a cause that may be the version's, or that the version before may not
 /// share. The vault stays shut and the gate fails at each start, so
 /// `systemd-boot-check-no-failures` counts the one failed unit, the boot is
@@ -326,6 +356,7 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
             ],
         )],
     );
+    records_zeroed(&sealed.disk);
     // The updater's word once the last try's boot did not complete: its
     // unit ends by itself, so it says the catalogue's message by its
     // stream, the name before the text (decision 0256 as amended
@@ -387,6 +418,134 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
     drop(machine);
     // Its tries spent, never marked good: listed, or the listing fails.
     on_the_esp(&sealed.disk, &[("/usr/bin/mdir", vec![named("+0-3")])]);
+}
+
+/// What PID 1 says of the sets of the vault's files the machine record
+/// hands on, before their count.
+const HANDED: &str = "atomos-init: the sets of the vault's files the machine record hands \
+                      on to the unit that opens it: ";
+
+/// The keyring's word where no seal it read opened the vault.
+const NOT_OPENED: &str = "[keyring-vault-not-opened] the vault did not open at this start: the \
+                          TPM opened no unlock key of the vault: no ESP keeps a seal of the \
+                          vault that reads";
+
+/// Verifies: REQ-BOOT-249. Technique: scenario, with its breaker -- one
+/// machine whose vault its TPM opens, installed by the stand-in for atomos
+/// Setup, which begins the machine record on its ESP; then the vault's
+/// seal and master wrap in the ESP's tree spoiled in place, as a lost
+/// cluster leaves them; then both copies of the record zeroed too. Oracle:
+/// what PID 1, the keyring and the daemon say -- with the tree's files
+/// spoiled the vault opens by the TPM from the set the record handed on,
+/// the tree's seal said lacking; with both copies zeroed the machine keeps
+/// no record, PID 1 hands on nothing and says nothing of it, the vault
+/// stays shut, said, and the machine runs on without its
+/// secrets, never halted (decision 0152 §7). The tree's files are spoiled
+/// rather than deleted: a missing seal is the stand-in's sign that Setup
+/// has not run, and it would install the machine again; a FAT that lost
+/// `EFI/` whole is 64-bootheal's to heal.
+#[test]
+fn a_vault_whose_files_the_esp_s_tree_spoiled_opens_from_the_machine_record() {
+    let at = workspace();
+    let first = at.join("first");
+    let [earliest, _, _] = versions();
+    let (fitted, version) = version_built(
+        &first,
+        "",
+        Fitted {
+            pushed: true,
+            breaking: false,
+            sealed: true,
+            laid_over: &[],
+        },
+        &earliest,
+    );
+    let disk = laid(&at, &first, &fitted, atomos_image::sector::Size::Bytes512);
+    let firmware = the_firmware(&at, false);
+    // Setup's start: the seal, its wraps and the record's first generation.
+    let Started { mut machine, .. } =
+        sealed_started_from(&disk, &at, &firmware, atomos_qemu::machine::Reboot::Ends);
+    let setup = plain(&machine.finished(Timeout::Boot.duration() * 2));
+    for line in [SEALED_BY_THE_STAND_IN.as_str(), RECORD_BEGUN.as_str()] {
+        assert!(setup.contains(line), "{line}:\n{}", tail(&setup));
+    }
+    drop(machine);
+
+    // The tree's seal and master wrap spoiled: opened from the record.
+    let spoiled = at.join("spoiled");
+    std::fs::write(&spoiled, [0, 5, 1]).expect("written");
+    let tree = SEALED.strip_prefix("/efi").expect("the seal is on the ESP");
+    let master = Path::new(tree)
+        .with_file_name(handed::MASTER)
+        .display()
+        .to_string();
+    on_the_esp(
+        &disk,
+        &[tree, master.as_str()].map(|place| {
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    "-o".to_owned(),
+                    spoiled.display().to_string(),
+                    format!("::{place}"),
+                ],
+            )
+        }),
+    );
+    let Started { mut machine, .. } = sealed_started_from(
+        &disk,
+        &at,
+        &firmware,
+        atomos_qemu::machine::Reboot::Restarts,
+    );
+    let said = plain(
+        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            let said = plain(said);
+            said.contains("TESTD summary") || said.contains(HALTED)
+        }),
+    );
+    assert!(said.contains(&starting(&version)), "{}", tail(&said));
+    for line in [
+        format!("{HANDED}1"),
+        opened_by_the_tpm(),
+        format!("{SEALED} lacks the vault's seal"),
+        "Started atomos-keyring.service".to_owned(),
+        "TESTD ok vault:opened_by/tpm ".to_owned(),
+        "TESTD ok vault:held_open/tpm ".to_owned(),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    for line in [HALTED, NOT_OPENED, SEAL_WRITTEN.as_str()] {
+        assert!(!said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    powered_off_at_once(&mut machine);
+    drop(machine);
+    both_copies_zeroed(&at, &disk, &firmware);
+}
+
+/// The breaker of
+/// [`a_vault_whose_files_the_esp_s_tree_spoiled_opens_from_the_machine_record`]:
+/// the machine on `disk` in `at`, its tree's seal and master wrap spoiled,
+/// both copies of its record zeroed as well, started in `firmware`.
+/// Nothing is handed on, PID 1 says nothing of a record, and the vault
+/// stays shut, said.
+fn both_copies_zeroed(at: &Path, disk: &Path, firmware: &atomos_testkit::qemu::Firmware) {
+    records_zeroed(disk);
+    let Started { mut machine, .. } =
+        sealed_started_from(disk, at, firmware, atomos_qemu::machine::Reboot::Restarts);
+    let shut = said_all(
+        &machine,
+        "the keyring's word that the vault stayed shut, and the daemon's summary",
+        &[(NOT_OPENED, 1), ("TESTD summary", 1)],
+        Timeout::Boot.duration() * 2,
+    );
+    assert!(shut.contains(NOT_OPENED), "{}", tail(&shut));
+    // A machine whose rooms are empty keeps no record, and PID 1 says
+    // nothing of it (the coordinator, 2026-12-30).
+    for line in [HALTED, OPENED_FROM, SEAL_WRITTEN.as_str(), HANDED] {
+        assert!(!shut.contains(line), "{line}:\n{}", tail(&shut));
+    }
+    powered_off_at_once(&mut machine);
 }
 
 /// A table of the secrets NetworkManager asks the keyring for, laid over

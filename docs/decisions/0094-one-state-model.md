@@ -11,7 +11,9 @@ early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
 [0250](0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)
 (systemd-pstore's directory no named gap any more);
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
-(2026-12-25: a VM set's instance keeps no place)
+(2026-12-25: a VM set's instance keeps no place); [0304](0304-the-boot-side-heals-itself.md) (2026-12-31: the
+machine record's anchor, `0x01A7000A`, and the record of its begin,
+`0x01A7000B`)
 
 **Amended 2026-12-17 (coordinator, on the analysis of `fix/state-kiosk`), in "no tmpfiles rule":** systemd gives a `StateDirectory=` its owner only as the unit starts, and since Kea runs once per network (decision 0086) no Kea starts on a machine whose served networks' cards are all absent -- the flagship in QEMU -- so its place stayed root's and `storage:owned/var/lib/kea` and `state:outlived/var/lib/kea` failed. Each kept place's owner and mode are now also a `d` rule of `tmpfiles.d(5)`, `/etc/tmpfiles.d/atomos-state.conf`, written by the storage module from the model's own `Place` -- one source, nothing copied by hand -- and applied by `systemd-tmpfiles-setup.service` at every start after `local-fs.target`, before which each place's dataset is mounted (the early key's datasets are among the local filesystems): as systemd's own rule gives the journal's dataset its owner. The alternative, the two claims holding only once a Kea started, was not chosen: it would excuse a place that is wrong rather than make it right, and a place's owner is the image's property, not the hardware's. Still nothing lies between the dataset and the service.
 
@@ -122,6 +124,12 @@ and holds each kept place's unit to the owner and mode the model writes.**
                                                  │   the latest time the    │
                                                  │   machine vouches for    │
                                                  │   (0207); as 0x01A70004  │
+                                                 │  0x01A7000A  counter:    │
+                                                 │   the machine record's   │
+                                                 │   anchor (0304)          │
+                                                 │  0x01A7000B  record:     │
+                                                 │   the count it was begun │
+                                                 │   at, as 0x01A70004      │
                                                  └──────────────────────────┘
   without a pool: the kept places in the writable layer, lost at every start,
   and the build refuses until that is acknowledged (state-in-memory)
@@ -354,14 +362,19 @@ since the last orderly shutdown, which a power cut is not:
 | `0x01A70003` | `NvIndex::LedgerAnchor` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
 | `0x01A70004` | `NvIndex::AnchorBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
 | `0x01A70009` | `NvIndex::Vouched` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the latest time the machine vouches for, in seconds since 1970 | [0207](0207-the-time-service.md) |
+| `0x01A7000A` | `NvIndex::RecordAnchor` | counter, as `0x01A70001` | the machine record's anchor | [0304](0304-the-boot-side-heals-itself.md) |
+| `0x01A7000B` | `NvIndex::RecordBegun` | ordinary, as `0x01A70004` | the count the machine record's anchor was begun at | [0304](0304-the-boot-side-heals-itself.md) |
 
-No index takes `0x01A70005` to `0x01A70008`: the vault's former mark
-(below), which a TPM laid before may still hold, and the handles the blocks
-sealermoment (`0x01A70006`, coretech-r61 P3) and sealroot (`0x01A70007`
-and `0x01A70008`, coretech-r64) claim before they land. The code names
-them, with whose each is, as `atomos_tpm_model::Reserved`; an index at one
-reds the test of `NvIndex::ALL`, and a block that lands its index moves
-the handle from there into `NvIndex`.
+No index takes `0x01A70005` to `0x01A70008`, `0x01A7000C` or
+`0x01A7000D`: the vault's former mark (below), which a TPM laid before may
+still hold, and the handles the blocks sealermoment (`0x01A70006`,
+coretech-r61 P3), sealroot (`0x01A70007` and `0x01A70008`, coretech-r64,
+and its gate `0x01A7000C`, the coordinator's reservation of 2026-12-29
+23:04) and tpmservicecore (`0x01A7000D`, D-20261230-0516-8) claim before
+they land. The code names them, with whose each is, as
+`atomos_tpm_model::Reserved`; an index at one reds the test of
+`NvIndex::ALL`, and a block that lands its index moves the handle from
+there into `NvIndex`.
 
 Amended 2026-12-26 (roadmap M18.4, the block tpmnv; archreview-r8 R8-6,
 archreview-r35 R35-2): the table is one type in the code,
@@ -432,6 +445,18 @@ first once the clock is set. Past every reserved handle (after the
 table): not at `0x01A70005`, which a TPM laid under the vault's former
 staged seal may still hold (below), nor at the three that other blocks
 claim.
+
+Amended 2026-12-31 ([decision 0304](0304-the-boot-side-heals-itself.md)
+§3, roadmap M7.61, the block machinerecord): the machine record's
+generations are anchored as the brake's ledger is, by the one protocol
+`atomos_ledger::anchor` -- the counter `0x01A7000A` and the record of its
+begin `0x01A7000B` beside it, defined by Setup with the others (they are
+among `NvIndex::ALL`, which `atomos_tpm::nv::provision` defines whole) and
+begun and raised by the record's writer. The handles other blocks claim
+before they land are two more: `0x01A7000C`, sealroot's gate, and
+`0x01A7000D`, tpmservicecore's mark of an installation (the coordinator's
+reservation of 2026-12-29 23:04 and D-20261230-0516-8), among
+`atomos_tpm_model::Reserved`, the one list of them, which no index takes.
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the

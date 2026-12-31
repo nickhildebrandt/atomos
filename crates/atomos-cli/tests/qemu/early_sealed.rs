@@ -157,10 +157,11 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             );
         }
         // The early unit and the keyring each open the seal themselves:
-        // nothing is handed on between them.
-        let opened = super::vault_sealed::opened_by_the_tpm();
+        // nothing is handed on between them -- from the same place, the
+        // record's set where one was begun, else the tree's.
+        let opened = super::vault_sealed::OPENED_FROM;
         assert_eq!(
-            said.matches(&opened).count(),
+            said.matches(opened).count(),
             2,
             "the seal was not opened by both units at the {which} start:\n{}",
             tail(said)
@@ -460,6 +461,9 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     for place in sealed_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
+    // And the second's machine record zeroed, which would otherwise hand
+    // on its own seal before the tree's (decision 0304 §3).
+    crate::acceptance::esp::records_zeroed(&crossed.disk);
     let said = crossed.halted(&firmware, handed, Timeout::Boot.duration());
     for line in [
         format!(

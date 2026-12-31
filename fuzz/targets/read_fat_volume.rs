@@ -97,6 +97,7 @@ fn deep() -> Deep {
         cluster: Some(512),
         label: *b"DEEP       ",
         serial: 0x4445_4550,
+        room: write::Room::Whole,
     };
     let made = write::write(&readme, layout, &format).ok();
     let Some(mut bytes) = made.and_then(|volume| volume.laid()) else {

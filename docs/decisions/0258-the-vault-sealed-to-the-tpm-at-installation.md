@@ -30,7 +30,9 @@ image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-dev
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
 without a Management Server), [0057](0057-the-administrators-trust-model.md)
 · **Amended by:** the owner's answer D-20261223-0242 (by voice, 2026-12-23),
-which Q-115 records
+which Q-115 records; [0304](0304-the-boot-side-heals-itself.md) (proposed: the seal and its wraps kept in the
+machine record, each ESP's in its copies; the record's key derived from the
+unlock key under `atomos machine record`)
 
 > **Amended 2026-12-24** (roadmap M7.34, Q-499; the coordinator's
 > confirmation D-20261223-0818-2 and rulings of 2026-12-24): the stop is
