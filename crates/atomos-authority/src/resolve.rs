@@ -421,29 +421,26 @@ pub mod status {
 
     /// Who a process runs as, as its `status` file, `text`, says it: the
     /// four IDs of its `Uid:` and of its `Gid:` line, and those of its
-    /// `Groups:` line. None where a line is missing, holds other than four
-    /// IDs, or holds what is no ID.
+    /// `Groups:` line, each read by the one reader of the lines,
+    /// `atomos_peer::status`. None where a line is missing or is not as the
+    /// kernel writes it.
     #[must_use]
     pub fn read(text: &str) -> Option<Identity> {
-        let field = |name: &str| {
-            text.lines()
-                .find_map(|line| line.strip_prefix(name))
-                .map(str::split_whitespace)
-        };
-        let four = |name: &str| {
-            let ids: Vec<u32> = field(name)?
-                .map(str::parse)
-                .collect::<Result<_, _>>()
-                .ok()?;
-            <[u32; 4]>::try_from(ids).ok()
-        };
+        let input = text.as_bytes();
+        let users = atomos_peer::status::read(input).ok()?;
+        let groups = atomos_peer::status::gids(input).ok()?;
         Some(Identity {
-            users: four("Uid:")?,
-            groups: four("Gid:")?,
-            supplementary: field("Groups:")?
-                .map(str::parse)
-                .collect::<Result<_, _>>()
-                .ok()?,
+            users: [users.real, users.effective, users.saved, users.filesystem],
+            groups: [
+                groups.real,
+                groups.effective,
+                groups.saved,
+                groups.filesystem,
+            ],
+            supplementary: atomos_peer::status::groups(input)
+                .ok()?
+                .into_iter()
+                .collect(),
         })
     }
 }
