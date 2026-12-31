@@ -196,7 +196,7 @@ const RECORDED: &str = "atomos-camera-recorded";
 
 /// The name of the message a recording's branch posts when its encoder took
 /// no frame while the branch's queue let a second of them through
-/// ([`untaken_bound`]): its encoder's way gave nothing, and the video is
+/// (`untaken_bound`): its encoder's way gave nothing, and the video is
 /// [`Happened::Untaken`], so that the next encoder records.
 const UNTAKEN: &str = "atomos-camera-untaken";
 
@@ -375,7 +375,7 @@ pub enum Happened {
     Unstarted(PathBuf, glib::Error),
     /// A video given up before anything reached its file, at its path:
     /// its encoder was handed no frame while its branch was offered a
-    /// second of them ([`untaken_bound`]). Another encoder's way may take
+    /// second of them (`untaken_bound`). Another encoder's way may take
     /// them; this one's is passed over while the window is open.
     Untaken(PathBuf, glib::Error),
     /// A QR code was read.

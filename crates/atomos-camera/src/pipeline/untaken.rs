@@ -46,7 +46,7 @@ pub(super) fn untaken_bound(rate: Rate) -> u64 {
 /// [`UNTAKEN`] message posted from the branch. Both are read on the pads
 /// before the ones they are judged at, so that no probe there -- the
 /// queue's dropping, the encoder's withholding ([`taken`](super::taken)) -- hides a
-/// frame from them ([`untaken_bound`]).
+/// frame from them (`untaken_bound`).
 ///
 /// # Errors
 ///
