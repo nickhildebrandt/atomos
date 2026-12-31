@@ -83,9 +83,9 @@ The reader refuses, at the file's place, line and column:
 - an `app` that is no app's ID, and another app's ID than the one it is
   read for, naming both;
 - a key in a section whose keys are still to come, naming the roadmap row
-  that brings them -- `` `own` is no key of an app profile's `bus` section
-  yet: the section holds none until roadmap M22.37 brings its keys, `own`,
-  `call` and `see` ``.
+  that brings them, never the key read -- `` an app profile's `bus` section
+  takes no key yet: it holds none until roadmap M22.37 brings its keys,
+  `own`, `call` and `see` ``.
 
 ## The one reader
 

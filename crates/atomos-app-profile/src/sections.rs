@@ -147,15 +147,19 @@ impl Visitor<'_> for Key {
         )
     }
 
-    fn visit_str<E: serde::de::Error>(self, key: &str) -> Result<Never, E> {
+    /// The key read is not said: what an app profile's author wrote there
+    /// stays out of the refusal, which says the section and the row that
+    /// brings its keys (D-20261225-0413-6); its place says where the key
+    /// stands.
+    fn visit_str<E: serde::de::Error>(self, _key: &str) -> Result<Never, E> {
         let Unbuilt {
             section,
             row,
             brings,
         } = self.0;
         Err(E::custom(format!(
-            "`{key}` is no key of an app profile's `{section}` section yet: the section holds \
-             none until roadmap {row} brings its keys, {brings}"
+            "an app profile's `{section}` section takes no key yet: it holds none until roadmap \
+             {row} brings its keys, {brings}"
         )))
     }
 }
@@ -222,8 +226,8 @@ mod tests {
             );
             assert!(
                 a_key.starts_with(&format!(
-                    "`own` is no key of an app profile's `{section}` section yet: the section \
-                     holds none until roadmap M22."
+                    "an app profile's `{section}` section takes no key yet: it holds none until \
+                     roadmap M22."
                 )),
                 "{a_key}"
             );
