@@ -18,7 +18,7 @@ use atomos_aosh_widestring::{
     INTERNAL_SEPARATOR, L, PROCESS_EXPAND_SELF, SLICE_BEGIN, SLICE_END, VARIABLE_EXPAND,
     VARIABLE_EXPAND_SINGLE, WExt as _, WString, wstr,
 };
-use nix::unistd::AccessFlags;
+use atomos_syscall::fs::Access;
 
 use crate::{
     expand::{ExpandFlags, expand_one, expand_tilde},
@@ -167,7 +167,7 @@ impl<'src, 'wd, 'opctx> FileTester<'src, 'wd, 'opctx> {
             // A `<?` target that cannot be read is an error here too, though the redirection
             // runs (from /dev/null).
             RedirectionMode::Input | RedirectionMode::TryInput => {
-                if waccess(&target_path, AccessFlags::R_OK).is_ok()
+                if waccess(&target_path, Access::READ_OK).is_ok()
                     && wstat(&target_path).is_ok_and(|metadata| !metadata.file_type().is_dir())
                 {
                     Ok(IsFile(true))
@@ -196,7 +196,7 @@ fn writability(path: &wstr) -> (bool, bool) {
     match wstat(path) {
         Ok(metadata) => (
             true,
-            !metadata.file_type().is_dir() && waccess(path, AccessFlags::W_OK).is_ok(),
+            !metadata.file_type().is_dir() && waccess(path, Access::WRITE_OK).is_ok(),
         ),
         Err(error) if error.raw_os_error() == Some(libc::ENOENT) => {
             // A parent that ends in `/` is refused where it is no directory.
@@ -204,7 +204,7 @@ fn writability(path: &wstr) -> (bool, bool) {
             if !string_suffixes_string(L!("/"), &parent) {
                 parent.push('/');
             }
-            (false, waccess(&parent, AccessFlags::W_OK).is_ok())
+            (false, waccess(&parent, Access::WRITE_OK).is_ok())
         }
         Err(_) => (false, false),
     }

@@ -13,7 +13,7 @@ use std::os::fd::AsRawFd as _;
 
 use atomos_aosh_common::{FilenameRef, escape};
 use atomos_aosh_widestring::str2wcstring;
-use nix::{fcntl::OFlag, sys::stat::Mode};
+use atomos_syscall::fs::{Mode, OFlags};
 
 use super::prelude::*;
 use crate::{
@@ -70,7 +70,7 @@ pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         func_filename = FilenameRef::new(L!("-").to_owned());
         fd = streams.stdin_fd();
     } else {
-        match wopen_cloexec(args[optind], OFlag::O_RDONLY, Mode::empty()) {
+        match wopen_cloexec(args[optind], OFlags::RDONLY, Mode::empty()) {
             Ok(file) => {
                 opened_file = file;
             }
@@ -78,7 +78,11 @@ pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
                 let escaped = escape(args[optind]);
                 error_format!("Error encountered while sourcing file '%s':", &escaped)
                     .append_to_message('\n')
-                    .append_to_message(&Error::new(str2wcstring(error.desc())).cmd(cmd).said())
+                    .append_to_message(
+                        &Error::new(str2wcstring(crate::wutil::errno_text(error)))
+                            .cmd(cmd)
+                            .said(),
+                    )
                     .cmd(cmd)
                     .finish(streams);
 

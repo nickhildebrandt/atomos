@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/path.rs`; the message catalogue's look-up and
 //! every other platform's code cut, its directories the Shell's own, and its
 //! names, errors, documentation and tests by atomos's rules.
@@ -8,15 +8,14 @@
 //! for testing if a command with a given name can be found in the PATH, and various other
 //! path-related issues.
 
-use std::ffi::OsStr;
 use std::io::{self, ErrorKind};
 use std::os::unix::prelude::*;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use atomos_aosh_widestring::{HOME_DIRECTORY, wcs2osstring, wcs2zstring};
-use nix::errno::Errno;
-use nix::unistd::{AccessFlags, access};
+use atomos_syscall::fs::{Access, FileType};
+use atomos_syscall_process::Errno;
 
 use crate::env::{EnvMode, EnvSetMode, EnvStack, Environment, FALLBACK_PATH};
 use crate::expand::expand_tilde;
@@ -72,26 +71,38 @@ pub enum DirRemoteness {
 /// Emit any errors if config directories are missing.
 /// Use the given environment stack to ensure this only occurs once.
 pub fn path_emit_config_directory_messages(vars: &EnvStack) {
-    for (base_directory, which_dir, custom_error_message, xdg_var) in [
-        (
-            &*DATA_DIRECTORY,
-            L!("data"),
-            L!("can not save history"),
-            L!("XDG_DATA_HOME"),
-        ),
-        (
-            &*CONFIG_DIRECTORY,
-            L!("config"),
-            L!("can not save universal variables or functions"),
-            L!("XDG_CONFIG_HOME"),
-        ),
-        (
-            &*CACHE_DIRECTORY,
-            L!("cache"),
-            L!("can not save caching data"),
-            L!("XDG_CACHE_HOME"),
-        ),
-    ] {
+    emit_base_directory_messages(
+        &[
+            (
+                &*DATA_DIRECTORY,
+                L!("data"),
+                L!("can not save history"),
+                L!("XDG_DATA_HOME"),
+            ),
+            (
+                &*CONFIG_DIRECTORY,
+                L!("config"),
+                L!("can not save universal variables or functions"),
+                L!("XDG_CONFIG_HOME"),
+            ),
+            (
+                &*CACHE_DIRECTORY,
+                L!("cache"),
+                L!("can not save caching data"),
+                L!("XDG_CACHE_HOME"),
+            ),
+        ],
+        vars,
+    );
+}
+
+/// Emits the messages [`path_emit_config_directory_messages`] emits for each of `directories`: a
+/// base directory, which one it is, what cannot be done without it and its XDG variable.
+fn emit_base_directory_messages(
+    directories: &[(&BaseDirectory, &wstr, &wstr, &wstr)],
+    vars: &EnvStack,
+) {
+    for &(base_directory, which_dir, custom_error_message, xdg_var) in directories {
         if let Some(error) = &base_directory.error {
             maybe_issue_path_warning(
                 which_dir,
@@ -216,9 +227,7 @@ pub fn path_try_get_path(cmd: &wstr, vars: &dyn Environment) -> GetPathResult {
 }
 
 fn path_check_executable(path: &wstr) -> Result<(), io::Error> {
-    if waccess(path, AccessFlags::X_OK).is_err() {
-        return Err(io::Error::last_os_error());
-    }
+    waccess(path, Access::EXEC_OK)?;
 
     let buff = wstat(path)?;
 
@@ -259,20 +268,16 @@ pub fn path_get_paths(cmd: &wstr, vars: &dyn Environment) -> Vec<WString> {
 }
 
 fn path_get_path_core<S: AsRef<wstr>>(cmd: &wstr, paths: &[S]) -> GetPathResult {
-    let noent_res = GetPathResult::new(Some(Errno::ENOENT), WString::new());
+    let noent_res = GetPathResult::new(Some(Errno::NOENT), WString::new());
     // Test if the given path can be executed.
     // Return 0 on success, an errno value on failure.
     let test_path = |path: &wstr| -> Result<(), Errno> {
-        let narrow = wcs2zstring(path);
-        access(narrow.as_c_str(), AccessFlags::X_OK)?;
-        let narrow: Vec<u8> = narrow.into();
-        let Ok(metadata) = std::fs::metadata(OsStr::from_bytes(&narrow)) else {
-            return Err(Errno::last());
-        };
-        if metadata.is_file() {
+        waccess(path, Access::EXEC_OK)?;
+        let status = atomos_syscall::fs::stat(wcs2zstring(path).as_c_str())?;
+        if FileType::from_raw_mode(status.st_mode) == FileType::RegularFile {
             Ok(())
         } else {
-            Err(Errno::EACCES)
+            Err(Errno::ACCESS)
         }
     };
 
@@ -305,11 +310,11 @@ fn path_get_path_core<S: AsRef<wstr>>(cmd: &wstr, paths: &[S]) -> GetPathResult 
                 return GetPathResult::new(None, proposed_path);
             }
             Err(error) => {
-                if error != Errno::ENOENT && best.error == Some(Errno::ENOENT) {
+                if error != Errno::NOENT && best.error == Some(Errno::NOENT) {
                     // Keep the first *interesting* error and path around.
                     // ENOENT isn't interesting because not having a file is the normal case.
                     // Ignore if the parent directory is already inaccessible.
-                    if waccess(wdirname(&proposed_path), AccessFlags::X_OK).is_ok() {
+                    if waccess(wdirname(&proposed_path), Access::EXEC_OK).is_ok() {
                         best = GetPathResult::new(Some(error), proposed_path);
                     }
                 }
@@ -497,10 +502,10 @@ pub fn path_is_valid(path: &wstr, working_directory: &wstr) -> bool {
         // Prepend the working directory. Note that we know path is not empty here.
         let mut tmp = working_directory.to_owned();
         tmp.push_utfstr(path);
-        waccess(&tmp, AccessFlags::F_OK).is_ok()
+        waccess(&tmp, Access::empty()).is_ok()
     } else {
         // Simple check.
-        waccess(path, AccessFlags::F_OK).is_ok()
+        waccess(path, Access::empty()).is_ok()
     }
 }
 
@@ -602,8 +607,7 @@ fn make_base_directory(_xdg_var: &wstr, _non_xdg_homepath: &wstr) -> BaseDirecto
     }
 }
 
-/// How [`make_base_directory`] came to have its directory.
-#[cfg(not(test))]
+/// How [`base_directory_made`] came to have its directory.
 enum Success {
     /// The directory was there already.
     AlreadyExists,
@@ -616,15 +620,31 @@ enum Success {
 /// result; see the `BaseDirectory` fields.
 #[cfg(not(test))]
 fn make_base_directory(xdg_var: &wstr, non_xdg_homepath: &wstr) -> BaseDirectory {
+    let (path, used_xdg) = base_directory_path(xdg_var, non_xdg_homepath, EnvStack::globals());
+    base_directory_made(path, used_xdg)
+}
+
+/// Where a base directory is: `aosh` in the directory the variable `xdg_var` of `vars` names,
+/// else `non_xdg_homepath` in `$HOME`, else nowhere (an empty path); and whether `xdg_var` named
+/// it.
+fn base_directory_path(
+    xdg_var: &wstr,
+    non_xdg_homepath: &wstr,
+    vars: &dyn Environment,
+) -> (WString, bool) {
     // The vars we fetch must be exported. Allowing them to be universal doesn't make sense and
     // allowing that creates a lock inversion that deadlocks the shell since we're called before
     // uvars are available.
-    let vars = EnvStack::globals();
-
     let mut path = WString::new();
     let used_xdg;
-    if let Some(xdg_dir) = vars.getf_unless_empty(xdg_var, EnvMode::GLOBAL_EXPORTED) {
-        path = xdg_dir.as_string() + L!("/aosh");
+    // A relative path in the XDG variable is invalid and ignored, as the XDG Base Directory
+    // Specification says: it would name another directory wherever the Shell is.
+    let xdg_dir = vars
+        .getf_unless_empty(xdg_var, EnvMode::GLOBAL_EXPORTED)
+        .map(|xdg_dir| xdg_dir.as_string())
+        .filter(|xdg_dir| xdg_dir.as_char_slice().first() == Some(&'/'));
+    if let Some(xdg_dir) = xdg_dir {
+        path = xdg_dir + L!("/aosh");
         used_xdg = true;
     } else {
         if let Some(home) = vars.getf_unless_empty(L!("HOME"), EnvMode::GLOBAL_EXPORTED) {
@@ -632,7 +652,12 @@ fn make_base_directory(xdg_var: &wstr, non_xdg_homepath: &wstr) -> BaseDirectory
         }
         used_xdg = false;
     }
+    (path, used_xdg)
+}
 
+/// The base directory at `path`, made (with its missing parents) where it is missing; see the
+/// `BaseDirectory` fields.
+fn base_directory_made(path: WString, used_xdg: bool) -> BaseDirectory {
     let result = {
         let path = PathBuf::from(wcs2osstring(&path));
         let mut recursive = false;
@@ -681,18 +706,22 @@ fn create_dir<P: AsRef<std::path::Path>>(
 /// Return whether the given path is on a remote filesystem.
 #[must_use]
 pub fn path_remoteness(path: &wstr) -> DirRemoteness {
-    use nix::sys::statfs::statfs;
-
     let narrow = wcs2zstring(path);
-    let Ok(file_system) = statfs(narrow.as_c_str()) else {
+    let Ok(file_system) = atomos_syscall::fs::statfs(narrow.as_c_str()) else {
         return DirRemoteness::Unknown;
     };
+    remoteness_of_file_system_type(file_system.f_type)
+}
+
+/// Whether a file system of the type `file_system_type` (`statfs`'s `f_type`) is on another
+/// machine: remote where it is, unknown where it is not known to be.
+fn remoteness_of_file_system_type(file_system_type: i64) -> DirRemoteness {
     // Linux has constants for these like NFS_SUPER_MAGIC, SMB_SUPER_MAGIC, CIFS_MAGIC_NUMBER but
     // these are in varying headers. Simply hard code them. The kernel's type is a 32-bit magic
     // number, which `statfs`'s word, signed and 64 bits wide on atomos's one target, holds
     // unchanged.
     // Note that we treat FUSE filesystems as remote, which means we lock less on such filesystems.
-    match file_system.filesystem_type().0 {
+    match file_system_type {
         0x5346_414F | // AFS_SUPER_MAGIC - Andrew File System
         0x6B41_4653 | // AFS_FS_MAGIC - Kernel AFS and AuriStorFS
         0x7375_7245 | // CODA_SUPER_MAGIC - Coda File System
@@ -724,6 +753,14 @@ static CACHE_DIRECTORY: LazyLock<BaseDirectory> =
 
 static CONFIG_DIRECTORY: LazyLock<BaseDirectory> = LazyLock::new(|| {
     let config_dir = make_base_directory(L!("XDG_CONFIG_HOME"), L!("/.config/aosh"));
+    lay_out_made_config_directory(&config_dir);
+    config_dir
+});
+
+/// Lays out the configuration directory `config_dir` where it was just made: its `completions`,
+/// `conf.d` and `functions` directories and a `config.fish` to start from, each where it can be
+/// made.
+fn lay_out_made_config_directory(config_dir: &BaseDirectory) {
     if config_dir.created {
         let mut path = PathBuf::from(wcs2osstring(&config_dir.path));
         for basename in ["completions", "conf.d", "functions"] {
@@ -742,8 +779,7 @@ end
             .trim_ascii_start(),
         );
     }
-    config_dir
-});
+}
 
 /// Appends a path component, with a / if necessary.
 pub fn append_path_component(path: &mut WString, component: &wstr) {
@@ -766,9 +802,360 @@ pub fn append_path_component(path: &mut WString, component: &wstr) {
 
 #[cfg(test)]
 mod tests {
-    use super::{path_apply_working_directory, path_make_canonical, paths_are_equivalent};
-    use crate::prelude::*;
+    use std::io::{self, ErrorKind};
+    use std::path::Path;
 
+    use atomos_syscall_process::Errno;
+
+    use super::{
+        BaseDirectory, DirRemoteness, append_path_component, base_directory_made,
+        base_directory_path, emit_base_directory_messages, lay_out_made_config_directory,
+        path_apply_cdpath, path_apply_working_directory, path_emit_config_directory_messages,
+        path_get_cdpath, path_get_path_core, path_get_paths, path_is_valid, path_make_canonical,
+        paths_are_equivalent, remoteness_of_file_system_type,
+    };
+    use crate::env::{EnvMode, EnvSetMode, EnvStack, EnvStackSetResult, Environment as _};
+    use crate::prelude::*;
+    use crate::tests::prelude::{TestEnvironment, serial, test_init};
+
+    /// `path` as the Shell's wide string.
+    fn wide(path: &Path) -> WString {
+        WString::from(path.to_str().expect("a UTF-8 path"))
+    }
+
+    /// A base directory at `path` that could not be made, found by its XDG variable where
+    /// `used_xdg` is set.
+    fn unmade(path: &str, used_xdg: bool) -> BaseDirectory {
+        BaseDirectory {
+            path: WString::from(path),
+            created: false,
+            remoteness: DirRemoteness::Unknown,
+            error: Some(io::Error::from(ErrorKind::PermissionDenied)),
+            used_xdg,
+        }
+    }
+
+    /// Verifies: REQ-SHELL-400. Technique: decision-table (a base directory without a path,
+    /// one named by `$HOME`, one by its XDG variable, one warned of before, one remote and
+    /// made). Oracle: fish 4.10.0's behaviour (`src/path.rs`: a directory that cannot be made
+    /// is warned of once a process, marked by `_FISH_WARNED_<which>`; a remote one only
+    /// logged).
+    #[test]
+    fn a_base_directory_that_cannot_be_made_is_warned_of_once() {
+        let _serial = serial();
+        test_init();
+        let vars = EnvStack::new();
+        let marked = |which: &wstr| L!("_FISH_WARNED_").to_owned() + which;
+        let read = |which: &wstr| {
+            vars.getf(&marked(which), EnvMode::GLOBAL_EXPORTED)
+                .map(|variable| variable.as_string())
+        };
+        vars.set_one(
+            &marked(L!("testwarned")),
+            EnvSetMode::new(EnvMode::GLOBAL_EXPORTED, false),
+            L!("before").to_owned(),
+        );
+        let unnamed = unmade("", false);
+        let from_home = unmade("/home/person/.local/share/aosh", false);
+        let from_xdg = unmade("/xdg/aosh", true);
+        let warned_before = unmade("/warned/aosh", true);
+        let remote = BaseDirectory {
+            remoteness: DirRemoteness::Remote,
+            error: None,
+            ..unmade("/remote/aosh", false)
+        };
+        emit_base_directory_messages(
+            &[
+                (
+                    &unnamed,
+                    L!("testunnamed"),
+                    L!("can not test"),
+                    L!("XDG_TEST_HOME"),
+                ),
+                (
+                    &from_home,
+                    L!("testhome"),
+                    L!("can not test"),
+                    L!("XDG_TEST_HOME"),
+                ),
+                (
+                    &from_xdg,
+                    L!("testxdg"),
+                    L!("can not test"),
+                    L!("XDG_TEST_HOME"),
+                ),
+                (
+                    &warned_before,
+                    L!("testwarned"),
+                    L!("can not test"),
+                    L!("XDG_TEST_HOME"),
+                ),
+                (
+                    &remote,
+                    L!("testremote"),
+                    L!("can not test"),
+                    L!("XDG_TEST_HOME"),
+                ),
+            ],
+            &vars,
+        );
+        for which in [L!("testunnamed"), L!("testhome"), L!("testxdg")] {
+            assert_eq!(read(which), Some(L!("1").to_owned()));
+        }
+        assert_eq!(read(L!("testwarned")), Some(L!("before").to_owned()));
+        assert_eq!(read(L!("testremote")), None);
+        for which in [
+            L!("testunnamed"),
+            L!("testhome"),
+            L!("testxdg"),
+            L!("testwarned"),
+        ] {
+            assert_eq!(
+                vars.remove(&marked(which), EnvSetMode::new(EnvMode::GLOBAL, false)),
+                EnvStackSetResult::Ok
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-400. Technique: partition (the test build's base directories, each
+    /// made in the build directory). Oracle: fish 4.10.0's behaviour (`src/path.rs`: no
+    /// warning for a directory that could be made).
+    #[test]
+    fn base_directories_that_were_made_are_not_warned_of() {
+        let _serial = serial();
+        test_init();
+        let vars = EnvStack::new();
+        path_emit_config_directory_messages(&vars);
+        for which in [L!("data"), L!("config"), L!("cache")] {
+            let marked = L!("_FISH_WARNED_").to_owned() + which;
+            assert!(vars.getf(&marked, EnvMode::GLOBAL_EXPORTED).is_none());
+        }
+    }
+
+    /// Verifies: REQ-SHELL-294. Technique: decision-table (the XDG variable set, set empty or
+    /// relative with `$HOME` set, neither set). Oracle: the XDG Base Directory Specification (a
+    /// relative path is invalid and ignored) and fish 4.10.0's behaviour (`src/path.rs`: an
+    /// empty variable counts as unset).
+    #[test]
+    fn a_base_directory_is_found_by_its_xdg_variable_else_by_home_else_nowhere() {
+        let mut vars = TestEnvironment::new();
+        let found = |vars: &TestEnvironment| {
+            base_directory_path(L!("XDG_CONFIG_HOME"), L!("/.config/aosh"), vars)
+        };
+        assert_eq!(found(&vars), (WString::new(), false));
+        vars.vars
+            .insert(L!("HOME").to_owned(), L!("/home/person").to_owned());
+        vars.vars
+            .insert(L!("XDG_CONFIG_HOME").to_owned(), WString::new());
+        assert_eq!(
+            found(&vars),
+            (L!("/home/person/.config/aosh").to_owned(), false)
+        );
+        for relative in [L!("xdg"), L!("./xdg"), L!("../xdg")] {
+            vars.vars
+                .insert(L!("XDG_CONFIG_HOME").to_owned(), relative.to_owned());
+            assert_eq!(
+                found(&vars),
+                (L!("/home/person/.config/aosh").to_owned(), false),
+                "{relative}"
+            );
+        }
+        vars.vars
+            .insert(L!("XDG_CONFIG_HOME").to_owned(), L!("/xdg").to_owned());
+        assert_eq!(found(&vars), (L!("/xdg/aosh").to_owned(), true));
+    }
+
+    /// Verifies: REQ-SHELL-294. Technique: state-transition (a base directory missing, there
+    /// already, missing with its parent, and a file in its place). Oracle: fish 4.10.0's
+    /// behaviour (`src/path.rs`: the directory is made with its missing parents; a file in its
+    /// place is an error, its remoteness unknown).
+    #[test]
+    fn a_base_directory_is_made_with_its_parents_and_a_file_in_its_place_is_an_error() {
+        let directory = crate::tests::prelude::scratch_directory();
+        let fresh = directory.path().join("fresh");
+        let made = base_directory_made(wide(&fresh), true);
+        assert!(made.created && made.used_xdg && made.error.is_none());
+        assert!(fresh.is_dir());
+
+        let again = base_directory_made(wide(&fresh), false);
+        assert!(!again.created && !again.used_xdg && again.error.is_none());
+
+        let nested = directory.path().join("parent").join("child");
+        let made_with_parent = base_directory_made(wide(&nested), false);
+        assert!(made_with_parent.created && made_with_parent.error.is_none());
+        assert!(nested.is_dir());
+
+        let file = directory.path().join("file");
+        std::fs::write(&file, b"").expect("a file");
+        let refused = base_directory_made(wide(&file), false);
+        assert!(!refused.created);
+        assert_eq!(refused.remoteness, DirRemoteness::Unknown);
+        assert_eq!(
+            refused.error.as_ref().map(io::Error::kind),
+            Some(ErrorKind::AlreadyExists)
+        );
+    }
+
+    /// Verifies: REQ-SHELL-294. Technique: partition (a configuration directory just made, and
+    /// one that was there). Oracle: fish 4.10.0's behaviour (`src/path.rs`: a new configuration
+    /// directory gets `completions`, `conf.d`, `functions` and a starting `config.fish`).
+    #[test]
+    fn a_configuration_directory_just_made_is_laid_out_and_an_old_one_left_alone() {
+        let made = crate::tests::prelude::scratch_directory();
+        lay_out_made_config_directory(&BaseDirectory {
+            path: wide(made.path()),
+            created: true,
+            remoteness: DirRemoteness::Unknown,
+            error: None,
+            used_xdg: false,
+        });
+        for name in ["completions", "conf.d", "functions"] {
+            assert!(made.path().join(name).is_dir(), "{name}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(made.path().join("config.fish")).expect("config.fish"),
+            concat!(
+                "if status is-interactive\n",
+                "    # Commands to run in interactive sessions can go here\n",
+                "end\n",
+            )
+        );
+
+        let old = crate::tests::prelude::scratch_directory();
+        lay_out_made_config_directory(&BaseDirectory {
+            path: wide(old.path()),
+            created: false,
+            remoteness: DirRemoteness::Unknown,
+            error: None,
+            used_xdg: false,
+        });
+        assert_eq!(
+            std::fs::read_dir(old.path())
+                .expect("the directory is read")
+                .count(),
+            0
+        );
+    }
+
+    /// Verifies: REQ-SHELL-304. Technique: partition (network and FUSE file systems' magic
+    /// numbers, and local ones'). Oracle: fish 4.10.0's behaviour (`src/path.rs`: NFS, CIFS
+    /// and FUSE count as remote) and statfs(2)'s magic numbers.
+    #[test]
+    fn network_and_fuse_file_systems_are_remote_and_others_unknown() {
+        for remote in [0x6969, 0xFF53_4D42, 0x6573_5546] {
+            assert_eq!(
+                remoteness_of_file_system_type(remote),
+                DirRemoteness::Remote,
+                "{remote:#x}"
+            );
+        }
+        // ext4's and tmpfs's.
+        for other in [0xEF53, 0x0102_1994] {
+            assert_eq!(
+                remoteness_of_file_system_type(other),
+                DirRemoteness::Unknown,
+                "{other:#x}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-452. Technique: partition (a name found past an empty and a missing
+    /// element of `$PATH`, a name holding NUL, a name naming a directory). Oracle: fish
+    /// 4.10.0's behaviour (`src/path.rs`: ENOENT where nothing is found, EACCES with the
+    /// candidate that cannot be run).
+    #[test]
+    fn a_command_is_found_past_empty_elements_and_a_directory_cannot_be_run() {
+        let path = [
+            WString::new(),
+            L!("/nonexistent-aosh-test").to_owned(),
+            L!("/bin").to_owned(),
+        ];
+        let found = path_get_path_core(L!("sh"), &path);
+        assert_eq!((found.error, found.path), (None, L!("/bin/sh").to_owned()));
+
+        let refused = path_get_path_core(L!("s\0h"), &path);
+        assert_eq!(
+            (refused.error, refused.path),
+            (Some(Errno::NOENT), WString::new())
+        );
+
+        let directory = path_get_path_core(L!("bin"), &[L!("/usr").to_owned()]);
+        assert_eq!(
+            (directory.error, directory.path),
+            (Some(Errno::ACCESS), L!("/usr/bin").to_owned())
+        );
+    }
+
+    /// Verifies: REQ-SHELL-452. Technique: partition (no `$PATH`, a `$PATH` of one empty
+    /// element, a name with a slash). Oracle: fish 4.10.0's behaviour (`src/path.rs`: a name
+    /// with a slash is its own only path; an empty element names nothing).
+    #[test]
+    fn every_program_of_a_name_is_listed_and_a_name_with_a_slash_alone() {
+        let mut vars = TestEnvironment::new();
+        assert_eq!(path_get_paths(L!("sh"), &vars), Vec::<WString>::new());
+        assert_eq!(
+            path_get_paths(L!("/bin/sh"), &vars),
+            [L!("/bin/sh").to_owned()]
+        );
+        vars.vars.insert(L!("PATH").to_owned(), WString::new());
+        assert_eq!(path_get_paths(L!("sh"), &vars), Vec::<WString>::new());
+    }
+
+    /// Verifies: REQ-SHELL-212. Technique: boundary (an empty name, a working directory
+    /// without its trailing slash, a `CDPATH` element of `~` while `$HOME` is unset). Oracle:
+    /// fish 4.10.0's behaviour (`src/path.rs`: one slash between working directory and name; an
+    /// element that expands to nothing is passed over).
+    #[test]
+    fn cdpath_candidates_join_the_working_directory_and_pass_over_an_unset_home() {
+        let mut vars = TestEnvironment::new();
+        assert!(path_get_cdpath(L!(""), L!("/"), &vars).is_none());
+        assert_eq!(
+            path_apply_cdpath(L!("self"), L!("/proc"), &vars),
+            [L!("/proc/self").to_owned()]
+        );
+        vars.vars
+            .insert(L!("CDPATH").to_owned(), L!("~").to_owned());
+        assert_eq!(
+            path_apply_cdpath(L!("self"), L!("/proc/"), &vars),
+            [L!("/proc/self").to_owned()]
+        );
+    }
+
+    /// Verifies: REQ-SHELL-54. Technique: boundary (an empty path, `.`, `./`, `..` and `../`
+    /// below `/`, at `/` and without a working directory, a relative and an absolute path).
+    /// Oracle: fish 4.10.0's behaviour (`src/path.rs`: `.` is always valid, `..` wherever the
+    /// working directory has a parent).
+    #[test]
+    fn dot_is_always_a_valid_path_and_dot_dot_where_the_working_directory_has_a_parent() {
+        assert!(!path_is_valid(L!(""), L!("/")));
+        assert!(path_is_valid(L!("."), L!("")));
+        assert!(path_is_valid(L!("./"), L!("/")));
+        assert!(path_is_valid(L!(".."), L!("/proc/")));
+        assert!(!path_is_valid(L!("../"), L!("/")));
+        assert!(!path_is_valid(L!(".."), L!("")));
+        assert!(path_is_valid(L!("proc"), L!("/")));
+        assert!(!path_is_valid(L!("/nonexistent-aosh-test"), L!("/")));
+    }
+
+    /// Verifies: REQ-SHELL-212. Technique: decision-table (a path with and without a trailing
+    /// slash, a component with and without a leading one, an empty path). Oracle: fish 4.10.0's
+    /// behaviour (`src/path.rs`: exactly one slash between path and component).
+    #[test]
+    fn a_path_component_is_joined_by_exactly_one_slash() {
+        for (path, component, joined) in [
+            ("/usr", "bin", "/usr/bin"),
+            ("/usr/", "bin", "/usr/bin"),
+            ("/usr/", "/bin", "/usr/bin"),
+            ("", "bin", "bin"),
+        ] {
+            let mut path = WString::from(path);
+            append_path_component(&mut path, &WString::from(component));
+            assert_eq!(path, WString::from(joined));
+        }
+    }
+
+    /// Verifies: REQ-SHELL-212. Technique: partition (runs of slashes, the root, a trailing
+    /// slash). Oracle: fish 4.10.0's own test, `src/path.rs` (`test_path_make_canonical`).
     #[test]
     fn a_canonical_path_keeps_no_run_of_slashes_and_no_trailing_slash() {
         let mut path = L!("//foo//////bar/").to_owned();
@@ -784,6 +1171,9 @@ mod tests {
         assert_eq!(&path, L!("/home/fishuser"));
     }
 
+    /// Verifies: REQ-SHELL-212. Technique: partition (a relative and an absolute path, runs of
+    /// slashes, trailing slashes, the root). Oracle: fish 4.10.0's own test, `src/path.rs`
+    /// (`test_path`).
     #[test]
     fn equivalent_paths_differ_only_in_runs_of_slashes() {
         assert!(!paths_are_equivalent(L!("/foo/bar/baz"), L!("foo/bar/baz")));
@@ -795,6 +1185,10 @@ mod tests {
         assert!(paths_are_equivalent(L!("/"), L!("/")));
     }
 
+    /// Verifies: REQ-SHELL-212. Technique: partition (a relative path, one led by `./` and
+    /// slashes, an absolute one, an empty path, an empty working directory). Oracle: fish
+    /// 4.10.0's own test, `src/path.rs` (`test_path`), and its `path_apply_working_directory`
+    /// (one `./` and the slashes after it dropped).
     #[test]
     fn a_relative_path_is_joined_to_the_working_directory_and_an_absolute_one_kept() {
         assert_eq!(
@@ -815,5 +1209,9 @@ mod tests {
         );
         assert!(path_apply_working_directory(L!(""), L!("/def/")).is_empty());
         assert_eq!(path_apply_working_directory(L!("abc"), L!("")), L!("abc"));
+        assert_eq!(
+            path_apply_working_directory(L!(".//abc"), L!("/def/")),
+            L!("/def/abc")
+        );
     }
 }

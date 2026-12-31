@@ -81,7 +81,7 @@ mod prelude {
 pub use shared::*;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs::{File, OpenOptions};
     use std::os::unix::fs::OpenOptionsExt as _;
     use std::panic::AssertUnwindSafe;

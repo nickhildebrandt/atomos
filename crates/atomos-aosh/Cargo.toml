@@ -6,7 +6,7 @@ license = "GPL-2.0-only"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Shell, aosh: fish 4.10.0 adopted under a name of its own -- the language's parser and executor, job control, the line editor, history, completion and the builtins -- a program of its own under GPL-2.0-only that links nothing of atomos (D-20261223-0301, D-20261223-0532)"
+description = "The atomos Shell, aosh: fish 4.10.0 adopted under a name of its own -- the language's parser and executor, job control, the line editor, history, completion and the builtins -- a program of its own under GPL-2.0-only that links of atomos only the shared parts offered under MIT as well (D-20261223-0301, D-20261223-0532, D-20261230-0011)"
 
 [package.metadata.atomos]
 domain = "commands/shell"
@@ -42,8 +42,6 @@ atomos-aosh-printf = { workspace = true }
 # system, a node of a parsed script held with the script, and the walk of
 # the account database.
 atomos-aosh-sys = { workspace = true }
-# The atomic replace's temporary file beside its target (`fs.rs`), until it takes atomos-syscall-process's `Replacement` (block U3).
-atomos-aosh-tempfile = { workspace = true }
 # Small helpers.
 atomos-aosh-util = { workspace = true }
 # Operations on wide strings.
@@ -53,18 +51,21 @@ atomos-aosh-wgetopt = { workspace = true }
 # Its text.
 atomos-aosh-widestring = { workspace = true }
 # atomos's system calls beyond std's, safe to call: the effective user and
-# group, a named pipe made, pseudo-terminals (D-20261230-0011, decision 0125).
+# group, a named pipe made, pseudo-terminals, descriptors, files and
+# directories (D-20261230-0011, decision 0125).
 atomos-syscall = { workspace = true }
 # A process's own calls beneath atomos-syscall: the signals it sends, the
-# children it waits for, and a test's own temporary directory
-# (D-20261230-0011, decision 0125).
+# children it waits for, a test's own temporary directory, a system call's
+# error number, and a file's content replaced whole (D-20261230-0011,
+# decision 0125).
 atomos-syscall-process = { workspace = true }
 # The line every program of atomos says to `--version` (decision 0068),
 # a shared part offered under MIT beside Apache-2.0 (D-20261230-0011).
 atomos-version = { workspace = true }
 # A moment written in a time zone by a strftime format (`history --show-time`): atomos's one time home (decision 0107; Unlicense OR MIT).
 jiff = { workspace = true }
-# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
+# The C library's calls the Shell still makes itself, until the shared parts it links,
+# atomos-syscall and atomos-syscall-process (D-20261230-0011), offer each.
 libc = { workspace = true }
 # The autoloader's and the history's caches.
 lru = { workspace = true }
@@ -74,7 +75,7 @@ macro_rules_attribute = { workspace = true }
 nix = { workspace = true }
 # Numeric conversions.
 num-traits = { workspace = true }
-# The random numbers of `random` and of temporary names.
+# The random numbers of `random`.
 rand = { workspace = true }
 # The typed errors of its modules (decision 0007), as the Shell's other parts derive them.
 thiserror = { workspace = true }

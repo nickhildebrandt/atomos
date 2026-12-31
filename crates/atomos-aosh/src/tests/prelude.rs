@@ -27,7 +27,6 @@ use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use crate::common::BUILD_DIR;
 use crate::env::{EnvMode, EnvStack, EnvVar, EnvVarFlags, Environment};
-use crate::locale::set_libc_locales;
 use crate::parser::{CancelBehaviour, Parser};
 use crate::prelude::*;
 use crate::proc::proc_init;
@@ -136,8 +135,8 @@ pub(crate) fn serial() -> MutexGuard<'static, ()> {
 }
 
 /// Sets the test process up as the program sets itself up: once, its
-/// working directory in the test build's `fish-test`, its locale, its
-/// threads and processes; at every call, the Shell's non-interactive signal
+/// working directory in the test build's `fish-test`, its threads and
+/// processes; at every call, the Shell's non-interactive signal
 /// handlers (a test that set others resets them at its end), so that a
 /// child's `SIGCHLD` posts the topic its wait reads, as in `aosh`.
 pub(crate) fn test_init() {
@@ -147,11 +146,6 @@ pub(crate) fn test_init() {
         test_directory.push("fish-test");
         std::fs::create_dir_all(&test_directory).expect("the tests' directory is made");
         set_current_dir(&test_directory).expect("the tests run in their directory");
-        // SAFETY: the precondition of `set_libc_locales` (locale.rs): every
-        // test that reads the locale starts here, and this runs once.
-        unsafe {
-            set_libc_locales(/*log_ok=*/ false)
-        };
         crate::topic_monitor::init();
         crate::threads::init();
         proc_init();
