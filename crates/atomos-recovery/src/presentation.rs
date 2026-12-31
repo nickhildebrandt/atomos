@@ -5,9 +5,10 @@
 //! a person writes the words onto.
 //!
 //! A [`Presentation`] says, in this order: the kind's title for its name
-//! (review P35), the language of the words in both languages (P36), the 27
-//! words in nine rows of three, each with its position, and the kind's
-//! notice that nobody will ask for them (A15, N15). Where the words are
+//! (review P35), the language of the words by its English name (P36, as
+//! decision 0413 has the command line English throughout), the 27 words
+//! in nine rows of three, each with its position, and the kind's notice
+//! that nobody will ask for them (A15, N15). Where the words are
 //! not to be seen -- hidden after a minute without input, or not there at
 //! all on a blank sheet -- the rows keep their places and numbers, so that
 //! the paper and the screen always look alike. The renderers differ in
@@ -104,10 +105,10 @@ impl Presentation {
         &self.title
     }
 
-    /// The words' language, named in both languages.
+    /// The words' language by its English name: `Words: English`.
     #[must_use]
     pub fn language(&self) -> String {
-        format!("Words: {}", self.language.named_in_both())
+        format!("Words: {}", self.language)
     }
 
     /// The kind's notice: nobody will ask for these words.
@@ -211,7 +212,7 @@ mod tests {
         assert_eq!(
             sheet.text().expose_secret(),
             "YOUR PASSWORDS AND KEYS: recovery code of anna\n\
-             Words: Deutsch (German)\n \
+             Words: German\n \
              1 _________  2 _________  3 _________\n \
              4 _________  5 _________  6 _________\n \
              7 _________  8 _________  9 _________\n\
@@ -241,7 +242,7 @@ mod tests {
             shown.title(),
             "PROJECT RECOVERY KEY: opens office's machines and backups"
         );
-        assert_eq!(shown.language(), "Words: English (Englisch)");
+        assert_eq!(shown.language(), "Words: English");
         // The kind's byte, 0x11, then naughts: the first word is 136, the
         // next 22 the list's first.
         let rows = shown.rows();
