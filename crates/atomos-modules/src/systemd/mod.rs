@@ -249,14 +249,36 @@ pub enum Ordering {
     /// after `boot-complete.target`, which the boot's check of failed units,
     /// after the default target, would otherwise close a cycle with.
     Unwaited,
+    /// Started before the local filesystems are mounted, as [`Ordering::Early`],
+    /// and still waited for by every target that wants it: none of the
+    /// default dependencies -- which would order it after `sysinit.target`,
+    /// so after every local filesystem, a pool slow to appear among them --
+    /// but `Before=` each target that wants it ([`Activation::wanted_by`]),
+    /// which waits for its start to end as it would by the defaults, a
+    /// target's own `After=` on what it wants being dropped for a unit that
+    /// drops its defaults (`systemd.target(5)`). It is ordered after what it
+    /// names itself alone: what it reads ([`Service::after`],
+    /// [`Service::mounts`]). What the machine serves on its networks starts
+    /// so, on nothing of a pool or the vault -- the ingress program in front
+    /// of the network stack (decision 0152 §1, Q-499; roadmap M5.284), and
+    /// atomos's own network manager once it replaces NetworkManager (M21.27).
+    EarlyWaited,
 }
 
 impl Ordering {
-    /// Whether systemd's default dependencies are dropped: both but
-    /// [`Ordering::Default`].
+    /// Whether systemd's default dependencies are dropped: by every
+    /// ordering but [`Ordering::Default`].
     #[must_use]
     pub fn drops_the_defaults(self) -> bool {
         self != Self::Default
+    }
+
+    /// Whether the service's socket listens before `sysinit.target`:
+    /// [`Ordering::Early`]'s and [`Ordering::EarlyWaited`]'s, which start
+    /// before anything with systemd's default dependencies.
+    #[must_use]
+    pub fn listens_early(self) -> bool {
+        matches!(self, Self::Early | Self::EarlyWaited)
     }
 }
 
@@ -356,6 +378,22 @@ impl Service {
     }
 }
 
+/// The targets that wait for `service` though it drops the default
+/// dependencies: where it is [`Ordering::EarlyWaited`], each target that
+/// wants it, in [`Activation::wanted_by`]'s order -- a target named among
+/// its own [`Service::before`] once; none for any other ordering, whose
+/// targets wait by systemd's defaults or not at all.
+fn waiting_targets(service: &Service) -> impl Iterator<Item = String> + '_ {
+    let waited = service.ordering == Ordering::EarlyWaited;
+    service
+        .activation
+        .wanted_by()
+        .into_iter()
+        .filter(move |unit| waited && unit.ends_with(".target"))
+        .filter(|target| !service.before.iter().any(|named| named == target))
+        .map(str::to_owned)
+}
+
 /// The target a service that drops the default dependencies ([`Ordering`])
 /// conflicts with and is ordered
 /// before, as systemd's default dependencies would say it
@@ -437,7 +475,13 @@ fn what_it_is(service: &Service) -> Part {
     } else {
         Vec::new()
     };
-    let before: Vec<String> = service.before.iter().chain(&shutdown).cloned().collect();
+    let before: Vec<String> = service
+        .before
+        .iter()
+        .cloned()
+        .chain(waiting_targets(service))
+        .chain(shutdown.iter().cloned())
+        .collect();
     // What is typed at a console is read once its keymap is loaded, whatever
     // the caller said ([`asking`]).
     let keyed = |units: &[String]| asking::with_the_keymap(&service.program, units);
@@ -1870,10 +1914,11 @@ pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
 }
 
 /// The target a service's socket is enabled for: `sockets.target`, or
-/// `sysinit.target` for a service [`Ordering::Early`], whose socket listens
-/// before anything with systemd's default dependencies starts.
+/// `sysinit.target` for a service [`Ordering::Early`] or
+/// [`Ordering::EarlyWaited`], whose socket listens before anything with
+/// systemd's default dependencies starts.
 pub(super) fn socket_target(service: &Service) -> &'static str {
-    if service.ordering == Ordering::Early {
+    if service.ordering.listens_early() {
         "sysinit.target"
     } else {
         "sockets.target"
