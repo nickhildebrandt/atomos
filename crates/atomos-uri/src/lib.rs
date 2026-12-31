@@ -17,7 +17,12 @@
 //! an address a document names relative to its own;
 //! [`Reference::normalised`] writes it as section 6.2.2 normalises it, and
 //! refuses a path whose meaning that would change; [`Reference::said`]
-//! names it without what may be a secret.
+//! names it without what may be a secret. [`Written`] is a reference as a
+//! person wrote it -- a field of a configuration -- read once, whose
+//! `Display` and `Debug` are the form a refusal shows: no user
+//! information, query or fragment, no text at all where it holds an `@`,
+//! and a fault said without the text it stands in ([`Unquoted`]); its text
+//! as written goes only to what sends to it.
 //!
 //! [`Authority`] reads `[ userinfo "@" ] host [ ":" port ]` -- a
 //! reference's, an HTTP request's target and `Host` field, a `host:port` a
@@ -93,8 +98,10 @@ mod grammar;
 pub mod percent;
 mod query;
 mod reference;
+mod written;
 
 pub use authority::{Authority, Host, Name, is_name_label};
-pub use error::{Component, Error, Fault};
+pub use error::{Component, Error, Fault, Unquoted};
 pub use query::Query;
 pub use reference::{Parameters, Reference};
+pub use written::Written;

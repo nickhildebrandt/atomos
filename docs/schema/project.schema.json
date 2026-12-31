@@ -2244,7 +2244,7 @@
         "http": {
           "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: a kind of test, one of which each test writes"
         },
@@ -2471,7 +2471,7 @@
         "to": {
           "description": "The receiver's address: `https://`, its host -- a name, never an address -- its port where it is not 443, and a path where it is under one: the base of OTLP/HTTP's paths, `/v1/logs` after it.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is"
         },
@@ -2638,7 +2638,7 @@
         "http": {
           "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: a kind of test, one of which each test writes"
         },
@@ -2947,7 +2947,7 @@
         "collection": {
           "description": "The organisation's own TAXII 2.1 collection, by its URL.",
           "type": "string",
-          "x-atomos-value": "text",
+          "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175)"
         },

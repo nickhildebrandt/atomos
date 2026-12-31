@@ -1,0 +1,9 @@
+error[value-refused]: telemetry.to: not the address of a receiver over HTTPS
+ --> ./atomos.project.yaml:7:7
+  |
+7 |   to: ********************************************************
+  |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = expected: https://, a host, a port where it is not 443, and a path where the receiver is under one: https://telemetry.office.example.com:4318
+  = found:    the port is no number from 0 to 65535, at byte 13 (the address holds an `@` after it)
+  = help: write where the receiver of OTLP/HTTP is: the journal leaves a machine encrypted, to an address whose certificate the machine checks, with no account or password in it -- the machine proves who it is with its certificate; where a password holds a `/`, `?` or `#`, write them %2F, %3F and %23: each ends the authority before its `@`
+error: refused: 1 refusal above

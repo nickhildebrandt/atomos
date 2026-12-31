@@ -120,7 +120,7 @@ impl Legacy for Dyndns {
         };
         let source = if let Some(from) = &dyndns.address_from {
             Source::Asked {
-                url: from.value.clone(),
+                url: from.value.as_written().to_owned(),
                 every: Duration::from_secs(u64::from(EVERY)),
             }
         } else if let Some(public) = config.exposed_network() {
@@ -130,7 +130,7 @@ impl Legacy for Dyndns {
         } else {
             return Ok(Vec::new());
         };
-        let server = dyndns.server.value.clone();
+        let server = dyndns.server.value.as_written().to_owned();
         let settings = Settings {
             domain: domain.value.clone(),
             keeping: match protocol {

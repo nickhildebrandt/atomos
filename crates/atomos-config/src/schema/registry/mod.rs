@@ -235,6 +235,10 @@ pub enum Value {
     Secret,
     /// Whatever YAML can hold: a variable's value.
     Datum,
+    /// A URL, read as written by atomos-uri's one reader of URI
+    /// references and shown in a refusal without its user, password,
+    /// query and fragment ([`super::address::Url`]).
+    Url,
     /// Text: a name, an address, a path, a key -- what the field's own
     /// check reads further.
     Text,
@@ -264,6 +268,7 @@ impl Value {
             Self::Renewal => "renewal",
             Self::Secret => "secret",
             Self::Datum => "datum",
+            Self::Url => "url",
             Self::Text => "text",
             Self::Word(_) => "word",
         }
@@ -314,6 +319,7 @@ impl Value {
             | Self::WeeklyTime
             | Self::Renewal
             | Self::Secret
+            | Self::Url
             | Self::Text => vec![("type".to_owned(), Json::text("string"))],
         };
         schema.push(("x-atomos-value".to_owned(), Json::text(self.word())));
@@ -704,6 +710,11 @@ impl Shaped for bool {
 
 impl Shaped for String {
     const SHAPE: Shape = Shape::Value(Value::Text);
+}
+
+/// A URL, read as written.
+impl Shaped for super::address::Url {
+    const SHAPE: Shape = Shape::Value(Value::Url);
 }
 
 /// A key that follows from others: refused wherever a file writes it,

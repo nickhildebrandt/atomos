@@ -248,7 +248,11 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
 }
 
 /// A page over TLS.
-fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>>) -> Option<Made> {
+fn browsed(
+    test: &Test,
+    url: &Spanned<crate::schema::address::Url>,
+    contains: Option<&Spanned<String>>,
+) -> Option<Made> {
     let (host, port, path) = page(&url.value)?;
     let (seconds, flag) = given(test);
     Some((
@@ -314,8 +318,8 @@ fn whole_name(config: &Config, machine: &str) -> String {
 }
 
 /// The host, the port and the path a page over TLS is asked at.
-pub(super) fn page(url: &str) -> Option<(String, u16, String)> {
-    let page = crate::schema::address::Page::read(url).filter(|page| page.secure)?;
+pub(super) fn page(url: &atomos_uri::Written) -> Option<(String, u16, String)> {
+    let page = crate::schema::address::Page::of(url.reference()?).filter(|page| page.secure)?;
     Some((page.site.name(), page.site.port, page.target))
 }
 
@@ -378,7 +382,7 @@ mod tests {
             ("https://2001:db8::1/health", None),
             ("http://web.example/", None),
         ] {
-            assert_eq!(page(url), asked, "{url}");
+            assert_eq!(page(&atomos_uri::Written::read(url)), asked, "{url}");
         }
     }
 

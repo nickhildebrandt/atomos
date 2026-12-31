@@ -1,0 +1,12 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: tests.http: not a page a browser is asked for
+  --> ./gw01.atomos.yaml:21:11
+   |
+21 |     http: *********************************************************
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = expected: a URL: http:// or https://, a host, a port where it is not the scheme's, a path
+   = found:    the port is no number from 0 to 65535, at byte 13 (the address holds an `@` after it)
+   = help: write it as a browser's address bar has it: https://wiki.example.org/health; where a password holds a `/`, `?` or `#`, write them %2F, %3F and %23: each ends the authority before its `@`
+error: refused: 1 refusal above

@@ -149,7 +149,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.route` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.ping` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.http` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.http` | fact | url | none: a kind of test, one of which each test writes |
 | `tests.tls` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.ntp` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.dhcp` | fact | text | none: a kind of test, one of which each test writes |
@@ -209,7 +209,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.route` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.ping` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.http` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.http` | fact | url | none: a kind of test, one of which each test writes |
 | `tests.steps.tls` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.ntp` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.dhcp` | fact | text | none: a kind of test, one of which each test writes |
@@ -245,10 +245,10 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.files.owner` | fact | text | root |
 | `kiosk` | feature | block | nothing |
 | `kiosk.user` | fact | text | Refused: the account the kiosk runs as; never guessed, and never root |
-| `kiosk.url` | fact | text | none; one of `url` and `command` is written |
+| `kiosk.url` | fact | url | none; one of `url` and `command` is written |
 | `kiosk.command` | fact | program | none; one of `url` and `command` is written |
-| `kiosk.allow` | opening | list of text | none: a page goes to its own origin alone |
-| `kiosk.deny` | narrowing | list of text | none: nothing is denied that `allow` or a page's own origin lets it reach |
+| `kiosk.allow` | opening | list of url | none: a page goes to its own origin alone |
+| `kiosk.deny` | narrowing | list of url | none: nothing is denied that `allow` or a page's own origin lets it reach |
 | `kiosk.display` | fact | `graphical`, `text` | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |
 | `kiosk.administrator_key` | opening | chord | none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it |
 | `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
@@ -262,13 +262,13 @@ it is one of a closed set, `block` where it holds others.
 | `ssh.users.user` | fact | text | Refused: which account is let in |
 | `ssh.users.keys` | fact | list of text | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
 | `dyndns` | feature | block | none: nothing on this machine keeps the domain pointing at it |
-| `dyndns.dyndns2` | fact | text | none; one of `dyndns2` and `rfc2136` is written |
+| `dyndns.dyndns2` | fact | url | none; one of `dyndns2` and `rfc2136` is written |
 | `dyndns.rfc2136` | fact | text | none; one of `dyndns2` and `rfc2136` is written |
 | `dyndns.username` | fact | text | none; beside `dyndns2`, which needs it, refused without |
 | `dyndns.password` | fact | secret | none; beside `dyndns2`, which needs it, refused without |
 | `dyndns.key_name` | fact | text | none; beside `rfc2136`, which needs it, refused without |
 | `dyndns.key` | fact | secret | none; beside `rfc2136`, which needs it, refused without |
-| `dyndns.address_from` | fact | text | the exposed network's own address |
+| `dyndns.address_from` | fact | url | the exposed network's own address |
 | `dyndns.every` | removed | none | none: refused wherever it is written: the domain is asked about every five minutes, a bound of the standard (Q-518, decision 0100) |
 | `postgres` | removed | none | none: refused wherever it is written -- PostgreSQL runs only through `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
 | `services` | list | list of block | none: no service of the operator's own |
@@ -438,7 +438,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.route` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.ping` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.http` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.http` | fact | url | none: a kind of test, one of which each test writes |
 | `tests.tls` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.ntp` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.dhcp` | fact | text | none: a kind of test, one of which each test writes |
@@ -498,7 +498,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.route` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.ping` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.resolves` | fact | text | none: a kind of test, one of which each test writes |
-| `tests.steps.http` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.http` | fact | url | none: a kind of test, one of which each test writes |
 | `tests.steps.tls` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.ntp` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.steps.dhcp` | fact | text | none: a kind of test, one of which each test writes |
@@ -641,7 +641,7 @@ it is one of a closed set, `block` where it holds others.
 | `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
 | `threats` | list | list of block | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |
 | `threats.feed` | fact | text | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
-| `threats.collection` | fact | text | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |
+| `threats.collection` | fact | url | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |
 | `threats.key` | fact | secret | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
 | `proprietary` | removed | none | none: refused wherever it is written: every image carries the proprietary parts its hardware needs (decision 0118 as amended) |
 | `location` | part | block | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
@@ -650,7 +650,7 @@ it is one of a closed set, `block` where it holds others.
 | `cache` | part | block | its defaults: no cap |
 | `cache.size` | narrowing | size | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `telemetry` | feature | block | none: no machine ships its journal |
-| `telemetry.to` | fact | text | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
+| `telemetry.to` | fact | url | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `telemetry.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
 | `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
 | `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
