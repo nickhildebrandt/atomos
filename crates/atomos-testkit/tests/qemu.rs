@@ -2056,7 +2056,7 @@ fn finished_builds(
     ];
     // Every UKI laid out as a build lays one out, atomos Setup's profile
     // beside the system's (decision 0260), which a medium's entry starts.
-    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
     for (name, hostname) in machines {
         let (archive, line, image, held) =
             the_shipped_init_starting(parts, &root_named(&parts.busybox, hostname));

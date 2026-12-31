@@ -184,7 +184,7 @@ pub(super) fn every_image_s_uki(
     parts: &Parts,
     archive: &Initramfs,
     line: &str,
-    policy: &atomos_engine::pcr_policy::PolicyKey,
+    policy: &atomos_engine::pcr_policy::PolicyKeys,
 ) -> Vec<u8> {
     let mut initrd = Vec::new();
     archive.write(&mut initrd).expect("a writable archive");
@@ -235,7 +235,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     // with its nought, the records read out of the event log.
     let at = workspace();
     let parts = Parts::fetched();
-    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_tpm(&parts.busybox));
     let image = every_image_s_uki(&parts, &archive, &line, &policy);
@@ -254,7 +254,12 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
         atomos_hexadecimal::encode(4_u32.to_le_bytes()),
         atomos_hexadecimal::encode(utf_16_ended("1"))
     );
-    let key = sha256_of(&policy.public_pem().expect("the key's public half"));
+    let key = sha256_of(
+        &policy
+            .key(atomos_image::pcr::Phase::Moment)
+            .public_pem()
+            .expect("the key's public half"),
+    );
     let signature = sha256_of(
         uki::carried_in(
             &image,

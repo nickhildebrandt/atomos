@@ -21,7 +21,7 @@
 //! anywhere does. The prober, atomos's own, is signed with it too and starts
 //! in the same firmware.
 //!
-//! **And it carries a signed PCR policy of a key of the run's own**
+//! **And it carries a signed PCR policy of keys of the run's own**
 //! ([decision 0065](../../../../docs/decisions/0065-the-signed-pcr-policy.md)),
 //! never the machine's: so a machine the test boots seals to its TPM, and
 //! opens again, what a machine does -- its SSH host key where no vault
@@ -39,7 +39,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
-use atomos_engine::pcr_policy::PolicyKey;
+use atomos_engine::pcr_policy::PolicyKeys;
 use atomos_engine::secure_boot::Signer;
 use atomos_image::load_option::LoadOption;
 use atomos_image::signed_data::Vouching;
@@ -53,9 +53,9 @@ use super::qemu::Firmware;
 pub(crate) struct Enrolled {
     /// The run's own key, which signs what the test makes of an image.
     signer: Signer,
-    /// The run's own PCR policy key, whose policy what the test makes of an
-    /// image carries.
-    policy: PolicyKey,
+    /// The run's own PCR policy keys, whose policy what the test makes of
+    /// an image carries.
+    policy: PolicyKeys,
     firmware: Firmware,
     /// The project's keys directory the certificate is in, which what is
     /// said names.
@@ -177,7 +177,7 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     let project = Vouching::read_pem(&certificate)
         .with_context(|| format!("the db certificate in {}", keys.display()))?;
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
-    let policy = PolicyKey::generate().context("a PCR policy key of the run's own")?;
+    let policy = PolicyKeys::generate().context("PCR policy keys of the run's own")?;
     let blank = std::fs::read(atomos_qemu::VARIABLES)
         .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
     // The keys directory's first certificate as PK, KEK and db, any other
@@ -446,7 +446,14 @@ pub(crate) mod tests {
         let policy =
             atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrPublicKey)
                 .expect("a policy key");
-        assert_eq!(policy, enrolled.policy.public_pem().expect("public"));
+        assert_eq!(
+            policy,
+            enrolled
+                .policy
+                .key(atomos_image::pcr::Phase::Moment)
+                .public_pem()
+                .expect("public")
+        );
         assert_eq!(
             atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrSignature)
                 .expect("signed"),

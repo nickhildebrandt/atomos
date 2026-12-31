@@ -148,9 +148,9 @@ struct Signing {
     /// The Secure Boot db key the UKI, its boot loader and its kernel
     /// modules are signed with (Q-137, Q-405).
     db: atomos_engine::secure_boot::Signer,
-    /// The machine's own key the UKI's PCR policy is signed with (decision
-    /// 0065).
-    policy: atomos_engine::pcr_policy::PolicyKey,
+    /// The machine's own two keys the UKI's PCR policy is signed with
+    /// (decision 0065): the first and the `ready` phase's.
+    policy: atomos_engine::pcr_policy::PolicyKeys,
 }
 
 /// What a build puts into the image beside the system and the programs its
@@ -295,12 +295,12 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The two keys a build of `place` signs with: the project's db key, from
-/// its keys directory alone -- every build signs with it, and none is built
+/// The keys a build of `place` signs with: the project's db key, from its
+/// keys directory alone -- every build signs with it, and none is built
 /// without it (Q-405, decision 0063), the command that makes it said where
-/// there is none -- and the machine's own PCR policy key (decision 0065),
-/// from `kept_in`, which `atomos key create pcr-policy` makes where there is
-/// none.
+/// there is none -- and the machine's own two PCR policy keys (decision
+/// 0065), from `kept_in`, which `atomos key create pcr-policy` makes where
+/// they are not.
 fn signing(place: &Place, kept_in: &Path, display: &str) -> Result<Signing, Error> {
     let project = place.shared_keys();
     let (key, certificate) =
@@ -308,7 +308,7 @@ fn signing(place: &Place, kept_in: &Path, display: &str) -> Result<Signing, Erro
             .with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", project.display()))?;
-    let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
+    let policy = material::pcr_policy_keys(kept_in).with_context(|| display.to_owned())?;
     Ok(Signing { db, policy })
 }
 

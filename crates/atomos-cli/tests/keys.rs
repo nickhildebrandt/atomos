@@ -79,13 +79,15 @@ fn a_generated_key_is_named_among_the_claims_this_image_answers() {
     assert!(said.contains("ssh:generated_key/nick"), "{said}");
 }
 
+/// Verifies: REQ-SIGN-82. Technique: decision-table. Oracle: specification.
 #[test]
-fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
-    // Decision 0065: a machine's PCR policy key is never made by a build --
-    // one made where the machine's was lost would ship an update no
-    // installed machine opens its sealed secrets under -- which is refused
-    // before anything is fetched, naming the command that makes one; and
-    // that command never makes one over one that is there.
+fn a_build_without_the_machine_s_pcr_policy_keys_is_refused_and_makes_none() {
+    // Decision 0065: a machine's PCR policy keys are never made by a build
+    // -- one made where the machine's was lost would ship an update no
+    // installed machine opens its sealed secrets under, or no person signs
+    // in under -- and a build without either is refused before anything is
+    // fetched, naming the key and the command that makes it, never a UKI
+    // without it; and that command never makes one over one that is there.
     let at = Workspace::new("keys-policy");
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -110,38 +112,47 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
         ],
     );
     let keys = at.join("atomos.project.keys/gw");
-    common::signing_keys(&keys);
-    let policy = keys.join("pcr-policy.key");
-    std::fs::remove_file(&policy).expect("lost");
     let build = |more: &[&str]| {
         let mut arguments = vec!["build"];
         arguments.extend_from_slice(more);
         arguments.extend(["--programs", programs.as_str(), "--cache", "cache"]);
         run(&at, &arguments, &[])
     };
-    let (ok, said) = build(&["gw.atomos.yaml"]);
-    assert!(!ok, "{said}");
-    assert!(
-        said.contains("no PCR policy key in ./atomos.project.keys/gw: "),
-        "{said}"
-    );
-    assert!(
-        said.contains("`atomos key create pcr-policy --machine <name>` makes one"),
-        "{said}"
-    );
-    assert!(!policy.exists(), "a build made one unasked: {said}");
+    for file in ["pcr-policy.key", "pcr-policy-ready.key"] {
+        common::signing_keys(&keys);
+        let policy = keys.join(file);
+        std::fs::remove_file(&policy).expect("lost");
+        let (ok, said) = build(&["gw.atomos.yaml"]);
+        assert!(!ok, "{file}: {said}");
+        assert!(
+            said.contains(&format!(
+                "no PCR policy key `{file}` in ./atomos.project.keys/gw: "
+            )),
+            "{said}"
+        );
+        assert!(
+            said.contains("`atomos key create pcr-policy --machine <name>` makes "),
+            "{said}"
+        );
+        assert!(!policy.exists(), "a build made one unasked: {said}");
+    }
 
-    // Asked for where one is: refused, the key as it was.
+    // Asked for where both are: refused, the keys as they were.
     common::signing_keys(&keys);
-    let kept = std::fs::read(&policy).expect("kept");
+    let kept = ["pcr-policy.key", "pcr-policy-ready.key"]
+        .map(|file| std::fs::read(keys.join(file)).expect("kept"));
     let (ok, said) = run(
         &at,
         &["key", "create", "pcr-policy", "--machine", "gw"],
         &[],
     );
     assert!(!ok, "{said}");
-    assert!(said.contains("is never replaced"), "{said}");
-    assert_eq!(std::fs::read(&policy).expect("kept"), kept);
+    assert!(said.contains("are never replaced"), "{said}");
+    assert_eq!(
+        ["pcr-policy.key", "pcr-policy-ready.key"]
+            .map(|file| std::fs::read(keys.join(file)).expect("kept")),
+        kept
+    );
 }
 
 #[test]
@@ -231,7 +242,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
     assert!(!ok, "{said}");
     assert!(!said.contains("no Secure Boot db key"), "{said}");
     assert!(
-        said.contains("no PCR policy key in office/atomos.project.keys/gw: "),
+        said.contains("no PCR policy key `pcr-policy.key` in office/atomos.project.keys/gw: "),
         "{said}"
     );
 
@@ -239,7 +250,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
     assert!(!ok, "{said}");
     assert!(!said.contains("no Secure Boot db key"), "{said}");
     assert!(
-        said.contains("no PCR policy key in office/atomos.project.keys/desk: "),
+        said.contains("no PCR policy key `pcr-policy.key` in office/atomos.project.keys/desk: "),
         "{said}"
     );
 }

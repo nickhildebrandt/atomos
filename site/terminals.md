@@ -73,7 +73,7 @@ the recovery key's 27 words, typed back from your paper:
 │ Vault        ./atomos.project.vault                                                              │
 │ Keys         ./atomos.project.keys                                                               │
 │ Secure Boot  db key and certificate made in ./atomos.project.keys                                │
-│ PCR policy   pcr-policy.key made in ./atomos.project.keys/office                                 │
+│ PCR policy   pcr-policy.key and pcr-policy-ready.key made in ./atomos.project.keys/office        │
 │ .gitignore   /atomos.project.keys/                                                               │
 │ AGENTS.md    written: the loop and the limits for agents                                         │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤

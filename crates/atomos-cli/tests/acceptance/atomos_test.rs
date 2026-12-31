@@ -586,7 +586,9 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     let initrd = |image| {
         atomos_image::uki::carried(image, atomos_image::uki::Section::Initrd).expect("its initrd")
     };
-    let layer = &initrd(fitted)[initrd(uki).len()..];
+    // The shipped initrd without the `ready` phase's key the build laid at
+    // its end (decision 0065), which a test image lays no more.
+    let layer = &initrd(fitted)[atomos_engine::pcr_policy::unlaid(initrd(uki)).len()..];
     let signers = super::building::newc_members(layer)
         .into_iter()
         .find(|(path, _)| {

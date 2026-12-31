@@ -101,34 +101,43 @@ trusts up into `atomos.project.keys/` and to remove the other copies. A new
 key is never made while a copy lies there. Every machine whose firmware
 trusts the old certificate would start nothing signed with a new key.
 
-## The PCR policy key
+## The PCR policy keys
 
-In the machine's own directory is the **PCR policy key**, `pcr-policy.key`,
-the machine's own, which [The keys an image is signed
-with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. Every
-build reads it, trusted as every private key in the directory is.
+In the machine's own directory are its two **PCR policy keys**,
+`pcr-policy.key` and `pcr-policy-ready.key`, the machine's own, which [The
+keys an image is signed with](trust-and-keys.md#the-keys-an-image-is-signed-with)
+describes. Every build reads both, trusted as every private key in the
+directory is.
 
-The build signs each unified kernel image's policy with it. The key's
-public half goes into the image's `.pcrpkey` section, and the value PCR 11
-holds once systemd's stub has measured the image goes, signed, into
-`.pcrsig`. The machine seals its secrets to that signed policy, so a new
-image signed with the same key opens them, and an image of another machine
-does not. That is why the policy is never signed with the db key: the
-project's machines share it, so an image of another machine of the project
-would open what this one sealed.
+The build signs each unified kernel image's policy with them. The first
+key's public half goes into the image's `.pcrpkey` section, and the second
+key's public half goes at the end of the image's initramfs. Into `.pcrsig`
+goes the value PCR 11 holds once systemd's stub has measured the image,
+signed with the first key, and the value it holds once the running system
+has reached its `ready` phase, signed with the second key. The machine
+seals its vault to the first key's policy, and a person's data is to be
+sealed to the second key's policy, so that the vault opens only early in
+the start and a person's data only once the system runs. A new image
+signed with the same keys opens them, and an image of another machine does
+not. That is why the policy is never signed with the db key: the project's
+machines share it, so an image of another machine of the project would
+open what this one sealed.
 
-A build never makes a PCR policy key unasked. A machine whose keys hold
-none is refused before anything is built, and the refusal says how one is
-made. A key made where the machine's key was lost would sign an update
-under which no installed machine opens its sealed secrets.
+A build never makes a PCR policy key unasked. A machine whose keys lack
+either one is refused before anything is built, and the refusal names the
+missing key and says how it is made. A key made where the machine's key
+was lost would sign an update under which no installed machine opens what
+it sealed.
 
-`atomos key create pcr-policy --machine <name>` makes one where none is
-there, before the build. It is for another machine of the project, whose
-first build it is, or for a key that is knowingly made anew in place of a
-lost one. After that, every installed machine of it opens its sealed
-secrets once by its recovery path and seals them again. Where a key is
-there, it is refused. A file of that name that is not an RSA-2048 key with
-the exponent 65537 stops the build before it starts.
+`atomos key create pcr-policy --machine <name>` makes each of the two that
+is not there, before the build. It is for another machine of the project,
+whose first build it is; for a machine whose keys hold the first key
+alone, made before there was a second; or for a key that is knowingly made
+anew in place of a lost one. After that, every installed machine of it
+opens what it sealed to the lost key once by its recovery path and seals
+it again. Where both keys are there, it is refused. A file of either name
+that is not an RSA-2048 key with the exponent 65537, or the same key in
+both files, stops the build before it starts.
 
 ## The version, inside the signed image
 
