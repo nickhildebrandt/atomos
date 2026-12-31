@@ -161,7 +161,14 @@ impl Legacy for Services {
             .collect();
         steps.extend(own_groups(config));
         steps.extend(credentials(config));
-        steps.extend(config.services.iter().map(step));
+        // Each started only where its state's dataset and what it reads
+        // are mounted, where a key opens them (Q-499).
+        steps.extend(
+            config
+                .services
+                .iter()
+                .map(|service| systemd::Keyed::carried(step(service), config)),
+        );
         Ok(steps)
     }
 
@@ -205,7 +212,9 @@ impl Legacy for Services {
                     Error::tree(ID, format!("the link to what {name} keeps"), error)
                 })?;
         }
-        systemd::install(build.image, ID, &described.unit())
+        let mut service = described.unit();
+        service.keyed = systemd::Keyed::declared(step)?;
+        systemd::install(build.image, ID, &service)
     }
 }
 
