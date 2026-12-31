@@ -17,10 +17,12 @@
 mod common;
 
 use atomos_ip_address::Prefix;
-use atomos_netlink::{
-    AddressAttribute, AddressFamily, AddressMessage, InfoKind, LinkAttribute, LinkFlags, LinkInfo,
-    LinkMessage, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, RouteNetlinkMessage,
+use atomos_netlink::attributes::Writer;
+use atomos_netlink::route::{
+    AddressMessage, LinkMessage, RouteNetlinkMessage, address_attribute, link_attribute,
+    link_flags, link_information,
 };
+use atomos_netlink::{family, flags};
 use atomos_node::isolation::kernel;
 use atomos_node::overlap::kernel::ADDRESS_CHANGES;
 use atomos_node::overlap::program::{Kernel as _, Machine, Observer};
@@ -33,25 +35,33 @@ use common::{Rtnetlink, entered};
 /// A dummy card of the test's own, `name`, up; its index.
 fn card(name: &str) -> Result<u32, String> {
     let mut kernel = Rtnetlink::new()?;
-    let mut made = LinkMessage::default();
-    made.attributes.push(LinkAttribute::IfName(name.to_owned()));
-    made.attributes
-        .push(LinkAttribute::LinkInfo(vec![LinkInfo::Kind(
-            InfoKind::Dummy,
-        )]));
+    let mut writer = Writer::new();
+    writer.string(link_attribute::NAME, name);
+    writer.nest(link_attribute::INFORMATION, |information| {
+        information.string(link_information::KIND, "dummy");
+    });
+    let made = LinkMessage {
+        attributes: writer
+            .bytes()
+            .map_err(|error| atomos_error::said(&error))?
+            .into_vec(),
+        ..LinkMessage::default()
+    };
     kernel.requested(
-        RouteNetlinkMessage::NewLink(made),
-        NLM_F_CREATE | NLM_F_EXCL,
+        &RouteNetlinkMessage::NewLink(made),
+        flags::CREATE | flags::EXCLUSIVE,
         &format!("the card {name}"),
     )?;
     let index = kernel::link(name)
         .map_err(|error| atomos_error::said(&error))?
         .ok_or_else(|| format!("{name} is not there"))?;
-    let mut up = LinkMessage::default();
-    up.header.index = index;
-    up.header.flags = LinkFlags::Up;
-    up.header.change_mask = LinkFlags::Up;
-    kernel.requested(RouteNetlinkMessage::SetLink(up), 0, &format!("{name} up"))?;
+    let up = LinkMessage {
+        index,
+        flags: link_flags::UP,
+        change: link_flags::UP,
+        ..LinkMessage::default()
+    };
+    kernel.requested(&RouteNetlinkMessage::SetLink(up), 0, &format!("{name} up"))?;
     Ok(index)
 }
 
@@ -68,24 +78,28 @@ enum Written {
 /// `written` says.
 fn address(link: u32, local: &str, written: Written) -> Result<(), String> {
     let prefix: Prefix = local.parse().map_err(|_| format!("{local} is no prefix"))?;
-    let mut message = AddressMessage::default();
-    message.header.family = AddressFamily::Inet;
-    message.header.index = link;
-    message.header.prefix_len = prefix.length();
-    message
-        .attributes
-        .push(AddressAttribute::Local(prefix.address()));
-    message
-        .attributes
-        .push(AddressAttribute::Address(prefix.address()));
-    let (asked, flags) = match written {
+    let mut writer = Writer::new();
+    writer
+        .address(address_attribute::LOCAL, prefix.address())
+        .address(address_attribute::ADDRESS, prefix.address());
+    let message = AddressMessage {
+        family: family::INET,
+        index: link,
+        prefix_length: prefix.length(),
+        attributes: writer
+            .bytes()
+            .map_err(|error| atomos_error::said(&error))?
+            .into_vec(),
+        ..AddressMessage::default()
+    };
+    let (asked, written_with) = match written {
         Written::Leased => (
             RouteNetlinkMessage::NewAddress(message),
-            NLM_F_CREATE | NLM_F_REPLACE,
+            flags::CREATE | flags::REPLACE,
         ),
-        Written::Removed => (RouteNetlinkMessage::DelAddress(message), 0),
+        Written::Removed => (RouteNetlinkMessage::DeleteAddress(message), 0),
     };
-    Rtnetlink::new()?.requested(asked, flags, &format!("{local} {written:?}"))
+    Rtnetlink::new()?.requested(&asked, written_with, &format!("{local} {written:?}"))
 }
 
 /// Verifies: a change of the addresses is announced to a process without
