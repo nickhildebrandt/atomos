@@ -31,7 +31,22 @@
 //! place while the minimum is ahead of the clock -- in the TPM too, so that
 //! it outlives every start, with a pool or without.
 //!
-//! [decision 0078]: ../../../../docs/decisions/0078-the-tpm-anchored-minimum-version.md
+//! [decision 0078]: ../../../docs/decisions/0078-the-tpm-anchored-minimum-version.md
+//!
+//! A crate of its own, out of the image's build (repo-structure R1): the
+//! build writes the units that hold the counter, `atomos-update` on the
+//! machine reads what they leave, and neither links the other's side.
+//!
+//! The counter's count for a day, and the day back from it:
+//!
+//! ```
+//! use atomos_version_floor::{EPOCH_DAY, count, day};
+//!
+//! assert_eq!(count(EPOCH_DAY), 1);
+//! assert_eq!(day(count(EPOCH_DAY + 346)), EPOCH_DAY + 346);
+//! ```
+
+#![forbid(unsafe_code)]
 
 pub mod proven;
 

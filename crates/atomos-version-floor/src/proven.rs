@@ -34,7 +34,7 @@
 //! may be held to ([`ABSENT`], [`UNWRITTEN`], [`UNBOUND`]), or why it was
 //! not read ([`FAILED`]).
 //!
-//! [decision 0094]: ../../../../docs/decisions/0094-one-state-model.md
+//! [decision 0094]: ../../../docs/decisions/0094-one-state-model.md
 
 /// The record's value under [`super::DIRECTORY`]: eight bytes, most
 /// significant first.

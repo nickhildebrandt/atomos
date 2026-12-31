@@ -11,7 +11,7 @@
 //! atomos's is glibc. Here that glibc is called the **baseline**, as
 //! libstdc++ calls the interface it promises its oldest users
 //! (`baseline_symbols.txt`); "floor" already names the TPM's minimum
-//! version in this crate (`atomos_image::floor`).
+//! version in this crate (`atomos_version_floor`).
 //!
 //! ## What a symbol version promises
 //!
