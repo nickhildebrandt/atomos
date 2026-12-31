@@ -9,9 +9,10 @@
 //! 6.12 longterm series, which at times released twice in a week,
 //! Chromium's majors of 2026, curl 8.x, `OpenSSH` 10.x, Unbound 1.2x.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use atomos_intake::rule::{Cadence, Intake, Line, Passed, Profile, RELEASE_HOLD, Release, due};
+use atomos_intake::rule::{Cadence, Intake, Line, Passed, RELEASE_HOLD, Release, due};
 use atomos_intake::version::{Depth, Version, read};
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -79,6 +80,7 @@ fn replayed(name: &str, cadence: Cadence, depth: Depth) -> Vec<(Version, Date)> 
             depth,
             odd_minors: false,
             ceiling: None,
+            authorities: BTreeSet::new(),
         };
         let mut newest: Option<&Version> = None;
         for out in releases.iter().filter(|release| release.day <= today) {
@@ -89,8 +91,8 @@ fn replayed(name: &str, cadence: Cadence, depth: Depth) -> Vec<(Version, Date)> 
             };
             match due(&line, &release, &[], today) {
                 Intake::Take {
-                    profile: Profile::Normal,
                     due,
+                    fast_lane: None,
                 } => {
                     assert!(
                         due >= after(out.day, RELEASE_HOLD) && due <= today,

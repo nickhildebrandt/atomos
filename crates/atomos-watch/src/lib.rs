@@ -16,9 +16,12 @@
 //! generated crate by its tags; and each crate of crates.io that
 //! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]). When each is
 //! due is the intake's rule ([`atomos_intake::rule::due`]): a release taken
-//! a week after it came out, at once where a line it changes speaks of
-//! security; its deadline [`items::ROUTINE_DAYS`] or [`items::URGENT_DAYS`]
-//! after that.
+//! a week after it came out -- where a line it changes speaks of security
+//! too, for that is the project's own word, which opens no fast lane (rule
+//! 2 as amended 2026-12-30): such an item is urgent, opened and said the
+//! day it is first found. Its deadline is [`items::ROUTINE_DAYS`], or
+//! [`items::URGENT_DAYS`] where urgent, after the later of its due day and
+//! the day first found.
 //!
 //! The items and the day each source was last read are kept in the job's
 //! state, `~/.local/state/atomos-watch/` ([`items`]); each change of an item
@@ -140,6 +143,9 @@ pub enum Error {
     /// The network could not be prepared.
     #[error(transparent)]
     Unprepared(#[from] upstreams::Unread),
+    /// A person said an item read that the watch does not keep.
+    #[error(transparent)]
+    NoItem(#[from] items::NoItem),
 }
 
 /// What a run said: the changes of the items, a line each, and what it
@@ -457,6 +463,29 @@ fn write(path: &Path, text: &str) -> Result<(), Error> {
     })
 }
 
+/// The item of `key` the watch keeps in `state` said read by a person on
+/// `today` -- the day first said so kept -- and written back: the item as
+/// it is after it. An urgent item read is never said unread past its day
+/// to be read ([`items::READ_DAYS`]).
+///
+/// # Errors
+///
+/// [`Error`]: the items file could not be read, is out of its form, keeps
+/// no item of `key`, or could not be written.
+pub fn read_item(state: &Path, key: &Key, today: Date) -> Result<items::Item, Error> {
+    let items_path = state.join(ITEMS);
+    let text = read_if_there(state, ITEMS)?.unwrap_or_default();
+    let mut kept = items::read(&text).map_err(|error| Error::Kept {
+        path: items_path.clone(),
+        error,
+    })?;
+    let item = items::marked_read(&mut kept, key, today)?;
+    let mut ordered: Vec<items::Item> = kept.into_values().collect();
+    ordered.sort_by(|one, other| (one.deadline, &one.key).cmp(&(other.deadline, &other.key)));
+    write(&items_path, &items::written(&ordered))?;
+    Ok(item)
+}
+
 /// The watch run as the scheduled job runs it: over the checkout at
 /// `root`, its state beneath `home`, reading the network.
 ///
@@ -474,17 +503,20 @@ pub fn run(root: &Path, home: &Path, today: Date) -> Result<Report, Error> {
 }
 
 /// The usage `main` says of a command line it cannot read.
-pub const USAGE: &str = "usage: atomos-watch <home>: the person's home, beneath which the watch keeps its state; started by `cargo xtask schedule run upstream-watch` in the checkout it watches";
+pub const USAGE: &str = "usage: atomos-watch <home> | read-item <home> <directory> <upstream> <release>: the person's home, beneath which the watch keeps its state; started by `cargo xtask schedule run upstream-watch` in the checkout it watches, and by `cargo xtask schedule read-item` to say the item of that crate's directory or lock, upstream and release read today";
 
 /// Why the program's run failed.
 #[derive(Debug, thiserror::Error)]
 enum Failed {
-    /// The command line was not one home.
+    /// The command line was neither one home nor an item to say read.
     #[error("{USAGE}")]
     Misused,
     /// The watch could not run.
     #[error("the upstream watch could not run")]
     Unwatched(#[source] Error),
+    /// An item could not be said read.
+    #[error("the upstream watch's item could not be said read")]
+    NotSaidRead(#[source] Error),
     /// Sources of the watch could not be read.
     #[error(
         "{count} source(s) of the upstream watch could not be read, each said above with the day it was last read (decision 0147)"
@@ -502,7 +534,10 @@ enum Failed {
 /// many are open. Fails where the watch could not run or a source was not
 /// read (decision 0147: never a silent pass), and with the driver's status
 /// of a misused command line ([`atomos_ci::task::USAGE`]) where it is not
-/// one path.
+/// one path. `read-item`, the home, a crate's directory or lock, an
+/// upstream and a release -- what `cargo xtask schedule read-item` starts
+/// it with -- says that item read on `today` instead ([`read_item`]), and
+/// fails where the watch keeps no such item.
 pub fn main(arguments: &[String], root: &Path, today: Date, output: &Output) -> ExitCode {
     match program(arguments, root, today, output) {
         Ok(()) => ExitCode::SUCCESS,
@@ -510,7 +545,9 @@ pub fn main(arguments: &[String], root: &Path, today: Date, output: &Output) -> 
             output.error(&atomos_error::said(&failed));
             match failed {
                 Failed::Misused => ExitCode::from(atomos_ci::task::USAGE),
-                Failed::Unwatched(_) | Failed::SourcesUnread { .. } => ExitCode::FAILURE,
+                Failed::Unwatched(_) | Failed::NotSaidRead(_) | Failed::SourcesUnread { .. } => {
+                    ExitCode::FAILURE
+                }
             }
         }
     }
@@ -518,8 +555,22 @@ pub fn main(arguments: &[String], root: &Path, today: Date, output: &Output) -> 
 
 /// The watch over the checkout at `root`, its state beneath the home
 /// `arguments` name, `today`: each change of an item said, and each source
-/// not read; failed where one was not.
+/// not read; failed where one was not. Or the item `arguments` name said
+/// read, and said so.
 fn program(arguments: &[String], root: &Path, today: Date, output: &Output) -> Result<(), Failed> {
+    if let [command, home, directory, upstream, release] = arguments
+        && command == "read-item"
+    {
+        let key = Key::new(directory, upstream, release);
+        let item =
+            read_item(&Path::new(home).join(STATE), &key, today).map_err(Failed::NotSaidRead)?;
+        let read = item.read.unwrap_or(today);
+        output.answer(&format!(
+            "{} {} {}: said read on {read}\n",
+            item.key.directory, item.key.upstream, item.key.release
+        ));
+        return Ok(());
+    }
     let [home] = arguments else {
         return Err(Failed::Misused);
     };
@@ -890,6 +941,65 @@ mod tests {
         assert!(items.contains("\tCargo.lock\tdep\t0.2.0\t"), "{items}");
     }
 
+    /// Verifies: REQ-DEP-271, REQ-DEP-275.
+    /// Technique: scenario -- an urgent item the watch opened, said read by
+    /// a person through the state, then unread past its two days by a later
+    /// run says nothing of reading; a key no item is of, an items file out
+    /// of its form and a state with no items file are refused. Oracle: the
+    /// coordinator's ruling of 2026-12-30 20:55 on the review of fastlane,
+    /// finding 2 (a).
+    #[test]
+    fn a_person_says_an_item_read_through_the_state() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        checkout(&root);
+        written(
+            &root,
+            &[("Cargo.lock", &lock(&[("listed-nowhere", "1.0.0")]))],
+        );
+        watch(&root, &state, &Stand, TODAY).expect("ran");
+        let key = super::Key::new(
+            "Cargo.lock",
+            "listed-nowhere",
+            super::dependencies::UNLISTED,
+        );
+        let item = super::read_item(&state, &key, TODAY).expect("an item");
+        assert_eq!((item.urgency, item.read), (Urgency::Urgent, Some(TODAY)));
+        let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
+        assert!(
+            items.contains(&format!("\topened\t{TODAY}\tCargo.lock\tlisted-nowhere\t")),
+            "{items}"
+        );
+        let later = TODAY.checked_add(jiff::Span::new().days(5)).expect("a day");
+        let report = watch(&root, &state, &Stand, later).expect("ran");
+        assert!(
+            report
+                .said
+                .iter()
+                .all(|said| said.change != super::items::Change::ReadOverdue),
+            "{:?}",
+            report.said
+        );
+        let other = super::Key::new("Cargo.lock", "listed-nowhere", "9.9.9");
+        assert!(matches!(
+            super::read_item(&state, &other, TODAY),
+            Err(Error::NoItem(super::items::NoItem(refused))) if refused == other
+        ));
+        std::fs::write(state.join(ITEMS), "not an item\n").expect("written");
+        assert!(matches!(
+            super::read_item(&state, &key, TODAY),
+            Err(Error::Kept { .. })
+        ));
+        let empty = directory.path().join("empty");
+        std::fs::create_dir_all(&empty).expect("made");
+        assert!(matches!(
+            super::read_item(&empty, &key, TODAY),
+            Err(Error::NoItem(_))
+        ));
+    }
+
     /// Verifies: REQ-DEP-274.
     /// Technique: partition -- each record a run cannot read is an error,
     /// never a verdict: a lock gone, a lock that is none, a manifest whose
@@ -1051,5 +1161,73 @@ mod tests {
             super::told(&unread, &output),
             Err(super::Failed::SourcesUnread { count: 1 })
         ));
+    }
+
+    /// Verifies: REQ-DEP-271.
+    /// Technique: scenario -- the program as `cargo xtask schedule
+    /// read-item` starts it: an item the watch does not keep said read, then
+    /// one it keeps, then a line of the item's words short.
+    /// Oracle: the coordinator's ruling of 2026-12-30 20:55 on the review of
+    /// fastlane, finding 2 (a) -- an urgent item is said read by a person,
+    /// the day kept in the watch's own state, and a key no item is of
+    /// fails, named.
+    #[test]
+    fn an_item_is_said_read_in_the_watch_s_state() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let home = directory.path().join("home");
+        let named = |words: &[&str]| -> Vec<String> {
+            ["read-item", home.to_str().expect("a path in UTF-8")]
+                .iter()
+                .chain(words)
+                .map(|word| (*word).to_owned())
+                .collect()
+        };
+        let item = named(&["Cargo.lock", "syn", "2.0.1"]);
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            super::main(&item, directory.path(), TODAY, &output),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            super::main(
+                &named(&["Cargo.lock", "syn"]),
+                directory.path(),
+                TODAY,
+                &output
+            ),
+            ExitCode::from(atomos_ci::task::USAGE)
+        );
+        drop(output);
+        assert!(
+            kept.status()
+                .contains("the upstream watch keeps no item of Cargo.lock syn 2.0.1"),
+            "{}",
+            kept.status()
+        );
+        let items = home.join(super::STATE).join(ITEMS);
+        std::fs::create_dir_all(items.parent().expect("a directory")).expect("made");
+        std::fs::write(
+            &items,
+            "2099-01-10\t2099-01-10\t2099-01-12\t2099-01-12\turgent\topened\t-\tCargo.lock\t\
+             syn\t2.0.1\t\"w\"\n",
+        )
+        .expect("written");
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            super::main(&item, directory.path(), TODAY, &output),
+            ExitCode::SUCCESS
+        );
+        drop(output);
+        assert!(
+            kept.answered()
+                .contains("Cargo.lock syn 2.0.1: said read on 2099-02-01"),
+            "{}",
+            kept.answered()
+        );
+        let kept = std::fs::read_to_string(&items).expect("read");
+        assert!(
+            kept.contains("\turgent\topened\t2099-02-01\tCargo.lock\tsyn\t2.0.1\t\"w\"\n"),
+            "{kept}"
+        );
     }
 }

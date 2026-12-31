@@ -233,6 +233,7 @@ mod tests {
             fixed: None,
             rating,
             cvss: None,
+            nvd: None,
             exploited: exploited.then(|| Exploited {
                 added: "2024-07-01".to_owned(),
                 due: None,
@@ -281,6 +282,7 @@ mod tests {
             vector: String::new(),
             score: 98,
             source: "nvd.nist.gov".to_owned(),
+            primary: true,
         });
         let vulnerabilities = [
             scored,

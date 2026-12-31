@@ -1,6 +1,6 @@
 # 0412 -- Upkeep: every part keeps its record beside it, one watch turns versions, weaknesses and dates into dated items, one runbook per kind, the clock judged where work lands, checks admitted by class
 
-**Date:** 2026-12-27 · **Status:** accepted: the design of the study
+**Date:** 2026-12-27 · **Status:** amended; accepted: the design of the study
 upkeepstudy (its report of 2026-12-27, kept outside the repository),
 taken in by the coordinator's brief upkeeprecord the same day under the
 owner's order D-20261227-1526-5 (dictated in chat, 2026-12-27 15:26:
@@ -27,7 +27,10 @@ admission rule, and a rule's class no longer self-declared),
 release notes come from the interface ledger, recorded before 1.0 and
 binding from 1.0),
 [0147](0147-a-feed-is-current-by-its-content.md) (a scheduled job's
-liveness is a dated fact of the watch)
+liveness is a dated fact of the watch) · **Amended by:** 2026-12-30 (block
+fastlane, roadmap M4.2; the owner's D-20261230-0003, the study
+intakecare's finding 10): the intake rule's fast lane opened only by a
+rating from a source other than the project, skipping the waiting alone
 
 ## Context
 
@@ -263,3 +266,36 @@ with its earlier decisions; the study's recommendation is marked.
 - What it costs to reverse: the runbooks are pages and the admission rule
   a paragraph; the records and the watch are built by the blocks the study
   queued, each reverted alone.
+
+## Amendment of 2026-12-30 (block fastlane; roadmap M4.2; the owner's D-20261230-0003)
+
+Point 3's newer version is due by the intake rule, whose rule 2 took a
+release at once where it fixed a severe advisory, whoever rated it. A
+maintainer can publish an advisory about their own release on their own
+repository, rated critical, and so open that fast lane for the release
+they want in (the study intakecare, finding 10). Rule 2 now takes a
+release at once only where a source other than the project that released
+it rates a fix of it severe: CISA's KEV, NVD's own analysts, or a
+numbering authority that is not the project's own. The source of each
+rating is part of the finding the rule reads
+(`atomos_intake::rule::Finding::severe_by`); NVD's own rating is read
+beside a newer one of another source, never displaced by it. A rating
+whose source is the project -- its own words, its own numbering
+authority, or a forge's (GitHub's, GitLab's), which publishes a hosted
+project's maintainers' rating as it stands -- and a database's, GitHub's
+advisories' scores among them, count for rule 1's hold alone, and for no
+person's alarm either. A record of malicious code in RustSec's database
+raises the alarms -- rule 5's person for a release not yet followed and
+the ceiling's -- but opens no fast lane (the coordinator's ruling of
+2026-12-30 20:55 on the block's review, finding 3, choice (b)). The fast
+lane skips the waiting alone: the key's check comes first as for every
+release, and the verdict carries the day and the rating's source alone,
+no profile and no mark on the version, so that no step after the intake
+-- the comparison with the source's tag (roadmap M24.86), the stop of
+changed build-time code (06-recipebootstraps, 03-buildtimestop), the
+build and its tests -- can read it as leave to skip itself; what reaches
+machines is what the owner signs into the release index
+(D-20261229-2350-5; the coordinator's ruling simpler-r28 5 (d)). Point
+4's roll and point 5's security path are unchanged: a fix is an ordinary
+atomos update, quick where the lane is open and a week later where it is
+not.

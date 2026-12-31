@@ -657,6 +657,7 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                         fixed: None,
                         rating: Rating::Unknown,
                         cvss: None,
+                        nvd: None,
                         exploited: None,
                         epss: None,
                         debian: None,
@@ -808,6 +809,7 @@ fn tracked(
                 fixed,
                 rating: Rating::Unknown,
                 cvss: None,
+                nvd: None,
                 exploited: None,
                 epss: None,
                 debian: Some(Debian {
@@ -905,6 +907,7 @@ fn finding(
         fixed,
         rating: Rating::Unknown,
         cvss: None,
+        nvd: None,
         exploited: None,
         epss: None,
         debian: None,
@@ -1100,9 +1103,9 @@ pub fn enrich(
     scores: &Scores,
 ) {
     for vulnerability in vulnerabilities.iter_mut() {
-        vulnerability.cvss = assessments
-            .get(&vulnerability.id)
-            .and_then(|assessed| Cvss::of(assessed));
+        let assessed = assessments.get(&vulnerability.id);
+        vulnerability.cvss = assessed.and_then(|assessed| Cvss::of(assessed));
+        vulnerability.nvd = assessed.and_then(|assessed| Cvss::of_nvd(assessed));
         vulnerability.exploited = catalogue.entries.get(&vulnerability.id).cloned();
         vulnerability.epss = scores.scores.get(&vulnerability.id).copied();
         vulnerability.rating = vulnerability.judged();

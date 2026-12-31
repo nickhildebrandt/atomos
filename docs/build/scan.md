@@ -334,7 +334,9 @@ to the day the listing was fetched, so that a reproduction says the same.
 Its level is the one intake rule's (`atomos_intake::rule::due`), never a
 threshold of its own: every release is taken a week after it is
 published, and at once where a vulnerability of the browser's package is
-urgent -- the one predicate of urgency, `urgent()`. The listing does not
+urgent -- the one predicate of urgency, `urgent()` -- by a source other
+than its maker: KEV, NVD, or a numbering authority that is not Google's
+(the intake's rule 2 as amended 2026-12-30). The listing does not
 say which release mends which vulnerability, so an urgent one makes every
 release the browser lacks due at once; it is its own
 [`known-vulnerability`](../warnings/known-vulnerability.md) as well, and

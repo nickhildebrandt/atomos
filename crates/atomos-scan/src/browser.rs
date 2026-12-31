@@ -22,14 +22,17 @@
 //! decision 0300 point 9), never a threshold of the step's: Chromium
 //! follows Google's Stable, each release taken a week after it came out,
 //! at once where it mends a vulnerability the finding calls urgent
-//! ([`crate::finding::Vulnerability::urgent`]):
+//! ([`crate::finding::Vulnerability::urgent`]) by a source other than its
+//! maker -- KEV, NVD, or a numbering authority not Google's (rule 2 as
+//! amended 2026-12-30, the owner's D-20261230-0003):
 //!
 //! - **nothing** where the image holds the newest release;
 //! - **a hint** where every release it lacks is one the intake still holds
 //!   by its week: the image is as current as the intake keeps it;
 //! - **a warning** where the intake had a release it lacks due and the day
 //!   passed -- more than seven days behind -- or has one due at once for an
-//!   urgent vulnerability of the browser. Weighed by the risk analysis on
+//!   urgent vulnerability of the browser that a source other than its
+//!   maker rates so. Weighed by the risk analysis on
 //!   the machine, as critical where it is due at once; never an error.
 //!
 //! The milestones it lacks are a fact beside the level, no threshold of
@@ -42,7 +45,7 @@
 //! report made again from the same feeds says the same.
 
 use atomos_intake::chromiumdash::{self, Asked, Published};
-use atomos_intake::rule::{self, Cadence, Finding, Intake, Line, Profile};
+use atomos_intake::rule::{self, Cadence, Finding, Intake, Line};
 use atomos_intake::version::{self, Depth, Version};
 use jiff::civil::Date;
 use serde::Serialize;
@@ -58,6 +61,10 @@ pub struct Browser {
     pub project: &'static str,
     /// Its maker, by its name: `Google`.
     pub maker: &'static str,
+    /// Its maker's own numbering authorities, by the domain NVD's source
+    /// names them by: a rating of theirs is the maker's word on its own
+    /// release, and takes none at once (the intake's rule 2).
+    pub authorities: &'static [&'static str],
     /// The source package an image holds it by: Debian's, or the upstream
     /// an image names it by where atomos built it.
     pub package: &'static str,
@@ -71,6 +78,7 @@ pub struct Browser {
 pub const CHROMIUM: Browser = Browser {
     project: "Chromium",
     maker: "Google",
+    authorities: &["google.com"],
     package: "chromium",
     channel: chromiumdash::STABLE_LINUX,
 };
@@ -141,8 +149,9 @@ pub struct Behind {
     /// rule: the week after it came out, or the day it came out where an
     /// urgent vulnerability of the browser makes it due at once.
     pub due: String,
-    /// The urgent vulnerabilities of the browser's package, by identifier:
-    /// what makes a release it lacks due at once.
+    /// The urgent vulnerabilities of the browser's package that a source
+    /// other than its maker rates so, by identifier: what makes a release
+    /// it lacks due at once.
     pub urgent: Vec<String>,
     /// Its level: a hint, or a warning.
     pub level: Level,
@@ -150,7 +159,8 @@ pub struct Behind {
 
 impl Lag {
     /// Whether a release it lacks is due at once: an urgent vulnerability
-    /// of the browser's package stands.
+    /// of the browser's package stands, rated so by a source other than
+    /// its maker.
     #[must_use]
     pub fn urgent(&self) -> bool {
         self.behind
@@ -258,20 +268,30 @@ pub fn lag(
         .filter(|vulnerability| vulnerability.package.name == subject.name)
         .map(|vulnerability| vulnerability as &dyn Finding)
         .collect();
-    let mut urgent: Vec<String> = fixes
-        .iter()
-        .filter(|finding| finding.urgent())
-        .map(|finding| finding.id().to_owned())
-        .collect();
-    urgent.sort();
-    urgent.dedup();
     let line = Line {
         cadence: Cadence::Major,
         pinned: held.clone(),
         depth: Depth::ONE,
         odd_minors: false,
         ceiling: None,
+        authorities: browser
+            .authorities
+            .iter()
+            .map(|&authority| authority.to_owned())
+            .collect(),
     };
+    let mut urgent: Vec<String> = fixes
+        .iter()
+        .filter(|finding| {
+            finding
+                .severe_by()
+                .iter()
+                .any(|rater| line.independent(rater))
+        })
+        .map(|finding| finding.id().to_owned())
+        .collect();
+    urgent.sort();
+    urgent.dedup();
     let lacking: Vec<(&Published, rule::Release)> = listed
         .iter()
         .zip(chromiumdash::releases(listed))
@@ -287,8 +307,7 @@ pub fn lag(
                 .collect();
             let overdue = verdicts.iter().any(|verdict| match verdict {
                 Intake::Take {
-                    profile: Profile::Emergency,
-                    ..
+                    fast_lane: Some(_), ..
                 }
                 | Intake::Person(_) => true,
                 Intake::Take { due, .. } => of > *due,
@@ -349,7 +368,7 @@ mod tests {
 
     use super::{BROWSERS, CHROMIUM, Lag, after, held, lag};
     use crate::feeds::kev::Exploited;
-    use crate::finding::{Affected, Rating, Status, Vulnerability};
+    use crate::finding::{Affected, Cvss, Rating, Status, Vulnerability};
     use crate::level::Level;
     use crate::matching::{Reason, Subject};
 
@@ -548,24 +567,46 @@ mod tests {
     /// never a threshold of the step's (the brief; Q-479 as decision 0162
     /// levels an urgent finding: a warning on every machine): a release lacked
     /// is due the day it came out for an urgent vulnerability of the browser's
-    /// own package -- one of another package changes nothing. Technique:
-    /// partition -- KEV-listed of the browser, of another package, not listed.
-    /// Oracle: `rule::due`'s emergency.
+    /// own package that a source other than its maker rates so -- one of
+    /// another package, and one Google's own numbering authority alone
+    /// scores critical, change nothing (rule 2 as amended 2026-12-30).
+    /// Technique: partition -- KEV-listed of the browser, scored 9.6 by NVD,
+    /// of another package, not listed, scored 9.6 by Google alone. Oracle:
+    /// `rule::due`'s fast lane.
     #[test]
     fn an_urgent_vulnerability_of_the_browser_makes_what_it_lacks_due_at_once() {
         let held = debian("159.0.8154.107-1");
         let day = date(2026, 12, 17);
-        let urgent = of(&held, &[vulnerability("chromium", true)], day);
-        assert!(urgent.urgent());
-        let behind = urgent.behind.expect("behind");
-        assert_eq!(behind.urgent, ["CVE-2026-13223"]);
-        assert_eq!(
-            (behind.due.as_str(), behind.level),
-            ("2026-12-17", Level::Warning)
-        );
+        let scored = |source: &str, primary| {
+            let mut found = vulnerability("chromium", false);
+            found.cvss = Some(Cvss {
+                version: "3.1".to_owned(),
+                vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H".to_owned(),
+                score: 96,
+                source: source.to_owned(),
+                primary,
+            });
+            found
+        };
+        for fixed in [
+            vulnerability("chromium", true),
+            scored("nvd.nist.gov", true),
+        ] {
+            let urgent = of(&held, &[fixed], day);
+            assert!(urgent.urgent());
+            let behind = urgent.behind.expect("behind");
+            assert_eq!(behind.urgent, ["CVE-2026-13223"]);
+            assert_eq!(
+                (behind.due.as_str(), behind.level),
+                ("2026-12-17", Level::Warning)
+            );
+        }
+        let google = scored("google.com", false);
+        assert!(google.urgent());
         for other in [
             vulnerability("openssh", true),
             vulnerability("chromium", false),
+            google,
         ] {
             let lag = of(&held, &[other], day);
             assert!(!lag.urgent());
