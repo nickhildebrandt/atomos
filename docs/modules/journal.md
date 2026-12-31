@@ -26,7 +26,7 @@ retention:
 
 | Field | Type | Default | What it means |
 | --- | --- | --- | --- |
-| `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; the class's recommendation | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
+| `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; the class's recommendation, `90d`; fewer days held as [`security-evidence-kept-short`](../warnings/security-evidence-kept-short.md) until acknowledged | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
 
 How much the journal takes is no field (decision 0100): journald's own bound,
 a tenth of the pool that holds the state, at most 4 GiB, always 15 % of it

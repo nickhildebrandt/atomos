@@ -408,7 +408,7 @@ fn jumped_in_this_boot(port: u16, root: &Path) {
 }
 
 /// How long the hub behind `port` keeps what it received, in seconds: the
-/// project's `backup.keep`, as the settings its thinning reads say it.
+/// project's `retention.backups`, as the settings its thinning reads say it.
 fn kept_on_the_hub(port: u16, root: &Path) -> u64 {
     let said = as_root(port, root, &format!("sed -n 's/^keep=//p' {SETTINGS}"));
     said.trim().parse::<u64>().map_or_else(

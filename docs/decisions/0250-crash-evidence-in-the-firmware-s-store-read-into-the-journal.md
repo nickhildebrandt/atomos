@@ -124,7 +124,11 @@ back only when it collects its garbage -- shows as the same failed claim.
   record survives. Journal shipping (roadmap M7.5, M7.48) is the second
   keeper, and the only one of a VM-set instance, whose journal is volatile
   by design. The test laptop's state without a pool is a test arrangement,
-  not a product state; `Unlink=yes` stays.
+  not a product state; `Unlink=yes` stays. *(Amended 2026-12-31: the
+  journal's period is the security evidence's class of
+  [decision 0160](0160-three-retention-classes.md), the project's
+  `retention.security_evidence`, not `journal.keep`, which decision 0100's
+  amendment of 2026-12-23 removed with the machine's `journal` block.)*
 - A panic before `modprobe@efi_pstore` runs -- in the initramfs, early in
   `sysinit.target` -- leaves no record.
 - The attested report (roadmap M17.17, M17.19) reads a previous boot's

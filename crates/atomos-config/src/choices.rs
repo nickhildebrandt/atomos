@@ -33,7 +33,7 @@ use atomos_yaml::Spanned;
 use crate::error::{Error, Location};
 use crate::project::{Entry, ImageFile, Instances, Project};
 use crate::schema::networks::{Internet, Isolation};
-use crate::schema::retention::{Class, Periods, Retention};
+use crate::schema::retention::{Class, Key, Periods, Retention};
 use crate::schema::storage::Holds;
 use crate::schema::units::{Duration, Share};
 use crate::schema::wireguard::Tunnel;
@@ -142,9 +142,9 @@ pub(crate) fn recommended_backup_every() -> String {
     format!("{}d", crate::schema::backup::EVERY_DAYS)
 }
 
-/// What atomos recommends for `backup.keep`.
-pub(crate) fn recommended_backup_keep() -> String {
-    format!("{}d", crate::schema::backup::KEEP_DAYS)
+/// What atomos recommends for `retention.backups`.
+pub(crate) fn recommended_backups() -> String {
+    format!("{}d", Key::Backups.recommended())
 }
 
 /// What atomos recommends for a person's `shell`.
@@ -232,14 +232,10 @@ pub enum Fill {
     Language(String),
     /// The project's `location.lookup`.
     Location(crate::schema::location::Lookup),
-    /// The project's `backup` block: `every` and `keep`, in days.
-    Backup(u64, u64),
-    /// The project's `backup.every`, in days.
-    BackupEvery(u64),
-    /// The project's `backup.keep`, in days.
-    BackupKeep(u64),
-    /// The project's `retention` block: each class's period, in days.
-    Retention(Vec<(Class, u64)>),
+    /// The project's `backup` block: its `every`, in days.
+    Backup(u64),
+    /// The project's `retention` block: each key's period, in days.
+    Retention(Vec<(Key, u64)>),
     /// The `tunnel` of a peer: the network's index in the project's, and
     /// the peer's in its tunnel's.
     Tunnel(usize, usize, Tunnel),
@@ -410,7 +406,8 @@ pub struct Chosen {
     pub file_cache: Option<Spanned<Share>>,
 }
 
-/// A backup's `every` and `keep`, as the project writes them.
+/// A backup's days, as the project writes them: `backup.every`, and how
+/// long a hub keeps it, `retention.backups`.
 pub type BackupDays = (Spanned<Duration>, Spanned<Duration>);
 
 /// What the project's choices settle for every machine of it: its backup's
@@ -419,7 +416,7 @@ pub type BackupDays = (Spanned<Duration>, Spanned<Duration>);
 pub struct Settled {
     /// Each machine's, in the order they are read.
     pub machines: Vec<Chosen>,
-    /// `backup.every` and `backup.keep`, where a pool holds backups.
+    /// `backup.every` and `retention.backups`, where a pool holds backups.
     pub backup: Option<BackupDays>,
 }
 
@@ -1009,7 +1006,7 @@ fn project_choices(
 ) -> Result<Option<BackupDays>, Error> {
     metadata(project, path, missing);
     sites(project, path, missing);
-    retention(project, path, missing)?;
+    retention(project, path, read, missing)?;
     time(project, path, read, missing);
     threats(project, path, read, missing)?;
     location(project, path, read, missing)?;
@@ -1259,14 +1256,25 @@ fn kept_classes() -> Vec<Class> {
 /// written where the project keeps a kind of data of the class
 /// ([`Class::kept`]) -- the security evidence's in every project, its
 /// machines keeping their journals -- and refused where it keeps none, a
-/// period nothing keeps by doing nothing (§11b). Every kept class the
-/// block leaves out is said in `missing`, the whole block where it is
-/// missing whole ([`Retention::unwritten`]).
-fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) -> Result<(), Error> {
-    let kept = kept_classes();
+/// period nothing keeps by doing nothing (§11b); and the backups', a choice
+/// where a pool of a machine `read` holds its site's backups, refused where
+/// none of the project's does once every machine is read
+/// (`crate::project::backups`). Every key that applies and the block leaves
+/// out is said in `missing`, the whole block where it is missing whole
+/// ([`Retention::unwritten`]).
+fn retention(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &ImageFile)],
+    missing: &mut Vec<Missing>,
+) -> Result<(), Error> {
+    let classes = kept_classes();
     if let Some(block) = project.retention.as_ref() {
-        for class in Class::ALL.into_iter().filter(|class| !kept.contains(class)) {
-            if let Some(period) = block.value.written(class) {
+        for class in Class::ALL
+            .into_iter()
+            .filter(|class| !classes.contains(class))
+        {
+            if let Some(period) = block.value.written(Key::Class(class)) {
                 return Err(refused(
                     path,
                     at(period),
@@ -1285,45 +1293,59 @@ fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) -> Resul
             }
         }
     }
+    let kept: Vec<Key> = classes
+        .into_iter()
+        .map(Key::Class)
+        .chain(holds_backups(read).then_some(Key::Backups))
+        .collect();
     let Some(unwritten) = Retention::unwritten(project.retention.as_ref(), &kept, project.ends)
     else {
         return Ok(());
     };
-    let classes = unwritten.classes;
+    let keys = unwritten.keys;
+    // One key left out of a written block is proposed as its value, as
+    // the file writes it; several, or the block, as each key's days.
+    let recommended = match &keys[..] {
+        [key] if unwritten.field != "retention" => format!("{}d", key.recommended()),
+        _ => keys
+            .iter()
+            .map(|key| format!("{} {}d", key.word(), key.recommended()))
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
     missing.push(Missing {
         path: path.to_owned(),
         field: unwritten.field,
         after: unwritten.after,
         replaces: None,
         text: unwritten.text,
-        recommended: Some(
-            classes
-                .iter()
-                .map(|class| format!("{} {}d", class.word(), class.recommended()))
-                .collect::<Vec<_>>()
-                .join(", "),
-        ),
-        why: classes
+        recommended: Some(recommended),
+        why: keys
             .iter()
-            .map(|class| class.source())
+            .map(|key| key.source())
             .collect::<Vec<_>>()
             .join("; "),
         command: format!(
             "atomos project set {}",
-            classes
-                .iter()
-                .map(|class| format!("retention.{}={}d", class.key(), class.recommended()))
+            keys.iter()
+                .map(|key| format!("retention.{}={}d", key.key(), key.recommended()))
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
-        fill: Fill::Retention(
-            classes
-                .iter()
-                .map(|class| (*class, class.recommended()))
-                .collect(),
-        ),
+        fill: Fill::Retention(keys.iter().map(|key| (*key, key.recommended())).collect()),
     });
     Ok(())
+}
+
+/// Whether a pool of a machine `read` holds its site's backups: where the
+/// backup's days are choices.
+fn holds_backups(read: &[(&Entry, &str, &ImageFile)]) -> bool {
+    read.iter().any(|(_, _, machine)| {
+        machine
+            .pools
+            .iter()
+            .any(|pool| pool.holds(crate::schema::storage::Holds::Backups))
+    })
 }
 
 /// The project's periods, settled: where its `retention` writes the
@@ -1529,79 +1551,41 @@ fn lookup_missing(
     }
 }
 
-/// The project's `backup.every` and `backup.keep`, where a pool of it holds
-/// backups and both are written; each missing one said in `missing`.
+/// The project's `backup.every` and `retention.backups`, where a pool of
+/// it holds backups and both are written; `backup` missing said in
+/// `missing`, the backups' period by [`retention`]. A `backup` written
+/// holds its `every`: its one other key is refused as removed, and a block
+/// with nothing in it as written empty (D1), before any choice is asked.
 fn backup(
     project: &Project,
     path: &str,
     read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Option<BackupDays> {
-    let held = read.iter().any(|(_, _, machine)| {
-        machine
-            .pools
-            .iter()
-            .any(|pool| pool.holds(crate::schema::storage::Holds::Backups))
-    });
-    if !held {
+    if !holds_backups(read) {
         return None;
     }
     let settings = project.backup.as_ref();
     let every = settings.and_then(|backup| backup.value.every.clone());
-    let keep = settings.and_then(|backup| backup.value.keep.clone());
-    let (every_days, keep_days) = (
-        crate::schema::backup::EVERY_DAYS,
-        crate::schema::backup::KEEP_DAYS,
-    );
-    let every_line = format!("every: {every_days}d  # the most data a loss may cost");
-    let keep_line = format!("keep: {keep_days}d  # how far back a restore reaches");
-    let why_every = "a pool of the project holds its site's backups: a day's data is the most a \
-                     loss costs";
-    let why_keep = "a pool of the project holds its site's backups: longer than an intrusion \
-                    commonly goes unseen before the data it encrypted is missed";
-    match (settings, &every, &keep) {
-        (None, _, _) => missing.push(Missing {
+    let keep = project
+        .retention
+        .as_ref()
+        .and_then(|retention| retention.value.backups.clone());
+    if settings.is_none() {
+        let every_days = crate::schema::backup::EVERY_DAYS;
+        missing.push(Missing {
             path: path.to_owned(),
             field: "backup".to_owned(),
             after: project.ends,
             replaces: None,
-            text: format!("backup:\n  {every_line}\n  {keep_line}"),
-            recommended: Some(format!("every {every_days}d, kept {keep_days}d")),
-            why: format!("{why_every}; {why_keep}"),
-            command: format!(
-                "atomos project set backup.every={every_days}d backup.keep={keep_days}d"
-            ),
-            fill: Fill::Backup(every_days, keep_days),
-        }),
-        (Some(_), None, Some(written)) => missing.push(Missing {
-            path: path.to_owned(),
-            field: "backup.every".to_owned(),
-            after: written.defined.line(),
-            replaces: None,
-            text: format!(
-                "{}{every_line}",
-                indent_at(written.defined.column(), "keep")
-            ),
-            recommended: Some(format!("{every_days}d")),
-            why: why_every.to_owned(),
+            text: format!("backup:\n  every: {every_days}d  # the most data a loss may cost"),
+            recommended: Some(format!("every {every_days}d")),
+            why: "a pool of the project holds its site's backups: a day's data is the most a \
+                  loss costs"
+                .to_owned(),
             command: format!("atomos project set backup.every={every_days}d"),
-            fill: Fill::BackupEvery(every_days),
-        }),
-        (Some(_), Some(written), None) => missing.push(Missing {
-            path: path.to_owned(),
-            field: "backup.keep".to_owned(),
-            after: written.defined.line(),
-            replaces: None,
-            text: format!(
-                "{}{keep_line}",
-                indent_at(written.defined.column(), "every")
-            ),
-            recommended: Some(format!("{keep_days}d")),
-            why: why_keep.to_owned(),
-            command: format!("atomos project set backup.keep={keep_days}d"),
-            fill: Fill::BackupKeep(keep_days),
-        }),
-        _ => {}
+            fill: Fill::Backup(every_days),
+        });
     }
     every.zip(keep)
 }

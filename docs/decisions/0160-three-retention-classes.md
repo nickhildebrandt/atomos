@@ -176,4 +176,53 @@ record:
   backup at the hub -- it is aged by `security_evidence`, one period per
   class. Not built by M7.51: today the hub keeps a journal's copy for the
   backup's `keep`. Its carrier is M3.180, which settles the backup's
-  `keep`.
+  `keep`. *(Carrier amended 2026-12-31: roadmap M10.12, see the amendment
+  of that day below.)*
+
+## Amendment of 2026-12-31: the backups' days in this block (roadmap M3.180)
+
+Built by M3.180 (lane retentionhome), on the owner's answer of 2026-12-22
+to evening item 15.3 ("the journal's days and the backups' days stand in
+the project's `retention`") and the coordinator's ruling of 2026-12-23
+above, which left the backup's `keep` to M3.180:
+
+- **The backups' period stands in this block**, as `retention.backups`:
+  how long a hub keeps a backup, in whole days from the backup's `every` to
+  `3650d`, `90d` recommended (a quarter: longer than an intrusion commonly
+  goes unseen before the data it encrypted is missed). A choice (Q-518,
+  decision 0100), written where a pool of the project holds its site's
+  backups and refused where none does, as the backup's `keep` was.
+- **It is no fourth class.** This record's classes are of the kinds of
+  data atomos keeps; a backup is a copy of whatever a machine holds -- a
+  person's files, a service's data, its journal -- and its period says how
+  far back a restore reaches, not how long a kind of data is kept. No kind
+  of data is a backup (`DataKind::class` is unchanged), and the classes stay
+  three; a new class still needs a decision of its own. The block's keys
+  are the three classes' periods and the backups' (`retention::Key`).
+- **`backup.keep` is removed**, refused at its line naming this record and
+  its home ([decision 0082](0082-no-compatibility-before-1-0.md)); the
+  hub's thinning reads the one value, `retention.backups`.
+- **A copy of the journal is journal** stands as ruled; **its carrier is
+  amended** by the coordinator's ruling of 2026-12-31 on this block's
+  review (decision 1, option (a)): not M3.180 but roadmap M10.12, carried
+  by 03-backuppull, where the hub's thinning, a shell program today, is
+  replaced in Rust and judges each dataset by the one thinning function --
+  a second path in the shell is not built. M10.12 takes the ageing as a
+  condition, with a test on a hub's journal dataset. Until it lands the
+  hub keeps a journal's copy for `retention.backups`. Where the security
+  evidence is kept fewer than the ninety days -- a works agreement's
+  period among such -- the warning below says at the project's line, with
+  the days, that the hub keeps a machine's journal longer, and the
+  backups' days are among the facts its acknowledgement answers: a works
+  agreement must not be believed kept when it is not. A period of ninety
+  days or more raises no warning, and nothing says the hub keeps longer;
+  M10.12 closes that gap -- its row names the example of a works
+  agreement of 120 days with backups of 365 (the coordinator's ruling of
+  2026-12-31 13:29 on the second review of M3.180's block, decision 1
+  (a)).
+- **A period of security evidence below the recommendation warns**: the
+  period stays the project's choice, and fewer than the ninety days is a
+  weakening held until the project acknowledges it with its reason
+  (`security-evidence-kept-short`, held low, as `threat-feed-left-out`
+  is) -- a works agreement's period among such reasons (archreview-r103
+  R103-17).

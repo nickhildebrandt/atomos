@@ -394,6 +394,14 @@ entries! {
     /// keeps every entry without end (decisions 0097 and 0160).
     BRAKE_EVIDENCE_WITHOUT_END = "brake-evidence-without-end", Security, Held(Low), Configuration, None,
         "The velocity brake's evidence is kept without end, as nothing sets the clock";
+    /// The project keeps its security evidence -- the journal, incidents,
+    /// containment acts, the audit trail -- fewer days than atomos
+    /// recommends, the ninety of the BSI's minimum standard for logging
+    /// (decision 0160): the period is the project's choice (Q-518, decision
+    /// 0100), a works council's among the reasons, and a shorter one a
+    /// weakening it acknowledges with why.
+    SECURITY_EVIDENCE_KEPT_SHORT = "security-evidence-kept-short", Security, Held(Low), Configuration, None,
+        "The project keeps its security evidence for fewer days than recommended";
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
     REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held(Critical), Configuration,

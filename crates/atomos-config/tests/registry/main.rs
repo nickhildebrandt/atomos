@@ -547,6 +547,8 @@ fn the_settable_paths_are_the_values_a_file_writes_once() {
         (File::Project, "retention.security_evidence", true),
         (File::Image, "target", true),
         (File::Project, "backup.every", true),
+        (File::Project, "retention.backups", true),
+        (File::Project, "backup.keep", false),
         (File::Image, "pools.name", false),
         (File::Image, "networks.socket", false),
         (File::Image, "journal", false),

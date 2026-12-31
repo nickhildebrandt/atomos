@@ -179,6 +179,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
     out.extend(brake_evidence_without_end(config));
+    out.extend(security_evidence_kept_short(config));
     out.extend(location_on_google_maps_only(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
@@ -711,6 +712,79 @@ fn brake_evidence_without_end(config: &Config) -> Option<Warning> {
              hypervisor's clock, sets it",
         )
     })
+}
+
+/// The project's security evidence kept fewer days than atomos recommends
+/// (decision 0160): the period is the project's choice (Q-518), and one
+/// below the recommendation a weakening -- an attack is commonly found
+/// weeks after it began, and the journal that would show how it began is
+/// gone by then. Said at the project's `retention.security_evidence`, on
+/// every machine of it, which keeps its journal for that period; at the
+/// recommendation and above, nothing.
+fn security_evidence_kept_short(config: &Config) -> Option<Warning> {
+    use crate::schema::retention::Class;
+    let period = config.retention.security_evidence;
+    let recommended = Class::SecurityEvidence.recommended();
+    (period.days < recommended).then(|| {
+        Warning::held(
+            &warnings::SECURITY_EVIDENCE_KEPT_SHORT,
+            // The project's periods, which its one acknowledgement answers
+            // for every machine: a period written anew is asked anew -- the
+            // backups' too where the hub keeps a journal's copy longer, so
+            // that an acknowledgement given for a month never covers a year.
+            kept_short_facts(&config.retention),
+            format!(
+                "the project keeps its security evidence -- this machine's journal among it -- \
+                 for {}d (retention.security_evidence, line {} of its file), fewer than the {} \
+                 days atomos recommends: {}{}",
+                period.days,
+                period.at.line,
+                recommended,
+                Class::SecurityEvidence.source(),
+                journal_copies_kept_longer(config, period.days)
+            ),
+        )
+        .at("retention.security_evidence", period.at)
+    })
+}
+
+/// The facts a short security evidence is acknowledged by: its days, and
+/// the backups' where they are the longer -- the project's both, alike on
+/// every machine of it, so that one acknowledgement answers them all.
+fn kept_short_facts(periods: &crate::schema::retention::Periods) -> String {
+    let days = periods.security_evidence.days;
+    match periods.backups.filter(|backups| backups.days > days) {
+        Some(backups) => format!(
+            "retention.security_evidence: {days}d; retention.backups: {}d",
+            backups.days
+        ),
+        None => format!("retention.security_evidence: {days}d"),
+    }
+}
+
+/// What the warning of a short security evidence adds where this
+/// machine's journal outlives the period on its hub: a machine pulled by a
+/// hub that keeps its backups longer has its journal's copies there for
+/// that long, until the hub ages each dataset by its class (roadmap
+/// M10.12; the coordinator's ruling of 2026-12-31 on decision 0160), so
+/// that a works agreement is never believed kept where it is not. Nothing
+/// for a hub, whose own data never goes to itself, nor where the hub keeps
+/// no longer.
+fn journal_copies_kept_longer(config: &Config, days: u64) -> String {
+    config
+        .backup
+        .as_ref()
+        .filter(|backup| backup.to.is_some() && backup.keep > days)
+        .map_or_default(|backup| {
+            format!(
+                "; and the backup server keeps its copies of this machine's journal for {}d \
+                 (retention.backups, line {} of its file), {} days longer, until it ages each \
+                 dataset by its class (roadmap M10.12)",
+                backup.keep,
+                backup.keep_at.line,
+                backup.keep - days
+            )
+        })
 }
 
 /// A desktop that looks its position up with Google (decision 0201): the

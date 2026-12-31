@@ -215,7 +215,7 @@ keys:
     not: [no_backup, ephemeral, skip_backup]
 
   - word: backup
-    sense: How often the project's machines are backed up and how long their hub keeps a backup, written where a pool of the project holds backups.
+    sense: How often the project's machines are backed up, written where a pool of the project holds backups; how long their hub keeps a backup is `retention`'s `backups`.
     form: singular
     shape: block
     source: english
@@ -227,6 +227,13 @@ keys:
     shape: values
     source: atomos
     reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: backups
+    sense: In the project's `retention`, how long a hub keeps a backup -- how far back a restore reaches -- a duration in whole days from the backup's `every` to `3650d`, `90d`, written where a pool of the project holds backups; no class of data, but the backups' period beside them.
+    form: plural
+    shape: value
+    source: english
+    not: [keep, max_age, backup_retention]
 
   - word: because
     sense: Why something is right anyway, a sentence on one line, for an acknowledged warning, a name the threat feeds let through, or a confirmed use of the recovery key.
@@ -849,13 +856,6 @@ keys:
     source: standard
     reference: RFC 9535
     not: [path, jsonpath, query, select]
-
-  - word: keep
-    sense: How long something is kept before it is deleted, a duration in whole days, `90d`, for a backup on its hub.
-    form: verb
-    shape: value
-    source: english
-    not: [retention, max_age]
 
   - word: kernel
     sense: In a test, a loaded kernel module, by its name.
@@ -1506,7 +1506,7 @@ keys:
     not: [consistency, group]
 
   - word: retention
-    sense: The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), the one block every keeper reads its period from.
+    sense: The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), and how long a hub keeps a backup, `backups`, the one block every keeper reads its period from.
     form: mass
     shape: block
     source: english

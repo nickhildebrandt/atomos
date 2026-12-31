@@ -53,6 +53,7 @@ use atomos_zfs_model::delegation::{Permission, Permissions};
 use serde::Deserialize;
 
 use super::at;
+use super::removed::{BackupKeep, Removed};
 use super::storage::LONGEST_POOL_NAME;
 use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
@@ -70,15 +71,6 @@ pub const EVERY_DAYS: u64 = 1;
 /// start 30 days after its first at the most.
 pub const LONGEST_DAYS: u64 = 30;
 
-/// How long atomos recommends a hub keeps a backup, in days: 90, a quarter
-/// -- longer than an intrusion commonly goes unseen before the data it
-/// encrypted is missed.
-pub const KEEP_DAYS: u64 = 90;
-
-/// The longest a hub may keep a backup, in days: ten years, the longest
-/// retention duty commercial law commonly sets.
-pub const LONGEST_KEEP_DAYS: u64 = 3650;
-
 /// The bytes a machine's pool keeps free when the service of one dataset
 /// backed up fills it to its quota (restorecheckshape's review, finding 1):
 /// room for the snapshot of every dataset and the other datasets' moment
@@ -90,10 +82,11 @@ pub const LONGEST_KEEP_DAYS: u64 = 3650;
 pub const HEADROOM: u64 = 64 * 1024 * 1024;
 
 /// How long a machine keeps the bookmark of each of its snapshots, in days:
-/// as long as a hub keeps a backup at the most, so that a hub that was away
-/// for that long still continues its chain incrementally. A bookmark is a
-/// few hundred bytes and holds no block.
-pub const BOOKMARK_DAYS: u64 = LONGEST_KEEP_DAYS;
+/// as long as a hub keeps a backup at the most -- the longest period the
+/// project's `retention` takes -- so that a hub that was away for that long
+/// still continues its chain incrementally. A bookmark is a few hundred
+/// bytes and holds no block.
+pub const BOOKMARK_DAYS: u64 = crate::schema::retention::LONGEST_DAYS;
 
 /// The dataset of a hub's pool its backups are received below:
 /// `<pool>/atomos-backups/<machine>/<its pool>/<dataset>/<generation>`, a
@@ -1608,18 +1601,20 @@ impl Order {
     }
 }
 
-/// The project's `backup`: how often its machines are backed up, and how
-/// long a hub keeps what it received -- choices, each written where a pool
-/// of the project holds backups (Q-518).
+/// The project's `backup`: how often its machines are backed up -- a
+/// choice, written where a pool of the project holds backups (Q-518). How
+/// long a hub keeps a backup is the backups' period in the project's
+/// `retention` ([`crate::schema::retention::Key::Backups`]).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// How often: a duration in whole days.
     #[serde(default)]
     pub every: Option<Spanned<Duration>>,
-    /// How long a hub keeps a backup: a duration in whole days.
+    /// How long a hub kept a backup: removed, and refused where written
+    /// ([`BackupKeep`]).
     #[serde(default)]
-    pub keep: Option<Spanned<Duration>>,
+    pub keep: Removed<BackupKeep>,
 }
 
 impl Described for Settings {
@@ -1630,9 +1625,9 @@ impl Described for Settings {
         };
         &Block {
             name: "Settings",
-            help: "The project's `backup`: how often its machines are backed up, and how long a \
-                hub keeps what it received -- choices, each written where a pool of the project \
-                holds backups (Q-518).",
+            help: "The project's `backup`: how often its machines are backed up -- a choice, \
+                written where a pool of the project holds backups (Q-518). How long a hub keeps \
+                a backup is `retention.backups`.",
             closed: true,
             fields: &[
                 Field::of(
@@ -1649,55 +1644,30 @@ impl Described for Settings {
                 Field::of(
                     keep,
                     "keep",
-                    Kind::Choice,
-                    Absence::Unwritten(
-                        "choice-not-written: where a pool of the project holds its site's backups; \
-                            90d is recommended",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: how long a hub keeps a backup is \
+                            `retention.backups` (decision 0160, evening item 15.3)",
                     ),
-                    "How long a hub keeps a backup: a duration in whole days.",
-                )
-                .recommending(crate::choices::recommended_backup_keep),
+                    "How long a hub kept a backup: removed, and refused where written \
+                        (`BackupKeep`).",
+                ),
             ],
         }
     };
 }
 
 /// The project's `backup` on its own terms: `every` a whole number of days
-/// up to [`LONGEST_DAYS`], and `keep` a whole number of days from `every`'s
-/// to [`LONGEST_KEEP_DAYS`] -- a hub that kept a backup for less than the
-/// time to the next would hold none in between.
+/// up to [`LONGEST_DAYS`]. The backups' period is held to it where the
+/// project's `retention` is checked
+/// ([`crate::schema::retention::Retention::validate`]).
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at the field that is not one.
+/// [`Error::Invalid`] at an `every` that is none.
 pub fn validate_settings(path: &str, settings: &Settings) -> Result<(), Error> {
     if let Some(every) = &settings.every {
         scheduled(path, every)?;
-    }
-    if let Some(keep) = &settings.keep {
-        let every = settings
-            .every
-            .as_ref()
-            .map_or(1, |every| every.value.days());
-        if !keep
-            .value
-            .whole_days()
-            .is_some_and(|days| (every..=LONGEST_KEEP_DAYS).contains(&days))
-        {
-            return Err(invalid(
-                path,
-                at(keep),
-                "backup.keep",
-                "not a time a hub keeps a backup for",
-                &format!(
-                    "a duration in whole days, from {every}d -- how often a backup is made -- \
-                     to {LONGEST_KEEP_DAYS}d: 30d, 365d"
-                ),
-                format!("{:?}", keep.value.to_string()),
-                "a hub that kept a backup for less than the time to the next would hold none \
-                 in between",
-            ));
-        }
     }
     Ok(())
 }
@@ -1735,11 +1705,12 @@ pub struct Backup {
     /// When it is backed up: its snapshots, its hub's pulls and the hub's
     /// thinning, `backup.every` days apart.
     pub schedule: Schedule,
-    /// How many days a hub keeps a backup.
+    /// How many days a hub keeps a backup: the project's
+    /// `retention.backups`.
     pub keep: u64,
     /// Where `backup.every` is written in the project file.
     pub every_at: Location,
-    /// Where `backup.keep` is written in the project file.
+    /// Where `retention.backups` is written in the project file.
     pub keep_at: Location,
     /// The hub the machine is backed up to: none for a hub, whose own data
     /// never goes to itself.
