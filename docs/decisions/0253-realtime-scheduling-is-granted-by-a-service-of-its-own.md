@@ -300,3 +300,45 @@ of its person's (`Rule::ActiveLocalUser`).
   front, or nobody, is refused as before.
 - `atomos_peer::seated`, `logind::active_seats`, `Record::in_foreground`
   and `InSession::foreground` are gone; the refusals keep their words.
+
+## Amended 2026-12-30: the sound units' realtime refused by their limit (the coordinator's ruling on denialsall's review)
+
+The desktop's sound units -- PipeWire's, WirePlumber's and the PulseAudio
+server's user units -- no longer carry `RestrictRealtime=yes`: their
+realtime limit is 0, soft and hard (`LimitRTPRIO=0`), in its place. Every
+other confined unit keeps `RestrictRealtime=yes`. The units that get the
+limit are one list, `atomos_config::media::REALTIME_LIMITED`, with the
+reason beside it (`REALTIME_LIMITED_BECAUSE`), which the drop-in of each
+says; the user daemons' drop-in writer refuses realtime to every other
+unit by the filter, the one form or the other, never neither.
+
+- **Why.** Since every enforcer's refusal fails a test (D-20261227-1526-6,
+  roadmap M4.283), the filter's refusals are recorded: `module-rt`, asking
+  RealtimeKit's interface, first sets its thread `SCHED_OTHER` with
+  `SCHED_RESET_ON_FORK` -- no realtime policy -- and the filter refused
+  that on every start (measured on a desktop boot, 2026-12-30). The limit
+  is the same wall, set by the kernel, and refuses what nobody asks.
+- **Not a loosening.** A process of a sound unit, as its person, is refused
+  `SCHED_FIFO`, `SCHED_RR` and `SCHED_DEADLINE` -- each with
+  `SCHED_RESET_ON_FORK` and without -- with `EPERM`; it cannot raise the
+  limit again, its hard limit 0 and no `CAP_SYS_RESOURCE` held; and
+  `atomos-realtime`'s grant, made from outside by the one holder of
+  `CAP_SYS_NICE`, still takes. The QEMU test of realtime scheduling asks
+  each of these of a probe each unit runs as its own program, in its own
+  sandbox and limits; `media:sound/realtime_limited` (level 3) claims the
+  limit as a person's service manager reads it. The units' exposure score
+  rises by exactly the one check, `RestrictRealtime=` (systemd 257's weight
+  500), measured by `systemd-analyze security` on the units as laid: 1.5 to
+  1.6 for `pipewire.service` and `pipewire-pulse.service`, 2.0 to 2.1 for
+  `wireplumber.service`.
+- **WirePlumber.** It loads `module-rt` through its own reader of its
+  configuration, which the media module's section in `wireplumber.conf.d`
+  did not reach: its own attempt at `SCHED_FIFO` stands, and with the limit
+  at 0 the kernel refuses it without a record. No drop-in of WirePlumber's
+  says otherwise.
+- **The nice level.** PipeWire's configurations ask a raised nice level
+  (`nice.level = -11`), which `atomos-realtime` never grants. The media
+  module's drop-in of each configuration that loads `module-rt` leaves it
+  at `module-rt`'s "do not change", 20, so PipeWire and its PulseAudio
+  server ask none; WirePlumber, which that drop-in does not reach, asks it
+  once a start and is refused on the bus, said once. No patch of PipeWire.

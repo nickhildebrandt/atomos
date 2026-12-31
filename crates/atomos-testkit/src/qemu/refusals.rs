@@ -1,41 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `AppArmor` refused a machine, as its serial line shows it: the
+//! What the kernel's enforcers refused a machine -- `AppArmor`, a
+//! system-call filter, Landlock -- as its serial line shows it: the
 //! kernel's audit records, which it prints to its console -- `[<seconds>]
 //! audit: type=...` -- read by the one reader of the record and of a
 //! console's lines ([`atomos_test_world::refusal::Console`]). Any refusal
-//! fails the test that booted the machine (the owner, 2026-12-06; roadmap
-//! M4.97), and so does a record that does not read, the kernel's word that
-//! it lost records or lines, and a console that could not show them all:
-//! where it shows the kernel's notices -- the level its records are printed
-//! at -- a serial of its records missing, the first among them; where it
-//! shows the kernel's lines and not its notices, that alone.
+//! fails the test that booted the machine (the owner, 2026-12-06 and
+//! D-20261227-1526-6; roadmap M4.97, M4.283), and so does a record that
+//! does not read, the kernel's word that it lost records or lines, and a
+//! console that could not show them all: where it shows the kernel's
+//! notices -- the level its records are printed at -- a serial of its
+//! records missing, the first among them; where it shows the kernel's lines
+//! and not its notices, that alone.
 //!
 //! The serial line is the reading of a machine that runs no test daemon:
 //! a machine the kit builds of a kernel and a program of its own, which the
 //! kit's tests boot with the kit's own words on its command line
-//! ([`FITTING`]). Where the daemon runs, `hardening:apparmor/nothing_denied`
+//! ([`FITTING`]). Where the daemon runs, `hardening:nothing_refused`
 //! reads the journal too -- the kernel's own records told from what a
 //! process wrote -- which a serial line cannot do: anything that writes to
-//! the console itself can write any line there. A line journald forwarded
-//! there is a process's, and never read as the kernel's.
+//! the console itself can write any line there, and any process can have
+//! journald forward one there. The kernel prints its records into such a
+//! forwarded line where it stands unended, so a record is read wherever its
+//! stamp stands: what a process wrote that reads as one fails the test and
+//! passes none ([`Console`]).
 //!
 //! A machine that prints its records by the hundred -- a boot with
-//! `AppArmor`'s profiles in complain mode -- shows some of them on no line
-//! of their own: one printed while a process's line was half written
-//! continues it, which no reader may take for the kernel's, and the judge
-//! finds it lost. Such a machine is named to be judged by the journal
-//! instead ([`Records::Journal`], its reason with it): the same rules over
-//! the kernel's own lines as journald read them from the kernel's log --
-//! the kernel's facility, never a line a process wrote there -- each a
-//! line of its own; the records the kernel made before journald first
-//! read its log taken from the console; and a journal that could not be
-//! read whole, or journald's word that it missed the kernel's lines,
-//! failing the test as a gap does.
+//! `AppArmor`'s profiles in complain mode -- may be named to be judged by
+//! its journal instead ([`Records::Journal`], its reason with it): the same
+//! rules over the kernel's own lines as journald read them from the
+//! kernel's log -- the kernel's facility, never a line a process wrote
+//! there -- each a line of its own; the records the kernel made before
+//! journald first read its log taken from the console; and a journal that
+//! could not be read whole, or journald's word that it missed the kernel's
+//! lines, failing the test as a gap does.
+//!
+//! Where the daemon runs, it says in its transcript -- its own port, which
+//! no other writer shares ([`atomos_test_world::transcript`]) -- the
+//! records it passed over for a claim that declares the refusal its probe
+//! provokes (`provoking`; `TESTD excused`,
+//! [`atomos_test_world::refusal::Excused`]), and the judge passes over
+//! exactly those records, by their stamps, and no other: never a refusal as
+//! a kind (the coordinator's ruling of 2026-12-29 on denialsall's review). A
+//! line of that shape on the console passes over nothing.
 
 use std::path::Path;
 
-use atomos_test_world::refusal::{self, Console, Provoked};
+use atomos_test_world::refusal::{self, Console, Named, Provoked};
 
 /// The words every machine the kit's tests boot carries on its kernel's
 /// command line, beside its console's: the printk rate limit off -- with no
@@ -48,9 +59,9 @@ pub const FITTING: &str = atomos_image_names::KERNEL_LOG_UNLIMITED;
 /// What a machine's serial line shows that fails the test that booted it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
-    /// `AppArmor` refused, a record of the kernel's does not read, the
+    /// An enforcer refused, a record of the kernel's does not read, the
     /// kernel lost records, or the console could not show them all: each
-    /// said a line, the refusals first, under the profile that refused.
+    /// said a line, the refusals first, under the wall that refused.
     #[error("{}", .lines.join("\n"))]
     OnTheSerialLine {
         /// What was seen, a line each.
@@ -84,32 +95,44 @@ pub enum Records {
 }
 
 /// The kernel's records of a machine read from `records`: `said`, its serial
-/// line's whole lines, or the journal exported into the file `journal`.
+/// line's whole lines, or the journal exported into the file `journal`;
+/// the records the test daemon says in `transcript`, its transcript, it
+/// passed over passed over.
 ///
 /// # Errors
 ///
 /// As [`refused_nothing`] or [`refused_nothing_in_the_journal`] says;
 /// and a journal that could not be read.
-pub fn judged(records: Records, said: &str, journal: &Path) -> Result<(), Refused> {
-    judged_provoking(records, said, journal, (None, &[]))
+pub fn judged(
+    records: Records,
+    said: &str,
+    transcript: &str,
+    journal: &Path,
+) -> Result<(), Refused> {
+    judged_provoking(records, (said, transcript), journal, (None, &[]))
 }
+
+/// The one table that names a system call in what fails a test.
+const NAMED: Named<'static> = &atomos_syscall::seccomp::name_of;
 
 /// [`judged`], the refusals of the profile `provoked` names excused and
 /// wanted -- a test that makes that profile refuse its own service -- and
 /// each refusal `excused` declares excused where it came
-/// ([`atomos_test_world::refusal::Console::failures_provoked`]).
+/// ([`atomos_test_world::refusal::Console::failures_provoking`]).
 ///
 /// # Errors
 ///
 /// As [`judged`]; and no refusal of `provoked`'s profile at all.
 pub fn judged_provoking(
     records: Records,
-    said: &str,
+    (said, transcript): (&str, &str),
     journal: &Path,
     (provoked, excused): (Option<&str>, &[Provoked]),
 ) -> Result<(), Refused> {
     let Records::Journal { why } = records else {
-        let lines = Console::read(said).failures_provoked(provoked, excused);
+        let lines = Console::read(said)
+            .excusing(transcript)
+            .failures_provoking(NAMED, provoked, excused);
         return if lines.is_empty() {
             Ok(())
         } else {
@@ -122,9 +145,11 @@ pub fn judged_provoking(
     };
     let export = std::fs::read(journal)
         .map_err(|error| unread(format!("not read: {}", atomos_error::said(&error))))?;
-    let mut read = journal_s_console(&export, said);
-    let mut failures = read.0.failures_provoked(provoked, excused);
-    failures.append(&mut read.1);
+    let (read, mut lines) = journal_s_console(&export, said);
+    let mut failures = read
+        .excusing(transcript)
+        .failures_provoking(NAMED, provoked, excused);
+    failures.append(&mut lines);
     if failures.is_empty() {
         Ok(())
     } else {
@@ -190,7 +215,7 @@ fn exported(export: &[u8]) -> Result<Vec<Vec<(String, String)>>, usize> {
 ///
 /// # Errors
 ///
-/// [`Refused::InTheJournal`], `why` its reason: what `AppArmor` refused,
+/// [`Refused::InTheJournal`], `why` its reason: what an enforcer refused,
 /// what could not be read, and what was or could have been lost.
 pub fn refused_nothing_in_the_journal(
     export: &[u8],
@@ -198,7 +223,7 @@ pub fn refused_nothing_in_the_journal(
     why: &'static str,
 ) -> Result<(), Refused> {
     let (read, lines) = journal_s_console(export, said);
-    let mut failures = read.failures();
+    let mut failures = read.failures(NAMED, &[]);
     failures.extend(lines);
     if failures.is_empty() {
         Ok(())
@@ -261,15 +286,20 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
     (read, lines)
 }
 
-/// The kernel's records in `said`, a machine's serial line: none refused,
-/// none lost.
+/// The kernel's records in `said`, a machine's serial line: none refused
+/// but those the test declares it provokes, `provoked`, and those the test
+/// daemon says in `transcript`, its transcript, it passed over; none lost;
+/// a system call named by the one table of them
+/// (`atomos_syscall::seccomp::name_of`).
 ///
 /// # Errors
 ///
-/// [`Refused::OnTheSerialLine`]: what `AppArmor` refused, what could not be
+/// [`Refused::OnTheSerialLine`]: what an enforcer refused, what could not be
 /// read, and what was or could have been lost ([`Console::failures`]).
-pub fn refused_nothing(said: &str) -> Result<(), Refused> {
-    let lines = Console::read(said).failures();
+pub fn refused_nothing(said: &str, transcript: &str, provoked: &[Provoked]) -> Result<(), Refused> {
+    let lines = Console::read(said)
+        .excusing(transcript)
+        .failures(NAMED, provoked);
     if lines.is_empty() {
         Ok(())
     } else {
@@ -289,6 +319,13 @@ mod tests {
                           operation=\"open\" profile=\"/usr/sbin/unbound\" name=\"/etc/shadow\" \
                           pid=812 comm=\"unbound\" requested_mask=\"r\" denied_mask=\"r\"";
 
+    /// A filter's end of a process, as the kernel records every one, the
+    /// process under a profile whose label holds a space.
+    const KILLED: &str = "audit: type=1326 audit(1798123974.700:4): auid=4294967295 uid=0 \
+                          gid=0 ses=4294967295 subj=/usr/bin/x (enforce) pid=90 comm=\"x\" \
+                          exe=\"/usr/bin/x\" sig=31 arch=c000003e syscall=9 compat=0 \
+                          ip=0x7f0000000000 code=0x80000000";
+
     /// A boot's start as its console shows it: the banner and the first
     /// record.
     const BOOTED: &str = "[    0.000000] Linux version 6.12.48+deb13-amd64\r\n\
@@ -296,32 +333,35 @@ mod tests {
                           state=initialized audit_enabled=0 res=1\r\nPROBE done\n";
 
     fn failed(said: &str) -> Vec<String> {
-        let Err(Refused::OnTheSerialLine { lines }) = refused_nothing(said) else {
+        let Err(Refused::OnTheSerialLine { lines }) = refused_nothing(said, "", &[]) else {
             panic!("it held:\n{said}");
         };
         lines
     }
 
-    /// Verifies: M4.97 (every QEMU test fails on a refusal). Technique:
-    /// partition (none; one printed twice; one unreadable; the kernel's
-    /// notice of loss). Oracle: the kernel's console line, `[time] text`,
-    /// and the audit record's format.
+    /// Verifies: M4.97, M4.283 (every QEMU test fails on a refusal).
+    /// Technique: partition (none; one of `AppArmor`'s printed twice; a
+    /// filter's end; one unreadable; the kernel's notice of loss). Oracle:
+    /// the kernel's console line, `[time] text`, and the audit records'
+    /// formats.
     #[test]
     fn a_refusal_on_the_serial_line_fails_naming_it_once_and_a_quiet_line_holds() {
-        assert_eq!(refused_nothing(BOOTED), Ok(()));
+        assert_eq!(refused_nothing(BOOTED, "", &[]), Ok(()));
         // Not the kernel's at all: a machine whose QEMU ended first.
-        assert_eq!(refused_nothing("PROBE done\n"), Ok(()));
+        assert_eq!(refused_nothing("PROBE done\n", "", &[]), Ok(()));
         let said = format!(
             "{BOOTED}[   12.000001] {DENIED}\r\n[  12.000002] {DENIED}\n\
              [  13.0] audit: type=1400 audit(1.000:3): operation=\"open\"\n\
+             [  13.5] {KILLED}\n\
              [  14.0] kauditd_printk_skb: 3 callbacks suppressed\n"
         );
         assert_eq!(
             failed(&said),
             vec![
-                "AppArmor refused, on the serial line:\nprofile /usr/sbin/unbound:\n  open \
+                "refused, on the serial line:\napparmor profile /usr/sbin/unbound:\n  open \
                  /etc/shadow (asked r, refused r) by unbound (812) at \
-                 audit(1798123974.596:2)"
+                 audit(1798123974.596:2)\nseccomp system-call filter answering kill_process:\n  \
+                 mmap by /usr/bin/x (90) at audit(1798123974.700:4)"
                     .to_owned(),
                 "a record is unreadable: a record of type 1400 without AppArmor's verdict: \
                  operation=\"open\""
@@ -344,7 +384,7 @@ mod tests {
         assert_eq!(
             judged_provoking(
                 Records::Console,
-                &refused,
+                (&refused, ""),
                 journal,
                 (Some("/usr/sbin/unbound"), &[])
             ),
@@ -354,7 +394,7 @@ mod tests {
         // fail the test, that refusal first.
         let judged = judged_provoking(
             Records::Console,
-            &refused,
+            (&refused, ""),
             journal,
             (Some("atomos-zfs-arc"), &[]),
         );
@@ -366,7 +406,7 @@ mod tests {
             .err()
             .map_or_else(String::new, |refused| refused.to_string());
         assert!(
-            said.starts_with("AppArmor refused, on the serial line:\nprofile /usr/sbin/unbound:"),
+            said.starts_with("refused, on the serial line:\napparmor profile /usr/sbin/unbound:"),
             "{said}"
         );
         assert!(
@@ -378,7 +418,7 @@ mod tests {
         assert_eq!(
             judged_provoking(
                 Records::Console,
-                BOOTED,
+                (BOOTED, ""),
                 journal,
                 (Some("atomos-zfs-arc"), &[])
             ),
@@ -432,29 +472,72 @@ mod tests {
         );
     }
 
-    /// Verifies: M4.97 (a forged line counts for nothing; a line another
-    /// writer broke into is read). Technique: partition over lines (the
-    /// kernel's; after a status systemd redrew in place, coloured; a
-    /// process's journald forwarded, timed, naming a record with a time in
-    /// its text; a program's own line). Oracle: the kernel begins its lines
-    /// with its time; journald forwards a process's with its name and
-    /// process before the text.
+    /// Verifies: M4.97 (a record another writer's line broke into is read;
+    /// a program's line without the kernel's stamp counts for nothing).
+    /// Technique: partition over lines (the kernel's; after a status
+    /// systemd redrew in place, coloured; a line journald forwarded and had
+    /// not ended, the kernel's record after its text and its end on the
+    /// next line, as a desktop's boot showed it; a program's own line).
+    /// Oracle: the kernel prints a record whole, from its stamp, wherever
+    /// the console stands.
     #[test]
-    fn only_the_kernel_s_lines_are_read_and_a_forwarded_one_never() {
+    fn the_kernel_s_records_are_read_wherever_it_printed_them_and_a_program_s_line_never() {
         let redrawn = format!(
             "{BOOTED}\r\u{1b}[K[\u{1b}[0;31m*\u{1b}[0;1;31m*\u{1b}[0m\u{1b}[0;31m*   \u{1b}[0m] \
              A start job is running for x (12s / 1min 30s)[   12.300000] {DENIED}\n"
         );
-        assert!(failed(&redrawn)[0].starts_with("AppArmor refused, on the serial line:"));
+        assert!(failed(&redrawn)[0].starts_with("refused, on the serial line:"));
         let forwarded = format!(
-            "{BOOTED}[   12.300000] x[90]: x [1.0] {}\n",
-            DENIED.replace(":2)", ":5)")
+            "{BOOTED}[   12.300000] systemd[1]: Starting x.service - X...[   12.900000] {DENIED}\r\n\r\n"
         );
-        assert_eq!(refused_nothing(&forwarded), Ok(()));
         assert_eq!(
-            refused_nothing(&format!("{BOOTED}PROBE {DENIED}\n")),
+            failed(&forwarded),
+            vec![
+                "refused, on the serial line:\napparmor profile /usr/sbin/unbound:\n  open \
+                 /etc/shadow (asked r, refused r) by unbound (812) at \
+                 audit(1798123974.596:2)"
+                    .to_owned()
+            ]
+        );
+        assert_eq!(
+            refused_nothing(&format!("{BOOTED}PROBE {DENIED}\n"), "", &[]),
             Ok(())
         );
+    }
+
+    /// Verifies: M4.283 (a refusal a test declares it provokes passes, and
+    /// no other). Technique: partition (declared; another wall's; another
+    /// object's). Oracle: a declared refusal is its enforcer, wall and
+    /// object exactly.
+    #[test]
+    fn a_refusal_the_test_declares_passes_and_no_other() {
+        use atomos_test_world::refusal::Provoked;
+        let said = format!("{BOOTED}[   12.0] {}\n", KILLED.replace(":4)", ":2)"));
+        let mmap = Provoked::of("seccomp", "kill_process", "mmap").expect("declared");
+        assert_eq!(refused_nothing(&said, "", &[mmap]), Ok(()));
+        for other in [
+            Provoked::of("seccomp", "errno", "mmap").expect("declared"),
+            Provoked::of("seccomp", "kill_process", "uname").expect("declared"),
+        ] {
+            assert!(refused_nothing(&said, "", &[other]).is_err());
+        }
+    }
+
+    /// Verifies: M4.283 (the records the daemon passed over, by its
+    /// transcript alone). Technique: partition (its line in the transcript;
+    /// the same line on the console; a line of another stamp). Oracle:
+    /// docs/boot/testd.md's `TESTD excused` line, said on the daemon's port.
+    #[test]
+    fn the_records_the_daemon_passed_over_in_its_transcript_pass_and_no_line_on_the_console() {
+        let said = format!("{BOOTED}[   12.0] {}\n", KILLED.replace(":4)", ":2)"));
+        let excused = |serial: u32| {
+            format!(
+                "TESTD excused a:b\tseccomp\tkill_process\tmmap\taudit(1798123974.700:{serial})\n"
+            )
+        };
+        assert_eq!(refused_nothing(&said, &excused(2), &[]), Ok(()));
+        assert!(refused_nothing(&format!("{said}{}", excused(2)), "", &[]).is_err());
+        assert!(refused_nothing(&said, &excused(3), &[]).is_err());
     }
 
     /// Why the journal's tests judge by it.
@@ -514,7 +597,7 @@ mod tests {
         assert_eq!(
             failed_in_the_journal(&refused, ""),
             vec![
-                "AppArmor refused, on the serial line:\nprofile /usr/sbin/unbound:\n  open \
+                "refused, on the serial line:\napparmor profile /usr/sbin/unbound:\n  open \
                  /etc/shadow (asked r, refused r) by unbound (812) at \
                  audit(1798123974.596:2)"
                     .to_owned()
@@ -555,7 +638,10 @@ mod tests {
             vec!["the kernel's audit records 2 are not on the console: lost".to_owned()]
         );
         let refused_before = format!("{BOOTED}[ 0.6] {DENIED}\n");
-        assert!(failed_in_the_journal(&late, &refused_before)[0].starts_with("AppArmor refused"));
+        assert!(
+            failed_in_the_journal(&late, &refused_before)[0]
+                .starts_with("refused, on the serial line")
+        );
     }
 
     /// Verifies: M4.97 (a journal not read whole fails). Technique:
@@ -580,7 +666,10 @@ mod tests {
         else {
             panic!("a refusal in a field of bytes held");
         };
-        assert!(lines[0].starts_with("AppArmor refused"), "{lines:?}");
+        assert!(
+            lines[0].starts_with("refused, on the serial line"),
+            "{lines:?}"
+        );
         let stops = |cut: &[u8]| {
             let mut export = booted.clone().into_bytes();
             export.extend(cut);
@@ -615,9 +704,9 @@ mod tests {
         );
         let scratch = crate::shallow::directory("journal").expect("a directory of the test's own");
         let journal = scratch.path().join("journal.export");
-        assert_eq!(judged(Records::default(), BOOTED, &journal), Ok(()));
+        assert_eq!(judged(Records::default(), BOOTED, "", &journal), Ok(()));
         let by_its_journal = Records::Journal { why: WHY };
-        let Err(Refused::InTheJournal { lines, .. }) = judged(by_its_journal, BOOTED, &journal)
+        let Err(Refused::InTheJournal { lines, .. }) = judged(by_its_journal, BOOTED, "", &journal)
         else {
             panic!("a journal not there held");
         };
@@ -626,19 +715,20 @@ mod tests {
             "{lines:?}"
         );
         std::fs::write(&journal, &booted).expect("a writable scratch");
-        assert_eq!(judged(by_its_journal, "", &journal), Ok(()));
+        assert_eq!(judged(by_its_journal, "", "", &journal), Ok(()));
         assert!(
             judged(
                 Records::Console,
                 &format!("{BOOTED}[ 1.0] {DENIED}\n"),
+                "",
                 Path::new("/")
             )
             .is_err()
         );
     }
 
-    /// Verifies: M4.9, M4.97 (a refusal the test provokes, and one it
-    /// declares, fail no test). Technique: fault injection -- a machine whose
+    /// Verifies: M4.9, M4.97, M4.283 (a refusal the test provokes, and one
+    /// it declares, fail no test). Technique: fault injection -- a machine whose
     /// serial line holds a refusal by the profile the test provokes and the
     /// kernel's record of a start refused for want of its profile, which the
     /// test declares; ended and dropped. Oracle: the test ends, judged.
@@ -656,11 +746,14 @@ mod tests {
         );
         let mut machine = crate::qemu::tests::ended_before_its_line(workspace.path(), &said);
         machine.provoking("atomos-zfs-arc");
-        machine.excusing(atomos_test_world::refusal::Provoked::of(
-            "unconfined",
-            "change_onexec",
-            "atomos-other",
-        ));
+        machine.excusing(
+            atomos_test_world::refusal::Provoked::of(
+                "apparmor",
+                "unconfined",
+                "change_onexec atomos-other",
+            )
+            .expect("a declaration of an enforcer's"),
+        );
         drop(machine);
     }
 }

@@ -246,11 +246,16 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // loaded build machine interrupts is the tone's oracle's to judge, and
     // before the fault. Then the fault: PipeWire killed
     // by SIGKILL, started again as a new process, and the tone plays again.
+    // Last, no grant of realtime scheduling (the coordinator's ruling of
+    // 2026-12-29 on denialsall's review): `atomos-realtime` masked, the
+    // sound server started again asks nobody, says so, runs at an ordinary
+    // priority and plays the tone; nothing is refused.
     use crate::acceptance::media::{
         a_desktop_with_a_sound_card, a_killed_sound_server_comes_back,
         a_tone_plays_through_the_card, no_player_autoplugs_the_refused_decoders,
         the_card_is_hers_by_her_seat, the_card_is_the_default, the_card_records,
         the_idle_graph_suspends, the_sound_services_run_confined,
+        without_a_grant_the_sound_plays_at_an_ordinary_priority,
     };
 
     let at = workspace();
@@ -265,6 +270,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     the_sound_services_run_confined(&desktop);
     no_player_autoplugs_the_refused_decoders(&desktop);
     a_killed_sound_server_comes_back(&desktop);
+    without_a_grant_the_sound_plays_at_an_ordinary_priority(&desktop);
 }
 
 /// Verifies: REQ-SOUND-1, REQ-SOUND-2, REQ-SOUND-3, REQ-SOUND-4. Technique: scenario, boundary. Oracle: observation.

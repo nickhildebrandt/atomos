@@ -1380,37 +1380,41 @@ fn every_process_profiled(config: &Config) -> Expectation {
 /// reads each unit's processes from, as `$0`.
 const CONTROL_GROUPS: &str = super::CONTROL_GROUP_HIERARCHY;
 
-/// That `AppArmor` refused nothing in this boot, and that the kernel lost
-/// none of its audit records ([`Check::NothingDenied`], roadmap M4.97): read
-/// by the test daemon from the kernel's own records in the journal -- a
-/// line a process wrote that only looks like one is named as forged and
-/// counts for nothing -- each refusal named by its profile, operation and
-/// object, and the refusals a breaker declared excused while it was broken.
-/// A refusal is a profile that blocks what a program needs -- which the
-/// owner rules out, "no over-blocking" -- or an attack it stopped, and
-/// either is something a test must not pass over. Asked on every image,
-/// desktop or not: whatever profile refused, the test that saw it fails.
+/// That no enforcer refused anything in this boot -- `AppArmor`, a unit's
+/// system-call filter, a Landlock domain, the service manager starting a
+/// unit's program, a mediator of atomos's -- and that the kernel lost none
+/// of its audit records ([`Check::NothingRefused`]; D-20261227-1526-6,
+/// roadmap M4.97, M4.283): read by the test daemon from the kernel's own
+/// records and the manager's and the mediators' own entries in the journal
+/// -- a line a process wrote that only looks like one is named as forged
+/// and counts for nothing -- each refusal named by its enforcer, wall,
+/// object, program and unit, and the refusals a breaker declared excused
+/// while it was broken. A refusal is a wall that blocks what a program
+/// needs -- which the owner rules out, "never in the way"
+/// (D-20261227-1526-6) -- or an attack it stopped, and either is something
+/// a test must not pass over. Asked on every image, desktop or not:
+/// whatever wall refused, the test that saw it fails.
 ///
 /// Verifies: STD-SEC-38 (any denial in a VM test fails it). Class S: the
-/// absence of a refusal is the property -- a machine whose profiles refuse
-/// nothing it runs, which no positive reading of the profiles can show.
-fn nothing_denied() -> Expectation {
+/// absence of a refusal is the property -- a machine whose walls refuse
+/// nothing it runs, which no positive reading of the walls can show.
+fn nothing_refused() -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::Said,
             "a refusal is said in this boot's journal, which keeps it until the machine starts \
              again",
         ),
-        id: NOTHING_DENIED.to_owned(),
+        id: NOTHING_REFUSED.to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::NothingDenied,
+        check: Check::NothingRefused,
     }
 }
 
-/// The claim that `AppArmor` refused nothing in this boot, which a test
+/// The claim that no enforcer refused anything in this boot, which a test
 /// harness asks once more at the end of its run.
-pub const NOTHING_DENIED: &str = "hardening:apparmor/nothing_denied";
+pub const NOTHING_REFUSED: &str = "hardening:nothing_refused";
 
 /// The unit of root's a breaker adds for the machine that runs in the
 /// machine's PID namespace, and takes away again: among the administrator's
@@ -2110,7 +2114,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));
     every_unit_held(config, &mut out);
-    out.push(nothing_denied());
+    out.push(nothing_refused());
     out.extend(enforced_profiles(config));
     if config.desktop.is_none() && config.kiosk.is_none() {
         out.push(every_process_profiled(config));

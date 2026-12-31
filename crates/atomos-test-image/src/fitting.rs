@@ -63,9 +63,25 @@ pub enum Fitting {
     /// in five seconds, for every caller at once -- and drops the rest
     /// uncounted, so that a refusal of `AppArmor`'s could pass unseen behind
     /// a burst of profiles loaded. The test's daemon fails
-    /// `hardening:apparmor/nothing_denied` where the limit is on (roadmap
+    /// `hardening:nothing_refused` where the limit is on (roadmap
     /// M4.97); the kernel takes the word before its first program starts.
     KernelLogUnlimited,
+    /// Every refusal of a unit's system-call filter in the kernel's audit
+    /// records: systemd lays its filters with the kernel's flag to record
+    /// what they refuse (`SECCOMP_FILTER_FLAG_LOG`) only where
+    /// `SYSTEMD_LOG_SECCOMP` is true in its environment (systemd 257,
+    /// `src/shared/seccomp-util.c`, `seccomp_init_for_arch`), which the
+    /// kernel hands the first program from its command line, and
+    /// `atomos-init` hands on to systemd with the rest of its environment.
+    /// Without it, a filter's `EPERM` is silent, and a wall that breaks a
+    /// function passes every test (roadmap M4.283).
+    SeccompLogged,
+    /// The same for the filters a person's service manager lays on a
+    /// person's units: `user@.service` starts it with the system manager's
+    /// default environment, never PID 1's own, which `systemd.setenv=`
+    /// hands it (systemd 257, `systemd(1)`), and the claim asks each
+    /// running one for it (denialsall's review, finding 1).
+    PersonsSeccompLogged,
     /// The journal on the console: a service that failed says why there,
     /// where a harness that cannot log in reads it (Q-184). A drop-in of
     /// journald's, [`atomos_test_world::JOURNAL_ON_THE_CONSOLE`], not the kernel's parameter
@@ -156,11 +172,13 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Breaking,
         Self::SelinuxFirst,
         Self::Console,
         Self::KernelLogUnlimited,
+        Self::SeccompLogged,
+        Self::PersonsSeccompLogged,
         Self::JournalOnTheConsole,
         Self::Daemon,
         Self::Devices,
@@ -190,6 +208,7 @@ impl Fitting {
             Self::Daemon => "Q-184",
             Self::JournalOnTheConsole => "Q-184, roadmap M4.222",
             Self::KernelLogUnlimited => "roadmap M4.97",
+            Self::SeccompLogged | Self::PersonsSeccompLogged => "roadmap M4.283",
             Self::CommandLine => "decision 0102, decision 0260",
             Self::Policy => "decision 0065",
             Self::Devices => "Q-251",
@@ -215,6 +234,8 @@ impl Fitting {
             Self::SelinuxFirst => Some(atomos_image_names::SELINUX_FIRST),
             Self::Console => Some(atomos_image_names::HARNESS_CONSOLE),
             Self::KernelLogUnlimited => Some(atomos_image_names::KERNEL_LOG_UNLIMITED),
+            Self::SeccompLogged => Some(atomos_image_names::SECCOMP_LOGGED),
+            Self::PersonsSeccompLogged => Some(atomos_image_names::PERSONS_SECCOMP_LOGGED),
             Self::JournalOnTheConsole
             | Self::Daemon
             | Self::Devices
@@ -246,6 +267,8 @@ impl Fitting {
             | Self::Console
             | Self::JournalOnTheConsole
             | Self::KernelLogUnlimited
+            | Self::SeccompLogged
+            | Self::PersonsSeccompLogged
             | Self::Daemon
             | Self::Devices
             | Self::WorldTrust
@@ -270,9 +293,11 @@ impl Fitting {
 /// world's key and clock, which every machine asks, the directory the
 /// operator's files are placed from, there where a test places none, the
 /// test's line where `atomos-init` reads it, and no policy of the machine's.
-pub const ALWAYS: [Fitting; 8] = [
+pub const ALWAYS: [Fitting; 10] = [
     Fitting::Console,
     Fitting::KernelLogUnlimited,
+    Fitting::SeccompLogged,
+    Fitting::PersonsSeccompLogged,
     Fitting::JournalOnTheConsole,
     Fitting::Daemon,
     Fitting::WorldTrust,
@@ -793,7 +818,10 @@ mod tests {
                 assert_eq!(super::shown_console(&line), shown, "{line}");
                 assert_eq!(
                     line,
-                    format!("{image}{said}{consoles} sysctl.kernel.printk_ratelimit=0")
+                    format!(
+                        "{image}{said}{consoles} sysctl.kernel.printk_ratelimit=0 \
+                         SYSTEMD_LOG_SECCOMP=1 systemd.setenv=SYSTEMD_LOG_SECCOMP=1"
+                    )
                 );
                 assert!(line.starts_with(image), "{line}");
                 assert!(atomos_image_names::fitted_for_a_test(&line), "{line}");
@@ -830,22 +858,24 @@ mod tests {
             Fitting::SelinuxFirst => 1,
             Fitting::Console => 2,
             Fitting::KernelLogUnlimited => 3,
-            Fitting::JournalOnTheConsole => 4,
-            Fitting::Daemon => 5,
-            Fitting::Devices => 6,
-            Fitting::WorldTrust => 7,
-            Fitting::ShortPeriods => 8,
-            Fitting::UpdatesSaid => 9,
-            Fitting::VaultOpenedLate => 10,
-            Fitting::Vault => 11,
-            Fitting::Signers => 12,
-            Fitting::Radios => 13,
-            Fitting::SetupStandIn => 14,
-            Fitting::Laid => 15,
-            Fitting::Fixtures => 16,
-            Fitting::Measured => 17,
-            Fitting::CommandLine => 18,
-            Fitting::Policy => 19,
+            Fitting::SeccompLogged => 4,
+            Fitting::PersonsSeccompLogged => 5,
+            Fitting::JournalOnTheConsole => 6,
+            Fitting::Daemon => 7,
+            Fitting::Devices => 8,
+            Fitting::WorldTrust => 9,
+            Fitting::ShortPeriods => 10,
+            Fitting::UpdatesSaid => 11,
+            Fitting::VaultOpenedLate => 12,
+            Fitting::Vault => 13,
+            Fitting::Signers => 14,
+            Fitting::Radios => 15,
+            Fitting::SetupStandIn => 16,
+            Fitting::Laid => 17,
+            Fitting::Fixtures => 18,
+            Fitting::Measured => 19,
+            Fitting::CommandLine => 20,
+            Fitting::Policy => 21,
         }
     }
 
@@ -920,12 +950,19 @@ mod tests {
                 Fitting::Breaking,
                 Fitting::SelinuxFirst,
                 Fitting::Console,
-                Fitting::KernelLogUnlimited
+                Fitting::KernelLogUnlimited,
+                Fitting::SeccompLogged,
+                Fitting::PersonsSeccompLogged
             ]
         );
         assert_eq!(
             TestFitting::alone(b"a daemon").on_the_command_line(),
-            [Fitting::Console, Fitting::KernelLogUnlimited]
+            [
+                Fitting::Console,
+                Fitting::KernelLogUnlimited,
+                Fitting::SeccompLogged,
+                Fitting::PersonsSeccompLogged
+            ]
         );
         assert!(ALWAYS.iter().all(|fitting| Fitting::ALL.contains(fitting)));
     }

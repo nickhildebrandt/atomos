@@ -414,8 +414,8 @@ pub fn breakers(expectations: &[Expectation]) -> String {
                 mends,
                 provoked,
             } => {
-                let [profile, operation, name] = provoked.fields();
-                [id, "refusing", breaks, mends, profile, operation, name]
+                let [enforcer, wall, object] = provoked.fields();
+                [id, "refusing", breaks, mends, enforcer, wall, object]
                     .map(str::to_owned)
                     .to_vec()
             }
@@ -544,6 +544,12 @@ fn check(check: &Check) -> Vec<String> {
             fields.extend(self::check(claim));
             fields
         }
+        Check::Provoking { provoked, claim } => {
+            let mut fields = vec!["provoking".to_owned()];
+            fields.extend(provoked.fields().map(str::to_owned));
+            fields.extend(self::check(claim));
+            fields
+        }
         Check::NoLogFiles { root, excused } => listed("no-log-files", Some(root), excused),
         Check::WritesDeclared { declared } => listed("writes-declared", None, declared),
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
@@ -633,7 +639,7 @@ fn check(check: &Check) -> Vec<String> {
             argv,
         ),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
-        Check::NothingDenied => vec!["nothing-denied".to_owned()],
+        Check::NothingRefused => vec!["nothing-refused".to_owned()],
         Check::ProfileEnforced { profile } => {
             vec!["profile-enforced".to_owned(), profile.clone()]
         }

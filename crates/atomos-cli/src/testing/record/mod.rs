@@ -900,14 +900,14 @@ impl Subject {
 }
 
 /// The kind of each claim of a claims file, by its id -- the claim's inside
-/// one about what is not built.
+/// one about what is not built, or one that says the refusal it provokes.
 pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
     claims
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
             let kind = match fields.get(3..)? {
-                ["unbuilt", _, inner, ..] => inner,
+                ["unbuilt", _, inner, ..] | ["provoking", _, _, _, inner, ..] => inner,
                 [kind, ..] => kind,
                 [] => return None,
             };

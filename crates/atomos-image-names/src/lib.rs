@@ -157,9 +157,21 @@ pub const TEST_LAYER_LAID: &str =
     "a test's parts are laid over the root, under a test image's own line:";
 
 /// Every record of the kernel's audit let into its log, unlimited (roadmap
-/// M4.97): the parameter every test image's command line ends in
+/// M4.97): the first parameter every test image's command line ends in
 /// ([`TEST_LINE_END`]).
 pub const KERNEL_LOG_UNLIMITED: &str = "sysctl.kernel.printk_ratelimit=0";
+
+/// The system manager told to have the kernel record every system call its
+/// units' filters refuse (`SYSTEMD_LOG_SECCOMP=1` in its environment;
+/// roadmap M4.283): a parameter every test image's command line ends in
+/// ([`TEST_LINE_END`]).
+pub const SECCOMP_LOGGED: &str = "SYSTEMD_LOG_SECCOMP=1";
+
+/// Every person's manager told the same as the system's
+/// ([`SECCOMP_LOGGED`]), by the environment the system manager hands them
+/// (roadmap M4.283): the last parameter every test image's command line
+/// ends in ([`TEST_LINE_END`]).
+pub const PERSONS_SECCOMP_LOGGED: &str = "systemd.setenv=SYSTEMD_LOG_SECCOMP=1";
 
 /// The parameters every test image's command line ends in, in their order:
 /// the words of the fittings every test image has, which no image a build
@@ -169,7 +181,7 @@ pub const KERNEL_LOG_UNLIMITED: &str = "sysctl.kernel.printk_ratelimit=0";
 /// names, and adds [`HARNESS_CONSOLE`] only where the image names no serial
 /// one. What tells a test image's line from any other
 /// ([`fitted_for_a_test`]).
-pub const TEST_LINE_END: [&str; 1] = [KERNEL_LOG_UNLIMITED];
+pub const TEST_LINE_END: [&str; 3] = [KERNEL_LOG_UNLIMITED, SECCOMP_LOGGED, PERSONS_SECCOMP_LOGGED];
 
 /// Whether `cmdline` is a test image's: whether its last parameters, as the
 /// kernel splits a line at its whitespace, are [`TEST_LINE_END`], a nought
@@ -200,8 +212,8 @@ pub fn fitted_for_a_test(cmdline: &str) -> bool {
 mod tests {
     use super::{
         BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, KERNEL_LOG_UNLIMITED,
-        ROOT_HASH, TEST_LAYER, TEST_LINE_END, TEST_PARTS, WRITABLE_LAYER, fitted_for_a_test,
-        harness_tty, parameter,
+        PERSONS_SECCOMP_LOGGED, ROOT_HASH, SECCOMP_LOGGED, TEST_LAYER, TEST_LINE_END, TEST_PARTS,
+        WRITABLE_LAYER, fitted_for_a_test, harness_tty, parameter,
     };
 
     /// Requirement: one reading of which root a kernel's line names, for
@@ -249,35 +261,44 @@ mod tests {
         let product = "atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 \
                        roothash=ab systemd.gpt_auto=0";
         let virtual_machine = format!("{product} console=tty0 console=ttyS0");
-        let test = format!("{product} {HARNESS_CONSOLE} console=tty0 {KERNEL_LOG_UNLIMITED}");
+        let end = TEST_LINE_END.join(" ");
+        let test = format!("{product} {HARNESS_CONSOLE} console=tty0 {end}");
         for (line, tested) in [
             (test.clone(), true),
-            (format!("{virtual_machine} {KERNEL_LOG_UNLIMITED}"), true),
+            (format!("{virtual_machine} {end}"), true),
             (
-                format!("{product} {BREAK} {HARNESS_CONSOLE} console=tty0 {KERNEL_LOG_UNLIMITED}"),
+                format!("{product} {BREAK} {HARNESS_CONSOLE} console=tty0 {end}"),
                 true,
             ),
             (format!("{test}\n"), true),
             (format!("{test}\0"), true),
             (
-                format!("{product}\t{HARNESS_CONSOLE}\x0b{KERNEL_LOG_UNLIMITED}"),
+                format!(
+                    "{product}\t{HARNESS_CONSOLE}\x0b{}",
+                    TEST_LINE_END.join("\x0b")
+                ),
                 true,
             ),
             (product.to_owned(), false),
             (virtual_machine.clone(), false),
             (format!("{product} systemd.unit=atomos-setup.target"), false),
             (format!("{test} systemd.unit=atomos-setup.target"), false),
+            (format!("{product} {end} {HARNESS_CONSOLE}"), false),
+            (format!("{end} {product}"), false),
+            (format!("{product} x={end}"), false),
+            (format!("{product} {KERNEL_LOG_UNLIMITED}"), false),
             (
-                format!("{product} {KERNEL_LOG_UNLIMITED} {HARNESS_CONSOLE}"),
+                format!("{product} {SECCOMP_LOGGED} {PERSONS_SECCOMP_LOGGED}"),
                 false,
             ),
-            (format!("{KERNEL_LOG_UNLIMITED} {product}"), false),
-            (format!("{product} x={KERNEL_LOG_UNLIMITED}"), false),
             (String::new(), false),
         ] {
             assert_eq!(fitted_for_a_test(&line), tested, "{line:?}");
         }
-        assert_eq!(TEST_LINE_END, [KERNEL_LOG_UNLIMITED]);
+        assert_eq!(
+            TEST_LINE_END,
+            [KERNEL_LOG_UNLIMITED, SECCOMP_LOGGED, PERSONS_SECCOMP_LOGGED]
+        );
     }
 
     /// Verifies: REQ-TESTIMAGE-12. Technique: exhaustive. Oracle: specification.

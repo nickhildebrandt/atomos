@@ -109,10 +109,27 @@ WirePlumber, which learns of devices from udev. PipeWire and its PulseAudio
 server speak unix sockets alone, reached through the file system from any
 network namespace, so each gets an empty network of its own
 (`PrivateNetwork=yes`); WirePlumber does not, as udev's announcements reach
-the host's network namespace alone. **Realtime scheduling is refused**
-(`RestrictRealtime=yes`): no service takes it for itself. That filter is on
-a service's own calls alone; a grant made for it from outside still holds
-(decision 0253, below).
+the host's network namespace alone. **Realtime scheduling is refused**,
+by the units' realtime limit of 0, soft and hard (`LimitRTPRIO=0`): no
+service takes it for itself. A process of the units is refused
+`SCHED_FIFO`, `SCHED_RR` and `SCHED_DEADLINE`, with
+`SCHED_RESET_ON_FORK` and without, by the kernel, and cannot raise the
+limit again, holding no `CAP_SYS_RESOURCE`; a grant made for it from
+outside still holds (decision 0253, below). The limit stands in the place
+of the `RestrictRealtime=yes` every other confined unit has -- the same
+wall, set by the kernel -- because that filter refused, and had the kernel
+record, `module-rt`'s `SCHED_OTHER` with `SCHED_RESET_ON_FORK`, which is
+no realtime policy, on every start; the limit refuses what nobody asks
+(the coordinator's ruling of 2026-12-30 on denialsall's review; decision
+0253's amendment of that day). The units are one list,
+`atomos_config::media::REALTIME_LIMITED`, the reason beside it, which each
+drop-in says; `media:sound/realtime_limited` claims the limit as a
+person's service manager reads it, and the QEMU test of realtime
+scheduling runs a probe as each unit's own program, which asks every
+realtime policy. The units' exposure score rises by exactly that one check,
+`RestrictRealtime=`: 1.5 to 1.6 for PipeWire and its PulseAudio server,
+2.0 to 2.1 for WirePlumber (`systemd-analyze security`, measured by the
+score's oracle).
 
 **For people alone.** Every service manager reads the image's user
 units, `/usr/lib/systemd/user`:
@@ -166,6 +183,36 @@ No RTKit daemon and no polkit. Without a desktop session nothing grants
 it, and PipeWire's threads run at an ordinary priority, its quantum the
 margin against a missed period.
 
+**Asked, never tried by itself.** PipeWire's `module-rt` would first try
+to take realtime scheduling itself -- `pthread_setschedparam` to
+`SCHED_FIFO|SCHED_RESET_ON_FORK` under the person's `RLIMIT_RTPRIO` --,
+which the sound units' realtime limit refuses on every start. So each
+configuration of PipeWire's that loads `module-rt` carries a drop-in,
+`62-atomos-realtime.conf`, with the module's `rlimits.enabled` off
+(`module.rt.args`, which `module-rt` merges over the arguments its
+configuration gives it; PipeWire 1.4.2's `module-rt.c`) and its
+`nice.level` at 20, the module's "do not change": the server
+(`pipewire.conf.d`), its PulseAudio server (`pipewire-pulse.conf.d`) and
+every client of PipeWire's own -- an app that opens a stream through
+PipeWire, its ALSA device or GStreamer -- (`client.conf.d`). Off, the
+module raises no limit, tries nothing itself, and asks RealtimeKit's
+interface from the start, where `atomos-realtime` grants the sound
+server's data threads; and it asks no raised nice level, which
+`atomos-realtime` never grants -- the configurations ask `nice.level =
+-11`. The three drop-ins are written in one place, from
+`atomos_config::media::REALTIME_ASKED_BY` and `REALTIME_ASKED`, and
+claimed as `pw-config` merges them, each setting of each:
+`media:sound/realtime_asked/<configuration>` and
+`media:sound/nice_unasked/<configuration>` (the coordinator's rulings of
+2026-12-29 and 2026-12-30 on denialsall's review).
+
+WirePlumber loads `module-rt` through its own reader of its
+configuration, which a section of `wireplumber.conf.d` did not reach (a
+desktop boot of 2026-12-30), and no drop-in of its says otherwise: it
+still tries `SCHED_FIFO` itself, which its realtime limit of 0 has the
+kernel refuse without a record, and asks its nice level raised, which
+`atomos-realtime` refuses on the bus and says once a start.
+
 ### What starts them
 
 Debian's scripts enable PipeWire's units for every person as the packages
@@ -196,7 +243,9 @@ What was read:
   for which directive a user manager can apply (a mount, network and IPC
   namespace inside a user namespace of its own; no BPF device or IP lists);
 - PipeWire's [module-rt](https://docs.pipewire.org/page_module_rt.html):
-  realtime through `RLIMIT_RTPRIO` first and RTKit's interface after;
+  realtime through `RLIMIT_RTPRIO` first and RTKit's interface after,
+  and RTKit's interface alone with `rlimits.enabled` off, as every
+  configuration of the image has it (`module.rt.args`);
 - [RTKit's README](https://gitlab.freedesktop.org/pipewire/rtkit/-/blob/master/README):
   the bounds of a grant (priority 20 at most, `RLIMIT_RTTIME` required),
   which the login daemon's keeps;
@@ -273,6 +322,8 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 | `media:sound/confined/<unit>` | L3 | `systemd-analyze security --offline=true --user --threshold=25 <unit>`, for `pipewire.service`, `wireplumber.service` and `pipewire-pulse.service`, with a runtime directory made for the claim and removed after -- a person's manager looks one up, and the daemon that asks is nobody's session | Each sound service, as a person's service manager reads it with its drop-in, is under its ceiling, 2.5. The breaker moves the drop-in aside, and Debian's unit alone scores over it |
 | `media:sound/not_for_system_accounts/<account>` | L3 | For `daemon` (base-passwd's, id 1: `@system`) and `nobody` (65534), each in a session `runuser -l` opens for it: its own service manager comes up (`systemctl --user is-system-running --wait`, asked again for up to 20 s until its socket is there) as `running`, no unit of it failed, and `ActiveState` of `pipewire.service`, `wireplumber.service`, `pipewire-pulse.service`, `pipewire.socket` and `pipewire-pulse.socket` is `inactive` | No system account runs the sound stack, and nothing of it fails there: each condition proven on its own. The breaker takes that account's `ConditionUser=` line out of every drop-in, keeping each file aside in `/run`, and stops the account's service manager, so that its next session's -- which the session's scope wants -- reads them anew: PipeWire runs for the account. The mender puts each file back and stops the manager again |
 | `media:sound/clock/<setting>` | L3 | `pw-config --no-colors --name pipewire.conf merge context.properties` -- PipeWire's own reader of its configuration, every drop-in merged as the server merges them -- says `"default.clock.rate": 48000` (`rate`), `"default.clock.allowed-rates": [ 48000 ]` (`allowed_rates`) and `"default.clock.quantum": 1024` (`quantum`) | The graph's clock is the media module's, as PipeWire reads it. The breaker moves the drop-in aside: PipeWire's own configuration writes none of the three, and each claim fails |
+| `media:sound/realtime_asked/<configuration>`, `media:sound/nice_unasked/<configuration>` | L3 | `pw-config --no-colors --name <configuration>.conf merge module.rt.args`, for `pipewire`, `pipewire-pulse` and `client`, says `"rlimits.enabled": false` (`realtime_asked`) and `"nice.level": 20` (`nice_unasked`) | Each configuration of PipeWire's that loads `module-rt` asks realtime of RealtimeKit's interface alone and no raised nice level, as PipeWire reads it. The breaker moves the configuration's drop-in aside: its own `module-rt` arguments |
+| `media:sound/realtime_limited` | L3 | In a session `runuser -l` opens for `nobody`, its own service manager up as `media:sound/not_for_system_accounts/*` asks it: `systemctl --user show -p LimitRTPRIO -p LimitRTPRIOSoft` of `pipewire.service`, `wireplumber.service` and `pipewire-pulse.service` says `LimitRTPRIO=0` and `LimitRTPRIOSoft=0` | Each sound unit runs under a realtime limit of 0, soft and hard, as the service manager that starts it reads it and sets it on its process (decision 0253, amended 2026-12-30). The breaker has PipeWire's drop-in say `LimitRTPRIO=1` and stops `nobody`'s manager, so that the next session's reads it anew |
 | `media:sound/suspended_after_silence` | L1 | `/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf` holds `session.suspend-timeout-seconds = 5` | WirePlumber is given the seconds of silence after which it suspends a card's node; that it does so, and that nothing wakes after, is the QEMU test's. The breaker moves the file aside |
 | `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4` -- and with the consent `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |
 

@@ -177,6 +177,90 @@ pub const SILENCE_DROP_IN: &str = "/etc/wireplumber/wireplumber.conf.d/61-atomos
 /// and PipeWire waking each quantum, for as long as the machine runs.
 pub const SUSPENDED_AFTER: u32 = 5;
 
+/// Each configuration of PipeWire's that loads its `module-rt`, with the
+/// drop-in that tells it to ask for realtime scheduling rather than take it
+/// ([`REALTIME_ASKED`]): the server, its PulseAudio server, and every client
+/// of PipeWire's own -- an app that opens a stream through PipeWire, its
+/// ALSA device or GStreamer. Each reads its drop-ins from the directory
+/// beside its own file, `<name>.d`, and `module-rt` reads the section from
+/// there. WirePlumber is not among them: it loads `module-rt` through its
+/// own reader of its configuration, and a desktop boot with the section in
+/// `wireplumber.conf.d` still showed its own attempt at `SCHED_FIFO`
+/// (denialsall's second fix round, 2026-12-30) -- which its unit's
+/// realtime limit of 0 has the kernel refuse, recording nothing
+/// ([`REALTIME_LIMITED`]); no drop-in of WirePlumber's says otherwise.
+pub const REALTIME_ASKED_BY: [(&str, &str); 3] = [
+    (
+        "pipewire.conf",
+        "/etc/pipewire/pipewire.conf.d/62-atomos-realtime.conf",
+    ),
+    (
+        "pipewire-pulse.conf",
+        "/etc/pipewire/pipewire-pulse.conf.d/62-atomos-realtime.conf",
+    ),
+    (
+        "client.conf",
+        "/etc/pipewire/client.conf.d/62-atomos-realtime.conf",
+    ),
+];
+
+/// What each drop-in of [`REALTIME_ASKED_BY`] holds: `module-rt`'s
+/// arguments, which it merges over those its configuration gives it
+/// (`module.rt.args`, PipeWire 1.4.2's `module-rt.c`), with
+/// `rlimits.enabled` off and `nice.level` at its "do not change", 20. A unit
+/// of the sound stack runs with its realtime limit at 0
+/// ([`REALTIME_LIMITED`]), and realtime scheduling is granted from outside
+/// alone, by `atomos-realtime` on RealtimeKit's interface (decision 0253);
+/// with `rlimits.enabled` on, `module-rt` first tries to take it itself --
+/// `pthread_setschedparam` to `SCHED_FIFO` -- which the limit refuses on
+/// every start (the coordinator's rulings of 2026-12-29 and 2026-12-30 on
+/// denialsall's review). Off, it raises no limit and tries nothing itself,
+/// and asks RealtimeKit's interface from the start; where nothing answers
+/// there, its threads run at an ordinary priority. A raised nice level,
+/// which the configurations ask (`nice.level = -11`), `atomos-realtime`
+/// never grants ("a raised nice level is not granted"): left unchanged, it
+/// is not asked.
+pub const REALTIME_ASKED: &str = "module.rt.args = {\n    \
+     # Realtime scheduling asked of RealtimeKit's interface -- atomos-realtime's --\n    \
+     # from the start, never taken: no limit raised, no thread's policy tried\n    \
+     # by itself, which the unit's realtime limit of 0 refuses (decision 0253).\n    \
+     rlimits.enabled = false\n    \
+     # The nice level left as it is (20: do not change): atomos-realtime grants\n    \
+     # no raised one, so none is asked.\n    \
+     nice.level = 20\n\
+     }\n";
+
+/// What `pw-config --name <name> merge module.rt.args` says of each setting
+/// [`REALTIME_ASKED`] lays, for a configuration of [`REALTIME_ASKED_BY`]:
+/// the claim's word for it, and its line in `pw-config`'s JSON.
+pub const REALTIME_ASKED_AS_MERGED: [(&str, &str); 2] = [
+    ("realtime_asked", "\"rlimits.enabled\": false"),
+    ("nice_unasked", "\"nice.level\": 20"),
+];
+
+/// The units whose threads are granted realtime scheduling from outside
+/// alone, by `atomos-realtime` (decision 0253): the sound stack's, whose
+/// PipeWire and PulseAudio servers ask it by [`REALTIME_ASKED_BY`]'s
+/// drop-ins and whose WirePlumber loads `module-rt` too. Each has its
+/// realtime limit at 0, `LimitRTPRIO=0`, in place of the
+/// `RestrictRealtime=yes` every other confined unit has, for
+/// [`REALTIME_LIMITED_BECAUSE`] -- decided here and nowhere else.
+pub const REALTIME_LIMITED: [&str; 3] = SOUND_UNITS;
+
+/// Why a unit of [`REALTIME_LIMITED`] has its realtime limit at 0 in place
+/// of `RestrictRealtime=yes`, a line each, said in its drop-in (the
+/// coordinator's ruling of 2026-12-30 on denialsall's review).
+pub const REALTIME_LIMITED_BECAUSE: [&str; 8] = [
+    "LimitRTPRIO=0 in place of RestrictRealtime=yes: the same wall, set by the kernel",
+    "(decision 0253). A process of the unit is refused SCHED_FIFO, SCHED_RR and",
+    "SCHED_DEADLINE, with SCHED_RESET_ON_FORK and without (EPERM), and none raises",
+    "the limit again: its hard limit is 0, and it holds no CAP_SYS_RESOURCE.",
+    "atomos-realtime grants a thread realtime from outside. RestrictRealtime='s",
+    "filter refused, and had the kernel record, module-rt's SCHED_OTHER with",
+    "SCHED_RESET_ON_FORK on every start, which is no realtime policy; the limit",
+    "refuses what nobody asks.",
+];
+
 /// What `pw-config --name pipewire.conf merge context.properties` says of
 /// each of the graph's clock settings that [`CLOCK_DROP_IN`] sets, as the
 /// server reads its configuration with every drop-in merged: the key and

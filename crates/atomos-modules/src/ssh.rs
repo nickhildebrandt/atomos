@@ -1021,6 +1021,14 @@ fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
     systemd::hold_the_pcr_barrier(image, step)
 }
 
+/// Where systemd's own tools write what they log (`SYSTEMD_LOG_TARGET`):
+/// set to their standard error by a unit whose filter refuses the
+/// journal's socket.
+const LOG_TARGET: Variable = match Variable::new("SYSTEMD_LOG_TARGET") {
+    Ok(variable) => variable,
+    Err(_) => panic!("SYSTEMD_LOG_TARGET is a variable a unit sets"),
+};
+
 /// `program` as each unit of [`seal_the_key`]'s runs: once, standing, as
 /// root for the host key, its reason for a key not kept leaving the machine
 /// as it is said, within [`SEALING_LIMIT`] -- and with the TPM where it
@@ -1035,6 +1043,12 @@ fn of_the_sealed_key(mut program: ProgramManifest, tpm: bool) -> ProgramManifest
     if tpm {
         program.devices = vec![Device::Tpm];
         program.groups = vec![systemd::TPM_GROUP.to_owned()];
+        // `systemd-creds` logs to its standard error, which the unit hands
+        // the journal: by default it tries the journal's own socket first,
+        // a family the unit may not open, and its filter's refusal is a
+        // refusal as every other (measured on a test image, 2026-12-29;
+        // the coordinator's ruling of that day on denialsall's review).
+        program.environment = [(LOG_TARGET, "console".to_owned())].into_iter().collect();
     }
     program
 }

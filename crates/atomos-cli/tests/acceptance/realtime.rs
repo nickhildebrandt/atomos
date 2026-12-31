@@ -20,10 +20,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_config::media::SOUND_UNITS;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
-    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_STARVATION,
+    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_REFUSED,
+    REALTIME_STARVATION,
 };
 use atomos_testkit::held_journald::{exported, field};
 use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
@@ -133,6 +135,19 @@ impl Seated {
             )
         });
         entries
+    }
+
+    /// How many times the grant has refused the user `uid` a raised nice
+    /// level in this boot: its entries of [`REALTIME_REFUSED`] that say so.
+    fn raised_nice_refused(&self, uid: &str) -> usize {
+        self.entries(&REALTIME_REFUSED)
+            .iter()
+            .filter(|entry| {
+                field(entry, "ATOMOS_REALTIME_USER") == Some(uid)
+                    && field(entry, "MESSAGE")
+                        .is_some_and(|said| said.contains("a raised nice level is not granted"))
+            })
+            .count()
     }
 
     /// The first of the grant's entries of `message` that `matches`,
@@ -374,6 +389,144 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
     );
 }
 
+/// What starts each line the probe of [`a_sound_unit_s_own_process_is_refused_every_realtime_policy`]
+/// says, which the unit's journal holds.
+const PROBED: &str = "ATOMOS-REALTIME-PROBE";
+
+/// The probe a sound unit runs as its own program, in its own sandbox and under
+/// its own limits, as its person: `sched_setattr(2)` -- x86-64's call 314,
+/// `struct sched_attr` of its first size, 56 bytes -- asked for
+/// `SCHED_FIFO` (1) and `SCHED_RR` (2) at priority 1 and `SCHED_DEADLINE`
+/// (6) with a runtime, each with `SCHED_FLAG_RESET_ON_FORK` (1) and
+/// without; then `setrlimit(2)` (call 160) of `RLIMIT_RTPRIO` (14) raised
+/// to 1, soft and hard; and the process's realtime limit as the kernel says
+/// it. Each answer a line: what was asked, then `taken` or `refused:` and
+/// the kernel's error. In perl, which every image carries in `perl-base`,
+/// whose `syscall` asks the kernel itself -- each structure in a variable
+/// of its own, as `syscall` hands a string's buffer on writable.
+const PROBE: &str = r#"use strict;
+use warnings;
+$| = 1;
+for my $asked (['fifo', 1, 1, 0], ['rr', 2, 1, 0], ['deadline', 6, 0, 1]) {
+    my ($name, $policy, $priority, $timed) = @$asked;
+    for my $flags (0, 1) {
+        my @times = $timed ? (1000000, 10000000, 10000000) : (0, 0, 0);
+        my $attr = pack('LLQlLQQQLL', 56, $policy, $flags, 0, $priority, @times, 0, 0);
+        my $done = syscall(314, 0, $attr, 0);
+        my $said = $done == 0 ? 'taken' : "refused: $!";
+        my $reset = $flags ? '|reset_on_fork' : '';
+        print "ATOMOS-REALTIME-PROBE $name$reset $said\n";
+    }
+}
+my $limit = pack('QQ', 1, 1);
+my $raised = syscall(160, 14, $limit);
+print 'ATOMOS-REALTIME-PROBE rlimit_rtprio=1 ', ($raised == 0 ? 'taken' : "refused: $!"), "\n";
+open(my $limits, '<', '/proc/self/limits') or die "limits: $!";
+while (my $line = <$limits>) {
+    print "ATOMOS-REALTIME-PROBE limit $line" if $line =~ /^Max realtime priority/;
+}
+"#;
+
+/// Each of the sound stack's units refuses its own processes every
+/// realtime policy by its realtime limit of 0, in place of
+/// `RestrictRealtime=` (the coordinator's ruling of 2026-12-30 on
+/// denialsall's review): a probe each unit runs as its own program -- the
+/// unit's `ExecStart=` replaced by a drop-in of the test's own in ada's
+/// runtime directory, so that it runs in the unit's sandbox and under its
+/// limits, as ada ([`PROBE`]) -- is refused `SCHED_FIFO`, `SCHED_RR` and
+/// `SCHED_DEADLINE`, each with `SCHED_RESET_ON_FORK` and without, by the
+/// kernel (`EPERM`), and is refused a realtime limit raised again (its hard
+/// limit 0, no `CAP_SYS_RESOURCE`): no filter answers, so no refusal is
+/// recorded, which the machine's judge holds as it stops. Its program
+/// replaced rather than a command added after it (`ExecStartPost=`): a
+/// person's manager cannot let a second process of a unit join the
+/// network and IPC namespaces of its first, and refuses to start it. The
+/// drop-ins are taken away after and the units started again as they
+/// ship, and then WirePlumber asks the grant for a raised nice level once,
+/// and PipeWire's servers none (their `nice.level` left at 20).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn a_sound_unit_s_own_process_is_refused_every_realtime_policy(seated: &Seated) {
+    let uid = seated.as_ada("id -u").trim().to_owned();
+    let before = seated.raised_nice_refused(&uid);
+    let units = SOUND_UNITS.join(" ");
+    let script = format!(
+        "cat > \"$XDG_RUNTIME_DIR/atomos-realtime-probe.pl\" <<'PROBE'\n{PROBE}PROBE\n\
+         for unit in {units}; do\n\
+         \x20 mkdir -p \"$XDG_RUNTIME_DIR/systemd/user/$unit.d\"\n\
+         \x20 printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/perl %%t/atomos-realtime-probe.pl\\nSyslogIdentifier={PROBED}-%%N\\n' \
+         > \"$XDG_RUNTIME_DIR/systemd/user/$unit.d/90-atomos-realtime-probe.conf\"\n\
+         done\n\
+         systemctl --user daemon-reload && systemctl --user stop {units} && \
+         for unit in {units}; do timeout {} systemctl --user start --wait $unit || exit 1; done",
+        Timeout::Answer.duration().as_secs()
+    );
+    seated.as_ada(&script);
+    let probed = seated.as_root(&format!(
+        "journalctl --sync && for unit in {units}; do journalctl -b -q --no-pager -o cat \
+         _UID={uid} SYSLOG_IDENTIFIER={PROBED}-${{unit%.service}} | grep -F '{PROBED} ' \
+         | sed \"s/^/$unit /\"; \
+         done"
+    ));
+    println!("{READ}: each sound unit's own process asking realtime\n{probed}");
+    seated.as_ada(&format!(
+        "rm \"$XDG_RUNTIME_DIR/atomos-realtime-probe.pl\" && for unit in {units}; do \
+         rm \"$XDG_RUNTIME_DIR/systemd/user/$unit.d/90-atomos-realtime-probe.conf\" && \
+         rmdir \"$XDG_RUNTIME_DIR/systemd/user/$unit.d\"; done && \
+         systemctl --user daemon-reload && systemctl --user restart {units}"
+    ));
+    let wireplumber = seated
+        .as_ada("systemctl --user show -p MainPID --value wireplumber.service")
+        .trim()
+        .to_owned();
+    // WirePlumber asks its nice level as module-rt loads, before it asks
+    // for a thread: its refusal said, the nice level's was said before.
+    seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
+        field(entry, "ATOMOS_REALTIME_PROCESS") == Some(wireplumber.as_str())
+    });
+    let asked = seated.raised_nice_refused(&uid) - before;
+    println!("{READ}: raised nice levels asked of the grant by one start of each: {asked}");
+    for unit in SOUND_UNITS {
+        for asked in [
+            "fifo",
+            "fifo|reset_on_fork",
+            "rr",
+            "rr|reset_on_fork",
+            "deadline",
+            "deadline|reset_on_fork",
+            "rlimit_rtprio=1",
+        ] {
+            let refused = format!("{unit} {PROBED} {asked} refused: Operation not permitted");
+            assert!(
+                probed.lines().any(|line| line == refused),
+                "{asked} not refused by the kernel in {unit}:\n{probed}"
+            );
+        }
+        let limit = format!("{unit} {PROBED} limit ");
+        let limits: Vec<Vec<&str>> = probed
+            .lines()
+            .filter_map(|line| line.strip_prefix(limit.as_str()))
+            .map(|line| line.split_whitespace().collect())
+            .collect();
+        assert!(
+            !limits.is_empty()
+                && limits
+                    .iter()
+                    .all(|words| words.get(3..5) == Some(&["0", "0"][..])),
+            "{unit}'s realtime limit, soft and hard:\n{probed}"
+        );
+    }
+    assert!(!probed.contains(" taken"), "{probed}");
+    assert_eq!(
+        asked,
+        1,
+        "WirePlumber alone asks it, once a start:\n{}",
+        seated.journal()
+    );
+}
+
 /// PipeWire and its server of PulseAudio's protocol, each started again
 /// in ada's session at the screen, ask for their data threads as they
 /// start and are granted: each such thread runs `SCHED_RR` within the
@@ -387,7 +540,15 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
 )]
 pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
     let uid = seated.as_ada("id -u").trim().to_owned();
+    let session_manager = || {
+        seated
+            .as_ada("systemctl --user show -p MainPID --value wireplumber.service")
+            .trim()
+            .to_owned()
+    };
     for unit in ["pipewire.service", "pipewire-pulse.service"] {
+        let nice = seated.raised_nice_refused(&uid);
+        let manager = session_manager();
         seated.as_ada(&format!("systemctl --user restart {unit}"));
         let pid: u32 = seated
             .as_ada(&format!("systemctl --user show -p MainPID --value {unit}"))
@@ -401,6 +562,23 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
                 && field(entry, "ATOMOS_REALTIME_ASKER") == Some("sound-server")
         });
         println!("{READ}: the grant's word to {unit}\n{granted:?}");
+        // Its nice level left as it is: asked, as module-rt loads, before
+        // any thread, and so said before the grant's word -- but by
+        // WirePlumber, where it was started again with PipeWire, once,
+        // said before its own word.
+        let started = session_manager();
+        let again = usize::from(started != manager);
+        if again == 1 {
+            seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
+                field(entry, "ATOMOS_REALTIME_PROCESS") == Some(started.as_str())
+            });
+        }
+        assert_eq!(
+            seated.raised_nice_refused(&uid),
+            nice + again,
+            "{unit} asked a raised nice level:\n{}",
+            seated.journal()
+        );
         let (_, threads, readout) = threads_of(seated, unit);
         let realtime: Vec<&Thread> = threads
             .iter()
@@ -449,6 +627,24 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
             && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
     });
     println!("{READ}: the grant's word to WirePlumber\n{refused:?}");
+    println!(
+        "{READ}: what the sound stack's module-rt said since the boot\n{}",
+        module_rt_said(seated, &uid)
+    );
+    println!("{READ}: the grant's journal\n{}", seated.journal());
+}
+
+/// What the sound services of the user `uid` said of realtime scheduling
+/// and their nice level since the boot -- `module-rt`'s lines -- read by
+/// root.
+fn module_rt_said(seated: &Seated, uid: &str) -> String {
+    seated.as_root(&format!(
+        "journalctl -b -q --no-pager -o short-monotonic _UID={uid} \
+         _SYSTEMD_USER_UNIT=pipewire.service + _UID={uid} \
+         _SYSTEMD_USER_UNIT=pipewire-pulse.service + _UID={uid} \
+         _SYSTEMD_USER_UNIT=wireplumber.service \
+         | grep -E 'mod\\.rt|RTKit|realtime|nice' || true"
+    ))
 }
 
 /// A process of ada's own that is not the sound server -- `busctl`, run by

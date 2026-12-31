@@ -125,7 +125,9 @@ and 300 MiB over the desktop without it.
    point stands: one realtime mechanism, answered on RealtimeKit's
    interface, for the sound server of the session in front of a seat alone,
    no RTKit daemon and no polkit, and `RestrictRealtime=yes` kept on the
-   sound services.)
+   sound services -- itself amended by 0253 on 2026-12-30: their realtime
+   limit of 0, `LimitRTPRIO=0`, in its place, the same wall set by the
+   kernel.)
 4. **Each sound service confined.** PipeWire's, WirePlumber's and the
    PulseAudio server's user units carry a drop-in with what a person's
    service manager can lay on a unit that the service lives with
@@ -145,7 +147,9 @@ and 300 MiB over the desktop without it.
    `UMask=0077`, their socket families, an empty network of its own for the
    two that speak unix sockets alone (all but WirePlumber, which hears udev
    over netlink), and `RestrictRealtime=yes`, so that no service takes
-   realtime scheduling for itself. The scores: 6.9 to 7.6 as Debian ships
+   realtime scheduling for itself (since 2026-12-30 a realtime limit of 0
+   in its place, [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md)'s
+   amendment of that day). The scores: 6.9 to 7.6 as Debian ships
    the user units, under 2.5 confined (measurement 0157). What a drop-in
    cannot close is the session's bus, `%t/bus`: through it the person's
    service manager still answers a service that asks it to start a unit,
