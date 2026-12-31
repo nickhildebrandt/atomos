@@ -702,7 +702,7 @@ mod tests {
     fn the_longest_identifier_kept_is_the_longest_the_search_writes() {
         assert_eq!(
             crate::provided::RESULT_ID_BYTES,
-            atomos_search::interface::IDENTIFIER_BYTES
+            atomos_search_interface::IDENTIFIER_BYTES
         );
     }
 

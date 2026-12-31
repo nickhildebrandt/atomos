@@ -1,0 +1,38 @@
+[package]
+name = "atomos-search-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the person's search service and those who ask it speak on the session bus (decisions 0205, 0262): its name, its object's description, GNOME Shell's search provider's calls read and answers made, Files asked to open what was found, and Find -- the names beneath a folder the index holds -- with the client Files asks it by"
+
+[package.metadata.atomos]
+domain = "desktop/session/search"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The session bus the service is asked on, through atomos's own client
+# (decision 0150): its messages, values and standard errors.
+atomos-dbus = { workspace = true }
+# Its name on the session bus and the interfaces it serves, and Files'
+# name, built from atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# A session bus of the test's own -- atomos's own broker, as the images
+# run it -- and a test's timeouts.
+atomos-testkit = { workspace = true }
+# Property tests over any question and answer of Find made and read back
+# (§7: every parser boundary); the afl target is
+# fuzz/targets/read_search_find.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::worker;
+use atomos_files_model::engine;
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -46,8 +47,6 @@ pub const SEARCH_TIME: Duration = Duration::from_secs(30);
 pub const SEARCH_RESULTS: usize = 10_000;
 /// How many hits a search hands the main thread at once.
 pub const SEARCH_BATCH: usize = 64;
-/// How many folders deep a search goes.
-pub const SEARCH_DEPTH: usize = 64;
 /// How long after a change the folder is read again: a burst of changes
 /// -- a copy writing many files -- is read once.
 pub const SETTLE: Duration = Duration::from_millis(250);
@@ -504,15 +503,16 @@ impl Browser {
         let bounds = SearchBounds {
             hidden: self.show_hidden(),
             results: SEARCH_RESULTS,
-            depth: SEARCH_DEPTH,
             deadline: Instant::now().checked_add(SEARCH_TIME),
         };
         let starred = starred_file();
         let stop = Arc::clone(&cancel);
+        let home = self.home();
+        let bus = engine::session_bus();
         let search = move |batches: &worker::Sender<Vec<(Read, bool)>>| {
             let kept = Starred::load(&starred).ok();
             let mut batch = Vec::new();
-            let outcome = search::search(&folder, &query, &bounds, &stop, &mut |hit: Hit| {
+            let mut found = |hit: Hit| {
                 let location = hit
                     .path
                     .parent()
@@ -522,7 +522,16 @@ impl Browser {
                 if batch.len() >= SEARCH_BATCH {
                     batches.send(marked(std::mem::take(&mut batch), kept.as_ref()));
                 }
-            });
+            };
+            let outcome = engine::searched(
+                &folder,
+                &home,
+                bus.as_deref().map_err(Clone::clone),
+                &query,
+                &bounds,
+                &stop,
+                &mut found,
+            );
             // A search cut short by its bounds says so; one cancelled is
             // no longer shown.
             let incomplete = matches!(

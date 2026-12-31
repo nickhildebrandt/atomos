@@ -7,7 +7,7 @@
 //! The thread that serves reads the bus and answers what needs no index
 //! at once -- `Introspect`, `Ping` (at every path, the connection's own),
 //! a result opened or the search launched by Files
-//! ([`crate::interface`]), a refusal -- and hands what does to
+//! (`atomos_search_interface::provider`), a refusal -- and hands what does to
 //! the thread that searches ([`crate::queries`]), each query with its
 //! place among its sender's, so that the bus is read while one is
 //! searched and a query typed over is given up; at most [`SEARCHES`] at
@@ -19,7 +19,9 @@
 //! A call to catch up ([`CATCH_UP`]) is handed to the follower
 //! ([`CatchingUp`]) and answered once it is met, at most [`CATCHING_UP`]
 //! of them waiting at once; the follower's word comes by a descriptor this
-//! thread waits on beside the bus too.
+//! thread waits on beside the bus too. A question of Files' search
+//! ([`FIND`]) is handed to the searcher as a query is, numbered among its
+//! sender's and bounded with them.
 
 use std::fs::File;
 use std::io::Write as _;
@@ -34,15 +36,16 @@ use atomos_dbus::message::{self, Flags, Kind, Message};
 use atomos_dbus::specified::{
     INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
 };
+use atomos_search_interface::provider::{self as interface, Call};
+use atomos_search_interface::{
+    CATCH_UP, FIND, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, NAME, OPEN_FILE, PATH, PEER,
+    SEARCH, Unmade, find,
+};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall_process::Errno;
 
 use crate::follower::CatchingUp;
 use crate::index::Index;
-use crate::interface::{
-    self, CATCH_UP, Call, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, NAME, OPEN_FILE, PATH,
-    PEER, SEARCH, Unmade,
-};
 use crate::provider;
 use crate::queries::{self, Asked, Generations, Job, Ticket};
 
@@ -246,6 +249,15 @@ impl Served<'_> {
                 UNKNOWN_METHOD,
                 &format!("the interface {standard} has no method {member}"),
             )?,
+            (Some(INDEX) | None, FIND) => {
+                // A body that does not decode is of no method's signature.
+                match find::read(call.body().unwrap_or(&[])) {
+                    Ok(asked) => return self.searched(call, Asked::Find(asked), quiet),
+                    Err(refused) => {
+                        Message::error(&call, refused.error_name(), &refused.to_string())?
+                    }
+                }
+            }
             (Some(INDEX), _) | (None, CATCH_UP) => {
                 let given = call.signature().to_string();
                 if member != CATCH_UP {
@@ -287,24 +299,9 @@ impl Served<'_> {
     /// description handed to the searcher, a result opened or the search
     /// launched by Files.
     fn asked(&mut self, call: Message, asked: Call, quiet: bool) -> Result<Option<Message>, Error> {
-        let sender = call.sender().map_or_default(ToString::to_string);
-        let searched = matches!(
-            asked,
-            Call::Initial { .. } | Call::Subsearch { .. } | Call::Metas { .. }
-        );
-        if searched && !quiet && self.searching >= SEARCHES {
-            let refused = Message::error(
-                &call,
-                LIMITS_EXCEEDED,
-                &format!("{SEARCHES} searches wait for their answers already"),
-            )?;
-            return Ok(Some(refused));
-        }
-        let (asked, ticket) = match asked {
-            Call::Initial { terms } | Call::Subsearch { terms } => {
-                (Asked::Results(terms), self.generations.ticket(&sender))
-            }
-            Call::Metas { identifiers } => (Asked::Metas(identifiers), Ticket::lasting()),
+        let asked = match asked {
+            Call::Initial { terms } | Call::Subsearch { terms } => Asked::Results(terms),
+            Call::Metas { identifiers } => Asked::Metas(identifiers),
             Call::Activate { identifier } => {
                 if let Err(malformed) = provider::read(&self.home, &identifier) {
                     let refused = Message::error(&call, INVALID_ARGS, &malformed.to_string())?;
@@ -320,9 +317,37 @@ impl Served<'_> {
                 return returned(&call, quiet);
             }
         };
+        self.searched(call, asked, quiet)
+    }
+
+    /// The call `call`, which asks `asked` of the index, handed to the
+    /// searcher -- a query, or a question of Files', numbered among its
+    /// sender's -- and refused where [`SEARCHES`] wait already; none where
+    /// it asks for no answer.
+    fn searched(
+        &mut self,
+        call: Message,
+        asked: Asked,
+        quiet: bool,
+    ) -> Result<Option<Message>, Error> {
         if quiet {
             return Ok(None);
         }
+        if self.searching >= SEARCHES {
+            let refused = Message::error(
+                &call,
+                LIMITS_EXCEEDED,
+                &format!("{SEARCHES} searches wait for their answers already"),
+            )?;
+            return Ok(Some(refused));
+        }
+        let ticket = match asked {
+            Asked::Results(_) | Asked::Find(_) => {
+                let sender = call.sender().map_or_default(ToString::to_string);
+                self.generations.ticket(&sender)
+            }
+            Asked::Metas(_) => Ticket::lasting(),
+        };
         let job = Job {
             call,
             asked,

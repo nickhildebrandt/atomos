@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use atomos_matching::Pattern;
 use atomos_search::names::{Kind, Names, ROOT};
-use atomos_search::provider::RESULTS;
+use atomos_search_interface::RESULTS;
 use atomos_statistics::{BudgetSequence, Level, Sample};
 use atomos_syscall_process::random::Seeded;
 
