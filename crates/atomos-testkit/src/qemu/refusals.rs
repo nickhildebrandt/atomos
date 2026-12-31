@@ -298,7 +298,15 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
         lines.push("the journal holds no line of the kernel's: it was not read".to_owned());
     }
     let first = read.records.iter().map(|record| record.stamp.serial).min();
-    let before = Console::read(said)
+    let console = Console::read(said);
+    // The level the kernel's records are printed at is the console's: a
+    // journal holds the kernel's lines of every level, and its banner only
+    // where journald read the kernel's log from its first line -- one that
+    // begins later holds none, and its records were not the less read
+    // (early_sealed's barrier breaker on 7b51f0c9407: its journal began
+    // after the banner the console showed).
+    read.banner |= console.banner;
+    let before = console
         .records
         .into_iter()
         .filter(|record| first.is_some_and(|first| record.stamp.serial < first));
@@ -661,6 +669,31 @@ mod tests {
         assert!(
             failed_in_the_journal(&late, &refused_before)[0]
                 .starts_with("refused, on the serial line")
+        );
+    }
+
+    /// Verifies: M4.97 (the journal's records are read whatever line of the
+    /// kernel's it begins at). Technique: partition over the banner (in
+    /// the journal; on the console alone; on neither). Oracle: the console,
+    /// which prints the kernel's banner and its audit records at one level.
+    #[test]
+    fn a_journal_begun_after_the_banner_the_console_showed_is_read() {
+        let first = kernel_s(FIRST) + &kernel_s(&status(2));
+        assert_eq!(
+            refused_nothing_in_the_journal(first.as_bytes(), BOOTED, WHY),
+            Ok(())
+        );
+        let refused = format!("{first}{}", kernel_s(DENIED));
+        assert!(
+            failed_in_the_journal(&refused, BOOTED)[0].starts_with("refused, on the serial line")
+        );
+        assert_eq!(
+            failed_in_the_journal(&first, ""),
+            vec![
+                "the console shows the kernel's lines and not its notices, which its audit \
+                 records are printed at (a loglevel below 6): no refusal on it could be read"
+                    .to_owned()
+            ]
         );
     }
 
