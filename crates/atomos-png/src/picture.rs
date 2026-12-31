@@ -11,15 +11,16 @@
 //! eight bits a sample, not interlaced, which is every picture of the
 //! workspace, and refuses every other with what it is: a palette, grey,
 //! fewer or more bits a sample, Adam7's interlacing (section 11.2.1). Its
-//! header is the first chunk, and it is judged before anything else is
-//! read: a picture wider or taller than its caller's bound is refused
-//! there, before a byte of its pixels is inflated, and its rows are then
-//! inflated by the one bounded decoder (roadmap M4.80) to exactly the
-//! bytes the header says they are, refused at the byte past them. Each
-//! row's filter is undone by PNG's five (section 9.2). A critical chunk
-//! such a picture has not is refused (section 5.4); an ancillary one is
-//! passed over, and so is what follows `IEND`, which no picture read here
-//! is published with: what [`encoded`] writes of it is its pixels alone.
+//! header is the first chunk, read as the one [`Header`] is, and it is
+//! judged before anything else is read: a picture wider or taller than its
+//! caller's bound is refused there, before a byte of its pixels is
+//! inflated, and its rows are then inflated by the one bounded decoder
+//! (roadmap M4.80) to exactly the bytes the header says they are, refused
+//! at the byte past them. Each row's filter is undone by PNG's five
+//! (section 9.2). A critical chunk such a picture has not is refused
+//! (section 5.4); an ancillary one is passed over, and so is what follows
+//! `IEND`, which no picture read here is published with: what [`encoded`]
+//! writes of it is its pixels alone.
 //!
 //! [`encoded`] writes a picture without its opacity where every pixel is
 //! opaque, its rows filtered six ways -- by each of PNG's five filters
@@ -46,21 +47,10 @@ use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Zlib;
 
-/// The widest and tallest a PNG may say it is: 2^31 - 1 pixels (section
-/// 11.2.1).
-pub const LARGEST: u32 = 0x7fff_ffff;
-
-/// The bytes of a header's data (section 11.2.1).
-const HEADER: usize = 13;
+use crate::{ColourType, Header, Interlace};
 
 /// Eight bits a sample, the one depth read and written.
 const DEPTH: u8 = 8;
-
-/// The colour type of RGB (section 11.2.1).
-const RGB: u8 = 2;
-
-/// The colour type of RGB with opacity (section 11.2.1).
-const RGB_AND_OPACITY: u8 = 6;
 
 /// The filters PNG has, numbered from 0 (section 9.2): None, Sub, Up,
 /// Average and Paeth.
@@ -84,34 +74,29 @@ pub enum Error {
     /// Its framing, which [`crate::read`] refused.
     #[error(transparent)]
     Framing(#[from] crate::Error),
-    /// No header of thirteen bytes as its first chunk.
-    #[error("has no header of 13 bytes as its first chunk")]
-    Header,
-    /// A compression or filter method PNG has not.
+    /// No header as its first chunk.
+    #[error("has no header as its first chunk")]
+    First,
+    /// A header PNG does not allow (section 11.2.1), or a picture to write
+    /// that none could say.
+    #[error(transparent)]
+    Header(#[from] crate::Malformed),
+    /// A depth, colour type or interlacing PNG has and not read here.
     #[error(
-        "names the compression method {compression} and the filter method {filter}, \
-         where PNG has method 0 of each alone"
-    )]
-    Methods {
-        /// The compression method it names.
-        compression: u8,
-        /// The filter method it names.
-        filter: u8,
-    },
-    /// A depth, colour type or interlacing not read here.
-    #[error(
-        "is {depth} bits a sample of the colour type {colour}, interlaced by the method \
-         {interlace}: only eight bits of RGB or RGB with opacity, not interlaced, are read"
+        "is {bit_depth} bits a sample of the colour type {}, interlaced by the method {}: only \
+         eight bits of RGB or RGB with opacity, not interlaced, are read",
+        .colour_type.code(),
+        .interlace.code()
     )]
     Unread {
         /// Its bits a sample.
-        depth: u8,
+        bit_depth: u8,
         /// Its colour type.
-        colour: u8,
-        /// Its interlace method.
-        interlace: u8,
+        colour_type: ColourType,
+        /// How its pixels are ordered.
+        interlace: Interlace,
     },
-    /// A size of no pixel, or past the bound.
+    /// A size past its caller's bound.
     #[error("is {width} by {height} pixels, where a picture is 1 to {largest} each way")]
     Size {
         /// Its width.
@@ -171,46 +156,36 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error::Framing`] for a framing [`crate::read`] refuses; then, in the
-/// order they are found, [`Error::Header`] where the first chunk is no
-/// header, [`Error::Methods`] and [`Error::Unread`] for what its header
-/// names, [`Error::Size`] for a size of no pixel or past `largest`,
-/// [`Error::Critical`] for a critical chunk other than the palette, the
-/// pixels and the end, [`Error::Inflated`] and [`Error::Rows`] where the
-/// pixels do not inflate to what the header says, and [`Error::Filter`]
-/// where a row names a filter PNG has not.
+/// order they are found, [`Error::First`] where the first chunk is no
+/// header, [`Error::Header`] for a header PNG does not allow,
+/// [`Error::Unread`] for one not read here, [`Error::Size`] for a size past
+/// `largest`, [`Error::Critical`] for a critical chunk other than the
+/// palette, the pixels and the end, [`Error::Inflated`] and [`Error::Rows`]
+/// where the pixels do not inflate to what the header says, and
+/// [`Error::Filter`] where a row names a filter PNG has not.
 pub fn read(png: &[u8], largest: u32) -> Result<Pixels, Error> {
     let mut chunks = crate::read(png)?;
-    let header = chunks
+    let first = chunks
         .next()
         .transpose()?
-        .filter(|chunk| &chunk.kind == b"IHDR" && chunk.data.len() == HEADER)
-        .ok_or(Error::Header)?
-        .data;
-    let number = |at: usize| {
-        u32::from_be_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
-    };
-    let (width, height) = (number(0), number(4));
-    let [depth, colour, compression, filter, interlace] =
-        [header[8], header[9], header[10], header[11], header[12]];
-    if (compression, filter) != (0, 0) {
-        return Err(Error::Methods {
-            compression,
-            filter,
-        });
-    }
-    let channels: usize = match (depth, colour, interlace) {
-        (DEPTH, RGB, 0) => 3,
-        (DEPTH, RGB_AND_OPACITY, 0) => 4,
+        .filter(|chunk| &chunk.kind == b"IHDR")
+        .ok_or(Error::First)?;
+    let header = Header::read(first.data)?;
+    let (bit_depth, colour_type, interlace) =
+        (header.bit_depth(), header.colour_type(), header.interlace());
+    let channels: usize = match (bit_depth, colour_type, interlace) {
+        (DEPTH, ColourType::Rgb, Interlace::None) => 3,
+        (DEPTH, ColourType::RgbAlpha, Interlace::None) => 4,
         _ => {
             return Err(Error::Unread {
-                depth,
-                colour,
+                bit_depth,
+                colour_type,
                 interlace,
             });
         }
     };
-    let largest = largest.min(LARGEST);
-    if !(1..=largest).contains(&width) || !(1..=largest).contains(&height) {
+    let (width, height) = (header.width(), header.height());
+    if width > largest || height > largest {
         return Err(Error::Size {
             width,
             height,
@@ -272,8 +247,9 @@ pub fn read(png: &[u8], largest: u32) -> Result<Pixels, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Size`] for a side of no pixel or past [`LARGEST`],
-/// [`Error::Unmatched`] for pixels fewer or more than the size says, and
+/// [`Error::Header`] for a side of no pixel or past
+/// [`Header::LARGEST_SIDE`], [`Error::Unmatched`] for pixels fewer or more
+/// than the size says, and
 /// [`Error::Deflated`] where zlib cannot deflate the rows.
 pub fn encoded(pixels: &Pixels) -> Result<Vec<u8>, Error> {
     let Pixels {
@@ -282,13 +258,16 @@ pub fn encoded(pixels: &Pixels) -> Result<Vec<u8>, Error> {
         rgba,
     } = pixels;
     let (width, height) = (*width, *height);
-    if !(1..=LARGEST).contains(&width) || !(1..=LARGEST).contains(&height) {
-        return Err(Error::Size {
-            width,
-            height,
-            largest: LARGEST,
-        });
-    }
+    // Its pixels four bytes each, whole: bytes past the last whole pixel
+    // are refused with the count below.
+    let (whole, _) = rgba.as_chunks::<4>();
+    let opaque = whole.iter().all(|&[.., opacity]| opacity == u8::MAX);
+    let colour_type = if opaque {
+        ColourType::Rgb
+    } else {
+        ColourType::RgbAlpha
+    };
+    let header = Header::new(width, height, DEPTH, colour_type, Interlace::None)?;
     if u64::try_from(rgba.len()).ok() != Some(u64::from(width) * u64::from(height) * 4) {
         return Err(Error::Unmatched {
             found: rgba.len(),
@@ -296,28 +275,20 @@ pub fn encoded(pixels: &Pixels) -> Result<Vec<u8>, Error> {
             height,
         });
     }
-    // Four bytes a pixel, whole, by the count above.
-    let (whole, _) = rgba.as_chunks::<4>();
-    let opaque = whole.iter().all(|&[.., opacity]| opacity == u8::MAX);
-    let (samples, channels, colour): (Cow<'_, [u8]>, usize, u8) = if opaque {
+    let (samples, channels): (Cow<'_, [u8]>, usize) = if opaque {
         let rgb = whole
             .iter()
             .flat_map(|&[red, green, blue, _]| [red, green, blue])
             .collect();
-        (Cow::Owned(rgb), 3, RGB)
+        (Cow::Owned(rgb), 3)
     } else {
-        (Cow::Borrowed(rgba), 4, RGB_AND_OPACITY)
+        (Cow::Borrowed(rgba), 4)
     };
     let stride = width as usize * channels;
     let compressed = smallest(&filtered(&samples, stride, channels))?;
-    let mut header = [0; HEADER];
-    header[..4].copy_from_slice(&width.to_be_bytes());
-    header[4..8].copy_from_slice(&height.to_be_bytes());
-    // Its depth and colour type; deflate, PNG's filters, no interlacing.
-    header[8..].copy_from_slice(&[DEPTH, colour, 0, 0, 0]);
     let mut png = crate::SIGNATURE.to_vec();
-    png.reserve(compressed.len() + 3 * crate::FRAMING + HEADER);
-    crate::frame(&mut png, *b"IHDR", &header);
+    png.reserve(compressed.len() + 3 * crate::FRAMING + Header::LENGTH);
+    png.extend(header.framed());
     for data in compressed.chunks(crate::LONGEST_CHUNK) {
         crate::frame(&mut png, *b"IDAT", data);
     }
@@ -494,10 +465,8 @@ mod tests {
     use atomos_archive_methods::Zlib;
     use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
 
-    use super::{
-        Error, LARGEST, Pixels, encoded, filtered, predictions, read, smallest, unfiltered,
-    };
-    use crate::{SIGNATURE, framed};
+    use super::{Error, Pixels, encoded, filtered, predictions, read, smallest, unfiltered};
+    use crate::{ColourType, Header, Interlace, Malformed, SIGNATURE, framed};
 
     /// A PNG of the chunks given, each framed with its length and CRC-32.
     fn file(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
@@ -520,13 +489,36 @@ mod tests {
         compressor.finish().expect("in memory")
     }
 
-    /// The header of a picture `width` by `height`, `depth` bits a sample
-    /// of the colour type `colour`, interlaced by `interlace`.
-    fn header(width: u32, height: u32, depth: u8, colour: u8, interlace: u8) -> Vec<u8> {
-        let mut header = width.to_be_bytes().to_vec();
-        header.extend(height.to_be_bytes());
-        header.extend([depth, colour, 0, 0, interlace]);
-        header
+    /// The header's bytes of a picture `width` by `height`, `bit_depth` bits
+    /// a sample of `colour_type`, its pixels ordered by `interlace`.
+    fn header(
+        width: u32,
+        height: u32,
+        bit_depth: u8,
+        colour_type: ColourType,
+        interlace: Interlace,
+    ) -> Vec<u8> {
+        Header::new(width, height, bit_depth, colour_type, interlace)
+            .expect("a header PNG allows")
+            .bytes()
+            .to_vec()
+    }
+
+    /// The header's bytes of eight bits of RGB `width` by `height`, not
+    /// interlaced.
+    fn rgb(width: u32, height: u32) -> Vec<u8> {
+        header(width, height, 8, ColourType::Rgb, Interlace::None)
+    }
+
+    /// The header of the PNG `png`, its first chunk.
+    fn first(png: &[u8]) -> Header {
+        let chunk = crate::read(png)
+            .expect("a PNG")
+            .next()
+            .expect("a chunk")
+            .expect("a chunk whole");
+        assert_eq!(&chunk.kind, b"IHDR", "the header first");
+        Header::read(chunk.data).expect("a header PNG allows")
     }
 
     /// A PNG of `header` and the rows `rows`, filtered already, deflated.
@@ -539,9 +531,9 @@ mod tests {
     }
 
     /// Verifies: M14.47. Technique: partition. Oracle: specification -- PNG
-    /// (W3C, third edition) section 11.2.1: the colour type 2 is RGB and 6
-    /// RGB with opacity, the byte after the header's depth; a picture read
-    /// back is the picture written.
+    /// (W3C, third edition) section 11.2.1: eight bits of the colour type
+    /// RGB, or RGB with opacity, not interlaced; a picture read back is the
+    /// picture written.
     #[test]
     fn a_picture_is_written_and_read_back_whole_with_or_without_its_opacity() {
         // Rows each of PNG's filters is the best for: flat, rising across,
@@ -564,15 +556,18 @@ mod tests {
         };
         let png = encoded(&opaque).expect("encoded");
         assert!(png.starts_with(&SIGNATURE), "a PNG");
-        assert_eq!(&png[12..16], b"IHDR", "the header first");
-        assert_eq!(png[24..29], [8, 2, 0, 0, 0], "eight bits of RGB");
+        assert_eq!(
+            first(&png),
+            Header::new(5, 6, 8, ColourType::Rgb, Interlace::None).expect("a header"),
+            "eight bits of RGB"
+        );
         assert_eq!(read(&png, 6).expect("read"), opaque);
         let mut clear = opaque;
         clear.rgba[3] = 0;
         let png = encoded(&clear).expect("encoded");
         assert_eq!(
-            png[24..29],
-            [8, 6, 0, 0, 0],
+            first(&png).colour_type(),
+            ColourType::RgbAlpha,
             "eight bits of RGB and opacity"
         );
         assert_eq!(read(&png, 6).expect("read"), clear);
@@ -595,7 +590,7 @@ mod tests {
         ];
         for rows in filtered {
             let png = file(&[
-                (b"IHDR", &header(2, 2, 8, 2, 0)),
+                (b"IHDR", &rgb(2, 2)),
                 (b"tEXt", b"kept\0aside"),
                 (b"IDAT", &deflated(&rows.concat())),
                 (b"IEND", &[]),
@@ -624,7 +619,10 @@ mod tests {
         let rows = deflated(&[1, 1, 2, 3, 4, 250, 251, 252, 253]);
         let (first, second) = rows.split_at(5);
         let mut png = file(&[
-            (b"IHDR", &header(2, 1, 8, 6, 0)),
+            (
+                b"IHDR",
+                &header(2, 1, 8, ColourType::RgbAlpha, Interlace::None),
+            ),
             (b"PLTE", &[0, 0, 0]),
             (b"IDAT", first),
             (b"IDAT", second),
@@ -637,46 +635,51 @@ mod tests {
         );
     }
 
-    /// Verifies: M14.47. Technique: partition. Oracle: specification -- PNG
-    /// section 11.2.1's allowed combinations of depth and colour type (grey
-    /// 1 to 16 bits, RGB 8 and 16, a palette 1 to 8, grey with opacity 8
-    /// and 16, RGB with opacity 8 and 16) and its interlace methods; every
-    /// one but eight-bit RGB and RGB with opacity, not interlaced, refused
-    /// by what it is, before its pixels are read.
+    /// Verifies: M14.47. Technique: partition (every header PNG allows but
+    /// for its sides). Oracle: specification -- PNG section 11.2.1's colour
+    /// types, each with every depth it allows, and its interlace methods;
+    /// every one but eight-bit RGB and RGB with opacity, not interlaced,
+    /// refused by what it is, before its pixels are read.
     #[test]
     fn every_depth_colour_type_and_interlacing_but_eight_bit_rgb_is_refused_by_what_it_is() {
-        let refused = [
-            (1, 0, 0),
-            (8, 0, 0),
-            (16, 0, 0),
-            (16, 2, 0),
-            (1, 3, 0),
-            (8, 3, 0),
-            (8, 4, 0),
-            (16, 6, 0),
-            (8, 2, 1),
-            (8, 6, 1),
-            (7, 2, 0),
-            (8, 5, 0),
-            (8, 2, 2),
-        ];
-        for (depth, colour, interlace) in refused {
-            // No pixel at all: the header alone refuses it.
-            let png = file(&[
-                (b"IHDR", &header(1, 1, depth, colour, interlace)),
-                (b"IEND", &[]),
-            ]);
-            let error = read(&png, 1).expect_err("refused");
-            assert!(
-                matches!(
-                    error,
-                    Error::Unread { depth: d, colour: c, interlace: i }
-                        if (d, c, i) == (depth, colour, interlace)
-                ),
-                "{depth} bits, colour type {colour}, interlace {interlace}"
-            );
+        let mut refused = 0;
+        for colour_type in ColourType::ALL {
+            for bit_depth in [1, 2, 4, 8, 16]
+                .into_iter()
+                .filter(|depth| colour_type.allows(*depth))
+            {
+                for interlace in [Interlace::None, Interlace::Adam7] {
+                    let read_here = bit_depth == 8
+                        && matches!(colour_type, ColourType::Rgb | ColourType::RgbAlpha)
+                        && interlace == Interlace::None;
+                    // No pixel at all: the header alone refuses it.
+                    let png = file(&[
+                        (b"IHDR", &header(1, 1, bit_depth, colour_type, interlace)),
+                        (b"IEND", &[]),
+                    ]);
+                    let error = read(&png, 1).expect_err("refused");
+                    let unread = matches!(
+                        error,
+                        Error::Unread { bit_depth: d, colour_type: c, interlace: i }
+                            if (d, c, i) == (bit_depth, colour_type, interlace)
+                    );
+                    assert_eq!(
+                        unread, !read_here,
+                        "{bit_depth} bits of {colour_type:?}, {interlace:?}"
+                    );
+                    refused += usize::from(unread);
+                }
+            }
         }
-        let png = file(&[(b"IHDR", &header(1, 1, 8, 3, 0)), (b"IEND", &[])]);
+        // Of the fifteen pairs of table 11.1, each either way interlaced.
+        assert_eq!(refused, 15 * 2 - 2);
+        let png = file(&[
+            (
+                b"IHDR",
+                &header(1, 1, 8, ColourType::Indexed, Interlace::None),
+            ),
+            (b"IEND", &[]),
+        ]);
         assert_eq!(
             read(&png, 1).expect_err("refused").to_string(),
             "is 8 bits a sample of the colour type 3, interlaced by the method 0: only eight \
@@ -686,18 +689,23 @@ mod tests {
 
     /// Verifies: M14.47. Technique: partition, boundary. Oracle:
     /// specification -- PNG section 5.2's signature, section 5.3's CRC-32,
-    /// section 5.6's header first, section 11.2.1's methods 0 and a size of
-    /// one pixel or more, section 5.4's critical chunks, section 9.2's five
+    /// section 5.6's header first, section 11.2.1's header as the one
+    /// [`Header`] refuses it -- its length, its methods 0 and a size of one
+    /// pixel or more --, section 5.4's critical chunks, section 9.2's five
     /// filters, and the rows exactly as many bytes as the header says; the
     /// caller's bound, judged from the header.
     #[test]
     fn a_file_that_is_no_such_picture_is_refused_by_why() {
         let pixel = deflated(&[0, 1, 2, 3]);
         let sound = |header: &[u8]| file(&[(b"IHDR", header), (b"IDAT", &pixel), (b"IEND", &[])]);
-        let mut summed = sound(&header(1, 1, 8, 2, 0));
+        let mut summed = sound(&rgb(1, 1));
         summed[29] ^= 1;
-        let mut methods = header(1, 1, 8, 2, 0);
+        // A header written and then broken, at its compression method and
+        // at its width.
+        let mut methods = rgb(1, 1);
         methods[10] = 1;
+        let mut empty = rgb(1, 1);
+        empty[..4].fill(0);
         // The unknown chunk after the signature, the header and the pixels.
         let unknown = 8 + (12 + 13) + (12 + pixel.len());
         let cases = [
@@ -711,11 +719,11 @@ mod tests {
             ),
             (
                 file(&[(b"IDAT", &pixel), (b"IEND", &[])]),
-                "has no header of 13 bytes as its first chunk".to_owned(),
+                "has no header as its first chunk".to_owned(),
             ),
             (
-                file(&[(b"IHDR", &[0; 12]), (b"IEND", &[])]),
-                "has no header of 13 bytes as its first chunk".to_owned(),
+                file(&[(b"IHDR", &rgb(1, 1)[..12]), (b"IEND", &[])]),
+                "has a header of 12 bytes, where PNG's is 13".to_owned(),
             ),
             (
                 sound(&methods),
@@ -724,16 +732,16 @@ mod tests {
                     .to_owned(),
             ),
             (
-                sound(&header(0, 1, 8, 2, 0)),
-                "is 0 by 1 pixels, where a picture is 1 to 4 each way".to_owned(),
+                sound(&empty),
+                "is 0 by 1 pixels, where a picture is 1 to 2147483647 each way".to_owned(),
             ),
             (
-                sound(&header(1, 5, 8, 2, 0)),
+                sound(&rgb(1, 5)),
                 "is 1 by 5 pixels, where a picture is 1 to 4 each way".to_owned(),
             ),
             (
                 file(&[
-                    (b"IHDR", &header(1, 1, 8, 2, 0)),
+                    (b"IHDR", &rgb(1, 1)),
                     (b"IDAT", &pixel),
                     (b"ABCD", &[]),
                     (b"IEND", &[]),
@@ -744,30 +752,34 @@ mod tests {
                 ),
             ),
             (
-                picture(&header(1, 1, 8, 2, 0), &[5, 1, 2, 3]),
+                picture(&rgb(1, 1), &[5, 1, 2, 3]),
                 "names the filter 5 for its row 0, which PNG has not".to_owned(),
             ),
             (
-                picture(&header(2, 1, 8, 2, 0), &[0, 1, 2, 3]),
+                picture(&rgb(2, 1), &[0, 1, 2, 3]),
                 "has 4 bytes of rows once inflated, where its header says 7".to_owned(),
             ),
         ];
         for (png, why) in cases {
             assert_eq!(read(&png, 4).expect_err("refused").to_string(), why);
         }
+        // A header PNG does not allow is the one header's refusal, handed on.
+        assert!(matches!(
+            read(&sound(&methods), 4),
+            Err(Error::Header(Malformed::Methods {
+                compression: 1,
+                filter: 0
+            }))
+        ));
         // Rows longer than the header says, refused at the byte past them,
         // and a stream that is no zlib: the bounded decoder's refusals.
         for (png, cause) in [
             (
-                picture(&header(1, 1, 8, 2, 0), &[0, 1, 2, 3, 4]),
+                picture(&rgb(1, 1), &[0, 1, 2, 3, 4]),
                 "the zlib stream decodes to more than the 4 bytes it may",
             ),
             (
-                file(&[
-                    (b"IHDR", &header(1, 1, 8, 2, 0)),
-                    (b"IDAT", b"no zlib"),
-                    (b"IEND", &[]),
-                ]),
+                file(&[(b"IHDR", &rgb(1, 1)), (b"IDAT", b"no zlib"), (b"IEND", &[])]),
                 "the zlib stream does not decode",
             ),
         ] {
@@ -795,7 +807,16 @@ mod tests {
         // for what the header says.
         let flood = deflated(&vec![0; 1 << 20]);
         let huge = file(&[
-            (b"IHDR", &header(LARGEST, LARGEST, 8, 6, 0)),
+            (
+                b"IHDR",
+                &header(
+                    Header::LARGEST_SIDE,
+                    Header::LARGEST_SIDE,
+                    8,
+                    ColourType::RgbAlpha,
+                    Interlace::None,
+                ),
+            ),
             (b"IDAT", &flood),
             (b"IEND", &[]),
         ]);
@@ -807,14 +828,17 @@ mod tests {
                 ..
             })
         ));
-        let beyond = file(&[(b"IHDR", &header(LARGEST + 1, 1, 8, 6, 0)), (b"IEND", &[])]);
+        // A header of the largest width, a pixel wider.
+        let mut wider = rgb(Header::LARGEST_SIDE, 1);
+        wider[..4].copy_from_slice(&(Header::LARGEST_SIDE + 1).to_be_bytes());
+        let beyond = file(&[(b"IHDR", &wider), (b"IEND", &[])]);
         assert_eq!(
             read(&beyond, u32::MAX).expect_err("refused").to_string(),
             "is 2147483648 by 1 pixels, where a picture is 1 to 2147483647 each way"
         );
         // A picture the bound takes is read past its header, where its
         // pixels inflate to fewer bytes than its header says.
-        let wide = picture(&header(8_192, 1, 8, 2, 0), &[0, 1, 2, 3]);
+        let wide = picture(&rgb(8_192, 1), &[0, 1, 2, 3]);
         assert!(
             matches!(read(&wide, 8_192), Err(Error::Rows { .. })),
             "judged by its pixels, not its size"
@@ -841,7 +865,7 @@ mod tests {
             ),
             (
                 1,
-                LARGEST + 1,
+                Header::LARGEST_SIDE + 1,
                 0,
                 "is 1 by 2147483648 pixels, where a picture is 1 to 2147483647 each way",
             ),
@@ -898,7 +922,7 @@ mod tests {
         fn any_picture_reads_back_whole_and_is_written_alike_twice(picture in any_picture()) {
             let png = encoded(&picture).expect("a PNG");
             prop_assert_eq!(encoded(&picture).expect("a PNG"), png.clone());
-            prop_assert_eq!(read(&png, LARGEST).expect("read"), picture.clone());
+            prop_assert_eq!(read(&png, Header::LARGEST_SIDE).expect("read"), picture.clone());
             let stride = picture.width as usize * 4;
             for way in filtered(&picture.rgba, stride, 4) {
                 prop_assert_eq!(unfiltered(&way, stride, 4).expect("undone"), picture.rgba.clone());

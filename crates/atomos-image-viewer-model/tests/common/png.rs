@@ -2,12 +2,12 @@
 
 //! PNG files of 8-bit RGBA pictures, written and read back, so that a
 //! golden picture is a file a person can look at (§5d rule 32). The
-//! reader reads what the writer writes -- one IDAT stream, filter 0 on
-//! every row -- and nothing else.
+//! reader is the one reader of atomos's own pictures,
+//! `atomos_png::picture::read`: eight bits of RGB or RGB with opacity, its
+//! header the one PNG header, its rows inflated by the one bounded decoder.
 
 use std::io::Write as _;
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Zlib;
 use atomos_image_viewer_model::picture::Picture;
@@ -49,30 +49,10 @@ pub(crate) fn read(png: &[u8]) -> Picture {
 }
 
 /// The picture of a PNG file [`written`] wrote; none where the bytes are
-/// not such a file -- a golden broken, or written by another writer -- so
-/// that such a golden is said to differ rather than read with a panic, and
-/// blessing writes it again.
+/// no picture of eight bits of RGB or RGB with opacity -- a golden broken,
+/// or written by another writer -- so that such a golden is said to differ
+/// rather than read with a panic, and blessing writes it again.
 pub(crate) fn readable(png: &[u8]) -> Option<Picture> {
-    if !png.starts_with(&SIGNATURE) {
-        return None;
-    }
-    let width = u32::from_be_bytes(png.get(16..20)?.try_into().ok()?);
-    let height = u32::from_be_bytes(png.get(20..24)?.try_into().ok()?);
-    let idat = png.windows(4).position(|window| window == b"IDAT")?;
-    let length = usize::try_from(u32::from_be_bytes(
-        png.get(idat.checked_sub(4)?..idat)?.try_into().ok()?,
-    ))
-    .ok()?;
-    let data = png.get(idat + 4..(idat + 4).checked_add(length)?)?;
-    let bounds = Bounds {
-        expanded_bytes: u64::MAX,
-        memory_bytes: PRESET_MEMORY,
-    };
-    let raw = decode(Zlib::default(), data, bounds).ok()?;
-    let row = usize::try_from(width).ok()?.checked_mul(4)?;
-    let pixels: Vec<u8> = raw
-        .chunks(row + 1)
-        .flat_map(|line| line.get(1..).unwrap_or_default().to_vec())
-        .collect();
-    Picture::new(width, height, pixels).ok()
+    let read = atomos_png::picture::read(png, atomos_png::Header::LARGEST_SIDE).ok()?;
+    Picture::new(read.width, read.height, read.rgba).ok()
 }

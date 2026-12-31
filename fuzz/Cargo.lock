@@ -3057,6 +3057,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-journal",
  "atomos-metadata",
+ "atomos-png",
  "atomos-programs",
  "atomos-syscall",
  "thiserror",

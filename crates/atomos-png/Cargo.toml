@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written"
+description = "The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; its header, one type that holds only what the format allows, read and written; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -33,6 +33,10 @@ thiserror = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The reference a header read is held to: the decoder that reads one
+# itself (decision 0235), beside the one reader (`tests:` of
+# ci/technologies.tsv).
+png = { workspace = true }
 # Chunks framed and read back, pictures written and read back, and any
 # bytes read without a panic (§7).
 proptest = { workspace = true }

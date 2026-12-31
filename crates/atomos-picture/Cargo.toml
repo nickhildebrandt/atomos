@@ -32,6 +32,9 @@ atomos-journal = { workspace = true }
 # The one metadata engine (decisions 0233 and 0315): the orientation it
 # reads in the helper, which the helper hands over and the client checks.
 atomos-metadata = { workspace = true }
+# PNG's signature, which a picture's format is told by, as the one reader
+# of a PNG's framing has it (decision 0251).
+atomos-png = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
