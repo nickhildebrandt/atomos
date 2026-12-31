@@ -90,6 +90,17 @@ const SERVED_TIME: &[&str] = &[
     "time:nts_served/voice",
 ];
 
+/// The leases' names held across the reload of the gateway's resolver,
+/// which atomos's own client, atomos-unbound-reload, does (decision 0076):
+/// the claim held in what `atomos test` said, its breaker refused.
+fn names_held_across_the_reload(said: &str) {
+    let reloader = atomos_programs::UNBOUND_RELOAD.name;
+    assert!(
+        said.contains("\u{2713} networks:lease_names_reloaded/private ["),
+        "the leases' names were not held across {reloader}'s reload:\n{said}"
+    );
+}
+
 #[test]
 fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
     // Q-144 from the command line: the gateway's image as it ships, handed to
@@ -148,6 +159,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         said.contains("Not asked  0"),
         "every claim was asked by one of the two:\n{said}"
     );
+    names_held_across_the_reload(&said);
     // And the operator's own tests from outside, asked on the prober's line
     // once the gateway had answered (Q-186).
     for test in [
