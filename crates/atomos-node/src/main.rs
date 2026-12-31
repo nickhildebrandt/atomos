@@ -10,7 +10,8 @@
 //! the ways out a lease numbers into what a tunnel carries
 //! ([`atomos_node::overlap::program`]); on a member of a site's cluster,
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
-//! and `atomos-node cluster-join` says how k3s joins
+//! and `atomos-node cluster-join` says how k3s joins, and `atomos-node
+//! cluster-founded` tells its pool's record that etcd is up
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
 //! its pods send from ([`atomos_node::pods`]). Its command line is read by
 //! its tree ([`atomos_node::command_line`]): it answers `--help` and
@@ -60,6 +61,7 @@ fn run(invocation: &Invocation) -> ExitCode {
             None,
         ),
         Some(Role::ClusterAuthorities) => cluster_authorities(),
+        Some(Role::ClusterFounded) => cluster_founded(),
         Some(Role::ClusterJoin(told)) => cluster_join(&told),
         Some(Role::ClusterPods(range, wait)) => cluster_pods(range, wait),
     }
@@ -78,6 +80,18 @@ fn cluster_authorities() -> ExitCode {
             (std::path::Path::new(DATA), std::path::Path::new(TOKEN)),
             &mut atomos_journal::Process,
         )
+    }))
+}
+
+/// The record of this member's pool told that k3s's etcd is up, by the
+/// pools' act on its founding socket.
+fn cluster_founded() -> ExitCode {
+    use atomos_pools_model::datasets::things::founding::SOCKET;
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    exit(last_words(&mut Systemd::default(), || {
+        atomos_node::cluster::recorded(std::path::Path::new(SOCKET), &mut atomos_journal::Process)
     }))
 }
 

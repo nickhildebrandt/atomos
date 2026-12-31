@@ -258,6 +258,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         || origin("sites.cluster"),
         |at| Origin::in_the_project("sites.cluster.advertised_on", Some(at)),
     );
+    // The report of the founding where the block writes it; until then the
+    // first member the block names, the founder.
+    let founded = cluster.founded_at.map_or_else(
+        || Origin::in_the_project("sites.cluster.machines", cluster.members_at),
+        |at| Origin::in_the_project("sites.cluster.founded", Some(at)),
+    );
     let name = config.name.value.host_name();
     vec![
         Expectation {
@@ -274,6 +280,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 needle: format!("{K3S_SHA256}  {K3S_PROGRAM}"),
             },
         },
+        founding(cluster, name, founded),
         Expectation {
             breaker: stopped(),
             id: "k3s:running".to_owned(),
@@ -1443,6 +1450,35 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
 }
 
 /// Every member of the site's block a voter of the cluster's etcd.
+/// Whether k3s's start may found the cluster, as the build planned it: the
+/// founder -- the first member, while no member has reported the cluster
+/// founded (`sites.cluster.founded`, D-20261225-0413-3) -- is started as
+/// `founder`, every other member and every member once it is reported as
+/// `member`, which never founds.
+fn founding(cluster: &Cluster, name: &str, origin: Origin) -> Expectation {
+    let role = if cluster.founder() == Some(name) {
+        "founder"
+    } else {
+        "member"
+    };
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Elsewhere,
+            "the unit is in the verified image, which nothing on the machine writes; the k3s \
+             module's tests show a version built after the founding plans no founder",
+        ),
+        id: "k3s:founding".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: ["systemctl", "show", "-P", "ExecStartPre", K3S_UNIT]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: format!("cluster-join {role}"),
+        },
+    }
+}
+
 fn voters(cluster: &Cluster, origin: Origin) -> Expectation {
     let members: Vec<&str> = cluster
         .members
@@ -1615,6 +1651,7 @@ mod tests {
             ids,
             [
                 "k3s:release",
+                "k3s:founding",
                 "k3s:running",
                 "k3s:ready",
                 "k3s:node",
@@ -2794,6 +2831,58 @@ mod tests {
         assert_eq!(asked, 14);
     }
 
+    /// Verifies: D-20261225-0413-3. Technique: decision table over the
+    /// report of the founding. Oracle: the coordinator's note of
+    /// 2026-12-30 13:55, decision 2 -- once a member reported the cluster
+    /// founded, the build plans no founder again.
+    #[test]
+    fn the_founder_is_claimed_started_as_one_until_the_founding_is_reported() {
+        let started_as = |beside: &str| {
+            let mut machines = crate::recommended::every(
+                &format!(
+                    "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
+                     machines: [node1]\n{beside}networks:\n  - name: lab\n    range: \
+                     10.9.1.0/24\n    internet: none\nmachines:\n  - name: node1\n    instances: one\n"
+                ),
+                &[
+                    "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  \
+                     - name: data\n    capacity: 8GiB\n    disks: 1\n    encrypted: true\nvault:\n  \
+                     unlock: hypervisor\nacknowledge:\n  - warning: pool-without-integrity\n    \
+                     subject: data\n    because: the hypervisor keeps the disk\n",
+                ],
+            )
+            .expect("one server assembles");
+            let claims = derive(&machines.remove(0));
+            let claim = claims
+                .iter()
+                .find(|claim| claim.id == "k3s:founding")
+                .expect("claimed");
+            match &claim.check {
+                Check::CommandOutputContains { argv, needle } => {
+                    assert_eq!(argv[..4], ["systemctl", "show", "-P", "ExecStartPre"]);
+                    (claim.origin.field.clone(), needle.clone())
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+        // Said of the founder the block names first, until the report,
+        // which it is said of from then on.
+        assert_eq!(
+            started_as(""),
+            (
+                "sites.cluster.machines".to_owned(),
+                "cluster-join founder".to_owned()
+            )
+        );
+        assert_eq!(
+            started_as("      founded: true\n"),
+            (
+                "sites.cluster.founded".to_owned(),
+                "cluster-join member".to_owned()
+            )
+        );
+    }
+
     #[test]
     fn the_scripts_ask_the_members_and_the_address() {
         let Check::CommandSucceeds { argv } = &super::voters(
@@ -2808,6 +2897,8 @@ mod tests {
                         address: String::new(),
                     })
                     .collect(),
+                founded: false,
+                founded_at: None,
                 address: "192.168.10.11".to_owned(),
                 entered: crate::error::Location { line: 9, column: 5 },
                 members_at: None,

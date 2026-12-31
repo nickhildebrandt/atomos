@@ -421,12 +421,22 @@ pub fn holding(name: &str) -> String {
 /// given to the pool as its record says, through `store`: used where it is
 /// there, made where the record never had it or a start cut short its
 /// creation, and said where it is lost, never made again ([module
-/// documentation](self)); what became of each, in `named`'s order. What
+/// documentation](self)); what became of each, in `named`'s order. Each of
+/// `things` -- `<dataset>#<thing>`, made by its own maker in one of `named`
+/// ([`things`]) -- is planned in the same write that plans its dataset,
+/// where the record never had the dataset: so a thing is planned only with
+/// what it lives in, and an entry absent beside a dataset made is a loss
+/// (the device vault's form, the coordinator's rulings of 2026-12-29). What
 /// is done is said in `told`, at the notice level for what is made and
 /// what is held, and at the error level for what is not right -- failing
 /// the act where a dataset could not be made or its record written, or the
 /// store not asked.
-pub fn given<S: Store>(store: &mut S, pool: &str, named: &[String], told: &mut Told) -> Vec<Given> {
+pub fn given<S: Store>(
+    store: &mut S,
+    pool: &str,
+    (named, things): (&[String], &[String]),
+    told: &mut Told,
+) -> Vec<Given> {
     let mut there = Vec::with_capacity(named.len());
     for name in named {
         match store.there(name) {
@@ -449,7 +459,7 @@ pub fn given<S: Store>(store: &mut S, pool: &str, named: &[String], told: &mut T
             .map(|is| if *is { Given::There } else { Given::Absent })
             .collect();
     };
-    let (mut given, planned, held) = judged((&record, named, &there), told);
+    let (mut given, planned, held) = judged((&record, named, &there), things, told);
     if planned != record && !written(store, (pool, &planned), told) {
         return given;
     }
@@ -528,10 +538,12 @@ fn recorded<S: Store>(store: &S, pool: &str, told: &mut Told) -> Option<Record> 
 /// What `record` makes of each of `named`, each `there` or not:
 /// what became of it so far, each said in `told` -- a dataset to make is
 /// absent until it is made --, the record with each dataset new to it
-/// planned, and which are held from being made: each below a dataset the
-/// pool lost, which would be made into its place.
+/// planned, each of `things` in it with it, and which are held from being
+/// made: each below a dataset the pool lost, which would be made into its
+/// place.
 fn judged(
     (record, named, there): (&Record, &[String], &[bool]),
+    things: &[String],
     told: &mut Told,
 ) -> (Vec<Given>, Record, Vec<bool>) {
     let mut planned = record.clone();
@@ -603,6 +615,13 @@ fn judged(
                     format!("making {name}: the image names it, and the pool never had it"),
                 );
                 planned.put(name, Stage::Planned);
+                for thing in things.iter().filter(|thing| {
+                    thing
+                        .split_once('#')
+                        .is_some_and(|(dataset, _)| dataset == name)
+                }) {
+                    planned.put(thing, Stage::Planned);
+                }
                 Given::Absent
             }
             (None, true) => {
