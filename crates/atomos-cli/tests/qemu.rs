@@ -1405,11 +1405,12 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // Broken, its supplicant is found stopped -- not started again by
     // NetworkManager's call on the bus while it is asked, which an
     // `activating` would say: NetworkManager asks for it again whenever it
-    // is gone.
+    // is gone. Said as testd says a unit's state, `<unit> is <active>
+    // (<sub>)` (`atomos-testd` units.rs).
     assert!(
         said.lines().any(|line| {
             line.contains("\u{2713} hardening:running/wpa_supplicant.service [")
-                && line.contains("ActiveState=inactive")
+                && line.contains("wpa_supplicant.service is inactive (")
         }),
         "the supplicant was not found stopped while broken:\n{said}"
     );
