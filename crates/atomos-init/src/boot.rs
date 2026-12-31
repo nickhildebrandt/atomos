@@ -138,7 +138,7 @@ pub enum Error {
     /// have looked like.
     #[error(
         "{UPPER_SIZE}={value}: {why}, where a share of memory such as 80% or a size such as \
-         4G, 512M, 1024K or a plain number of bytes is meant"
+         4GiB, 512MiB or 8GB is meant"
     )]
     Unsized {
         /// The value as written.
@@ -194,7 +194,7 @@ impl std::fmt::Display for Departure {
 }
 
 /// Why a value is no size of the upper layer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unsized {
     /// A share that is no whole number.
     #[error("not a whole percentage between 1 and 100")]
@@ -202,12 +202,11 @@ pub enum Unsized {
     /// A share outside 1 to 100.
     #[error("a share outside 1 to 100")]
     Share,
-    /// A size that is no number.
-    #[error("not a number")]
-    NotNumber,
-    /// More bytes than a number holds.
-    #[error("a size larger than any machine has memory")]
-    Huge,
+    /// A size that is no written size, as the one reader of a size a
+    /// person writes reads it: a bare `4G` among it, which could be 4 GiB
+    /// or 4 GB.
+    #[error(transparent)]
+    Unwritten(atomos_quantity_notation::size::Error),
     /// Nothing.
     #[error("a size of zero, which is a system that cannot write anything")]
     Zero,
@@ -331,7 +330,7 @@ pub fn text(bytes: &[u8]) -> String {
 /// not inside double quotes, with the quotes around a value -- or around the
 /// whole parameter -- taken off. Split at every space instead, a quoted value
 /// with atomos Setup's parameter in it would have been a start of Setup, and
-/// `atomos.upper_size="4G"` not a size.
+/// `atomos.upper_size="4GiB"` not a size.
 fn parameters(cmdline: &str) -> impl Iterator<Item = Parameter<'_>> {
     // What the kernel's `isspace` is among ASCII's characters, which is
     // one more than Rust's `is_ascii_whitespace`: the vertical tab.
@@ -406,7 +405,8 @@ pub fn asks_for_setup(cmdline: &str) -> bool {
     parameters(cmdline).last() == Some((SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)))
 }
 
-/// `80%`, or a byte count with an optional `K`, `M` or `G`.
+/// `80%`, or a size as a person writes it, read by the one reader of such a
+/// size: a whole number and its unit written out, `4GiB` or `4GB`.
 fn parse_size(value: &str) -> Result<UpperSize, Error> {
     let refuse = |why| {
         Err(Error::Unsized {
@@ -425,17 +425,9 @@ fn parse_size(value: &str) -> Result<UpperSize, Error> {
         return Ok(UpperSize::Percent(share));
     }
 
-    let (digits, scale) = match value.as_bytes().last() {
-        Some(b'K' | b'k') => (&value[..value.len() - 1], 1024),
-        Some(b'M' | b'm') => (&value[..value.len() - 1], 1024 * 1024),
-        Some(b'G' | b'g') => (&value[..value.len() - 1], 1024 * 1024 * 1024),
-        _ => (value, 1),
-    };
-    let Ok(count) = digits.parse::<u64>() else {
-        return refuse(Unsized::NotNumber);
-    };
-    let Some(bytes) = count.checked_mul(scale) else {
-        return refuse(Unsized::Huge);
+    let bytes = match atomos_quantity_notation::size::read(value) {
+        Ok(bytes) => bytes,
+        Err(error) => return refuse(Unsized::Unwritten(error)),
     };
     if bytes == 0 {
         return refuse(Unsized::Zero);
@@ -792,9 +784,11 @@ pub fn cannot_start(doing: &str, because: &str, next: &NextStep) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_quantity_notation::size;
+
     use super::{
-        DEFAULT_UPPER_SHARE, Departure, Error, Options, SETUP_PARAMETER, UpperSize, asks_for_setup,
-        read,
+        DEFAULT_UPPER_SHARE, Departure, Error, Options, SETUP_PARAMETER, Unsized, UpperSize,
+        asks_for_setup, read,
     };
 
     #[test]
@@ -838,12 +832,29 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
+        fn every_size_the_one_reader_takes_the_kernel_line_takes_as_the_same_bytes(
+            count in 0_u64..1 << 44,
+            unit in proptest::sample::select(&["B", "kB", "MB", "GB", "KiB", "MiB", "GiB", "TiB"][..]),
+        ) {
+            let written = format!("{count}{unit}");
+            let line = own(&format!("quiet atomos.upper_size={written} ro"));
+            match atomos_quantity_notation::size::read(&written) {
+                Ok(0) => proptest::prop_assert!(line.is_err(), "{written}"),
+                Ok(bytes) => proptest::prop_assert_eq!(
+                    line.ok().map(|options| options.upper_size),
+                    Some(UpperSize::Bytes(bytes))
+                ),
+                Err(_) => proptest::prop_assert!(line.is_err(), "{written}"),
+            }
+        }
+
+        #[test]
         fn any_command_line_is_read_without_a_panic(cmdline in "\\PC*") {
             // Whatever the bootloader was given: quotes left open, an `=`
             // first, a lone quote, anything. A refusal is an answer; a panic
             // in PID 1 is a machine that does not boot.
             let _ = read(&cmdline, &cmdline);
-            let _ = read("quiet atomos.upper_size=4G", &cmdline);
+            let _ = read("quiet atomos.upper_size=4GiB", &cmdline);
             let _ = asks_for_setup(&cmdline);
         }
 
@@ -1104,8 +1115,8 @@ mod tests {
         // `/proc/cmdline` keeps the quotes the kernel took off; a value
         // written in them is the same value.
         for cmdline in [
-            "quiet atomos.upper_size=\"4G\" ro",
-            "quiet \"atomos.upper_size=4G\" ro",
+            "quiet atomos.upper_size=\"4GiB\" ro",
+            "quiet \"atomos.upper_size=4GiB\" ro",
         ] {
             assert_eq!(
                 own(cmdline).unwrap().upper_size,
@@ -1151,7 +1162,7 @@ mod tests {
     fn the_size_named_with_nothing_after_it_is_refused() {
         let error = own("quiet atomos.upper_size ro").unwrap_err();
         assert!(
-            error.to_string().contains("not a number"),
+            error.to_string().contains("no whole number"),
             "{}",
             atomos_error::said(&error)
         );
@@ -1178,14 +1189,47 @@ mod tests {
             ("80%", UpperSize::Percent(80)),
             ("1%", UpperSize::Percent(1)),
             ("100%", UpperSize::Percent(100)),
-            ("4G", UpperSize::Bytes(4 * 1024 * 1024 * 1024)),
-            ("512M", UpperSize::Bytes(512 * 1024 * 1024)),
-            ("1024K", UpperSize::Bytes(1024 * 1024)),
-            ("65536", UpperSize::Bytes(65536)),
-            ("2g", UpperSize::Bytes(2 * 1024 * 1024 * 1024)),
+            ("4GiB", UpperSize::Bytes(4 * 1024 * 1024 * 1024)),
+            ("4GB", UpperSize::Bytes(4_000_000_000)),
+            ("512MiB", UpperSize::Bytes(512 * 1024 * 1024)),
+            ("1024KiB", UpperSize::Bytes(1024 * 1024)),
+            ("65536B", UpperSize::Bytes(65536)),
         ] {
             let options = own(&format!("quiet atomos.upper_size={written} ro")).unwrap();
             assert_eq!(options.upper_size, expected, "for {written}");
+        }
+    }
+
+    /// Verifies: REQ-BOOT-35. Technique: partition -- each bare letter of a
+    /// unit, either case: the breaker of a kernel line read by letters.
+    #[test]
+    fn a_bare_unit_letter_is_refused_naming_both_sizes_it_could_be() {
+        // `4G` was 4 GiB here once and is 4 GB to a disk's seller: the
+        // kernel's line takes neither, and the boot stops saying both.
+        for (written, both) in [
+            ("4G", "4GiB and 4GB"),
+            ("4g", "4GiB and 4GB"),
+            ("512M", "512MiB and 512MB"),
+            ("1024K", "1024KiB and 1024kB"),
+        ] {
+            let error = own(&format!("quiet atomos.upper_size={written} ro"))
+                .expect_err("a bare letter is no unit");
+            assert!(
+                matches!(
+                    error,
+                    Error::Unsized {
+                        why: Unsized::Unwritten(size::Error::BareLetter { .. }),
+                        ..
+                    }
+                ),
+                "{written}: {}",
+                atomos_error::said(&error)
+            );
+            assert!(
+                error.to_string().contains(both),
+                "{written}: {}",
+                atomos_error::said(&error)
+            );
         }
     }
 
@@ -1197,10 +1241,13 @@ mod tests {
             ("0%", "outside 1 to 100"),
             ("101%", "outside 1 to 100"),
             ("half%", "whole percentage"),
-            ("lots", "not a number"),
-            ("0", "size of zero"),
-            ("99999999999999999999G", "not a number"),
-            ("18014398509481984G", "larger than any machine"),
+            ("lots", "no whole number"),
+            ("0B", "size of zero"),
+            ("0GiB", "size of zero"),
+            ("65536", "no unit follows the number"),
+            ("4gib", "written in its own case: 4GiB"),
+            ("99999999999999999999GiB", "more bytes than"),
+            ("16EiB", "more bytes than"),
         ] {
             let error = own(&format!("atomos.upper_size={written}"))
                 .expect_err("a value that cannot mean anything");
@@ -1220,14 +1267,14 @@ mod tests {
     #[test]
     fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
         // A boot loader's Latin-1 in its own parameter leaves ours readable.
-        let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2G");
+        let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2GiB");
         let options = own(&cmdline).expect("ours are all there");
         assert_eq!(options.upper_size, UpperSize::Bytes(2 << 30));
         // In ours it is a wrong value, said as one; and Setup's start
         // appended after it is still seen, as a boot that failed sees it.
-        assert!(own(&super::text(b"atomos.upper_size=2\xe9G")).is_err());
+        assert!(own(&super::text(b"atomos.upper_size=2\xe9GiB")).is_err());
         assert!(asks_for_setup(&super::text(
-            b"atomos.upper_size=2\xe9G systemd.unit=atomos-setup.target"
+            b"atomos.upper_size=2\xe9GiB systemd.unit=atomos-setup.target"
         )));
     }
 
@@ -1442,7 +1489,7 @@ mod tests {
         // around the causes of atomos's own words, each with the step it
         // takes.
         let departed = read(IMAGE, "quiet splash").expect_err("not the image's");
-        let no_size = own("atomos.upper_size=0").expect_err("no size");
+        let no_size = own("atomos.upper_size=0B").expect_err("no size");
         let planted = own(IMAGE)
             .and_then(|options| options.laid(true))
             .expect_err("a test's parts under a product's line");
@@ -1475,7 +1522,7 @@ mod tests {
     fn a_later_value_wins_over_an_earlier_one() {
         // Which is how the kernel treats its own parameters, and how anyone
         // appending to a command line expects it to work.
-        let options = own("atomos.upper_size=50% atomos.upper_size=2G").unwrap();
+        let options = own("atomos.upper_size=50% atomos.upper_size=2GiB").unwrap();
         assert_eq!(options.upper_size, UpperSize::Bytes(2 * 1024 * 1024 * 1024));
     }
 

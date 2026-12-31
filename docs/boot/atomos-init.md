@@ -676,11 +676,11 @@ Read from the image's own command line ([above](#the-images-own-command-line)).
 
 | Parameter | Meaning |
 | --- | --- |
-| `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`50%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to half of the memory, below what the machine needs to run: filled with what does not compress, it leaves a machine of 1 GiB a hundred megabytes and every service running, where 80 % left it none ([measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
+| `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`50%`) or a size written out with its unit, as the one reader of a size reads it (`4GiB`, `512MiB`, `8GB`, `65536B`); a bare letter (`4G`) could be either kind of unit and is refused, the refusal naming both (`4GiB` and `4GB`). Defaults to half of the memory, below what the machine needs to run: filled with what does not compress, it leaves a machine of 1 GiB a hundred megabytes and every service running, where 80 % left it none ([measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
 
 It is read the way the kernel reads its own parameters, as atomos Setup's
 target is, not by splitting at
-every space: a value may be in double quotes (`atomos.upper_size="4G"`), and a
+every space: a value may be in double quotes (`atomos.upper_size="4GiB"`), and a
 quoted value of somebody else's that happens to end in
 `systemd.unit=atomos-setup.target` is that parameter's value and not a start
 of Setup. `/proc/cmdline` is the text

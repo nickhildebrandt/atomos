@@ -2811,6 +2811,7 @@ name = "atomos-quantity-notation"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "thiserror",
 ]
 
 [[package]]
