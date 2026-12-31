@@ -489,7 +489,7 @@ fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
 fn the_raise_runs_by_a_clock_set_skips_without_one_and_fails_unanswered() {
     use crate::floor::Clock;
     let today = "2026-12-25".parse().expect("a day");
-    let within = patience(true, atomos_image::floor::RAISE_CLOCK_PATIENCE);
+    let within = patience(true, atomos_version_floor::RAISE_CLOCK_PATIENCE);
     let (status, priority, _) = floor_clocked_judged(Ok(Clock::Synchronised(today)), within);
     assert_eq!((status, priority), (0, Priority::Info));
     let (status, priority, said) = floor_clocked_judged(Ok(Clock::Unsynchronised), within);
@@ -536,7 +536,7 @@ fn the_raise_runs_by_a_clock_set_skips_without_one_and_fails_unanswered() {
 /// decision's two and five minutes.
 #[test]
 fn a_clock_nothing_can_set_is_asked_once_and_one_that_can_waited_for() {
-    use atomos_image::floor::{CLOCK_PATIENCE, RAISE_CLOCK_PATIENCE};
+    use atomos_version_floor::{CLOCK_PATIENCE, RAISE_CLOCK_PATIENCE};
     for seconds in [CLOCK_PATIENCE, RAISE_CLOCK_PATIENCE] {
         assert_eq!(patience(true, seconds).as_secs(), u64::from(seconds));
         assert!(patience(false, seconds).is_zero());
@@ -928,9 +928,9 @@ fn a_version_not_held_is_said_by_the_message_of_its_cause() {
 fn a_raise_held_back_by_the_clock_is_said_while_it_is_outstanding_and_only_then() {
     use crate::floor::{Clock, Outstanding};
     let today: atomos_vault::administrator::Day = "2026-12-26".parse().expect("a day");
-    let first = atomos_image::floor::Floor { count: 1 };
-    let raised = atomos_image::floor::Floor {
-        count: atomos_image::floor::count(today.number()),
+    let first = atomos_version_floor::Floor { count: 1 };
+    let raised = atomos_version_floor::Floor {
+        count: atomos_version_floor::count(today.number()),
     };
     let running = "20261226t0800z";
     let held = |floor| move || Some((floor, running.to_owned()));

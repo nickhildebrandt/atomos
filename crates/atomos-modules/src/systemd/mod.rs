@@ -132,7 +132,7 @@ pub const ID: ModuleId = ModuleId::new("systemd-unit");
 /// listened on in them: the updates module's tests hold every socket its
 /// units listen on outside them, on every kind of machine.
 pub const KEPT_BY_THE_UPDATER: [&str; 3] = [
-    atomos_image::floor::DIRECTORY,
+    atomos_version_floor::DIRECTORY,
     atomos_hardware::inventory::RECORDED,
     atomos_brake::clock::DIRECTORY,
 ];

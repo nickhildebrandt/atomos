@@ -19,8 +19,8 @@
 //! Each judgement asks as long as decisions 0078 and 0098 let it wait
 //! ([`asked`]): the check of the minimum two minutes at most, and only
 //! where the version that runs is of a day before the minimum
-//! ([`atomos_image::floor::CLOCK_PATIENCE`]); the raise five
-//! ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`]); each push's writer, the
+//! ([`atomos_version_floor::CLOCK_PATIENCE`]); the raise five
+//! ([`atomos_version_floor::RAISE_CLOCK_PATIENCE`]); each push's writer, the
 //! velocity brake's passes and a person asking the brake once -- the
 //! service's first answer; and the check and the raise once too on a
 //! machine whose configuration gives nothing that can set its clock, whose
@@ -133,14 +133,14 @@ pub(crate) fn patience(settable: bool, seconds: u32) -> Duration {
 
 /// Whether something can set the machine's clock, as the word `clock` a
 /// unit hands the program says, the module having written it from the
-/// configuration ([`atomos_image::floor::SETTABLE`],
-/// [`atomos_image::floor::UNSETTABLE`]); none for a word it does not know,
+/// configuration ([`atomos_version_floor::SETTABLE`],
+/// [`atomos_version_floor::UNSETTABLE`]); none for a word it does not know,
 /// said with what it was `asked`: a unit that would wait, or warn, as the
 /// machine does not.
 pub(crate) fn settable_of(clock: &str, asked: &str) -> Option<bool> {
     match clock {
-        atomos_image::floor::SETTABLE => Some(true),
-        atomos_image::floor::UNSETTABLE => Some(false),
+        atomos_version_floor::SETTABLE => Some(true),
+        atomos_version_floor::UNSETTABLE => Some(false),
         _ => {
             say(
                 Priority::Error,
@@ -148,8 +148,8 @@ pub(crate) fn settable_of(clock: &str, asked: &str) -> Option<bool> {
                 format_args!(
                     "asked {asked} on a clock {clock:?}: it is `{}` or `{}`, as the module writes \
                      the unit",
-                    atomos_image::floor::SETTABLE,
-                    atomos_image::floor::UNSETTABLE
+                    atomos_version_floor::SETTABLE,
+                    atomos_version_floor::UNSETTABLE
                 ),
             );
             None

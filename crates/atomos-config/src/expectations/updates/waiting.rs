@@ -72,7 +72,7 @@ const BOUND: u32 = PATIENCE + 120 + ENDED + 30;
 
 /// The raise's condition that waits for the clock, where something can set
 /// it: the updater asking the time service itself (D-20261224-1329-4).
-const WAITING: [&str; 3] = ["floor", "clocked", atomos_image::floor::SETTABLE];
+const WAITING: [&str; 3] = ["floor", "clocked", atomos_version_floor::SETTABLE];
 
 /// The program that waits, as the kernel names its process: the updater's
 /// ([`PROGRAM`]), its directory left off.

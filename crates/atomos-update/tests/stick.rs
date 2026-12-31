@@ -392,7 +392,7 @@ fn installed_of(machine: &Machine) -> Installed {
         slots: laid.slots,
         good: SlotName::A,
         root_hash: RUNNING_ROOT,
-        floor: Ok(atomos_image::floor::Floor { count: 1 }),
+        floor: Ok(atomos_version_floor::Floor { count: 1 }),
         anchor: Err("not read".to_owned()),
         hardware: Ok(common::HARDWARE.clone()),
         sensed: Err(atomos_update::stick::UNSENSED.to_owned()),

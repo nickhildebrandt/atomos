@@ -178,6 +178,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-image | yes | yes | yes | yes |
 | atomos-pe | yes | yes | yes | yes |
 | atomos-initramfs | yes | yes | no -- one writer of a fixed format, its every field and its padding held by the unit and integration tests and read back by the kernel's own unpacking in the image's QEMU tests | no -- writes, reads nothing |
+| atomos-version-floor | yes | no -- names and the counter's day arithmetic, held through the public interface by its unit tests and by atomos-update's tests/floor.rs, which reads the minimum as the updater does | no -- the counter's bytes and the record's, the input that varies, are the fuzz target read_tpm_floor's; the day's arithmetic is held by known answers and its two ends | yes |
 | atomos-image-viewer-model | yes | yes | yes | yes |
 | atomos-metadata | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |

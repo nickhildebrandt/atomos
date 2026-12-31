@@ -1005,7 +1005,7 @@ fn trial_decided(machine: &Machine, by_a_failure: bool) -> Result<Option<&'stati
     let esp = Esp::at(&machine.esp());
     let passed = machine
         .floor_directory()
-        .join(atomos_image::floor::HELD)
+        .join(atomos_version_floor::HELD)
         .is_file();
     let trial = machine
         .counted()
@@ -1952,7 +1952,7 @@ fn floor_prepared(
     context: &Context,
     clock: &str,
     pass: Pass,
-) -> Result<(bool, atomos_image::floor::Floor, String), u8> {
+) -> Result<(bool, atomos_version_floor::Floor, String), u8> {
     let directory = machine.floor_directory();
     let unheld = match pass {
         Pass::Left => crate::kept::unheld(&directory),
@@ -1976,7 +1976,7 @@ fn floor_prepared(
     if pass == Pass::Left && floor_read(machine, context) != 0 {
         return Err(1);
     }
-    let held = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
+    let held = || -> Result<(atomos_version_floor::Floor, String), crate::machine::Error> {
         Ok((machine.floor()?, machine.version()?))
     };
     match held() {
@@ -1999,7 +1999,7 @@ fn floor_prepared(
 /// earlier day than the minimum, below it or under a minimum ahead of the
 /// clock ([`crate::floor::Error::Unsynchronised`]). There, and only there,
 /// the time service is asked, and followed two minutes at most
-/// ([`atomos_image::floor::CLOCK_PATIENCE`]) where `clock` says something
+/// ([`atomos_version_floor::CLOCK_PATIENCE`]) where `clock` says something
 /// can set the clock -- its first answer alone where nothing the machine
 /// reaches can -- and the version judged by the clock then; every other
 /// verdict is given at once, the clock never asked, so that a version's
@@ -2018,7 +2018,7 @@ fn floor_prepared(
 /// ([`Pass::Left`]), first takes away the pass an earlier run left
 /// ([`crate::kept::unheld`]) -- 1 where it cannot, said -- reads the TPM
 /// itself ([`floor_read`]), and leaves its pass
-/// ([`atomos_image::floor::HELD`], [`passed`]) on a passing verdict alone,
+/// ([`atomos_version_floor::HELD`], [`passed`]) on a passing verdict alone,
 /// which `boot-complete.target` asserts (roadmap M9.101). The raise's
 /// `floor held` ([`Pass::Untouched`]) judges what its own `floor raise`
 /// left, reading no TPM again, and touches no pass.
@@ -2040,7 +2040,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str, pass: Pass) -> 
     // the day the program began on: the check runs while the time service
     // may set the clock for the first time, and a day taken before that
     // step may be the firmware's, set back.
-    let patience = patience(settable, atomos_image::floor::CLOCK_PATIENCE);
+    let patience = patience(settable, atomos_version_floor::CLOCK_PATIENCE);
     let verdict = crate::floor::held(
         floor,
         &running,
@@ -2168,7 +2168,7 @@ fn passed(directory: &Path, running: &str, pass: Pass) -> u8 {
 /// The TPM read by [`floor_held`] before it judges: the minimum version's
 /// counter and the record of the last version marked good beside it, each
 /// held to the Name atomos defines it with ([`Kept`]) -- and what was read,
-/// or why not, left in [`atomos_image::floor::DIRECTORY`] for the check
+/// or why not, left in [`atomos_version_floor::DIRECTORY`] for the check
 /// itself, the writer and the reporter, which reach no TPM
 /// ([`crate::kept::left`]). Nothing is defined, counted or written: atomos
 /// Setup defined both and counted the counter as it installed the machine.
@@ -2183,7 +2183,7 @@ fn floor_read(machine: &Machine, context: &Context) -> u8 {
 /// [`crate::kept::left`]: 0, and 1 where it could not be, said.
 fn left_floor(
     machine: &Machine,
-    minimum: &Result<atomos_image::floor::Floor, Unkept>,
+    minimum: &Result<atomos_version_floor::Floor, Unkept>,
     proven: &Result<Proven, Unkept>,
 ) -> u8 {
     let directory = machine.floor_directory();
@@ -2323,7 +2323,7 @@ fn unmarked_said(
 /// set (decision 0078) -- the raise's condition, after `marked-good`: the
 /// time service followed until it says the clock is synchronised
 /// ([`Context::clock`]), five minutes at most
-/// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`]) where `clock` says
+/// ([`atomos_version_floor::RAISE_CLOCK_PATIENCE`]) where `clock` says
 /// something can set it, its first answer alone where nothing can
 /// ([`patience`]). 0 once it says so; 1 where it says nothing this machine
 /// reaches can set the clock or the time ran out, said, which skips the
@@ -2339,7 +2339,7 @@ fn floor_clocked(context: &Context, clock: &str) -> u8 {
     ) else {
         return 2;
     };
-    let within = patience(settable, atomos_image::floor::RAISE_CLOCK_PATIENCE);
+    let within = patience(settable, atomos_version_floor::RAISE_CLOCK_PATIENCE);
     let (status, priority, said) = floor_clocked_judged((context.clock)(context, within), within);
     crate::journal::clock_waited(priority, said);
     status
@@ -2383,8 +2383,8 @@ fn floor_clocked_judged(
 /// follows with the unit's `ExecStopPost=` too -- the raise said as
 /// outstanding, a warning ([`crate::floor::Outstanding`]) naming what makes
 /// it happen -- the clock as it comes where `clock` is
-/// [`atomos_image::floor::SETTABLE`], a time source in the configuration
-/// where it is [`atomos_image::floor::UNSETTABLE`], as the module writes
+/// [`atomos_version_floor::SETTABLE`], a time source in the configuration
+/// where it is [`atomos_version_floor::UNSETTABLE`], as the module writes
 /// the unit from the configuration -- where the time service does not say
 /// the clock is set, its first answer ([`clock_now`]), the version that
 /// runs is marked good, as the raise's
@@ -2420,7 +2420,7 @@ fn outstanding_judged(
     clock: Clock,
     settable: bool,
     marked_good: impl FnOnce() -> bool,
-    held: impl FnOnce() -> Option<(atomos_image::floor::Floor, String)>,
+    held: impl FnOnce() -> Option<(atomos_version_floor::Floor, String)>,
 ) -> Option<crate::floor::Outstanding> {
     if matches!(clock, Clock::Synchronised(_)) || !marked_good() {
         return None;
@@ -2506,7 +2506,7 @@ fn floor_raise(machine: &Machine, context: &Context) -> u8 {
                         target - floor.count
                     ),
                 );
-                atomos_image::floor::Floor { count }
+                atomos_version_floor::Floor { count }
             }
             Err(error) => {
                 crate::journal::minimum_not_raised(atomos_error::said(&error));

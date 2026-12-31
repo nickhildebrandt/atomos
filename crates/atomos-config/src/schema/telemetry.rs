@@ -433,7 +433,7 @@ pub const BRAKE: Provider = Provider {
     account: Account::Updater,
     reads: &[
         atomos_brake::clock::DIRECTORY,
-        atomos_image::floor::DIRECTORY,
+        atomos_version_floor::DIRECTORY,
     ],
     // `brake metrics` asks neither the time service nor the kernel whether
     // the clock is set: its unit reaches no socket, and it counts by the
