@@ -138,17 +138,16 @@ fn the_start_says_by_its_two_units_whether_a_device_vault_is_made_lost_or_not_kn
     assert_eq!(ask(&socket, decided::LOST), Ok("kept".to_owned()));
     assert_eq!(std::fs::read(&file).expect("as it was"), made);
     // Asking what is the gate's: refused, as any word but its own -- each
-    // within the word's length the keyring reads (a longer one is cut off
-    // unread, and its asker reset).
-    for question in [decided::KEPT, "forget", "give"] {
+    // within the word's length the keyring reads, and one longer refused.
+    let gate = "atomos-device-vault-record.service may not say";
+    for (question, why) in [
+        (decided::KEPT, gate),
+        ("forget", gate),
+        ("give", gate),
+        ("mmmmmmmmmmmmmmmm", "more than the 16 bytes"),
+    ] {
         let refused = ask(&socket, question).expect_err("refused");
-        assert!(
-            refused
-                .why
-                .contains("atomos-device-vault-record.service may not say"),
-            "{}",
-            refused.why
-        );
+        assert!(refused.why.contains(why), "{}", refused.why);
     }
     assert!(told(&status).is_empty(), "nothing changed, nothing told");
 

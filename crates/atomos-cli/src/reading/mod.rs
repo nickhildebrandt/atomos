@@ -48,6 +48,7 @@ use atomos_config::warnings::{Said, Warning};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_engine::variables::{Commands, StandIn};
 use atomos_output::{Output, Route, Summary};
+use atomos_syscall_process::bounded;
 
 use self::one::Unfilled;
 use self::waits::{not_run, standing_at, standing_in, waited};
@@ -680,14 +681,9 @@ pub(crate) fn remind(output: &Output, reminders: &[Warning]) {
 /// Whether the file `named` is a configuration -- text -- rather than an
 /// image, by what it begins with.
 fn configuration(named: &Path) -> Result<bool, Error> {
-    let mut start = Vec::with_capacity(crate::testing::LOOKED_AT);
-    std::fs::File::open(named)
-        .and_then(|file| {
-            std::io::Read::read_to_end(
-                &mut std::io::Read::take(file, crate::testing::LOOKED_AT as u64),
-                &mut start,
-            )
-        })
+    // Its beginning alone, the one bounded read's prefix.
+    let start = std::fs::File::open(named)
+        .and_then(|file| bounded::prefix(file, crate::testing::LOOKED_AT as u64))
         .with_context(|| format!("cannot read {}", named.display()))?;
     Ok(crate::testing::a_configuration(&start))
 }

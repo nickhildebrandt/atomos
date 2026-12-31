@@ -41,6 +41,7 @@ use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::sector::Size;
 use atomos_journal::message::test_setup::{TEST_SETUP_FAILED, TEST_SETUP_INDICES_DEFINED};
 use atomos_qemu::machine::{self, Forward, Network};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
@@ -429,13 +430,9 @@ impl Updated {
     /// machine's report alone. What answers is `atomos-update report`, in
     /// its own unit's sandbox, behind the receiver.
     pub(crate) fn report(&self, port: u16) -> atomos_update::report::Report {
-        use std::io::Read as _;
         let machine = self.slotted.machine();
         let mut tls = self.connected(port, &atomos_update::push::report_principal(machine));
-        let mut said = Vec::new();
-        (&mut tls)
-            .take(atomos_update::report::LARGEST + 1)
-            .read_to_end(&mut said)
+        let said = bounded::read(&mut tls, atomos_update::report::LARGEST)
             .expect("the report read to its end");
         tls.close();
         atomos_update::report::read(&said).unwrap_or_else(|why| {

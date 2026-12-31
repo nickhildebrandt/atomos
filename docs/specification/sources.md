@@ -1384,6 +1384,7 @@ entered by the block that adds it.
 | M3.364 | - | in force | REQ-CLI-284, REQ-CLI-285, REQ-CLI-286, REQ-CLI-287, REQ-CLI-288, REQ-CLI-289, REQ-CLI-292 |
 | M3.394 | - | in force | REQ-OUT-9 |
 | M3.400 | - | in force | REQ-CLI-295, REQ-CLI-296, REQ-VAULT-361 |
+| M3.403 | - | in force | REQ-FILE-11, REQ-FILE-12 |
 | M4.1 | - | in force | REQ-DEP-260, REQ-SIGN-1, REQ-SIGN-40 |
 | M4.2 | - | in force | REQ-DEP-261 |
 | M4.3 | amended 2026-12-23 | in force | REQ-SCAN-2, REQ-SCAN-3, REQ-SCAN-6, REQ-SCAN-8, REQ-SCAN-11, REQ-SCAN-14, REQ-SCAN-15, REQ-SCAN-21, REQ-SCAN-23, REQ-SCAN-103, REQ-SCAN-106 |

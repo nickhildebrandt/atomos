@@ -22,7 +22,7 @@
 //! [`Refusal::Cancelled`].
 
 use std::fs::File;
-use std::io::{self, Read as _};
+use std::io;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -33,6 +33,7 @@ use std::time::Duration;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::scanner::{Capabilities, Progress, Refusal, Request, Scanner};
 use atomos_json::{Map, Value};
+use atomos_syscall_process::bounded;
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::connection;
 use atomos_varlink::message::Call;
@@ -363,17 +364,16 @@ impl Scan {
         })
     }
 
-    /// A page's bytes, read from `pipe` to its end.
+    /// A page's bytes, read from `pipe` to its end through the one bounded
+    /// read (`atomos_syscall_process::bounded`), refused past
+    /// [`MAXIMUM_PAGE_BYTES`].
     fn read_page(&self, pipe: File) -> Result<Vec<u8>, Error> {
-        let mut bytes = Vec::new();
-        pipe.take(MAXIMUM_PAGE_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(Error::Page)?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAXIMUM_PAGE_BYTES {
-            return Err(Error::TooLong {
+        let bytes = bounded::read(pipe, MAXIMUM_PAGE_BYTES).map_err(|error| match error {
+            bounded::Error::Longer { .. } => Error::TooLong {
                 limit: MAXIMUM_PAGE_BYTES,
-            });
-        }
+            },
+            error @ bounded::Error::Unread { .. } => Error::Page(error.into()),
+        })?;
         if self.stopper.stopped() {
             return Err(Error::Answer(reply::Error::Refused(Refusal::Cancelled)));
         }

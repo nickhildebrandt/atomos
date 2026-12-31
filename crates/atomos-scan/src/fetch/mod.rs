@@ -43,6 +43,7 @@ use atomos_cache::Store;
 use atomos_cache::usage::Usage;
 use atomos_intake::chromiumdash::{self, Published};
 use atomos_security_documents::osv;
+use atomos_syscall_process::bounded;
 use serde::{Deserialize, Serialize};
 
 use self::arrival::{Received, Unreceived};
@@ -710,11 +711,10 @@ impl Keeper {
     pub fn releases(&self, taking: &Taking) -> Result<Releases, Error> {
         let (listed, taken) = self.read(&Feed::Chromium, taking, |taken| {
             let listed = document::parsed(&self.store, &taken.kept, Form::Json, |input| {
-                // One byte past the bound, so that a listing past it is
-                // refused as one, never read cut short.
-                let bound = u64::try_from(chromiumdash::MAX_LISTING + 1).unwrap_or(u64::MAX);
-                let mut bytes = Vec::new();
-                std::io::Read::read_to_end(&mut std::io::Read::take(input, bound), &mut bytes)?;
+                // Through the one bounded read, so that a listing past its
+                // bound is refused as one, never read cut short.
+                let bound = u64::try_from(chromiumdash::MAX_LISTING).unwrap_or(u64::MAX);
+                let bytes = bounded::read(input, bound).map_err(std::io::Error::from)?;
                 Ok::<_, Listing>(chromiumdash::read(&bytes, chromiumdash::STABLE_LINUX)?)
             })?;
             let newest = listed
