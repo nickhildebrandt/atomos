@@ -36,7 +36,7 @@
 use std::collections::{BTreeSet, BinaryHeap};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read as _};
+use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::bounded;
 
 use crate::messages::{self, Text};
 
@@ -311,7 +312,9 @@ pub(crate) fn hidden_in(directory: &OwnedFd) -> BTreeSet<OsString> {
 /// `open(2)` waits on until a writer comes, or a link to one (the port's
 /// D: GIO's `g_file_load_contents` follows the link and waits). None
 /// where it is not there, is a link, a pipe, a device, a socket or a
-/// folder, or does not read.
+/// folder, or does not read. Read as a prefix through the one bounded read
+/// (`atomos_syscall_process::bounded::prefix`): nothing past the bound is
+/// read.
 fn hidden_text(directory: &OwnedFd) -> Option<Vec<u8>> {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
     let opened = atomos_syscall::fs::openat(directory, HIDDEN_FILE, flags, Mode::empty());
@@ -319,9 +322,7 @@ fn hidden_text(directory: &OwnedFd) -> Option<Vec<u8>> {
     if !file.metadata().ok()?.is_file() {
         return None;
     }
-    let mut text = Vec::new();
-    file.take(LONGEST_HIDDEN_FILE).read_to_end(&mut text).ok()?;
-    Some(text)
+    bounded::prefix(file, LONGEST_HIDDEN_FILE).ok()
 }
 
 /// The names of the entries of the folder `directory` is open on, at

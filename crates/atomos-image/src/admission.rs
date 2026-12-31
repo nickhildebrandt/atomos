@@ -30,6 +30,8 @@
 
 use std::path::Path;
 
+use atomos_syscall_process::bounded;
+
 use crate::signed_data::{self, Unvouched, Vouching};
 use crate::uki::{self, Section};
 
@@ -39,8 +41,9 @@ use crate::uki::{self, Section};
 /// with.
 pub const SIGNERS: &str = "/usr/lib/atomos/secure-boot-db.pem";
 
-/// The most bytes the certificates are read up to: a few certificates in
-/// PEM are a few kilobytes.
+/// The most bytes the certificates are read to, through the one bounded
+/// read (`atomos_syscall_process::bounded`): a few certificates in PEM are
+/// a few kilobytes.
 const LARGEST: u64 = 1 << 20;
 
 /// Why the certificates the running image names were not read.
@@ -83,21 +86,17 @@ pub enum Unread {
 /// [`Unread`]: the file not read, past a mebibyte, or naming no
 /// certificate believed.
 pub fn signers(root: &Path) -> Result<Vouching, Unread> {
-    use std::io::Read as _;
     let path = root.join(SIGNERS.trim_start_matches('/'));
-    let unread = |source| Unread::Read {
-        path: path.clone(),
-        source,
-    };
-    let mut text = String::new();
-    std::fs::File::open(&path)
-        .map_err(unread)?
-        .take(LARGEST + 1)
-        .read_to_string(&mut text)
-        .map_err(unread)?;
-    if text.len() as u64 > LARGEST {
-        return Err(Unread::TooLarge { path });
-    }
+    let text = bounded::read_file_text(&path, LARGEST).map_err(|error| match error {
+        bounded::Unreadable::Read(bounded::Error::Longer { .. }) => {
+            Unread::TooLarge { path: path.clone() }
+        }
+        bounded::Unreadable::Read(bounded::Error::Unread { .. })
+        | bounded::Unreadable::NoText { .. } => Unread::Read {
+            path: path.clone(),
+            source: error.into(),
+        },
+    })?;
     Vouching::read_pem(&text).map_err(|source| Unread::Unbelieved { path, source })
 }
 

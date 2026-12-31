@@ -428,8 +428,8 @@ fn the_studio_s_files_are_its_approved_copies() {
 
 /// Verifies: REQ-APPOBS-5, REQ-APPOBS-6. Technique: partition. Oracle: specification.
 /// What a dashboard's file can be on the disk. Decision 0278 section 7: a file the check refuses is
-/// refused at its YAML line and its JSON path, a file that is not there at its line, and two files
-/// of one title in one folder at the second.
+/// refused at its YAML line and its JSON path, a file that is not there or larger than a dashboard
+/// may take at its line, and two files of one title in one folder at the second.
 #[test]
 fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
     let directory =
@@ -456,6 +456,11 @@ fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
     // A directory of the name, which is no file to read.
     std::fs::create_dir(directory.path().join("folder.json"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // One byte more than a dashboard may take, refused as it is read.
+    let largest = u64::try_from(atomos_grafana::checked::LARGEST).unwrap_or(u64::MAX);
+    std::fs::File::create(directory.path().join("large.json"))
+        .and_then(|file| file.set_len(largest + 1))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let cases = [
         (
             "canvas.json",
@@ -467,6 +472,10 @@ fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
             "outside the directory of the file that names it",
         ),
         ("folder.json", "it is no regular file"),
+        (
+            "large.json",
+            "large.json: the source holds more than the 4194304 bytes it is read to",
+        ),
         (
             "first.json, second.json",
             "second.json: \"Same\", the title of first.json too",

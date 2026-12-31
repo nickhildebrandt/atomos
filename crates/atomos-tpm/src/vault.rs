@@ -43,11 +43,12 @@
 //! walking a session through the moment's steps. The secret never leaves
 //! the process that opened it.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{KeyPair, Kind, ObjectPublic, Sealing, Tpm, attribute};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{self, Attributes, Existing, Name};
 
 use crate::Error;
@@ -307,22 +308,26 @@ pub fn found(places: &[PathBuf]) -> Found {
     found
 }
 
-/// The seal at `place`, or why there is none that reads: opened as a
-/// vault's file is, through no link at its name and without waiting, and
-/// held to being a regular file, as its one writer ([`put`]) makes it.
+/// The seal at `place`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`), or why there is none that reads:
+/// opened as a vault's file is, through no link at its name and without
+/// waiting, and held to being a regular file, as its one writer ([`put`])
+/// makes it.
 fn read(place: &Path) -> Result<Sealed, Lack> {
     let file = match atomos_syscall_process::file::regular(place) {
         Ok(file) => file,
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Err(Lack::Absent),
         Err(why) => return Err(Lack::Unread(atomos_error::said(&why))),
     };
-    let mut bytes = Vec::new();
-    file.take(LARGEST as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|why| Lack::Unread(atomos_error::said(&why)))?;
-    if bytes.len() > LARGEST {
-        return Err(Lack::Large);
-    }
+    let bytes = match bounded::read(file, LARGEST as u64) {
+        Ok(bytes) => bytes,
+        Err(bounded::Error::Longer { .. }) => return Err(Lack::Large),
+        Err(why) => {
+            return Err(Lack::Unread(atomos_error::said(&std::io::Error::from(
+                why.at(place),
+            ))));
+        }
+    };
     Sealed::read(&bytes).map_err(|why| Lack::Damaged(why.to_string()))
 }
 

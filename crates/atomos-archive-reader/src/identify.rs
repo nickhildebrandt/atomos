@@ -11,6 +11,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 use atomos_archive_decoder::Encoding;
 use atomos_archive_manager_model::format::{Compression, Container, Format};
+use atomos_syscall_process::bounded;
 
 use crate::decoding;
 
@@ -26,7 +27,7 @@ pub(crate) fn identified(
     named: Option<Format>,
 ) -> Result<Option<Format>, io::Error> {
     source.seek(SeekFrom::Start(0))?;
-    let head = first_block(&mut *source)?;
+    let head = bounded::prefix(&mut *source, BLOCK_BYTES)?;
     let tar = |block: &[u8]| {
         is_tar(block)
             || (is_end(block) && named.is_some_and(|format| format.container == Container::Tar))
@@ -52,11 +53,10 @@ pub(crate) fn identified(
         },
     };
     source.seek(SeekFrom::Start(0))?;
-    let decoded = first_block(decoding::decoder(
-        compression,
-        &mut *source,
-        decoding::STREAMED,
-    ))?;
+    let decoded = bounded::prefix(
+        decoding::decoder(compression, &mut *source, decoding::STREAMED),
+        BLOCK_BYTES,
+    )?;
     source.seek(SeekFrom::Start(0))?;
     let container = if tar(&decoded) {
         Container::Tar
@@ -67,15 +67,6 @@ pub(crate) fn identified(
         container,
         compression,
     }))
-}
-
-/// The first block of a stream, or all of it where it is shorter.
-fn first_block(reader: impl Read) -> Result<Vec<u8>, io::Error> {
-    let mut block = Vec::with_capacity(BLOCK);
-    reader
-        .take(u64::try_from(BLOCK).unwrap_or(u64::MAX))
-        .read_to_end(&mut block)?;
-    Ok(block)
 }
 
 /// The compression the first bytes of a stream say, by atomos's one table
@@ -111,6 +102,11 @@ fn is_zip(head: &[u8]) -> bool {
 
 /// The size of a tar header block.
 const BLOCK: usize = 512;
+
+/// [`BLOCK`] as a read's bound: the first block of a stream, or all of it
+/// where it is shorter, is read as a prefix
+/// (`atomos_syscall_process::bounded::prefix`), nothing past it.
+const BLOCK_BYTES: u64 = BLOCK as u64;
 
 /// Whether `block`, the first 512 bytes of a stream, is all zero: the end
 /// of a tar archive, which in an archive holding nothing comes first.

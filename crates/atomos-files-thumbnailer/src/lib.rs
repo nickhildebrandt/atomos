@@ -44,6 +44,7 @@ use atomos_files_thumbnailer_interface::{
     Answer, MAXIMUM_IMAGE_BYTES, MAXIMUM_PIXELS, REQUEST_LENGTH, Refusal, Request, Thumbnail,
 };
 use atomos_metadata::{Orientation, Record};
+use atomos_syscall_process::bounded;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::options::DecoderOptions;
@@ -177,21 +178,17 @@ pub fn thumbnail(image: &mut impl Read, size: u32) -> Answer {
 
 /// The thumbnail of `image` whose longest side is at most `size` pixels:
 /// its format told by its first bytes, then all of it read, up to
-/// [`MAXIMUM_IMAGE_BYTES`], and [`decode`]d.
+/// [`MAXIMUM_IMAGE_BYTES`], and [`decode`]d -- both reads through the one
+/// bounded read (`atomos_syscall_process::bounded`), the first a prefix.
 fn made(image: &mut impl Read, size: u32) -> Result<Thumbnail, Refusal> {
-    let mut bytes = Vec::new();
-    image
-        .take(SIGNATURE)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Refusal::Unreadable)?;
+    let mut bytes = bounded::prefix(&mut *image, SIGNATURE).map_err(|_| Refusal::Unreadable)?;
     format(&bytes).ok_or(Refusal::Unsupported)?;
-    image
-        .take(MAXIMUM_IMAGE_BYTES + 1 - SIGNATURE)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Refusal::Unreadable)?;
-    if u64::try_from(bytes.len()).map_or(true, |length| length > MAXIMUM_IMAGE_BYTES) {
-        return Err(Refusal::TooLarge);
-    }
+    let most = MAXIMUM_IMAGE_BYTES - SIGNATURE;
+    let rest = bounded::read(image, most).map_err(|error| match error {
+        bounded::Error::Longer { .. } => Refusal::TooLarge,
+        bounded::Error::Unread { .. } => Refusal::Unreadable,
+    })?;
+    bytes.extend_from_slice(&rest);
     decode(&bytes, size)
 }
 

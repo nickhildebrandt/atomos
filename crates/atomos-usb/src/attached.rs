@@ -12,14 +12,16 @@
 //! configuration that is active, and the strings it names itself by.
 //!
 //! Nothing is opened but sysfs's own files, which every user may read: a
-//! list needs no right to a device. Each file is read up to a bound -- a
-//! device's strings at most [`MOST_TEXT`] bytes, its descriptors at most
-//! [`MOST_DESCRIPTORS`] -- and a device whose files do not read is passed
-//! over with why, never guessed at: a device unplugged while it is listed
-//! is one of them.
+//! list needs no right to a device. Each file is read whole through the
+//! one bounded read (`atomos_syscall_process::bounded`) and refused past
+//! its bound -- a device's strings at most [`MOST_TEXT`] bytes, its
+//! descriptors at most [`MOST_DESCRIPTORS`] -- and a device whose files do
+//! not read is passed over with why, never guessed at: a device unplugged
+//! while it is listed is one of them.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::bounded;
 
 use crate::descriptor::{self, Device};
 
@@ -127,24 +129,13 @@ pub fn listed(sysfs: &Path) -> (Vec<Attached>, Vec<Unread>) {
 /// The device whose directory is `directory`.
 fn device(port: &str, directory: &Path) -> Result<Attached, Unread> {
     let read = |file: &'static str, most: u64| -> Result<Option<Vec<u8>>, Unread> {
-        match std::fs::File::open(directory.join(file)) {
-            Ok(opened) => {
-                let mut bytes = Vec::new();
-                opened
-                    .take(most)
-                    .read_to_end(&mut bytes)
-                    .map_err(|source| Unread::File {
-                        port: port.to_owned(),
-                        file,
-                        source,
-                    })?;
-                Ok(Some(bytes))
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(source) => Err(Unread::File {
+        match bounded::read_file(&directory.join(file), most) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == Some(std::io::ErrorKind::NotFound) => Ok(None),
+            Err(error) => Err(Unread::File {
                 port: port.to_owned(),
                 file,
-                source,
+                source: error.into(),
             }),
         }
     };
