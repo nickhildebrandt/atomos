@@ -108,13 +108,11 @@ impl Legacy for WireGuard {
             crate::limits::INSTALLS,
         );
         // `ping` where the machine is an end of a link, and nothing to
-        // install for an access alone. Into the key, as whether the machine
-        // is an end of a link is no input of its own: the run installs what
-        // the step declared.
+        // install for an access alone.
         let step = if config.links.is_empty() {
-            step.with("packages", "")
+            step
         } else {
-            apt::installing(step, [PING]).with("packages", PING)
+            apt::installing(step, [PING])
         };
         Ok(vec![
             step.declared(declared.0, declared.1)

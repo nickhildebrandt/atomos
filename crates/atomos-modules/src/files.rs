@@ -118,9 +118,9 @@ impl Legacy for Files {
                         ),
                     )
                     .with("recursive", file.is_recursive().to_string());
-                // Only when it says so, so that every other copy keeps its key.
+                // Only when it says so: what a copy takes over is in its key.
                 let step = if file.replaces_atomos() {
-                    step.with("replaces atomos", "true").taking_over(to)
+                    step.taking_over(to)
                 } else {
                     step
                 };

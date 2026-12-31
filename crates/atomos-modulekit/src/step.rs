@@ -26,9 +26,8 @@ use crate::sources::{Kind, Need};
 /// Where the configuration asked for a step, so that a step that fails can say
 /// which line to look at (§6).
 ///
-/// Not part of what the step is: the same work asked for from another line is
-/// the same work, and moving a block in the file is no reason to do it again.
-/// So [`Step::canonical`], which the cache key is computed over, leaves it out.
+/// Which fields of a step its key holds, and why it leaves each other out,
+/// [`Step::canonical`] says in one place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
     /// The field, as a configuration writes it: `services`, `locale`.
@@ -64,8 +63,7 @@ pub struct Step {
     pub summary: String,
 
     /// How long it may take before the build ends it (decision 0051): the
-    /// step's own, as there is no default. Not part of the key: how long
-    /// work may take does not decide what it produces.
+    /// step's own, as there is no default.
     pub limit: Limit,
 
     /// Everything that decides the result, sorted by key.
@@ -93,15 +91,13 @@ pub struct Step {
     /// Paths this step may write although another module wrote them first,
     /// because the configuration says so in so many words (Q-099). One file
     /// has one writer (§11c), and these are its only exceptions: written down
-    /// in the configuration, never on a command line, and part of the key
-    /// through the input that says so.
+    /// in the configuration, never on a command line.
     pub takes_over: Vec<String>,
 
     /// What this step reads in the image (Q-106), or nothing declared, which
     /// is taken as everything. The order steps run in is worked out from this
     /// and [`Step::writes`], and both are checked when the step runs
-    /// ([`crate::effects`]). Not part of the key: it describes what the
-    /// module's code does, and that code is in the epoch.
+    /// ([`crate::effects`]).
     pub reads: Option<Places>,
 
     /// What this step writes in the image -- everything, for a step that runs
@@ -113,16 +109,13 @@ pub struct Step {
     /// Nothing for a step that runs none -- and a program a step without
     /// one runs is refused, so that no run is without its bound. Declared
     /// by the step itself ([`Step::bounded`]); grown by the engine for what
-    /// the step installs, as its limit is. Not part of the key: how much
-    /// work may write does not decide what it produces.
+    /// the step installs, as its limit is.
     pub room: Option<Room>,
 
     /// The Debian packages this step installs, by name (Q-090). Every name of
     /// every step is looked up in the archive's signed index before any step
     /// runs, so that a typo is refused together with every other one, before
-    /// half a system is installed. Not part of the key: a name is either in
-    /// the step's inputs or in its module's code, and the code is in the
-    /// epoch.
+    /// half a system is installed.
     pub installs: Vec<String>,
 
     /// What the step's work uses, as typed needs on interfaces (decision
@@ -136,17 +129,16 @@ pub struct Step {
 
     /// The files this step downloads from a publisher that signs nothing
     /// ([`crate::download`]): each as its module wants it, and the file the
-    /// engine pinned for it. Not part of the key itself: each is an input,
-    /// `download.<name>`, which is -- the address as the module wrote it
-    /// until the engine pinned it, the pin after.
+    /// engine pinned for it. Each is an input as well, `download.<name>` --
+    /// the address as the module wrote it until the engine pinned it, the
+    /// pin after -- written by [`Step::downloading`] and [`Step::pin`].
     pub downloads: Vec<Download>,
 
     /// What the step's result answers, before the build, of the image's
     /// claims -- the firewall's ruleset, of who reaches what
     /// (D-20261224-1434-19): worked out while the step was made, kept for
     /// whoever shows them (`atomos diff`, the documentation's figures) so
-    /// that none works them out again. Not part of the key: the step's
-    /// inputs decide them.
+    /// that none works them out again.
     pub answered: Vec<Answered>,
 
     /// What kind of action it is: a legacy step, whose module's code does
@@ -486,7 +478,8 @@ impl Step {
         self
     }
 
-    /// The canonical rendering the cache key is computed over.
+    /// The canonical rendering the cache key is computed over: everything
+    /// of the step that decides its result.
     ///
     /// Length-prefixed rather than separated by a character, so that no value
     /// can be written to look like the end of one field and the start of
@@ -495,12 +488,47 @@ impl Step {
     /// must never produce the same one.
     #[must_use]
     pub fn canonical(&self) -> Vec<u8> {
+        // Every field named, none left to `..`: a field added to a step does
+        // not compile here until it is rendered below or bound to `_` in
+        // this list, with why it decides nothing the step produces.
+        let Self {
+            // Keyed apart, beside its epoch (`atomos_engine::keys::derive`).
+            module: _,
+            // For people: rewording a log line costs no cache (REQ-BUILD-121).
+            summary: _,
+            // How long work may take does not decide what it produces.
+            limit: _,
+            inputs,
+            needs,
+            // The same work asked for from another line is the same work.
+            declared: _,
+            takes_over,
+            // What it reads and writes in the image: declarations the plan
+            // orders the steps by -- and the order is in the parent key --
+            // which decide no byte of the result. A step that runs is held
+            // to them; a layer served from the cache is held to one writer
+            // per file alone, so the key relies on the module deriving them
+            // from what the key holds: a convention (M15.158).
+            reads: _,
+            writes: _,
+            // How much work may write does not decide what it produces.
+            room: _,
+            installs,
+            // Each is the input `download.<name>`, which its two setters
+            // write with it ([`Step::downloading`], [`Step::pin`]).
+            downloads: _,
+            // The inputs decide them.
+            answered: _,
+            // Rendered after the halves below: what a declared action
+            // realises; a legacy step's adds nothing.
+            action,
+        } = self;
         let mut out = Vec::new();
-        // Each half counted before it starts: both are pairs of fields, and
-        // without the counts an input `b` of `file` and a file read called `b`
-        // would be the same bytes in the same place.
-        out.extend_from_slice(&(self.inputs.len() as u64).to_le_bytes());
-        for (key, value) in &self.inputs {
+        // Each half counted before it starts: the first two are pairs of
+        // fields, and without the counts an input `b` of `file` and a file
+        // read called `b` would be the same bytes in the same place.
+        out.extend_from_slice(&(inputs.len() as u64).to_le_bytes());
+        for (key, value) in inputs {
             push_field(&mut out, key.as_bytes());
             push_field(&mut out, value.as_bytes());
         }
@@ -511,7 +539,7 @@ impl Step {
         // Sorted, for the same reason the inputs are a map: two steps that
         // read the same things are one step, whichever order the module
         // happened to name them in.
-        let mut needs: Vec<&Need> = self.needs.iter().collect();
+        let mut needs: Vec<&Need> = needs.iter().collect();
         needs.sort();
         out.extend_from_slice(&(needs.len() as u64).to_le_bytes());
         for need in needs {
@@ -528,15 +556,30 @@ impl Step {
                 },
             );
         }
+        // What the step installs: its run installs exactly the names it
+        // declares (`atomos_modules::apt::Request::declared`), so two steps
+        // alike but for a package are two results. And the paths it takes
+        // over: a write allowed is not a write refused. Each half after a
+        // word of its own and counted, so that no half's bytes are another
+        // half's, whichever halves a step has; sorted and each name once,
+        // for the reason the inputs are a map.
+        push_names(&mut out, b"installs", installs);
+        push_names(&mut out, b"takes over", takes_over);
         // A declared action's resources, each by its canonical term and
         // its kind's realiser's epoch: the declaration's value is what the
         // action is, and the realiser's code what makes it (decision 0275
         // point 7), so a change to one kind's realiser re-keys the actions
         // that realise that kind and no other. A kind no realiser makes
         // has an empty field; the plan refuses it before it keys anything.
-        // A legacy step has none and ends with its needs, which are
-        // counted, so no legacy step's bytes are a declared action's.
-        if let Doing::Declared { realises, .. } = &self.action.0 {
+        // A legacy step has none. The half opens with a word of its own,
+        // as the two before it do, so no legacy step's bytes are a
+        // declared action's. Its pins are inputs (`Step::pin`).
+        if let Doing::Declared {
+            realises,
+            pinned: _,
+        } = &action.0
+        {
+            push_field(&mut out, b"realises");
             out.extend_from_slice(&(realises.len() as u64).to_le_bytes());
             for resource in realises {
                 push_field(&mut out, resource.canonical().as_bytes());
@@ -577,8 +620,21 @@ fn push_field(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
+/// One half of names: its word, their count, then each name, sorted and
+/// each once.
+fn push_names(out: &mut Vec<u8>, word: &[u8], names: &[String]) {
+    let names: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    push_field(out, word);
+    out.extend_from_slice(&(names.len() as u64).to_le_bytes());
+    for name in names {
+        push_field(out, name.as_bytes());
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use proptest::strategy::Strategy as _;
+
     use super::Step;
     use crate::module::ModuleId;
 
@@ -754,6 +810,48 @@ mod tests {
         assert_eq!(unchanged, planned);
     }
 
+    /// A name a property draws for a package or a path taken over: few,
+    /// so that two draws meet often, and among them the words that open
+    /// the two halves, so that a name cannot pass for a half's start.
+    fn any_name() -> impl proptest::strategy::Strategy<Value = String> {
+        proptest::sample::select(&["procps", "apparmor", "/etc/motd", "installs", "takes over"][..])
+            .prop_map(str::to_owned)
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-MODULE-252. Technique: property. Oracle: relation.
+        #[test]
+        fn two_steps_render_alike_exactly_when_they_install_and_take_over_the_same(
+            one in (
+                proptest::collection::vec(any_name(), 0..4),
+                proptest::collection::vec(any_name(), 0..4),
+            ),
+            other in (
+                proptest::collection::vec(any_name(), 0..4),
+                proptest::collection::vec(any_name(), 0..4),
+            ),
+        ) {
+            // Property; oracle: what the cache key needs of a step -- two
+            // steps alike in everything else render alike exactly when they
+            // install the same packages and take over the same paths, in
+            // whatever order and however often a module named them, and a
+            // name in one half never passes for the same name in the other.
+            use std::collections::BTreeSet;
+            let step = |(installs, takes_over): &(Vec<String>, Vec<String>)| {
+                takes_over.iter().fold(
+                    Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
+                        .with("to", "/etc/motd")
+                        .installs(installs.iter().cloned()),
+                    |step, path| step.taking_over(path.clone()),
+                )
+            };
+            let set = |names: &[String]| names.iter().cloned().collect::<BTreeSet<_>>();
+            let alike = set(&one.0) == set(&other.0) && set(&one.1) == set(&other.1);
+            proptest::prop_assert_eq!(step(&one).canonical() == step(&other).canonical(), alike);
+        }
+    }
+
     #[test]
     fn recording_the_same_input_twice_keeps_the_last() {
         let step = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
@@ -901,15 +999,18 @@ mod tests {
             !unread.pin("fonts", &pin),
             "a legacy step reads no declared download"
         );
+        // A field is eight bytes of length and its bytes; a count is eight.
+        let word = |word: &str| 8 + word.len();
         assert_eq!(
             Step::realising(FILES, Vec::new()).canonical().len(),
-            legacy.canonical().len() + 8,
-            "a declared action counts its resources, none included"
+            legacy.canonical().len() + word("realises") + 8,
+            "a declared action's half opens with its word and counts its resources, none \
+             included"
         );
         assert_eq!(
             legacy.canonical().len(),
-            16,
-            "two counts, of no input and no need"
+            8 + 8 + word("installs") + 8 + word("takes over") + 8,
+            "two counts, of no input and no need, and the two named halves, empty"
         );
     }
 

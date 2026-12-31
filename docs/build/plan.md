@@ -131,6 +131,23 @@ different base is a different layer, whatever the step itself did.
 **A key depends on nothing else.** Not the clock, not the machine, not the
 order a map iterated.
 
+**And a step's part is everything of it that decides its result**
+(`Step::canonical`): its inputs, what it reads of the project, the packages it
+installs and the paths it takes over -- the last two each after a word of its
+own, sorted and each name once. The rendering names every field of a step, and
+each it leaves out says why there: its module, keyed apart; its summary, its
+time limit, its room and where it was asked for, which decide nothing it
+produces; what it reads and writes in the image, declarations the plan orders
+the steps by -- the order is in the parent key -- which decide no byte; its
+downloads, each the input its setters write; and what it answers of the
+image's claims, which its inputs decide. A field added to a step does not
+compile until it is in the key or in that list. Two machines whose hardening
+installs `AppArmor`'s parser on one and not on the other share no layer,
+though every input of the step is the same (M15.158). What a step reads and
+writes in the image stays a convention: a step that runs is held to its
+declarations, but a layer served from the cache is held to one writer per file
+alone, so the key relies on a module deriving them from what the key holds.
+
 Every part is length-prefixed, both here and in a step's own rendering, so that
 two different sets of parts can never produce the same stream of bytes. Without
 it, `to=/a` plus `mode=0777` and a single `to=/a\nmode=0777` would hash alike.

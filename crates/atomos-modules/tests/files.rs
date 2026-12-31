@@ -777,11 +777,7 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
     .with("mode", "the source's executable bit")
     .with("recursive", "false")
     .reading(atomos_modulekit::sources::Need::file("thing"));
-    if replaces {
-        step.with("replaces atomos", "true").taking_over(to)
-    } else {
-        step
-    }
+    if replaces { step.taking_over(to) } else { step }
 }
 
 /// Run one copy step on an image in which the apt module wrote `written`.
@@ -836,9 +832,9 @@ fn a_copy_replaces_a_file_atomos_writes_only_where_the_configuration_says_so() {
 
 #[test]
 fn a_copy_that_says_it_replaces_atomos_takes_the_file_over_in_its_step() {
-    // Q-099: the field reaches the step as an input and as the path it takes
-    // over, which is what the build's one-writer rule lets through; a copy
-    // that does not say so keeps the step it had. Partition: the field set
+    // Q-099: the field reaches the step as the path it takes over, which is
+    // what the build's one-writer rule lets through and is in the step's key
+    // (`Step::canonical`); a copy that does not say so keeps the step it had. Partition: the field set
     // and left out; oracle: the planner's contract above `steps`.
     use atomos_modulekit::module::Legacy as _;
     let step_of = |field: &str| {
@@ -852,14 +848,11 @@ fn a_copy_that_says_it_replaces_atomos_takes_the_file_over_in_its_step() {
         steps.remove(0)
     };
     let replacing = step_of("    replaces_atomos: true\n");
-    assert_eq!(
-        replacing.inputs.get("replaces atomos").map(String::as_str),
-        Some("true")
-    );
     assert_eq!(replacing.takes_over, ["/etc/apt/sources.list"]);
     let plain = step_of("");
-    assert_eq!(plain.inputs.get("replaces atomos"), None);
     assert_eq!(plain.takes_over, Vec::<String>::new());
+    assert_eq!(replacing.inputs, plain.inputs, "the same inputs");
+    assert_ne!(replacing.canonical(), plain.canonical(), "and two keys");
 }
 
 /// What the files module answers to `step`, run on `image` with what

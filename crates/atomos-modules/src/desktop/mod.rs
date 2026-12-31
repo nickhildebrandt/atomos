@@ -806,8 +806,6 @@ fn session_step(
         )
         .declared("desktop", declared)
         .with("person", person.to_owned())
-        // The run installs what the step declared.
-        .with("packages", packages.join(" "))
         .with(
             PROGRAMS,
             programs
@@ -886,7 +884,6 @@ fn alarms_step(person: &str, declared: Location) -> Step {
         .declared("desktop", declared)
         .with("person", person.to_owned())
         .with(PART, ALARMS_PART)
-        .with("packages", ALARMS_PACKAGES.join(" "))
 }
 
 /// The step that installs the Secret Service for `person`, declared by the
@@ -909,7 +906,6 @@ fn secrets_step(person: &str, declared: Location) -> Step {
         .declared("desktop", declared)
         .with("person", person.to_owned())
         .with(PART, SECRETS_PART)
-        .with("packages", SECRETS_PACKAGES.join(" "))
 }
 
 /// The step that installs the grant of realtime scheduling, declared by

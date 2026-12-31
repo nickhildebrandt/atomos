@@ -110,8 +110,8 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
         "Install the sound stack, and run the sound services for each person"
     );
     assert_eq!(
-        step.inputs.get("packages").map(String::as_str),
-        Some("pipewire wireplumber pipewire-pulse pipewire-alsa")
+        step.installs,
+        ["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"]
     );
     // No person declared: the stack is there, and runs for nobody.
     assert_eq!(step.inputs.get("persons").map(String::as_str), Some(""));
@@ -220,10 +220,7 @@ fn a_desktop_session_takes_gstreamer_with_the_codecs_under_patent_pools() {
         step.summary,
         "Install the sound stack and GStreamer, and run the sound services for each person"
     );
-    assert_eq!(
-        step.inputs.get("packages").cloned(),
-        Some(packages(true).join(" "))
-    );
+    assert_eq!(step.installs, packages(true));
 }
 
 #[test]
