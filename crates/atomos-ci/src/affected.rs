@@ -70,7 +70,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_arguments::{Command, Invocation};
+use atomos_arguments::Invocation;
 use atomos_cargo_workspace::document::Unread;
 use atomos_graph::Relation;
 use atomos_output::Output;
@@ -82,18 +82,6 @@ use crate::process::Program;
 use crate::repository;
 use crate::task::{Misread, grammar, optional};
 use crate::verdict::base::{LAID_WITHIN, Place, moved_maker};
-
-/// `__affected`: the crates the change reaches, as the affected stage
-/// selects them -- a step a gate or a lane asks, which no person types.
-pub static AFFECTED: Command = Command {
-    shown: false,
-    description: "Says the crates the change since its base reaches, a name a line, * alone for \
-                  every crate and nothing for none, the base resolved as every run resolves it \
-                  (ATOMOS_AFFECTED_BASE first); or why they could not be said.",
-    flags: &[&grammar::REPOSITORY],
-    exits: grammar::TASK_EXITS,
-    ..Command::named("__affected", "Name the crates the change reaches")
-};
 
 /// The lock, whose change is judged by the graphs.
 pub const LOCK: &str = "Cargo.lock";

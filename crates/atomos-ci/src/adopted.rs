@@ -8,16 +8,17 @@
 //! Adopted code is another project's code taken into a crate of atomos's own
 //! and held to the whole standard there (decisions 0125 and 0149). What it
 //! follows is a fact of its manifest alone: `[package.metadata.atomos.origin]`
-//! declares the crate `adopted` and names each upstream, the version taken
-//! and the version followed and, for a crates.io release, that `.crate`'s
-//! SHA-256. The register here is derived from the manifests
-//! ([`atomos_conformance::origin::adoptions`]), each read by the one reader
-//! of the declaration ([`atomos_cargo_workspace::origin`]);
-//! whether the declaration, the crate's `ATTRIBUTION.md` and the upstream
-//! files `ci/adopted/` keeps agree is stage 1's conformance rule C-ORIGIN-1.
-//! The stage asks three questions of the tree at `ROOT`, through the
-//! internal command `__adopted` ([`ADOPTED`]); the last two are answered a
-//! line `FAIL`, `NOTE` or `SKIP` each, a tab, what was found:
+//! declares the crate `adopted` and names each upstream, the version taken and
+//! the version followed and, for a crates.io release, that `.crate`'s SHA-256.
+//! The register here is derived from the manifests
+//! ([`atomos_conformance::origin::adoptions`]), each read by the one reader of
+//! the declaration ([`atomos_cargo_workspace::origin`]); whether the
+//! declaration, the crate's `ATTRIBUTION.md` and the upstream files
+//! `ci/adopted/` keeps agree is stage 1's conformance rule C-ORIGIN-1. The
+//! stage asks three questions of the tree at `ROOT`, through the internal
+//! command `__adopted` ([`atomos_task_grammar::adopted::ADOPTED`]); the last
+//! two are answered a line `FAIL`, `NOTE` or `SKIP` each, a tab, what was
+//! found:
 //!
 //! - `cargo xtask __adopted lock ROOT`: a `Cargo.lock` of the releases the
 //!   code is judged by -- each crates.io release followed, and for an
@@ -64,134 +65,24 @@
 //!
 //! Nothing here asks the network: the same tree, read against the same
 //! snapshot, has the same verdict on any day. A newer upstream release is a
-//! dated work item of the scheduled upstream watch (`atomos-watch`, a program of its own),
-//! never a failure of the tree. The status: 0 nothing failed, 1 a `FAIL` line said,
-//! 2 what is judged could not be read, 3 a usage error.
+//! dated work item of the scheduled upstream watch (`atomos-watch`, a program
+//! of its own), never a failure of the tree. The status: 0 nothing failed, 1 a
+//! `FAIL` line said, 2 what is judged could not be read, 3 a usage error.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_arguments::{
-    Argument, Arity, Command, Example, Flag, Invocation, Kind, Operand, Relation,
-};
+use atomos_arguments::Invocation;
 use atomos_cargo_workspace::origin::Source;
 use atomos_conformance::origin::Adoption;
 use atomos_conformance::origin::sums::Unlike;
 use atomos_output::Output;
+use atomos_task_grammar::adopted::{CHECKSUMS, LOCK, UNJUDGED, UPSTREAM, VERIFY};
 use serde::Deserialize;
 
-use crate::task::grammar::PARTLY_EXITS;
 use crate::task::{Misread, operand, operands, required};
-
-/// `--upstream`: an upstream crate adopted code follows, by its name.
-pub static UPSTREAM: Flag = Flag::long(
-    "upstream",
-    "the upstream meant, by its name: component verify's, the crate whose kept files are held, as \
-     ci/adopted/NAME.sha256 names it; component confirm's, the upstream of the watch's item",
-)
-.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
-
-/// `--checksums`: an upstream release's files and their sums.
-pub static CHECKSUMS: Flag = Flag::long(
-    "checksums",
-    "the upstream release's files and their SHA-256 sums, as sha256sum writes them over its tree",
-)
-.takes(Argument::new("FILE", Kind::Path));
-
-/// `component verify`: an upstream release's files held to those kept.
-pub static VERIFY: Command = Command {
-    description: "In the repository found upward from the working directory: each file \
-                  ci/adopted/NAME.sha256 keeps that the release changed or lacks, a line FAIL \
-                  each, and a line NOTE saying how many are as kept. Exit 1 where one is not, \
-                  2 where either record cannot be read or names a path outside the upstream's \
-                  root.",
-    flags: &[&UPSTREAM, &CHECKSUMS],
-    relations: &[
-        Relation::AtLeastOne(&[&UPSTREAM]),
-        Relation::AtLeastOne(&[&CHECKSUMS]),
-    ],
-    examples: &[Example {
-        line: "cargo xtask component verify --upstream rustix --checksums rustix-1.1.8.sha256",
-        says: "whether rustix 1.1.8 changed a file atomos follows",
-    }],
-    exits: PARTLY_EXITS,
-    ..Command::named(
-        "verify",
-        "Hold the files adopted code follows to an upstream release's",
-    )
-};
-
-/// The noun `component`.
-pub static COMPONENT: Command = Command {
-    description: "Adopted code is another project's code taken into a crate of atomos's own \
-                  and held to the whole standard there (decisions 0125 and 0149); what it \
-                  follows is a fact of its manifest alone.",
-    commands: &[&crate::schedule::CONFIRM, &VERIFY],
-    ..Command::named(
-        "component",
-        "Foreign code atomos builds in, and the releases it follows",
-    )
-};
-
-/// The tree whose adopted code is judged.
-const ROOT: Operand = Operand::new(
-    Argument::new("ROOT", Kind::Path),
-    Arity::One,
-    "the tree whose adopted code is judged",
-);
-
-/// `__adopted lock`: the releases judged by, as a lock.
-pub static LOCK: Command = Command {
-    operands: &[ROOT],
-    exits: PARTLY_EXITS,
-    ..Command::named(
-        "lock",
-        "Write a lock of the releases adopted code is judged by",
-    )
-};
-
-/// `__adopted unjudged`: what the run's advisory snapshot cannot judge.
-pub static UNJUDGED: Command = Command {
-    operands: &[
-        ROOT,
-        Operand::new(
-            Argument::new("INDEX", Kind::Path),
-            Arity::Optional,
-            "the current advisory snapshot's registry, where one is",
-        ),
-    ],
-    exits: PARTLY_EXITS,
-    ..Command::named(
-        "unjudged",
-        "Name what the run's advisory snapshot cannot judge",
-    )
-};
-
-/// `__adopted advisories`: cargo audit's report judged.
-pub static ADVISORIES: Command = Command {
-    operands: &[
-        ROOT,
-        Operand::new(
-            Argument::new("REPORT", Kind::Path),
-            Arity::One,
-            "cargo audit's JSON report on the lock",
-        ),
-    ],
-    exits: PARTLY_EXITS,
-    ..Command::named("advisories", "Judge cargo audit's report on adopted code")
-};
-
-/// `__adopted`: the `deps` stage's questions.
-pub static ADOPTED: Command = Command {
-    shown: false,
-    commands: &[&LOCK, &UNJUDGED, &ADVISORIES],
-    ..Command::named(
-        "__adopted",
-        "Answer the deps stage's questions of adopted code",
-    )
-};
 
 /// What `component` or `__adopted` is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]

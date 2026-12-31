@@ -52,144 +52,20 @@ pub mod text;
 pub mod tree;
 pub mod verify;
 
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_arguments::{
-    Argument, Arity, Flag, FromArgument, Invocation, Kind, Operand, Relation, Unreadable,
-};
+use atomos_arguments::Invocation;
 use atomos_output::{Outcome, Output};
+use atomos_task_grammar::restructure::{
+    AFTER, BRANCH, BUILD_LAYOUT, Check, LAYOUT_SHOW, LAYOUT_WHY, STRUCTURE, TESTS, VALIDATE_LAYOUT,
+};
 
-use crate::task::grammar::{BEFORE, DRY_RUN, INTO, ONTO, TASK_EXITS};
+use crate::task::grammar::{BEFORE, DRY_RUN, INTO, ONTO};
 use crate::task::{self, Misread};
 use map::Map;
 use tests_modules::Left;
 use tree::Tree;
-
-/// `--structure`: S, every crate into its place.
-static STRUCTURE: Flag = Flag::long(
-    "structure",
-    "move every crate into its place (both steps where neither is named)",
-);
-
-/// `--tests`: T, every inline test module into its own file.
-static TESTS: Flag = Flag::long(
-    "tests",
-    "move every inline test module into its own file (both steps where neither is named)",
-);
-
-/// `--after`: the checkout after the move.
-static AFTER: Flag = Flag::long("after", "the checkout compared, as it is after the move")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
-
-/// `--branch`: the branch carried over the move.
-static BRANCH: Flag = Flag::long(
-    "branch",
-    "the branch carried, begun before the move and rebased onto its parent",
-)
-.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
-
-/// The checks between two checkouts, by their names: the words of
-/// [`compare::CHECKS`], the one place they are declared.
-static CHECKS: [&[&str]; compare::CHECKS.len()] = crate::task::grammar::choices(&compare::CHECKS);
-
-/// `layout show`: the move's map and its checks.
-pub static LAYOUT_SHOW: atomos_arguments::Command = atomos_arguments::Command {
-    description: "The map, the test modules left and every check of the trees, on the checkout \
-                  the command runs in, which nothing changes.",
-    flags: &[&STRUCTURE, &TESTS],
-    exits: TASK_EXITS,
-    ..atomos_arguments::Command::named("show", "Say the move's map and its checks")
-};
-
-/// `build layout`: the moved tree written; attached beneath `build`.
-pub static BUILD_LAYOUT: atomos_arguments::Command = atomos_arguments::Command {
-    description: "Nothing is written unless every check of the trees holds. With --into, the \
-                  moved tree is written into that new directory, the checkout left as it is; \
-                  without it, into the checkout itself, which must hold exactly its index.",
-    flags: &[&STRUCTURE, &TESTS, &INTO],
-    exits: TASK_EXITS,
-    ..atomos_arguments::Command::named(
-        "layout",
-        "Write the moved tree into a new directory, or into the checkout",
-    )
-};
-
-/// `validate layout`: two checkouts' metadata, tests and programs
-/// compared; attached beneath `validate`.
-pub static VALIDATE_LAYOUT: atomos_arguments::Command = atomos_arguments::Command {
-    description: "V5, the two checkouts' cargo metadata the same through the move's map; V6, \
-                  their tests; V11, their programs. Every check where none is named.",
-    flags: &[&BEFORE, &AFTER],
-    operands: &[Operand::new(
-        Argument::new("CHECK", Kind::Choice(&CHECKS)).read_as::<Check>(),
-        Arity::Any,
-        "a check made alone",
-    )],
-    relations: &[
-        Relation::AtLeastOne(&[&BEFORE]),
-        Relation::AtLeastOne(&[&AFTER]),
-    ],
-    exits: TASK_EXITS,
-    ..atomos_arguments::Command::named(
-        "layout",
-        "Compare two checkouts' metadata, tests and programs",
-    )
-};
-
-/// `layout why`: where each path goes in the moved tree.
-pub static LAYOUT_WHY: atomos_arguments::Command = atomos_arguments::Command {
-    description: "Each file named, outside the repository -- the coordination's briefs, tables \
-                  and runners -- is rewritten by the move's maps as the move rewrites its own \
-                  texts; nothing is rewritten unless every check of the trees holds. With -n \
-                  each file the move would rewrite is said, and none is written.",
-    flags: &[&DRY_RUN],
-    operands: &[Operand::new(
-        Argument::new("FILE", Kind::Path),
-        Arity::Some,
-        "a file outside the repository, rewritten",
-    )],
-    exits: TASK_EXITS,
-    reach: atomos_arguments::Reach::Beyond,
-    ..atomos_arguments::Command::named("why", "Say where each path goes in the moved tree")
-};
-
-/// `build branch`: a branch begun before the move carried over it;
-/// attached beneath `build`.
-pub static BUILD_BRANCH: atomos_arguments::Command = atomos_arguments::Command {
-    description: "The branch, rebased onto the move's parent, is carried onto the move's \
-                  commit --onto names, and written to refs/carried/BRANCH; the work staged in \
-                  the worktree that has it checked out is carried as its last commit.",
-    flags: &[&BRANCH, &ONTO, &STRUCTURE, &TESTS],
-    relations: &[
-        Relation::AtLeastOne(&[&BRANCH]),
-        Relation::AtLeastOne(&[&ONTO]),
-    ],
-    exits: TASK_EXITS,
-    ..atomos_arguments::Command::named("branch", "Carry a branch begun before the move over it")
-};
-
-/// The noun `layout`.
-pub static LAYOUT: atomos_arguments::Command = atomos_arguments::Command {
-    commands: &[&LAYOUT_SHOW, &LAYOUT_WHY],
-    ..atomos_arguments::Command::named("layout", "The repository's move into its domain folders")
-};
-
-/// A check between two checkouts, by its name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Check(&'static str);
-
-impl FromArgument for Check {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        compare::CHECKS
-            .into_iter()
-            .find(|check| check.as_bytes() == word.as_bytes())
-            .map(Self)
-            .ok_or_else(|| Unreadable::because("not one of the words"))
-    }
-}
 
 /// Whether the move's rules read the text of the file at `path`: every
 /// file but the fuzz targets' corpora, which are inputs, the locks, which
@@ -654,25 +530,8 @@ pub(crate) mod tests {
     use atomos_output::Output;
 
     use super::tree::{Entry, Tree};
-    use super::{
-        Check, Command, Error, Steps, carried_out, carry, climbs_said, command_of, compare, exited,
-    };
+    use super::{Command, Error, Steps, carried_out, carry, climbs_said, command_of, exited};
     use crate::task::grammar::PROGRAM;
-
-    /// Verifies: STD-STRUCT-15, `validate layout`'s checks named. Technique:
-    /// partition -- each check's word, a word of none. Oracle:
-    /// specification (the checks' list, `compare::CHECKS`).
-    #[test]
-    fn a_check_of_the_move_is_named_by_its_word_alone() {
-        use atomos_arguments::FromArgument;
-        for check in compare::CHECKS {
-            assert_eq!(
-                Check::from_argument(std::ffi::OsStr::new(check)),
-                Ok(Check(check))
-            );
-        }
-        assert!(Check::from_argument(std::ffi::OsStr::new("no-check-of-the-move")).is_err());
-    }
 
     /// The files of a workspace of three members, each declaring its place,
     /// one renamed, with a lock, tests inline, a leaf folder and a dead
@@ -1220,10 +1079,11 @@ pub(crate) mod tests {
 
     /// Verifies: REQ-ARG-4 (the choice of checks is the comparison's).
     /// Technique: exhaustive. Oracle: specification
-    /// ([`super::compare::CHECKS`], each read through the command).
+    /// ([`atomos_task_grammar::restructure::CHECKS`], each read through the
+    /// command).
     #[test]
     fn the_checks_named_are_the_comparisons() {
-        for check in super::compare::CHECKS {
+        for check in atomos_task_grammar::restructure::CHECKS {
             assert_eq!(
                 read(&["validate", "layout", "--before", "a", "--after", "b", check]),
                 Ok(Command::Compare("a".into(), "b".into(), vec![check]))

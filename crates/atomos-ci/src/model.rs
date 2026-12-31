@@ -1,109 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The pipeline's words: its stages, in the order they run, and the tiers
-//! -- the three stages of the test strategy (decision 0059), and the tier
-//! run on `develop` after each landing ([`crate::after_landing`]) -- that
-//! run each (CONTRIBUTING.md §10).
+//! The pipeline's stages, in the order they run, and the tiers -- the
+//! three stages of the test strategy (decision 0059), and the tier run on
+//! `develop` after each landing ([`crate::after_landing`]) -- that run each
+//! (CONTRIBUTING.md §10). The words the command line takes -- the tiers,
+//! the stages' words -- are the tree's (`atomos_task_grammar::model`),
+//! which both programs of `cargo xtask` link; each stage's word is held to
+//! them by the test below.
 
 use std::fmt;
 use std::str::FromStr;
 
-/// A tier of the pipeline: one of the three stages of the test strategy,
-/// or the run on `develop` after each landing, as the pipeline names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Tier {
-    /// Stage 1, every commit: the tree read, nothing of the product compiled.
-    Commit,
-    /// Stage 2, a block done: compiled, and the tests of what it changed.
-    Feature,
-    /// After each move of `develop`, on the tree it moved to: what no
-    /// single change decides -- the whole tree's coverage, the tests and
-    /// the flakes' rounds of the crates the landed range changed, every
-    /// corpus replayed, the docs whole -- within
-    /// [`crate::after_landing::WALL`], and develop's record of every test
-    /// it ran ([`crate::after_landing`]; the study landingdesign's tier P,
-    /// decision 0358 point 2's daily coverage
-    /// placed in it).
-    AfterLanding,
-    /// Stage 3: everything over the whole tree, the images booted.
-    Release,
-}
-
-// A tier by its word, as the history writes it (CLI-027), which a test
-// holds to `Tier::word`.
-atomos_arguments::choice!(Tier {
-    ["commit"] => Commit,
-    ["feature"] => Feature,
-    ["after-landing"] => AfterLanding,
-    ["release"] => Release,
-});
-
-impl Tier {
-    /// Every tier, the cheapest first.
-    pub const ALL: [Self; 4] = [
-        Self::Commit,
-        Self::Feature,
-        Self::AfterLanding,
-        Self::Release,
-    ];
-
-    /// The word the tier is written with: in the history, and where a
-    /// command names the tier a history kept its runs under.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Commit => "commit",
-            Self::Feature => "feature",
-            Self::AfterLanding => "after-landing",
-            Self::Release => "release",
-        }
-    }
-
-    /// The verb of `cargo xtask` that runs the tier, its stage of the
-    /// pipeline (roadmap M3.221): `validate`, `test`, `publish`; the tier
-    /// after landing is `test`'s too, asked by its switch ([`Self::words`]).
-    #[must_use]
-    pub fn verb(self) -> &'static str {
-        match self {
-            Self::Commit => "validate",
-            Self::Feature | Self::AfterLanding => "test",
-            Self::Release => "publish",
-        }
-    }
-
-    /// The words of `cargo xtask` that run the whole tier: its verb, and
-    /// for the tier after landing `test`'s switch `--after-landing`.
-    #[must_use]
-    pub fn words(self) -> &'static [&'static str] {
-        match self {
-            Self::Commit => &["validate"],
-            Self::Feature => &["test"],
-            Self::AfterLanding => &["test", "--after-landing"],
-            Self::Release => &["publish"],
-        }
-    }
-}
-
-/// A word that is no tier's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown tier: {word} (expected commit, feature, after-landing or release)")]
-pub struct Untiered {
-    /// The word.
-    pub word: String,
-}
-
-impl FromStr for Tier {
-    type Err = Untiered;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|tier| tier.word() == word)
-            .ok_or_else(|| Untiered {
-                word: word.to_owned(),
-            })
-    }
-}
+pub(crate) use atomos_task_grammar::model::{Kept, Tier, kept_word};
 
 /// A stage of the pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -453,61 +361,12 @@ impl FromStr for Stage {
     }
 }
 
-/// The words of the stages, in the order of [`Stage::ALL`]: the one list
-/// of them, which the command line's choice is written from.
-const STAGE_WORDS: [&str; Stage::ALL.len()] = {
-    let mut words = [""; Stage::ALL.len()];
-    let mut index = 0;
-    while index < words.len() {
-        words[index] = Stage::ALL[index].word();
-        index += 1;
-    }
-    words
-};
-
 // The command line names a stage by its word, as gnulib's argmatch reads a
-// choice (CLI-027): the words of `Stage::word`, in the order of
-// `Stage::ALL`, so that a new stage needs no line of the grammar's.
+// choice (CLI-027): the tree's words of the stages, in the order of
+// `Stage::ALL`, each `Stage::word`, which a test holds.
 impl atomos_arguments::Choice for Stage {
-    const NAMES: &'static [&'static [&'static str]] = &crate::task::grammar::choices(&STAGE_WORDS);
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::model::STAGE_CHOICES;
     const VALUES: &'static [Self] = &Self::ALL;
-}
-
-/// The tier a history's runs were kept under, as the command line names it
-/// (`--tier`): a tier, or none for the stages no tier runs ([`kept_under`],
-/// [`kept_word`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Kept(pub Option<Tier>);
-
-impl Kept {
-    /// The word the history keeps it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        kept_word(self.0)
-    }
-}
-
-// A kept tier by its word, as the history writes it (CLI-027): the tiers'
-// words, then `none`, which a test holds to `kept_word`.
-atomos_arguments::choice!(Kept {
-    ["commit"] => COMMIT,
-    ["feature"] => FEATURE,
-    ["after-landing"] => AFTER_LANDING,
-    ["release"] => RELEASE,
-    ["none"] => NONE,
-});
-
-impl Kept {
-    /// The commit tier's runs.
-    pub const COMMIT: Self = Self(Some(Tier::Commit));
-    /// The feature tier's runs.
-    pub const FEATURE: Self = Self(Some(Tier::Feature));
-    /// The runs of the tier after landing.
-    pub const AFTER_LANDING: Self = Self(Some(Tier::AfterLanding));
-    /// The release tier's runs.
-    pub const RELEASE: Self = Self(Some(Tier::Release));
-    /// The runs of stages no tier runs.
-    pub const NONE: Self = Self(None);
 }
 
 /// The tier a run's times are kept and judged under (decision 0200,
@@ -532,17 +391,11 @@ pub fn kept_under(tier: Option<Tier>, stages: &[Stage]) -> Option<Tier> {
         .find(|tier| stages.iter().all(|stage| stage.runs_in(*tier)))
 }
 
-/// The word a tier of [`kept_under`] is kept with: `none` for none.
-#[must_use]
-pub fn kept_word(tier: Option<Tier>) -> &'static str {
-    tier.map_or("none", Tier::word)
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_arguments::Choice;
 
-    use super::{Kept, Stage, Tier, kept_under, kept_word};
+    use super::{Stage, Tier, kept_under};
 
     /// Verifies: M3.221, one meaning per verb: `validate` holds what the
     /// commit tier runs, every one a stage that builds nothing, `test` what
@@ -591,56 +444,28 @@ mod tests {
         assert_eq!(Stage::Effect.covering(), Tier::Release);
     }
 
-    /// Verifies: M3.221, the command line names a stage, a tier and a kept
-    /// tier by the words the run and the history write. Technique: the
-    /// whole domain. Oracle: [`Stage::word`], [`Tier::word`] and
-    /// [`kept_word`].
+    /// Verifies: M3.221, the command line names a stage by the word the
+    /// run writes: the tree's words of the stages are each stage's, in the
+    /// pipeline's order. Technique: the whole domain. Oracle:
+    /// [`Stage::word`].
     #[test]
-    fn the_command_line_s_words_are_the_run_s_own() {
+    fn the_command_line_s_stages_are_the_run_s_own() {
         assert_eq!(Stage::VALUES, Stage::ALL);
         for (names, stage) in Stage::NAMES.iter().zip(Stage::VALUES) {
             assert_eq!(*names, [stage.word()]);
         }
-        assert_eq!(Tier::VALUES, Tier::ALL);
-        for (names, tier) in Tier::NAMES.iter().zip(Tier::VALUES) {
-            assert_eq!(*names, [tier.word()]);
-        }
-        let kept: Vec<Option<Tier>> = Kept::VALUES.iter().map(|kept| kept.0).collect();
-        assert_eq!(
-            kept,
-            [
-                Some(Tier::Commit),
-                Some(Tier::Feature),
-                Some(Tier::AfterLanding),
-                Some(Tier::Release),
-                None
-            ]
-        );
-        for (names, kept) in Kept::NAMES.iter().zip(Kept::VALUES) {
-            assert_eq!(*names, [kept_word(kept.0)]);
-            assert_eq!(kept.word(), kept_word(kept.0));
-        }
+        assert_eq!(Stage::NAMES.len(), Stage::ALL.len());
     }
 
     #[test]
-    fn every_stage_and_tier_reads_back_from_its_word() {
+    fn every_stage_reads_back_from_its_word() {
         for stage in Stage::ALL {
             assert_eq!(stage.word().parse::<Stage>(), Ok(stage));
             assert_eq!(stage.to_string(), stage.word());
         }
-        for tier in Tier::ALL {
-            assert_eq!(tier.word().parse::<Tier>(), Ok(tier));
-        }
         assert_eq!(
             "lint2".parse::<Stage>().map_err(|error| error.to_string()),
             Err("unknown stage: lint2".to_owned())
-        );
-        assert_eq!(
-            "nightly".parse::<Tier>().map_err(|error| error.to_string()),
-            Err(
-                "unknown tier: nightly (expected commit, feature, after-landing or release)"
-                    .to_owned()
-            )
         );
     }
 
@@ -812,7 +637,5 @@ mod tests {
         assert_eq!(kept_under(None, &[Stage::Affected, Stage::Effect]), None);
         assert_eq!(kept_under(None, &[Stage::Fuzz]), None);
         assert_eq!(kept_under(None, &[Stage::Mutation]), Some(Tier::Feature));
-        assert_eq!(kept_word(None), "none");
-        assert_eq!(kept_word(Some(Tier::Feature)), "feature");
     }
 }

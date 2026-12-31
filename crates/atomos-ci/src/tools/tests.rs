@@ -11,9 +11,9 @@ use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use super::{
-    Error, Host, Installs, Kind, Left, Linked, Malformed, Missing, Pin, Scope, Tool, installed,
-    lacking, linking, missing, named, page, provide, read, read_file, said_missing, setup, state,
-    subordinate_ids,
+    Error, Host, Installs, Kind, Left, Linked, Malformed, Missing, Pin, Scope, Tool, group,
+    installed, lacking, linking, missing, named, page, provide, read, read_file, said_missing,
+    setup, state, subordinate_ids,
 };
 use crate::model::Stage;
 use crate::process::Program;
@@ -33,6 +33,17 @@ fn a_scope_is_read_of_the_stages_words_alone() {
     );
     assert!(read(b"pakage").is_err());
     assert!(read(b"docs,\xff").is_err());
+}
+
+/// Verifies: CLI-021, `--for`'s groups. Technique: partition -- each
+/// group the tree declares, a word of none. Oracle: specification (the
+/// groups the command line's tree checks `--for` against).
+#[test]
+fn the_tree_s_groups_are_the_scope_s_own() {
+    for word in atomos_task_grammar::tools::GROUPS {
+        assert!(group(word).is_some(), "{word}");
+    }
+    assert!(group("docs").is_none());
 }
 
 /// Verifies: CLI-041, `doctor --json`'s document. Technique: partition

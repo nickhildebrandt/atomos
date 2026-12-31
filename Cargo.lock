@@ -746,6 +746,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-task-grammar",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -3337,7 +3338,6 @@ dependencies = [
  "atomos-arguments",
  "atomos-base-line",
  "atomos-cddl",
- "atomos-ci",
  "atomos-cli",
  "atomos-compliance",
  "atomos-config",
@@ -3368,6 +3368,7 @@ dependencies = [
  "atomos-s3-generator",
  "atomos-syscall-process",
  "atomos-sysroot",
+ "atomos-task-grammar",
  "atomos-terminal-text",
  "atomos-testkit",
  "atomos-tsv",
@@ -5914,6 +5915,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-task-grammar"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-error",
+ "atomos-frametrace",
+ "atomos-output",
+ "atomos-programs",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
@@ -6887,6 +6901,7 @@ dependencies = [
  "atomos-json",
  "atomos-recipe",
  "atomos-syscall-process",
+ "atomos-task-grammar",
  "atomos-testkit",
  "jobserver",
  "tempfile",

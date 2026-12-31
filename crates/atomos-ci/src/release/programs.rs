@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask build programs` ([`BUILD_PROGRAMS`]): the one way every
-//! program a release
-//! carries is built ([decision 0318](../../../../docs/decisions/0318-one-build-for-every-image.md),
-//! roadmap M2.32) -- by the effect stage, the release step, the README and
-//! every hint that tells a working copy how to build a program
+//! `cargo xtask build programs`
+//! ([`atomos_task_grammar::release::BUILD_PROGRAMS`]): the one way every
+//! program a release carries is built ([decision
+//! 0318](../../../../docs/decisions/0318-one-build-for-every-image.md), roadmap
+//! M2.32) -- by the effect stage, the release step, the README and every hint
+//! that tells a working copy how to build a program
 //! ([`atomos_programs::BUILT_BY`]).
 //!
 //! **One set, built together.** The set is the command line, every program
@@ -98,7 +99,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_arguments::{Command, Example, Invocation};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
 use atomos_programs::built_by::{self, Request};
 use atomos_programs::{DESKTOP, MANUAL};
@@ -945,34 +946,6 @@ fn answered(program: &Program) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&said.output).into_owned())
 }
 
-/// `build programs`: every program a release carries, built the one way.
-/// Its flags are [`built_by`]'s, declared once for the driver and for the
-/// README's test, which reads every such command by them.
-pub static BUILD_PROGRAMS: Command = Command {
-    description: "Every program a release carries, the release set, built in the checkout \
-                  the one way the effect stage, the release step, the README and every hint \
-                  build them (decision 0318): one cargo build a profile, the revision stated, \
-                  the paths of the machine written as neutral ones, the atomos Desktop's \
-                  tree gathered and the atomos Manual built beside them. No --list: the \
-                  release's shell steps read the set's file.",
-    flags: &built_by::FLAGS,
-    examples: &[
-        Example {
-            line: "cargo xtask build programs",
-            says: "the release set, built as a release ships it",
-        },
-        Example {
-            line: "cargo xtask build programs --unchanged",
-            says: "the release set again, failing where anything is compiled anew",
-        },
-    ],
-    exits: super::BUILD_EXITS,
-    ..Command::named(
-        "programs",
-        "Build every program a release carries, the one way",
-    )
-};
-
 /// What `build programs`, as `invocation` reads it, asks besides the set.
 ///
 /// # Errors
@@ -1205,7 +1178,10 @@ mod tests {
         )? {
             atomos_arguments::Asked::Run(invocation) => {
                 assert!(
-                    std::ptr::eq(invocation.command(), &raw const super::BUILD_PROGRAMS),
+                    std::ptr::eq(
+                        invocation.command(),
+                        &raw const atomos_task_grammar::release::BUILD_PROGRAMS
+                    ),
                     "{words:?}"
                 );
                 Ok(requested(&invocation).expect("read as the tree declares it"))
