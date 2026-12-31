@@ -717,15 +717,25 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
     };
     let hex = row("hex");
     assert_eq!(hex.owners, ["mdbook-html"]);
-    let ciborium = row("ciborium");
-    assert_eq!(ciborium.owners, Vec::<String>::new());
+    // ciborium is refused once, by the technology table's CBOR row, which
+    // deny.toml says with its reason; the owner table holds no row of it.
+    assert!(
+        !table.rows.iter().any(|row| row.item == "ciborium"),
+        "the owner table holds a row of ciborium beside the technology table's"
+    );
+    let ciborium = include_str!("../../../deny.toml")
+        .lines()
+        .find(|line| line.contains("crate = \"ciborium\""))
+        .and_then(|line| line.split("reason = \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .expect("deny.toml refuses ciborium with its reason");
     for (case, (double, version), inside, outside, refusal) in [
         (
             "a member outside the fence",
             ("hex", "0.4.3"),
             "mdbook-html",
             true,
-            Some(hex),
+            Some(hex.reason.as_str()),
         ),
         (
             "a crate inside it",
@@ -781,11 +791,7 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
                 "{double}, {case}: {}",
                 deny.log
             );
-            assert!(
-                deny.log.contains(&refusal.reason),
-                "{double}, {case}: {}",
-                deny.log
-            );
+            assert!(deny.log.contains(refusal), "{double}, {case}: {}", deny.log);
         } else {
             assert_eq!(
                 deny.outcome,
