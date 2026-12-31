@@ -14,6 +14,10 @@ mod packaging;
 /// What `sshd` itself reads a build's files with.
 #[path = "ssh/reader.rs"]
 mod reader;
+// What a neighbour's silent connections leave of the main sshd's
+// connections that have not logged in, measured against Debian's own sshd.
+#[path = "ssh/startups.rs"]
+mod startups;
 
 use std::sync::Mutex;
 
