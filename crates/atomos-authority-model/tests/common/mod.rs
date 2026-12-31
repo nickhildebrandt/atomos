@@ -11,8 +11,9 @@ use atomos_authority_model::action::Implicit;
 use atomos_authority_model::rights::Ordinary;
 use atomos_authority_model::table::{Sources, Table, compile};
 
-/// The image's accounts: root, an administrator `ada` (1000), a person `bob`
-/// (1001), the login daemon's account and a mechanism's.
+/// The image's accounts: root, `ada` (1000), whom a project would list as
+/// its administrator, a person `bob` (1001), the login daemon's account and
+/// a mechanism's.
 pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/sh\n\
                           ada:x:1000:1000:Ada:/home/ada:/bin/bash\n\
                           bob:x:1001:1001:Bob:/home/bob:/bin/bash\n\
@@ -140,9 +141,9 @@ pub(crate) const ORDINARY: [Ordinary<'static>; 6] = [
     },
 ];
 
-/// Sources of no file, the tests' accounts and groups, no administrator,
-/// the tests' persons, groups and ordinary actions: what a test's own
-/// sources take the rest from.
+/// Sources of no file, the tests' accounts and groups, the tests'
+/// persons, groups and ordinary actions: what a test's own sources take
+/// the rest from.
 #[must_use]
 pub(crate) fn bare() -> Sources<'static> {
     Sources {
@@ -150,14 +151,13 @@ pub(crate) fn bare() -> Sources<'static> {
         scripts: &[],
         passwd: PASSWD,
         group: GROUP,
-        administrators: &[],
         persons: &PERSONS,
         groups: &GROUPS,
         ordinary: &ORDINARY,
     }
 }
 
-/// The table of the tests' files and accounts, `ada` its administrator.
+/// The table of the tests' files and accounts.
 #[must_use]
 pub(crate) fn table() -> Table {
     let files = files();
@@ -165,7 +165,6 @@ pub(crate) fn table() -> Table {
     compile(&Sources {
         policies: &borrowed(&files),
         scripts: &borrowed(&scripts),
-        administrators: &["ada"],
         ..bare()
     })
     .expect("the tests' table")

@@ -1046,12 +1046,21 @@ pub fn beside() -> Vec<&'static Program> {
 /// image (roadmap M8.29), the power service, whose module runs on every
 /// machine too: power managed by what the hardware has, never by a
 /// machine's role (Q-631, decision 0202, roadmap M12.104), the health
-/// watch, which watches every machine's hardware (roadmap M7.16), and the
+/// watch, which watches every machine's hardware (roadmap M7.16), the
 /// agent, which judges every machine and answers its status (decision 0302,
-/// roadmap M17.45).
+/// roadmap M17.45), and the authority, atomos's own polkit, whose module
+/// runs on every machine as well (decision 0297 point 4).
 #[must_use]
-pub fn every_image() -> [&'static Program; 6] {
-    [&INIT, &TIME, &SETUP, &POWER, &NODE_HEALTH, &NODE]
+pub fn every_image() -> [&'static Program; 7] {
+    [
+        &INIT,
+        &TIME,
+        &SETUP,
+        &POWER,
+        &NODE_HEALTH,
+        &NODE,
+        &AUTHORITY,
+    ]
 }
 
 /// The programs of atomos's own only a test's image carries: the test
@@ -1574,7 +1583,8 @@ mod tests {
                 "atomos-setup",
                 "atomos-power",
                 "atomos-node-health",
-                "atomos-node"
+                "atomos-node",
+                "atomos-authority"
             ]
         );
         for carried in every {
