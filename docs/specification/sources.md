@@ -1154,6 +1154,7 @@ entered by the block that adds it.
 | M0.578 | - | in force | REQ-FORMAT-278 |
 | M0.562 | - | in force | REQ-CI-6136, REQ-CI-6137 |
 | M0.596 | - | in force | REQ-CI-381 |
+| M0.547 | - | in force | REQ-TEST-897 |
 | M0.553 | - | in force | REQ-DOCS-273, REQ-OBSERVE-88, REQ-OBSERVE-380 |
 | M0.604 | - | in force | REQ-SEC-256 |
 | M0.630 | - | in force | REQ-CI-6186, REQ-CI-6192 |
