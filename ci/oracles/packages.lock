@@ -9,12 +9,12 @@ index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de49
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798683054
+release debian/dists/trixie-updates/InRelease 1798704541
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release debian-security/dists/trixie-security/InRelease 1798684823
+release debian-security/dists/trixie-security/InRelease 1798719275
 index main/binary-amd64/Packages 2d6c28d5266589a8945446811c8cd00df6f305cfa66e85510694337e37938d82 2339005
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -106,6 +106,8 @@ package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package fonts-noto-color-emoji 2.051-0+deb13u1 all 03141cd51c0e9ff8ad858fcf2d8234f8a00ae4d7a0872df43a71519359c54e8c 10110428 debian/pool/main/f/fonts-noto-color-emoji/fonts-noto-color-emoji_2.051-0+deb13u1_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package gettext 0.23.1-2 amd64 25293e75989db79a1d4a6b942674b0e7243da54a0985f8d9df1b345d255d262b 1680396 debian/pool/main/g/gettext/gettext_0.23.1-2_amd64.deb oracles
+package gettext-base 0.23.1-2 amd64 1a3dfadd661520ff01d379fd89cd0d49972a5a775d490609f1712134ee3d62ca 243192 debian/pool/main/g/gettext/gettext-base_0.23.1-2_amd64.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles
 package golang-1.24-go 1.24.4-1 amd64 93c6c109bbc0f1d55523282a16739d10634499c04f6d066a6aa58b67b687a44f 28672232 debian/pool/main/g/golang-1.24/golang-1.24-go_1.24.4-1_amd64.deb oracles

@@ -66,15 +66,26 @@ pub(crate) fn po(catalogue: &Catalogue) -> Vec<u8> {
         if index > 0 {
             written.push('\n');
         }
-        for comment in &message.comments {
-            if comment.is_empty() {
+        // A comment or a note of several lines is written a line each,
+        // each with its prefix, as `xgettext` writes one: a line break
+        // inside one would end the comment and begin a line of the file's.
+        for line in message
+            .comments
+            .iter()
+            .flat_map(|comment| comment.split('\n'))
+        {
+            if line.is_empty() {
                 written.push_str("#\n");
             } else {
-                let _ = writeln!(written, "# {comment}");
+                let _ = writeln!(written, "# {line}");
             }
         }
-        for note in &message.notes {
-            let _ = writeln!(written, "#. {note}");
+        for line in message.notes.iter().flat_map(|note| note.split('\n')) {
+            if line.is_empty() {
+                written.push_str("#.\n");
+            } else {
+                let _ = writeln!(written, "#. {line}");
+            }
         }
         if message.fuzzy {
             written.push_str("#, fuzzy\n");
@@ -244,9 +255,15 @@ fn prime(candidate: u32) -> bool {
 /// computed in a word of 64 bits as on x86-64 and cut to 32, as `msgfmt`
 /// and `dcigettext.c` both cut it.
 pub(crate) fn hash(key: &[u8]) -> u32 {
+    hash_of(key.iter().copied())
+}
+
+/// [`hash`] of the bytes `key` yields, which a lookup gives piece by piece
+/// -- a context, `EOT` and an identifier -- without joining them first.
+pub(crate) fn hash_of(key: impl Iterator<Item = u8>) -> u32 {
     let mut value: u64 = 0;
     for byte in key {
-        value = (value << 4).wrapping_add(u64::from(*byte));
+        value = (value << 4).wrapping_add(u64::from(byte));
         let high = value & (0xf << 28);
         if high != 0 {
             value ^= high >> 24;
@@ -349,20 +366,38 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn any_text_is_escaped_so_that_it_reads_back(text in "\\PC{0,40}|[\\x00-\\x7f]{0,40}") {
+        fn any_text_is_escaped_so_that_it_reads_back(
+            text in "\\PC{0,40}|[\\x00-\\x7f]{0,40}",
+            lines in proptest::collection::vec("[a-z .,:|~#\t-]{0,8}", 1..4),
+        ) {
+            // A comment and a note of several lines, each line written with
+            // its prefix and read back as a line of its own, trimmed as
+            // every line of the file is: a note's one space after `#.`
+            // taken off, a comment's every blank before it.
+            let several = lines.join("\n");
             let catalogue = Catalogue {
                 entries: vec![Entry {
                     identifier: format!("x{text}"),
                     translations: vec![text.clone()],
-                    // A comment and a note are each a line, read trimmed as
-                    // every line of the file.
-                    comments: vec![escaped(&text).replace('\n', " ").trim().to_owned()],
-                    notes: vec![escaped(&text).replace('\n', " ").trim().to_owned()],
+                    comments: vec![escaped(&text).trim().to_owned(), several.clone()],
+                    notes: vec![escaped(&text).trim().to_owned(), several],
                     ..Entry::default()
                 }],
             };
+            let lines_of = |trimmed: fn(&str) -> &str| {
+                std::iter::once(escaped(&text).trim().to_owned())
+                    .chain(lines.iter().map(|line| trimmed(line).to_owned()))
+                    .collect::<Vec<_>>()
+            };
+            let wanted = Catalogue {
+                entries: vec![Entry {
+                    comments: lines_of(str::trim),
+                    notes: lines_of(str::trim_end),
+                    ..catalogue.entries[0].clone()
+                }],
+            };
             let read = read(&catalogue.po());
-            assert_eq!(read, Ok(catalogue));
+            assert_eq!(read, Ok(wanted));
         }
     }
 
