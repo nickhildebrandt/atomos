@@ -212,17 +212,6 @@ impl Template {
         out
     }
 
-    /// The template `public` was made from: the one whose area it is, but
-    /// for the unique field, which a key fills with its public key and a
-    /// template leaves empty or noughts. None for a key of no template
-    /// read here.
-    #[must_use]
-    pub fn of(public: &Public) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|template| differences(public, &template.public()).is_empty())
-    }
-
     /// The template whose certificate is kept at the NV index `index`.
     #[must_use]
     pub fn at(index: u32) -> Option<Self> {
