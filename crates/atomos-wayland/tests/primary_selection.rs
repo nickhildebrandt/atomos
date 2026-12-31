@@ -13,19 +13,21 @@ use std::os::fd::AsFd as _;
 
 use atomos_wayland::primary_selection::{PRIMARY_SELECTION_VERSION, PrimarySourceData};
 use atomos_wayland::quota;
+use atomos_wayland::selection::{Kind, SECRET_KEPT_US};
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
+use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1::{
     self, ZwpPrimarySelectionSourceV1,
 };
+use atomos_wayland_protocols::selection::SECRET_MARK;
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 
 use common::World;
-use common::server::Grants;
-use common::server::Server;
+use common::server::{Field, Grants, Server};
 use common::transfer::{
     Devices, Selected, offered_types, partitions, pipe, primary_selection_of,
-    primary_source_events, read_all, serial, transfer_events, write_and_close,
+    primary_source_events, read_all, selection_of, serial, transfer_events, write_and_close,
 };
 
 /// `wl_display.error`'s `invalid_method` and `no_memory`.
@@ -41,6 +43,205 @@ fn selected(world: &mut World, devices: &Devices) -> ZwpPrimarySelectionSourceV1
     devices.primary.set_selection(Some(&source), world.input());
     world.pump();
     source
+}
+
+/// A primary selection source of the world's own client offering
+/// `text/plain;charset=utf-8`, and the secret's mark where `marked`, made
+/// the primary selection for an input of its own.
+fn selected_marked(
+    world: &mut World,
+    devices: &Devices,
+    marked: bool,
+) -> ZwpPrimarySelectionSourceV1 {
+    let source = devices.primary_manager.create_source(&world.queue(), ());
+    source.offer(common::wire("text/plain;charset=utf-8"));
+    if marked {
+        source.offer(common::wire(SECRET_MARK));
+    }
+    devices.primary.set_selection(Some(&source), world.input());
+    world.pump();
+    source
+}
+
+/// What the neighbour `theirs`, given the focus, is told the primary
+/// selection is on its device `devices`.
+fn told_to(
+    world: &mut World,
+    theirs: &mut common::Seated,
+    devices: &Devices,
+) -> Option<Selected<ZwpPrimarySelectionOfferV1>> {
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    primary_selection_of(&heard, &devices.primary)
+}
+
+/// Verifies: R22.37. Technique: partition, state-transition. Oracle:
+/// specification (D-20261227-2253-3: "a shown password's selection is not
+/// pasted by the middle button elsewhere").
+///
+/// Text selected in a sensitive field is the primary selection of the
+/// client that selected it alone: another client given the focus is told
+/// there is none, and the selecting client, given it back, is offered it.
+/// An offer another client held from before the same source was set again
+/// from a sensitive field reads nothing, and is no read withheld but an
+/// inert one. The rule is the primary selection's on the second ground
+/// alone: a copy from the same field to the clipboard, and a primary
+/// selection marked by its source alone, are offered to the other client
+/// (the controls).
+#[test]
+fn a_primary_selection_from_a_sensitive_field_is_offered_to_its_own_client_alone() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let ours_on_server = world.focus_ours();
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    world.server.field = Field::Sensitive;
+    let _selected = selected(&mut world, &ours);
+    let copy = ours.manager.create_data_source(&world.queue(), ());
+    copy.offer("text/plain".to_owned());
+    ours.device.set_selection(Some(&copy), world.input());
+    world.pump();
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    assert_eq!(
+        primary_selection_of(&heard, &their_devices.primary),
+        Some(Selected::Nothing)
+    );
+    assert!(
+        selection_of(&heard, &their_devices.device)
+            .and_then(Selected::offer)
+            .is_some(),
+        "the clipboard's copy is offered"
+    );
+    let _ = world.heard();
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    assert!(
+        primary_selection_of(&world.heard(), &ours.primary)
+            .and_then(Selected::offer)
+            .is_some(),
+        "its own client is offered it"
+    );
+    // An offer held from before reads nothing once the source is set again
+    // from a sensitive field.
+    world.server.field = Field::Plain;
+    let source = selected(&mut world, &ours);
+    let held = told_to(&mut world, &mut theirs, &their_devices)
+        .and_then(Selected::offer)
+        .expect("a plain selection offered");
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    world.server.field = Field::Sensitive;
+    ours.primary.set_selection(Some(&source), world.input());
+    world.pump();
+    assert_eq!(
+        told_to(&mut world, &mut theirs, &their_devices),
+        Some(Selected::Nothing)
+    );
+    let (reader, writer) = pipe();
+    held.receive(common::wire("text/plain;charset=utf-8"), writer.as_fd());
+    drop(writer);
+    let _ = world.neighbour_heard(&mut theirs.neighbour);
+    assert!(primary_source_events(world.heard(), &source.id()).is_empty());
+    assert_eq!(read_all(reader), b"");
+    assert_eq!(world.server.secrets_withheld, [], "inert, not withheld");
+    // Marked by its source alone: offered as any other.
+    world.server.seat.set_keyboard_focus(Some(&ours_on_server));
+    world.server.field = Field::Plain;
+    let _marked = selected_marked(&mut world, &ours, true);
+    assert!(
+        told_to(&mut world, &mut theirs, &their_devices)
+            .and_then(Selected::offer)
+            .is_some()
+    );
+    world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// Verifies: R22.37. Technique: boundary, partition. Oracle:
+/// specification (D-20261227-2253-3: "the system clears them after two
+/// minutes").
+///
+/// A primary selection marked sensitive, on either ground -- its source
+/// offers the mark, or it was selected in a sensitive field --, ends as
+/// the clipboard's does: unset [`SECRET_KEPT_US`] after it was made, not a
+/// microsecond before, its source told `cancelled` and the client with the
+/// focus told there is none.
+#[test]
+fn a_secret_primary_selection_is_unset_two_minutes_after_it_was_made() {
+    for (marked, field) in [(true, Field::Plain), (false, Field::Sensitive)] {
+        let mut world = World::new();
+        let ours = world.devices();
+        let _focused = world.focus_ours();
+        world.server.field = field;
+        world.server.now_us = 3_000_000;
+        let source = selected_marked(&mut world, &ours, marked);
+        let end_us = 3_000_000 + SECRET_KEPT_US;
+        assert_eq!(world.server.seat.secret_deadline(), Some(end_us));
+        let _ = world.heard();
+        assert_eq!(world.server.seat.end_secrets(end_us - 1), []);
+        assert_eq!(world.server.seat.end_secrets(end_us), [Kind::Primary]);
+        let heard = world.heard();
+        assert_eq!(
+            primary_selection_of(&heard, &ours.primary),
+            Some(Selected::Nothing),
+            "{field:?}"
+        );
+        assert!(matches!(
+            &primary_source_events(heard, &source.id())[..],
+            [zwp_primary_selection_source_v1::Event::Cancelled]
+        ));
+        world.assert_served();
+    }
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification
+/// (D-20261227-2253-3) and the protocols' text: a selection cleared to
+/// none, or whose source is destroyed, is no selection.
+///
+/// A selection set from a sensitive field that ends before its time --
+/// the field's client clears it, or closes and its source goes -- leaves
+/// no end behind: no deadline, and nothing to unset at the time it would
+/// have ended, on either selection. Were one left, the compositor's loop
+/// would wake for a time already past at every turn.
+#[test]
+fn a_secret_from_a_sensitive_field_cleared_or_gone_leaves_no_end_behind() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    world.server.field = Field::Sensitive;
+    world.server.now_us = 1_000_000;
+    // Cleared to none from the field.
+    let _selected = selected(&mut world, &ours);
+    let copy = ours.manager.create_data_source(&world.queue(), ());
+    copy.offer("text/plain".to_owned());
+    ours.device.set_selection(Some(&copy), world.input());
+    world.pump();
+    assert_eq!(
+        world.server.seat.secret_deadline(),
+        Some(1_000_000 + SECRET_KEPT_US)
+    );
+    ours.primary.set_selection(None, world.input());
+    ours.device.set_selection(None, world.input());
+    world.pump();
+    assert_eq!(world.server.seat.secret_deadline(), None);
+    assert_eq!(world.server.seat.end_secrets(i64::MAX), []);
+    // Gone with its source.
+    let selected = selected(&mut world, &ours);
+    let copy = ours.manager.create_data_source(&world.queue(), ());
+    copy.offer("text/plain".to_owned());
+    ours.device.set_selection(Some(&copy), world.input());
+    world.pump();
+    assert!(world.server.seat.secret_deadline().is_some());
+    selected.destroy();
+    copy.destroy();
+    world.pump();
+    assert_eq!(world.server.seat.secret_deadline(), None);
+    assert_eq!(world.server.seat.end_secrets(i64::MAX), []);
+    world.assert_served();
 }
 
 /// Verifies: R22.37. Technique: partition. Oracle: specification.
