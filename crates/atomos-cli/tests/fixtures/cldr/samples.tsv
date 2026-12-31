@@ -5,6 +5,10 @@
 # test holds every character of each to a face of the image, beside the
 # catalogues that ship.
 #
+# Each character beyond ASCII is written as its escape, \u{...} with its
+# code point in hex, so that the table is ASCII and no joiner is unseen
+# (C-LANGUAGE-1); the test reads each cell back into its characters.
+#
 # Where a row is from (the column `from`):
 # - icu4x-2.4: CLDR 49.0.0 as ICU4X 2.4.0 compiles it, crates.io's
 #   icu_locale_data 2.4.0 and icu_datetime_data 2.4.0 (data/*.rs.data). The
@@ -26,7 +30,7 @@
 # the line is to hold, which neither the name nor the weekdays hold: Urdu's
 # U+06D2 of CLDR 49's exemplar characters (common/main/ur.xml), and Sindhi's
 # U+06FE as CLDR 49's relative time "in a year" writes it (sd.xml,
-# relativeTimePattern, the year's future, one: "{0} سال ۾", its {0} left out).
+# relativeTimePattern, the year's future, one: "{0} \u{633}\u{627}\u{644} \u{6fe}", its {0} left out).
 # bn-IN is Bengali's (CLDR's bn-IN inherits bn's names and weekdays).
 #
 # Shavian (en@shaw) has no row: CLDR has no locale of it, and no catalogue
@@ -35,35 +39,35 @@
 #
 # A row: the language as the page tags it, the CLDR locale, from, the name,
 # the weekdays (apart by spaces), the letters; apart by tabs.
-ja	ja	icu4x-2.4	日本語	日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日	
-ko	ko	icu4x-2.4	한국어	일요일 월요일 화요일 수요일 목요일 금요일 토요일	
-zh-CN	zh	icu4x-2.4	中文	星期日 星期一 星期二 星期三 星期四 星期五 星期六	
-zh-TW	zh-Hant	icu4x-2.4	中文	星期日 星期一 星期二 星期三 星期四 星期五 星期六	
-zh-HK	zh-Hant	icu4x-2.4	中文	星期日 星期一 星期二 星期三 星期四 星期五 星期六	
-hi	hi	icu4x-2.4	हिन्दी	रविवार सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार	
-mai	mai	icu4x-2.4	मैथिली	रवि दिन सोम दिन मंगल दिन बुध दिन बृहस्पति दिन शुक्र दिन शनि दिन	
-mr	mr	icu4x-2.4	मराठी	रविवार सोमवार मंगळवार बुधवार गुरुवार शुक्रवार शनिवार	
-ne	ne	icu4x-2.4	नेपाली	आइतबार सोमबार मङ्गलबार बुधबार बिहिबार शुक्रबार शनिबार	
-bn	bn	icu4x-2.4	বাংলা	রবিবার সোমবার মঙ্গলবার বুধবার বৃহস্পতিবার শুক্রবার শনিবার	
-bn-IN	bn	icu4x-2.4	বাংলা	রবিবার সোমবার মঙ্গলবার বুধবার বৃহস্পতিবার শুক্রবার শনিবার	
-as	as	icu4x-2.4	অসমীয়া	দেওবাৰ সোমবাৰ মঙ্গলবাৰ বুধবাৰ বৃহস্পতিবাৰ শুক্ৰবাৰ শনিবাৰ	
-pa	pa	icu4x-2.4	ਪੰਜਾਬੀ	ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਸ਼ੁੱਕਰਵਾਰ ਸ਼ਨੀਵਾਰ	
-gu	gu	icu4x-2.4	ગુજરાતી	રવિવાર સોમવાર મંગળવાર બુધવાર ગુરુવાર શુક્રવાર શનિવાર	
-or	or	icu4x-2.4	ଓଡ଼ିଆ	ରବିବାର ସୋମବାର ମଙ୍ଗଳବାର ବୁଧବାର ଗୁରୁବାର ଶୁକ୍ରବାର ଶନିବାର	
-ta	ta	icu4x-2.4	தமிழ்	ஞாயிறு திங்கள் செவ்வாய் புதன் வியாழன் வெள்ளி சனி	
-te	te	icu4x-2.4	తెలుగు	ఆదివారం సోమవారం మంగళవారం బుధవారం గురువారం శుక్రవారం శనివారం	
-kn	kn	icu4x-2.4	ಕನ್ನಡ	ಭಾನುವಾರ ಸೋಮವಾರ ಮಂಗಳವಾರ ಬುಧವಾರ ಗುರುವಾರ ಶುಕ್ರವಾರ ಶನಿವಾರ	
-ml	ml	icu4x-2.4	മലയാളം	ഞായറാഴ്‌ച തിങ്കളാഴ്‌ച ചൊവ്വാഴ്ച ബുധനാഴ്‌ച വ്യാഴാഴ്‌ച വെള്ളിയാഴ്‌ച ശനിയാഴ്‌ച	
-si	si	icu4x-2.4	සිංහල	ඉරිදා සඳුදා අඟහරුවාදා බදාදා බ්‍රහස්පතින්දා සිකුරාදා සෙනසුරාදා	
-th	th	icu4x-2.4	ไทย	วันอาทิตย์ วันจันทร์ วันอังคาร วันพุธ วันพฤหัสบดี วันศุกร์ วันเสาร์	
-my	my	icu4x-2.4	မြန်မာ	တနင်္ဂနွေ တနင်္လာ အင်္ဂါ ဗုဒ္ဓဟူး ကြာသပတေး သောကြာ စနေ	
-km	km	icu4x-2.4	ខ្មែរ	អាទិត្យ ច័ន្ទ អង្គារ ពុធ ព្រហស្បតិ៍ សុក្រ សៅរ៍	
-bo	bo	cldr-49-xml	བོད་སྐད་	གཟའ་ཉི་མ་ གཟའ་ཟླ་བ་ གཟའ་མིག་དམར་ གཟའ་ལྷག་པ་ གཟའ་ཕུར་བུ་ གཟའ་པ་སངས་ གཟའ་སྤེན་པ་	
-dz	dz	cldr-49-xml	རྫོང་ཁ	གཟའ་ཟླ་བ་ གཟའ་མིག་དམར་ གཟའ་ལྷག་པ་ གཟའ་ཕུར་བུ་ གཟའ་པ་སངས་ གཟའ་སྤེན་པ་ གཟའ་ཉི་མ་	
-am	am	icu4x-2.4	አማርኛ	እሑድ ሰኞ ማክሰኞ ረቡዕ ሐሙስ ዓርብ ቅዳሜ	
-sat	sat	icu4x-2.4	ᱥᱟᱱᱛᱟᱲᱤ	ᱥᱤᱸᱜᱮ ᱚᱛᱮ ᱵᱟᱞᱮ ᱥᱟᱹᱜᱩᱱ ᱥᱟᱹᱨᱫᱤ ᱡᱟᱹᱨᱩᱢ ᱧᱩᱦᱩᱢ	
-ur	ur	icu4x-2.4	اردو	اتوار پیر منگل بدھ جمعرات جمعہ ہفتہ	ے
-ps	ps	icu4x-2.4	پښتو	یکشنبه دوشنبه سه شنبه چهارشنبه پنج شنبه جمعه اونۍ	
-sd	sd	icu4x-2.4	سنڌي	آچر سومر اڱارو اربع خميس جمعو ڇنڇر	سال ۾
-he	he	icu4x-2.4	עברית	יום ראשון יום שני יום שלישי יום רביעי יום חמישי יום שישי יום שבת	
-ka	ka	icu4x-2.4	ქართული	კვირა ორშაბათი სამშაბათი ოთხშაბათი ხუთშაბათი პარასკევი შაბათი	
+ja	ja	icu4x-2.4	\u{65e5}\u{672c}\u{8a9e}	\u{65e5}\u{66dc}\u{65e5} \u{6708}\u{66dc}\u{65e5} \u{706b}\u{66dc}\u{65e5} \u{6c34}\u{66dc}\u{65e5} \u{6728}\u{66dc}\u{65e5} \u{91d1}\u{66dc}\u{65e5} \u{571f}\u{66dc}\u{65e5}	
+ko	ko	icu4x-2.4	\u{d55c}\u{ad6d}\u{c5b4}	\u{c77c}\u{c694}\u{c77c} \u{c6d4}\u{c694}\u{c77c} \u{d654}\u{c694}\u{c77c} \u{c218}\u{c694}\u{c77c} \u{baa9}\u{c694}\u{c77c} \u{ae08}\u{c694}\u{c77c} \u{d1a0}\u{c694}\u{c77c}	
+zh-CN	zh	icu4x-2.4	\u{4e2d}\u{6587}	\u{661f}\u{671f}\u{65e5} \u{661f}\u{671f}\u{4e00} \u{661f}\u{671f}\u{4e8c} \u{661f}\u{671f}\u{4e09} \u{661f}\u{671f}\u{56db} \u{661f}\u{671f}\u{4e94} \u{661f}\u{671f}\u{516d}	
+zh-TW	zh-Hant	icu4x-2.4	\u{4e2d}\u{6587}	\u{661f}\u{671f}\u{65e5} \u{661f}\u{671f}\u{4e00} \u{661f}\u{671f}\u{4e8c} \u{661f}\u{671f}\u{4e09} \u{661f}\u{671f}\u{56db} \u{661f}\u{671f}\u{4e94} \u{661f}\u{671f}\u{516d}	
+zh-HK	zh-Hant	icu4x-2.4	\u{4e2d}\u{6587}	\u{661f}\u{671f}\u{65e5} \u{661f}\u{671f}\u{4e00} \u{661f}\u{671f}\u{4e8c} \u{661f}\u{671f}\u{4e09} \u{661f}\u{671f}\u{56db} \u{661f}\u{671f}\u{4e94} \u{661f}\u{671f}\u{516d}	
+hi	hi	icu4x-2.4	\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}	\u{930}\u{935}\u{93f}\u{935}\u{93e}\u{930} \u{938}\u{94b}\u{92e}\u{935}\u{93e}\u{930} \u{92e}\u{902}\u{917}\u{932}\u{935}\u{93e}\u{930} \u{92c}\u{941}\u{927}\u{935}\u{93e}\u{930} \u{917}\u{941}\u{930}\u{941}\u{935}\u{93e}\u{930} \u{936}\u{941}\u{915}\u{94d}\u{930}\u{935}\u{93e}\u{930} \u{936}\u{928}\u{93f}\u{935}\u{93e}\u{930}	
+mai	mai	icu4x-2.4	\u{92e}\u{948}\u{925}\u{93f}\u{932}\u{940}	\u{930}\u{935}\u{93f} \u{926}\u{93f}\u{928} \u{938}\u{94b}\u{92e} \u{926}\u{93f}\u{928} \u{92e}\u{902}\u{917}\u{932} \u{926}\u{93f}\u{928} \u{92c}\u{941}\u{927} \u{926}\u{93f}\u{928} \u{92c}\u{943}\u{939}\u{938}\u{94d}\u{92a}\u{924}\u{93f} \u{926}\u{93f}\u{928} \u{936}\u{941}\u{915}\u{94d}\u{930} \u{926}\u{93f}\u{928} \u{936}\u{928}\u{93f} \u{926}\u{93f}\u{928}	
+mr	mr	icu4x-2.4	\u{92e}\u{930}\u{93e}\u{920}\u{940}	\u{930}\u{935}\u{93f}\u{935}\u{93e}\u{930} \u{938}\u{94b}\u{92e}\u{935}\u{93e}\u{930} \u{92e}\u{902}\u{917}\u{933}\u{935}\u{93e}\u{930} \u{92c}\u{941}\u{927}\u{935}\u{93e}\u{930} \u{917}\u{941}\u{930}\u{941}\u{935}\u{93e}\u{930} \u{936}\u{941}\u{915}\u{94d}\u{930}\u{935}\u{93e}\u{930} \u{936}\u{928}\u{93f}\u{935}\u{93e}\u{930}	
+ne	ne	icu4x-2.4	\u{928}\u{947}\u{92a}\u{93e}\u{932}\u{940}	\u{906}\u{907}\u{924}\u{92c}\u{93e}\u{930} \u{938}\u{94b}\u{92e}\u{92c}\u{93e}\u{930} \u{92e}\u{919}\u{94d}\u{917}\u{932}\u{92c}\u{93e}\u{930} \u{92c}\u{941}\u{927}\u{92c}\u{93e}\u{930} \u{92c}\u{93f}\u{939}\u{93f}\u{92c}\u{93e}\u{930} \u{936}\u{941}\u{915}\u{94d}\u{930}\u{92c}\u{93e}\u{930} \u{936}\u{928}\u{93f}\u{92c}\u{93e}\u{930}	
+bn	bn	icu4x-2.4	\u{9ac}\u{9be}\u{982}\u{9b2}\u{9be}	\u{9b0}\u{9ac}\u{9bf}\u{9ac}\u{9be}\u{9b0} \u{9b8}\u{9cb}\u{9ae}\u{9ac}\u{9be}\u{9b0} \u{9ae}\u{999}\u{9cd}\u{997}\u{9b2}\u{9ac}\u{9be}\u{9b0} \u{9ac}\u{9c1}\u{9a7}\u{9ac}\u{9be}\u{9b0} \u{9ac}\u{9c3}\u{9b9}\u{9b8}\u{9cd}\u{9aa}\u{9a4}\u{9bf}\u{9ac}\u{9be}\u{9b0} \u{9b6}\u{9c1}\u{995}\u{9cd}\u{9b0}\u{9ac}\u{9be}\u{9b0} \u{9b6}\u{9a8}\u{9bf}\u{9ac}\u{9be}\u{9b0}	
+bn-IN	bn	icu4x-2.4	\u{9ac}\u{9be}\u{982}\u{9b2}\u{9be}	\u{9b0}\u{9ac}\u{9bf}\u{9ac}\u{9be}\u{9b0} \u{9b8}\u{9cb}\u{9ae}\u{9ac}\u{9be}\u{9b0} \u{9ae}\u{999}\u{9cd}\u{997}\u{9b2}\u{9ac}\u{9be}\u{9b0} \u{9ac}\u{9c1}\u{9a7}\u{9ac}\u{9be}\u{9b0} \u{9ac}\u{9c3}\u{9b9}\u{9b8}\u{9cd}\u{9aa}\u{9a4}\u{9bf}\u{9ac}\u{9be}\u{9b0} \u{9b6}\u{9c1}\u{995}\u{9cd}\u{9b0}\u{9ac}\u{9be}\u{9b0} \u{9b6}\u{9a8}\u{9bf}\u{9ac}\u{9be}\u{9b0}	
+as	as	icu4x-2.4	\u{985}\u{9b8}\u{9ae}\u{9c0}\u{9af}\u{9bc}\u{9be}	\u{9a6}\u{9c7}\u{993}\u{9ac}\u{9be}\u{9f0} \u{9b8}\u{9cb}\u{9ae}\u{9ac}\u{9be}\u{9f0} \u{9ae}\u{999}\u{9cd}\u{997}\u{9b2}\u{9ac}\u{9be}\u{9f0} \u{9ac}\u{9c1}\u{9a7}\u{9ac}\u{9be}\u{9f0} \u{9ac}\u{9c3}\u{9b9}\u{9b8}\u{9cd}\u{9aa}\u{9a4}\u{9bf}\u{9ac}\u{9be}\u{9f0} \u{9b6}\u{9c1}\u{995}\u{9cd}\u{9f0}\u{9ac}\u{9be}\u{9f0} \u{9b6}\u{9a8}\u{9bf}\u{9ac}\u{9be}\u{9f0}	
+pa	pa	icu4x-2.4	\u{a2a}\u{a70}\u{a1c}\u{a3e}\u{a2c}\u{a40}	\u{a10}\u{a24}\u{a35}\u{a3e}\u{a30} \u{a38}\u{a4b}\u{a2e}\u{a35}\u{a3e}\u{a30} \u{a2e}\u{a70}\u{a17}\u{a32}\u{a35}\u{a3e}\u{a30} \u{a2c}\u{a41}\u{a71}\u{a27}\u{a35}\u{a3e}\u{a30} \u{a35}\u{a40}\u{a30}\u{a35}\u{a3e}\u{a30} \u{a38}\u{a3c}\u{a41}\u{a71}\u{a15}\u{a30}\u{a35}\u{a3e}\u{a30} \u{a38}\u{a3c}\u{a28}\u{a40}\u{a35}\u{a3e}\u{a30}	
+gu	gu	icu4x-2.4	\u{a97}\u{ac1}\u{a9c}\u{ab0}\u{abe}\u{aa4}\u{ac0}	\u{ab0}\u{ab5}\u{abf}\u{ab5}\u{abe}\u{ab0} \u{ab8}\u{acb}\u{aae}\u{ab5}\u{abe}\u{ab0} \u{aae}\u{a82}\u{a97}\u{ab3}\u{ab5}\u{abe}\u{ab0} \u{aac}\u{ac1}\u{aa7}\u{ab5}\u{abe}\u{ab0} \u{a97}\u{ac1}\u{ab0}\u{ac1}\u{ab5}\u{abe}\u{ab0} \u{ab6}\u{ac1}\u{a95}\u{acd}\u{ab0}\u{ab5}\u{abe}\u{ab0} \u{ab6}\u{aa8}\u{abf}\u{ab5}\u{abe}\u{ab0}	
+or	or	icu4x-2.4	\u{b13}\u{b21}\u{b3c}\u{b3f}\u{b06}	\u{b30}\u{b2c}\u{b3f}\u{b2c}\u{b3e}\u{b30} \u{b38}\u{b4b}\u{b2e}\u{b2c}\u{b3e}\u{b30} \u{b2e}\u{b19}\u{b4d}\u{b17}\u{b33}\u{b2c}\u{b3e}\u{b30} \u{b2c}\u{b41}\u{b27}\u{b2c}\u{b3e}\u{b30} \u{b17}\u{b41}\u{b30}\u{b41}\u{b2c}\u{b3e}\u{b30} \u{b36}\u{b41}\u{b15}\u{b4d}\u{b30}\u{b2c}\u{b3e}\u{b30} \u{b36}\u{b28}\u{b3f}\u{b2c}\u{b3e}\u{b30}	
+ta	ta	icu4x-2.4	\u{ba4}\u{bae}\u{bbf}\u{bb4}\u{bcd}	\u{b9e}\u{bbe}\u{baf}\u{bbf}\u{bb1}\u{bc1} \u{ba4}\u{bbf}\u{b99}\u{bcd}\u{b95}\u{bb3}\u{bcd} \u{b9a}\u{bc6}\u{bb5}\u{bcd}\u{bb5}\u{bbe}\u{baf}\u{bcd} \u{baa}\u{bc1}\u{ba4}\u{ba9}\u{bcd} \u{bb5}\u{bbf}\u{baf}\u{bbe}\u{bb4}\u{ba9}\u{bcd} \u{bb5}\u{bc6}\u{bb3}\u{bcd}\u{bb3}\u{bbf} \u{b9a}\u{ba9}\u{bbf}	
+te	te	icu4x-2.4	\u{c24}\u{c46}\u{c32}\u{c41}\u{c17}\u{c41}	\u{c06}\u{c26}\u{c3f}\u{c35}\u{c3e}\u{c30}\u{c02} \u{c38}\u{c4b}\u{c2e}\u{c35}\u{c3e}\u{c30}\u{c02} \u{c2e}\u{c02}\u{c17}\u{c33}\u{c35}\u{c3e}\u{c30}\u{c02} \u{c2c}\u{c41}\u{c27}\u{c35}\u{c3e}\u{c30}\u{c02} \u{c17}\u{c41}\u{c30}\u{c41}\u{c35}\u{c3e}\u{c30}\u{c02} \u{c36}\u{c41}\u{c15}\u{c4d}\u{c30}\u{c35}\u{c3e}\u{c30}\u{c02} \u{c36}\u{c28}\u{c3f}\u{c35}\u{c3e}\u{c30}\u{c02}	
+kn	kn	icu4x-2.4	\u{c95}\u{ca8}\u{ccd}\u{ca8}\u{ca1}	\u{cad}\u{cbe}\u{ca8}\u{cc1}\u{cb5}\u{cbe}\u{cb0} \u{cb8}\u{ccb}\u{cae}\u{cb5}\u{cbe}\u{cb0} \u{cae}\u{c82}\u{c97}\u{cb3}\u{cb5}\u{cbe}\u{cb0} \u{cac}\u{cc1}\u{ca7}\u{cb5}\u{cbe}\u{cb0} \u{c97}\u{cc1}\u{cb0}\u{cc1}\u{cb5}\u{cbe}\u{cb0} \u{cb6}\u{cc1}\u{c95}\u{ccd}\u{cb0}\u{cb5}\u{cbe}\u{cb0} \u{cb6}\u{ca8}\u{cbf}\u{cb5}\u{cbe}\u{cb0}	
+ml	ml	icu4x-2.4	\u{d2e}\u{d32}\u{d2f}\u{d3e}\u{d33}\u{d02}	\u{d1e}\u{d3e}\u{d2f}\u{d31}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a} \u{d24}\u{d3f}\u{d19}\u{d4d}\u{d15}\u{d33}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a} \u{d1a}\u{d4a}\u{d35}\u{d4d}\u{d35}\u{d3e}\u{d34}\u{d4d}\u{d1a} \u{d2c}\u{d41}\u{d27}\u{d28}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a} \u{d35}\u{d4d}\u{d2f}\u{d3e}\u{d34}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a} \u{d35}\u{d46}\u{d33}\u{d4d}\u{d33}\u{d3f}\u{d2f}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a} \u{d36}\u{d28}\u{d3f}\u{d2f}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a}	
+si	si	icu4x-2.4	\u{dc3}\u{dd2}\u{d82}\u{dc4}\u{dbd}	\u{d89}\u{dbb}\u{dd2}\u{daf}\u{dcf} \u{dc3}\u{db3}\u{dd4}\u{daf}\u{dcf} \u{d85}\u{d9f}\u{dc4}\u{dbb}\u{dd4}\u{dc0}\u{dcf}\u{daf}\u{dcf} \u{db6}\u{daf}\u{dcf}\u{daf}\u{dcf} \u{db6}\u{dca}\u{200d}\u{dbb}\u{dc4}\u{dc3}\u{dca}\u{db4}\u{dad}\u{dd2}\u{db1}\u{dca}\u{daf}\u{dcf} \u{dc3}\u{dd2}\u{d9a}\u{dd4}\u{dbb}\u{dcf}\u{daf}\u{dcf} \u{dc3}\u{dd9}\u{db1}\u{dc3}\u{dd4}\u{dbb}\u{dcf}\u{daf}\u{dcf}	
+th	th	icu4x-2.4	\u{e44}\u{e17}\u{e22}	\u{e27}\u{e31}\u{e19}\u{e2d}\u{e32}\u{e17}\u{e34}\u{e15}\u{e22}\u{e4c} \u{e27}\u{e31}\u{e19}\u{e08}\u{e31}\u{e19}\u{e17}\u{e23}\u{e4c} \u{e27}\u{e31}\u{e19}\u{e2d}\u{e31}\u{e07}\u{e04}\u{e32}\u{e23} \u{e27}\u{e31}\u{e19}\u{e1e}\u{e38}\u{e18} \u{e27}\u{e31}\u{e19}\u{e1e}\u{e24}\u{e2b}\u{e31}\u{e2a}\u{e1a}\u{e14}\u{e35} \u{e27}\u{e31}\u{e19}\u{e28}\u{e38}\u{e01}\u{e23}\u{e4c} \u{e27}\u{e31}\u{e19}\u{e40}\u{e2a}\u{e32}\u{e23}\u{e4c}	
+my	my	icu4x-2.4	\u{1019}\u{103c}\u{1014}\u{103a}\u{1019}\u{102c}	\u{1010}\u{1014}\u{1004}\u{103a}\u{1039}\u{1002}\u{1014}\u{103d}\u{1031} \u{1010}\u{1014}\u{1004}\u{103a}\u{1039}\u{101c}\u{102c} \u{1021}\u{1004}\u{103a}\u{1039}\u{1002}\u{102b} \u{1017}\u{102f}\u{1012}\u{1039}\u{1013}\u{101f}\u{1030}\u{1038} \u{1000}\u{103c}\u{102c}\u{101e}\u{1015}\u{1010}\u{1031}\u{1038} \u{101e}\u{1031}\u{102c}\u{1000}\u{103c}\u{102c} \u{1005}\u{1014}\u{1031}	
+km	km	icu4x-2.4	\u{1781}\u{17d2}\u{1798}\u{17c2}\u{179a}	\u{17a2}\u{17b6}\u{1791}\u{17b7}\u{178f}\u{17d2}\u{1799} \u{1785}\u{17d0}\u{1793}\u{17d2}\u{1791} \u{17a2}\u{1784}\u{17d2}\u{1782}\u{17b6}\u{179a} \u{1796}\u{17bb}\u{1792} \u{1796}\u{17d2}\u{179a}\u{17a0}\u{179f}\u{17d2}\u{1794}\u{178f}\u{17b7}\u{17cd} \u{179f}\u{17bb}\u{1780}\u{17d2}\u{179a} \u{179f}\u{17c5}\u{179a}\u{17cd}	
+bo	bo	cldr-49-xml	\u{f56}\u{f7c}\u{f51}\u{f0b}\u{f66}\u{f90}\u{f51}\u{f0b}	\u{f42}\u{f5f}\u{f60}\u{f0b}\u{f49}\u{f72}\u{f0b}\u{f58}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f5f}\u{fb3}\u{f0b}\u{f56}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f58}\u{f72}\u{f42}\u{f0b}\u{f51}\u{f58}\u{f62}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f63}\u{fb7}\u{f42}\u{f0b}\u{f54}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f55}\u{f74}\u{f62}\u{f0b}\u{f56}\u{f74}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f54}\u{f0b}\u{f66}\u{f44}\u{f66}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f66}\u{fa4}\u{f7a}\u{f53}\u{f0b}\u{f54}\u{f0b}	
+dz	dz	cldr-49-xml	\u{f62}\u{fab}\u{f7c}\u{f44}\u{f0b}\u{f41}	\u{f42}\u{f5f}\u{f60}\u{f0b}\u{f5f}\u{fb3}\u{f0b}\u{f56}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f58}\u{f72}\u{f42}\u{f0b}\u{f51}\u{f58}\u{f62}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f63}\u{fb7}\u{f42}\u{f0b}\u{f54}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f55}\u{f74}\u{f62}\u{f0b}\u{f56}\u{f74}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f54}\u{f0b}\u{f66}\u{f44}\u{f66}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f66}\u{fa4}\u{f7a}\u{f53}\u{f0b}\u{f54}\u{f0b} \u{f42}\u{f5f}\u{f60}\u{f0b}\u{f49}\u{f72}\u{f0b}\u{f58}\u{f0b}	
+am	am	icu4x-2.4	\u{12a0}\u{121b}\u{122d}\u{129b}	\u{12a5}\u{1211}\u{12f5} \u{1230}\u{129e} \u{121b}\u{12ad}\u{1230}\u{129e} \u{1228}\u{1261}\u{12d5} \u{1210}\u{1219}\u{1235} \u{12d3}\u{122d}\u{1265} \u{1245}\u{12f3}\u{121c}	
+sat	sat	icu4x-2.4	\u{1c65}\u{1c5f}\u{1c71}\u{1c5b}\u{1c5f}\u{1c72}\u{1c64}	\u{1c65}\u{1c64}\u{1c78}\u{1c5c}\u{1c6e} \u{1c5a}\u{1c5b}\u{1c6e} \u{1c75}\u{1c5f}\u{1c5e}\u{1c6e} \u{1c65}\u{1c5f}\u{1c79}\u{1c5c}\u{1c69}\u{1c71} \u{1c65}\u{1c5f}\u{1c79}\u{1c68}\u{1c6b}\u{1c64} \u{1c61}\u{1c5f}\u{1c79}\u{1c68}\u{1c69}\u{1c62} \u{1c67}\u{1c69}\u{1c66}\u{1c69}\u{1c62}	
+ur	ur	icu4x-2.4	\u{627}\u{631}\u{62f}\u{648}	\u{627}\u{62a}\u{648}\u{627}\u{631} \u{67e}\u{6cc}\u{631} \u{645}\u{646}\u{6af}\u{644} \u{628}\u{62f}\u{6be} \u{62c}\u{645}\u{639}\u{631}\u{627}\u{62a} \u{62c}\u{645}\u{639}\u{6c1} \u{6c1}\u{641}\u{62a}\u{6c1}	\u{6d2}
+ps	ps	icu4x-2.4	\u{67e}\u{69a}\u{62a}\u{648}	\u{6cc}\u{6a9}\u{634}\u{646}\u{628}\u{647} \u{62f}\u{648}\u{634}\u{646}\u{628}\u{647} \u{633}\u{647} \u{634}\u{646}\u{628}\u{647} \u{686}\u{647}\u{627}\u{631}\u{634}\u{646}\u{628}\u{647} \u{67e}\u{646}\u{62c} \u{634}\u{646}\u{628}\u{647} \u{62c}\u{645}\u{639}\u{647} \u{627}\u{648}\u{646}\u{6cd}	
+sd	sd	icu4x-2.4	\u{633}\u{646}\u{68c}\u{64a}	\u{622}\u{686}\u{631} \u{633}\u{648}\u{645}\u{631} \u{627}\u{6b1}\u{627}\u{631}\u{648} \u{627}\u{631}\u{628}\u{639} \u{62e}\u{645}\u{64a}\u{633} \u{62c}\u{645}\u{639}\u{648} \u{687}\u{646}\u{687}\u{631}	\u{633}\u{627}\u{644} \u{6fe}
+he	he	icu4x-2.4	\u{5e2}\u{5d1}\u{5e8}\u{5d9}\u{5ea}	\u{5d9}\u{5d5}\u{5dd} \u{5e8}\u{5d0}\u{5e9}\u{5d5}\u{5df} \u{5d9}\u{5d5}\u{5dd} \u{5e9}\u{5e0}\u{5d9} \u{5d9}\u{5d5}\u{5dd} \u{5e9}\u{5dc}\u{5d9}\u{5e9}\u{5d9} \u{5d9}\u{5d5}\u{5dd} \u{5e8}\u{5d1}\u{5d9}\u{5e2}\u{5d9} \u{5d9}\u{5d5}\u{5dd} \u{5d7}\u{5de}\u{5d9}\u{5e9}\u{5d9} \u{5d9}\u{5d5}\u{5dd} \u{5e9}\u{5d9}\u{5e9}\u{5d9} \u{5d9}\u{5d5}\u{5dd} \u{5e9}\u{5d1}\u{5ea}	
+ka	ka	icu4x-2.4	\u{10e5}\u{10d0}\u{10e0}\u{10d7}\u{10e3}\u{10da}\u{10d8}	\u{10d9}\u{10d5}\u{10d8}\u{10e0}\u{10d0} \u{10dd}\u{10e0}\u{10e8}\u{10d0}\u{10d1}\u{10d0}\u{10d7}\u{10d8} \u{10e1}\u{10d0}\u{10db}\u{10e8}\u{10d0}\u{10d1}\u{10d0}\u{10d7}\u{10d8} \u{10dd}\u{10d7}\u{10ee}\u{10e8}\u{10d0}\u{10d1}\u{10d0}\u{10d7}\u{10d8} \u{10ee}\u{10e3}\u{10d7}\u{10e8}\u{10d0}\u{10d1}\u{10d0}\u{10d7}\u{10d8} \u{10de}\u{10d0}\u{10e0}\u{10d0}\u{10e1}\u{10d9}\u{10d4}\u{10d5}\u{10d8} \u{10e8}\u{10d0}\u{10d1}\u{10d0}\u{10d7}\u{10d8}	
