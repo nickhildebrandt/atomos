@@ -410,7 +410,7 @@ that ESP for the machine, is root's alone.
   variable, the ESP or a counted boot's command line that does not read in
   the unit, which shows it no `/proc/cmdline` (`ProcSubset=pid`), so that
   only an uncounted start, an installation's first, seals
-  (`atomos_init::esp::trial::Running`, the reader the trial's generator
+  (`atomos_boot_disk::esp::trial::Running`, the reader the trial's generator
   asks too) -- a version on trial, whose try may be rolled back, never
   changes what the machine is; atomos Setup's start, which the unit cannot
   tell, is held out by the unit's condition alone, above; and PCR 12
@@ -611,7 +611,7 @@ So a key is made at one start alone, an installation's first. Every disk
 atomos installs -- the image a build writes for a machine, the disk an
 installer lays out, `atomos install --beside` on a shared ESP; never a
 medium -- carries the installation's mark
-on its ESP, `EFI/ATOMOS/ssh/host.new` (`atomos_image::disk::HOST_KEY_TO_MAKE`,
+on its ESP, `EFI/ATOMOS/ssh/host.new` (`atomos_boot_disk::disk::HOST_KEY_TO_MAKE`,
 in the eight-and-three name FAT reads in whichever case). PID 1 leaves
 `/run/atomos-init/ssh-host-key-to-make` -- what Debian's unit and the
 sealing unit ask for -- only where the ESP keeps no sealed key and the mark

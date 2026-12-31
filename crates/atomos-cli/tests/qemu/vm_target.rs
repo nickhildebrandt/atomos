@@ -190,7 +190,7 @@ fn a_virtual_machine_s_raw_disk_the_installer_wrote_boots() {
         crate::acceptance::vm::MEMORY,
         Display::OF_A_MACHINE,
     ));
-    written_raw_and_booted(&workspace(), atomos_image::sector::Size::Bytes512);
+    written_raw_and_booted(&workspace(), atomos_boot_disk::sector::Size::Bytes512);
 }
 
 #[test]
@@ -204,5 +204,5 @@ fn a_virtual_machine_s_raw_disk_of_4096_byte_sectors_boots() {
         crate::acceptance::vm::MEMORY,
         Display::OF_A_MACHINE,
     ));
-    written_raw_and_booted(&workspace(), atomos_image::sector::Size::Bytes4096);
+    written_raw_and_booted(&workspace(), atomos_boot_disk::sector::Size::Bytes4096);
 }

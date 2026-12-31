@@ -296,7 +296,7 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     let machine = super::beside_it(
         ("files", &carried),
         &firmware,
-        (disk, atomos_image::sector::Size::Bytes512),
+        (disk, atomos_boot_disk::sector::Size::Bytes512),
         vec![card],
         (
             None,
@@ -308,7 +308,7 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     );
     assert_eq!(machine.name, "files");
     assert_eq!(machine.disk, disk);
-    assert_eq!(machine.sector, atomos_image::sector::Size::Bytes512);
+    assert_eq!(machine.sector, atomos_boot_disk::sector::Size::Bytes512);
     assert_eq!(machine.memory, carried.memory);
     assert_eq!(machine.display, atomos_qemu::machine::Display::Vga);
     assert_eq!(machine.clock, super::qemu::Clock::under_test());
@@ -866,7 +866,7 @@ fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
         &carried,
         (run, &firmware),
         (
-            (&image_disk, atomos_image::sector::Size::Bytes4096),
+            (&image_disk, atomos_boot_disk::sector::Size::Bytes4096),
             None,
             Vec::new(),
         ),
@@ -882,7 +882,7 @@ fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
     )
     .expect("the image alone");
     assert!(none.is_none(), "no prober");
-    assert_eq!(alone.sector, atomos_image::sector::Size::Bytes4096);
+    assert_eq!(alone.sector, atomos_boot_disk::sector::Size::Bytes4096);
     assert_eq!(
         alone.cards[0].network,
         switched("0"),
@@ -903,7 +903,7 @@ fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
             &garbled,
             (run, &firmware),
             (
-                (&image_disk, atomos_image::sector::Size::Bytes4096),
+                (&image_disk, atomos_boot_disk::sector::Size::Bytes4096),
                 None,
                 Vec::new(),
             ),
@@ -985,7 +985,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
         &carried,
         (run, &firmware),
         (
-            (&image_disk, atomos_image::sector::Size::Bytes512),
+            (&image_disk, atomos_boot_disk::sector::Size::Bytes512),
             Some(super::qemu::Opened {
                 installed: &installed,
                 by: super::qemu::By::Credential(&credential),

@@ -10,7 +10,7 @@
 //! messages to reads there ([`consoles`]), and nothing else:
 //!
 //! - the version that runs, in the one form `atomos-init` says it in at a
-//!   start ([`crate::slot::version_said`]);
+//!   start ([`atomos_boot_disk::slot::version_said`]);
 //! - what failed -- the units systemd holds failed, by their descriptions
 //!   -- and, in emergency mode, the one step a person can take, in the one
 //!   sentence of a boot that cannot start ([`crate::boot::cannot_start`]):
@@ -31,10 +31,11 @@
 
 use std::ffi::OsStr;
 
+use atomos_boot_disk::boot::SETUP_TARGET;
+use atomos_boot_disk::slot::RESCUE_UNITS;
 use atomos_terminal_text::Foreign;
 
-use crate::boot::{Again, Cause, NextStep, SETUP_TARGET, cannot_start, minutes};
-use crate::slot::RESCUE_UNITS;
+use crate::boot::{Again, Cause, NextStep, cannot_start, minutes};
 
 /// One of systemd's two modes of a start that cannot go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +128,7 @@ pub const DEFAULT_TARGET: &str = "default.target";
 
 /// The target the machine's start is tried again by: what the kernel's line
 /// started -- atomos Setup's target where it asks for Setup (`setup`,
-/// [`crate::boot::asks_for_setup`]), which `default.target` is not, else the
+/// [`atomos_boot_disk::boot::asks_for_setup`]), which `default.target` is not, else the
 /// default target, as `systemd-sulogin-shell` tries it.
 #[must_use]
 pub const fn target(setup: bool) -> &'static str {
@@ -173,7 +174,7 @@ pub fn runtime(microseconds: u64) -> Option<std::time::Duration> {
 }
 
 /// What is said in `mode`: `version`, the line of the version that runs
-/// ([`crate::slot::version_said`], either), what `failed` -- the units'
+/// ([`atomos_boot_disk::slot::version_said`], either), what `failed` -- the units'
 /// descriptions, or why the manager could not be asked -- and what the
 /// machine does, on a version on trial (`trial`, when it starts again) or
 /// where it waits. A line each, every one ended, what it does the last;

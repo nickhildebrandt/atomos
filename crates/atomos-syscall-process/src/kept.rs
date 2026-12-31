@@ -66,7 +66,7 @@ use crate::replacement::{
 /// atomos's own directory on an ESP, beneath the volume's root: what the
 /// machine keeps of itself before a pool is imported -- its ID, the GUID of
 /// each pool it created, the versions an update does not try again
-/// (`atomos_init::esp`). Spelt as atomos's FAT writer lays it, an
+/// (`atomos_boot_disk::esp`). Spelt as atomos's FAT writer lays it, an
 /// eight-and-three name in capitals, which every unit names too
 /// (`atomos_image_names::ESP_DIRECTORY`, which a test of PID 1's holds it
 /// to): the kernel's FAT driver names a directory as its first lookup
@@ -77,7 +77,7 @@ pub const ESP: &str = "EFI/ATOMOS";
 /// with until it takes its own: every writer of the ESP stages under it --
 /// atomos's own directory and every directory beneath it, systemd-boot's
 /// entries -- so that PID 1, which forgets each name of this form there
-/// before the volume is mounted (`atomos_init::esp::STAGED_IN`), forgets
+/// before the volume is mounted (`atomos_boot_disk::esp::STAGED_IN`), forgets
 /// what any of them left; never taken away through the kernel's driver, as
 /// a rename a cut power stopped leaves it on the clusters of the name it
 /// was given (decision 0067). No dot before it: a name atomos's own FAT

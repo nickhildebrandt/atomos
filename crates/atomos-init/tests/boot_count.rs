@@ -7,7 +7,7 @@
 //! systemd-boot's starts reach ended by `systemd-bless-boot bad` with no
 //! try left (roadmap M8.32).
 
-use atomos_init::esp::boot_count::{Count, MOST, TRIES, read};
+use atomos_boot_disk::esp::boot_count::{Count, MOST, TRIES, read};
 use proptest::prelude::*;
 
 /// systemd-boot 257's reading of an entry's count, transliterated from its C

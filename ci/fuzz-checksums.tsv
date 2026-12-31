@@ -26,7 +26,6 @@ read_country_table	until: 2027-03-24	row: M0.398	its target hands the reader the
 read_deb	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_dhcp4_datagram	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_edid	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
-read_image	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_journal_entries	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_keyring	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
 read_layer	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names

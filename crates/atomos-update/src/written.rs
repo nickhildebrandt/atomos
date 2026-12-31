@@ -102,7 +102,7 @@
 //!    (`ATOMOS~1.CON`), which systemd-boot lists as no entry: the next boot
 //!    is the version before's, uncounted, and the new version is no longer
 //!    in place, so the next pass writes it again
-//!    (`atomos_init::esp::trial`).
+//!    (`atomos_boot_disk::esp::trial`).
 //!    A pass that finds the new version in place and never started, the
 //!    running one counting no boots -- the machine not started again since,
 //!    or a person who started the running one at the boot loader's menu --
