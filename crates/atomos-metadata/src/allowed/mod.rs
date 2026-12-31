@@ -234,7 +234,15 @@ mod tests {
         .concat();
         let png = [
             atomos_png::SIGNATURE.to_vec(),
-            atomos_png::framed(*b"IHDR", &[0; 13]).expect("a chunk"),
+            atomos_png::Header::new(
+                1,
+                1,
+                8,
+                atomos_png::ColourType::Grey,
+                atomos_png::Interlace::None,
+            )
+            .expect("a header PNG allows")
+            .framed(),
             atomos_png::framed(*b"eXIf", &block).expect("a chunk"),
             atomos_png::framed(*b"IDAT", &[1, 2, 3]).expect("a chunk"),
             atomos_png::framed(*b"IEND", &[]).expect("a chunk"),
