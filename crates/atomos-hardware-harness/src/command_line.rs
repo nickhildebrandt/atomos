@@ -104,8 +104,8 @@ pub static CYCLES: Flag = Flag::long(
 /// `--seconds=N`: how long to measure.
 pub static SECONDS: Flag = Flag::long(
     "seconds",
-    "how long to measure, in seconds: an idle, a load, the lid's sleep, a storm, a recording \
-     or the writing of restore-rate",
+    "how long to measure, in seconds: an idle, a load, the lid's sleep, a storm, a recording, \
+     the writing of restore-rate, or the wait for each act of a docking station",
 )
 .takes(Argument::new("N", Kind::Number).read_as::<Bounded<1, MOST_SECONDS>>());
 
@@ -429,9 +429,15 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
     &ROOT_ALONE,
     "Measure whether an NVIDIA card no driver takes sleeps, cut from its power",
 );
+/// `docking-station`.
+pub static DOCKING_STATION: Command = claimed(
+    Claim::DockingStation,
+    &TIMED,
+    "Judge that a docking station's monitor and wired network come and go with it",
+);
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 42] = [
+pub static CLAIMS: [&Command; 43] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -474,6 +480,7 @@ pub static CLAIMS: [&Command; 42] = [
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
+    &DOCKING_STATION,
 ];
 
 /// What a bomb of the `storm` claim describes it is.
@@ -642,7 +649,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 48] = [
+static COMMANDS: [&Command; 49] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -685,6 +692,7 @@ static COMMANDS: [&Command; 48] = [
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
+    &DOCKING_STATION,
     &CAPTURE,
     &LIST,
     &SWEEP,
