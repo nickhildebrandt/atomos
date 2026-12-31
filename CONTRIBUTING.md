@@ -2296,7 +2296,14 @@ signature list -- a leaf every ledger's reader and verifier depends on, and
 the project ledger -- its kinds and verification at a position against the
 admission register, which alone says who may sign (decision 0379) -- a
 crate of its own, which the command line, the Management Server and a
-device judge a project's acts by alike.
+device judge a project's acts by alike;
+and the owner's decisions of 2026-12-23 that took fish in as the atomos
+Shell (D-20261223-0301, D-20261223-0426, D-20261223-0659-2), whose crates,
+`atomos-aosh` and `atomos-aosh-<part>`, are its own because they are
+conveyed under GPL-2.0-only, which no crate of atomos's Apache-2.0 may link
+or be linked by (D-20261223-0532): fish's sub-crates stay crates, and
+fish's `rust-pcre2` fork, the one binding that matches UTF-32 text, is
+`atomos-aosh-pcre2`.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2679,6 +2686,13 @@ can test.
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
+| `atomos-aosh-fallback` | The atomos Shell's own answers where the C library's are wrong for it: a character's width with the emoji and ambiguous widths a person sets, and comparison without case (adopted from fish) |
+| `atomos-aosh-feature-flags` | The atomos Shell's feature flags: the language's changes a person turns on or off, `$fish_features`, read once (adopted from fish) |
+| `atomos-aosh-printf` | The atomos Shell's formatting of values by a printf format, its builtin's and its own messages' (adopted from fish, after musl) |
+| `atomos-aosh-util` | The atomos Shell's small helpers: the natural order of file names and the time (adopted from fish) |
+| `atomos-aosh-wcstringutil` | The atomos Shell's operations on its wide strings: prefixes, suffixes, splitting, joining and matching with and without case (adopted from fish) |
+| `atomos-aosh-widecharwidth` | The atomos Shell's table of the columns each character takes, generated from the Unicode Character Database (adopted from fish's widecharwidth) |
+| `atomos-aosh-widestring` | The atomos Shell's text: wide strings of Unicode scalar values and the bytes that are not text kept in them, to and from the system's bytes (adopted from fish) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -6414,7 +6428,9 @@ rule.
    review holds; a start followed through four functions without the call
    is said as the rule's limit, not as a missing `--version`. A
    `host = "tool"` of the workspace's own or a `host = "release-tool"` need
-   not. `[package.metadata.atomos]`
+   not. The atomos Shell (§11), GPL-2.0-only, links it as every program
+   does, a shared part offered under MIT beside Apache-2.0
+   (D-20261230-0011). `[package.metadata.atomos]`
    says where the crate belongs (C-CRATES-3):
    `domain`, its place in the domain table -- `<domain>`, `<domain>/<group>`
    or `<domain>/<group>/<component>` -- and, where a decision renames the
@@ -8734,10 +8750,14 @@ foreign macro writes into its expansion.
       adopted, is aosh, the atomos Shell; Microsoft Edit is texed; bottom
       is resmon, the resource monitor of the terminal (04:15,
       D-20261223-0415). Upstream's name stays where the origin is said:
-      `ATTRIBUTION.md`, the about text and the licence notice. The
-      unmodified fish that people get until aosh is ready keeps its name
-      (06:59, D-20261223-0659-3), and only for a short time (08:24,
-      D-20261223-0824).
+      `ATTRIBUTION.md`, the about text and the licence notice. No interim
+      fish comes before aosh (D-20261226-1701, which withdrew
+      D-20261223-0659-3's unmodified fish): the login shell stays as it is
+      until aosh is on the image. The atomos Shell's crates,
+      `atomos-aosh` and `atomos-aosh-<part>` in the commands' domain, are
+      conveyed under fish's GPL-2.0-only and link nothing of atomos, whose
+      Apache-2.0 cannot be joined with it (D-20261223-0532); they share
+      with atomos only data it generates and programs it runs.
 
 **Enforcement of rule 47:** the `deps` stage's graph job
 (`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`
@@ -14636,18 +14656,19 @@ each command is held to the window's result by a differential test.
 ## §11 Licence
 
 **What atomos writes is Apache-2.0** (the owner, 2026-12-23,
-D-20261223-0532), the rule for everything, with two departures described
+D-20261223-0532), the rule for everything, with three departures described
 below: the atomos Desktop's ports of GNOME, GPL-3.0-or-later because what
-they derive from is ("The atomos Desktop's licence boundary"), and a shared
-part that a program under another licence needs, offered under MIT beside
-Apache-2.0, part by part and never globally (the owner, 2026-12-30,
-D-20261230-0011-4, which amends D-20261223-0532: "A shared part offered
-under MIT as well"). MIT was ruled out as atomos's licence because it lacks
-the patent grant that matters in an enterprise setting; beside Apache-2.0
-it takes nothing away from whoever takes Apache-2.0. And Apache-2.0 joins
-every licence a program of atomos's can carry, the GPL, version 3, among
-them, so that atomos's own code never stands between a program and the
-best library.
+they derive from is ("The atomos Desktop's licence boundary"); the atomos
+Shell, fish's GPL-2.0-only kept ("The atomos Shell's licence boundary");
+and a shared part that a program under another licence needs, offered
+under MIT beside Apache-2.0, part by part and never globally (the owner,
+2026-12-30, D-20261230-0011-4, which amends D-20261223-0532: "A shared
+part offered under MIT as well"). MIT was ruled out as atomos's licence
+because it lacks the patent grant that matters in an enterprise setting;
+beside Apache-2.0 it takes nothing away from whoever takes Apache-2.0. And
+Apache-2.0 joins every licence a program of atomos's can carry, the GPL,
+version 3, among them, so that atomos's own code never stands between a
+program and the best library.
 
 **Code adopted from a licence that is copyleft of the file keeps it**
 (decision 0415): any open licence is fine and the best solution is
@@ -14683,7 +14704,8 @@ program's module.
 
 Every licence is classed by how far its terms reach into the program it is
 part of, in one table -- `atomos-ci`'s `deps::licences`, which
-`deny.toml`'s list is word for word, and which excepts no crate:
+`deny.toml`'s list is word for word, and which excepts no crate but the
+atomos Shell's, each by name for GPL-2.0-only alone (below):
 
 | Class | What it asks of the program | Licences |
 | --- | --- | --- |
@@ -14881,10 +14903,74 @@ a GPL, MPL or shared crate without its `ATTRIBUTION.md`; a shared part that
 links a package of which no alternative is permissive licences the GPL,
 version 2, takes in, or whose origin, as its manifest declares it
 (C-ORIGIN-1), holds code of an upstream whose licence does not offer MIT
-(REQ-DEP-286).
+(REQ-DEP-286); and the atomos Shell's boundary
+below.
 `cargo deny` refuses a licence off the list over both graphs. The
 `contract` stage's header check holds every source file to its crate's
 licence.
+
+### The atomos Shell's licence boundary
+
+**The atomos Shell, aosh, is GPL-2.0-only**, fish's licence, which it
+keeps (the owner, 2026-12-23, D-20261223-0532; roadmap M24.47): its crates,
+`atomos-aosh` and every `atomos-aosh-<part>`, and they alone, are licensed
+`GPL-2.0-only`, each excepted for that licence by name in `deny.toml`, and
+no other crate of either graph may be. GPL-2.0-only joins no Apache-2.0
+code -- the GPL, version 2, takes in no licence with Apache-2.0's patent
+terms -- so the boundary is closed but for the shared parts (the owner,
+2026-12-30, D-20261230-0011-4, which amends D-20261223-0532) and, for the
+Shell's tests alone, atomos's test parts (the coordinator's ruling of
+2026-12-30 03:40, D-20261230-0340, which amends D-20261223-0532 for
+development edges):
+
+- **No crate of atomos links one of the Shell's, and the Shell links of
+  atomos's only its shared parts** ("A shared part offered under MIT as
+  well"), each permissive in its whole graph, by any edge -- normal, build
+  or development --, **and its tests atomos's test parts**,
+  `atomos-testkit` and `atomos-test-harness`, by a development edge alone,
+  as any crate's tests may: a development dependency is linked into the
+  crate's tests, benchmarks and examples alone, none of which an image
+  ships, and a test binary is conveyed to nobody -- as long as no test
+  binary, and no test image that carries one, leaves the project. A test
+  part as a normal or build dependency of a crate of the Shell's is
+  refused, as is any crate of atomos's that is no shared part. What else
+  both need is shared as data -- a file the build reads, as the Shell
+  reads `ci/release-identity.ere` -- or across a process.
+- **What the Shell links from crates.io has an alternative its licence
+  takes in**: one of the permissive licences but Apache-2.0 and CC-BY-4.0,
+  LGPL-2.1 (`-only`, `-or-later`), MPL-2.0, GPL-2.0 (`-only`,
+  `-or-later`) -- the licence table's column `joins_gpl2`
+  (`atomos_ci::deps::licences`), which leaves out Apache-2.0 with the LLVM
+  exception alone (D-20261230-0011-3). Which crates it
+  keeps, and why each, [decision 0441](docs/decisions/0441-the-atomos-shell-s-crates-io-dependencies.md)
+  says, under the coordinator's ruling 3 of 2026-12-29: one whose work std
+  or a crate already in the lock does goes.
+- **What the Shell links from the system** is the C library (`libc`,
+  `libm` and the dynamic linker), the compiler's runtime `libgcc_s` and
+  `libpcre2-32`, nothing else, as `readelf` reads the built program's
+  needed libraries (its test `linked_libraries`).
+- **The Shell answers `--version` through `atomos-version`**, a shared
+  part, like every installed command line (§5d rule 2): its first line is
+  `atomos_version::STATED` after the name `aosh`, the release of fish it
+  follows on the line below; its build script states no revision of its
+  own.
+- **Every file of the Shell says where it comes from**, as §4's rule 47
+  asks of adopted code: `SPDX-License-Identifier: GPL-2.0-only`, its
+  crate's `ATTRIBUTION.md` and the notice of what was changed, and when,
+  that the GPL, version 2, section 2(a), asks.
+
+**Enforcement:** the `deps` stage's graph job (`atomos-ci`'s
+`deps::licences`): a Shell crate under another licence, a crate outside it
+under GPL-2.0-only, an exception in `deny.toml` for another crate or
+licence, an edge across the boundary but the Shell's to a shared part, or
+its development edge alone to a test part, and a package the Shell links
+with no alternative its licence takes in. The ruling's condition on the
+test parts -- no test binary, and no test image that carries one, leaves
+the project -- is held where the project gives anything away, in the
+release's publish step, which proves of each file it publishes that it
+is no program built as a test and of each image that it carries no test
+section (the queued block publishedset; roadmap M24.114). A test image
+on the project's own test laptop does not leave the project.
 
 ## §11a What ranks above what
 

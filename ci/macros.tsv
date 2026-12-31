@@ -107,3 +107,6 @@ crates/atomos-wayland/src/single_pixel_buffer.rs	1	generated: the dispatch deleg
 crates/atomos-wayland/tests/common/server.rs	1	repetition: each of the crate's delegations on the tests' server state
 crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each integer type
 crates/atomos-arguments/src/value.rs	2	repetition: the reading of a decimal number for each unsigned type, and a closed list's words and its enumeration's values declared once, side by side, for every choice a program reads
+crates/atomos-aosh-widestring/src/lib.rs	2	repetition: ToWString for each signed and each unsigned integer type of 64 bits or fewer, the same body widened to i64 or u64 once per type (fish 4.10.0's, adopted)
+crates/atomos-aosh-printf/src/arg.rs	1	repetition: ToArg for each integer type that From widens into the argument's 64 bits, signed and unsigned (fish 4.10.0's, adopted)
+crates/atomos-aosh-printf/src/lib.rs	1	repetition: sprintf!, a printf format's arguments forwarded, each made an Arg by ToArg, which only a macro can take (fish 4.10.0's, adopted)
