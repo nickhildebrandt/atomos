@@ -4,10 +4,13 @@
 coordinator's rulings on the independent review of block caroot (findings 1
 and 2, both (a)), told to the owner as ca-2; the proof of cluster 10.2 (b)
 failed and goes back to the owner; **amended 2027-01-01** by the
-coordinator's ruling D-20261231-2226 · **Amended by:** D-20261231-2226 (the
-coordinator, 2027-01-01: point 2, the resolver's front for DNS over TLS the
-intermediate's second user, only on a machine that carries it for its clock
-already) · **Paragraphs:** §12f · roadmap M4.59, M4.207, M18.2 ·
+coordinator's ruling D-20261231-2226; point 4's twin for names added
+2027-01-01 by the coordinator's rulings on clientdns · **Amended by:**
+D-20261231-2226 (the coordinator, 2027-01-01: point 2, the resolver's front
+for DNS over TLS the intermediate's second user, only on a machine that
+carries it for its clock already); the coordinator's rulings on clientdns
+(2027-01-01: point 5, what a network lives through when its router was not
+updated for ninety days) · **Paragraphs:** §12f · roadmap M4.59, M4.207, M18.2 ·
 **Builds on:** [0128](0128-a-router-pair-shares-its-leases-through-kea.md)
 (the pair's own authority), [0207](0207-the-time-service.md) (the time
 server), [0268](0268-ssh-host-certificates-from-the-project-s-vault.md) (a
@@ -97,7 +100,70 @@ an intermediate of the project's root instead of the pair's own root.
    `a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_ntp`
    and `a_server_given_a_certificate_it_cannot_serve_ends_and_serves_nothing`
    hold the border (REQ-VAULT-339).
-5. **The router pair keeps its own authority.** Cluster 10.2 (b) asked for
+5. **The border for names: a network whose router was not updated for
+   ninety days is answered no name over TLS, and is told why** (added
+   2027-01-01 by the coordinator's rulings on clientdns). The router's
+   front for DNS over TLS serves under the same intermediate (point 2), and
+   every machine behind the router asks its names of that front over TLS
+   alone, never in the clear (D-20261224-0545): the intermediate's end takes
+   the network's names with it. What the network lives through:
+   - *The front.* It serves no certificate outside its time: it stays up,
+     closes each connection before its handshake, and says so once at
+     critical, and once again when it serves again (REQ-NET-881,
+     REQ-NET-882).
+   - *The machines.* Each looks once a day at the chain of each of the
+     project's resolvers it asks -- the front's own certificate's end and
+     its issuing intermediate's, the handshake alone -- and says it, from
+     thirty days before the earlier of the two, every day at warning with
+     both days and the update the router needs; after it, every day at
+     critical, that no name is answered over TLS until the router is
+     updated; and a key exchange whose server's name could not be asked
+     for that says the same why (REQ-TIME-287, REQ-TIME-288). The time
+     service's synchroniser runs the look -- the one process of every
+     machine that holds the project's resolvers and their root already --
+     until block 01-dnsservice2's resolver stands and takes it over; it
+     keeps its last good look's two days in its memory alone.
+   - *The administrators.* The risk analysis of every `atomos validate`
+     and `atomos build` of a machine of the project says each machine whose
+     intermediate, as its newest build left it beside the project's keys,
+     ends within thirty days (`issuing-intermediate-ending`), and the
+     stronger finding once it ended (`issuing-intermediate-ended`;
+     REQ-VAULT-366); and the router's own keyring line of every day (point
+     3, REQ-VAULT-337) reaches them where the project configures telemetry,
+     which ships the journal.
+   - *The limits, recorded.* The risk analysis reads the newest
+     intermediate a build made: it sees a router not built, never one built
+     and not delivered. No receiver alerts on a shipped line before roadmap
+     M7.6. The machines' look sees only what it reaches: a machine away
+     from its router's network says nothing of it. A front that closes
+     before its handshake is said as not answered -- a router whose vault
+     is still shut answers so too -- and as ended only where this machine's
+     last good look saw its certificate and that end has passed: one
+     restarted after the front closed says only that it is not answered,
+     until 04-namesafterend keeps the last good look across a restart. No
+     time is waited out in place of that event.
+   - *Names after day ninety.* The project's machines switch, for names
+     outside the project alone, to an encrypted, checked way of their own:
+     block 04-namesafterend carries it, a condition of 1.0, on five
+     conditions -- a narrow trigger, the end its last good look kept having
+     passed; always encrypted, to the project's upstreams by their
+     `tls_name`, with DNSSEC, never in the clear nor to the resolver DHCP
+     names; the filter never vanishing silently; back to the router at the
+     first good look; and every case where it cannot work a finding of the
+     build. Until it lands, a machine behind such a router answers no name,
+     and says why.
+   - *A site cut off.* Updates keep its routers inside their ninety days
+     as long as a release reaches the site's plane -- by a medium where the
+     names are gone.
+
+   The synchroniser's tests
+   `a_chain_is_said_from_thirty_days_before_its_end_and_on_its_last_day`,
+   `the_day_after_the_end_is_said_at_critical_and_a_start_ahead_claims_nothing`
+   and `a_front_that_closes_is_said_by_its_last_good_look_or_as_never_seen`
+   (atomos-time `synchronise::looked`) and the risk analysis's
+   `a_machine_s_intermediate_is_said_from_thirty_days_before_and_once_it_ended`
+   (atomos-config `risk`) hold the border.
+6. **The router pair keeps its own authority.** Cluster 10.2 (b) asked for
    the proof that Kea takes a name-constrained intermediate of the project's
    root as its only trust anchor. It does not: Kea 2.6.3, given such an
    intermediate alone as its anchor, refuses its partner's certificate
@@ -116,11 +182,18 @@ an intermediate of the project's root instead of the pair's own root.
 | The intermediate's key born in the TPM now | Needs 04-hostkeytpm1's keys and 47-attestation's proof; cluster 10.1 refused an interim through a vault key |
 | A year's intermediate | Outlives the update rhythm: a machine nobody updated for months keeps vouching for itself |
 | No time at all once the intermediate ended | A router's clients lose their clock with it; plain NTP beside NTS is Q-263's fallback, and the critical line says what is missing |
+| The front's key pinned by its clients (RFC 7858 section 4.2), so that names outlive the intermediate | Not now: Unbound 1.26.3 pins no key for `forward-tls-upstream`, and a router nobody updated would vouch for itself without limit; possibly as an end state |
+| An intermediate renewed on the site (M4.207, M18.7) | Online only: no answer for a site cut off, which is where a router goes unupdated |
+| Plain DNS after day ninety | Refused by D-20261224-0545: names are asked over TLS alone, and none in the clear instead |
 
 ## Consequences
 
 - A machine not updated for ninety days loses NTS but not the time; the
   console and the journal say why every day from thirty days before.
+- A network whose router was not updated for ninety days loses its names
+  over TLS until 04-namesafterend lands; its machines say it every day from
+  thirty days before, and every build and check of the project says it to
+  the administrators.
 - `atomos key rotate ca-root` and every build's derivation issue the
   intermediates again; nothing is renewed by hand.
 - M4.207 owes the TPM-born intermediate; until it lands, any third use of a
