@@ -64,24 +64,37 @@ fn a_desktop_session_shares_no_screen_with_a_kiosk() {
     assert_eq!(error.related[0].field, "kiosk");
 }
 
+/// Verifies: REQ-LOGIN-175. Technique: partition, boundary. Oracle: specification.
+///
+/// The number of persons a session names, at its boundary and beyond it:
+/// one is accepted; two and three are refused at the second, by the row
+/// that names the walls between persons, not by the login screen.
 #[test]
-fn a_desktop_session_is_for_one_person_until_the_login_screen_exists() {
-    let error = expect_contradiction(
-        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  - name: ben\n    \
-         service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada, ben]\n",
-    );
-    assert!(
-        error
-            .to_string()
-            .contains("a desktop session for more than one person, which has no login screen yet"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        error.to_string().contains("roadmap M22.17"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert_eq!(error.primary.field, "desktop.users");
-    assert_eq!(error.related.len(), 0, "{:?}", error.related);
+fn a_desktop_session_is_for_one_person_until_the_walls_between_persons_stand() {
+    let declared = ["ada", "ben", "cyd"]
+        .map(|name| format!("  - name: {name}\n    service: false\n    shell: /bin/bash\n"))
+        .concat();
+    let desktop = |names: &[&str]| {
+        format!(
+            "users:\n{declared}desktop:\n  users:\n    - {}\n",
+            names.join("\n    - ")
+        )
+    };
+    accepts(&desktop(&["ada"]));
+    for names in [&["ada", "ben"][..], &["ada", "ben", "cyd"]] {
+        let error = expect_contradiction(&desktop(names));
+        let said = atomos_error::said(&error);
+        assert!(
+            error.to_string().contains(
+                "a desktop session for more than one person, before the walls between persons \
+                 stand"
+            ),
+            "{said}"
+        );
+        assert!(error.to_string().contains("(REQ-LOGIN-175)"), "{said}");
+        assert_eq!(error.primary.field, "desktop.users");
+        // The second person is named, on the line after the first's.
+        assert_eq!(error.primary.location.line, 14, "{said}");
+        assert_eq!(error.related.len(), 0, "{:?}", error.related);
+    }
 }
