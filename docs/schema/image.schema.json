@@ -1150,7 +1150,7 @@
               "tests"
             ],
             "x-atomos-words": {
-              "backups": "The backups of its site's machines: its machine is the site's hub (Q-454, decision 0058). A choice, written on one pool of a site (Q-518): the site's `backup.every` and `backup.keep` follow it.",
+              "backups": "The backups of its site's machines: its machine is the site's hub (Q-454, decision 0058). A choice, written on one pool of a site (Q-518): the project's `backup.every` and `retention.backups` follow it.",
               "state": "The machine's own state -- its journal, its device vault, what its services keep -- where it has several pools: a choice, written on one of them (Q-518). On a machine with one pool, its state is there, which follows.",
               "builds": "The project's builds: the cache its images are built from lives here, so its machine builds them (Q-472). A choice, written by hand as every powerful role is (Q-394); refused in an image project, on a class and on a router pair.",
               "tests": "The project's tests: `atomos test`'s simulation of the whole infrastructure runs here, and the newest real backups are restored into it (Q-386) -- production data, a choice of its own beside `builds`. Refused in an image project, on a class and on a router pair."

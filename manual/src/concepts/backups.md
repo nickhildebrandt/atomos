@@ -25,8 +25,11 @@ A pool with `holds: [backups]` makes its machine the backup hub of its site.
 The hub pulls every single machine of the site that has a pool and reaches
 it on a network both share at a fixed address. It never pulls itself, and a
 site has one hub. The project says how often and how long, once for all:
-`backup.every`, a whole number of days, one by default, and `backup.keep`,
-ninety days by default.
+`backup.every`, a whole number of days, one recommended, and the backups'
+period in its `retention`, `backups`, ninety days recommended -- beside the
+periods of the classes of data, as one place says every period the
+project keeps anything for. Both are written wherever a pool holds the
+backups, and atomos proposes the lines where one is missing.
 
 Every pool of a machine the hub pulls must be encrypted. atomos refuses the
 configuration otherwise, because ZFS sends a dataset that is not encrypted only in
@@ -231,7 +234,7 @@ disks open with nothing.
   its seals, and a machine made anew makes its own. What a pool sends is
   what the configuration declares on it, what the project's services keep,
   the journal and k3s's data. Of what an earlier atomos sent of that state,
-  a hub thins the older backups by `backup.keep` but keeps the newest of
+  a hub thins the older backups by `retention.backups` but keeps the newest of
   each; the machine's own earlier snapshots of it stay where they are.
   The hub judges a machine's backups current by what the machine says it
   sends at each pull, says what it keeps of anything else without counting

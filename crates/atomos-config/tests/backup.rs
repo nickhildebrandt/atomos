@@ -2,8 +2,9 @@
 
 //! Who backs up where (Q-454, decision 0058): a pool that `holds: [backups]`
 //! makes its machine its site's hub, which pulls every single machine of the
-//! site with a pool -- derived, never written -- and the project's `backup`
-//! says how often and how long.
+//! site with a pool -- derived, never written -- the project's `backup` says
+//! how often, and its `retention` how long (the owner's answer of 2026-12-22
+//! to evening item 15.3).
 
 mod common;
 
@@ -177,12 +178,18 @@ fn a_pool_that_holds_the_backups_makes_its_machine_the_hub_that_pulls_its_site()
     );
 }
 
+/// Verifies: REQ-CONFIG-728, REQ-CONFIG-104. Technique: state. Oracle: specification.
 #[test]
-fn the_project_s_backup_says_how_often_and_how_long() {
+fn the_project_s_backup_says_how_often_and_its_retention_how_long() {
+    // The backups' days have one home each: `backup.every`, and the
+    // backups' period beside decision 0160's classes in the project's
+    // `retention` (evening item 15.3), which is what the hub keeps by.
+    // Technique: state -- both written, each alone; oracle: the written
+    // lines.
     let keeper = keeper();
     let files = files();
     let machines = site_assembled(
-        &site_project("backup:\n  every: 7d\n  keep: 365d\n"),
+        &site_project("backup:\n  every: 7d\nretention:\n  backups: 365d\n"),
         &[("keeper", &keeper), ("files", &files)],
     )
     .expect("the project assembles");
@@ -198,12 +205,21 @@ fn the_project_s_backup_says_how_often_and_how_long() {
         ),
         (7, 365, "Mon *-*-* 00:00:00 UTC")
     );
-    assert_eq!((sent.every_at.line, sent.keep_at.line), (10, 11));
+    assert_eq!((sent.every_at.line, sent.keep_at.line), (10, 12));
+    // The hub keeps by the same line.
+    let held = machine_named(&machines, "keeper")
+        .backup
+        .as_ref()
+        .expect("a hub");
+    assert_eq!((held.keep, held.keep_at.line), (365, 12));
     // Either written alone, the tests' helper writes the other as atomos
     // recommends it, and the one written is kept.
-    for (written, said) in [("every: 7d", (7, 90)), ("keep: 365d", (1, 365))] {
+    for (written, said) in [
+        ("backup:\n  every: 7d\n", (7, 90)),
+        ("retention:\n  backups: 365d\n", (1, 365)),
+    ] {
         let machines = site_assembled(
-            &site_project(&format!("backup:\n  {written}\n")),
+            &site_project(written),
             &[("keeper", &keeper), ("files", &files)],
         )
         .expect("the project assembles");
@@ -226,7 +242,7 @@ fn the_project_s_backup_says_how_often_and_how_long() {
 fn an_interval_no_timer_can_say_is_refused_where_the_project_is_assembled() {
     let mut read = project::read(
         project::FILE,
-        &site_project("backup:\n  every: 7d\n  keep: 365d\n"),
+        &site_project("backup:\n  every: 7d\nretention:\n  backups: 365d\n"),
     )
     .expect("the project reads");
     let mut files: Vec<_> = read
@@ -257,24 +273,186 @@ fn an_interval_no_timer_can_say_is_refused_where_the_project_is_assembled() {
     );
 }
 
+/// Verifies: REQ-CONFIG-728. Technique: boundary. Oracle: specification.
 #[test]
 fn an_interval_or_a_keeping_that_is_no_whole_days_in_bounds_is_refused() {
+    // Boundary values of both periods: `every` from 1d to 30d, the backups'
+    // from `every`'s days -- a day where it is not written -- to 3650d, each
+    // in whole days. Technique: boundary values; oracle: the bounds the
+    // backup's own text states (a hub keeping less than the time to the
+    // next backup holds none in between).
     for (written, field) in [
-        ("every: 12h", "backup.every"),
-        ("every: 31d", "backup.every"),
-        ("every: 7d\n  keep: 3d", "backup.keep"),
-        ("keep: 3651d", "backup.keep"),
-        ("keep: 36h", "backup.keep"),
+        ("backup:\n  every: 12h", "backup.every"),
+        ("backup:\n  every: 31d", "backup.every"),
+        (
+            "backup:\n  every: 7d\nretention:\n  backups: 6d",
+            "retention.backups",
+        ),
+        ("retention:\n  backups: 3651d", "retention.backups"),
+        ("retention:\n  backups: 36h", "retention.backups"),
     ] {
-        let source = site_project(&format!("backup:\n  {written}\n"));
+        let source = site_project(&format!("{written}\n"));
         assert_eq!(
             refusal_said(project::read(project::FILE, &source)).0,
             field,
             "{written}"
         );
     }
+    for taken in [
+        "backup:\n  every: 1d",
+        "backup:\n  every: 30d",
+        "backup:\n  every: 7d\nretention:\n  backups: 7d",
+        "retention:\n  backups: 1d",
+        "backup:\n  every: 30d\nretention:\n  backups: 3650d",
+    ] {
+        let source = site_project(&format!("{taken}\n"));
+        assert!(
+            project::read(project::FILE, &source).is_ok(),
+            "{taken} refused"
+        );
+    }
 }
 
+/// Verifies: REQ-CONFIG-729. Technique: decision-table. Oracle: specification.
+///
+/// The coordinator's ruling of 2026-12-31 on decision 0160: until the hub
+/// ages each dataset by its class (roadmap M10.12), a short security
+/// evidence's warning says where the hub keeps a machine's journal longer,
+/// with the days -- on a machine pulled, while the hub keeps longer, and
+/// never on the hub, whose own data never goes to itself -- and the one
+/// acknowledgement still answers every machine.
+#[test]
+fn a_short_security_evidence_says_where_the_hub_keeps_the_journal_s_copies_longer() {
+    let keeper = keeper();
+    let files = files();
+    let warned = |backups: u64| {
+        let machines = site_assembled(
+            &site_project(&format!(
+                "backup:\n  every: 1d\nretention:\n  security_evidence: 30d\n  backups: \
+                 {backups}d\n"
+            )),
+            &[("keeper", &keeper), ("files", &files)],
+        )
+        .expect("the project assembles");
+        ["files", "keeper"].map(|name| {
+            atomos_config::caveats::derive(machine_named(&machines, name))
+                .into_iter()
+                .find(|warning| warning.id() == "security-evidence-kept-short")
+                .unwrap_or_else(|| panic!("{name} warned"))
+        })
+    };
+    let [pulled, hub] = warned(90);
+    for words in [
+        "the backup server keeps its copies of this machine's journal for 90d",
+        "retention.backups, line 13 of its file",
+        "60 days longer",
+        "roadmap M10.12",
+    ] {
+        assert!(
+            pulled.text.contains(words),
+            "{words} not in {}",
+            pulled.text
+        );
+    }
+    assert!(!hub.text.contains("backup server"), "{}", hub.text);
+    // One acknowledgement answers both: the facts are the project's.
+    assert!(pulled.digest().is_some());
+    assert_eq!(pulled.digest(), hub.digest());
+    // Kept no longer than the evidence -- the same days, or fewer -- the
+    // hub's copies go with it, and nothing more is said.
+    for backups in [30, 7] {
+        let [pulled, _] = warned(backups);
+        assert!(!pulled.text.contains("backup server"), "{}", pulled.text);
+    }
+}
+
+/// Verifies: REQ-CONFIG-729. Technique: state-transition. Oracle: specification.
+///
+/// An acknowledgement answers the facts it was given for (warnings.rs: a
+/// change of the facts lapses every one): given while the hub keeps
+/// backups no longer than the security evidence, it lapses once the hub
+/// keeps them longer -- a month's agreement never covers a year -- on
+/// every machine alike, and stands while they stay no longer. Its breaker:
+/// the facts without the backups' days.
+#[test]
+fn an_acknowledgement_of_a_short_evidence_lapses_once_the_hub_keeps_the_journal_longer() {
+    const KEPT_SHORT: &str = "security-evidence-kept-short";
+    let keeper = keeper();
+    let files = files();
+    let project = |backups: u64, acknowledge: &str| {
+        site_project(&format!(
+            "backup:\n  every: 1d\nretention:\n  security_evidence: 30d\n  backups: \
+             {backups}d\n{acknowledge}"
+        ))
+    };
+    let machines = |source: &str| {
+        site_assembled(source, &[("keeper", &keeper), ("files", &files)])
+            .expect("the project assembles")
+    };
+    // The digest the warning asks for while the hub keeps a month.
+    let digest =
+        atomos_config::caveats::derive(machine_named(&machines(&project(30, "")), "files"))
+            .into_iter()
+            .find(|warning| warning.id() == KEPT_SHORT)
+            .and_then(|warning| warning.digest())
+            .expect("warned, with facts");
+    let acknowledge = format!(
+        "acknowledge:\n  - warning: {KEPT_SHORT}\n    digest: {digest}\n    because: the works \
+         agreement keeps the journal for a month\n"
+    );
+    let held = |backups: u64| {
+        let read = machines(&project(backups, &acknowledge));
+        ["files", "keeper"].map(|name| {
+            match atomos_config::warnings::acknowledged(
+                &format!("{name}.atomos.yaml"),
+                machine_named(&read, name),
+            ) {
+                Ok(()) => false,
+                Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
+                    .findings
+                    .iter()
+                    .any(|stopped| stopped.warning.id() == KEPT_SHORT),
+                Err(other) => panic!("{other:?}"),
+            }
+        })
+    };
+    assert_eq!(held(30), [false, false], "acknowledged as given");
+    assert_eq!(held(7), [false, false], "the hub keeps no longer");
+    assert_eq!(held(90), [true, true], "the hub keeps the journal longer");
+}
+
+/// Verifies: REQ-CONFIG-728. Technique: state. Oracle: specification.
+#[test]
+fn a_keeping_written_in_the_backup_is_refused_at_its_line_with_its_home() {
+    // Decision 0082: the backups' days moved to the project's `retention`
+    // (evening item 15.3), and the old spelling is refused as the file is
+    // read, at its key, naming the decisions and the home -- never read as
+    // the new one. Technique: state -- the removed key beside `every` and
+    // alone; oracle: the removal's text.
+    for (written, line) in [
+        ("backup:\n  every: 1d\n  keep: 90d\n", 11),
+        ("backup:\n  keep: 90d\n", 10),
+    ] {
+        let Err(Error::Parse {
+            location, message, ..
+        }) = project::read(project::FILE, &site_project(written))
+        else {
+            panic!("{written:?} taken");
+        };
+        assert_eq!(location.map(|at| at.line), Some(line), "{message}");
+        for words in [
+            "backup.keep is no key any more",
+            "`retention: { backups: 90d }` in atomos.project.yaml",
+            "decision 0160",
+            "evening item 15.3",
+            "decision 0082",
+        ] {
+            assert!(message.contains(words), "{words} not in {message}");
+        }
+    }
+}
+
+/// Verifies: REQ-CONFIG-728. Technique: partition. Oracle: specification.
 #[test]
 fn the_settings_of_a_backup_no_pool_holds_are_refused() {
     let files = files();
@@ -286,6 +464,15 @@ fn the_settings_of_a_backup_no_pool_holds_are_refused() {
     assert_eq!(
         (field.as_str(), problem.as_str()),
         ("backup", "the settings of a backup no machine holds")
+    );
+    // The backups' period, too, where nothing keeps backups by it.
+    let (field, problem) = refusal_said(site_assembled(
+        &site_project("retention:\n  backups: 90d\n"),
+        &[("keeper", &other), ("files", &files)],
+    ));
+    assert_eq!(
+        (field.as_str(), problem.as_str()),
+        ("retention.backups", "a period for backups no machine holds")
     );
     // And without them, nobody is backed up, and nothing is refused.
     let machines =

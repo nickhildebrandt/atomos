@@ -164,7 +164,14 @@ impl Project {
             crate::schema::time::validate(path, time)?;
         }
         if let Some(retention) = &self.retention {
-            retention.value.validate(path)?;
+            // The backups' period reaches from the days between two backups,
+            // a day where `backup.every` is not written.
+            let every = self
+                .backup
+                .as_ref()
+                .and_then(|backup| backup.value.every.as_ref())
+                .map_or(1, |every| every.value.days());
+            retention.value.validate(path, every)?;
         }
         if let Some(threats) = &self.threats {
             crate::schema::threats::validate(path, threats)?;

@@ -1332,14 +1332,14 @@
           "x-atomos-absent": "none: no tunnel between sites"
         },
         "backup": {
-          "description": "How often the project's machines are backed up, and how long their hub keeps a backup (Q-454): choices, written where a pool of the project holds backups (Q-518).",
+          "description": "How often the project's machines are backed up (Q-454): a choice, written where a pool of the project holds backups (Q-518); how long their hub keeps a backup is `retention.backups`.",
           "allOf": [
             {
               "$ref": "#/definitions/Settings"
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere"
+          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups, its `every`; nothing elsewhere"
         },
         "administrators": {
           "description": "The project's administrators, each with their key: the one list of who is one (decision 0057).",
@@ -1512,14 +1512,14 @@
           "x-atomos-absent": "none: no machine ships its journal"
         },
         "retention": {
-          "description": "How long the project keeps each class of the data its machines hold (decision 0160): choices, each written where the project keeps a kind of data of its class (Q-518).",
+          "description": "How long the project keeps each class of the data its machines hold (decision 0160), and how long a hub keeps a backup: choices, each written where the project keeps a kind of data of its class, the backups' where a pool holds them (Q-518).",
           "allOf": [
             {
               "$ref": "#/definitions/Retention"
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals"
+          "x-atomos-absent": "choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals -- and the backups' where a pool of it holds its site's backups"
         },
         "firewall": {
           "description": "The firewall's threat protection's switch: removed, and refused where written (`crate::schema::removed::ProjectFirewall`).",
@@ -1817,7 +1817,7 @@
     },
     "Retention": {
       "type": "object",
-      "description": "How long the project keeps each class of the data its machines hold (decision 0160): each class's period, written where it applies.",
+      "description": "How long the project keeps each class of the data its machines hold (decision 0160), and how long a hub keeps a backup: each period written where it applies.",
       "properties": {
         "personal_detail": {
           "description": "How long personal detail is kept: whole days.",
@@ -1842,6 +1842,14 @@
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended",
           "x-atomos-recommended": "397d"
+        },
+        "backups": {
+          "description": "How long a hub keeps a backup: whole days, from the days between two backups (`backup.every`) to 3650d -- how far back a restore reaches.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups, and refused where none does; 90d is recommended",
+          "x-atomos-recommended": "90d"
         }
       },
       "additionalProperties": false
@@ -1975,7 +1983,7 @@
     },
     "Settings": {
       "type": "object",
-      "description": "The project's `backup`: how often its machines are backed up, and how long a hub keeps what it received -- choices, each written where a pool of the project holds backups (Q-518).",
+      "description": "The project's `backup`: how often its machines are backed up -- a choice, written where a pool of the project holds backups (Q-518). How long a hub keeps a backup is `retention.backups`.",
       "properties": {
         "every": {
           "description": "How often: a duration in whole days.",
@@ -1986,12 +1994,10 @@
           "x-atomos-recommended": "1d"
         },
         "keep": {
-          "description": "How long a hub keeps a backup: a duration in whole days.",
-          "type": "string",
-          "x-atomos-value": "duration",
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups; 90d is recommended",
-          "x-atomos-recommended": "90d"
+          "description": "How long a hub kept a backup: removed, and refused where written (`BackupKeep`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: how long a hub keeps a backup is `retention.backups` (decision 0160, evening item 15.3)"
         }
       },
       "additionalProperties": false

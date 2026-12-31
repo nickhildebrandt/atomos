@@ -542,9 +542,9 @@ it is one of a closed set, `block` where it holds others.
 | `links.name` | identity | text | Refused: the link's own name, its interface's |
 | `links.between` | fact | list of text | Refused: the two machines it joins |
 | `links.port` | fact | count | the port the link's name leads to, 62000 to 65535, as an account's id is led to by its name (Q-125) -- no other link added or removed moves it, and two links of one machine led to one port are refused with a free one named; the UDP port a router in front of the end forwards, which `atomos validate` says |
-| `backup` | part | block | choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere |
+| `backup` | part | block | choice-not-written: where a pool of the project holds its site's backups, its `every`; nothing elsewhere |
 | `backup.every` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 1d is recommended |
-| `backup.keep` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |
+| `backup.keep` | removed | none | none: refused wherever it is written: how long a hub keeps a backup is `retention.backups` (decision 0160, evening item 15.3) |
 | `administrators` | record | list of block | none: nobody is an administrator until atomos's admin commands write one |
 | `administrators.name` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.mail` | record | text | Refused: written by atomos's admin commands and signed by the admission; never by hand |
@@ -658,10 +658,11 @@ it is one of a closed set, `block` where it holds others.
 | `telemetry` | feature | block | none: no machine ships its journal |
 | `telemetry.to` | fact | url | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `telemetry.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
-| `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
+| `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals -- and the backups' where a pool of it holds its site's backups |
 | `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
 | `retention.security_evidence` | choice | duration | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
 | `retention.anonymous_aggregates` | choice | duration | choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended |
+| `retention.backups` | choice | duration | choice-not-written: where a pool of the project holds its site's backups, and refused where none does; 90d is recommended |
 | `firewall` | removed | none | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
 | `workloads` | list | list of block | none: the project runs nothing in a cluster |
 | `workloads.name` | identity | text | Refused: the workload's name, <name>.<domain> and its identity's last part |

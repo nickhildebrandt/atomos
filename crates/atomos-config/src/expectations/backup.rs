@@ -600,9 +600,9 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         ),
         id: format!("backup:thinned/{}", holding.pool),
         level: Level::Three,
-        // How long it keeps a backup is the project's `backup.keep`, which
-        // the settings the thinning reads say.
-        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at)),
+        // How long it keeps a backup is the project's `retention.backups`,
+        // which the settings the thinning reads say.
+        origin: Origin::in_the_project("retention.backups", Some(backup.keep_at)),
         check: started_script(format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
              head -c 32 /dev/urandom > {key} && zfs create -u -p {part} && zfs create -u \

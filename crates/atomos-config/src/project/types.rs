@@ -91,9 +91,9 @@ pub struct Project {
     /// 15, Q-274).
     #[serde(default)]
     pub links: Vec<Link>,
-    /// How often the project's machines are backed up, and how long their
-    /// hub keeps a backup (Q-454): choices, written where a pool of the
-    /// project holds backups (Q-518).
+    /// How often the project's machines are backed up (Q-454): a choice,
+    /// written where a pool of the project holds backups (Q-518); how long
+    /// their hub keeps a backup is `retention`'s.
     #[serde(default)]
     pub backup: Option<Spanned<crate::schema::backup::Settings>>,
     /// The project's administrators, each with their key: the one list of
@@ -168,8 +168,9 @@ pub struct Project {
     #[serde(default)]
     pub telemetry: Option<Spanned<crate::schema::telemetry::Telemetry>>,
     /// How long the project keeps each class of the data its machines
-    /// hold (decision 0160): choices, each written where the project keeps
-    /// a kind of data of its class (Q-518).
+    /// hold (decision 0160), and how long a hub keeps a backup: choices,
+    /// each written where the project keeps a kind of data of its class, the
+    /// backups' where a pool holds them (Q-518).
     #[serde(default)]
     pub retention: Option<Spanned<crate::schema::retention::Retention>>,
     /// The firewall's threat protection's switch: removed, and refused
@@ -519,11 +520,11 @@ impl Described for Project {
                     Kind::Part,
                     Absence::Unwritten(
                         "choice-not-written: where a pool of the project holds its site's backups, \
-                            its `every` and `keep`; nothing elsewhere",
+                            its `every`; nothing elsewhere",
                     ),
-                    "How often the project's machines are backed up, and how long their hub keeps \
-                        a backup (Q-454): choices, written where a pool of the project holds \
-                        backups (Q-518).",
+                    "How often the project's machines are backed up (Q-454): a choice, written \
+                        where a pool of the project holds backups (Q-518); how long their hub \
+                        keeps a backup is `retention.backups`.",
                 ),
                 Field::of(
                     administrators,
@@ -716,11 +717,13 @@ impl Described for Project {
                     Absence::Unwritten(
                         "choice-not-written: in every project, with the period of each class of \
                             data it keeps a kind of (decision 0160) -- the security evidence's in \
-                            every one, its machines keeping their journals",
+                            every one, its machines keeping their journals -- and the backups' \
+                            where a pool of it holds its site's backups",
                     ),
                     "How long the project keeps each class of the data its machines hold \
-                        (decision 0160): choices, each written where the project keeps a kind of \
-                        data of its class (Q-518).",
+                        (decision 0160), and how long a hub keeps a backup: choices, each \
+                        written where the project keeps a kind of data of its class, the \
+                        backups' where a pool holds them (Q-518).",
                 ),
                 Field::of(
                     firewall,
