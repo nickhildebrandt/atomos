@@ -690,19 +690,11 @@ mod tests {
     /// the list.
     #[test]
     fn each_test_the_stage_runs_by_its_name_is_an_ignored_measurement_that_names_it() {
-        // The one directory the list's files lie in, named whole so that a
-        // change beneath it tests this (M0.27).
-        let qemu = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/atomos-cli/tests/qemu");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut directories = BTreeSet::new();
         for row in NAMED {
             let file = Path::new(row.file);
-            assert_eq!(
-                file.parent(),
-                Some(Path::new("crates/atomos-cli/tests/qemu")),
-                "{} lies beside the pools' machine tests",
-                row.file
-            );
-            let source = std::fs::read_to_string(qemu.join(file.file_name().expect("its name")))
-                .expect("its file read");
+            let source = std::fs::read_to_string(root.join(file)).expect("its file read");
             let module = file
                 .file_stem()
                 .and_then(|stem| stem.to_str())
@@ -713,10 +705,11 @@ mod tests {
                 row.test,
                 row.file
             );
+            directories.insert(file.parent().expect("its directory"));
         }
         let mut claimed = BTreeSet::new();
-        {
-            for entry in std::fs::read_dir(&qemu).expect("its directory read") {
+        for directory in directories {
+            for entry in std::fs::read_dir(root.join(directory)).expect("its directory read") {
                 let path = entry.expect("an entry").path();
                 let module = path
                     .file_stem()
