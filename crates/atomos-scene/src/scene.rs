@@ -10,12 +10,20 @@
 //! root, or draw a node that has no fragment; a node another fragment
 //! draws is not removed. So every node is drawn once at most, and drawing
 //! a scene takes as long as its items, never more.
+//!
+//! The scene says what changed, so that nobody compares it: each insertion
+//! and removal is recorded against the open frame, which keeps each changed
+//! node's fragment as the frame began. A fragment inserted equal to the one
+//! it replaces, or to the frame's first, changes nothing, so the frame's
+//! changes are exactly the nodes whose fragments differ between its start
+//! and now; their cost is the edits', never the scene's.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_display_scale::Scale;
 
-use crate::{Area, Fault, Item, Node};
+use crate::{Area, Fault, Item, Node, Reference};
 
 /// How deep items nest at most: the groups around an item and the
 /// fragments it is drawn through, counted from the fragment drawn first.
@@ -60,12 +68,13 @@ pub struct Fragment {
 }
 
 impl Fragment {
-    /// The fragment of `items`, which draw within `bounds`: in the space
-    /// the fragment is drawn in, around everything it draws, the
-    /// fragments of its children too. A renderer that draws only a damaged
-    /// part of a window passes over a fragment whose bounds miss it; the
-    /// scene cannot hold the bounds to the items, as a mask's extent is the
-    /// atlas's.
+    /// The fragment of `items`, which draw within `bounds`: both in the
+    /// node's own coordinates, which the reference that draws the fragment
+    /// places ([`Reference`]). The fragment draws nothing past its bounds,
+    /// the fragments of its children included: a renderer cuts what
+    /// reaches past them, and passes over a fragment whose bounds miss
+    /// what it draws of a window, children and all. The scene cannot hold
+    /// the bounds to the items, as a mask's extent is the atlas's.
     ///
     /// # Errors
     ///
@@ -109,7 +118,7 @@ impl Fragment {
                     }
                     continue;
                 }
-                Item::Node(node) => {
+                Item::Node(Reference { node, .. }) => {
                     if !seen.nodes.insert(*node) {
                         return Err(Fault::DrawnTwice(*node));
                     }
@@ -137,7 +146,7 @@ impl Fragment {
         Ok(())
     }
 
-    /// The area it draws within.
+    /// The area it draws within, in its node's own coordinates.
     #[must_use]
     pub const fn bounds(&self) -> Area {
         self.bounds
@@ -185,13 +194,38 @@ pub struct Totals {
     pub depth: u32,
 }
 
+/// A fragment as the scene holds it: with its revision, the frame it took
+/// its content in.
+#[derive(Debug, Clone)]
+struct Held {
+    fragment: Fragment,
+    revision: u64,
+}
+
+/// One node whose fragment the open frame changed: what it drew as the
+/// frame began, and what it draws now. The two differ: a fragment put back
+/// as it was is no change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Change<'scene> {
+    /// The node.
+    pub node: Node,
+    /// Its fragment as the frame began; none where it had none.
+    pub before: Option<&'scene Fragment>,
+    /// Its fragment now; none where it has none.
+    pub after: Option<&'scene Fragment>,
+}
+
 /// A window's drawing: its fragments, each a node's, at the window's
-/// scale, drawn from the root's.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// scale, drawn from the root's, and what its open frame changed.
+///
+/// Two scenes are equal where they draw the same -- their scale, root and
+/// fragments; their frames and revisions, the history of how they came to
+/// draw it, are not compared.
+#[derive(Debug, Clone)]
 pub struct Scene {
     scale: Scale,
     root: Node,
-    fragments: BTreeMap<Node, Fragment>,
+    fragments: BTreeMap<Node, Held>,
     /// The node whose fragment draws each node another draws.
     parents: BTreeMap<Node, Node>,
     /// The height of each node's fragment, its children's counted.
@@ -202,7 +236,23 @@ pub struct Scene {
     count: usize,
     /// Its masks.
     masks: usize,
+    /// The open frame: its number, counted from nought.
+    frame: u64,
+    /// Each node whose fragment the open frame changed, with its fragment
+    /// as the frame began, if it had one.
+    changed: BTreeMap<Node, Option<Held>>,
 }
+
+impl PartialEq for Scene {
+    fn eq(&self, other: &Self) -> bool {
+        self.scale == other.scale
+            && self.root == other.root
+            && self.fragments.len() == other.fragments.len()
+            && self.fragments().eq(other.fragments())
+    }
+}
+
+impl Eq for Scene {}
 
 impl Scene {
     /// An empty scene drawn from `root`'s fragment, at `scale`: until the
@@ -218,6 +268,8 @@ impl Scene {
             layers: BTreeMap::new(),
             count: 0,
             masks: 0,
+            frame: 0,
+            changed: BTreeMap::new(),
         }
     }
 
@@ -236,14 +288,56 @@ impl Scene {
     /// `node`'s fragment, if it has one.
     #[must_use]
     pub fn fragment(&self, node: Node) -> Option<&Fragment> {
-        self.fragments.get(&node)
+        self.fragments.get(&node).map(|held| &held.fragment)
     }
 
     /// Every node's fragment, by the node's number.
     pub fn fragments(&self) -> impl Iterator<Item = (Node, &Fragment)> {
         self.fragments
             .iter()
-            .map(|(&node, fragment)| (node, fragment))
+            .map(|(&node, held)| (node, &held.fragment))
+    }
+
+    /// The node whose fragment draws `node`, if one does.
+    #[must_use]
+    pub fn parent(&self, node: Node) -> Option<Node> {
+        self.parents.get(&node).copied()
+    }
+
+    /// The open frame's number: nought in a new scene, one more at each
+    /// [`Scene::next_frame`]. A consumer that drew the frame before this
+    /// one reads [`Scene::changes`] for what it has not drawn; one that
+    /// drew an older frame has missed a frame's changes and draws whole.
+    #[must_use]
+    pub const fn frame(&self) -> u64 {
+        self.frame
+    }
+
+    /// `node`'s revision, if it has a fragment: the frame its fragment
+    /// took its content in, so that what a consumer makes of a fragment --
+    /// its pieces, its instances -- is kept by node and revision, and
+    /// never by comparing the fragment.
+    #[must_use]
+    pub fn revision(&self, node: Node) -> Option<u64> {
+        self.fragments.get(&node).map(|held| held.revision)
+    }
+
+    /// The open frame's changes, by the node's number: each node whose
+    /// fragment differs from what it was as the frame began -- drawn
+    /// anew, given a fragment or removed --, and no other.
+    pub fn changes(&self) -> impl Iterator<Item = Change<'_>> {
+        self.changed.iter().map(|(&node, before)| Change {
+            node,
+            before: before.as_ref().map(|held| &held.fragment),
+            after: self.fragment(node),
+        })
+    }
+
+    /// Closes the open frame, once it is drawn, and opens the next: its
+    /// changes are forgotten, and every fragment's revision stays.
+    pub fn next_frame(&mut self) {
+        self.changed.clear();
+        self.frame += 1;
     }
 
     /// What it holds, counted.
@@ -257,10 +351,13 @@ impl Scene {
         }
     }
 
-    /// `fragment` as what `node` draws, in place of what it drew, which is
-    /// given back: the one way a node's drawing changes. A child the old
-    /// fragment drew and the new one does not is then drawn by none until
-    /// another fragment draws it or it is removed.
+    /// `fragment` as what `node` draws, in place of what it drew: the one
+    /// way a node's drawing changes, and a change of the open frame unless
+    /// the fragment is equal to what it replaces; equal to what the node
+    /// drew as the frame began, it takes the frame's change of the node
+    /// back. A child the old fragment drew and the new one does not is
+    /// then drawn by none until another fragment draws it or it is
+    /// removed.
     ///
     /// # Errors
     ///
@@ -272,7 +369,7 @@ impl Scene {
     /// ([`Fault::LayerTwice`]), or would take the scene past one of its
     /// bounds ([`Fault::TooManyFragments`], [`Fault::TooManyItems`],
     /// [`Fault::TooManyMasks`], [`Fault::TooDeep`]).
-    pub fn insert(&mut self, node: Node, fragment: Fragment) -> Result<Option<Fragment>, Fault> {
+    pub fn insert(&mut self, node: Node, fragment: Fragment) -> Result<(), Fault> {
         for child in fragment.children() {
             if child == self.root {
                 return Err(Fault::RootDrawn);
@@ -298,7 +395,7 @@ impl Scene {
         {
             return Err(Fault::LayerTwice(key));
         }
-        let old = self.fragments.get(&node);
+        let old = self.fragments.get(&node).map(|held| &held.fragment);
         if old.is_none() && self.fragments.len() >= MOST_FRAGMENTS {
             return Err(Fault::TooManyFragments);
         }
@@ -328,7 +425,31 @@ impl Scene {
         self.heights.extend(heights);
         self.count = count;
         self.masks = masks;
-        Ok(self.fragments.insert(node, fragment))
+        let old = self.fragments.remove(&node);
+        let held = match self.changed.entry(node) {
+            // Changed before in this frame: the fragment in between is no
+            // part of the frame's change, the one it began with is.
+            Entry::Occupied(first) => {
+                let put_back = first
+                    .get()
+                    .as_ref()
+                    .is_some_and(|before| before.fragment == fragment);
+                if put_back { first.remove() } else { None }
+            }
+            Entry::Vacant(first) => match old {
+                Some(old) if old.fragment == fragment => Some(old),
+                old => {
+                    first.insert(old);
+                    None
+                }
+            },
+        };
+        let held = held.unwrap_or(Held {
+            fragment,
+            revision: self.frame,
+        });
+        self.fragments.insert(node, held);
+        Ok(())
     }
 
     /// The heights that change where `node` draws `fragment`: its own and
@@ -344,7 +465,7 @@ impl Scene {
             if current.1 > MOST_DEPTH {
                 break;
             }
-            let drawn = self.fragments[&parent].height(|child| {
+            let drawn = self.fragments[&parent].fragment.height(|child| {
                 if child == current.0 {
                     current.1
                 } else {
@@ -370,31 +491,43 @@ impl Scene {
         })
     }
 
-    /// `node`'s fragment taken out of the scene, if it had one. The nodes
-    /// it drew are then drawn by none until another fragment draws them or
-    /// they are removed.
+    /// `node`'s fragment taken out of the scene, a change of the open
+    /// frame -- or, where the frame gave the node its fragment, that change
+    /// taken back; whether it had one. The nodes it drew are then drawn by
+    /// none until another fragment draws them or they are removed.
     ///
     /// # Errors
     ///
     /// [`Fault::StillDrawn`], the scene as it was, where another fragment
     /// draws `node`: that fragment is replaced first.
-    pub fn remove(&mut self, node: Node) -> Result<Option<Fragment>, Fault> {
+    pub fn remove(&mut self, node: Node) -> Result<bool, Fault> {
         if self.parents.contains_key(&node) {
             return Err(Fault::StillDrawn(node));
         }
         let Some(old) = self.fragments.remove(&node) else {
-            return Ok(None);
+            return Ok(false);
         };
-        for child in old.children() {
+        for child in old.fragment.children() {
             self.parents.remove(&child);
         }
-        for key in &old.layers {
+        for key in &old.fragment.layers {
             self.layers.remove(key);
         }
         self.heights.remove(&node);
-        self.count -= old.count;
-        self.masks -= old.masks;
-        Ok(Some(old))
+        self.count -= old.fragment.count;
+        self.masks -= old.fragment.masks;
+        match self.changed.entry(node) {
+            // Given its fragment in this frame: the frame changes nothing
+            // of it.
+            Entry::Occupied(first) if first.get().is_none() => {
+                first.remove();
+            }
+            Entry::Occupied(_) => {}
+            Entry::Vacant(first) => {
+                first.insert(Some(old));
+            }
+        }
+        Ok(true)
     }
 
     /// The fragments in the order the serial form writes them: each
@@ -403,10 +536,10 @@ impl Scene {
     /// number, in the same way.
     pub(crate) fn order(&self) -> Vec<(Node, &Fragment)> {
         let mut order = Vec::with_capacity(self.fragments.len());
-        if let Some(root) = self.fragments.get(&self.root) {
+        if let Some(root) = self.fragment(self.root) {
             self.after_children(self.root, root, &mut order);
         }
-        for (&node, fragment) in &self.fragments {
+        for (node, fragment) in self.fragments() {
             if node != self.root && !self.parents.contains_key(&node) {
                 self.after_children(node, fragment, &mut order);
             }
@@ -423,7 +556,7 @@ impl Scene {
         order: &mut Vec<(Node, &'scene Fragment)>,
     ) {
         for child in fragment.children() {
-            self.after_children(child, &self.fragments[&child], order);
+            self.after_children(child, &self.fragments[&child].fragment, order);
         }
         order.push((node, fragment));
     }

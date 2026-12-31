@@ -153,7 +153,10 @@ fn surveyed_items(
 ) {
     for item in items {
         match item {
-            Item::Node(node) => surveyed(scene, *node, placement, scissor, survey),
+            Item::Node(reference) => {
+                let placed = placement.then(crate::plan::reference(*reference));
+                surveyed(scene, reference.node, placed, scissor, survey);
+            }
             Item::Texture(texture) => {
                 let bounds = Bounds::of(placement, rectangle(texture.area), 0.0);
                 survey

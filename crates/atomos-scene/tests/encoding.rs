@@ -4,12 +4,16 @@
 //! the expected bytes are worked out from the form by hand, never by the
 //! writer, and each reads back as its scene.
 
+mod common;
+
 use atomos_display_scale::Scale;
 use atomos_scene::{
     Affine, Area, Border, Clip, ClipShape, Colour, Fragment, Item, Layer, Mask, MaskKind, MaskRun,
     Node, Opacity, Outline, Radii, Rectangle, RoundedRectangle, Scene, Shadow, Texture,
     TextureHandle, TextureKind, Transform, Widths, read, write,
 };
+
+use common::sized;
 
 /// The writing of a scene at a scale of one, drawn from node 0, whose one
 /// fragment, within an empty area at the origin, draws one item: before
@@ -34,11 +38,6 @@ fn written_as(item: Item, bytes: &[u8]) {
     assert_eq!(writing[..ONE_ITEM.len()], ONE_ITEM);
     assert_eq!(&writing[ONE_ITEM.len()..], bytes);
     assert_eq!(read(&writing), Ok(scene));
-}
-
-/// The area `width` by `height` from `left` and `top`.
-fn sized(left: i32, top: i32, width: u32, height: u32) -> Area {
-    Area::sized(left, top, width, height).expect("within a coordinate")
 }
 
 /// Opaque red.
@@ -237,9 +236,9 @@ fn a_layer_is_its_key_its_area_and_its_items() {
     );
 }
 
-/// Verifies: REQ-SCENE-1, REQ-SCENE-7, REQ-SCENE-9. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SCENE-1, REQ-SCENE-7, REQ-SCENE-9, REQ-SCENE-14. Technique: partition. Oracle: specification.
 #[test]
-fn a_node_s_fragment_is_written_before_the_fragment_that_draws_it() {
+fn a_node_s_fragment_is_written_before_the_fragment_that_draws_it_at_its_origin() {
     let mut scene = Scene::new(Scale::ONE, Node(0));
     let bounds = Area::new(0, 0, 0, 0).expect("ordered");
     scene
@@ -248,7 +247,7 @@ fn a_node_s_fragment_is_written_before_the_fragment_that_draws_it() {
     scene
         .insert(
             Node(0),
-            Fragment::new(bounds, vec![Item::Node(Node(7))]).expect("the root"),
+            Fragment::new(bounds, vec![Item::Node(Node(7).at(-3, 70))]).expect("the root"),
         )
         .expect("the root's fragment");
     let writing = write(&scene);
@@ -256,7 +255,9 @@ fn a_node_s_fragment_is_written_before_the_fragment_that_draws_it() {
         writing,
         [
             0x78, 0x00, 0x02, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x01, 0x0a, 0x07,
+            // The reference: node 7, its origin 3 to the left and 70
+            // down, zigzagged.
+            0x01, 0x0a, 0x07, 0x05, 0x8c, 0x01,
         ]
     );
     assert_eq!(read(&writing), Ok(scene));
