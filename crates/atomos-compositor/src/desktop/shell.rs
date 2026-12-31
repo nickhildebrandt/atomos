@@ -396,9 +396,13 @@ impl Desktop {
         // its search's results there. The windows fade out where they are
         // laid out, take no pointer and no keyboard, and fade in again
         // when it gives them an area back; the dock goes out below and
-        // comes back, on the passage's clock (`dock`).
-        let hidden =
-            windows.size.is_empty() && !self.management.overview.windows_area.size.is_empty();
+        // comes back, on the passage's clock (`dock`). The component keeps
+        // its search past a leave, until it opens again: what it asks while
+        // the overview closes hides nothing, and the windows come back with
+        // the passage (`show_overview`), their area as it was.
+        let overview = &self.management.overview;
+        let searching = windows.size.is_empty() && !overview.windows_area.size.is_empty();
+        let hidden = searching && overview.shown;
         if hidden != self.management.overview.windows_hidden {
             let (shown_us, fade_us) = (self.management.frame_us, self.animated(REARRANGE_US));
             let move_us = self.animated(ANIMATION_US);
@@ -420,7 +424,7 @@ impl Desktop {
             self.changed = Changed::Places;
         }
         let overview = &mut self.management.overview;
-        let windows = if hidden {
+        let windows = if searching {
             overview.windows_area
         } else {
             windows

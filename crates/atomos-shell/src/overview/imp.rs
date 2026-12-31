@@ -262,16 +262,15 @@ impl ObjectImpl for Overview {
             Some(&sections),
             glib::clone!(
                 #[weak]
-                sections,
-                #[weak]
                 overview,
                 #[upgrade_or_else]
                 || gtk::ListBoxRow::new().upcast(),
                 move |item| {
-                    let position = sections.find(item).unwrap_or(gtk::INVALID_LIST_POSITION);
                     // The first result of the first section is what Enter
-                    // opens where no app was found.
-                    let first = position == 0 && overview.state().results().n_items() == 0;
+                    // opens where no app was found: the search's default.
+                    let first = item
+                        .downcast_ref::<crate::search_section::SearchSection>()
+                        .is_some_and(|section| overview.holds_default(section));
                     super::section(item, first)
                 }
             ),

@@ -2670,7 +2670,14 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     M22.758: they keep their size, gnome-shell's scale); the workspace
     takes the rest, as tall as that room and as wide as the work area's
     shape allows, grown from the work area as the overview opens. The search's results lie a whole space under the search and
-    above the dock.
+    above the dock. While they show, the workspace -- its card and its
+    windows -- fades out in their place, as gnome-shell fades its
+    workspaces display while it searches, and in again when the search is
+    emptied; the overview left meanwhile, it fades in over the passage --
+    the search, kept until the overview opens again, hides nothing while
+    it closes --, so that the person's windows are drawn from the
+    closing's second frame on (clarity round 36: they vanished while the
+    overview closed after a search).
   - **The top bar is one colour with the overview** (the owner, 2026-12-30
     00:55: "fade from black to the overview's grey, and back"). The bar
     draws no background of its own; the compositor fills its place by the
@@ -2721,8 +2728,11 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   - **Return opens what is marked first, of whatever kind** (the
     coordinator, 2026-12-29: "filesgrid" typed, Return before the answer,
     nothing opened; M22.738): the first app found, else the first result
-    of the first provider's section -- a folder of Files --, marked as
-    gnome-shell marks its default result. Return belongs to the words
+    of the first provider's section -- a folder of Files, the System
+    Settings' Power page --, marked as gnome-shell marks its default
+    result; the search's state says which, without a toolkit
+    (`atomos_shell_model::search::Search::default_result`), and Return
+    opens it by the act a click on it runs. Return belongs to the words
     typed: where no app was found and a provider still owes its answer to
     them, it waits for every answer, at most the providers' deadline for
     the results and again for their descriptions, the overview showing it

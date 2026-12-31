@@ -209,9 +209,11 @@ pub(super) struct Overview {
     /// search's results -- and the windows are hidden: told as an area of
     /// no size once it was told one.
     pub(super) windows_hidden: bool,
-    /// How far the windows are shown: they fade out while hidden, and in
-    /// again, as gnome-shell fades its workspaces for the search
-    /// (`overviewControls.js` `_onSearchChanged`, main at 119761e5).
+    /// How far the windows and the workspace's card are shown: they fade
+    /// out while hidden, and in again -- over the passage where the
+    /// overview is left meanwhile --, as gnome-shell fades its workspaces
+    /// for the search (`overviewControls.js` `_onSearchChanged`, main at
+    /// 119761e5).
     pub(super) windows_shown: Transition,
     /// Where the workspaces' strip goes.
     pub(super) strip_area: Rectangle<Logical>,
@@ -781,6 +783,13 @@ impl Desktop {
             overview.windows_hidden = false;
             overview.windows_shown = Transition::resting(1.0, Curve::Fade);
             overview.dock.opened(shown_us, passage_us);
+        } else {
+            // Left while its search showed its results in their place, the
+            // windows -- and the workspace's card with them -- come back
+            // with the passage, fading in over it as they move back from
+            // their slots, never missing while the overview closes.
+            overview.windows_hidden = false;
+            overview.windows_shown.go(1.0, shown_us, passage_us);
         }
         for (_, lift) in &mut overview.lifts {
             lift.go(0.0, shown_us, lift_us);
@@ -1031,10 +1040,22 @@ impl Desktop {
     /// results in their place.
     pub(super) fn overview_opacity(&self, id: &ObjectId) -> f64 {
         let at = self.management.frame_us;
-        let shown = self.management.overview.windows_shown.value(at);
         self.departure(id)
             .map_or(1.0, |departure| departure.opacity.value(at))
-            * shown
+            * self.overview_windows_shown()
+    }
+
+    /// How far the windows and the workspace's card they lie on are shown
+    /// in the overview at the frame being drawn: they fade out while the
+    /// component's search shows its results in their place, and in again
+    /// when it gives the place back or the overview is left, as
+    /// gnome-shell fades its whole workspaces display while it searches
+    /// (`overviewControls.js`, `_onSearchChanged`).
+    pub(super) fn overview_windows_shown(&self) -> f64 {
+        self.management
+            .overview
+            .windows_shown
+            .value(self.management.frame_us)
     }
 
     /// The window of `id` asked to close from the overview, where it has a

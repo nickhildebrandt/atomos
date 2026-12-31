@@ -2,7 +2,8 @@
 
 //! The activities overview and the window switcher on the desktop machine
 //! (roadmap M22.152): Super opens the overview, the pointer lifts a window
-//! in it, Escape leaves it; Alt held, Tab steps through the applications
+//! in it, Escape leaves it, Return in its search opens the first result
+//! shown; Alt held, Tab steps through the applications
 //! and the shell's switcher list shows while Alt is, and letting Alt go
 //! raises and focuses the one chosen -- each switch proven by the screen it
 //! leaves.
@@ -150,13 +151,7 @@ pub(super) fn watched(
         let now = machine
             .screen()
             .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-        let changed = now.differing(from, 2).unwrap_or(now.pixels.len());
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a count of a screen's pixels, far below 2^52"
-        )]
-        let share = changed as f64 / now.pixels.len().max(1) as f64;
-        taken.push((since.elapsed(), share));
+        taken.push((since.elapsed(), changed_share(&now, from)));
         if done(&now) {
             return (taken, true);
         }
@@ -177,16 +172,18 @@ pub(super) fn course(taken: &[(Duration, f64)]) -> String {
 
 /// The activities overview and the window switcher as a person meets them,
 /// on two windows of the claim's own: it arranges them first
-/// ([`two_apps_arranged`], held to its reference picture), so that they
-/// are on the screen, as the overview's places and the pointer's are
-/// measured for, whatever the claims before it left open. Super alone
-/// opens the overview, which comes to rest wholly open with no other input
-/// to drive it (the owner's "nothing happens, then the overview appears",
+/// ([`two_apps_arranged`], held to its reference picture), so that they are
+/// on the screen, as the overview's places and the pointer's are measured
+/// for, whatever the claims before it left open. Super alone opens the
+/// overview, which comes to rest wholly open with no other input to drive
+/// it (the owner's "nothing happens, then the overview appears",
 /// 2026-12-22); the pointer on a window highlights it: it grows, with no
-/// outline (the owner, 2026-12-23 07:42);
-/// Escape leaves; Alt held, Tab steps through the applications and letting
-/// Alt go raises and focuses the one chosen ([`the_switcher`]). Switched
-/// back and the pointer returned, the screen is the one it found.
+/// outline (the owner, 2026-12-23 07:42); Escape leaves; Super, "power" and
+/// Return open the System Settings, the search's first result where no app
+/// is found, closed again ([`a_provider_s_result_opened_by_return`]); Alt
+/// held, Tab steps through the applications and letting Alt go raises and
+/// focuses the one chosen ([`the_switcher`]). Switched back and the pointer
+/// returned, the screen is the one it found.
 ///
 /// The monitor's pictures are taken some 40 ms apart and the key's press
 /// is QEMU's `sendkey`, held 100 ms before it is let go, which opens the
@@ -265,6 +262,7 @@ fn overview_and_switcher(machine: &Machine, port: u16, key: &Path) {
         "the overview was not left: {}",
         desktop_shown_criterion()
     );
+    a_provider_s_result_opened_by_return(machine, port, key, &left);
     the_switcher(machine, &left);
     // The pointer back where [`two_apps_arranged`] left it: the screen is
     // the one the claim arranged, for the overview and the switcher leave
@@ -278,6 +276,105 @@ fn overview_and_switcher(machine: &Machine, port: u16, key: &Path) {
         "the overview and the switcher left the screen other than they found it, in {:?}",
         differ_where(&found, &desktop)
     );
+}
+
+/// The System Settings, whose search provider answers "power" with its
+/// Power page, where no app of the kit is found by the word.
+const SETTINGS: &str = "de.ts13.atomos.SystemSettings";
+
+/// The least share of the screen a window of the System Settings covers
+/// over the desktop it opened on: its window, some 900 by 600 pixels at
+/// 1280x800, takes more than half of the screen, where the overview left
+/// draws nothing new.
+const SETTINGS_SHARE: f64 = 0.2;
+
+/// Return in the overview's search opens its default result of whatever
+/// kind (clarity round 36: "power" typed, the System Settings' Power page
+/// alone shown, Return did nothing): Super, "power", Return on the
+/// desktop `left`, and the System Settings' window comes up over it, the
+/// overview left -- liveness only, the 2-processor guest drawing in
+/// software. Its app stopped again, the screen is `left` again, so that
+/// the switcher finds the desktop [`two_apps_arranged`] made.
+fn a_provider_s_result_opened_by_return(machine: &Machine, port: u16, key: &Path, left: &Picture) {
+    // The System Settings asked once over the bus first, which starts them
+    // as a service, without a window, for a minute (their search
+    // provider's `IDLE`): started by the shell's own question on this
+    // guest, they answer past the providers' deadline of 1 s, and the
+    // search shows nothing for that text (decision 0262, point 6; run
+    // 2026-12-31 05:30 on atomos-build2: "did not answer
+    // GetInitialResultSet: Timeout was reached" 1.0 s after the bus
+    // started them). What the search says meanwhile is roadmap M22.792's.
+    let found = as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={} call {SETTINGS} {} org.gnome.Shell.SearchProvider2 \
+             GetInitialResultSet as 1 power",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(SETTINGS)
+        ),
+        "the System Settings answered no search",
+    );
+    assert!(
+        found.contains("\"power\""),
+        "the System Settings did not find their Power page: {found}"
+    );
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (_, open) = watched(
+        machine,
+        left,
+        Instant::now(),
+        OVERVIEW_WITHIN,
+        overview_open,
+    );
+    assert!(open, "{} was not seen", overview_open_criterion());
+    machine
+        .press(&["p", "o", "w", "e", "r"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the search's results for power");
+    machine
+        .press(&["ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The overview's passage over first: while it runs, the windows moving
+    // back from their slots change the screen as much as a new window.
+    let _ = settled(machine, "the overview left by Return");
+    let opened = first_screen_that(machine, "the System Settings opened by Return", |screen| {
+        desktop_shown(screen) && changed_share(screen, left) > SETTINGS_SHARE
+    });
+    println!(
+        "Return in the search for power: the overview left and the System Settings shown over \
+         {:.3} of the screen",
+        changed_share(&opened, left)
+    );
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user stop {}",
+            atomos_app_id::app_unit(SETTINGS)
+        ),
+        "the System Settings could not be stopped",
+    );
+    let closed = settled(machine, "the System Settings closed");
+    assert_eq!(
+        timeless(&closed).differing(&timeless(left), 2),
+        Some(0),
+        "the System Settings closed left the desktop other than it was, in {:?}",
+        differ_where(&closed, left)
+    );
+}
+
+/// The share of `screen` that differs from `from` by more than 2 in a
+/// channel; the whole of it where the two differ in size.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count of a screen's pixels, far below 2^52"
+)]
+fn changed_share(screen: &Picture, from: &Picture) -> f64 {
+    let changed = screen.differing(from, 2).unwrap_or(screen.pixels.len());
+    changed as f64 / screen.pixels.len().max(1) as f64
 }
 
 /// The switcher's list, `#2e2e33`, as the shell's switcher draws it

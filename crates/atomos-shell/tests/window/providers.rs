@@ -78,6 +78,10 @@ pub(crate) fn providers_tests() -> Vec<Test> {
             a_return_before_the_answer_opens_the_folder_marked_first,
         ),
         test(
+            "providers::return_opens_the_first_provider_result_where_no_app_is_found_else_the_app",
+            return_opens_the_first_provider_result_where_no_app_is_found_else_the_app,
+        ),
+        test(
             "providers::a_late_or_unreadable_answer_is_passed_over",
             a_late_or_unreadable_answer_is_passed_over,
         ),
@@ -1036,12 +1040,7 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
             "Return pressed in the overview's search, which held 9 character(s)".to_owned()
         )]
     );
-    until_undrained("the Files asked for the words typed", || {
-        held.borrow().iter().any(|call| {
-            call.method_name() == "GetInitialResultSet"
-                && call.parameters().print(false).contains("'filesgrid'")
-        })
-    });
+    files_asked(&held, "filesgrid");
     assert!(state.answers_awaited());
     assert!(!state.no_results());
     // Nothing opened yet: the overview, which an opened result leaves,
@@ -1051,15 +1050,7 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
         "{:?}",
         asked.borrow()
     );
-    for call in taken_calls(&held, "GetInitialResultSet") {
-        let words = call.parameters().print(false).to_string();
-        let found: Vec<&str> = if words.contains("'filesgrid'") {
-            vec![FOLDER]
-        } else {
-            Vec::new()
-        };
-        call.return_value(Some(&(found,).to_variant()));
-    }
+    files_answer(&held, "filesgrid", &[FOLDER]);
     // The answer came: the folder, marked first, is what opens.
     until_undrained("the folder opened", || {
         held.borrow()
@@ -1075,15 +1066,127 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
     opened.return_value(None);
     assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
     assert!(!state.answers_awaited());
-    let marked: Vec<Option<(String, u32)>> = descendants(overview.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
-        .filter(|row| row.has_css_class(DEFAULT_RESULT))
-        .map(|row| row.action_target_value().and_then(|target| target.get()))
-        .collect();
-    assert_eq!(marked, [Some((FILES.to_owned(), 0))]);
+    assert_eq!(marked_rows(&overview), [Some((FILES.to_owned(), 0))]);
     overview.close();
     drop(files);
+}
+
+/// The section and result of each row of `overview` marked as what Return
+/// opens.
+fn marked_rows(overview: &Overview) -> Vec<Option<(String, u32)>> {
+    result_rows(overview)
+        .into_iter()
+        .filter(|row| row.has_css_class(DEFAULT_RESULT))
+        .map(|row| row.action_target_value().and_then(|target| target.get()))
+        .collect()
+}
+
+/// Waits until the Files, holding each search they are asked in `held`,
+/// were asked the search for `words`.
+fn files_asked(held: &RefCell<Vec<gio::DBusMethodInvocation>>, words: &str) {
+    let asked = format!("'{words}'");
+    until_undrained("the Files asked for the words typed", || {
+        held.borrow().iter().any(|call| {
+            call.method_name() == "GetInitialResultSet"
+                && call.parameters().print(false).contains(&asked)
+        })
+    });
+}
+
+/// The Files, holding each search they are asked in `held`, answer the
+/// search for `words` with `found`, once they were asked it
+/// ([`files_asked`]); every other search they hold is answered with
+/// nothing.
+fn files_answer(held: &RefCell<Vec<gio::DBusMethodInvocation>>, words: &str, found: &[&str]) {
+    files_asked(held, words);
+    let asked = format!("'{words}'");
+    for call in taken_calls(held, "GetInitialResultSet") {
+        let answer: Vec<&str> = if call.parameters().print(false).contains(&asked) {
+            found.to_vec()
+        } else {
+            Vec::new()
+        };
+        call.return_value(Some(&(answer,).to_variant()));
+    }
+}
+
+/// Verifies: R21.7, M22.738, M22.786. Technique: equivalence partitioning (no app
+/// found and a provider's section shown; an app found beside a provider's
+/// section). Oracle: specification (docs/desktop/rules.md, "Return opens
+/// what is marked first, of whatever kind"; gnome-shell's
+/// `_maybeSetInitialSelection`, `js/ui/search.js`, 51.2).
+///
+/// Return in the search entry opens the search's default result by the
+/// act a click on it runs: with no app found, the first result of the
+/// first provider's section, marked so, which its provider is asked to
+/// open (clarity round 36: "power" typed, Settings' Power alone shown,
+/// Return did nothing); with an app found, the app, its row marked and no
+/// provider's result.
+fn return_opens_the_first_provider_result_where_no_app_is_found_else_the_app() {
+    let (state, asked) = state();
+    let provided = state.provided();
+    let files = played(FILES);
+    let held = holding(&files, FILES_PATH);
+    provided.reach_on(&bus(), declared());
+    let overview = Overview::new(&registered(), &state);
+    overview.set_default_size(1024, 640);
+    overview.present();
+    let nowhere = "file:///home/ada/nowhere.txt";
+    overview.search().set_text("nowhere");
+    files_answer(&held, "nowhere", &[nowhere]);
+    until_undrained("every provider's answer", || {
+        provided.sections().n_items() == 1 && !state.answers_awaited()
+    });
+    assert_eq!(state.results().n_items(), 0);
+    assert_eq!(marked_rows(&overview), [Some((FILES.to_owned(), 0))]);
+    asked.borrow_mut().clear();
+    assert!(typing::enter(&overview.search()));
+    until_undrained("the Files' result opened", || {
+        held.borrow()
+            .iter()
+            .any(|call| call.method_name() == "ActivateResult")
+    });
+    let opened = taken_calls(&held, "ActivateResult");
+    let identifiers: Vec<Option<String>> = opened
+        .iter()
+        .map(|call| call.parameters().child_value(0).get())
+        .collect();
+    assert_eq!(identifiers, [Some(nowhere.to_owned())]);
+    for call in opened {
+        call.return_value(None);
+    }
+    assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
+    // An app found beside the Files' section: Return opens the app -- the
+    // Music, which does not run, activated on the bus and the overview
+    // left --, and no provider is asked to open a result.
+    let music = App::served("test.atomos.Music").unwrap_or_else(|error| panic!("{}", said(&error)));
+    overview.search().set_text("mus");
+    files_answer(&held, "mus", &["file:///home/ada/music.flac"]);
+    until_undrained("the Files' section beside the app", || {
+        provided.sections().n_items() == 1
+            && state.results().n_items() == 1
+            && !state.answers_awaited()
+    });
+    assert!(
+        marked_rows(&overview).is_empty(),
+        "a provider's result marked beside the app"
+    );
+    asked.borrow_mut().clear();
+    assert!(typing::enter(&overview.search()));
+    // The overview is left once the app's activation answered, which the
+    // bus brings a turn after the app heard it.
+    until_undrained("the app activated and the overview left", || {
+        music.activated().len() == 1 && asked.borrow().last() == Some(&Request::SetOverview(false))
+    });
+    // Whatever else came ready meanwhile -- a provider asked to open a
+    // result in the same turn -- is dispatched before it is looked for.
+    drained();
+    assert!(
+        taken_calls(&held, "ActivateResult").is_empty(),
+        "a provider's result opened beside the app"
+    );
+    overview.close();
+    drop((files, music));
 }
 
 /// An introspection of the live items whose `GetItems` answers nothing,
