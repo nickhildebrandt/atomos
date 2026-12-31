@@ -132,10 +132,11 @@ cargo xtask setup  alone  beyond  exits 0 1 3
     -n, --dry-run
     --for=STAGE[,STAGE]...
 
-cargo xtask setup corpus  exits 0 1 3
+cargo xtask setup corpora  exits 0 1 3
     --into=DIRECTORY (path)
     --tier=TIER (commit|feature|after-landing|release|none)
     --within=SECONDS (number)
+    --taken=FILE (path)
 
 cargo xtask test  exits 0 1 2 3 4 129 130 143
     [STAGE]... (commit|format|lint|unsafe|deps|secrets|docs|rustdoc|contract|clippy|docbuild|replay|models|affected|mechanism|coverage|flakes|fuzz|effect|package|readme|bench|outstanding|measurements|mutation|budgets|candidate|sanitizers)
@@ -676,15 +677,6 @@ cargo xtask __control-groups enter  posix-order  exits 0 1 3 126 127
     TEST
     PROGRAM (path)
     [ARGUMENT]...
-
-cargo xtask __corpus  hidden
-
-cargo xtask __corpus list  exits 0 1 3
-
-cargo xtask __corpus lay  exits 0 1 3
-    HISTORY (path)
-    KEPT
-    [TIER] (commit|feature|after-landing|release)
 
 cargo xtask __coverage  hidden  exits 0 1 3
     EXPORTS
