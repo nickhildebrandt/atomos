@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firmware's signature databases (UEFI 2.10, section 32.4.1): `PK`,
+//! The firmware's signature databases (UEFI 2.11, section 32.4.1): `PK`,
 //! `KEK`, `db` and `dbx` each hold a run of `EFI_SIGNATURE_LIST`s, one
 //! after the other -- the type of the list's signatures, a GUID; the list's
 //! size; the size of its header; the size of each signature; the header;
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn the_vendors_are_the_guids_efivarfs_writes() {
-        // Oracle: UEFI 2.10, sections 3.3 and 32.6.1, the GUIDs as written,
+        // Oracle: UEFI 2.11, sections 3.3 and 32.7.1, the GUIDs as written,
         // which efivarfs puts after a variable's name.
         assert_eq!(IMAGE_SECURITY_DATABASE.written(), DATABASE_VENDOR);
         assert_eq!(GLOBAL_VARIABLE.written(), boot_order::VENDOR);

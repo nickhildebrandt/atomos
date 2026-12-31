@@ -827,7 +827,7 @@ fn what_the_firmware_loaded_from_outside_itself_is_listed_with_its_authenticode_
 
 #[test]
 fn the_databases_are_the_uefi_variables_by_their_names_and_vendors() {
-    // Oracle: UEFI 2.10, section 3.3 (PK, KEK) and 32.6.1 (db, dbx).
+    // Oracle: UEFI 2.11, section 3.3 (PK, KEK) and 32.7.1 (db, dbx).
     for (database, word, vendor) in [
         (Database::PlatformKey, "PK", GLOBAL_VARIABLE),
         (Database::KeyExchangeKeys, "KEK", GLOBAL_VARIABLE),

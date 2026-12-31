@@ -2,11 +2,12 @@
 
 //! What `atomos-device-signer` is linked against: Debian's libraries, as
 //! shared objects, by the names [decision 0039](../../../docs/decisions/0039-linked-against-debian.md)
-//! gives them -- and nothing else. It and the keyring, which opens the
-//! vault's seal itself, are the programs that link the TPM Software Stack
-//! (decision 0074 as amended 2026-12-23): every other program's own list,
-//! built in the same workspace with `atomos-cryptography`'s feature `tpm`
-//! on, holds that they do not.
+//! gives them -- and nothing else. It is one of the programs that link the
+//! TPM Software Stack (decision 0074 as amended 2026-12-23, REQ-TPM-11),
+//! with the keyring, which opens the vault's seal itself, the updater, and
+//! `atomos test`'s stand-in for atomos Setup: every other program's own
+//! list, built in the same workspace with `atomos-cryptography`'s feature
+//! `tpm` on, holds that it does not.
 
 /// Verifies: REQ-TPM-11. Technique: partition. Oracle: observation.
 #[test]

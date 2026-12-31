@@ -414,7 +414,7 @@ fn labelled(medium: &dyn Medium, at: u64, size: u64) -> Result<Content, std::io:
 
 /// Whether the master boot record at the front of `front` lists a
 /// partition: its signature, `55 AA`, and an entry of its four whose type
-/// is not nought (the UEFI Specification 2.10, 5.2.1, Legacy MBR).
+/// is not nought (the UEFI Specification 2.11, 5.2.1, Legacy MBR).
 fn partitioned_by_dos(front: &[u8]) -> bool {
     front.get(510..512) == Some(&[0x55, 0xaa][..])
         && front.get(446..510).is_some_and(|entries| {

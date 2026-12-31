@@ -44,7 +44,7 @@ const SYSTEM_FILES: [(&str, Field); 22] = [
 
 /// The Secure Boot signature databases, each by its variable in efivarfs:
 /// `PK` and `KEK` of the global variables' GUID, `db` and `dbx` of the
-/// image security database's (UEFI 2.10, 3.3 and 32.6.1).
+/// image security database's (UEFI 2.11, 3.3 and 32.7.1).
 const DATABASES: [(&str, &str); 4] = [
     (
         "PK",
@@ -673,7 +673,7 @@ fn firmware(root: &Path, found: &mut Found) -> Result<(), Unread> {
             Ok(number(&entry.join(file), sysfs::count)?.map(|value| value.to_string().into()))
         };
         found.part(entry, Kind::Firmware, class.as_bytes(), || {
-            // UEFI 2.10, 23.4: ESRT's firmware types.
+            // UEFI 2.11, 23.4: ESRT's firmware types.
             let kind = number(&entry.join("fw_type"), sysfs::count)?.map(|kind| {
                 match kind {
                     0 => "unknown".to_owned(),

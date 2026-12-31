@@ -1396,7 +1396,7 @@ What was read:
   among them), `ZPOOL_FUZZ` (a mirror's or a RAIDZ's devices 16 MiB apart), `SPA_MINDEVSIZE`
   (64 MiB) — and where it writes its labels and its uberblocks
   (`vdev_label.c`);
-- the [UEFI 2.10 specification](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html),
+- the [UEFI 2.11 specification](https://uefi.org/specs/UEFI/2.11/05_GUID_Partition_Table_Format.html),
   §5.3, for a partition entry's type and its name of 36 UTF-16 characters;
 - the owner's decisions 0054 and Q-366 to Q-372.
 

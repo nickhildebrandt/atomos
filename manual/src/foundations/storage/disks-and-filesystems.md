@@ -195,7 +195,7 @@ that was meant and not one that merely carries the same name.
 
 ## Specifications
 
-- [UEFI Specification](https://uefi.org/specifications), version 2.10,
+- [UEFI Specification](https://uefi.org/specifications), version 2.11,
   section 5, *GUID Partition Table (GPT) Disk Layout*
 - [Discoverable Partitions Specification](https://uapi-group.org/specifications/specs/discoverable_partitions_specification/),
   the UAPI Group's type GUIDs for the partitions of a Linux system

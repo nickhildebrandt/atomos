@@ -2,7 +2,7 @@
 
 //! The Secure Boot signature databases as the firmware keeps them -- the
 //! variables `PK`, `KEK`, `db` and `dbx`, each a run of signature lists
-//! (UEFI 2.10, 32.4.1, `EFI_SIGNATURE_LIST`) -- and which of Microsoft's
+//! (UEFI 2.11, 32.4.1, `EFI_SIGNATURE_LIST`) -- and which of Microsoft's
 //! certificate authorities they hold, by generation.
 //!
 //! Microsoft's certificates of 2011 expire in 2026 (the KEK CA and the
@@ -213,7 +213,7 @@ pub(crate) mod tests {
     /// Requirement: M17.3 -- the signature databases' entries are read
     /// list by list. Technique: equivalence partitioning over the list
     /// kinds (certificates, digests, another type with a header of its
-    /// own), several lists in one variable. Oracle: UEFI 2.10, 32.4.1.
+    /// own), several lists in one variable. Oracle: UEFI 2.11, 32.4.1.
     #[test]
     fn a_variable_s_lists_are_read_signature_by_signature() {
         let certificate: &[u8] = b"\x30\x82\x00\x02ab";
@@ -250,7 +250,7 @@ pub(crate) mod tests {
     }
 
     /// Requirement: §7 -- what is no whole list is refused at the list.
-    /// Technique: boundary values of each size field. Oracle: UEFI 2.10,
+    /// Technique: boundary values of each size field. Oracle: UEFI 2.11,
     /// 32.4.1: the list's size covers its header and whole signatures, a
     /// SHA-256 signature is its owner and 32 bytes.
     #[test]
