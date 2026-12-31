@@ -1446,10 +1446,13 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
 
 /// Requirement: every image with a desktop session carries the person's
 /// search service, started with the graphical session and by its bus name,
-/// opening local sockets alone, declared the desktop shell's provider of file
-/// results by a hidden entry under Files' name and icon; and the feed of a
-/// home's changes, an instance for each connection to a socket every person
-/// may connect to and none more than twice at once, an account of its own
+/// opening local sockets alone, under the whole unprivileged baseline --
+/// `RestrictSUIDSGID=` among it, as its walk opens each directory name by
+/// name with `openat(2)` (confinedwalk) -- declared the desktop shell's
+/// provider of file results by a hidden entry under Files' name and icon;
+/// and the feed of a home's changes, an instance for each connection to a
+/// socket every person may connect to and none more than twice at once, an
+/// account of its own
 /// with `CAP_SYS_ADMIN` alone, under the baseline with fanotify's calls,
 /// every home there to be opened, none written, and `openat2(2)` there to
 /// open them with (decision 0205 point 6,
@@ -1576,12 +1579,7 @@ Restart=on-failure\n\
 NoNewPrivileges=yes\n\
 LockPersonality=yes\n\
 RestrictRealtime=yes\n\
-# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of \
-RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct \
-(systemd.exec(5)); harmless for a unit of the person's, as a \
-set-user-ID or set-group-ID file it makes grants no more than the person's own user and groups, \
-which any program of theirs may grant so anyway, and NoNewPrivileges=yes keeps whatever it runs \
-from gaining by one.\n\
+RestrictSUIDSGID=yes\n\
 SystemCallArchitectures=native\n\
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
 RestrictAddressFamilies=AF_UNIX\n\

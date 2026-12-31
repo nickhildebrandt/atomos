@@ -923,7 +923,7 @@ pub const SEARCH: Program = Program {
     preview: None,
     profile: "release",
     undumpable: false,
-    opens_beneath: true,
+    opens_beneath: false,
 };
 
 /// `atomos-search-feed`, built by `crates/atomos-search-feed`.

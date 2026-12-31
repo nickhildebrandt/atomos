@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The walk of a tree of directories by descriptor that the names index, Files' search and the command line's find take: each directory opened beneath the tree's root with openat2, following no symbolic link and on the mounts the walk is held to, its entries read from its descriptor with their types, by several threads while the caller's thread alone decides what is walked next"
+description = "The walk of a tree of directories by descriptor that the names index, Files' search and the command line's find take: each directory opened beneath the tree's root name by name with openat, following no symbolic link and on the mounts the walk is held to, its entries read from its descriptor with their types, by several threads while the caller's thread alone decides what is walked next"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,14 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# openat2, getdents, statx and the error number a call fails with
+# openat, getdents, statx and the error number a call fails with
 # (decisions 0125, 0200).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51), and a test's timeouts.
+# beside the test (§5d rule 51), a test's timeouts, and a measurement's
+# own time of its thread.
 atomos-testkit = { workspace = true }
 # Property tests over generated trees: every entry seen once, no link
 # followed out of the root.

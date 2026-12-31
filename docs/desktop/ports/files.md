@@ -930,9 +930,10 @@ brackets are upstream issues.
     to walk next; a search cut short says so in a banner, where upstream
     gave no sign. **Amended 2026-12-29** (filesonsearch): the bound of 64
     folders deep is gone -- the index holds names at any depth, and a
-    walk's depth is bounded by `PATH_MAX`, which `openat2(2)` holds every
-    path it opens to; the index's answer is bounded at 10,000 names too, and
-    one cut short says so as the walk's does.
+    walk's depth is bounded by `PATH_MAX`, to which the walk holds every
+    path it opens, as the kernel holds a path it resolves; the index's
+    answer is bounded at 10,000 names too, and one cut short says so as
+    the walk's does.
 13. **F** Toggling hidden files reloads every folder and flashes the empty
     page [#164, #3758] (`src/nautilus-files-view.c:2478-2492`): hidden is
     a filter of the view's model, applied without a read.

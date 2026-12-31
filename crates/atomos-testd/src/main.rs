@@ -96,6 +96,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod opened_beneath;
 mod page;
 mod pool_services;
 mod probe;
@@ -669,12 +670,15 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
 }
 
 /// What the kernel refuses a process, asked from inside one -- how it
-/// ended, or none where `verb` names neither: whether it lays a helper's
-/// layers for a process without privileges (decision 0139), whether the
-/// machine's own files are mapped as the user interface library maps them
-/// and a squashfs of a person's is read instead (decision 0393), and
+/// ended, or none where `verb` names none of them: whether it lays a
+/// helper's layers for a process without privileges (decision 0139),
+/// whether the machine's own files are mapped as the user interface library
+/// maps them and a squashfs of a person's is read instead (decision 0393),
 /// whether its switch refuses `io_uring` to a process, root's or one
-/// without privileges (D-20261227-1555-9).
+/// without privileges (D-20261227-1555-9), and a directory beneath another
+/// opened by `openat2(2)` and name by name with `openat(2)`, each answer
+/// said: the breaker of the person's search walking under its unit's whole
+/// baseline (roadmap M22.741).
 #[expect(
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
@@ -684,6 +688,7 @@ fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
         "confinement" => exited(verb, confinement::asked(rest)),
         "mapping" => exited(verb, mapping::asked(rest, std::io::stdout().lock())),
         "io-uring" => exited(verb, io_uring::asked(rest)),
+        "opened-beneath" => exited(verb, opened_beneath::asked(rest)),
         _ => return None,
     })
 }
@@ -1958,6 +1963,7 @@ mod tests {
             "confinement",
             "mapping",
             "io-uring",
+            "opened-beneath",
             "audit-tls",
             "audit-ssh",
             "identify-ssh",
