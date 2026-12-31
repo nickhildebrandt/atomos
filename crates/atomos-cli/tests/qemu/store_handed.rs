@@ -157,10 +157,8 @@ fn store_daemon_started(seated: &Seated) {
     seated.as_root(&format!(
         "systemd-run --unit={LOGIN_UNIT} --service-type=notify -p RuntimeDirectory=atomos-login \
          -p StateDirectory=atomos-login -p StateDirectory=atomos-persons \
-         -p BindReadOnlyPaths={STACKS}:/etc/pam.d \
-         {} --socket {} --attempts /var/lib/atomos-login/attempts",
-        atomos_programs::LOGIN.path,
-        atomos_login::protocol::SOCKET
+         -p BindReadOnlyPaths={STACKS}:/etc/pam.d {}",
+        super::greeter::login_served("/var/lib/atomos-login/attempts")
     ));
 }
 
