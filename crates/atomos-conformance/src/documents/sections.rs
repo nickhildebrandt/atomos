@@ -7,6 +7,11 @@
 //!   `docs/modules/README.md`, links to it. A module is a source of
 //!   `crates/atomos-modules/src/` that declares its identifier, `pub const
 //!   ID: ModuleId = ModuleId::new("<id>")`, read as the compiler reads it.
+//!   A builder the build facility alone runs, which no image composes,
+//!   declares `ModuleId::builder("<id>")` instead and has no page among
+//!   the modules': its documentation stands where its result is used
+//!   (atomos's OVMF's in `docs/build/sysroot.md`), and a page of it here is
+//!   a finding.
 //!   A module's page may say more than the nine: a section of its own, the
 //!   cut to atomos of §12e, stands beside them.
 //! - **Every runbook of the maintainers' part**, a page of `docs/upkeep/`
@@ -174,6 +179,22 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a page among the modules' of a builder the facility alone runs",
+            files: &[
+                MODULE,
+                (
+                    "crates/atomos-modules/src/ovmf.rs",
+                    "pub const ID: ModuleId = ModuleId::builder(\"ovmf\");\n",
+                ),
+                (INDEX, "[ssh](ssh.md) [ovmf](ovmf.md)\n"),
+                MODULE_PAGE,
+                ("docs/modules/ovmf.md", PAGE),
+                (RUNBOOK_INDEX, "[sources](sources.md)\n"),
+                ("docs/upkeep/sources.md", RUNBOOK),
+            ],
+            links: &[],
+        },
+        Case {
             name: "the modules, the runbooks and both indices moved",
             files: &[],
             links: &[],
@@ -289,12 +310,16 @@ pub(crate) const RULE: Rule = Rule {
         },
     ],
     passers: &[Case {
-        name: "a module with its page, a source that is no module, and the runbooks whole, \
-               one in a directory below",
+        name: "a module with its page, a source that is no module, a builder without a page, \
+               and the runbooks whole, one in a directory below",
         files: &[
             (
                 "crates/atomos-modules/src/ssh.rs",
                 "//! The module.\n\npub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
+            ),
+            (
+                "crates/atomos-modules/src/ovmf.rs",
+                "pub const ID: ModuleId = ModuleId::builder(\"ovmf\");\n",
             ),
             ("crates/atomos-modules/src/lib.rs", "pub mod ssh;\n"),
             ("crates/atomos-modules/src/README.txt", "not Rust\n"),
@@ -354,8 +379,8 @@ fn module_pages(tree: &Tree) -> Vec<Finding> {
         return findings;
     };
     for (path, bytes) in sources {
-        let id = match module(path, bytes, ID) {
-            Ok(module) => module.id,
+        let (id, builder) = match module(path, bytes, ID) {
+            Ok(module) => (module.id, module.builder),
             Err(refused) => {
                 findings.push(refused);
                 continue;
@@ -365,6 +390,20 @@ fn module_pages(tree: &Tree) -> Vec<Finding> {
             continue;
         };
         let page = format!("{PAGES}{id}.md");
+        if builder {
+            if tree.file(&page).is_some() {
+                findings.push(finding(
+                    &page,
+                    0,
+                    format!(
+                        "is a page of \"{id}\", a builder the build facility alone runs \
+                         (ModuleId::builder, {path}:{line}), which no image composes: its \
+                         documentation stands where its result is used, not among the modules'"
+                    ),
+                ));
+            }
+            continue;
+        }
         let Some(bytes) = tree.file(&page) else {
             findings.push(finding(
                 path,
@@ -523,6 +562,13 @@ mod tests {
                 vec![
                     "docs/modules/ssh.md:0 has no \"## See also\" section".to_owned(),
                     "docs/modules/time.md:0 has no \"## See also\" section".to_owned(),
+                ],
+                vec![
+                    "docs/modules/ovmf.md:0 is a page of \"ovmf\", a builder the build facility \
+                     alone runs (ModuleId::builder, crates/atomos-modules/src/ovmf.rs:1), which no \
+                     image composes: its documentation stands where its result is used, not among \
+                     the modules'"
+                        .to_owned()
                 ],
                 vec![
                     format!(
