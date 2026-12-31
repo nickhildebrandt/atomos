@@ -135,19 +135,19 @@ pub const INPUTS: &[Input] = &[
         effect: "how many test programs run at once (default: a quarter of the cores)",
     },
     Input {
-        name: crate::steps::COMPARED,
-        reason: "the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)",
-        effect: "the effect stage's tests keep each image step's result as their own and hold \
-                 it to the first one the run kept under the same key, in the directory named, \
-                 rather than share their steps in one the stage makes",
-    },
-    Input {
         name: SHALLOW,
         reason: "a person's run of the tests outside the driver, whose sockets are to lie in a \
                  directory of its own",
         effect: "the directory a test's shallow directory -- for a socket reached by its path -- \
                  is made in -- a run of the driver names one of each test job's own under \
                  /dev/shm over it, removed at the job's end (default: /dev/shm)",
+    },
+    Input {
+        name: crate::steps::COMPARED,
+        reason: "the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)",
+        effect: "the effect stage's tests keep each image step's result as their own and hold \
+                 it to the first one the run kept under the same key, in the directory named, \
+                 rather than share their steps in one the stage makes",
     },
 ];
 
