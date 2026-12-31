@@ -14,9 +14,11 @@
 //! one of which stayed bound to the view; here each width has one
 //! adjustment, bound to the page shown.
 //!
-//! The encoding chosen here is the one the document is next saved in; the
-//! text is not read again (upstream's behaviour, kept: the encoding dialog
-//! reads the file anew).
+//! The encoding is said as what it is -- the one the file was read in, or
+//! last saved in -- and its row reads the file again in another, through
+//! the encoding dialog: upstream's row chose the encoding of the next save
+//! under the same word as the dialog's re-read, two opposite acts. The
+//! encoding a document is saved in is chosen in Save As alone.
 
 mod imp;
 mod panel;
@@ -32,6 +34,10 @@ use crate::page_settings::PageSettings;
 
 pub use panel::{OPEN_FOLDER_FAILED, Panel};
 pub use statistics::{DELAY, Statistics, counted};
+
+/// What the encoding of a document without a file reads: a dash, for a
+/// draft was read and saved in none.
+pub const NO_ENCODING: &str = "\u{2014}";
 
 /// The line ends, in the order the panel lists them.
 pub const NEWLINES: [sourceview5::NewlineType; 3] = [
@@ -130,7 +136,7 @@ impl Properties {
         self.notify_directory();
         self.notify_can_open();
         self.notify_language_name();
-        self.notify_encoding_index();
+        self.notify_encoding_name();
         self.notify_newline_index();
         self.notify_indent_style_index();
         self.notify_auto_indent();
@@ -142,9 +148,11 @@ impl Properties {
         let document = page.document();
         let settings = page.page_settings();
         let mut handlers: Vec<(glib::Object, glib::SignalHandlerId)> = Vec::new();
-        let told: [Notifier; 6] = [
+        let told: [Notifier; 8] = [
             ("language", Self::notify_language_name),
-            ("charset", Self::notify_encoding_index),
+            ("charset", Self::notify_encoding_name),
+            ("file", Self::notify_encoding_name),
+            ("had-error", Self::notify_encoding_name),
             ("newline-type", Self::notify_newline_index),
             ("file", Self::notify_name),
             ("file", Self::notify_directory),
@@ -251,23 +259,6 @@ impl Properties {
         imp.indent_width.set_value(f64::from(shown));
         imp.writing_indent.set(false);
     }
-}
-
-/// The encodings a document can be saved in, by their names in the user's
-/// language, as character set and name: GtkSourceView's, as upstream lists
-/// them.
-#[must_use]
-pub fn encodings() -> Vec<(String, String)> {
-    let mut all = sourceview5::Encoding::all();
-    all.sort_by_key(|encoding| encoding.name().to_string());
-    all.iter()
-        .map(|encoding| {
-            (
-                encoding.charset().to_string(),
-                encoding.to_str().to_string(),
-            )
-        })
-        .collect()
 }
 
 /// A list of `messages` in the user's language.
