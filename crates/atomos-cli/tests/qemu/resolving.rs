@@ -9,6 +9,11 @@ use crate::acceptance::atomos_test::atomos_test_told;
 use crate::acceptance::projects::{RESOLVING, with_its_vault};
 use crate::acceptance::vaulted::PASSPHRASE;
 
+// A router whose resolver asks the world in the clear asks it with source
+// ports and IDs nobody guesses (M3.384).
+#[path = "clear.rs"]
+mod clear;
+
 #[test]
 fn a_server_behind_somebody_s_router_asks_the_resolvers_it_names_through_its_own() {
     // Where a machine asks, one derived answer (roadmap M3.188): a server

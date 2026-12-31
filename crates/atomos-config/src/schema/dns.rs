@@ -85,6 +85,42 @@ pub const IN_THE_CLEAR: &str = "none";
 /// and reload it by.
 pub const RESOLVER_UNIT: &str = "unbound.service";
 
+/// The source ports the resolver draws a question in the clear from (RFC
+/// 5452 section 9.2: as large a range as possible and practicable): every
+/// port above the privileged ones and the first registered, 1024 -- of
+/// which Unbound, by its own default, leaves out those IANA assigns, so
+/// that a service of the machine's that binds one later finds it free. The
+/// unbound module writes the ports below it left out, so that no default
+/// moves it; the claim that the resolver's questions are unpredictable
+/// (`dns:unpredictable`) holds its ports to it, and the claim's breaker
+/// narrows it to its first port alone.
+pub const QUESTION_PORTS: std::ops::RangeInclusive<u16> = 1025..=65535;
+
+/// The lines of the resolver's configuration that leave out every port
+/// below [`QUESTION_PORTS`], as the unbound module writes them under
+/// `server:` (unbound.conf(5): the avoided ports taken out of the set it
+/// draws from, which starts as the unassigned ports above 1024).
+#[must_use]
+pub fn question_ports() -> String {
+    format!(
+        "    outgoing-port-avoid: 0-{}",
+        QUESTION_PORTS.start().saturating_sub(1)
+    )
+}
+
+/// What the breaker of the claim that the resolver's questions are
+/// unpredictable tells it, after what the module wrote: every port left
+/// out, and only the first of [`QUESTION_PORTS`] let in again -- each
+/// question in the clear sent from that one port.
+#[must_use]
+pub fn one_question_port() -> [String; 3] {
+    [
+        "server:".to_owned(),
+        "    outgoing-port-avoid: 0-65535".to_owned(),
+        format!("    outgoing-port-permit: {}", QUESTION_PORTS.start()),
+    ]
+}
+
 /// The resolvers atomos knows, each address with the name its certificate
 /// proves over TLS, as each provider publishes them: Quad9's
 /// (<https://quad9.net/service/service-addresses-and-features/>),
