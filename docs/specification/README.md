@@ -125,6 +125,8 @@ status, quality, level and verification beside them.
 | BINDING | What every binding of a C library shares, in safe Rust alone: a callback's body contained and its panic resumed once the foreign call has returned, a foreign call's failure, and a text across the border with C | `REQ-BINDING-<n>` | [binding.md](binding.md) | `atomos-foreign` |
 | REVOCATION | Revocation: whether a certificate a program verifies is revoked -- Mozilla's CRLite filters and OneCRL in the machine's one list, the admission register's table of standing, and the one call's verdict | `REQ-REVOCATION-<n>` | [revocation.md](revocation.md) | `atomos-revocation`, `atomos-clubcard` |
 | SCENE | The user interface's scene: its closed set of drawing primitives, its fragments by node and its serial form | `REQ-SCENE-<n>` | [scene.md](scene.md) | `atomos-scene` |
+| FONTINDEX | The font index: every face the image carries with its facts and coverage, its fallback chains, written by the image builder and asked by family and style or by character | `REQ-FONTINDEX-<n>` | [font-index.md](font-index.md) | `atomos-font-index` |
+| VARINT | The one variable-length integer of atomos's formats and protobuf's wire: written once, read to a width in the shortest form or in any | `REQ-VARINT-<n>` | [leb128.md](leb128.md) | `atomos-leb128` |
 
 ## The integrity level of every module
 
@@ -2613,6 +2615,8 @@ at the rates that measurement assumes.
 | crates/atomos-search-feed-interface/src/frame.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a frame written and read, bounded by a batch, so an error misreads the feed |
 | crates/atomos-search-feed-interface/src/lib.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the interface's names, bounds and the client's error |
 | crates/atomos-search-feed-interface/src/refusal.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a refusal written and read by one definition, so an error names a refusal two ways |
+| crates/atomos-font-index/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); REQ-FONTINDEX-4; REQ-FONTINDEX-5 | reads the font index every program of ours that draws text maps; an error draws a text in the wrong face or none |
+| crates/atomos-leb128/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-VARINT-2; REQ-VARINT-3 | reads every number of atomos's formats and of protobuf's wire, from outside a trust boundary; an error misreads every format above it |
 | crates/atomos-scene/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); REQ-SCENE-7; REQ-SCENE-8 | reads a scene's serial form, one day from an application a drawing service does not trust; an error draws a window wrongly or not at all |
 | crates/atomos-search-feed/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the central search's one privileged step |
 | crates/atomos-search-feed/src/grant.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); REQ-PERM-71; REQ-PERM-72 | grants a feed only for the person's own home dataset, judged by the kernel, so an error lets a person watch another's names |

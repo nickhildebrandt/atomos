@@ -75,6 +75,10 @@ atomos-error = { workspace = true }
 # and the reader of a name a feed lists, which an allowance is held to
 # (decision 0089): a leaf of the target's that reaches nothing of the build.
 atomos-feeds = { workspace = true }
+# Where the image keeps its font index, which a desktop's claim of its
+# fonts reads (`desktop:fonts/scripts`, decision 0393 point 9): the one name
+# of the file, a leaf.
+atomos-font-index = { workspace = true }
 # The directories the C library looks a locale's catalogue up in, which a
 # desktop session's claims that its toolkit speaks its person's language
 # name (roadmap M12.36): GNU gettext's leaf, which the daemon reads the

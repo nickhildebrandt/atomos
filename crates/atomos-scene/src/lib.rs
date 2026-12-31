@@ -67,7 +67,8 @@
 //! [`write`](fn@write) writes a scene and [`read`] reads it, both here, so
 //! that a later drawing service reads the very form the applications
 //! write. A number is written in LEB128 in its fewest bytes, a signed one
-//! zigzagged first (0, -1, 1, -2 as 0, 1, 2, 3); a colour as its four
+//! zigzagged first (0, -1, 1, -2 as 0, 1, 2, 3), by `atomos-leb128`, the
+//! one writer and reader of that encoding; a colour as its four
 //! bytes; a scale as its 120ths, from 120 to 480. In order:
 //!
 //! ```text

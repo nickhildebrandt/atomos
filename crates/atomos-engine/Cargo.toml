@@ -121,6 +121,13 @@ atomos-ecosystem = { workspace = true }
 # counters: the one reader of ELF (roadmap M15.62).
 atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
+# What each face the image carries says of itself, read by the one reader
+# of TrueType and OpenType at the build's end for the font index (decision
+# 0393 point 9).
+atomos-font = { workspace = true }
+# The font index the build writes last over the finished tree, and the one
+# table of the faces' order its chains come from (decision 0393 point 9).
+atomos-font-index = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
 # strength (decision 0264); and the order of a build's steps: their edges a
 # graph of the one dependency model's, its urgency carried back and its list

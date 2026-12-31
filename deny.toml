@@ -137,6 +137,20 @@ deny = [
     # 2026-12-27): hex, unmaintained since 2021, whose place
     # atomos-hexadecimal took; mdBook's renderer alone still brings it.
     { crate = "hex", wrappers = ["mdbook-html"], reason = "bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053)" },
+    # No reader of fontconfig, of its cache or of the machine's font files
+    # beside the font index (decision 0393 point 9; the owner's
+    # D-20261227-0946-5, the tools for fonts atomos's own): every program of
+    # atomos's chooses a face among those the image builder read into
+    # `/usr/share/fonts/atomos-font-index`. fontconfig by its bindings
+    # (`yeslogic-fontconfig-sys`, `servo-fontconfig-sys`) and its readers of
+    # the configuration (`fontconfig-parser`), and the crates that walk the
+    # machine's faces themselves (`fontique`, `fontdb`, `font-kit`).
+    { crate = "font-kit", reason = "no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)" },
+    { crate = "fontconfig-parser", reason = "no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)" },
+    { crate = "fontdb", reason = "no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)" },
+    { crate = "fontique", reason = "no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)" },
+    { crate = "servo-fontconfig-sys", reason = "no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)" },
+    { crate = "yeslogic-fontconfig-sys", reason = "no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)" },
     # One crate a single crate wraps (decision 0156, amended 2026-12-22):
     # zeroize, whose volatile writes atomos-secret's box is built on. No other
     # crate can depend on it, so none can hold a secret in zeroize's own

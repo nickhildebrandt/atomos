@@ -332,8 +332,8 @@ in `docs/pdf/diagnostics.md`, where hayro answers `None` silently.
 threads (`Arc` where hayro has `Rc` and `RefCell`); checked arithmetic on
 every size and code read from a file; the code base's names (`## Names`);
 and the substitution of fonts a document does not embed (`substitute`):
-the faces of the machine's font directory read by a reader of its own on
-`skrifa`, chosen by script and style, with the weight and slant a face
+the faces of the machine's font index, which the image builder writes,
+chosen by script, style and coverage, with the weight and slant a face
 lacks synthesised, and the diagnostics the layer records. Upstream
 substitutes only the standard 14 and leaves every other face to its
 embedder's resolver.
@@ -681,9 +681,8 @@ and the commit that a file carries.
 - own -> `src/substitute/drawn.rs` -- the face of each script and letterform on the desktop image
 - own -> `src/substitute/mod.rs` -- a font a document does not embed drawn from the machine's faces
 - own -> `src/substitute/script.rs`
-- own -> `src/substitute/sfnt.rs`
 - own -> `src/substitute/synthesis.rs` -- the weight and slant a face lacks, synthesised
-- own -> `src/substitute/system.rs` -- the machine's font directory read by a reader of its own on `skrifa`
+- own -> `src/substitute/system.rs` -- the machine's faces read from the font index
 - own -> `src/tables/encodings.rs` -- the simple encodings generated from `data/pdfbox/` and `data/core14/`
 - own -> `src/tables/glyphs/mod.rs` -- generated from `data/agl/` and `data/pdfjs/`
 - own -> `src/tables/glyphs/glyph_names_1.rs` -- generated

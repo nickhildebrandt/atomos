@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254)"
+description = "The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them; a font's metrics -- its em, its line and each character's advance -- and each face's facts and coverage for the font index, read by the one reader of TrueType and OpenType (decision 0254); and a font file laid out from its tables by the one writer of the format"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -18,6 +18,9 @@ kind = "own"
 # The reader's refusal said with every cause under it (CONTRIBUTING section
 # 5d rule 39).
 atomos-error = { workspace = true }
+# The font index's own face, which each face of a font file is read as for
+# the image builder to write (decision 0393 point 9).
+atomos-font-index = { workspace = true }
 # Every font program read by the one reader of TrueType and OpenType
 # decision 0254 section 5 names: the table directory, `head`,
 # `hhea`, `hmtx`, `maxp` and `cmap` -- nothing parsed here by hand.
