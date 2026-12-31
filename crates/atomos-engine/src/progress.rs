@@ -695,6 +695,10 @@ mod tests {
                 most,
                 sha256: None,
                 git: None,
+                version: None,
+                purl: None,
+                carried: None,
+                module: None,
             };
             let settings = atomos_oci::fetch::Settings::default();
             let asked_before = if monthly {
