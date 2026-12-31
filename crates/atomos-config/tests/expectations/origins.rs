@@ -495,7 +495,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "identity",
         "reference.atomos.yaml identity:image_id",
-        "atomos.project.yaml: machines.name:336:11",
+        "atomos.project.yaml: machines.name:345:11",
     ),
     (
         "image",
@@ -515,12 +515,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "journal",
         "reference.atomos.yaml journal:keep",
-        "atomos.project.yaml: retention.security_evidence:317:22",
+        "atomos.project.yaml: retention.security_evidence:326:22",
     ),
     (
         "k3s",
         "node.atomos.yaml k3s:release",
-        "atomos.project.yaml: sites.cluster:209:7",
+        "atomos.project.yaml: sites.cluster:210:7",
     ),
     (
         "kiosk",
@@ -530,7 +530,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "links",
         "reference.atomos.yaml links:listens/berlin-vaduz",
-        "atomos.project.yaml: links.port:393:11",
+        "atomos.project.yaml: links.port:402:11",
     ),
     (
         "media",
@@ -565,12 +565,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "reflect",
         "reference.atomos.yaml reflect:same_network/lan",
-        "atomos.project.yaml: machines.name:364:11",
+        "atomos.project.yaml: machines.name:373:11",
     ),
     (
         "services",
         "reference.atomos.yaml services:dhcp/lan",
-        "atomos.project.yaml: networks.dhcp:234:11",
+        "atomos.project.yaml: networks.dhcp:243:11",
     ),
     (
         "sockets",
@@ -595,7 +595,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "system",
         "reference.atomos.yaml system:hostname/file",
-        "atomos.project.yaml: machines.name:336:11",
+        "atomos.project.yaml: machines.name:345:11",
     ),
     (
         "target",
@@ -605,7 +605,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "telemetry",
         "reference.atomos.yaml telemetry:reads/to",
-        "atomos.project.yaml: telemetry.to:529:7",
+        "atomos.project.yaml: telemetry.to:538:7",
     ),
     (
         "tests",
@@ -640,6 +640,6 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "wireguard",
         "reference.atomos.yaml wireguard:listens/vpn",
-        "atomos.project.yaml: networks.wireguard.port:285:13",
+        "atomos.project.yaml: networks.wireguard.port:294:13",
     ),
 ];

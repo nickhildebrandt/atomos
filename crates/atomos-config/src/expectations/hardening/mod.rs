@@ -250,10 +250,11 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, the
 /// barrier before the pools (decision 0065 as amended 2026-12-29), units
 /// that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), and the atomos Network Manager, which holds
+/// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row): each runs under its profile,
+/// debt row), and the unit of the founding's answers on a cluster's
+/// member, which came after the same rule: each runs under its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -273,6 +274,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::networks::OVERLAP_UNIT,
     crate::schema::vault::BARRIER_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    crate::project::FOUNDING_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
@@ -280,13 +282,19 @@ pub const ENFORCED: &[&str] = &[
 /// unit comes from -- the device vault's, the observer of overlaps, what
 /// owns the links and the sizing units -- and not the whole list, which
 /// every machine's claims and its hardening module's packages ask this of.
+/// On a cluster's member, also the unit of the founding's answers, started
+/// by a connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
-    enforced_among(&units)
+    let mut enforced = enforced_among(&units);
+    if config.cluster.is_some() {
+        enforced.push(crate::project::FOUNDING_UNIT.to_owned());
+    }
+    enforced
 }
 
 /// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
@@ -1888,8 +1896,10 @@ fn ingress(config: &Config) -> Vec<String> {
 fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
     // And the one loader of the enforced profiles, which runs to its end
-    // before the services it loads for (roadmap M4.9).
-    if !enforced_among(&daemons).is_empty() {
+    // before the services it loads for (roadmap M4.9): where any runs,
+    // the founding's unit on a cluster's member among them, which is
+    // no daemon of this list.
+    if !enforced_on(config).is_empty() {
         daemons.push(profiles_loader_unit());
     }
     daemons
