@@ -99,6 +99,10 @@ pub enum Act {
         /// Its datasets without a key of their own, each as ZFS names it
         /// and whether it holds people's files.
         plain: Vec<crate::datasets::Named>,
+        /// Where the pool is encrypted, what the image declares of it: what
+        /// the import proves the pool against before anything of it is
+        /// mounted ([`crate::datasets::proven`]).
+        encrypted: Option<Declaration>,
     },
     /// The room each dataset keeps.
     Reserve {
@@ -152,6 +156,9 @@ pub enum Act {
         /// so that it loads and makes nothing while one is due
         /// ([`crate::restoring::due`]).
         restored: bool,
+        /// The containers atomos makes plain on the pool, as ZFS names
+        /// them ([`Declaration::containers`]).
+        containers: Vec<String>,
     },
     /// The pool scrubbed.
     Scrub(String),
@@ -210,6 +217,69 @@ fn rooms(words: &[&str]) -> Option<Vec<(String, upkeep::Room)>> {
         .collect()
 }
 
+/// The word of an import's arguments after which an encrypted pool's
+/// encryption and its datasets the image names follow: no property, which
+/// holds `=`, and no dataset, which holds `/`.
+pub const ENCRYPTED: &str = "encrypted";
+
+/// The word of an import's or a key's arguments after which the containers
+/// atomos makes plain on an encrypted pool follow, last: no property and no
+/// dataset either.
+pub const BESIDE: &str = "beside";
+
+/// What the image declares of an encrypted pool, which an act proves the
+/// pool against ([`crate::datasets::proven`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declaration {
+    /// The encryption each of its datasets has.
+    pub encryption: Encryption,
+    /// Every dataset the image names on it, as ZFS names them.
+    pub named: Vec<String>,
+    /// The containers atomos makes plain on it, as ZFS names them, each
+    /// just below the pool's root: a backup hub's machines, a restore's
+    /// staging and what it replaced (the storage schema's `CONTAINERS`).
+    pub containers: Vec<String>,
+}
+
+/// Whether `word` names a dataset of the pool `pool` below its root.
+fn below_the_root(pool: &str, word: &str) -> bool {
+    !word.contains('=')
+        && word
+            .strip_prefix(pool)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|below| !below.is_empty())
+}
+
+/// `words` of an act on the pool `pool` split at [`BESIDE`]: the words
+/// before it, and the containers after it -- each a dataset just below the
+/// pool's root, none of `named` and above none of them --, all of `words`
+/// and no container where it is not there; none where they are not so.
+fn beside<'w>(
+    pool: &str,
+    words: &'w [&'w str],
+    named: impl Fn(&'w [&'w str]) -> &'w [&'w str],
+) -> Option<(&'w [&'w str], Vec<String>)> {
+    let Some(at) = words.iter().position(|word| *word == BESIDE) else {
+        return Some((words, Vec::new()));
+    };
+    let (before, containers) = (&words[..at], &words[at + 1..]);
+    let holds = |container: &str, one: &str| {
+        // A dataset that holds people's files is named with its mark.
+        let one = one.strip_prefix(crate::datasets::PEOPLE_S).unwrap_or(one);
+        one == container
+            || one
+                .strip_prefix(container)
+                .is_some_and(|rest| rest.starts_with('/'))
+    };
+    let sound = !containers.is_empty()
+        && containers.iter().all(|container| {
+            below_the_root(pool, container)
+                && !container[pool.len() + 1..].contains('/')
+                && !named(before).iter().any(|one| holds(container, one))
+        });
+    sound.then(|| (before, owned(containers)))
+}
+
 /// The properties and then the datasets of an import's `words`: each
 /// property `<name>=<value>`, which no dataset's name can hold, before
 /// every dataset.
@@ -231,6 +301,36 @@ fn split(words: &[&str]) -> Option<(Vec<Property>, Vec<String>)> {
         })
         .collect::<Option<_>>()?;
     Some((properties, owned(datasets)))
+}
+
+/// `words` of an encrypted pool's import split at [`ENCRYPTED`]: the words
+/// before it, and what the image declares of the pool after it -- the
+/// encryption, the datasets it names, each a dataset of this pool below its
+/// root, which alone is proven by no rule, and the containers beside them;
+/// all of `words` and no declaration where the word is not there; none
+/// where what follows it is not so.
+fn encrypted<'w>(pool: &str, words: &'w [&'w str]) -> Option<(&'w [&'w str], Option<Declaration>)> {
+    let Some(at) = words.iter().position(|word| *word == ENCRYPTED) else {
+        return Some((words, None));
+    };
+    let (declared, containers) = beside(pool, &words[at + 1..], |words| {
+        words.get(1..).unwrap_or(&[])
+    })?;
+    match declared {
+        [encryption, named @ ..]
+            if !named.is_empty() && named.iter().all(|word| below_the_root(pool, word)) =>
+        {
+            Some((
+                &words[..at],
+                Some(Declaration {
+                    encryption: Encryption::named(encryption)?,
+                    named: owned(named),
+                    containers,
+                }),
+            ))
+        }
+        _ => None,
+    }
 }
 
 impl Act {
@@ -264,6 +364,7 @@ impl Act {
                 }
             }
             ["import", pool, carried, share, rest @ ..] => {
+                let (rest, encrypted) = encrypted(pool, rest)?;
                 let (root, plain) = split(rest)?;
                 Self::Import {
                     pool: (*pool).to_owned(),
@@ -271,6 +372,7 @@ impl Act {
                     headroom: crate::headroom::Share::of(share)?,
                     root,
                     plain: named(&plain)?,
+                    encrypted,
                 }
             }
             ["reserve", pool, journals, room @ ..] => Self::Reserve {
@@ -299,17 +401,19 @@ impl Act {
                 pool: (*pool).to_owned(),
                 datasets: owned(datasets),
             },
-            [
-                verb @ ("key" | "early-key"),
-                pool,
-                encryption,
-                datasets @ ..,
-            ] if !datasets.is_empty() => Self::Key {
-                pool: (*pool).to_owned(),
-                encryption: Encryption::named(encryption)?,
-                datasets: named(datasets)?,
-                restored: *verb == "key",
-            },
+            [verb @ ("key" | "early-key"), pool, encryption, rest @ ..] => {
+                let (datasets, containers) = beside(pool, rest, |words| words)?;
+                if datasets.is_empty() {
+                    return None;
+                }
+                Self::Key {
+                    pool: (*pool).to_owned(),
+                    encryption: Encryption::named(encryption)?,
+                    datasets: named(datasets)?,
+                    restored: *verb == "key",
+                    containers,
+                }
+            }
             ["scrub", pool] => Self::Scrub((*pool).to_owned()),
             ["trim", pool] => Self::Trim((*pool).to_owned()),
             ["health", pool] => Self::Health((*pool).to_owned()),
@@ -409,6 +513,19 @@ impl Told {
         self.lines.push((Priority::Error, &DATASET_MISSING, line));
     }
 
+    /// `line`, saying that a dataset is not as the image declares it
+    /// ([`crate::datasets::proven`]), said at the error level as the
+    /// catalogue's `dataset-missing` -- its one error form for a dataset
+    /// the machine cannot use as the image declares it -- and the act not
+    /// failed: the pool's datasets are held, as one lost is.
+    pub fn unlike(&mut self, line: &str) {
+        if let Some(heard) = &mut self.heard {
+            heard.say(Priority::Error, &DATASET_MISSING, line);
+        }
+        self.lines
+            .push((Priority::Error, &DATASET_MISSING, line.to_owned()));
+    }
+
     /// What `other` said, each line said here in its order, and its
     /// failure taken: what the model decided, said where this act says.
     pub fn heard_from(&mut self, other: Self) {
@@ -489,12 +606,12 @@ pub fn told(
 mod tests {
     use atomos_journal::Priority;
     use atomos_journal::message::pools::{
-        POOL_ACT_FAILED, POOL_CREATING, POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY,
-        POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_SCRUBBED,
+        DATASET_MISSING, POOL_ACT_FAILED, POOL_CREATING, POOL_DISK_NOT_WRITABLE, POOL_FULL,
+        POOL_HEALTHY, POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_SCRUBBED,
     };
     use atomos_zfs_model::encryption::Encryption;
 
-    use super::{Act, Told, upkeep};
+    use super::{Act, Declaration, Told, upkeep};
     use crate::Unanswered;
     use crate::headroom::Share;
 
@@ -623,7 +740,8 @@ mod tests {
                         name: "data/b".to_owned(),
                         people_s: true
                     }
-                ]
+                ],
+                encrypted: None
             })
         );
         assert_eq!(
@@ -633,7 +751,8 @@ mod tests {
                 external: false,
                 headroom: Share::Written(3),
                 root: Vec::new(),
-                plain: Vec::new()
+                plain: Vec::new(),
+                encrypted: None
             })
         );
         // Every share from 1 to 100 per cent, as written.
@@ -657,19 +776,7 @@ mod tests {
                     people_s: true
                 }],
                 restored: true,
-            })
-        );
-        // The early key's: its datasets are never put back by a restore.
-        assert_eq!(
-            Act::of(&arguments(&["early-key", "data", "aes-256-gcm", "data/j"])),
-            Some(Act::Key {
-                pool: "data".to_owned(),
-                encryption: Encryption::Aes256Gcm,
-                datasets: vec![crate::datasets::Named {
-                    name: "data/j".to_owned(),
-                    people_s: false
-                }],
-                restored: false,
+                containers: Vec::new(),
             })
         );
         assert_eq!(
@@ -793,6 +900,135 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-ZFS-22. Technique: equivalence partitioning, over an
+    /// encrypted pool's import and a key's act, with the containers atomos
+    /// makes beside the named or without. Oracle: specification (the units
+    /// of atomos-modules' `storage`; the coordinator's ruling of 2026-12-30
+    /// 22:13: atomos's containers declared and read through the one proof).
+    #[test]
+    fn an_encrypted_pool_s_declaration_is_read() {
+        assert_eq!(
+            Act::of(&arguments(&[
+                "import",
+                "data",
+                "internal",
+                "standard",
+                "canmount=off",
+                "encrypted",
+                "aes-256-gcm",
+                "data/home",
+                "data/atomos-journal",
+                "beside",
+                "data/atomos-backups",
+                "data/atomos-restore"
+            ])),
+            Some(Act::Import {
+                pool: "data".to_owned(),
+                external: false,
+                headroom: Share::Standard,
+                root: vec![("canmount".to_owned(), "off".to_owned())],
+                plain: Vec::new(),
+                encrypted: Some(Declaration {
+                    encryption: Encryption::Aes256Gcm,
+                    named: arguments(&["data/home", "data/atomos-journal"]),
+                    containers: arguments(&["data/atomos-backups", "data/atomos-restore"]),
+                })
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&["key", "data", "aes-256-gcm", "+data/h"])),
+            Some(Act::Key {
+                pool: "data".to_owned(),
+                encryption: Encryption::Aes256Gcm,
+                datasets: vec![crate::datasets::Named {
+                    name: "data/h".to_owned(),
+                    people_s: true
+                }],
+                restored: true,
+                containers: Vec::new(),
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&[
+                "key",
+                "data",
+                "aes-256-gcm",
+                "+data/h",
+                "beside",
+                "data/atomos-replaced"
+            ])),
+            Some(Act::Key {
+                pool: "data".to_owned(),
+                encryption: Encryption::Aes256Gcm,
+                datasets: vec![crate::datasets::Named {
+                    name: "data/h".to_owned(),
+                    people_s: true
+                }],
+                restored: true,
+                containers: arguments(&["data/atomos-replaced"]),
+            })
+        );
+        // The early key's: its datasets are never put back by a restore.
+        assert_eq!(
+            Act::of(&arguments(&["early-key", "data", "aes-256-gcm", "data/j"])),
+            Some(Act::Key {
+                pool: "data".to_owned(),
+                encryption: Encryption::Aes256Gcm,
+                datasets: vec![crate::datasets::Named {
+                    name: "data/j".to_owned(),
+                    people_s: false
+                }],
+                restored: false,
+                containers: Vec::new(),
+            })
+        );
+    }
+
+    /// Verifies: REQ-ZFS-22. Technique: error guessing, each malformed
+    /// form of an encrypted pool's declaration. Oracle: specification.
+    #[test]
+    fn an_encrypted_pool_s_declaration_said_otherwise_is_refused() {
+        /// An encrypted pool's import, its words after `encrypted`.
+        fn import<'a>(words: &[&'a str]) -> Vec<&'a str> {
+            let mut whole = vec!["import", "data", "internal", "standard", "encrypted"];
+            whole.extend(words);
+            whole
+        }
+        for refused in [
+            // No encryption, no dataset, an encryption atomos makes none
+            // with, or a property after it.
+            import(&[]),
+            import(&["aes-256-gcm"]),
+            import(&["off", "data/h"]),
+            import(&["aes-256-gcm", "data/h", "atime=off"]),
+            // A named one that is the pool's root, of another pool, or no
+            // dataset at all.
+            import(&["aes-256-gcm", "data"]),
+            import(&["aes-256-gcm", "data/"]),
+            import(&["aes-256-gcm", "other/h"]),
+            import(&["aes-256-gcm", "database/h"]),
+            // Containers beside the named that are none, are deeper than
+            // just below the root, of another pool, or hold a named one or
+            // are one; and a key whose containers come before its datasets.
+            import(&["aes-256-gcm", "data/h", "beside"]),
+            import(&["aes-256-gcm", "data/h", "beside", "data/c/d"]),
+            import(&["aes-256-gcm", "data/h", "beside", "other/c"]),
+            import(&["aes-256-gcm", "data/c/h", "beside", "data/c"]),
+            vec!["key", "data", "aes-256-gcm", "data/h", "beside", "data/h"],
+            vec![
+                "key",
+                "data",
+                "aes-256-gcm",
+                "+data/c/h",
+                "beside",
+                "data/c",
+            ],
+            vec!["key", "data", "aes-256-gcm", "beside", "data/c"],
+        ] {
+            assert_eq!(Act::of(&arguments(&refused)), None, "{refused:?}");
+        }
+    }
+
     /// Verifies: REQ-ZFS-9. Technique: error guessing, each malformed
     /// form of each act. Oracle: specification.
     #[test]
@@ -882,6 +1118,29 @@ mod tests {
                 "<6>[pool-scrubbed] done\n<3>[pool-act-failed] not done\n",
                 true
             )
+        );
+    }
+
+    /// Verifies: REQ-ZFS-22. Technique: example. Oracle: `Told::unlike`'s
+    /// documentation -- a dataset not as the image declares it is heard as
+    /// the catalogue's `dataset-missing` at the error level, kept among the
+    /// act's lines, and fails nothing.
+    #[test]
+    fn a_dataset_unlike_is_heard_as_missing_and_fails_nothing() {
+        let heard = Heard::default();
+        let mut told = Told::to(Box::new(heard.clone()));
+        told.unlike("data/home is not encrypted");
+        assert_eq!(
+            (heard.text().as_str(), told.failed()),
+            ("<3>[dataset-missing] data/home is not encrypted\n", false)
+        );
+        assert_eq!(
+            told.lines(),
+            [(
+                Priority::Error,
+                &DATASET_MISSING,
+                "data/home is not encrypted".to_owned()
+            )]
         );
     }
 

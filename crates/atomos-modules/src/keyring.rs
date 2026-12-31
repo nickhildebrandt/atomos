@@ -46,7 +46,9 @@
 //!   the early key derived from the unlock key that opened it, kept nowhere,
 //!   confined as the keyring is, with no device but the TPM where the TPM
 //!   opens the vault ([`Root::EarlyKey`]); a key that does not open leaves
-//!   the datasets it opens shut, and nothing else;
+//!   the datasets it opens shut, and nothing else, failing as the vault's
+//!   gate does -- or ending with the status declared its success where the
+//!   machine's measured state keeps it shut -- never halting (Q-499);
 //! - **systemd's password agent on the serial line**, beside the console's,
 //!   where the vault opens with a passphrase ([`Root::PasswordAgent`]).
 //!
@@ -387,7 +389,7 @@ fn services(
     if let Some(pool) = device_vault {
         services.extend([record(pool), kept()]);
     }
-    services.extend(early.map(|pool| early_key(way, pool, keyboard)));
+    services.extend(early.map(|pool| early_key(way, pool, keyboard, failed)));
     for service in &mut services {
         service.conditions.push(systemd::outside_setup());
     }
@@ -773,8 +775,9 @@ fn gated(service: &mut Service) {
 /// minute. Where the machine's measured state keeps the vault shut, it
 /// ends with [`MEASURED_STATE_CHANGED`], declared its success, and the unit
 /// that loads the key is not started, by its condition on the socket that
-/// gives it (Q-499).
-fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
+/// gives it (Q-499); for any other cause it fails as `failed` says a failed
+/// check does on this machine, as the vault's gate does ([`opened`]).
+fn early_key(way: Unlock, pool: &str, keyboard: &str, failed: systemd::Failed) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
     arguments.extend(["early", way.word()]);
@@ -787,13 +790,17 @@ fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
         Root::EarlyKey,
         way,
     );
-    // The early key that does not open leaves the encrypted journal's
-    // dataset unmounted, and journald would write beneath it: storage's own
-    // failure, which stops the machine (decision 0152 §7 and its
-    // Consequences) -- but where the machine's measured state keeps the
-    // vault shut, which ends it with the status declared its success
-    // (Q-499).
-    program.failing = Failing::Halts;
+    // An early key that does not open fails as the vault's gate does
+    // (Q-499; decision 0152 §7 as amended 2026-12-30): a version on trial
+    // falls back, a try counted off, and one that already ran well runs on
+    // without what the key opens -- never a halt; the datasets it opens
+    // stay unmounted, and what keeps its state there is skipped by the
+    // unit module's rule, but Kea and the feeds' fetcher, which keep it in
+    // memory for that start. Where the machine's measured state keeps the vault
+    // shut, it ends with the status declared its success instead.
+    program.failing = Failing::from(failed);
+    // The alarm, where somebody at the machine reads it.
+    program.standard_error = Output::JournalAndConsole;
     program.private_devices = program.devices.is_empty();
     program.declared_status = Some(MEASURED_STATE_CHANGED);
     if way != Unlock::Passphrase {
@@ -957,7 +964,10 @@ mod tests {
             for (holder, case) in [
                 (keyring(way, false, LAYOUT), Root::Vault),
                 (keyring(way, true, LAYOUT), Root::Vault),
-                (early_key(way, "data", LAYOUT), Root::EarlyKey),
+                (
+                    early_key(way, "data", LAYOUT, crate::systemd::Failed::Said),
+                    Root::EarlyKey,
+                ),
             ] {
                 let own = shown(&holder.program);
                 assert!(
@@ -1265,36 +1275,36 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §7 as Q-499 amends it, with decisions 0067
-    /// and 0078 -- on a machine an administrator signs versions for, the
-    /// vault's gate that fails starts the updater's fallback, which starts
-    /// the version before where this one is on trial; the keyring stays up
-    /// and starts nothing; the early key still stops the machine, storage's
-    /// own failure. Technique: equivalence partitioning over the ways a
-    /// vault opens, the fallback asked. Oracle: systemd.unit(5) --
-    /// `OnFailure=` starts its units as the unit enters the failed state --
-    /// and decision 0152's Consequences.
+    /// Requirement: decision 0152 §7 as Q-499 amends it (2026-12-26 and
+    /// 2026-12-30), with decisions 0067 and 0078 -- on a machine an
+    /// administrator signs versions for, the vault's gate and the early key
+    /// that fail start the updater's fallback, which starts the version
+    /// before where this one is on trial; on any other neither does more
+    /// than fail, said; the keyring stays up and starts nothing; nothing
+    /// halts the machine. Technique: equivalence partitioning over the ways
+    /// a vault opens and the two failures a machine has. Oracle:
+    /// systemd.unit(5) -- `OnFailure=` starts its units as the unit enters
+    /// the failed state, `FailureAction=` acts on the machine -- and Q-499.
     #[test]
-    fn the_vault_s_gate_falls_back_where_versions_are_signed_and_the_early_key_halts() {
+    fn the_vault_s_gate_and_the_early_key_fall_back_where_versions_are_signed_and_never_halt() {
         for way in AT_BOOT {
-            let image = installed_failing(way, true, Some("data"), true);
-            let gate = unit(&image, OPENED_UNIT);
-            assert_eq!(
-                set(&gate, "OnFailure"),
-                ["OnFailure=atomos-update-fallback.service"],
-                "{gate}"
-            );
-            assert!(set(&gate, "FailureAction").is_empty(), "{gate}");
-            let keyring = unit(&image, "atomos-keyring.service");
-            assert!(set(&keyring, "OnFailure").is_empty(), "{keyring}");
-            assert!(set(&keyring, "FailureAction").is_empty(), "{keyring}");
-            let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
-            assert_eq!(
-                set(&early, "FailureAction"),
-                ["FailureAction=halt"],
-                "{early}"
-            );
-            assert!(set(&early, "OnFailure").is_empty(), "{early}");
+            for falls_back in [true, false] {
+                let image = installed_failing(way, true, Some("data"), falls_back);
+                let fallback = if falls_back {
+                    vec!["OnFailure=atomos-update-fallback.service".to_owned()]
+                } else {
+                    Vec::new()
+                };
+                let gate = unit(&image, OPENED_UNIT);
+                let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
+                for failing in [&gate, &early] {
+                    assert_eq!(set(failing, "OnFailure"), fallback, "{failing}");
+                    assert!(set(failing, "FailureAction").is_empty(), "{failing}");
+                }
+                let keyring = unit(&image, "atomos-keyring.service");
+                assert!(set(&keyring, "OnFailure").is_empty(), "{keyring}");
+                assert!(set(&keyring, "FailureAction").is_empty(), "{keyring}");
+            }
         }
     }
 
@@ -1665,14 +1675,12 @@ mod tests {
                 // shutdown, as every early unit is.
                 "DefaultDependencies=no".to_owned(),
                 "Requires=atomos-pool-import-data.service".to_owned(),
-                // Ready once the key is open, and a key that does not open
-                // stops the machine, the reason on its console: storage's own
-                // failure (decision 0152), in the storage layer's slice --
-                // but with the status declared its success where the
-                // machine's measured state keeps it shut (Q-499).
+                // Ready once the key is open; a key that does not open is
+                // said on its console too, the alarm (Q-499), in the storage
+                // layer's slice -- with the status declared its success
+                // where the machine's measured state keeps it shut.
                 "Type=notify".to_owned(),
                 "Restart=no".to_owned(),
-                "FailureAction=halt".to_owned(),
                 "SuccessExitStatus=69".to_owned(),
                 "Slice=base-storage.slice".to_owned(),
                 "StandardError=journal+console".to_owned(),

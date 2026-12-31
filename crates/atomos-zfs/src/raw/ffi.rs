@@ -1553,6 +1553,13 @@ unsafe extern "C" {
     pub fn zfs_prop_get_int(arg1: *mut zfs_handle_t, arg2: zfs_prop_t) -> u64;
     /// OpenZFS's `zfs_get_user_props`, declared in `<libzfs.h>`.
     pub fn zfs_get_user_props(arg1: *mut zfs_handle_t) -> *mut nvlist_t;
+    /// OpenZFS's `zfs_iter_filesystems_v2`, declared in `<libzfs.h>`.
+    pub fn zfs_iter_filesystems_v2(
+        arg1: *mut zfs_handle_t,
+        arg2: ::core::ffi::c_int,
+        arg3: zfs_iter_f,
+        arg4: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenZFS's `zfs_iter_snapshots_v2`, declared in `<libzfs.h>`.
     pub fn zfs_iter_snapshots_v2(
         arg1: *mut zfs_handle_t,

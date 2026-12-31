@@ -799,7 +799,7 @@ const IN_MEMORY_SERVING: &str = "51d43e018ac773eceb891e124234cb772570679b7dba583
 /// The vaulted project in `at`, its office's devices given their addresses
 /// by the machine's DHCP server, which serves whether the vault opens or
 /// not (Q-499).
-fn serving_its_office(at: &Path) {
+pub(super) fn serving_its_office(at: &Path) {
     let project = at.join(atomos_config::project::FILE);
     let written = std::fs::read_to_string(&project).expect("the project");
     std::fs::write(
