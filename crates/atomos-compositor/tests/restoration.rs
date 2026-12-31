@@ -31,7 +31,7 @@ use atomos_wayland_protocols::xdg_toplevel_tag::client::xdg_toplevel_tag_manager
 use atomos_wayland_server::Resource as _;
 use wayland_client::protocol::wl_compositor;
 
-use common::desktop::held;
+use common::desktop::{held, middle, overview_with_a_strip};
 use common::world::{Window, World};
 
 /// The kernel's key and button numbers the tests press.
@@ -630,6 +630,8 @@ fn windows_coming_back_in_another_order_keep_their_workspaces() {
     // down with theirs; the one that stood where it was put is kept
     // there, the other keeps the third.
     closed_by_its_client(&mut world, mail);
+    // Once the desktop rests on the workspace shown (`desktop::slide`).
+    common::desktop::settled(&mut world);
     assert_eq!(held(&world, &files).workspace, 0);
     assert_eq!(held(&world, &notes).workspace, 0);
     assert_eq!(kept_workspace(&mut world, "org.example.Notes"), Some(0));
@@ -640,6 +642,74 @@ fn windows_coming_back_in_another_order_keep_their_workspaces() {
     assert_eq!(held(&world, &files).workspace, 1);
     assert_eq!(kept_workspace(&mut world, "org.example.Files"), Some(1));
     drop((ids, notes, files));
+}
+
+/// The window of `window` dragged in the overview from its slot to `x`,
+/// `y`, and let go there.
+fn dragged_in_the_overview(world: &mut World, window: &Window, (x, y): (f64, f64)) {
+    let id = held(world, window).toplevel.wl_surface().id();
+    let slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("a slot in the overview");
+    let (from_x, from_y) = middle(slot);
+    world.point(from_x, from_y);
+    world.button(BTN_LEFT, true);
+    world.point(x, y);
+    assert!(world.session.desktop().is_window_dragged());
+    world.button(BTN_LEFT, false);
+}
+
+/// A workspace put in by a drag before the one a window given back shows
+/// on -- put on one not there yet -- moves it up with its workspace and
+/// keeps the one it was put on; a window shown where it was put is put on
+/// the one it moves up to; one below stays where it is.
+///
+/// Verifies: M22.7. Technique: state transition.
+#[test]
+fn a_workspace_put_in_keeps_the_workspace_a_window_given_back_was_put_on() {
+    let mut world = world_with_a_seat();
+    let mut ids = Vec::new();
+    for (app_id, workspace) in [
+        ("org.example.Mail", 0),
+        ("org.example.Notes", 1),
+        ("org.example.Files", 2),
+    ] {
+        let window = window_opened(&mut world, app_id, None, None);
+        drawn_as_asked(&mut world, &window, (100, 80));
+        let id = held(&world, &window).toplevel.wl_surface().id();
+        world
+            .session
+            .desktop_mut()
+            .carry_to_workspace(&id, workspace);
+        ids.push(window);
+    }
+    let record = kept(&mut world);
+    let mut world = world_with_a_seat();
+    world.session.desktop_mut().restore_from(record);
+    let mut opened = Vec::new();
+    // The third workspace's window before the second's: both on the
+    // second, the third not there.
+    for app_id in ["org.example.Mail", "org.example.Files", "org.example.Notes"] {
+        let window = window_opened(&mut world, app_id, None, None);
+        drawn_as_asked(&mut world, &window, (100, 80));
+        opened.push(window);
+    }
+    let [mail, files, notes] = [&opened[0], &opened[1], &opened[2]];
+    assert_eq!(held(&world, files).workspace, 1);
+    world.session.desktop_mut().show_workspace(1);
+    common::desktop::settled(&mut world);
+    // The notes' window dragged into the gap before the second workspace.
+    let thumbnails = overview_with_a_strip(&mut world);
+    let gap = (f64::from(thumbnails[1].location.x), 18.0);
+    dragged_in_the_overview(&mut world, notes, gap);
+    assert_eq!(held(&world, mail).workspace, 0);
+    assert_eq!(held(&world, notes).workspace, 1);
+    assert_eq!(held(&world, files).workspace, 2);
+    assert_eq!(kept_workspace(&mut world, "org.example.Notes"), Some(1));
+    assert_eq!(kept_workspace(&mut world, "org.example.Files"), Some(2));
+    drop((ids, opened));
 }
 
 #[test]

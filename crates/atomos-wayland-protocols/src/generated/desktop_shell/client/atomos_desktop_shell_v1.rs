@@ -532,26 +532,47 @@ pub enum Event {
         /// the window's number, or 0
         window: u32,
     },
-    /// whether the activities overview is shown
+    /// whether the activities overview is shown, and how far it is open
     ///
     /// ```text
-    /// 1 where the overview is shown from now on, 0 where it is left.
+    /// 1 where the overview is shown from now on, 0 where it is left; 2
+    /// where it is shown and the person drags a window in it, to another
+    /// workspace: the component shows its strip of the workspaces however
+    /// many there are, until it is told 1 or 0 again. And progress, how
+    /// far the passage between the desktop and the overview is: 0 the
+    /// desktop, 1 the overview wholly open, between while it opens or
+    /// leaves -- under the person's fingers or on the desktop's motion.
+    /// The compositor draws the component's surface as far as progress
+    /// says, every frame the passage moves; progress is told for the
+    /// component's own use, and a component that faded its parts by it
+    /// as well would fade them twice. Told again where either changed.
     /// ```
     Overview {
-        /// 1 shown, 0 left
+        /// 2 shown with a window dragged, 1 shown, 0 left
         shown: u32,
+        /// how far the overview is open, from 0 to 1
+        progress: f64,
     },
-    /// how many workspaces there are, and which is active
+    /// how many workspaces there are, which is active, and where the desktop is
     ///
     /// ```text
     /// GNOME's dynamic workspaces: count of them, the last always empty,
-    /// and the index of the active one, counted from 0.
+    /// and the index of the active one, counted from 0; and position, where
+    /// the desktop shows the workspaces, laid left to right: the active
+    /// one's index at rest, and between two indices while the desktop
+    /// moves from one workspace to the other -- under the person's fingers
+    /// or on the desktop's motion. A component shows its mark of the
+    /// workspaces at position as it is told, every frame the desktop
+    /// moves, and moves it by no motion of its own. Told again where any
+    /// of the three changed.
     /// ```
     Workspaces {
         /// how many workspaces
         count: u32,
         /// the active one's index
         active: u32,
+        /// where the desktop is along the workspaces
+        position: f64,
     },
     /// the window switcher's entries and its choice
     ///
@@ -943,23 +964,33 @@ fn read_focus(
 fn read_overview(
     mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
 ) -> Option<Event> {
-    let Some(Argument::Uint(shown)) = arguments.next() else {
+    let (Some(Argument::Uint(shown)), Some(Argument::Fixed(progress))) = (
+        arguments.next(),
+        arguments.next(),
+    ) else {
         return None;
     };
-    Some(Event::Overview { shown })
+    let progress = f64::from(progress) / 256.0;
+    Some(Event::Overview { shown, progress })
 }
 
 /// `workspaces`, read from its arguments; none where they are not what its table says.
 fn read_workspaces(
     mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
 ) -> Option<Event> {
-    let (Some(Argument::Uint(count)), Some(Argument::Uint(active))) = (
-        arguments.next(),
-        arguments.next(),
-    ) else {
+    let (
+        Some(Argument::Uint(count)),
+        Some(Argument::Uint(active)),
+        Some(Argument::Fixed(position)),
+    ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    Some(Event::Workspaces { count, active })
+    let position = f64::from(position) / 256.0;
+    Some(Event::Workspaces {
+        count,
+        active,
+        position,
+    })
 }
 
 /// `switcher`, read from its arguments; none where they are not what its table says.

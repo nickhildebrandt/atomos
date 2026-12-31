@@ -33,6 +33,54 @@ pub const MILLISECONDS: u32 = 200;
 /// [`MILLISECONDS`] in microseconds, the compositor's clock.
 pub const MICROSECONDS: i64 = 200_000;
 
+/// How long a move handed on by a speed takes, in microseconds: what a
+/// thing let go of in motion -- a workspace or the overview under the
+/// fingers -- takes to go `distance` on to its goal at `speed` towards it,
+/// both in one unit, the speed per microsecond.
+///
+/// It goes on [`Curve::Move`], which starts three times as fast as its
+/// average: over the one duration its start is `3 * distance /
+/// MICROSECONDS`. Where the speed handed on is faster, the move takes the
+/// span whose start is that speed, `3 * distance / speed`, shorter than
+/// the one duration -- the last part of the one curve, which is the curve
+/// itself over a shorter span (`1 - (1 - t)^3`'s tail from any point,
+/// scaled, is `1 - (1 - t)^3` again) -- so that the thing goes on at the
+/// speed it was let go at, never jumping in speed, and never takes longer
+/// than the one duration. Where the speed is slower, none, or away from
+/// the goal, the move takes the one duration, which starts faster than
+/// the thing came. No way to go takes no time.
+///
+/// gnome-shell's `SwipeTracker` hands its speed on by the same rule
+/// (`duration = |distance / velocity| * DURATION_MULTIPLIER`, 3, on
+/// `EASE_OUT_CUBIC`; `js/ui/swipeTracker.js:652`, gnome-shell 51.0) and
+/// holds it between 100 ms and 400 ms; here the bound is the one duration
+/// alone (decision 0257), and a faster speed is kept, not slowed.
+#[must_use]
+pub fn handed_us(distance: f64, speed: f64) -> i64 {
+    let distance = distance.abs();
+    if distance.is_nan() || distance <= 0.0 {
+        return 0;
+    }
+    // The span whose start is the speed handed on, where it is shorter
+    // than the one duration's: none for a speed without end.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the one duration in microseconds, far below 2^52"
+    )]
+    let whole = MICROSECONDS as f64;
+    let span = 3.0 * distance / speed;
+    if (0.0..whole).contains(&span) {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a span between nought and the one duration"
+        )]
+        let span_us = span.round() as i64;
+        span_us
+    } else {
+        MICROSECONDS
+    }
+}
+
 /// How long a pulse takes each way, from full to dim and back, in
 /// milliseconds: a second, as GNOME's apps blink a paused time.
 pub const PULSE_MILLISECONDS: u32 = 1000;
@@ -489,7 +537,9 @@ fn parameter(one: f64, two: f64, value: f64) -> f64 {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Blink, CARET, Curve, DIM, MICROSECONDS, MILLISECONDS, Motion, Property, Span};
+    use super::{
+        Blink, CARET, Curve, DIM, MICROSECONDS, MILLISECONDS, Motion, Property, Span, handed_us,
+    };
 
     /// Within a millionth.
     fn near(left: f64, right: f64) -> bool {
@@ -707,6 +757,36 @@ mod tests {
         // Not played where motion is reduced.
         assert_eq!(Motion::Pulse.span(way / 2, true), still(None));
         assert!(near(Motion::Pulse.value(way / 2, true), 1.0));
+    }
+
+    #[test]
+    fn a_move_handed_a_speed_faster_than_its_start_takes_the_span_that_starts_at_it() {
+        // A workspace and a half's width a second, half a workspace to go:
+        // the one duration would start at 7.5 a second, so the move takes
+        // the one duration; at 15 a second, a tenth of a second.
+        let per_us = |per_second: f64| per_second / 1_000_000.0;
+        assert_eq!(handed_us(0.5, per_us(1.5)), MICROSECONDS);
+        assert_eq!(handed_us(0.5, per_us(15.0)), 100_000);
+        // Its start is the speed handed on: the curve's slope at its start
+        // is three, over the span.
+        let span = handed_us(0.25, per_us(20.0));
+        assert!(span < MICROSECONDS);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a span of microseconds, far below 2^52"
+        )]
+        let start = 0.25 * 3.0 / span as f64;
+        assert!((start - per_us(20.0)).abs() < 1e-9, "{start}");
+        // A speed away from the goal, none, or no number: the one duration;
+        // the distance's sign is the goal's side alone.
+        for speed in [-per_us(30.0), 0.0, f64::NAN] {
+            assert_eq!(handed_us(0.5, speed), MICROSECONDS, "{speed}");
+        }
+        assert_eq!(handed_us(-0.5, per_us(15.0)), 100_000);
+        // No way to go takes no time; a speed without end none either.
+        assert_eq!(handed_us(0.0, per_us(15.0)), 0);
+        assert_eq!(handed_us(f64::NAN, per_us(15.0)), 0);
+        assert_eq!(handed_us(0.5, f64::INFINITY), 0);
     }
 
     #[test]

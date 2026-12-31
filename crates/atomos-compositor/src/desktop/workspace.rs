@@ -78,6 +78,31 @@ impl Workspaces {
         self.active = index.min(self.last());
     }
 
+    /// A new empty workspace put in before the one numbered `index` -- after
+    /// the last where `index` is past it --, as gnome-shell's
+    /// `insertWorkspace` puts one in for a window dropped between two in the
+    /// overview's strip (`windowManager.js`): those from `index` on move up
+    /// by one, the one shown with them. The number it was given is
+    /// returned.
+    pub fn insert(&mut self, index: usize) -> usize {
+        let index = index.min(self.count);
+        self.count += 1;
+        if self.active >= index {
+            self.active += 1;
+        }
+        index
+    }
+
+    /// An empty workspace added at the end where the last is occupied,
+    /// `occupied` holding the number of the workspace of each window, and
+    /// none taken away: the part of settling that moves no workspace.
+    pub fn grow(&mut self, occupied: impl IntoIterator<Item = usize>) {
+        let last = self.last();
+        if occupied.into_iter().any(|index| index == last) {
+            self.count += 1;
+        }
+    }
+
     /// The workspaces settled as `_checkWorkspaces` settles them, `occupied`
     /// holding the number of the workspace of each window: an empty one
     /// added at the end where the last is not empty, every empty one but
@@ -191,6 +216,33 @@ mod tests {
         let mut workspaces = Workspaces::default();
         workspaces.settle([7]);
         assert_eq!(workspaces.count(), MINIMUM);
+    }
+
+    #[test]
+    fn grown_alone_an_empty_one_follows_an_occupied_last_and_none_goes() {
+        let mut workspaces = Workspaces {
+            count: 4,
+            active: 2,
+        };
+        workspaces.grow([0, 2]);
+        assert_eq!((workspaces.count(), workspaces.active()), (4, 2));
+        workspaces.grow([3]);
+        assert_eq!((workspaces.count(), workspaces.active()), (5, 2));
+    }
+
+    #[test]
+    fn a_workspace_put_in_moves_those_after_it_and_the_one_shown_with_them() {
+        let mut workspaces = Workspaces {
+            count: 3,
+            active: 1,
+        };
+        assert_eq!(workspaces.insert(1), 1);
+        assert_eq!((workspaces.count(), workspaces.active()), (4, 2));
+        assert_eq!(workspaces.insert(3), 3);
+        assert_eq!((workspaces.count(), workspaces.active()), (5, 2));
+        // Past the last, it goes at the end.
+        assert_eq!(workspaces.insert(9), 5);
+        assert_eq!((workspaces.count(), workspaces.active()), (6, 2));
     }
 
     proptest! {

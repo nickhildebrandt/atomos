@@ -586,7 +586,8 @@ fn read_message(socket: &mut UnixStream) -> (u32, u32) {
 
 fn a_group_out_of_bounds() {
     // The compositor's end spoken by hand, as no compositor of ours would
-    // speak it: an overview neither shown nor left.
+    // speak it: an overview neither shown, shown with a window dragged,
+    // nor left.
     let (mut compositor, ours) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Each request is read once the client flushed it, whole: a read that
@@ -633,7 +634,11 @@ fn a_group_out_of_bounds() {
         Err(std::io::ErrorKind::WouldBlock)
     );
     let mut group = message(4, 1, &5_u32.to_ne_bytes());
-    group.extend(message(4, 3, &2_u32.to_ne_bytes()));
+    group.extend(message(
+        4,
+        3,
+        &[3_u32.to_ne_bytes(), 256_i32.to_ne_bytes()].concat(),
+    ));
     // `done`, the ninth event.
     group.extend(message(4, 8, &[]));
     compositor
