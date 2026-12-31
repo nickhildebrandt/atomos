@@ -7,18 +7,18 @@
 # by the official Clang (LLVM=1), which compiles the Makefile's helpers.
 name: linux-headers
 project: linux
-version: 7.3.10
-tag: v7.3.10
-released: 2026-12-19T12:52:41Z
+version: 7.3.11
+tag: v7.3.11
+released: 2026-12-23T09:47:15Z
 licence:
   expression: GPL-2.0-only WITH Linux-syscall-note
   verified_in: [COPYING:3]
 source:
-  url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
-  sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
-  size: 162733828
+  url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz
+  sha256: 8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e
+  size: 162726684
   signature:
-    url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
+    url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.sign
     over: decompressed
     key:
       file: linux.asc
@@ -57,11 +57,11 @@ outputs:
 # tree is the tag's commit's tree, whose directory SWHID the record
 # prints; export_tree is git's tree of the export. The tag's object
 # names the commit and the commit that tree (tests/recipes.rs's pinning
-# measurement, 2026-12-27).
+# measurement, 2026-12-27; 7.3.11's objects measured 2026-12-31).
 tag_tree:
-  object: b91e0e378a9a4fe3738e381f1c0a64422ac64cd3
-  commit: ea5adf2e9e933a41805de530979d773340ee0cc0
-  tree: 3885360b34e5b55697408e8e8b7227adde310ed4
-  export_tree: 3885360b34e5b55697408e8e8b7227adde310ed4
-  url: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/snapshot/linux-7.3.10.tar.gz
-  content: 59bda63356f84baf1092e3e91fd3114ba656577339758e0cc29cecc1e012fc7f
+  object: c18e086e7ddea00423b48799b84433ec666a6344
+  commit: 5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f
+  tree: b09639ffdbb53904a8c7fa51f19afbbc1db3f165
+  export_tree: b09639ffdbb53904a8c7fa51f19afbbc1db3f165
+  url: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/snapshot/linux-7.3.11.tar.gz
+  content: 9c85ec353310bd22f781dd0a88c46aaf3fdcee579197e81afec2ad0764dfd370
