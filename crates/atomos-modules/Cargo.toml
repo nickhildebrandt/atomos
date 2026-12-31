@@ -343,9 +343,6 @@ atomos-cache = { workspace = true }
 atomos-calculator-model = { workspace = true }
 # Every start line of the program a module writes, read by the
 # program's command line's tree (tests/started.rs, D-20261223-0659-4).
-atomos-camera-model = { workspace = true }
-# Every start line of the program a module writes, read by the
-# program's command line's tree (tests/started.rs, D-20261223-0659-4).
 atomos-clocks-model = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }

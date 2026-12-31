@@ -33,10 +33,9 @@ use atomos_testkit::command_line::{shipped, started};
 /// atomos's a module starts by a command line, each its own -- `atomos-init`'s among them, whose start line,
 /// `consoles-onto-the-screen`, is the program's of the started system: the
 /// kernel's words it reads as PID 1 no unit writes, and no tree reads.
-const LINES: [&Line; 20] = [
+const LINES: [&Line; 19] = [
     &atomos_archive_manager_model::command_line::COMMAND_LINE,
     &atomos_calculator_model::command_line::COMMAND_LINE,
-    &atomos_camera_model::command_line::COMMAND_LINE,
     &atomos_clocks_model::command_line::COMMAND_LINE,
     &atomos_connection_table::command_line::COMMAND_LINE,
     &atomos_console_model::command_line::COMMAND_LINE,

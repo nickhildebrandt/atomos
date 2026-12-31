@@ -3437,7 +3437,6 @@ dependencies = [
  "atomos-bus-policy",
  "atomos-cache",
  "atomos-calculator-model",
- "atomos-camera-model",
  "atomos-catalogue",
  "atomos-clocks-model",
  "atomos-composition",
