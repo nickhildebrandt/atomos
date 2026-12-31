@@ -244,6 +244,7 @@ atomos-modules/lib/atomos_modules/ingress::tests::each_unit_whose_stop_takes_the
 atomos-modules/lib/atomos_modules/ingress::tests::the_clients_teller_and_the_boot_s_assessment_are_confined_and_checked
 atomos-modules/lib/atomos_modules/ingress::tests::the_environment_s_compiler_is_held_to_the_record_s_release_before_it_compiles
 atomos-modules/lib/atomos_modules/ingress::tests::the_object_is_compiled_once_kept_and_laid_where_the_loader_reads_it
+atomos-modules/lib/atomos_modules/ingress::tests::the_program_stands_in_front_of_the_network_stack_early_and_on_nothing_of_a_pool
 atomos-modules/lib/atomos_modules/setup::tests::systemd_verifies_every_line_of_the_target
 atomos-modules/lib/atomos_modules/updates::units::tests::systemd_verifies_every_line_of_the_units_that_ask_etcd
 atomos-modules/lib/atomos_modules/updates::units::tests::systemd_verifies_every_line_of_the_units_that_ask_the_clock

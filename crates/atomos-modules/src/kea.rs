@@ -318,6 +318,15 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
     let keyring = failover.map_or_else(Vec::new, |_| vec![KEYRING.to_owned()]);
     let mut after = vec![protected.clone()];
     after.extend(keyring.iter().cloned());
+    // And after the device vault's gate, where the machine keeps one, which
+    // ends once the keyring has placed the device vault: the certificate
+    // kept the last time is given from it, where none is issued at this
+    // start (F11; the coordinator's K3 of 2026-12-30). Ordered after alone:
+    // the gate is the machine's to start, and a machine that keeps no
+    // device vault has none.
+    if failover.is_some() {
+        after.push(atomos_config::schema::vault::KEPT_UNIT.to_owned());
+    }
     let mut readable = vec![configuration.clone()];
     readable.extend(failover.map(|_| alone_configuration(network)));
     let start = failover.map_or_else(
