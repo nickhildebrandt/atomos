@@ -2,16 +2,21 @@
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
-//! translation up in, written and read; the directories the C library looks
-//! a locale's catalogue up in ([`lookup_order`]); a catalogue's plural rule
-//! read and evaluated as the C library does ([`plural`]), and the form it
-//! gives a count ([`Catalogue::plural_form`]); the apps' lists of messages
-//! not translated yet read ([`pending`]); the desktop's one list of
-//! languages, which every program's `po/LINGUAS` names, and the reader of
-//! such a list ([`languages`]); the one [`Message`] type the desktop's code
-//! names its messages by, the template's source; and the one lookup of a
-//! message, [`Translation`], a shared library -- the writer of times, the
-//! writer of quantities -- is handed (coretech-r9, R9-1).
+//! translation up in, written and read; a program's messages looked up in
+//! Rust, in the MO files of its domain mapped in place ([`Domain`],
+//! [`mo::Lookup`]); the one reader of a locale's name, and the directories
+//! the C library looks its catalogues up in ([`locale`]); a catalogue's
+//! plural rule read, laid out as a small program, checked for every count
+//! up to a million at build and evaluated as the C library does
+//! ([`plural`]), and the form it gives a count
+//! ([`Catalogue::plural_form`]); the apps' lists of messages not translated
+//! yet read ([`pending`]); the desktop's one list of languages, which every
+//! program's `po/LINGUAS` names, and the reader of such a list
+//! ([`languages`]); the one [`Message`] type the desktop's code names its
+//! messages by, the template's source; the one translatable text, a
+//! message with its typed, named values ([`text`], [`tr!`]); and the one
+//! lookup of a message, [`Translation`], a shared library -- the writer of
+//! times, the writer of quantities -- is handed (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -29,9 +34,14 @@
 //! read back here too ([`mo::read`]), the one reader of the format: by the
 //! claim that a desktop session's toolkit speaks its person's language
 //! (`atomos-testd`'s `translated`, roadmap M12.36), which asks the catalogue
-//! the machine carries as the C library would. It depends on nothing of
-//! this project: a file format both sides write, and the build's side and
-//! the machine's both read.
+//! the machine carries as the C library would. And a program looks its
+//! messages up here, in Rust ([`Domain`]): the format stays
+//! GNOME's, the GNU runtime goes (decision 0393; the owner's question F4,
+//! settled 2026-12-26). It depends on nothing of this project but the
+//! process's own calls, whose one mapping of a file of the verified layer
+//! a catalogue is read through (`atomos_syscall_process::mapping`): a file
+//! format both sides write, and the build's side and the machine's both
+//! read.
 //!
 //! `polib`, the PO crate of crates.io, was not taken (decision 0105): it
 //! reads from a path or a line reader of its own, writes an MO file only to
@@ -59,23 +69,23 @@
 mod ellipsis;
 mod filling;
 pub mod languages;
-mod locale;
+pub mod locale;
 mod message;
 pub mod mo;
 pub mod pending;
 pub mod plural;
 mod pseudolocale;
 mod reading;
+pub mod text;
 mod translation;
 mod writing;
 
 pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
 pub use filling::filled;
-pub use locale::lookup_order;
 pub use message::Message;
 pub use pseudolocale::Pseudolocale;
 pub use reading::{Error, read};
-pub use translation::{English, Translation};
+pub use translation::{Domain, English, Translation, Unloaded};
 
 /// The separator GNU gettext puts between a message's context and its
 /// identifier in an MO file's key (`EOT`).
@@ -154,11 +164,20 @@ impl Catalogue {
         })
     }
 
-    /// The header's plural rule (`Plural-Forms`), read as the C library
-    /// reads it; `None` where the header has none.
+    /// The header's plural rule (`Plural-Forms`), as the build takes it
+    /// ([`plural::Rule::compiled`]): read as the C library reads it, held
+    /// to be the one the C library reads in the whole header, and checked
+    /// for every count up to [`plural::CHECKED`]; `None` where the header
+    /// names no rule.
     #[must_use]
     pub fn plural_rule(&self) -> Option<Result<plural::Rule, plural::Error>> {
-        self.header("Plural-Forms").map(plural::Rule::read)
+        let header = self
+            .find(None, "")
+            .and_then(|header| header.translations.first())?;
+        match plural::Rule::compiled(header) {
+            Err(plural::Error::Absent) => None,
+            taken => Some(taken),
+        }
     }
 
     /// The message of `context` and `identifier`, as the C library looks
@@ -181,17 +200,20 @@ impl Catalogue {
     }
 
     /// The form of a plural message the language uses for `count`, as the
-    /// header's plural rule ([`Catalogue::plural_rule`]) gives it and the C
-    /// library takes it: an index at or past the number of forms is the
-    /// first form. None where the header has no rule, or where its rule
-    /// gives `count` no form -- it divides by nought there -- and a
-    /// translation then says the message's English.
+    /// header's plural rule ([`Catalogue::plural_rule`]) gives it. A rule
+    /// that gives a count up to [`plural::CHECKED`] an index past its
+    /// forms, or divides by nought for one, is refused as it is read; past
+    /// those counts an index at or past the number of forms is the first
+    /// form, as the C library takes it. None where the header has no rule,
+    /// or where its rule gives `count` no form -- it divides by nought
+    /// there -- and a translation then says the message's English.
     ///
     /// # Errors
     ///
-    /// [`plural::Error`], where the header's `Plural-Forms` does not read:
-    /// the C library would take the Germanic rule in its place, which is
-    /// not the language's, so no form is taken from it.
+    /// [`plural::Error`], where the header's `Plural-Forms` does not read
+    /// or is refused: the C library would take the Germanic rule in its
+    /// place, or the first form, which is not the language's, so no form is
+    /// taken from it.
     pub fn plural_form(&self, count: u64) -> Result<Option<usize>, plural::Error> {
         let Some(rule) = self.plural_rule() else {
             return Ok(None);
@@ -317,6 +339,28 @@ mod tests {
             Some(Err(plural::Error::Syntax { at: 4 }))
         );
         assert_eq!(Catalogue::default().plural_rule(), None);
+        assert_eq!(
+            catalogue
+                .plural_rule()
+                .map(|rule| rule.map(|rule| rule.forms())),
+            Some(Ok(2))
+        );
+        let unnamed = Catalogue {
+            entries: vec![header("Language: de\n")],
+        };
+        assert_eq!(unnamed.plural_rule(), None);
+        // A line before the field that the C library would read instead.
+        let noted = Catalogue {
+            entries: vec![header(
+                "X-Note: nplurals=1; plural=0;\nPlural-Forms: nplurals=2; plural=(n != 1);\n",
+            )],
+        };
+        assert_eq!(
+            noted.plural_rule(),
+            Some(Err(plural::Error::Elsewhere {
+                line: "X-Note: nplurals=1; plural=0;".to_owned()
+            }))
+        );
         let headerless = Catalogue {
             entries: vec![message("", &[])],
         };
@@ -326,8 +370,9 @@ mod tests {
     /// Verifies: R9.5. Technique: equivalence partitioning -- a header
     /// without a rule, with one that reads, one whose index runs past its
     /// forms, one that divides by nought, and one that does not read.
-    /// Oracle: glibc's dcigettext.c, which takes the first form for an
-    /// index of the number of forms or more.
+    /// Oracle: the rule's check as it is read ([`plural::Rule::checked`]):
+    /// the first count, from nought, given an index past the forms or
+    /// divided by nought is named, and no form is taken.
     #[test]
     fn a_count_takes_the_form_the_rule_gives_and_the_first_past_the_last() {
         let with = |rule: &str| Catalogue {
@@ -338,11 +383,21 @@ mod tests {
         assert_eq!(germanic.plural_form(1), Ok(Some(0)));
         assert_eq!(germanic.plural_form(3), Ok(Some(1)));
         let past = with("nplurals=2; plural=n;");
-        assert_eq!(past.plural_form(1), Ok(Some(1)));
-        assert_eq!(past.plural_form(2), Ok(Some(0)));
-        assert_eq!(past.plural_form(u64::MAX), Ok(Some(0)));
+        for count in [1, 2, u64::MAX] {
+            assert_eq!(
+                past.plural_form(count),
+                Err(plural::Error::Beyond {
+                    count: 2,
+                    form: 2,
+                    forms: 2
+                })
+            );
+        }
         let divides = with("nplurals=2; plural=1 / (n - 1);");
-        assert_eq!(divides.plural_form(1), Ok(None));
+        assert_eq!(
+            divides.plural_form(1),
+            Err(plural::Error::Undefined { count: 1 })
+        );
         assert_eq!(
             with("nplurals=2; plural=n x;").plural_form(1),
             Err(plural::Error::Syntax { at: 2 })

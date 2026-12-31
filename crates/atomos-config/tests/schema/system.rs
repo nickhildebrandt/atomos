@@ -173,6 +173,12 @@ fn a_locale_without_a_codeset_is_rejected() {
 fn a_non_utf8_locale_is_rejected() {
     let invalid = expect_invalid("locale: de_DE.ISO-8859-1\n");
     assert!(invalid.problem.contains("UTF-8"), "{}", invalid.problem);
+    // A codeset that is none at all, empty or with a blank, is no UTF-8
+    // either.
+    for bad in ["de_DE.", "de_DE.UTF 8"] {
+        let invalid = expect_invalid(&format!("locale: {bad:?}\n"));
+        assert_eq!(invalid.problem, "codeset is not UTF-8", "for {bad:?}");
+    }
 }
 
 #[test]
@@ -218,7 +224,11 @@ fn a_modifier_comes_last_as_glibc_writes_it() {
         "the remedy spells it the right way round: {}",
         invalid.remedy
     );
-    for bad in ["sr_RS.UTF-8@", "sr_RS.UTF-8@lat-in"] {
+    for bad in [
+        "sr_RS.UTF-8@",
+        "sr_RS.UTF-8@lat-in",
+        "sr_RS.UTF-8@lat\u{ed}n",
+    ] {
         let invalid = expect_invalid(&format!("locale: {bad:?}\n"));
         assert!(
             invalid.problem.contains("not a modifier"),
@@ -231,8 +241,15 @@ fn a_modifier_comes_last_as_glibc_writes_it() {
 #[test]
 fn a_locale_whose_language_part_is_not_a_language_is_rejected() {
     // The codeset is right but the left half is not a language and territory:
-    // an empty one, and one written with a hyphen as in a BCP 47 tag.
-    for bad in [".UTF-8", "de-DE.UTF-8", "de DE.UTF-8"] {
+    // an empty one, one written with a hyphen as in a BCP 47 tag, and one
+    // with a letter beyond ASCII, which a desktop entry's key may hold.
+    for bad in [
+        ".UTF-8",
+        "de-DE.UTF-8",
+        "de DE.UTF-8",
+        "d\u{e9}_DE.UTF-8",
+        "de_D\u{c9}.UTF-8",
+    ] {
         let invalid = expect_invalid(&format!("locale: {bad:?}\n"));
         assert_eq!(invalid.field, "locale", "for {bad:?}");
         assert!(
