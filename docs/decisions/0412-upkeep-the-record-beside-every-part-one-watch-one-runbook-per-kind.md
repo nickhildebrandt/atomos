@@ -1,6 +1,6 @@
 # 0412 -- Upkeep: every part keeps its record beside it, one watch turns versions, weaknesses and dates into dated items, one runbook per kind, the clock judged where work lands, checks admitted by class
 
-**Date:** 2026-12-27 · **Status:** accepted: the design of the study
+**Date:** 2026-12-27 · **Status:** amended; accepted: the design of the study
 upkeepstudy (its report of 2026-12-27, kept outside the repository),
 taken in by the coordinator's brief upkeeprecord the same day under the
 owner's order D-20261227-1526-5 (dictated in chat, 2026-12-27 15:26:
@@ -27,7 +27,11 @@ admission rule, and a rule's class no longer self-declared),
 release notes come from the interface ledger, recorded before 1.0 and
 binding from 1.0),
 [0147](0147-a-feed-is-current-by-its-content.md) (a scheduled job's
-liveness is a dated fact of the watch)
+liveness is a dated fact of the watch) · **Amended by:**
+[0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+(2026-12-30: point 11's quote of D-20261224-0130-2: the rehearsal is the
+project's test, and the plane takes every release of its line once it
+passes)
 
 ## Context
 
@@ -190,6 +194,17 @@ and on static checks (Tricorder, Infer).
     release's interface ledger, and `atomos test` runs its images from the
     current release to the new one (D-20261224-0130-2: "then the person
     tests it on their project").
+
+    **Amended 2026-12-30** ([decision
+    0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+    item 11; D-20261229-2350-6, the coordinator's reading of the owner's
+    words of 2026-12-29 21:52, "der Administrator muss also nicht
+    eingreifen"): by that reading, the rehearsal of the update inside
+    `atomos test` is the project's test, and the project's management plane
+    takes every release of its line once the rehearsal passes, with no
+    administrator act. The quote above stands as the owner's words of
+    2026-12-24; what changed is the coordinator's reading of his newer
+    ones, not a word of the owner's.
 
 ### The owner's questions
 
