@@ -61,7 +61,7 @@ pub use consoles::{
     LOGIN_PROMPTS, MESSAGE_DROP_IN, RESCUE_RUNS, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
     SessionKind, console_session,
 };
-pub use enforced::PARSER_RUN_BY_LOADERS_ALONE;
+pub use enforced::PARSER_RUN_BY_THE_LOADER_ALONE;
 pub use media::{
     GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, graphics_device_rules,
@@ -250,9 +250,14 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row): each runs under its profile,
-/// loaded into the kernel by a unit of its own before it starts
-/// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
-/// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
+/// loaded into the kernel before it starts by the one loader of every
+/// enforced profile of the machine ([`profiles_loader_unit`]) and attached
+/// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
+/// name that joins the list is measured first by the paired boots of the
+/// pooled fixture with the whole list (D-20261230-1133; measurement 0558,
+/// whose reproduction is `atomos-cli`'s QEMU test
+/// `what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs`)
+/// -- each
 /// from its manifest's `Enforcement`, which the unit builder writes, and
 /// which atomos-modules' tests hold to this list on every example. No row
 /// of [`UNPROFILED`] names one: its processes are profiled, and
@@ -280,7 +285,7 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
 }
 
 /// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
-/// a unit's profile is enforced ([`enforced_on`]), for its loader, and on
+/// a unit's profile is enforced ([`enforced_on`]), for the profiles' loader, and on
 /// every member of a cluster, pooled or not, for k3s's containerd, which
 /// confines every container under its own profile only where the parser is
 /// on the node, and starts no pod that asks for `RuntimeDefault` where it
@@ -300,15 +305,14 @@ fn enforced_among(daemons: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The unit that loads the profile of the enforced unit `unit`
-/// (`<name>.service`): `atomos-profile@<name>.service`.
+/// The unit that loads every enforced profile of a machine, the one loader
+/// ([`atomos_program_manifest::facts::PROFILES_LOADER`]), as systemd names
+/// it: on a machine where any unit of [`ENFORCED`] runs ([`enforced_on`]).
 #[must_use]
-pub fn profile_loader_unit(unit: &str) -> String {
+pub fn profiles_loader_unit() -> String {
     format!(
         "{}.service",
-        atomos_program_manifest::facts::profile_loader(
-            unit.strip_suffix(".service").unwrap_or(unit)
-        )
+        atomos_program_manifest::facts::PROFILES_LOADER
     )
 }
 
@@ -1202,17 +1206,19 @@ pub(super) const TENTHS_OF: &str =
 const ATOMOS_UNITS: &str = "/etc/systemd/system";
 
 /// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
-const NO_PROFILE_YET: &str = "atomos loads no AppArmor profile yet: it lays one for each system \
-                              service with a manifest, and none for a daemon run from its \
-                              package's own unit (M4.290); and Debian's profiles name programs an \
-                              atomos server image does not run";
+const NO_PROFILE_YET: &str = "atomos lays an AppArmor profile for each system service with a \
+                              manifest and loads one only for the units it enforces, by its one \
+                              loader; a daemon run from its package's own unit has none yet \
+                              (M4.290); and Debian's profiles name programs an atomos server \
+                              image does not run";
 
 /// The roadmap row whose profiles end every row of [`UNPROFILED`].
 const PROFILES_ROW: &str = "M4.9";
 
 /// The decision that every service runs under a profile.
-const PROFILES_DECIDED: &str = "the owner, 2026-12-06 (AppArmor on every image) and 2026-12-20 \
-                                (classes S and T, Q-576 to Q-579)";
+const PROFILES_DECIDED: &str = "the owner, D-20261229-2247 (SELinux enforcing on every image; \
+                                until it enforces, the AppArmor protection in force stays) and \
+                                2026-12-20 (classes S and T, Q-576 to Q-579)";
 
 /// A debt row of [`UNPROFILED`]: `unit`, ended by roadmap M4.9's profiles.
 const fn unprofiled(unit: &'static str) -> Debt {
@@ -1766,13 +1772,12 @@ const ONCE: [&str; 4] = [
 /// lays a cluster's authorities down before k3s starts, which k3s requires:
 /// stopped, it would stop k3s with it; or the device vault's two units,
 /// which ask the keyring once a boot and whose verdict is the vault's claim
-/// (`vault:device_vault_kept`); or the loader of an enforced profile, which
-/// runs once before the unit it loads for, whose work is that unit's claim
-/// (`hardening:apparmor/enforced/<profile>`), and which the unit requires:
-/// held stopped, it would stop that unit with it, and what requires that.
+/// (`vault:device_vault_kept`); or the loader of the enforced profiles,
+/// which runs once before the units it loads for, whose work is each unit's
+/// claim (`hardening:apparmor/enforced/<profile>`).
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
-        || unit.starts_with(&atomos_program_manifest::facts::profile_loader(""))
+        || unit == profiles_loader_unit()
         || unit == crate::schema::vault::RECORD_UNIT
         || unit == crate::schema::vault::KEPT_UNIT
         || unit == crate::project::AUTHORITIES_UNIT
@@ -1841,13 +1846,11 @@ fn ingress(config: &Config) -> Vec<String> {
 /// networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
-    // And the loader of each enforced profile, which runs to its end before
-    // the service it loads for (roadmap M4.9).
-    let loaders: Vec<String> = enforced_among(&daemons)
-        .iter()
-        .map(|unit| profile_loader_unit(unit))
-        .collect();
-    daemons.extend(loaders);
+    // And the one loader of the enforced profiles, which runs to its end
+    // before the services it loads for (roadmap M4.9).
+    if !enforced_among(&daemons).is_empty() {
+        daemons.push(profiles_loader_unit());
+    }
     daemons
 }
 

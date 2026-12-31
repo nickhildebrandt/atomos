@@ -76,6 +76,11 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // The clock before any network: the one process that sets it, as the
     // time service asks within the image's bounds.
     ("atomos-time-steer.service", true, Layer::Clock),
+    // The one loader of every enforced AppArmor profile, which every
+    // layer's enforced service starts after: placed here by the decision's
+    // amendment of 2026-12-30 (block oneprofileloader), until the halt's
+    // own order moves it (unitwalls2's `AtShutdown`).
+    ("atomos-apparmor-profiles.service", true, Layer::Clock),
     // Storage: the pools, their room and keys, the ARC's share of memory,
     // what looks after them, and a restore carried out before the datasets
     // mount.
@@ -88,12 +93,6 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-restore-", false, Layer::Storage),
     ("zfs-zed.service", true, Layer::Storage),
     ("atomos-zfs-arc.service", true, Layer::Storage),
-    // The loader of its enforced profile, in its layer (roadmap M4.9).
-    (
-        "atomos-profile@atomos-zfs-arc.service",
-        true,
-        Layer::Storage,
-    ),
     // The network: the firewall, the size of its connection table and its
     // sets, links, the ingress program, DHCP, the resolver, the reflection
     // of multicast DNS and SSDP between the networks a router provides, and
@@ -123,17 +122,6 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-vault-opened.service", true, Layer::Trust),
     ("atomos-device-vault-record.service", true, Layer::Trust),
     ("atomos-device-vault-kept.service", true, Layer::Trust),
-    // The loaders of their enforced profiles, in their layer (roadmap M4.9).
-    (
-        "atomos-profile@atomos-device-vault-record.service",
-        true,
-        Layer::Trust,
-    ),
-    (
-        "atomos-profile@atomos-device-vault-kept.service",
-        true,
-        Layer::Trust,
-    ),
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the

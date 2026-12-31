@@ -1240,10 +1240,11 @@ fn no_example_s_unit_names_atomos_s_esp_directory_otherwise() {
 /// The units an example's image writes with `AppArmorProfile=` are exactly
 /// those the claims ask enforced on that machine -- the manifests'
 /// `Enforcement` and the claims' list are one fact -- each named by its own
-/// profile, requiring and ordered after the one loader of it, whose unit
-/// runs the parser on that profile alone; and the image installs
-/// `AppArmor`'s parser where one is or the machine is a cluster's member,
-/// and only there.
+/// profile, wanting and ordered after the one loader of every enforced
+/// profile, whose unit runs the parser once on exactly those profiles and
+/// is the image's one unit that names the parser; no such loader where
+/// none is enforced; and the image installs `AppArmor`'s parser where one
+/// is or the machine is a cluster's member, and only there.
 #[test]
 fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
     for example in [
@@ -1253,7 +1254,9 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
         "laptop-desktop/kq7zvx.atomos.yaml",
     ] {
         let built = common::built_example(example);
+        let loader = atomos_config::expectations::profiles_loader_unit();
         let mut attached = Vec::new();
+        let mut naming_the_parser = Vec::new();
         for (path, _) in built.image.under("/etc/systemd/system") {
             // A unit's own file, directly in the directory: not a link of a
             // target's wants, nor a drop-in.
@@ -1270,6 +1273,9 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             else {
                 continue;
             };
+            if text.contains("apparmor_parser") {
+                naming_the_parser.push(unit.to_owned());
+            }
             let profiles: Vec<&str> = text
                 .lines()
                 .filter_map(|line| line.strip_prefix("AppArmorProfile="))
@@ -1279,29 +1285,44 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             }
             let profile = unit.trim_end_matches(".service");
             assert_eq!(profiles, [profile], "{example}: {unit}");
-            let loader = atomos_config::expectations::profile_loader_unit(unit);
-            for directive in ["Requires", "After"] {
+            for directive in ["Wants", "After"] {
                 assert!(
                     text.lines()
                         .any(|line| line == format!("{directive}={loader}")),
                     "{example}: {unit} says {directive}={loader}"
                 );
             }
-            let loading = built.text(&format!("/etc/systemd/system/{loader}"));
-            assert!(
-                loading.lines().any(|line| line
-                    == format!(
-                        "ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- \
-                         /etc/apparmor.d/{profile}"
-                    )),
-                "{example}: {loading}"
-            );
             attached.push(unit.to_owned());
         }
         attached.sort();
         let mut claimed = atomos_config::expectations::enforced_on(&built.config);
         claimed.sort();
         assert_eq!(attached, claimed, "{example}");
+        if attached.is_empty() {
+            assert_eq!(naming_the_parser, Vec::<String>::new(), "{example}");
+        } else {
+            assert_eq!(
+                naming_the_parser,
+                std::slice::from_ref(&loader),
+                "{example}"
+            );
+            let loading = built.text(&format!("/etc/systemd/system/{loader}"));
+            let profiles: Vec<String> = attached
+                .iter()
+                .map(|unit| format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service")))
+                .collect();
+            assert_eq!(
+                loading
+                    .lines()
+                    .filter(|line| line.starts_with("ExecStart="))
+                    .collect::<Vec<_>>(),
+                [format!(
+                    "ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- {}",
+                    profiles.join(" ")
+                )],
+                "{example}: {loading}"
+            );
+        }
         assert_eq!(
             built.plan.steps.iter().any(|planned| planned
                 .step

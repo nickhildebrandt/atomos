@@ -283,11 +283,12 @@ pub enum Class {
     /// confined by its own -- containerd's profile among them (M5.88) --,
     /// and k3s itself by none, as no wall of the unit's holds it.
     ContainerHost,
-    /// What loads a system service's profile before the service starts
-    /// ([`Root::Policy`]): `AppArmor`'s parser, which writes the kernel's
-    /// policy and so precedes every profile it could run under. Its unit
-    /// holds it -- one capability, the one file it reads, no socket -- and
-    /// no profile of its own.
+    /// What loads the enforced system services' profiles before any of
+    /// them starts ([`Root::Policy`], [`crate::facts::PROFILES_LOADER`]):
+    /// `AppArmor`'s parser, which writes the kernel's policy and so precedes
+    /// every profile it could run under. Its unit holds it -- one
+    /// capability, the profiles and the ABI it reads, no socket -- and no
+    /// profile of its own.
     PolicyLoader,
 }
 
@@ -300,12 +301,13 @@ pub enum Enforcement {
     /// under it.
     #[default]
     Laid,
-    /// Enforced: loaded into the kernel by a unit of its own before the
-    /// service starts ([`ProgramManifest::loader`]), which its unit requires
-    /// and is ordered after, and attached by `AppArmorProfile=` without
-    /// `-`, so that the service never runs unconfined -- where its profile
-    /// is not loaded, systemd does not start it, and says so naming the
-    /// profile.
+    /// Enforced: loaded into the kernel before the service starts by the
+    /// one unit that loads every enforced profile of the machine
+    /// ([`crate::facts::PROFILES_LOADER`], [`ProgramManifest::enforced`]),
+    /// which its unit wants and is ordered after, and attached by
+    /// `AppArmorProfile=` without `-`, so that the service never runs
+    /// unconfined -- where its profile is not loaded, systemd does not start
+    /// it, and says so naming the profile.
     Enforced,
 }
 
@@ -1163,14 +1165,13 @@ impl ProgramManifest {
         }
     }
 
-    /// The unit that loads its profile into the kernel before it starts
-    /// ([`crate::facts::profile_loader`]), for a system service whose
-    /// profile is enforced ([`Enforcement::Enforced`]); none for any other,
-    /// whose profile, if it has one, is laid alone.
+    /// Whether its profile is enforced: a system service's whose
+    /// enforcement says so ([`Enforcement::Enforced`]), which the profiles'
+    /// loader ([`crate::facts::PROFILES_LOADER`]) loads before it starts;
+    /// no other program's, whose profile, if it has one, is laid alone.
     #[must_use]
-    pub fn loader(&self) -> Option<String> {
-        (self.apparmor == Enforcement::Enforced && self.class() == Class::System)
-            .then(|| crate::facts::profile_loader(&self.name))
+    pub fn enforced(&self) -> bool {
+        self.apparmor == Enforcement::Enforced && self.class() == Class::System
     }
 
     /// Its `AppArmor` profile ([`Profile::of`]).

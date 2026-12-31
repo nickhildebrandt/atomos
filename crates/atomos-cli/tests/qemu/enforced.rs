@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A system service's `AppArmor` profile enforced (roadmap M4.9; decision
-//! 0323 as amended 2026-12-29; the coordinator's ruling of 2026-12-29 on
-//! block apparmorenforced): the image carries the profile, `AppArmor`'s
-//! parser and the ABI the profile names, and a loader of its own runs the
-//! parser on the profile before the service, which names it by
-//! `AppArmorProfile=` without `-` -- systemd refuses to start the service
-//! where the profile is not loaded, rather than starting it unconfined. On
-//! a pooled machine, the ARC's sizing unit: started under its profile in
-//! enforce mode, nothing refused, and each claim of the way broken and
-//! mended on the daemon's line; a profile that does not compile fails its
-//! loader, and the service is never started; and a version on trial whose
-//! profile refuses its own service, or does not load, falls back to the
-//! version before. On a member of a cluster, a pod that asks for
-//! `RuntimeDefault` runs under k3s's containerd's profile, and the kernel
-//! holds no profile but that and the image's enforced one (the review's
-//! decision 1, 2026-12-30; measurement 0400). And the observer of overlaps,
-//! a named exception of D-20261230-1133, measured in a pair of starts of
-//! the linked example's Berlin gateway, enforced and not.
+//! 0323 as amended 2026-12-29; the coordinator's rulings of 2026-12-29 on
+//! block apparmorenforced and of 2026-12-30 on simpler-r31 E2): the image
+//! carries the profiles, `AppArmor`'s parser and the ABI the profiles name,
+//! and one loader runs the parser once on every enforced profile before
+//! their services, each of which names its own by `AppArmorProfile=`
+//! without `-` -- systemd refuses to start a service where its profile is
+//! not loaded, rather than starting it unconfined. On a pooled machine, the
+//! ARC's sizing unit: started under its profile in enforce mode, nothing
+//! refused, the parser run once for every enforced profile, and each claim
+//! of the way broken and mended on the daemon's line; a profile that does
+//! not compile fails the loader, its service refused and never run
+//! unconfined, while the others it loaded start under theirs; a version on
+//! trial whose profile refuses its own service, or does not load, falls
+//! back to the version before; and what loading every enforced profile
+//! costs the start, in paired boots (measurement 0558). On a member of a
+//! cluster, a pod that asks for `RuntimeDefault` runs under k3s's
+//! containerd's profile, and the kernel holds no profile but that and the
+//! image's enforced one (the review's decision 1, 2026-12-30; measurement
+//! 0400). And the observer of overlaps, loaded by the one loader too,
+//! measured in a pair of starts of the linked example's Berlin gateway,
+//! enforced and not.
 
 #![expect(
     clippy::print_stderr,
@@ -55,9 +59,9 @@ fn profile() -> &'static str {
     UNIT.trim_end_matches(".service")
 }
 
-/// The unit that loads it.
+/// The unit that loads it, and every other enforced profile.
 fn loader() -> String {
-    atomos_config::expectations::profile_loader_unit(UNIT)
+    atomos_config::expectations::profiles_loader_unit()
 }
 
 /// The status systemd gives a unit's process that ends before its program
@@ -86,7 +90,7 @@ fn claims() -> [String; 3] {
     [
         format!("hardening:apparmor/enforced/{}", profile()),
         format!("hardening:apparmor/loaded_before/{UNIT}"),
-        atomos_config::expectations::PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        atomos_config::expectations::PARSER_RUN_BY_THE_LOADER_ALONE.to_owned(),
     ]
 }
 
@@ -95,9 +99,11 @@ fn claims() -> [String; 3] {
 ///
 /// A pooled machine: every claim it makes about itself held, the way's
 /// among them; its profile listed by the kernel in enforce mode, its unit
-/// started under it, after its loader, which ran the parser once; the
-/// parser root's, and named by no unit but the loader; no refusal of
-/// `AppArmor`'s in the boot's journal. Each claim of the way broken on the
+/// started under it, after the one loader, which ran the parser once for
+/// every enforced profile of the machine -- one process of the parser's the
+/// kernel's records name for each of them; the parser root's, and named by
+/// no unit but the loader; no refusal of `AppArmor`'s in the boot's
+/// journal. Each claim of the way broken on the
 /// daemon's line -- the profile taken away and the unit stopped, the
 /// daemon naming the profile, and a start of the unit then refused by
 /// systemd (`status=231/APPARMOR`); the order taken away; a unit that runs
@@ -115,7 +121,7 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
             tail(&said)
         );
     }
-    held_under_its_profile(port, &root);
+    held_under_its_profile(port, &root, &enforced_in(&said));
 
     let patience = Timeout::Answer.duration();
     for claim in claims() {
@@ -133,11 +139,7 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
             // of the unconfined manager's change to a profile it does not
             // know -- only at times: excused, never wanted.
             assert!(asked.contains(profile()), "{asked}");
-            machine.excusing(atomos_test_world::refusal::Provoked::of(
-                "unconfined",
-                "change_onexec",
-                profile(),
-            ));
+            machine.excusing(refused_for_want_of_its_profile());
             let started = as_root(
                 port,
                 &root,
@@ -183,12 +185,13 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
     drop(machine);
 }
 
-/// What the pooled machine reached through `port` as root by `root`'s key
-/// shows of its enforced unit at its start: the profile listed by the
-/// kernel in enforce mode, the unit started under it, its loader run once
-/// and what it took said, the parser root's, and no refusal of
-/// `AppArmor`'s in the boot's journal.
-fn held_under_its_profile(port: u16, root: &std::path::Path) {
+/// What the pooled machine reached through `port` as root by `root`'s key,
+/// whose enforced units are `enforced`, shows of [`UNIT`] at its start: the
+/// profile listed by the kernel in enforce mode, the unit started under
+/// it, the one loader run and what it took said, the kernel's records of
+/// the parser's loads naming every enforced profile once and nothing else,
+/// the parser root's, and no refusal of `AppArmor`'s in the boot's journal.
+fn held_under_its_profile(port: u16, root: &std::path::Path, enforced: &[&str]) {
     let loader = loader();
     let listed = as_root(
         port,
@@ -239,6 +242,15 @@ fn held_under_its_profile(port: u16, root: &std::path::Path) {
         at_monotonic("ExecMainExitTimestampMonotonic")
             .saturating_sub(at_monotonic("ExecMainStartTimestampMonotonic")),
     );
+    // The one loader's run of the parser loaded every enforced profile of
+    // the machine once, and nothing else: the kernel's records of the
+    // parser's loads name each once.
+    let loads = parser_loads((port, root));
+    assert_eq!(
+        loads.loads,
+        profiles_of(enforced),
+        "not every enforced profile loaded once by the parser"
+    );
     let parser = as_root(port, root, &format!("stat -c '%U %G %a' {PARSER}"));
     assert_eq!(
         parser.trim_end(),
@@ -254,6 +266,65 @@ fn held_under_its_profile(port: u16, root: &std::path::Path) {
         denied.trim().is_empty(),
         "AppArmor refused something in the boot:\n{denied}"
     );
+}
+
+/// The kernel's record of a start of [`UNIT`] systemd refuses for want of
+/// its profile -- the unconfined manager's change to a profile the kernel
+/// does not hold --, which it makes only at times.
+fn refused_for_want_of_its_profile() -> atomos_test_world::refusal::Provoked {
+    atomos_test_world::refusal::Provoked::of("unconfined", "change_onexec", profile())
+}
+
+/// The profiles of `enforced`, its units, in order.
+fn profiles_of(enforced: &[&str]) -> Vec<String> {
+    let mut profiles: Vec<String> = enforced
+        .iter()
+        .map(|unit| unit.trim_end_matches(".service").to_owned())
+        .collect();
+    profiles.sort_unstable();
+    profiles
+}
+
+/// What the kernel recorded of the profiles the parser loaded at the start
+/// of a machine ([`parser_loads`]).
+struct ParserLoads {
+    /// The profile of each load, in order: a profile loaded twice is here
+    /// twice.
+    loads: Vec<String>,
+    /// How many of the parser's processes loaded one: one run of the parser
+    /// loads each file it is given in a process of its own (three for three
+    /// profiles, from one start of the one loader, measurement 0558).
+    processes: usize,
+}
+
+/// [`ParserLoads`] of the start of the machine reached through `port` as
+/// root by `root`'s key: its journal's records of a profile loaded
+/// (`apparmor="STATUS"`, `profile_load` or `profile_replace`) whose process
+/// is the parser, each load -- a process and its profile -- once however
+/// many of the journal's transports carried it.
+fn parser_loads((port, root): (u16, &std::path::Path)) -> ParserLoads {
+    let status = as_root(
+        port,
+        root,
+        "journalctl --boot --no-pager --output=cat | grep -F 'apparmor=\"STATUS\"' \
+         | grep -E 'operation=\"profile_(load|replace)\"' \
+         | grep -F 'comm=\"apparmor_parser\"' || true",
+    );
+    let field = |line: &str, name: &str| {
+        line.split_whitespace()
+            .find_map(|field| field.strip_prefix(name))
+            .map(|value| value.trim_matches('"').to_owned())
+    };
+    let each: std::collections::BTreeSet<(String, String)> = status
+        .lines()
+        .filter_map(|line| Some((field(line, "name=")?, field(line, "pid=")?)))
+        .collect();
+    let processes: std::collections::BTreeSet<&str> =
+        each.iter().map(|(_, pid)| pid.as_str()).collect();
+    ParserLoads {
+        loads: each.iter().map(|(profile, _)| profile.clone()).collect(),
+        processes: processes.len(),
+    }
 }
 
 /// What systemd shows of `unit`'s `properties` on the machine reached
@@ -295,19 +366,27 @@ fn uncompiled() -> Vec<u8> {
 }
 
 /// Verifies: STD-SEC-77, M4.9. Technique: fault-injection. Oracle:
-/// systemd's word and the parser's.
+/// systemd's word, the parser's and the kernel's policy (measurement 0558:
+/// whether the parser loads the good profiles where one of them fails).
 ///
-/// The pooled machine with its profile spoiled, so that the parser refuses
-/// it: its loader fails, naming the profile's file, and the unit it
-/// confines is never started -- not unconfined, not at all -- its claim
-/// failing, naming the profile.
+/// The pooled machine with its ARC's profile spoiled, so that the parser
+/// refuses it: the one loader fails, naming the profile's file; the unit
+/// it confines is refused its start by systemd for want of its profile
+/// (`status=231/APPARMOR`) -- never run unconfined -- its claim failing,
+/// naming the profile; and every other enforced profile, loaded by the
+/// same run of the parser, is listed by the kernel in enforce mode, its
+/// unit run under it and its claims held.
 #[test]
-fn a_profile_that_does_not_compile_fails_its_loader_and_its_service_never_starts() {
+fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_under_theirs() {
     let at = workspace();
     let spoiled =
         [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, uncompiled()).expect("a place")];
     let own = pooled_built_laying(&at, &spoiled);
-    let (machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
+    let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
+    // The start refused for want of its profile: the kernel records that
+    // refusal only at times, excused, never wanted.
+    machine.judged_by_its_journal(BY_THE_JOURNAL);
+    machine.excusing(refused_for_want_of_its_profile());
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
@@ -327,15 +406,16 @@ fn a_profile_that_does_not_compile_fails_its_loader_and_its_service_never_starts
     let unit = properties_of(
         (port, &root),
         UNIT,
-        &["ActiveState", "ExecMainStartTimestampMonotonic"],
+        &["ActiveState", "Result", "ExecMainStatus"],
     );
     assert_eq!(
         (
             unit["ActiveState"].as_str(),
-            unit["ExecMainStartTimestampMonotonic"].as_str()
+            unit["Result"].as_str(),
+            unit["ExecMainStatus"].as_str()
         ),
-        ("inactive", "0"),
-        "{UNIT} was started: {unit:?}"
+        ("failed", "exit-code", EXIT_APPARMOR_PROFILE),
+        "{UNIT} was not refused for its profile: {unit:?}"
     );
     let journal = as_root(
         port,
@@ -347,6 +427,48 @@ fn a_profile_that_does_not_compile_fails_its_loader_and_its_service_never_starts
         journal.contains(&format!("{PROFILES}/{}", profile())),
         "the parser did not name the profile:\n{journal}"
     );
+    // The others, loaded by the same run, and their units run under them.
+    let others: Vec<&str> = enforced_in(&said)
+        .into_iter()
+        .filter(|other| *other != UNIT)
+        .collect();
+    assert!(
+        !others.is_empty(),
+        "the pooled fixture runs one enforced unit"
+    );
+    for other in others {
+        let name = other.trim_end_matches(".service");
+        let listed = as_root(
+            port,
+            &root,
+            &format!(
+                "grep -F '{name} (' {POLICY_PROFILES}; \
+                 systemctl show --value --property=AppArmorProfile {other}"
+            ),
+        );
+        assert_eq!(
+            listed.lines().collect::<Vec<_>>(),
+            [format!("{name} (enforce)").as_str(), name],
+            "{other} did not run under its profile, enforced:\n{listed}"
+        );
+        let ran = properties_of(
+            (port, &root),
+            other,
+            &[
+                "Result",
+                "ExecMainStatus",
+                "ExecMainStartTimestampMonotonic",
+            ],
+        );
+        assert!(
+            ran["Result"] == "success"
+                && ran["ExecMainStatus"] == "0"
+                && ran["ExecMainStartTimestampMonotonic"] != "0",
+            "{other} did not run: {ran:?}"
+        );
+        let held = format!("TESTD ok hardening:apparmor/enforced/{name} ");
+        assert!(said.contains(&held), "{held}:\n{}", tail(&said));
+    }
     drop(machine);
 }
 
@@ -404,26 +526,28 @@ fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
 /// word.
 ///
 /// A pooled machine pushed a version whose profile of its enforced unit
-/// does not compile: on each of the version's three tries the profile's
-/// loader fails and the unit is never started -- the unit left by its
-/// failed requirement, not failed itself -- and the boot never completes,
-/// as the failed loader is a failed unit; the machine falls back to the
-/// version before, which comes up with its profile enforced, reached again
-/// on its network by the publisher, whose publication says it fell back.
+/// does not compile: on each of the version's three tries the one loader
+/// fails and the unit is refused its start for want of its profile, never
+/// run unconfined, and the boot never completes, as the failed loader and
+/// the failed unit are failed units; the machine falls back to the version
+/// before, which comes up with its profile enforced, reached again on its
+/// network by the publisher, whose publication says it fell back.
 #[test]
 fn a_version_on_trial_whose_profile_does_not_load_falls_back() {
     let (_, tried) = fallen_back(uncompiled(), false);
+    // Each try, up to the start again that ends it.
+    let attempts: Vec<&str> = tried.split(STARTED_AGAIN).collect();
+    assert_eq!(attempts.len(), 3, "not three tries:\n{}", tail(&tried));
     let loader = loader();
-    assert!(
-        tried.contains(&format!("Failed to start {loader}")),
-        "its profile's loader did not fail:\n{}",
-        tail(&tried)
-    );
-    assert!(
-        !tried.contains(&format!("Starting {UNIT}")),
-        "{UNIT} was started without its profile:\n{}",
-        tail(&tried)
-    );
+    for (each, said) in attempts.iter().enumerate() {
+        for failed in [loader.as_str(), UNIT] {
+            assert!(
+                said.contains(&format!("Failed to start {failed}")),
+                "{failed} did not fail on try {each}:\n{}",
+                tail(said)
+            );
+        }
+    }
 }
 
 /// A version pushed onto a pooled machine with `laid` as its enforced
@@ -449,6 +573,9 @@ fn fallen_back(laid: Vec<u8>, refuses: bool) -> (String, String) {
     if refuses {
         machine.provoking(profile());
         machine.judged_by_its_journal(PROVOKED_BY_THE_JOURNAL);
+    } else {
+        machine.excusing(refused_for_want_of_its_profile());
+        machine.judged_by_its_journal(BY_THE_JOURNAL);
     }
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
@@ -500,68 +627,237 @@ fn fallen_back(laid: Vec<u8>, refuses: bool) -> (String, String) {
     (said, tried)
 }
 
-/// How many boots of each way the measurement takes, in turn.
-const PAIRS: usize = 3;
+/// How many boots of each way the measurement takes, in turn: one pair,
+/// whose counts are the gate (the coordinator, 2026-12-30).
+const PAIRS: usize = 1;
 
-/// What the measurement lays for a boot with nothing enforced: the loader
-/// running nothing, and the unit naming no profile -- the same units, the
-/// same order, the parser's work alone taken out.
-fn unenforced() -> Vec<Laid> {
-    vec![
-        Laid::file(
-            &format!("/etc/systemd/system/{}.d/50-atomos-measured.conf", loader()),
-            0o644,
-            b"[Service]\nExecStart=\nExecStart=/bin/true\n".to_vec(),
-        )
-        .expect("a place"),
-        Laid::file(
-            &format!("/etc/systemd/system/{UNIT}.d/50-atomos-measured.conf"),
-            0o644,
-            b"[Service]\nAppArmorProfile=\n".to_vec(),
-        )
-        .expect("a place"),
-    ]
+/// A drop-in the measurement lays over `unit`, saying `said`.
+fn measured_drop_in(unit: &str, said: &[u8]) -> Laid {
+    Laid::file(
+        &format!("/etc/systemd/system/{unit}.d/50-atomos-measured.conf"),
+        0o644,
+        said.to_vec(),
+    )
+    .expect("a place")
 }
 
-/// Measures: what loading the enforced profile costs the boot (the
-/// coordinator's ruling of 2026-12-29, its fourth condition: with its
-/// profile it must not be on the critical path measurably). Technique:
-/// paired boots of one build, in turn as built and with the loader's work
-/// taken out ([`unenforced`]). Printed as `MEASURED enforced`: the way, the
-/// loader's run, when the unit, the local file systems and the machine's
-/// start were reached, in microseconds of the boot.
+/// What the measurement lays for a boot with nothing enforced: the loader
+/// running nothing, and every enforced unit naming no profile -- the same
+/// units, the same order, the parser's work alone taken out. Over every
+/// unit of [`atomos_config::expectations::ENFORCED`]: a drop-in over a unit
+/// the machine does not carry is read by nothing.
+fn unenforced() -> Vec<Laid> {
+    std::iter::once(measured_drop_in(
+        &loader(),
+        b"[Service]\nExecStart=\nExecStart=/bin/true\n",
+    ))
+    .chain(
+        atomos_config::expectations::ENFORCED
+            .iter()
+            .map(|unit| measured_drop_in(unit, b"[Service]\nAppArmorProfile=\n")),
+    )
+    .collect()
+}
+
+/// The units of [`atomos_config::expectations::ENFORCED`] the machine that
+/// said `said` runs: each whose claim of its profile it asked, held or not
+/// -- the claims' own list of the machine, so that a unit that joins the
+/// list is measured with the rest, the test unchanged.
+fn enforced_in(said: &str) -> Vec<&'static str> {
+    atomos_config::expectations::ENFORCED
+        .iter()
+        .copied()
+        .filter(|unit| {
+            let claim = format!(
+                "hardening:apparmor/enforced/{} ",
+                unit.trim_end_matches(".service")
+            );
+            said.contains(&format!("TESTD ok {claim}"))
+                || said.contains(&format!("TESTD failed {claim}"))
+        })
+        .collect()
+}
+
+/// A unit of the image whose command is the parser, as one start showed
+/// it.
+struct Loader {
+    /// Its name.
+    name: String,
+    /// Its process's run, from its start to its exit, in microseconds.
+    run: u64,
+    /// Its unit's wall time, from its start, its walls' set-up among it,
+    /// to its being active, in microseconds.
+    wall: u64,
+    /// Whether it was started at all.
+    started: bool,
+    /// Whether it ran as root holding `CAP_MAC_ADMIN`.
+    admin: bool,
+}
+
+/// What one start of the pooled machine shows of the loading of its
+/// profiles.
+struct Loading {
+    /// Every unit the image carries whose command is the parser.
+    loaders: Vec<Loader>,
+    /// The parser's processes the kernel's records of a profile's load
+    /// (`apparmor="STATUS"`) name: one a profile, whichever loader ran it.
+    parser_processes: usize,
+    /// The profile of each load the kernel recorded, in order.
+    loads: Vec<String>,
+    /// Each enforced unit with the unit it waited on last: of the units it
+    /// is ordered after, the one reached last before its start began (the
+    /// step `systemd-analyze critical-chain` takes, which answers only once
+    /// the start has finished, and a pooled machine's start keeps jobs
+    /// queued).
+    waited_on: Vec<(String, String)>,
+}
+
+/// [`Loading`] as the machine reached through `port` as root by `root`'s
+/// key shows it of its start, for its enforced units `enforced`.
+fn loading_of((port, root): (u16, &std::path::Path), enforced: &[&str]) -> Loading {
+    let found = as_root(
+        port,
+        root,
+        &format!("grep -lx 'ExecStart={PARSER} .*' /etc/systemd/system/*.service"),
+    );
+    let names: Vec<String> = found
+        .lines()
+        .filter_map(|path| path.rsplit('/').next())
+        .map(str::to_owned)
+        .collect();
+    assert!(!names.is_empty(), "no loader:\n{found}");
+    let loaders = names
+        .iter()
+        .map(|name| {
+            let shown = properties_of(
+                (port, root),
+                name,
+                &[
+                    "InactiveExitTimestampMonotonic",
+                    "ActiveEnterTimestampMonotonic",
+                    "ExecMainStartTimestampMonotonic",
+                    "ExecMainExitTimestampMonotonic",
+                    "User",
+                    "CapabilityBoundingSet",
+                ],
+            );
+            let at = |key: &str| {
+                shown[key]
+                    .parse::<u64>()
+                    .unwrap_or_else(|why| panic!("{name}: {key}: {why}: {shown:?}"))
+            };
+            Loader {
+                name: name.clone(),
+                run: at("ExecMainExitTimestampMonotonic")
+                    .saturating_sub(at("ExecMainStartTimestampMonotonic")),
+                wall: at("ActiveEnterTimestampMonotonic")
+                    .saturating_sub(at("InactiveExitTimestampMonotonic")),
+                started: at("ExecMainStartTimestampMonotonic") != 0,
+                admin: matches!(shown["User"].as_str(), "" | "root")
+                    && shown["CapabilityBoundingSet"]
+                        .split_whitespace()
+                        .any(|capability| capability == "cap_mac_admin"),
+            }
+        })
+        .collect();
+    let loads = parser_loads((port, root));
+    let waited_on = enforced
+        .iter()
+        .map(|unit| {
+            let last = as_root(
+                port,
+                root,
+                &format!(
+                    "start=$(systemctl show --value --property=InactiveExitTimestampMonotonic \
+                     {unit}) && for after in $(systemctl show --value --property=After {unit}); \
+                     do echo \"$(systemctl show --value \
+                     --property=ActiveEnterTimestampMonotonic -- \"$after\") $after\"; done | awk \
+                     -v start=\"$start\" '$1 > 0 && $1 <= start && $1 >= best {{ best = $1; \
+                     last = $2 }} END {{ print last }}'"
+                ),
+            );
+            ((*unit).to_owned(), last.trim().to_owned())
+        })
+        .collect();
+    Loading {
+        loaders,
+        parser_processes: loads.processes,
+        loads: loads.loads,
+        waited_on,
+    }
+}
+
+/// Measures: what loading the enforced profiles costs the start (the
+/// coordinator's ruling of 2026-12-29, its fourth condition, and of
+/// 2026-12-30 on simpler-r31 E2; D-20261230-1133: the gate of every name
+/// that joins `ENFORCED`). Technique: paired boots of one build, in turn as
+/// built and with the loader's work taken out ([`unenforced`]), over every
+/// unit of `ENFORCED` the pooled fixture runs ([`enforced_in`]). Holds, at
+/// every enforced start, one loader started, one run of the parser that
+/// loaded every enforced profile, and one root process holding
+/// `CAP_MAC_ADMIN`, whatever the list's length. Printed as `MEASURED
+/// enforced`: the way, the loaders started (each one run of the parser,
+/// its one command), the parser's processes, the root processes holding
+/// `CAP_MAC_ADMIN`, the loaders' runs and wall times summed, the profiles
+/// loaded, each enforced unit with the unit it waited on last (a loader
+/// there lay on its path), and when each enforced unit, the local file
+/// systems and the machine's start were reached, in microseconds of the boot; and a
+/// `MEASURED loader` line for each loader started ([measurement 0558]).
+///
+/// [measurement 0558]: ../../../../docs/measurements/0558-one-loader-for-every-enforced-apparmor-profile.md
 #[test]
-#[ignore = "a measurement: run it with --ignored when what the enforced profiles' loading costs a boot is asked again (roadmap M4.9)"]
-fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
+#[ignore = "a measurement: run it with --ignored when what loading the enforced profiles costs a start is asked again, and for every name that joins ENFORCED (D-20261230-1133)"]
+fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
     let at = workspace();
     let own = crate::acceptance::pooled::pooled_built(&at);
     let configuration = at.join("pooled.atomos.yaml");
     let unenforced = unenforced();
-    let loader = loader();
     for pair in 0..PAIRS {
         for (way, laid) in [("enforced", &[][..]), ("unenforced", &unenforced[..])] {
             crate::acceptance::building::laying(&at, &configuration, laid);
             let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
             let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-            // Enforced where it is meant to be: the boots compared differ
-            // in the parser's work.
-            let enforced = format!("TESTD ok hardening:apparmor/enforced/{} ", profile());
-            assert_eq!(
-                said.contains(&enforced),
-                way == "enforced",
-                "{way}:\n{}",
+            let enforced = enforced_in(&said);
+            assert!(
+                !enforced.is_empty(),
+                "{way}: no enforced unit:\n{}",
                 tail(&said)
             );
+            // Enforced where it is meant to be: the boots compared differ
+            // in the parser's work.
+            for unit in &enforced {
+                let held = format!(
+                    "TESTD ok hardening:apparmor/enforced/{} ",
+                    unit.trim_end_matches(".service")
+                );
+                assert_eq!(said.contains(&held), way == "enforced", "{way}: {unit}");
+            }
             let root = at.join("keys/ssh-root");
             root_logs_in(&machine, port, &root);
-            let ran = properties_of(
-                (port, &root),
-                &loader,
-                &[
-                    "ExecMainStartTimestampMonotonic",
-                    "ExecMainExitTimestampMonotonic",
-                ],
-            );
+            let loading = loading_of((port, &root), &enforced);
+            let started: Vec<&Loader> = loading
+                .loaders
+                .iter()
+                .filter(|loader| loader.started)
+                .collect();
+            let admins = started.iter().filter(|loader| loader.admin).count();
+            if way == "enforced" {
+                // One loader -- one run of the parser, its one command --
+                // and one root process holding the right to load the
+                // policy, for the whole list, each profile loaded once.
+                assert_eq!(
+                    (started.len(), admins),
+                    (1, 1),
+                    "not one loader for {enforced:?}"
+                );
+                assert_eq!(loading.loads, profiles_of(&enforced), "{enforced:?}");
+            }
+            for loader in &started {
+                eprintln!(
+                    "MEASURED loader {way} {pair} {} run {} wall {}",
+                    loader.name, loader.run, loader.wall
+                );
+            }
             let reached = |unit: &str| {
                 properties_of(
                     (port, &root),
@@ -570,11 +866,26 @@ fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
                 )["ActiveEnterTimestampMonotonic"]
                     .clone()
             };
+            let units: Vec<String> = enforced
+                .iter()
+                .map(|unit| format!("{unit}={}", reached(unit)))
+                .collect();
             eprintln!(
-                "MEASURED enforced {way} {pair} loader {} {} unit {} local-fs {} multi-user {}",
-                ran["ExecMainStartTimestampMonotonic"],
-                ran["ExecMainExitTimestampMonotonic"],
-                reached(UNIT),
+                "MEASURED enforced {way} {pair} loaders {} parser-processes {} mac-admin \
+                 {admins} loader-run {} loader-wall {} profiles-loaded {} waited-on [{}] units \
+                 [{}] local-fs {} multi-user {}",
+                started.len(),
+                loading.parser_processes,
+                started.iter().map(|loader| loader.run).sum::<u64>(),
+                started.iter().map(|loader| loader.wall).sum::<u64>(),
+                loading.loads.len(),
+                loading
+                    .waited_on
+                    .iter()
+                    .map(|(unit, last)| format!("{unit}<-{last}"))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                units.join(" "),
                 reached("local-fs.target"),
                 reached("multi-user.target"),
             );
@@ -693,10 +1004,11 @@ fn berlin_started(
 }
 
 /// What the paired boots lay for the boot with the observer unenforced:
-/// its loader running nothing, and the unit naming no profile -- as
-/// [`unenforced`] lays them for the ARC's sizing unit.
+/// the one loader of the enforced profiles running nothing, and the unit
+/// naming no profile -- as [`unenforced`] lays them for the ARC's sizing
+/// unit.
 fn overlap_unenforced() -> Vec<Laid> {
-    let loader = atomos_config::expectations::profile_loader_unit(OVERLAP);
+    let loader = atomos_config::expectations::profiles_loader_unit();
     vec![
         Laid::file(
             &format!("/etc/systemd/system/{loader}.d/50-atomos-measured.conf"),
@@ -730,7 +1042,7 @@ fn what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair()
     let (project, own) = berlin_built(&at);
     let configuration = project.join(BERLIN);
     let unenforced = overlap_unenforced();
-    let loader = atomos_config::expectations::profile_loader_unit(OVERLAP);
+    let loader = atomos_config::expectations::profiles_loader_unit();
     let profile = OVERLAP.trim_end_matches(".service");
     let claims = [
         format!("hardening:apparmor/enforced/{profile}"),
@@ -820,7 +1132,7 @@ const CONFINED: &str = "tests/programs/confined.rs";
 /// program run as root with the image's archive, k3s's program, the
 /// directory of its settings' drop-ins, the kernel's list of its profiles
 /// and the profiles the image enforces.
-fn confined_test() -> String {
+fn confined_test(enforced: &[String]) -> String {
     format!(
         "tests:\n  - name: pods-confined\n    command: [/run/confined, confined, {k3s}, \
          /run/confined.tar, {drop_ins}, {POLICY_PROFILES}, {enforced}]\n    timeout: 10min\n    \
@@ -828,7 +1140,7 @@ fn confined_test() -> String {
          - from: ./confined.tar\n        to: /run/confined.tar\n        mode: \"0644\"\n",
         k3s = atomos_config::project::K3S_PROGRAM,
         drop_ins = atomos_config::project::K3S_SETTINGS_DROP_INS,
-        enforced = profile(),
+        enforced = enforced.join(", "),
     )
 }
 
@@ -841,9 +1153,10 @@ fn confined_test() -> String {
 /// that no registry is asked. A pod of it that asks for `RuntimeDefault`
 /// starts, its process runs under containerd's profile in enforce mode, as
 /// the kernel says it in the process's `/proc/<pid>/attr/current`, and the
-/// kernel holds no profile but containerd's and the image's enforced one,
-/// each enforcing: the parser, on the member for containerd as for the
-/// enforced profile's loader, was run by those two alone; and every claim
+/// kernel holds no profile but containerd's and the image's enforced ones
+/// -- the member's every unit of `ENFORCED`, its pool's ARC and its device
+/// vault's two --, each enforcing: the parser, on the member for containerd as for the
+/// enforced profiles' loader, was run by those two alone; and every claim
 /// holds, the parser's among them.
 #[test]
 fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
@@ -856,8 +1169,17 @@ fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
     let program = pod_image::program(&project, CONFINED, "confined");
     pod_image::image(&program, CONFINED_IMAGE, &["hold"]);
     let node = project.join("node1.atomos.yaml");
+    // The profiles the kernel is to hold beside containerd's: the member's
+    // own enforced ones, as its configuration says them.
+    let units = atomos_config::expectations::enforced_on(&crate::acceptance::vm::assembled(&node));
+    let enforced = profiles_of(&units.iter().map(String::as_str).collect::<Vec<_>>());
+    assert!(
+        enforced.len() > 1 && enforced.iter().any(|enforced| enforced == profile()),
+        "the member enforces its ARC's profile and its vault's: {enforced:?}"
+    );
     let written = std::fs::read_to_string(&node).expect("the member's file");
-    std::fs::write(&node, format!("{written}\n{}", confined_test())).expect("the member's test");
+    std::fs::write(&node, format!("{written}\n{}", confined_test(&enforced)))
+        .expect("the member's test");
     // k3s's binary pinned in the project's lock list as its module pins the
     // release (decision 0148), from the store every test shares.
     pinned_in_its_project(
@@ -895,7 +1217,7 @@ fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
     assert!(passed, "the claims did not all hold:\n{said}");
     for claim in [
         "tests:pods-confined".to_owned(),
-        atomos_config::expectations::PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        atomos_config::expectations::PARSER_RUN_BY_THE_LOADER_ALONE.to_owned(),
         format!("hardening:apparmor/enforced/{}", profile()),
         "k3s:ready".to_owned(),
     ] {

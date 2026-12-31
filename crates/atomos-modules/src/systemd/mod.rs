@@ -91,7 +91,7 @@ pub use drop_ins::{
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};
 pub use profile::TRACE_FORM;
-pub(crate) use profile::{beside as profile_beside, loader_beside as profile_loader_beside};
+pub(crate) use profile::{beside as profile_beside, loader as profiles_loader};
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole, hold_the_pcr_barrier,
 };
@@ -464,13 +464,17 @@ fn what_it_is(service: &Service) -> Part {
             .directive("After", socket);
     }
     the_vault(&mut part, service);
-    if let Some(loader) = service.program.loader() {
-        // What loads its profile, before it is started under it: a profile
-        // that is not loaded fails the loader, and the start with it
-        // (STD-SEC-77, roadmap M4.9).
-        let loader = format!("{loader}.service");
-        part.directive("Requires", &loader)
-            .directive("After", loader);
+    if service.program.enforced() {
+        // What loads its profile, before it is started under it: the one
+        // loader of every enforced profile, wanted and ordered before it. A
+        // profile the parser refuses fails the loader and leaves the others
+        // loaded; systemd refuses the start whose profile is missing, naming
+        // it, and the others start under theirs (STD-SEC-77, roadmap M4.9,
+        // measurement 0558). Wanted, not required: a restart of the loader
+        // restarts none of them, a vault's unit started once a boot among
+        // them.
+        let loader = format!("{}.service", facts::PROFILES_LOADER);
+        part.directive("Wants", &loader).directive("After", loader);
     }
     if let Some(session) = &service.program.session {
         // The session starts once logins are allowed at all.
@@ -1409,7 +1413,6 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .flatten(),
         )
         .chain(profile::place(service))
-        .chain(profile::loader(service).iter().flat_map(written_by))
         .chain(holder.iter().flat_map(written_by))
         .chain(
             asking::asks_the_agents(&service.program)
@@ -1688,9 +1691,6 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     )?;
     if let Some(profile) = &profile {
         systemfile::install(rootfs, profile)?;
-    }
-    if let Some(loader) = profile::loader(service) {
-        install(rootfs, module, &loader)?;
     }
 
     for target in service.activation.wanted_by() {

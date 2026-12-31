@@ -1038,20 +1038,17 @@ fn a_program_s_class_is_the_browser_s_the_container_host_s_a_session_s_or_a_syst
 /// enforcement and the class. Oracle: specification (decision 0323 as
 /// amended 2026-12-29: attached by `AppArmorProfile=` without `-`).
 ///
-/// A system service whose profile is enforced is loaded by a unit of its
-/// own, named for its profile, and names its profile in its unit without
-/// `-`; one whose profile is laid alone, and a program of any other class
+/// A system service whose profile is enforced is enforced -- loaded by the
+/// profiles' one loader -- and names its profile in its unit without `-`;
+/// one whose profile is laid alone, and a program of any other class
 /// whatever its enforcement says, neither.
 #[test]
-fn an_enforced_system_service_names_its_profile_and_its_loader_and_no_other_program_does() {
+fn an_enforced_system_service_names_its_profile_and_no_other_program_does() {
     let enforced = ProgramManifest {
         apparmor: Enforcement::Enforced,
         ..ProgramManifest::new("atomos-thing", "A thing")
     };
-    assert_eq!(
-        enforced.loader().as_deref(),
-        Some("atomos-profile@atomos-thing")
-    );
+    assert!(enforced.enforced());
     let lines = enforced.walls().reach();
     assert_eq!(
         lines
@@ -1075,7 +1072,7 @@ fn an_enforced_system_service_names_its_profile_and_its_loader_and_no_other_prog
         },
         enforced.clone().excepted(Exception::Browser),
     ] {
-        assert_eq!(program.loader(), None, "{program:?}");
+        assert!(!program.enforced(), "{program:?}");
         assert!(
             !program
                 .walls()
