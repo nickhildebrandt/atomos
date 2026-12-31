@@ -120,8 +120,8 @@ pub struct Surveyed {
 pub struct Kept<'a> {
     /// The former table's rows, by path and origin.
     rows: BTreeMap<(&'a str, &'a str), &'a Entry>,
-    /// Where their files are laid.
-    store: &'a Store,
+    /// Where their files are laid; none where nothing is kept.
+    store: Option<&'a Store>,
 }
 
 impl<'a> Kept<'a> {
@@ -135,7 +135,17 @@ impl<'a> Kept<'a> {
                 .filter(|entry| entry.member.is_none())
                 .map(|entry| ((entry.path.as_str(), entry.origin.as_str()), entry))
                 .collect(),
-            store,
+            store: Some(store),
+        }
+    }
+
+    /// No row kept: a survey that asks every file, as the first of a table
+    /// does.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            rows: BTreeMap::new(),
+            store: None,
         }
     }
 
@@ -143,8 +153,9 @@ impl<'a> Kept<'a> {
     /// former table pinned one and the store holds a file of its size:
     /// held to the SHA-256 it pinned ([`Store::read`]), or why not.
     fn bytes(&self, path: &str, origin: &str) -> Option<Result<Vec<u8>, crate::store::Error>> {
+        let store = self.store?;
         let entry = self.rows.get(&(path, origin))?;
-        self.store.holds(entry).then(|| self.store.read(entry))
+        store.holds(entry).then(|| store.read(entry))
     }
 }
 
@@ -514,25 +525,13 @@ fn hayro(
 }
 
 /// Every source of `sources` listed through `scheduler` from `hosts`, each
-/// file fetched, held once, and the seeds chosen: [`survey_keeping`] with
-/// nothing kept.
+/// file fetched but where `kept` holds it -- none where it is
+/// [`Kept::none`] --, held once, and the seeds chosen.
 ///
 /// # Errors
 ///
 /// [`Error`] for the first source that cannot be listed at all.
-pub fn survey(sources: &Manifest, scheduler: &Scheduler, hosts: &Hosts) -> Result<Surveyed, Error> {
-    let nowhere = Store::at(std::path::Path::new(""));
-    survey_keeping(sources, scheduler, hosts, &Kept::of(&[], &nowhere))
-}
-
-/// Every source of `sources` listed through `scheduler` from `hosts`, each
-/// file fetched but where `kept` holds it, held once, and the seeds
-/// chosen.
-///
-/// # Errors
-///
-/// [`Error`] for the first source that cannot be listed at all.
-pub fn survey_keeping(
+pub fn survey(
     sources: &Manifest,
     scheduler: &Scheduler,
     hosts: &Hosts,
