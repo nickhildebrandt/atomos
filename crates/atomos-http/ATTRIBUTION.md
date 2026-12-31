@@ -29,13 +29,14 @@ flood -- is adopted code too: **h2** 0.4.21 (repository
 taken in, made a connection without any input or output, one owner and no
 lock, and held to atomos's rules, as decision 0436 records on the owner's
 grant of 2026-12-26 (hc-3) and his decision D-20261226-1648. Every change
-of h2's after 0.4.21 up to 2026-12-28 was read (8d9fbb8, 025dae2, 8cdf34a,
-242a0fb, 8a62a7d, 0ef48bf, 39a3c7c); the one that bounds a client's
-buffered interim responses (0ef48bf) is held here by `Limits::interim`.
-h2 is named here as the origin only; the code is atomos's own, held
-to atomos's whole standard, and compatible with nothing upstream.
-Upstream is watched as ureq-proto is (`cargo xtask __adopted`,
-`upstream-watch`).
+of h2's after 0.4.21 up to 2026-12-31 was read whole (8d9fbb8, 025dae2,
+8cdf34a, 242a0fb, 8a62a7d, 0ef48bf, 39a3c7c, in no release yet); the five
+that change a file followed are each a line of `## Changes taken`, taken
+or declined with its reason, and the two others change an example and
+the repository's CI alone. h2 is named here as the origin only; the code
+is atomos's own, held to atomos's whole standard, and compatible with
+nothing upstream. Upstream is watched as ureq-proto is (`cargo xtask
+__adopted`, `upstream-watch`).
 
 ## Licence
 
@@ -293,7 +294,11 @@ table.
 ## Changes taken
 
 - `ureq-proto` pull request 44, commit `8da19ce134cc` -> `tests/advisories.rs` -- a field name of 65,536 bytes or more in a response's head made 0.6's `src/parser.rs` abort on `http`'s limit; upstream returns an error since 0.7.0. The crate takes no code of it, since its own head reader (decision 0336) bounds every line before it holds one; `tests/advisories.rs` holds the class
-- `h2` commit `0ef48bf` -> `src/http2/mod.rs`, `src/http2/connection.rs`, `tests/http2/exchanges.rs` -- a client's buffered interim responses bounded; here by their number, `Limits::interim`, past which the stream is reset
+- `h2` pull request 1016, commit `8d9fbb8` -> `tests/http2/streams.rs` -- "ignore small data frames from the budget when reset", after the version followed: h2 0.4.21 charged its budget of small DATA frames for frames it discarded on a stream it had reset. The crate takes no code of it, since it never charged them: such a frame is passed over before the budget is asked, its window given back at once and nothing of it held (`src/http2/connection.rs`'s `data_unheld`), an empty one counted among the frames that carry nothing; where h2 still credits the budget for a discarded frame of 256 bytes or more, the crate credits it nothing, a frame passed over neither costing nor earning; `tests/http2/streams.rs` holds the class with its breaker
+- `h2` pull request 1020, commit `025dae2` -> `tests/http2/connection.rs` -- "preserve header size and validation size across CONTINUATION frames", after the version followed: h2 0.4.21 decoded a field block fragment by fragment and counted its size again from the fields it kept, so a discarded field counted for nothing, and a malformed one was forgotten where its fragment ended inside a later field. The crate takes no code of it, since a block is decoded once, whole, after its last CONTINUATION frame, every field counted as it is decoded, kept or not (`src/http2/fields.rs`'s `read`); `tests/http2/connection.rs` holds the class, cut between fields and inside them, with its breakers
+- `h2` pull request 1019, commit `8cdf34a` -> `src/http2/fields.rs` -- "never reserve a header block below an empty map's first allocation", after the version followed: declined, since it mends the reservation of `http`'s `HeaderMap` from h2's hint of earlier blocks' fields, and the crate keeps neither: a block's fields share one allocation made at its exact size once the block is read
+- `h2` pull request 1037, commit `8a62a7d` -> `tests/http2/connection.rs` -- "properly discard queued PUSH_PROMISES removed by GOAWAY", after the version followed: declined, since server push is not offered (`## What atomos changed`), so no promise is ever written or queued for a GOAWAY to discard, and no frame waits in a queue to be scheduled: each is written whole as it arises; the test of a client's GOAWAY before the server's answer says so
+- `h2` pull request 1038, commit `0ef48bf` -> `src/http2/mod.rs`, `src/http2/connection.rs`, `tests/http2/exchanges.rs` -- "limit buffered 1xx responses per stream by count and decoded byte size", after the version followed: taken in part. Its count: interim responses past `Limits::interim` reset the stream with `ENHANCE_YOUR_CALM` as there, counted over the stream's life rather than while queued (decision 0436 point 4), so a server that sends more than the limit on one stream has it reset however promptly the caller takes them; one that ends its stream stays malformed, `PROTOCOL_ERROR` (RFC 9113 section 8.1). Its byte budget is not taken, since the machine queues no interim response: it reads no frame while an event waits, so it holds one at a time, each bounded by `Limits::field_list`
 - `h2` issue 246 -> `tests/http2/streams.rs` -- a RST_STREAM a peer sent on a stream both sides had ended made h2 panic, mended upstream before 0.4.21; the crate takes no code of it, and `tests/http2/streams.rs` holds the case: the reset passed over, no GOAWAY
 
 ## Upstream tests
@@ -618,24 +623,28 @@ none either.
 
 ### Upstream's tests of h2
 
-Every test of h2 0.4.21 is ported to atomos's harness or named here with
-why it does not apply. Each atomos test that ports one says so on a line
-above it, `// Ports h2 0.4.21: <file> <test>`, so that the map is in the
-tests themselves: `tests/http2/` (its modules `exchanges`, `streams`,
-`flow`, `connection` and `advisories`) for the repository's suite, the
-unit tests of `src/http2/` for those of `src/`. The suite of h2's
-repository, `tests/h2-tests/tests/` with its harness `h2-support`, runs on
-Tokio against a mock peer; it is rewritten against the connection
-without input or output, frames written by hand in and frames read out.
-The reasons a test is not ported are few, each a part not taken above:
-the asynchronous handles and their wakers; buffered sending and its
-capacity reservation; server push; the extended CONNECT protocol; a
-builder's option of h2's that is a `Limits` field here or nothing; Tokio's
-input and output errors; and tests h2 leaves empty or commented out.
-Where h2 and atomos answer differently, the test asserts atomos's answer
-and says h2's beside it, with why.
+Every test of h2 0.4.21, and every test the five commits after it in
+`## Changes taken` add (seven: three of 0ef48bf's, one each of 8d9fbb8's,
+025dae2's, 8cdf34a's and 8a62a7d's), is ported to atomos's harness or
+named here with why it does not apply; each count below holds them, each
+line saying which are a commit's. Each atomos test that ports one says so
+on a line above it, `// Ports h2 0.4.21: <file> <test>`, or with the
+commit's hash for a test of those commits (`// Ports h2 0ef48bf: <file>
+<test>`), so that the map is in the tests themselves: `tests/http2/` (its
+modules `exchanges`, `streams`, `flow`, `connection` and `advisories`) for
+the repository's suite, the unit tests of `src/http2/` for those of
+`src/`. The suite of h2's repository, `tests/h2-tests/tests/` with its
+harness `h2-support`, runs on Tokio against a mock peer; it is rewritten
+against the connection without input or output, frames written by hand in
+and frames read out. The reasons a test is not ported are few, each a part
+not taken above: the asynchronous handles and their wakers; buffered
+sending and its capacity reservation; server push; the extended CONNECT
+protocol; a builder's option of h2's that is a `Limits` field here or
+nothing; Tokio's input and output errors; and tests h2 leaves empty or
+commented out. Where h2 and atomos answer differently, the test asserts
+atomos's answer and says h2's beside it, with why.
 
-Of the repository's suite, 171 of 256 are ported:
+Of the repository's suite, 172 of 256 are ported:
 
 - `h2:tests/h2-tests/tests/client_request.rs` -> `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/streams.rs`, `src/http2/connection.rs` -- 47: 40 ported (`request_stream_id_overflows` as a unit test of `src/http2/connection.rs`, its first identifier set where h2's builder sets it); not: the extended CONNECT protocol (4), a handle moved to another task, a pending-open queue's handle dropped, an empty ignored test
 - `h2:tests/h2-tests/tests/codec_read.rs` -> `tests/http2/connection.rs` -- 15: 10 ported; not: server push, empty ignored tests (4)
@@ -643,21 +652,21 @@ Of the repository's suite, 171 of 256 are ported:
 - `h2:tests/h2-tests/tests/flow_control.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/flow.rs` -- 53: 26 ported; not: buffered sending and capacity reservation (19), `set_target_window_size` at run time (2), wakers (2), empty ignored tests (4)
 - `h2:tests/h2-tests/tests/go_away.rs` -> `tests/http2/connection.rs`, `tests/http2/streams.rs` -- 9: 4 ported; not: Tokio's input and output errors (5)
 - `h2:tests/h2-tests/tests/hammer.rs` -- not ported: its 1 test, 5,000 TCP connections on threads
-- `h2:tests/h2-tests/tests/informational_responses.rs` -> `tests/http2/exchanges.rs` -- 10: 9 ported; not: a byte budget over interim responses (their number is bounded, `Limits::interim`)
+- `h2:tests/h2-tests/tests/informational_responses.rs` -> `tests/http2/exchanges.rs` -- 10: all ported, three of them 0ef48bf's, the byte budget's over interim responses asserting atomos's answer, none queued
 - `h2:tests/h2-tests/tests/ping_pong.rs` -> `tests/http2/connection.rs` -- 5: 3 ported; not: a PING of the user's (no command sends one), the `PingPong` handle
 - `h2:tests/h2-tests/tests/prioritization.rs` -> `tests/http2/exchanges.rs`, `tests/http2/flow.rs` -- 7: 5 ported; not: a timing variant of a ported test, a pending-open queue
 - `h2:tests/h2-tests/tests/push_promise.rs` -> `tests/http2/connection.rs` -- 13: 1 ported (push refused); not: server push (11), an empty ignored test
-- `h2:tests/h2-tests/tests/server.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/flow.rs`, `tests/http2/streams.rs` -- 47: 35 ported; not: server push (6), the extended CONNECT protocol (3), `poll_reset` on a used handle, `http::Extensions`, an empty ignored test
-- `h2:tests/h2-tests/tests/stream_states.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/streams.rs` -- 40: 32 ported; not: buffered sending (3), server push (2), a reset stream's expiry by a clock, a test commented out, and a server's HEADERS on a client's idle stream, which h2 resets and atomos ends the connection for (RFC 9113 section 5.1.1)
+- `h2:tests/h2-tests/tests/server.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/flow.rs`, `tests/http2/streams.rs` -- 47: 35 ported; not: server push (6, one of them 8a62a7d's, its promise discarded at GOAWAY), the extended CONNECT protocol (3), `poll_reset` on a used handle, `http::Extensions`, an empty ignored test
+- `h2:tests/h2-tests/tests/stream_states.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/streams.rs` -- 40: 32 ported, one of them 8d9fbb8's; not: buffered sending (3), server push (2), a reset stream's expiry by a clock, a test commented out, and a server's HEADERS on a client's idle stream, which h2 resets and atomos ends the connection for (RFC 9113 section 5.1.1)
 - `h2:tests/h2-tests/tests/trailers.rs` -> `tests/http2/exchanges.rs` -- 5: 3 ported; not: a waker, an empty ignored test
 
 Of `src/`, outside `hpack/`:
 
 - `h2:src/frame/data.rs` -> `src/http2/frame.rs` -- 4: all ported
-- `h2:src/frame/headers.rs` -> `tests/http2/exchanges.rs` -- 6: 3 ported by the requests' tests (CONNECT's, OPTIONS's and every other's pseudo-fields); not: a block decoded in parts, the extended CONNECT protocol, `http`'s header map's capacity
+- `h2:src/frame/headers.rs` -> `tests/http2/connection.rs`, `tests/http2/exchanges.rs` -- 7: 4 ported, by the requests' tests (CONNECT's, OPTIONS's and every other's pseudo-fields) and a block's size across its fragments as a connection's test, 025dae2's; not: a block decoded in parts, the extended CONNECT protocol, `http`'s header map's capacity
 - `h2:src/frame/mod.rs` -> `src/http2/frame.rs` -- 1: ported by the frames' readers' tests
 - `h2:src/error.rs` -- not ported: its 1 test, a conversion of h2's error types
-- `h2:src/codec/framed_read.rs` -- not ported: its 1 test, `http`'s header map's reservation
+- `h2:src/codec/framed_read.rs` -- not ported: its 2 tests, `http`'s header map's reservation, the second 8cdf34a's
 - `h2:src/proto/connection.rs` -> `tests/http2/advisories.rs` -- 3: 2 ported; not: a budget configured by a builder
 - `h2:src/proto/streams/counts.rs` -> `tests/http2/advisories.rs` -- 8: 7 ported; not: a budget resized with charges outstanding (the budget is the connection's window's, fixed)
 - `h2:src/proto/streams/flow_control.rs` -> `src/http2/stream.rs` -- 1: ported
@@ -806,7 +815,7 @@ not take `src/client/redirect.rs` and
 - `h2:src/frame/ping.rs` -> `src/http2/frame.rs` -- PING read, and written into the caller's buffer: the connection writes every frame into a buffer the driver sends
 - `h2:src/frame/go_away.rs` -> `src/http2/frame.rs` -- GOAWAY read, and written with the code alone, a peer's debug data handed to the caller in `Event::GoAway`: debug data is the peer's diagnostics, and this endpoint sends none
 - `h2:src/frame/window_update.rs` -> `src/http2/frame.rs` -- WINDOW_UPDATE read, and written into the caller's buffer: the connection writes every frame into a buffer the driver sends
-- `h2:src/frame/headers.rs` -> `src/http2/fields.rs` -- the pseudo-fields and a field list's checks, as `read` and `Malformed`, read into the crate's own `Request`, `Response` and `Fields`, names held to lower case and values to RFC 9110's grammar, `:authority` and `Host` agreeing, `:scheme` the connection's own, a `101` refused, trailers held to the rules of HTTP/1.1's and the extended CONNECT's `:protocol` left out: one message model serves every version of HTTP, and two fields naming two authorities are RUSTSEC-2026-0388's class
+- `h2:src/frame/headers.rs` -> `src/http2/fields.rs` -- the pseudo-fields and a field list's checks, as `read` and `Malformed`, over the block read whole and every field decoded counted toward its size, kept or not, read into the crate's own `Request`, `Response` and `Fields`, names held to lower case and values to RFC 9110's grammar, `:authority` and `Host` agreeing, `:scheme` the connection's own, a `101` refused, trailers held to the rules of HTTP/1.1's and the extended CONNECT's `:protocol` left out: one message model serves every version of HTTP, two fields naming two authorities are RUSTSEC-2026-0388's class, and a field not counted, or a malformed one forgotten between fragments, is decoded without bound; not-needed: upstream counts every field across a block's fragments and keeps a malformed one since h2 pull request 1020, after the version followed
 - `h2:src/proto/peer.rs` -> `src/http2/fields.rs` -- what a side expects of a field block, as `Expected`, read into the crate's own `Request` and `Response` in place of the `http` crate's: one message model serves every version of HTTP
 - `h2:src/proto/streams/state.rs` -> `src/http2/stream.rs` -- a stream's states, as each half's `Half`, the states reserved by PUSH_PROMISE left out: server push is not offered and is refused (RFC 9113 section 8.4)
 - `h2:src/proto/streams/flow_control.rs` -> `src/http2/stream.rs` -- a window, as `Window` and `Receiving`, a receiving window granted again as the caller says it consumed what came: content is handed out of the receive buffer without a copy, so the peer is granted only what the caller let go
@@ -820,7 +829,7 @@ not take `src/client/redirect.rs` and
 - `h2:src/proto/go_away.rs` -> `src/http2/connection.rs` -- going away, GOAWAY carrying the code and the last stream processed alone: this endpoint sends no debug data
 - `h2:src/proto/ping_pong.rs` -> `src/http2/connection.rs` -- PING answered and counted in a span the driver begins, with no PING of the user's and no `PingPong` handle: no command sends one, and the machine keeps no clock
 - `h2:src/proto/settings.rs` -> `src/http2/connection.rs` -- SETTINGS applied when they are acknowledged, and counted in a span the driver begins: a flood of SETTINGS ends the connection with `ENHANCE_YOUR_CALM`, and the machine keeps no clock (decision 0436)
-- `h2:src/proto/streams/counts.rs` -> `src/http2/connection.rs` -- the streams counted against the limits, a reset stream held against them until the caller lets its work go: the peer cannot open more work than the limit by resetting (CVE-2023-44487)
+- `h2:src/proto/streams/counts.rs` -> `src/http2/connection.rs` -- the streams counted against the limits, a reset stream held against them until the caller lets its work go, and a DATA frame on a stream this endpoint reset charged to no budget: the peer cannot open more work than the limit by resetting (CVE-2023-44487), and a frame passed over holds nothing; not-needed: upstream charges a small one to no budget since h2 pull request 1016, after the version followed
 - `h2:src/proto/streams/recv.rs` -> `src/http2/connection.rs` -- what is received on a stream, its windows and its floods, content handed out of the receive buffer without a copy, and a server's HEADERS on a client's idle stream ending the connection: the caller takes content where it lies, and RFC 9113 section 5.1.1 asks a connection error where h2 resets the stream; not-forwarded: waits for the owner
 - `h2:src/proto/streams/send.rs` -> `src/http2/connection.rs` -- what is sent on a stream, written only as far as the windows and `Limits::output` allow: no queue holds a caller's content
 - `h2:src/proto/streams/streams.rs` -> `src/http2/connection.rs` -- the streams kept and the reset ones remembered by count, the oldest let go, never by a clock: the machine keeps no clock, and h2 0.4.21 lets the oldest go past its maximum as well
