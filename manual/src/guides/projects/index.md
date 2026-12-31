@@ -28,6 +28,7 @@ make one, and answer what `atomos validate` asks of it:
 | Connect machines | [Networking](../networking/index.md) | [Define networks and VLANs](../networking/define-networks-and-vlans.md) |
 | Run and reach a service | [Services](../services/index.md) | [Expose a service](../services/expose-a-service.md), [Observing a workload](../services/observe-a-workload.md) |
 | Build images | Building | [Manage the build cache](../building/manage-the-build-cache.md), [Add a module](../building/add-a-module.md), [Troubleshoot a build](../building/troubleshoot-a-build.md), [Give accounts their subordinate ids](../building/give-accounts-subordinate-ids.md) |
+| Work on programs of your own | [Developing](../environments/index.md) | [Debug a program](../environments/debug-a-program.md) |
 | Test a machine | Testing | [Write tests of your own](../testing/write-tests-of-your-own.md), [Test your project](../testing/test-your-project.md), [Work on a project as an agent](../testing/work-as-an-agent.md) |
 
 The sidebar lists every guide.
