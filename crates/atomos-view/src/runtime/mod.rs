@@ -42,6 +42,7 @@ use crate::model::{Model, Models, Source};
 use crate::record::{Cause, Flushed};
 use crate::scope::{Run, of_state};
 use crate::state::{StateContext, Tracked};
+use crate::time::Schedule;
 use crate::view::Pass;
 use crate::write::{Effect, EffectContext, WriteContext, Written};
 use nodes::Nodes;
@@ -211,6 +212,8 @@ pub struct Runtime<S: 'static> {
     /// How many flushes have begun.
     turn: u64,
     effects: Vec<Effect<S>>,
+    /// What the handlers asked of time, until the window's loop takes it.
+    schedule: Schedule<S>,
     checking: Checking,
     refused: Option<Error>,
 }
@@ -245,6 +248,7 @@ impl<S: 'static> Runtime<S> {
             sources: Vec::new(),
             turn: 0,
             effects: Vec::new(),
+            schedule: Schedule::default(),
             checking: Checking::default(),
             refused: None,
         }
@@ -363,10 +367,11 @@ impl<S: 'static> Runtime<S> {
             models,
             written,
             effects,
+            schedule,
             ..
         } = self;
         Ok(handler(&mut WriteContext::new(
-            state, models, written, effects,
+            state, models, written, effects, schedule,
         )))
     }
 
@@ -419,6 +424,7 @@ impl<S: 'static> Runtime<S> {
             models,
             written,
             effects,
+            schedule,
             nodes,
             ..
         } = self;
@@ -426,7 +432,7 @@ impl<S: 'static> Runtime<S> {
             .handler(node, EventId::of::<E>())
             .is_some_and(|handler| {
                 handler.call(
-                    &mut WriteContext::new(state, models, written, effects),
+                    &mut WriteContext::new(state, models, written, effects, schedule),
                     payload,
                 )
             }))
@@ -530,6 +536,17 @@ impl<S: 'static> Runtime<S> {
     /// ```
     pub fn flush(&mut self) -> Result<Flushed, Error> {
         self.turn(None)
+    }
+
+    /// Whether a handler changed what a flush has yet to show, or left an
+    /// effect for it: the next turn of the window's loop flushes.
+    pub(crate) fn is_pending(&self) -> bool {
+        self.written.state || !self.written.models.is_empty() || !self.effects.is_empty()
+    }
+
+    /// What the handlers asked of time, for the window's loop to take in.
+    pub(crate) fn schedule(&mut self) -> &mut Schedule<S> {
+        &mut self.schedule
     }
 
     /// The refusal the runtime gave, if it gave one.
