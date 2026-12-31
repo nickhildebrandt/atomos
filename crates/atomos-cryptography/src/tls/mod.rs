@@ -86,7 +86,7 @@ use atomos_openssl::x509::store::{X509Store, X509StoreBuilder};
 
 use crate::approved::Need;
 use crate::policy::{self, Allowance, Named, Peer, TlsProfile, TlsVersion};
-use revocation::{Checked, Slot};
+use revocation::{Authority, Checked, Slot};
 
 pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
@@ -648,14 +648,26 @@ impl Client {
     /// the project's root (decision 0122, item 7), a cluster's members --
     /// and a world a test stands up itself, whose servers speak as atomos's
     /// do ([`Server`]). It agrees the highest level alone ([`Peer::Own`]).
+    /// Whose authority `pem` is, `authority`, decides what a chain to it is
+    /// asked of ([`Authority`]).
     ///
     /// # Errors
     ///
     /// [`Error::Rootless`] where `pem` holds no certificate, and
     /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make the
     /// client.
-    pub fn trusting_only(pem: &[u8], checked: Checked) -> Result<Self, Error> {
-        Self::trusting_roots(pem, None, Peer::Own, &Exceptions::none(), checked)
+    pub fn trusting_only(
+        pem: &[u8],
+        authority: Authority,
+        checked: Checked,
+    ) -> Result<Self, Error> {
+        Self::trusting_roots(
+            pem,
+            None,
+            Peer::Own,
+            &Exceptions::none(),
+            checked.for_authority(authority),
+        )
     }
 
     /// [`Client::trusting_only`], presenting `certified` to every server
@@ -669,6 +681,7 @@ impl Client {
     pub fn trusting_only_presenting(
         pem: &[u8],
         certified: &Certified,
+        authority: Authority,
         checked: Checked,
     ) -> Result<Self, Error> {
         Self::trusting_roots(
@@ -676,7 +689,7 @@ impl Client {
             Some(certified),
             Peer::Own,
             &Exceptions::none(),
-            checked,
+            checked.for_authority(authority),
         )
     }
 
@@ -694,6 +707,7 @@ impl Client {
         pem: &[u8],
         certified: &Certified,
         exceptions: &Exceptions,
+        authority: Authority,
         checked: Checked,
     ) -> Result<Self, Error> {
         Self::trusting_roots(
@@ -701,7 +715,7 @@ impl Client {
             Some(certified),
             Peer::Foreign(None),
             exceptions,
-            checked,
+            checked.for_authority(authority),
         )
     }
 
@@ -1775,6 +1789,7 @@ pub(crate) mod tests {
         let served = super::Server::self_certified("site.test").expect("a server");
         let client = Client::trusting_only(
             served.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1918,12 +1933,17 @@ pub(crate) mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_client_and_its_connection_say_nothing_of_themselves_and_pem_without_a_root_is_refused() {
-        let client = Client::trusting_only(b"", crate::tls::revocation::tests::unchecked())
-            .map(|_| ())
-            .expect_err("refused");
+        let client = Client::trusting_only(
+            b"",
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert_eq!(client.to_string(), "the roots given hold no certificate");
         let client = Client::trusting_only(
             b"-----BEGIN CERTIFICATE-----\nAAAA\n",
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .map(|_| ())
@@ -1938,6 +1958,7 @@ pub(crate) mod tests {
         certificates(at, "registry.test");
         let client = Client::trusting_only(
             &std::fs::read(at.join("root.crt")).expect("the root"),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -2411,6 +2432,7 @@ pub(crate) mod tests {
         let certified = super::Server::self_certified("registry.test").expect("a certificate");
         let client = Client::trusting_only(
             certified.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -2511,6 +2533,7 @@ pub(crate) mod tests {
         let certified = super::Server::self_certified("registry.test").expect("a certificate");
         let client = Client::trusting_only(
             certified.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -2709,6 +2732,7 @@ pub(crate) mod tests {
             met(accept, |stream| {
                 Client::trusting_only(
                     certificate.as_bytes(),
+                    crate::tls::revocation::Authority::Project,
                     crate::tls::revocation::tests::unchecked(),
                 )
                 .and_then(|client| client.connect("matrix.test", stream))
@@ -2722,6 +2746,7 @@ pub(crate) mod tests {
                     certificate.as_bytes(),
                     &certified("client.test"),
                     &Exceptions::none(),
+                    crate::tls::revocation::Authority::Project,
                     crate::tls::revocation::tests::unchecked(),
                 )
                 .and_then(|client| client.connect("matrix.test", stream))
@@ -2741,6 +2766,7 @@ pub(crate) mod tests {
             met(accept, |stream| {
                 let client = Client::trusting_only(
                     certificate.as_bytes(),
+                    crate::tls::revocation::Authority::Project,
                     crate::tls::revocation::tests::unchecked(),
                 )
                 .expect("a client");
@@ -2774,6 +2800,7 @@ pub(crate) mod tests {
                 met(accept, |stream| {
                     let client = Client::trusting_only(
                         certificate.as_bytes(),
+                        crate::tls::revocation::Authority::Project,
                         crate::tls::revocation::tests::unchecked(),
                     )
                     .expect("a client");
@@ -2820,6 +2847,7 @@ pub(crate) mod tests {
                 met(accept, |stream| {
                     let client = NtsClient::trusting_only(
                         certificate.as_bytes(),
+                        crate::tls::revocation::Authority::Project,
                         crate::tls::revocation::tests::unchecked(),
                     )
                     .expect("a client");
@@ -2887,6 +2915,7 @@ pub(crate) mod tests {
                     other.as_bytes(),
                     &certified("client.test"),
                     &Exceptions::none(),
+                    crate::tls::revocation::Authority::Project,
                     crate::tls::revocation::tests::unchecked(),
                 )
                 .and_then(|client| client.connect("gw", stream))

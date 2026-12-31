@@ -116,8 +116,12 @@ fn asking(
 ) -> Result<(), String> {
     let roots =
         std::fs::read(roots).map_err(|error| format!("{}: {}", roots.display(), said(&error)))?;
-    let client = NtsClient::trusting_only(&roots, Checked::Not(Unchecked::TestAuthority))
-        .map_err(|error| said(&error))?;
+    let client = NtsClient::trusting_only(
+        &roots,
+        atomos_cryptography::tls::revocation::Authority::Project,
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .map_err(|error| said(&error))?;
     let heard = asked(&client, IpAddr::V4(address), name, (port, ntp))?;
     println!("{}", heard.written());
     Ok(())
@@ -451,6 +455,7 @@ mod tests {
         let (ports, certificate) = served_by_atomos_time(&record);
         let client = NtsClient::trusting_only(
             certificate.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
@@ -682,6 +687,7 @@ mod tests {
             ports,
             NtsClient::trusting_only(
                 certificate.as_bytes(),
+                atomos_cryptography::tls::revocation::Authority::Project,
                 Checked::Not(Unchecked::TestAuthority),
             )
             .expect("a client"),
