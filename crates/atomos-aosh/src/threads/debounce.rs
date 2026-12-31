@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/threads/debounce.rs`; its test's wait bound one
-//! of the Shell's named test bounds.
+//! of the Shell's named test bounds, its abandonment test without a pause; and
+//! its names, errors, documentation and tests by atomos's rules.
+//!
+//! Support for debounced background execution of functions.
+
+use std::fmt;
+use std::num::NonZeroU64;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::ThreadPool;
 use crate::fd_monitor::FdEventSignaller;
 use crate::fd_readable_set;
-/// Support for debounced background execution of functions.
-use std::num::NonZeroU64;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 /// A debounced function to execute.
-pub(super) type WorkItem = Box<dyn FnOnce() + 'static + Send>;
+type WorkItem = Box<dyn FnOnce() + 'static + Send>;
 
 /// `Debounce` is a simple struct which executes one function on a background thread while enqueuing
 /// at most one more. Subsequent execution requests overwrite the enqueued one. It takes an optional
@@ -39,11 +43,21 @@ pub struct Debounce<R> {
     event_signaller: Arc<FdEventSignaller>,
 }
 
+impl<R> fmt::Debug for Debounce<R> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Debounce")
+            .field("pool", &self.pool)
+            .field("timeout", &self.timeout)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The data shared between a [`Debounce`] and its thread.
 struct DebounceData<R> {
     /// The (one or none) next enqueued request, overwritten each time a new call to
     /// [`Debounce::perform()`] is made.
-    next_req: Option<WorkItem>,
+    next_request: Option<WorkItem>,
     /// The non-zero token of the current non-abandoned thread or `None` if no thread is running.
     active_token: Option<NonZeroU64>,
     /// The next token to use when spawning a thread.
@@ -55,6 +69,9 @@ struct DebounceData<R> {
 }
 
 impl<R: Send + 'static> Debounce<R> {
+    /// A debouncer that runs its requests on `pool`, posts `event_signaller` when a result is
+    /// there, and gives up a thread that has run a request for longer than `timeout` (never,
+    /// for a zero `timeout`).
     pub fn new(
         pool: &Arc<ThreadPool>,
         event_signaller: &Arc<FdEventSignaller>,
@@ -65,9 +82,9 @@ impl<R: Send + 'static> Debounce<R> {
             timeout,
             event_signaller: Arc::clone(event_signaller),
             data: Arc::new(Mutex::new(DebounceData {
-                next_req: None,
+                next_request: None,
                 active_token: None,
-                next_token: NonZeroU64::new(1).unwrap(),
+                next_token: NonZeroU64::MIN,
                 start_time: Instant::now(),
                 result: None,
             })),
@@ -81,10 +98,10 @@ impl<R: Send + 'static> Debounce<R> {
     /// Note that this method is called from a background thread.
     fn run_next(data: &Mutex<DebounceData<R>>, token: NonZeroU64) -> bool {
         let request = {
-            let mut data = data.lock().expect("Mutex poisoned!");
-            if let Some(req) = data.next_req.take() {
+            let mut data = data.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(request) = data.next_request.take() {
                 data.start_time = Instant::now();
-                req
+                request
             } else {
                 // There is no pending request. Mark this token as no longer running.
                 if Some(token) == data.active_token {
@@ -108,11 +125,16 @@ impl<R: Send + 'static> Debounce<R> {
         self.perform_inner(Box::new(handler))
     }
 
-    /// Enqueue `handler` to be performed on a background thread with a function to
+    /// Enqueue `handler` to be performed on a background thread, its result kept for
+    /// [`take_result`](Self::take_result) and announced by the event signaller.
     /// If a function is already enqueued, this overwrites it and that function
     /// will not be executed.
     ///
     /// The result is a token which is only of interest to the test suite.
+    ///
+    /// # Panics
+    ///
+    /// When the debouncer has spawned 2^64 - 1 threads already, which no process lives to see.
     pub fn perform<Handler>(&self, handler: Handler) -> NonZeroU64
     where
         Handler: FnOnce() -> R + 'static + Send,
@@ -122,34 +144,36 @@ impl<R: Send + 'static> Debounce<R> {
         let work_item = Box::new(move || {
             let result = handler();
             // Store the result and signal its availability.
-            data.lock().unwrap().result = Some(result);
+            data.lock().unwrap_or_else(PoisonError::into_inner).result = Some(result);
             event_signaller.post();
         });
         self.perform_inner(work_item)
     }
 
+    /// Enqueues `work_item`, spawning a thread for it when none runs or the running one has
+    /// been given up; returns the token of the thread that will run it.
     fn perform_inner(&self, work_item: WorkItem) -> NonZeroU64 {
-        let mut spawn = false;
-        let active_token = {
-            let mut data = self.data.lock().expect("Mutex poisoned!");
-            data.next_req = Some(work_item);
-            // If we have a timeout and our running thread has exceeded it, abandon that thread.
-            if data.active_token.is_some()
-                && !self.timeout.is_zero()
-                && (Instant::now() - data.start_time > self.timeout)
+        let (active_token, spawn) = {
+            let mut data = self.data.lock().unwrap_or_else(PoisonError::into_inner);
+            data.next_request = Some(work_item);
+            // A running thread keeps the request unless we have a timeout and it has exceeded
+            // it: then it is abandoned, its token dissociated from this [`Debounce`] instance.
+            if let Some(token) = data.active_token
+                && (self.timeout.is_zero() || data.start_time.elapsed() <= self.timeout)
             {
-                // Abandon this thread by dissociating its token from this [`Debounce`] instance.
-                data.active_token = None;
-            }
-            if data.active_token.is_none() {
+                (token, false)
+            } else {
                 // We need to spawn a new thread. Mark the current time so that a new request won't
                 // immediately abandon us and start a new thread too.
-                spawn = true;
-                data.active_token = Some(data.next_token);
-                data.next_token = data.next_token.checked_add(1).unwrap();
+                let token = data.next_token;
+                let Some(next_token) = token.checked_add(1) else {
+                    panic!("a debouncer spawns fewer than 2^64 - 1 threads in a process's life");
+                };
+                data.active_token = Some(token);
+                data.next_token = next_token;
                 data.start_time = Instant::now();
+                (token, true)
             }
-            data.active_token.expect("Something should be active now.")
         };
 
         // Spawn after unlocking the mutex above.
@@ -168,7 +192,11 @@ impl<R: Send + 'static> Debounce<R> {
 
     /// Take the result if available.
     pub fn take_result(&mut self) -> Option<R> {
-        self.data.lock().unwrap().result.take()
+        self.data
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .result
+            .take()
     }
 
     /// Take the result, waiting up to `timeout` for a result to be available.
@@ -184,128 +212,146 @@ impl<R: Send + 'static> Debounce<R> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::Duration;
+
     use super::{Debounce, ThreadPool};
     use crate::fd_monitor::FdEventSignaller;
     use crate::global_safety::RelaxedAtomicBool;
     use crate::timeout::Timeout;
 
-    use std::sync::{
-        Arc, Condvar, Mutex,
-        atomic::{AtomicU32, Ordering},
-    };
-    use std::time::Duration;
-
     #[test]
-    #[allow(clippy::needless_range_loop)]
-    fn test_debounce() {
-        let pool = ThreadPool::new(1, 16);
-        let event_signaller = Arc::new(FdEventSignaller::new());
-        // Run 8 functions using a condition variable.
-        // Only the first and last should run.
-        let mut db = Debounce::new(&pool, &event_signaller, Duration::from_secs(0));
+    fn of_requests_queued_behind_a_running_one_only_the_last_runs_after_it() {
         const COUNT: usize = 8;
-
-        let mut result_ready: [bool; COUNT] = Default::default();
 
         struct Context {
             handler_ran: [RelaxedAtomicBool; COUNT],
             ready_to_go: Mutex<bool>,
-            cv: Condvar,
+            ready: Condvar,
         }
 
-        let ctx = Arc::new(Context {
-            handler_ran: std::array::from_fn(|_i| RelaxedAtomicBool::new(false)),
+        let pool = ThreadPool::new(1, 16);
+        let event_signaller = Arc::new(FdEventSignaller::new());
+        // Run 8 functions using a condition variable.
+        // Only the first and last should run.
+        // A zero timeout: no running thread is ever abandoned, which is no wait of the test's.
+        let mut debounce = Debounce::new(&pool, &event_signaller, Duration::ZERO);
+
+        let mut result_ready: [bool; COUNT] = Default::default();
+
+        let context = Arc::new(Context {
+            handler_ran: std::array::from_fn(|_| RelaxedAtomicBool::new(false)),
             ready_to_go: Mutex::new(false),
-            cv: Condvar::new(),
+            ready: Condvar::new(),
         });
 
         // "Enqueue" all functions. Each one waits until ready_to_go.
-        for idx in 0..COUNT {
-            assert!(!ctx.handler_ran[idx].load());
+        for (index, handler_ran) in context.handler_ran.iter().enumerate() {
+            assert!(!handler_ran.load());
             let performer = {
-                let ctx = ctx.clone();
+                let context = context.clone();
                 move || {
-                    let guard = ctx.ready_to_go.lock().unwrap();
-                    let _guard = ctx.cv.wait_while(guard, |ready| !*ready).unwrap();
-                    ctx.handler_ran[idx].store(true);
-                    idx
+                    let guard = context.ready_to_go.lock().unwrap();
+                    let _guard = context.ready.wait_while(guard, |ready| !*ready).unwrap();
+                    context.handler_ran[index].store(true);
+                    index
                 }
             };
-            db.perform(performer);
+            debounce.perform(performer);
         }
 
         // We're ready to go.
-        *ctx.ready_to_go.lock().unwrap() = true;
-        ctx.cv.notify_all();
+        *context.ready_to_go.lock().unwrap() = true;
+        context.ready.notify_all();
 
         // Wait until the last result is ready.
         while !result_ready.last().unwrap() {
-            if let Some(result_idx) = db.take_result() {
-                result_ready[result_idx] = true;
+            if let Some(result_index) = debounce.take_result() {
+                result_ready[result_index] = true;
             }
         }
 
         // Each perform() call may displace an existing queued operation.
         // Each operation waits until all are queued.
         // Therefore we expect the last perform() to have run, and at most one more.
-        assert!(ctx.handler_ran.last().unwrap().load());
+        assert!(context.handler_ran.last().unwrap().load());
         assert!(result_ready.last().unwrap());
 
-        let mut total_ran = 0;
-        for idx in 0..COUNT {
-            if ctx.handler_ran[idx].load() {
-                total_ran += 1;
-            }
-        }
+        let total_ran = context
+            .handler_ran
+            .iter()
+            .filter(|handler_ran| handler_ran.load())
+            .count();
         assert!(total_ran <= 2);
     }
 
     #[test]
-    fn test_debounce_timeout() {
+    fn a_request_past_the_timeout_abandons_the_running_thread_for_a_new_one() {
+        struct Shared {
+            debounce: Debounce<usize>,
+            exit_ok: Mutex<bool>,
+            exit_allowed: Condvar,
+            running: Mutex<u32>,
+            started: Condvar,
+        }
+
         // Verify that debounce doesn't wait forever.
         let pool = ThreadPool::new(1, 16);
         let event_signaller = Arc::new(FdEventSignaller::new());
         let timeout = Timeout::Abandon.duration();
-        let db = Debounce::new(&pool, &event_signaller, timeout);
+        let debounce = Debounce::new(&pool, &event_signaller, timeout);
 
-        struct Data {
-            db: Debounce<usize>,
-            exit_ok: Mutex<bool>,
-            cv: Condvar,
-            running: AtomicU32,
-        }
-
-        let data = Arc::new(Data {
-            db,
+        let shared = Arc::new(Shared {
+            debounce,
             exit_ok: Mutex::new(false),
-            cv: Condvar::new(),
-            running: AtomicU32::new(0),
+            exit_allowed: Condvar::new(),
+            running: Mutex::new(0),
+            started: Condvar::new(),
         });
 
-        // Our background handler. Note this just blocks until exit_ok is set.
+        // Our background handler: it says it started, then blocks until exit_ok is set.
         let handler = {
-            let data = data.clone();
+            let shared = shared.clone();
             move || {
-                data.running.fetch_add(1, Ordering::Relaxed);
-                let guard = data.exit_ok.lock().unwrap();
-                let _guard = data.cv.wait_while(guard, |exit_ok| !*exit_ok);
+                *shared.running.lock().unwrap() += 1;
+                shared.started.notify_all();
+                let guard = shared.exit_ok.lock().unwrap();
+                let _guard = shared.exit_allowed.wait_while(guard, |exit_ok| !*exit_ok);
             }
         };
 
         // Spawn the handler twice. This should not modify the thread token.
-        let token1 = data.db.perform_void(handler.clone());
-        let token2 = data.db.perform_void(handler.clone());
+        let token1 = shared.debounce.perform_void(handler.clone());
+        let token2 = shared.debounce.perform_void(handler.clone());
         assert_eq!(token1, token2);
 
-        // Wait 75 msec, then enqueue something else; this should spawn a new thread.
-        std::thread::sleep(timeout + timeout / 2);
-        assert_eq!(data.running.load(Ordering::Relaxed), 1);
-        let token3 = data.db.perform_void(handler);
+        // The first handler runs on the one thread and holds it.
+        let running = shared.running.lock().unwrap();
+        let (running, waited) = shared
+            .started
+            .wait_timeout_while(running, Timeout::Answer.duration(), |running| *running == 0)
+            .unwrap();
+        assert!(!waited.timed_out(), "the first handler starts");
+        assert_eq!(*running, 1);
+        drop(running);
+
+        // The running thread started longer ago than the timeout: its start is moved back past
+        // it, as the clock would have moved, so that the next request finds it overdue.
+        {
+            let mut data = shared.debounce.data.lock().unwrap();
+            data.start_time = data
+                .start_time
+                .checked_sub(timeout * 2)
+                .expect("the monotonic clock reaches back past twice the timeout");
+        }
+
+        // Enqueue something else; this should abandon the running thread and spawn a new one.
+        let token3 = shared.debounce.perform_void(handler);
         assert!(token3 > token2);
 
         // Release all the threads.
-        let mut exit_ok = data.exit_ok.lock().unwrap();
+        let mut exit_ok = shared.exit_ok.lock().unwrap();
         *exit_ok = true;
-        data.cv.notify_all();
+        shared.exit_allowed.notify_all();
     }
 }

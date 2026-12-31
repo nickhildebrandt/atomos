@@ -66,6 +66,8 @@ nix = { workspace = true }
 num-traits = { workspace = true }
 # The random numbers of `random` and of temporary names.
 rand = { workspace = true }
+# The typed errors of its modules (decision 0007), as the Shell's other parts derive them.
+thiserror = { workspace = true }
 
 [features]
 # The ThreadSanitizer build of the nightly tier's job (F1): limits a test

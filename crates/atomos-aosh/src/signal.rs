@@ -1,7 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/signal.rs`; the message catalogue's look-up and
-//! every other platform's code cut; English only.
+//! every other platform's code cut; English only; and its names, errors,
+//! documentation and tests by atomos's rules, the table of signals written
+//! out without its macro and their reader `read`, its refusal typed.
+//!
+//! The Shell's signals: its one handler, which handlers it installs and
+//! resets, the cancellation a SIGINT asks for, and the table of signals'
+//! names and descriptions.
+
+use std::mem::MaybeUninit;
+use std::num::NonZeroI32;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use atomos_aosh_common::{ScopeGuard, exit_without_destructors};
+use atomos_aosh_util::perror;
+use nix::errno::Errno;
+use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, SigmaskHow, sigprocmask};
+use nix::unistd::getpid;
 
 use crate::event::{enqueue_signal, is_signal_observed};
 use crate::prelude::*;
@@ -10,30 +27,15 @@ use crate::termsize::signal_safe_termsize_invalidate_tty;
 use crate::topic_monitor::{self, Generation, GenerationsList, Topic};
 use crate::tty_handoff::signal_safe_mark_tty_invalid;
 use crate::wutil::fish_wcstoi;
-use atomos_aosh_common::{ScopeGuard, exit_without_destructors};
-use atomos_aosh_util::perror;
-use nix::errno::Errno;
-use nix::{
-    sys::signal::{SaFlags, SigAction, SigHandler, SigSet, SigmaskHow, sigprocmask},
-    unistd::getpid,
-};
-use std::{
-    mem::MaybeUninit,
-    num::NonZeroI32,
-    sync::{
-        LazyLock,
-        atomic::{AtomicI32, Ordering},
-    },
-};
 
 /// Store the "main" pid. This allows us to reliably determine if we are in a forked child.
 static MAIN_PID: AtomicI32 = AtomicI32::new(0);
 
 /// It's possible that we receive a signal after we have forked, but before we have reset the signal
-/// handlers (or even run the pthread_atfork calls). In that event we will do something dumb like
+/// handlers (or even run the `pthread_atfork` calls). In that event we will do something dumb like
 /// swallow SIGINT. Ensure that doesn't happen. Check if we are the main fish process; if not, reset
 /// and re-raise the signal. Return whether we re-raised the signal.
-fn reraise_if_forked_child(sig: i32) -> bool {
+fn reraise_if_forked_child(signal: i32) -> bool {
     // Don't use is_forked_child: it relies on atfork handlers which may have not yet run.
     if getpid().as_raw() == MAIN_PID.load(Ordering::Relaxed) {
         return false;
@@ -41,8 +43,8 @@ fn reraise_if_forked_child(sig: i32) -> bool {
 
     // Safety: signal() and raise() are async-signal-safe.
     unsafe {
-        libc::signal(sig, libc::SIG_DFL);
-        libc::raise(sig);
+        libc::signal(signal, libc::SIG_DFL);
+        libc::raise(signal);
     }
     true
 }
@@ -52,22 +54,22 @@ fn reraise_if_forked_child(sig: i32) -> bool {
 static CANCELLATION_SIGNAL: AtomicI32 = AtomicI32::new(0);
 
 /// Set the cancellation signal to zero.
-/// In generally this should only be done in interactive sessions.
+/// In general this should only be done in interactive sessions.
 pub fn signal_clear_cancel() {
     CANCELLATION_SIGNAL.store(0, Ordering::Relaxed);
 }
 
-/// Return the most recent cancellation signal received by the fish process.
+/// Return the most recent cancellation signal received by the Shell's process.
 /// Currently only SIGINT is considered a cancellation signal.
 /// This is thread safe.
 pub fn signal_check_cancel() -> i32 {
     CANCELLATION_SIGNAL.load(Ordering::Relaxed)
 }
 
-/// The single signal handler. By centralizing signal handling we ensure that we can never install
+/// The single signal handler. By centralising signal handling we ensure that we can never install
 /// the "wrong" signal handler (see fish-shell issue 5969).
 extern "C" fn fish_signal_handler(
-    sig: i32,
+    signal: i32,
     _info: *mut libc::siginfo_t,
     _context: *mut libc::c_void,
 ) {
@@ -75,18 +77,18 @@ extern "C" fn fish_signal_handler(
     let _restore_errno = ScopeGuard::new(Errno::last_raw(), Errno::set_raw);
 
     // Check if we are a forked child.
-    if reraise_if_forked_child(sig) {
+    if reraise_if_forked_child(signal) {
         return;
     }
 
     // Check if fish script cares about this.
-    let observed = is_signal_observed(sig);
+    let observed = is_signal_observed(signal);
     if observed {
-        enqueue_signal(sig);
+        enqueue_signal(signal);
     }
 
     // Do some signal-specific stuff.
-    match sig {
+    match signal {
         libc::SIGWINCH => {
             // Respond to a winch signal by telling the termsize container.
             signal_safe_termsize_invalidate_tty();
@@ -94,8 +96,8 @@ extern "C" fn fish_signal_handler(
         libc::SIGHUP | libc::SIGTERM => {
             // Exit unless the signal was trapped.
             if !observed {
-                signal_safe_reader_set_exit_signal(sig);
-                if sig == libc::SIGHUP {
+                signal_safe_reader_set_exit_signal(signal);
+                if signal == libc::SIGHUP {
                     signal_safe_mark_tty_invalid();
                 }
             }
@@ -113,20 +115,19 @@ extern "C" fn fish_signal_handler(
             // A child process stopped or exited.
             topic_monitor::principal().post(Topic::SigChld);
         }
-        libc::SIGALRM => {
-            // We have a sigalarm handler that does nothing. This is used in the signal torture
-            // test, to verify that we behave correctly when receiving lots of irrelevant signals.
-        }
+        // Nothing else to do; SIGALRM among them: we have a sigalarm handler that does
+        // nothing. This is used in the signal torture test, to verify that we behave correctly
+        // when receiving lots of irrelevant signals.
         _ => {}
     }
 }
 
-/// Set all signal handlers to SIG_DFL.
+/// Set all signal handlers to `SIG_DFL`.
 /// This is called after fork - it should be async signal safe.
 pub fn signal_reset_handlers() {
     let act = SigAction::new(SigHandler::SigDfl, SaFlags::empty(), SigSet::empty()).into();
 
-    for data in SIGNAL_TABLE.iter() {
+    for data in SIGNAL_TABLE {
         if data.signal == libc::SIGHUP && sighup_disposition() == libc::SIG_IGN {
             continue;
         }
@@ -137,9 +138,9 @@ pub fn signal_reset_handlers() {
 }
 
 // Wrapper around sigaction.
-fn sigaction(sig: i32, act: &libc::sigaction, oact: *mut libc::sigaction) -> libc::c_int {
+fn sigaction(signal: i32, act: &libc::sigaction, oact: *mut libc::sigaction) -> libc::c_int {
     // Note: historically many call sites have ignored return value of sigaction here.
-    unsafe { libc::sigaction(sig, act, oact) }
+    unsafe { libc::sigaction(signal, act, oact) }
 }
 
 fn sighup_disposition() -> libc::sighandler_t {
@@ -188,12 +189,13 @@ fn set_interactive_handlers() {
     sigaction(libc::SIGWINCH, &act, nullptr);
 }
 
-/// Set signal handlers to fish default handlers.
+/// Set signal handlers to the Shell's default handlers.
 pub fn signal_set_handlers(interactive: bool) {
+    use libc::SIG_IGN;
+
     // Mark our main pid.
     MAIN_PID.store(getpid().as_raw(), Ordering::Relaxed);
 
-    use libc::SIG_IGN;
     let nullptr = std::ptr::null_mut();
     let mut act: libc::sigaction = unsafe { std::mem::zeroed() };
 
@@ -227,28 +229,32 @@ pub fn signal_set_handlers(interactive: bool) {
     }
 }
 
+/// Sets the Shell's handlers once per process, as [`signal_set_handlers`]
+/// does, and the interactive ones once more where `interactive` asks for
+/// them: for the parts that need the handlers but may run before or after
+/// the program installed them.
 pub fn signal_set_handlers_once(interactive: bool) {
-    static NONINTER_ONCE: std::sync::Once = std::sync::Once::new();
-    NONINTER_ONCE.call_once(|| signal_set_handlers(false));
+    static NON_INTERACTIVE_ONCE: std::sync::Once = std::sync::Once::new();
+    NON_INTERACTIVE_ONCE.call_once(|| signal_set_handlers(false));
 
     if interactive {
-        static INTER_ONCE: std::sync::Once = std::sync::Once::new();
-        INTER_ONCE.call_once(set_interactive_handlers);
+        static INTERACTIVE_ONCE: std::sync::Once = std::sync::Once::new();
+        INTERACTIVE_ONCE.call_once(set_interactive_handlers);
     }
 }
 
 /// Mark that a signal is being handled.
-pub fn signal_handle(sig: RawSignal) {
-    let sig = sig.code();
+pub fn signal_handle(signal: RawSignal) {
+    let code = signal.code();
     let mut act: libc::sigaction = unsafe { std::mem::zeroed() };
 
     // These should always be handled.
-    if sig == libc::SIGINT
-        || sig == libc::SIGQUIT
-        || sig == libc::SIGTSTP
-        || sig == libc::SIGTTIN
-        || sig == libc::SIGTTOU
-        || sig == libc::SIGCHLD
+    if code == libc::SIGINT
+        || code == libc::SIGQUIT
+        || code == libc::SIGTSTP
+        || code == libc::SIGTTIN
+        || code == libc::SIGTTOU
+        || code == libc::SIGCHLD
     {
         return;
     }
@@ -257,16 +263,19 @@ pub fn signal_handle(sig: RawSignal) {
     unsafe { libc::sigemptyset(&mut act.sa_mask) };
     act.sa_flags = libc::SA_SIGINFO;
     act.sa_sigaction = fish_signal_handler as *const () as libc::sighandler_t;
-    sigaction(sig, &act, std::ptr::null_mut());
+    sigaction(code, &act, std::ptr::null_mut());
 }
 
+/// The signals a spawned child gets back at their default handling: every
+/// signal of the table, but SIGHUP where the Shell itself ignores it (as
+/// under `nohup`).
 pub static SIGNALS_TO_DEFAULT: LazyLock<libc::sigset_t> = LazyLock::new(|| {
     let mut set = MaybeUninit::uninit();
     unsafe { libc::sigemptyset(set.as_mut_ptr()) };
-    for data in SIGNAL_TABLE.iter() {
+    for data in SIGNAL_TABLE {
         // If SIGHUP is being ignored (e.g., because were were run via `nohup`) don't reset it.
         // We don't special case other signals because if they're being ignored that shouldn't
-        // affect processes we spawn. They should get the default behavior for those signals.
+        // affect processes we spawn. They should get the default behaviour for those signals.
         if data.signal == libc::SIGHUP && sighup_disposition() == libc::SIG_IGN {
             continue;
         }
@@ -276,46 +285,59 @@ pub static SIGNALS_TO_DEFAULT: LazyLock<libc::sigset_t> = LazyLock::new(|| {
 });
 
 /// Ensure we did not inherit any blocked signals. See fish-shell issue 3964.
+///
+/// # Panics
+///
+/// Never: setting the mask to the empty set fails only for a `how` the
+/// call does not know (EINVAL), and `SIG_SETMASK` is one it knows.
 pub fn signal_unblock_all() {
-    sigprocmask(SigmaskHow::SIG_SETMASK, Some(&SigSet::empty()), None).unwrap();
+    let Ok(()) = sigprocmask(SigmaskHow::SIG_SETMASK, Some(&SigSet::empty()), None) else {
+        panic!("sigprocmask(SIG_SETMASK) of the empty set fails only for an unknown `how`");
+    };
 }
 
-/// A Sigchecker can be used to check if a SIGINT (or SIGHUP) has been delivered.
+/// A `SigChecker` can be used to check if a SIGINT (or SIGHUP) has been delivered.
+#[derive(Debug)]
 pub struct SigChecker {
     topic: Topic,
-    r#gen: Generation,
+    generation: Generation,
 }
 
 impl SigChecker {
     /// Create a new checker for the given topic.
+    #[must_use]
     pub fn new(topic: Topic) -> Self {
-        let mut res = SigChecker { topic, r#gen: 0 };
+        let mut checker = SigChecker {
+            topic,
+            generation: 0,
+        };
         // Call check() to update our generation.
-        res.check();
-        res
+        checker.check();
+        checker
     }
 
     /// Create a new checker for SIGHUP and SIGINT.
+    #[must_use]
     pub fn new_sighupintterm() -> Self {
         Self::new(Topic::SigHupIntTerm)
     }
 
-    /// Check if a sigint has been delivered since the last call to check(), or since the detector
+    /// Check if a sigint has been delivered since the last call to `check()`, or since the detector
     /// was created.
     pub fn check(&mut self) -> bool {
-        let tm = topic_monitor::principal();
-        let r#gen = tm.generation_for_topic(self.topic);
-        let changed = self.r#gen != r#gen;
-        self.r#gen = r#gen;
+        let monitor = topic_monitor::principal();
+        let generation = monitor.generation_for_topic(self.topic);
+        let changed = self.generation != generation;
+        self.generation = generation;
         changed
     }
 
     /// Wait until a sigint is delivered.
     pub fn wait(&self) {
-        let tm = topic_monitor::principal();
-        let mut gens = GenerationsList::invalid();
-        gens.set(self.topic, self.r#gen);
-        tm.check(&mut gens, true /* wait */);
+        let monitor = topic_monitor::principal();
+        let mut generations = GenerationsList::invalid();
+        generations.set(self.topic, self.generation);
+        monitor.check(&mut generations, true /* wait */);
     }
 }
 
@@ -324,71 +346,55 @@ impl SigChecker {
 struct LookupEntry {
     signal: RawSignal,
     name: &'static wstr,
-    desc: &'static wstr,
+    description: &'static wstr,
 }
 
 impl LookupEntry {
-    const fn new(signal: i32, name: &'static wstr, desc: &'static wstr) -> Self {
+    const fn new(signal: i32, name: &'static wstr, description: &'static wstr) -> Self {
         Self {
             signal: RawSignal::new(signal),
             name,
-            desc,
+            description,
         }
     }
 }
 
-macro_rules! signal_entry {
-    ($name:ident, $desc:literal) => {
-        LookupEntry::new(libc::$name, L!(stringify!($name)), L!($desc))
-    };
-    ($name:ident, $desc:expr) => {
-        LookupEntry::new(libc::$name, L!(stringify!($name)), $desc)
-    };
-}
-
 // Lookup table used to convert between signal names and signal ids, etc.
 #[rustfmt::skip]
-const SIGNAL_TABLE : &[LookupEntry] = &[
-    signal_entry!(SIGHUP, "Terminal hung up"),
-    signal_entry!(SIGINT, "Quit request from job control (^C)"),
-    signal_entry!(SIGQUIT, "Quit request from job control with core dump (^\\)"),
-    signal_entry!(SIGILL, "Illegal instruction"),
-    signal_entry!(SIGTRAP, "Trace or breakpoint trap"),
-    signal_entry!(SIGABRT, "Abort"),
-    signal_entry!(SIGBUS, "Misaligned address error"),
-    signal_entry!(SIGFPE, "Floating point exception"),
-    signal_entry!(SIGKILL, "Forced quit"),
-    signal_entry!(SIGUSR1, "User defined signal 1"),
-    signal_entry!(SIGUSR2, "User defined signal 2"),
-    signal_entry!(SIGSEGV, "Address boundary error"),
-    signal_entry!(SIGPIPE, "Broken pipe"),
-    signal_entry!(SIGALRM, "Timer expired"),
-    signal_entry!(SIGTERM, "Polite quit request"),
-    signal_entry!(SIGCHLD, "Child process status changed"),
-    signal_entry!(SIGCONT, "Continue previously stopped process"),
-    signal_entry!(SIGSTOP, "Forced stop"),
-    signal_entry!(SIGTSTP, "Stop request from job control (^Z)"),
-    signal_entry!(SIGTTIN, "Stop from terminal input"),
-    signal_entry!(SIGTTOU, "Stop from terminal output"),
-    signal_entry!(SIGURG, "Urgent socket condition"),
-    signal_entry!(SIGXCPU, "CPU time limit exceeded"),
-    signal_entry!(SIGXFSZ, "File size limit exceeded"),
-    signal_entry!(SIGVTALRM, "Virtual timer expired"),
-    signal_entry!(SIGPROF, "Profiling timer expired"),
-    signal_entry!(SIGWINCH, "Window size change"),
-    signal_entry!(SIGIO, "I/O on asynchronous file descriptor is possible"),
-    signal_entry!(SIGSYS, "Bad system call"),
-    signal_entry!(SIGIOT, "Abort (Alias for SIGABRT)"),
-    signal_entry!(SIGSTKFLT, SIGSTKFLT_DESC),
-    signal_entry!(SIGPWR, SIGPWR_DESC),
-
-    // TODO: determine whether SIGWIND is defined on any platform.
-    //signal_entry!(SIGWIND, "Window size change"),
+const SIGNAL_TABLE: &[LookupEntry] = &[
+    LookupEntry::new(libc::SIGHUP, L!("SIGHUP"), L!("Terminal hung up")),
+    LookupEntry::new(libc::SIGINT, L!("SIGINT"), L!("Quit request from job control (^C)")),
+    LookupEntry::new(libc::SIGQUIT, L!("SIGQUIT"), L!("Quit request from job control with core dump (^\\)")),
+    LookupEntry::new(libc::SIGILL, L!("SIGILL"), L!("Illegal instruction")),
+    LookupEntry::new(libc::SIGTRAP, L!("SIGTRAP"), L!("Trace or breakpoint trap")),
+    LookupEntry::new(libc::SIGABRT, L!("SIGABRT"), L!("Abort")),
+    LookupEntry::new(libc::SIGBUS, L!("SIGBUS"), L!("Misaligned address error")),
+    LookupEntry::new(libc::SIGFPE, L!("SIGFPE"), L!("Floating point exception")),
+    LookupEntry::new(libc::SIGKILL, L!("SIGKILL"), L!("Forced quit")),
+    LookupEntry::new(libc::SIGUSR1, L!("SIGUSR1"), L!("User defined signal 1")),
+    LookupEntry::new(libc::SIGUSR2, L!("SIGUSR2"), L!("User defined signal 2")),
+    LookupEntry::new(libc::SIGSEGV, L!("SIGSEGV"), L!("Address boundary error")),
+    LookupEntry::new(libc::SIGPIPE, L!("SIGPIPE"), L!("Broken pipe")),
+    LookupEntry::new(libc::SIGALRM, L!("SIGALRM"), L!("Timer expired")),
+    LookupEntry::new(libc::SIGTERM, L!("SIGTERM"), L!("Polite quit request")),
+    LookupEntry::new(libc::SIGCHLD, L!("SIGCHLD"), L!("Child process status changed")),
+    LookupEntry::new(libc::SIGCONT, L!("SIGCONT"), L!("Continue previously stopped process")),
+    LookupEntry::new(libc::SIGSTOP, L!("SIGSTOP"), L!("Forced stop")),
+    LookupEntry::new(libc::SIGTSTP, L!("SIGTSTP"), L!("Stop request from job control (^Z)")),
+    LookupEntry::new(libc::SIGTTIN, L!("SIGTTIN"), L!("Stop from terminal input")),
+    LookupEntry::new(libc::SIGTTOU, L!("SIGTTOU"), L!("Stop from terminal output")),
+    LookupEntry::new(libc::SIGURG, L!("SIGURG"), L!("Urgent socket condition")),
+    LookupEntry::new(libc::SIGXCPU, L!("SIGXCPU"), L!("CPU time limit exceeded")),
+    LookupEntry::new(libc::SIGXFSZ, L!("SIGXFSZ"), L!("File size limit exceeded")),
+    LookupEntry::new(libc::SIGVTALRM, L!("SIGVTALRM"), L!("Virtual timer expired")),
+    LookupEntry::new(libc::SIGPROF, L!("SIGPROF"), L!("Profiling timer expired")),
+    LookupEntry::new(libc::SIGWINCH, L!("SIGWINCH"), L!("Window size change")),
+    LookupEntry::new(libc::SIGIO, L!("SIGIO"), L!("I/O on asynchronous file descriptor is possible")),
+    LookupEntry::new(libc::SIGSYS, L!("SIGSYS"), L!("Bad system call")),
+    LookupEntry::new(libc::SIGIOT, L!("SIGIOT"), L!("Abort (Alias for SIGABRT)")),
+    LookupEntry::new(libc::SIGSTKFLT, L!("SIGSTKFLT"), L!("Stack fault")),
+    LookupEntry::new(libc::SIGPWR, L!("SIGPWR"), L!("Power failure")),
 ];
-
-const SIGSTKFLT_DESC: &wstr = L!("Stack fault");
-
-const SIGPWR_DESC: &wstr = L!("Power failure");
 
 // Return true if two strings are equal, ignoring ASCII case.
 fn equals_ascii_icase(left: &wstr, right: &wstr) -> bool {
@@ -403,7 +409,7 @@ fn equals_ascii_icase(left: &wstr, right: &wstr) -> bool {
     true
 }
 
-/// Test if \c name is a string describing the signal named \c canonical.
+/// Test if `name` is a string describing the signal named `canonical`.
 fn match_signal_name(canonical: &wstr, mut name: &wstr) -> bool {
     // Skip the "SIG" prefix if it exists.
     if name.char_count() >= 3 && equals_ascii_icase(name.slice_to(3), L!("sig")) {
@@ -412,72 +418,89 @@ fn match_signal_name(canonical: &wstr, mut name: &wstr) -> bool {
     equals_ascii_icase(canonical.slice_from(3), name)
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// Why a text could not be read as a signal ([`RawSignal::read`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// The text names no signal of the table, with or without its `SIG`,
+    /// and is no positive number.
+    #[error(
+        "the text names no signal: no signal's name, with or without its SIG, and no positive number"
+    )]
+    Unknown,
+}
+
 /// A wrapper around the system signal code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RawSignal(NonZeroI32);
 
 impl RawSignal {
-    /// Creates a new `RawSignal` to represent the passed system signal code `sig`.
-    /// Panics if `sig` is zero.
-    pub const fn new(sig: i32) -> Self {
-        match NonZeroI32::new(sig) {
-            None => panic!("Invalid zero signal value!"),
-            Some(result) => RawSignal(result),
+    /// Creates a new `RawSignal` to represent the passed system signal code `code`.
+    ///
+    /// # Panics
+    ///
+    /// If `code` is zero, which is no signal: every caller hands a signal's
+    /// constant or a number it has checked.
+    #[must_use]
+    pub const fn new(code: i32) -> Self {
+        match NonZeroI32::new(code) {
+            None => panic!("a signal's number is never zero"),
+            Some(code) => RawSignal(code),
         }
     }
 
-    /// Return the LookupEntry for ourself.
-    fn get_lookup_entry(&self) -> Option<&'static LookupEntry> {
+    /// Return the `LookupEntry` for ourself.
+    fn get_lookup_entry(self) -> Option<&'static LookupEntry> {
         SIGNAL_TABLE
             .iter()
             .find(|entry| entry.signal == self.code())
     }
 
-    /// Get string representation of a signal.
-    /// Previously sig2wcs().
+    /// The signal's name as its constant is written (`SIGINT`), or `Unknown`
+    /// for a number the table does not hold.
+    #[must_use]
     pub fn name(&self) -> &'static wstr {
-        match self.get_lookup_entry() {
-            Some(entry) => entry.name,
-            None => L!("Unknown"),
-        }
+        self.get_lookup_entry()
+            .map_or(L!("Unknown"), |entry| entry.name)
     }
 
-    /// Returns a description of the specified signal.
-    /// Previously signal_get_desc().
+    /// A description of the signal for a person, or `Unknown` for a number
+    /// the table does not hold.
+    #[must_use]
     pub fn desc(&self) -> &'static wstr {
-        match self.get_lookup_entry() {
-            Some(entry) => entry.desc,
-            None => L!("Unknown"),
-        }
+        self.get_lookup_entry()
+            .map_or(L!("Unknown"), |entry| entry.description)
     }
 
+    /// The signal's number, as the system calls take it.
+    #[must_use]
     pub fn code(&self) -> i32 {
         self.0.into()
     }
-    /// Parses a string into the equivalent [`RawSignal`] sharing the same name.
-    /// Accepts both `SIGABC` and `ABC` to match against `Signal::SIGABC`. If the signal name is not
-    /// recognized, `None` is returned.
-    /// This also accepts integer codes via fish_wcstoi().
-    /// Previously sig2wcs().
-    pub fn parse(name: &wstr) -> Option<RawSignal> {
-        for entry in SIGNAL_TABLE.iter() {
-            if match_signal_name(entry.name, name) {
-                return Some(entry.signal);
-            }
-        }
 
-        if let Ok(num) = fish_wcstoi(name) {
-            if num > 0 {
-                return Some(RawSignal::new(num));
-            }
+    /// Reads the signal `name` names: its constant's name with or without
+    /// `SIG`, in any case of ASCII letters (`SIGINT`, `int`), or its number,
+    /// which must be positive.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unknown`] where `name` is neither.
+    pub fn read(name: &wstr) -> Result<RawSignal, Error> {
+        if let Some(entry) = SIGNAL_TABLE
+            .iter()
+            .find(|entry| match_signal_name(entry.name, name))
+        {
+            return Ok(entry.signal);
         }
-        None
+        match fish_wcstoi(name) {
+            Ok(number) if number > 0 => Ok(RawSignal::new(number)),
+            _ => Err(Error::Unknown),
+        }
     }
 }
 
-// Allow signals to be compared against i32.
+/// A signal is its number: compared with a number the system gives, such as
+/// a constant of `libc`.
 impl PartialEq<i32> for RawSignal {
-    // TODO
     fn eq(&self, other: &i32) -> bool {
         self.code() == *other
     }
@@ -489,12 +512,6 @@ impl From<RawSignal> for i32 {
     }
 }
 
-impl From<RawSignal> for usize {
-    fn from(value: RawSignal) -> Self {
-        usize::try_from(value.code()).unwrap()
-    }
-}
-
 impl From<RawSignal> for NonZeroI32 {
     fn from(value: RawSignal) -> Self {
         value.0
@@ -503,31 +520,44 @@ impl From<RawSignal> for NonZeroI32 {
 
 #[cfg(test)]
 mod tests {
-    use super::RawSignal;
+    use super::{Error, RawSignal};
     use crate::prelude::*;
 
     #[test]
-    fn test_signal_name() {
-        let sig = RawSignal::new(libc::SIGINT);
-        assert_eq!(sig.name(), "SIGINT");
+    fn a_signal_is_named_as_its_constant_is_written() {
+        let signal = RawSignal::new(libc::SIGINT);
+        assert_eq!(signal.name(), "SIGINT");
     }
 
     #[rustfmt::skip]
     #[test]
-    fn test_signal_parse() {
-        assert_eq!(RawSignal::parse(L!("SIGHUP")), Some(RawSignal::new(libc::SIGHUP)));
-        assert_eq!(RawSignal::parse(L!("sigwinch")), Some(RawSignal::new(libc::SIGWINCH)));
-        assert_eq!(RawSignal::parse(L!("TSTP")), Some(RawSignal::new(libc::SIGTSTP)));
-        assert_eq!(RawSignal::parse(L!("TstP")), Some(RawSignal::new(libc::SIGTSTP)));
-        assert_eq!(RawSignal::parse(L!("sigCONT")), Some(RawSignal::new(libc::SIGCONT)));
-        assert_eq!(RawSignal::parse(L!("SIGFOO")), None);
-        assert_eq!(RawSignal::parse(L!("")), None);
-        assert_eq!(RawSignal::parse(L!("SIG")), None);
-        assert_eq!(RawSignal::parse(L!("سلام")), None);
+    fn a_signal_is_read_by_its_name_in_any_case_with_or_without_sig_or_by_its_positive_number() {
+        assert_eq!(RawSignal::read(L!("SIGHUP")), Ok(RawSignal::new(libc::SIGHUP)));
+        assert_eq!(RawSignal::read(L!("sigwinch")), Ok(RawSignal::new(libc::SIGWINCH)));
+        assert_eq!(RawSignal::read(L!("TSTP")), Ok(RawSignal::new(libc::SIGTSTP)));
+        assert_eq!(RawSignal::read(L!("TstP")), Ok(RawSignal::new(libc::SIGTSTP)));
+        assert_eq!(RawSignal::read(L!("sigCONT")), Ok(RawSignal::new(libc::SIGCONT)));
+        assert_eq!(RawSignal::read(L!("SIGFOO")), Err(Error::Unknown));
+        assert_eq!(RawSignal::read(L!("")), Err(Error::Unknown));
+        assert_eq!(RawSignal::read(L!("SIG")), Err(Error::Unknown));
+        // A word of another script than the Latin, here Arabic.
+        assert_eq!(RawSignal::read(L!("\u{633}\u{644}\u{627}\u{645}")), Err(Error::Unknown));
 
-        assert_eq!(RawSignal::parse(&libc::SIGINT.to_wstring()), Some(RawSignal::new(libc::SIGINT)));
-        assert_eq!(RawSignal::parse(L!("0")), None);
-        assert_eq!(RawSignal::parse(L!("-0")), None);
-        assert_eq!(RawSignal::parse(L!("-1")), None);
+        assert_eq!(RawSignal::read(&libc::SIGINT.to_wstring()), Ok(RawSignal::new(libc::SIGINT)));
+        assert_eq!(RawSignal::read(L!("0")), Err(Error::Unknown));
+        assert_eq!(RawSignal::read(L!("-0")), Err(Error::Unknown));
+        assert_eq!(RawSignal::read(L!("-1")), Err(Error::Unknown));
+    }
+
+    /// Verifies: REQ-SHELL-494. Technique: partition. Oracle: specification.
+    ///
+    /// A text that names no signal is refused by an error whose message says so.
+    #[test]
+    fn a_text_that_names_no_signal_is_refused_with_a_message_saying_so() {
+        let refusal = RawSignal::read(L!("SIGFOO")).expect_err("SIGFOO names no signal");
+        assert_eq!(
+            refusal.to_string(),
+            "the text names no signal: no signal's name, with or without its SIG, and no positive number"
+        );
     }
 }
