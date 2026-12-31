@@ -43,10 +43,11 @@
 
 use std::collections::BTreeSet;
 
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::visit::{self, Visit};
 
 use crate::listed::Listed;
-use crate::obsolete::inventory::{documentation, in_tokens, traced};
+use crate::obsolete::inventory::traced;
 use crate::syntax;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -124,10 +125,71 @@ impl<'ast> Visit<'ast> for Traced<'_> {
     }
 
     fn visit_macro(&mut self, invoked: &'ast syn::Macro) {
-        for (_, documentation, _) in in_tokens(invoked.tokens.clone()) {
+        for documentation in tests_documented_in(invoked.tokens.clone()) {
             self.trace(&documentation);
         }
     }
+}
+
+/// The documentation `attributes` hold, its lines joined.
+fn documentation(attributes: &[syn::Attribute]) -> String {
+    attributes
+        .iter()
+        .filter_map(|attribute| match &attribute.meta {
+            syn::Meta::NameValue(pair) if pair.path.is_ident("doc") => match &pair.value {
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(text),
+                    ..
+                }) => Some(text.value()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The documentation of each test a macro's body `tokens` holds -- each
+/// function after a `#[test]` attribute -- as written before it there
+/// (`///`, which the body holds as `#[doc = "..."]`), its lines joined.
+fn tests_documented_in(tokens: TokenStream) -> Vec<String> {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut found = Vec::new();
+    let mut test = false;
+    let mut documentation = Vec::new();
+    let mut at = 0;
+    while at < tokens.len() {
+        match &tokens[at] {
+            TokenTree::Punct(punct) if punct.as_char() == '#' => {
+                if let Some(TokenTree::Group(group)) = tokens.get(at + 1)
+                    && group.delimiter() == Delimiter::Bracket
+                {
+                    let body: Vec<TokenTree> = group.stream().into_iter().collect();
+                    match body.as_slice() {
+                        [TokenTree::Ident(word)] if word == "test" => test = true,
+                        [TokenTree::Ident(word), TokenTree::Punct(equals), value]
+                            if word == "doc" && equals.as_char() == '=' =>
+                        {
+                            documentation.extend(syntax::string_value_of(value));
+                        }
+                        _ => {}
+                    }
+                    at += 2;
+                    continue;
+                }
+            }
+            TokenTree::Ident(word) if word == "fn" => {
+                if test && matches!(tokens.get(at + 1), Some(TokenTree::Ident(_))) {
+                    found.push(documentation.join("\n"));
+                }
+                test = false;
+                documentation.clear();
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    found
 }
 
 /// Every requirement owed a test of fault injection that no test traces
