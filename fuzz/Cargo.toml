@@ -518,6 +518,8 @@ atomos-portal = { path = "../crates/atomos-portal" }
 # pcap's format, each frame walked (`read_capture`).
 atomos-packet = { path = "../crates/atomos-packet" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
+# OVMF's variable store (`read_variables`) and a recorded disk's log in
+# the dm-log-writes format (`read_write_log`, roadmap M0.136).
 atomos-qemu = { path = "../crates/atomos-qemu" }
 # The time service's steering messages (`read_steer_message`), a
 # resolver's answer to its query with checking disabled
@@ -1605,6 +1607,10 @@ path = "targets/read_project.rs"
 [[bin]]
 name = "read_variables"
 path = "targets/read_variables.rs"
+
+[[bin]]
+name = "read_write_log"
+path = "targets/read_write_log.rs"
 
 [[bin]]
 name = "read_load_option"

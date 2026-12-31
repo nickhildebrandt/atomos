@@ -546,6 +546,123 @@ fn every_kind_of_disk_is_told_on_its_bus_in_its_place_by_structured_options() {
     );
 }
 
+/// Verifies: REQ-TEST-90. Technique: partition (each format beneath the
+/// recorder, each bus that records faithfully, a 4Kn disk). Oracle:
+/// QEMU's `BlockdevOptionsBlklogwrites` (its QMP reference, QEMU 10.0.13):
+/// `file` the recorded node, `log` the log's, `log-sector-size` the
+/// granularity of offsets and sizes, `log-super-update-interval` the
+/// writes after which the superblock is written -- and the block layer's
+/// `discard`, which drops a discard above a node not opened `unmap`; and
+/// a virtio device's `request-merging`, off beneath the recorder, whose
+/// entry would carry a merged request past the host's most I/O vectors.
+#[test]
+fn a_recorded_disk_is_written_through_blklogwrites_its_log_in_its_own_sectors() {
+    let recorded = |file: &str, bus: Bus, log: &str| Disk {
+        written: Written::Recorded {
+            log: PathBuf::from(log),
+        },
+        ..disk(file, bus)
+    };
+    let machine = Machine {
+        disks: vec![
+            Disk {
+                format: Format::Qcow2,
+                ..recorded("/run/m/file.qcow2", Bus::Virtio, "/run/m/disk,0.log")
+            },
+            Disk {
+                serial: Some(serial("ATOMOS-USB-1")),
+                ..recorded("/run/m/stick.raw", Bus::Usb, "/run/m/stick.log")
+            },
+            Disk {
+                block: 4096,
+                physical: 4096,
+                ..recorded(
+                    "/run/m/member.raw",
+                    Bus::Scsi { wwn: None },
+                    "/run/m/member.log",
+                )
+            },
+            Disk {
+                format: Format::Directory,
+                ..recorded("/run/m/esp", Bus::Virtio, "/run/m/esp.log")
+            },
+        ],
+        ..bare()
+    };
+    let told = told(&machine);
+    for expected in [
+        // The format's node beneath the recorder, its file beneath that:
+        // a path's own `file.` and comma left as they are.
+        "-drive if=none,id=disk0,driver=blklogwrites,discard=unmap,file.driver=qcow2,\
+         file.file.driver=file,file.file.filename=/run/m/file.qcow2,log.driver=file,\
+         log.filename=/run/m/disk,,0.log,log-sector-size=512,log-super-update-interval=1 \
+         -device virtio-blk-pci,drive=disk0,addr=0x02,request-merging=off",
+        "-drive if=none,id=disk1,driver=blklogwrites,discard=unmap,file.driver=raw,\
+         file.file.driver=file,file.file.filename=/run/m/stick.raw,log.driver=file,\
+         log.filename=/run/m/stick.log,log-sector-size=512,log-super-update-interval=1 \
+         -device usb-storage,drive=disk1,bus=usb.0,port=1,serial=ATOMOS-USB-1",
+        // Logged in the sectors the disk answers in.
+        "-drive if=none,id=disk2,driver=blklogwrites,discard=unmap,file.driver=raw,\
+         file.file.driver=file,file.file.filename=/run/m/member.raw,log.driver=file,\
+         log.filename=/run/m/member.log,log-sector-size=4096,log-super-update-interval=1 \
+         -device virtio-scsi-pci,id=scsi2,addr=0x03 -device scsi-hd,drive=disk2,\
+         bus=scsi2.0,logical_block_size=4096,physical_block_size=4096",
+        // A directory written back beneath it, as a kept one is.
+        "-drive if=none,id=disk3,driver=blklogwrites,discard=unmap,file.driver=raw,\
+         file.file.driver=vvfat,file.file.dir=/run/m/esp,file.file.rw=on,log.driver=file,\
+         log.filename=/run/m/esp.log,log-sector-size=512,log-super-update-interval=1 \
+         -device virtio-blk-pci,drive=disk3,addr=0x04,request-merging=off",
+    ] {
+        assert!(told.contains(expected), "{expected}\nin {told}");
+    }
+}
+
+/// Verifies: REQ-TEST-90. Technique: partition (every bus). Oracle: the
+/// measurement of roadmap M0.136 on QEMU 10.0.13 (a guest's write with
+/// Force Unit Access reached the block layer from SATA and `NVMe` as a
+/// plain write with no flush after it, from SCSI as a write and a flush,
+/// and virtio and USB offered the guest none).
+#[test]
+fn a_disk_is_recorded_on_virtio_usb_and_scsi_and_refused_on_sata_and_nvme() {
+    for bus in [Bus::Virtio, Bus::Usb, Bus::Scsi { wwn: None }] {
+        let machine = Machine {
+            disks: vec![Disk {
+                written: Written::Recorded {
+                    log: PathBuf::from("/run/m/disk.log"),
+                },
+                serial: Some(serial("ATOMOS-1")),
+                ..disk("/run/m/disk", bus)
+            }],
+            ..bare()
+        };
+        assert!(machine.arguments().is_ok(), "{bus:?}");
+    }
+    for bus in [Bus::Sata, Bus::Nvme] {
+        let machine = Machine {
+            disks: vec![
+                disk("/run/m/kept", Bus::Virtio),
+                Disk {
+                    written: Written::Recorded {
+                        log: PathBuf::from("/run/m/disk.log"),
+                    },
+                    serial: Some(serial("ATOMOS-1")),
+                    ..disk("/run/m/disk", bus)
+                },
+            ],
+            ..bare()
+        };
+        let refused = machine.arguments().expect_err("its FUA dropped");
+        assert_eq!(refused, Error::RecordedUnfaithfully { disk: 1, bus });
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "disk 1 is recorded on {bus:?}, whose device in QEMU drops a write's Force Unit \
+                 Access before its record: record it on virtio, USB or SCSI"
+            )
+        );
+    }
+}
+
 #[test]
 fn the_disks_go_first_in_their_order_and_the_cards_after_them() {
     let machine = Machine {

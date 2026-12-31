@@ -596,6 +596,47 @@ pub fn overlay_from_reader<'r, R: Read + Seek + 'r, B: Read + Seek + 'r>(
     on_the_disk(Format::Qcow2, &mut disk).map_err(|why| unreadable(path, why))
 }
 
+/// The disk the file at `path` holds -- a raw disk, or a qcow2 read through
+/// its tables -- written into `out` as the disk a guest reads, byte for
+/// byte: raw, sparse, each piece that holds anything where it goes and the
+/// file given the disk's length (roadmap M0.136: the disk a crash test
+/// records, as it was when the record began, which the record is replayed
+/// onto). The disk's bytes.
+///
+/// # Errors
+///
+/// As [`image`]: a file that cannot be read, or a UKI, which is no disk;
+/// and `out` that cannot be made or written.
+pub fn raw(path: &Path, out: &Path) -> Result<u64, Error> {
+    /// The bytes read and written at a time: a qcow2's largest cluster.
+    const PIECE: usize = 2 << 20;
+    let (file, length) = opened(path)?;
+    let Held::Disk(_, mut disk) = held(file, length, path)? else {
+        return Err(unreadable(path, Unreadable::Unpartitioned));
+    };
+    let written = |source| Error::Io {
+        path: out.to_owned(),
+        source,
+    };
+    let raw = std::fs::File::create(out).map_err(written)?;
+    let size = disk.size();
+    raw.set_len(size).map_err(written)?;
+    let mut piece = vec![0; PIECE];
+    let mut at = 0;
+    while at < size {
+        let take = usize::try_from(size - at).map_or(PIECE, |left| left.min(PIECE));
+        let piece = &mut piece[..take];
+        disk.read_at(at, piece)
+            .map_err(|why| unreadable(path, why))?;
+        if piece.iter().any(|&byte| byte != 0) {
+            std::os::unix::fs::FileExt::write_all_at(&raw, piece, at).map_err(written)?;
+        }
+        at += take as u64;
+    }
+    raw.sync_all().map_err(written)?;
+    Ok(size)
+}
+
 /// The logical sector the disk at `path` is laid out in: where its
 /// partition table's header is, at the second sector of 512 bytes or of
 /// 4096 -- what a hypervisor is to present the disk in, for its firmware to
@@ -1486,6 +1527,74 @@ mod tests {
         // A cluster flagged as zeroes, though it names one that is not, and
         // a cluster the file does not hold.
         assert_eq!(read(2 * 512, 1024), [0; 1024]);
+    }
+
+    /// Verifies: REQ-TEST-90. Technique: partition (a qcow2 whose clusters
+    /// lie in two tables, a cluster of zeroes, one not held; a raw disk; a
+    /// UKI). Oracle: the guest's reading of each disk through
+    /// [`Disk::read_at`], byte for byte, and the raw file sparse where it
+    /// reads as zeroes.
+    #[test]
+    fn a_disk_is_written_raw_as_a_guest_reads_it_and_sparse_where_it_holds_nothing() {
+        use std::os::unix::fs::MetadataExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let qcow2 = directory.path().join("disk.qcow2");
+        std::fs::write(&qcow2, tabled()).expect("written");
+        let raw = directory.path().join("disk.raw");
+        let size = super::raw(&qcow2, &raw).expect("written raw");
+        let mut disk = Qcow2::open(Cursor::new(tabled()), None).expect("opened");
+        assert_eq!(size, disk.size());
+        let mut guest = vec![0u8; usize::try_from(size).expect("small")];
+        disk.read_at(0, &mut guest).expect("read");
+        assert_eq!(std::fs::read(&raw).expect("read"), guest);
+        // A raw disk, written raw again: itself.
+        let again = directory.path().join("again.raw");
+        assert_eq!(super::raw(&raw, &again).expect("written raw"), size);
+        assert_eq!(std::fs::read(&again).expect("read"), guest);
+        // Sparse: a disk of nothing holds no block of the file system's.
+        let nothing = directory.path().join("nothing.raw");
+        std::fs::File::create(&nothing)
+            .and_then(|file| file.set_len(64 << 20))
+            .expect("a raw disk of nothing");
+        let empty = directory.path().join("empty.raw");
+        assert_eq!(super::raw(&nothing, &empty).expect("written raw"), 64 << 20);
+        let held = std::fs::metadata(&empty).expect("its metadata");
+        assert_eq!((held.len(), held.blocks()), (64 << 20, 0));
+        // A UKI is no disk.
+        let uki = directory.path().join("image.efi");
+        std::fs::write(&uki, b"MZ a UKI").expect("written");
+        let refused = super::raw(&uki, &directory.path().join("uki.raw")).expect_err("no disk");
+        assert!(
+            matches!(
+                refused,
+                super::Error::Unreadable {
+                    why: Unreadable::Unpartitioned,
+                    ..
+                }
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // An output that cannot be made.
+        let unmade =
+            super::raw(&raw, &directory.path().join("absent/disk.raw")).expect_err("no directory");
+        assert!(
+            matches!(unmade, super::Error::Io { .. }),
+            "{}",
+            atomos_error::said(&unmade)
+        );
+        // A disk whose table names a cluster past the file's end: refused
+        // where its read fails, never written as if it read.
+        let mut cut = tabled();
+        put(&mut cut, 2 * CLUSTER + 24, 100 * 512);
+        let broken = directory.path().join("broken.qcow2");
+        std::fs::write(&broken, cut).expect("written");
+        let unread = super::raw(&broken, &directory.path().join("broken.raw")).expect_err("unread");
+        assert!(
+            matches!(unread, super::Error::Unreadable { .. }),
+            "{}",
+            atomos_error::said(&unread)
+        );
     }
 
     /// A qcow2 of `version` over another file, of 512-byte clusters and no

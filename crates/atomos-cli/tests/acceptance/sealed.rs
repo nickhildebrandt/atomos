@@ -205,6 +205,25 @@ pub(crate) fn sealed_started_from(
     firmware: &qemu::Firmware,
     reboot: machine::Reboot,
 ) -> Started {
+    sealed_started_on(
+        &machine::Disk {
+            block: Size::Bytes512.block(),
+            ..booted_from(disk)
+        },
+        at,
+        firmware,
+        reboot,
+    )
+}
+
+/// [`sealed_started_from`], its disk `disk` as described: a disk recorded
+/// (roadmap M0.136).
+pub(crate) fn sealed_started_on(
+    disk: &machine::Disk,
+    at: &Path,
+    firmware: &qemu::Firmware,
+    reboot: machine::Reboot,
+) -> Started {
     let (vault, own) = its_own(at, &FLIPPED);
     let staged = super::building::staged_unlock_key(&at.join("setup.credential"), &vault, &own);
     let (machine, port) = with_the_receiver_forwarded(|network| {
@@ -212,10 +231,7 @@ pub(crate) fn sealed_started_from(
             firmware,
             at,
             &machine::Machine {
-                disks: vec![machine::Disk {
-                    block: Size::Bytes512.block(),
-                    ..booted_from(disk)
-                }],
+                disks: vec![disk.clone()],
                 cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
                 credentials: vec![staged.clone()],
                 reboot,

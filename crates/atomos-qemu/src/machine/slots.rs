@@ -7,7 +7,7 @@
 
 use super::{
     BLOCK, Bus, DISPLAY_SLOT, Disk, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine,
-    SATA_PORTS, Sound, USB_PORTS,
+    SATA_PORTS, Sound, USB_PORTS, Written,
 };
 
 /// A device of a machine that takes a slot, as an error names it.
@@ -201,14 +201,16 @@ impl Machine {
 }
 
 /// Whether the disk at `index` can be given to QEMU at all, wherever it
-/// goes: an `NVMe` disk has a serial, and its sectors, logical and
-/// physical, are sizes QEMU takes.
+/// goes: an `NVMe` disk has a serial, its sectors, logical and physical,
+/// are sizes QEMU takes, and a recorded one is on a bus whose device hands
+/// the block layer what the guest made durable.
 ///
 /// # Errors
 ///
 /// An `NVMe` disk without a serial; a logical block that is no power of
 /// two from 512 bytes to 32 KiB, or a physical one past 32 KiB; a SATA
-/// disk or a directory of other sectors than 512 bytes.
+/// disk or a directory of other sectors than 512 bytes; a recorded disk on
+/// SATA or `NVMe`.
 fn fitting(index: usize, disk: &Disk) -> Result<(), Error> {
     if disk.bus == Bus::Nvme && disk.serial.is_none() {
         return Err(Error::Unnumbered { disk: index });
@@ -229,6 +231,13 @@ fn fitting(index: usize, disk: &Disk) -> Result<(), Error> {
     }
     if disk.format == Format::Directory && block != BLOCK {
         return Err(Error::DirectorySectors { disk: index, block });
+    }
+    if matches!(disk.written, Written::Recorded { .. }) && matches!(disk.bus, Bus::Sata | Bus::Nvme)
+    {
+        return Err(Error::RecordedUnfaithfully {
+            disk: index,
+            bus: disk.bus,
+        });
     }
     Ok(())
 }

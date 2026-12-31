@@ -639,7 +639,8 @@ impl Machine {
     /// ([`crate::run::cleared`]), as its TPM's emulator's is: nothing of
     /// the test's own -- `ATOMOS_BLESS` among it -- reaches the machine or
     /// what it draws. A machine described as held
-    /// ([`Start::Held`]) has every device made and nothing run. A machine
+    /// ([`Start::Held`]) has every device made and nothing run. A recorded
+    /// disk's log ([`Written::Recorded`]) is made empty. A machine
     /// with monitors ([`machine::Monitors`]) has their bus served first,
     /// and each monitor told its virtio GPU once QEMU has joined it, before
     /// the machine runs. In a
@@ -657,6 +658,13 @@ impl Machine {
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
         std::fs::copy(&firmware.variables, &described.variables)
             .expect("the firmware variables are readable");
+        // Each recorded disk's log made empty: QEMU's file driver opens a
+        // file that is there, and this start's record is the log's whole.
+        for disk in &described.disks {
+            if let Written::Recorded { log } = &disk.written {
+                std::fs::File::create(log).expect("a writable workspace");
+            }
+        }
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
         }

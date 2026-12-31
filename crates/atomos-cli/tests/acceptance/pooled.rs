@@ -36,6 +36,8 @@ use super::stop_ends::{Ended, UnitStop};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
+pub(crate) use binding::changes_its_pool_whole_at_any_flush;
+
 #[path = "pooled_asked_again.rs"]
 pub(crate) mod asked_again;
 #[path = "pooled_binding.rs"]
