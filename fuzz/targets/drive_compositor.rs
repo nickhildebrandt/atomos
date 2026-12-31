@@ -69,7 +69,7 @@
 //! | 0 | a request | a byte choosing the object among those held, a byte choosing the opcode, then each argument |
 //! | 1 | the compositor dispatches, sends what it has, and the client reads it | |
 //! | 2 | a global bound | a byte choosing it among those announced, a byte its version |
-//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the input method, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
+//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the clipboard history, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
 //!
 //! A request's upper bits make it wrong where the wire's decoder must
 //! refuse it -- the wire's malformed, missing-descriptor, short-size and
@@ -129,11 +129,9 @@ use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{
     self, AtomosDesktopShellV1,
 };
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
-use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
-use atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::wayland::server::{
     wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_output::WlOutput,
     wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
@@ -234,8 +232,6 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         XdgToplevelTagManagerV1::interface(),
         XdgSessionManagerV1::interface(),
         ZwpTextInputManagerV3::interface(),
-        ZwpInputMethodManagerV2::interface(),
-        ZwpVirtualKeyboardManagerV1::interface(),
         ExtSessionLockManagerV1::interface(),
         AtomosDesktopShellV1::interface(),
         AtomosKeysV1::interface(),
@@ -247,12 +243,14 @@ fn bindable(name: &str) -> Option<&'static Interface> {
 /// How a client connects, by bits 2 to 5 of its instruction, counted
 /// round the table: of the public socket, or in a role whose privileged
 /// globals it is shown (the launcher's security contexts are
-/// `drive_security_context`'s), or in the protected dialog's, which the
-/// login daemon's connection is served in (the target inserts it as the
-/// session inserts such a connection).
+/// `drive_security_context`'s, the clipboard history's data-control and
+/// history `drive_data_control`'s: announced to it here, and not bound),
+/// or in the protected dialog's, which the login daemon's connection is
+/// served in (the target inserts it as the session inserts such a
+/// connection).
 const ROLES: [Option<ShellRole>; 10] = [
     None,
-    Some(ShellRole::InputMethod),
+    Some(ShellRole::ClipboardHistory),
     Some(ShellRole::Panel),
     Some(ShellRole::Overview),
     Some(ShellRole::Switcher),
@@ -429,7 +427,6 @@ impl Driven {
                 ShellRole::Lock
                 | ShellRole::Greeter
                 | ShellRole::Launcher
-                | ShellRole::InputMethod
                 | ShellRole::ClipboardHistory,
             )
             | None => None,

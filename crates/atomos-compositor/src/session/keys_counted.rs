@@ -4,8 +4,8 @@
 //! line asks for it (`--count-keys`), which a test image's drop-in alone
 //! gives, the session counts every press and release of a key it read from
 //! the seat's keyboards, and says it with every one the desktop handed on
-//! to the client with the keyboard's focus or to the input method that
-//! holds the keyboard ([`crate::desktop::Desktop::keys_handed`]) after each
+//! to the client with the keyboard's focus
+//! ([`crate::desktop::Desktop::keys_handed`]) after each
 //! turn of its loop that changed them -- the entry
 //! `compositor-keys-counted`, its two counts fields of their own
 //! ([`KEYS_READ`], [`KEYS_HANDED`]). A test whose typed keys made nothing
@@ -28,7 +28,7 @@ use crate::input::Event;
 
 /// The presses and releases of keys counted since the compositor started:
 /// read from the seat's keyboards, and handed on to the client with the
-/// keyboard's focus or to the input method that holds the keyboard.
+/// keyboard's focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct KeysCounted {
     /// Read from the seat's keyboards.
@@ -102,8 +102,7 @@ impl<S: Screen> Session<S> {
                 &COMPOSITOR_KEYS_COUNTED,
                 &format!(
                     "keys counted: {read} press(es) and release(s) read from the seat's \
-                     keyboards, {handed} handed on to the client with the keyboard's focus or \
-                     to the input method that holds the keyboard"
+                     keyboards, {handed} handed on to the client with the keyboard's focus"
                 ),
             )
             .with(&[(KEYS_READ, &read), (KEYS_HANDED, &handed)]),

@@ -4,7 +4,7 @@
 //! a step that types and then finds its keys made nothing says how many key
 //! events QEMU was told to send, how many the compositor read from the
 //! seat's keyboards and how many it handed on to the client with the
-//! keyboard's focus or to the input method that holds the keyboard -- so
+//! keyboard's focus -- so
 //! that a red tells a key lost on its way into the machine from one the
 //! compositor kept and from one the client dropped.
 //!
@@ -99,8 +99,7 @@ impl Typed {
 
     /// Waits within `patience`, reading the compositor's counts as its
     /// entries come ([`try_awaited`]), until it has handed every key event
-    /// QEMU was told to send on to the client with the keyboard's focus or
-    /// to the input method that holds the keyboard.
+    /// QEMU was told to send on to the client with the keyboard's focus.
     ///
     /// # Errors
     ///
@@ -164,7 +163,7 @@ impl Typed {
         format!(
             "QEMU was told to send {sent} key event(s); the compositor (process {}) read {read} \
              of them from the seat's keyboards and handed {handed} on to the client with the \
-             keyboard's focus or to the input method that holds the keyboard",
+             keyboard's focus",
             after.pid
         )
     }
@@ -230,7 +229,7 @@ mod tests {
             typed(before.clone()).how_far_by(after.as_ref()),
             "QEMU was told to send 24 key event(s); the compositor (process 600) read 24 of \
              them from the seat's keyboards and handed 0 on to the client with the keyboard's \
-             focus or to the input method that holds the keyboard"
+             focus"
         );
         // One started since counts from nought: its counts are whole.
         let anew = last(&[("700", "6", "6")]);
@@ -238,7 +237,7 @@ mod tests {
             typed(before).how_far_by(anew.as_ref()),
             "QEMU was told to send 24 key event(s); the compositor (process 700) read 6 of \
              them from the seat's keyboards and handed 6 on to the client with the keyboard's \
-             focus or to the input method that holds the keyboard"
+             focus"
         );
         // One that had said no count before the keys.
         assert!(

@@ -70,7 +70,7 @@ fn served_as(world: &mut World, role: Option<ShellRole>) -> Guest {
 /// sees.
 /// Partition of the clients whose windows are placed as any program's: a
 /// public client, and the shell's roles of no part of their own -- the
-/// launcher, the input method (kept), the lock screen and the login screen
+/// launcher (kept), the lock screen and the login screen
 /// (trusted: left out). Each window lies over another client's, so what
 /// lies beneath it is known.
 #[test]
@@ -78,7 +78,6 @@ fn a_window_of_a_trusted_role_is_left_out_of_a_picture_and_what_lies_beneath_it_
     for (role, beneath) in [
         (None, false),
         (Some(ShellRole::Launcher), false),
-        (Some(ShellRole::InputMethod), false),
         (Some(ShellRole::Lock), true),
         (Some(ShellRole::Greeter), true),
     ] {

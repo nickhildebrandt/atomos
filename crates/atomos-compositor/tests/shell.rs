@@ -805,12 +805,12 @@ fn each_connection_is_offered_exactly_the_globals_the_porting_record_lists() {
     // Security invariant, class S (the rulebook's R22.34, desktop-quality
     // SE-16 and SE-17): a privileged global -- the shell's protocol, which
     // tells every window's application and title, the lock, the sandboxes'
-    // sockets, the input method's -- is offered only to a connection the
-    // compositor inserted in a role the access table gives it, and every
-    // connection is offered the public ones. Technique: partition of every
-    // access a connection can have; oracle: the porting record's table of
-    // the globals offered, global for global and version for version,
-    // independently of the access table.
+    // sockets -- is offered only to a connection the compositor inserted in
+    // a role the access table gives it, and every connection is offered the
+    // public ones. Technique: partition of every access a connection can
+    // have; oracle: the porting record's table of the globals offered,
+    // global for global and version for version, independently of the
+    // access table.
     let mut world = World::new(60_000);
     assert_eq!(
         globals::offered(&world.told),
