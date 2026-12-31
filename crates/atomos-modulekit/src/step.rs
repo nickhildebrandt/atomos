@@ -122,9 +122,9 @@ pub struct Step {
     /// 0264; roadmap M15.65): a feature of systemd's, a library by its
     /// soname, a role a plugin plays -- never the name of what provides it,
     /// which the composition says from the providers' own declarations
-    /// (`atomos_engine::needs`). Not part of the key, as [`Step::installs`]
-    /// is not: a need is in its module's code, and the code is in the
-    /// epoch.
+    /// (`atomos_engine::needs`). Part of the key when the step has any
+    /// ([`Step::canonical`]), so that a step's needs and its result never
+    /// part.
     pub uses: BTreeSet<atomos_composition::Need>,
 
     /// The files this step downloads from a publisher that signs nothing
@@ -514,9 +514,8 @@ impl Step {
             // How much work may write does not decide what it produces.
             room: _,
             installs,
-            // Read by no part of the engine yet, so it decides nothing a
-            // step produces: the run that reads it renders it here.
-            uses: _,
+            // Rendered after what the step takes over, when it has any.
+            uses,
             // Each is the input `download.<name>`, which its two setters
             // write with it ([`Step::downloading`], [`Step::pin`]).
             downloads: _,
@@ -568,6 +567,15 @@ impl Step {
         // for the reason the inputs are a map.
         push_names(&mut out, b"installs", installs);
         push_names(&mut out, b"takes over", takes_over);
+        // What the step's work uses, as typed needs, each by its node's text
+        // (`interface:feature:systemd:tpm`). No part of the engine reads
+        // them yet, so a step without any keys as it did before; a step
+        // with some writes them, after a word of their own, so that the run
+        // that first reads them is never served a layer built without them.
+        if !uses.is_empty() {
+            let uses: Vec<String> = uses.iter().map(atomos_composition::Need::text).collect();
+            push_names(&mut out, b"uses", &uses);
+        }
         // A declared action's resources, each by its canonical term and
         // its kind's realiser's epoch: the declaration's value is what the
         // action is, and the realiser's code what makes it (decision 0275
@@ -1098,5 +1106,45 @@ mod tests {
             Places::nothing().and(Place::under("/srv/www"))
         );
         assert_eq!(claim(Object::Account(name)), Places::nothing());
+    }
+
+    #[test]
+    fn a_step_s_needs_reach_its_key_once_it_has_any() {
+        use atomos_composition::Need;
+
+        // Partition: no need, one, another one, both. Oracle: the word that
+        // opens the needs' half, which a step without any never writes.
+        let mut word = Vec::new();
+        super::push_field(&mut word, b"uses");
+        let half = |rendering: &[u8]| rendering.windows(word.len()).any(|bytes| bytes == word);
+        let base = Step::new(FILES, "copy", crate::limit::Limit::minutes(1)).with("to", "/srv");
+        assert!(
+            !half(&base.canonical()),
+            "a step without needs writes their half"
+        );
+
+        let renderings = [
+            base.canonical(),
+            base.clone()
+                .using([Need::feature("systemd", "tpm")])
+                .canonical(),
+            base.clone()
+                .using([Need::soname("libgcrypt.so.20")])
+                .canonical(),
+            base.clone()
+                .using([
+                    Need::soname("libgcrypt.so.20"),
+                    Need::feature("systemd", "tpm"),
+                ])
+                .canonical(),
+        ];
+        for rendering in &renderings[1..] {
+            assert!(half(rendering), "a step's needs are not in its key");
+        }
+        for (index, one) in renderings.iter().enumerate() {
+            for other in &renderings[index + 1..] {
+                assert_ne!(one, other, "two steps of other needs render the same");
+            }
+        }
     }
 }
