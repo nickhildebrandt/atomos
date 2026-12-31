@@ -24,7 +24,9 @@
 //! own mount without set-user-ID programs or devices, a full pool given
 //! room by the command its warning names (roadmap M19.20); and, measured
 //! on demand, what each `failmode`, normalised names and `/dev/zfs` do
-//! (0529).
+//! (0529). And attack-r35's act on the kept machine: a grant to
+//! everybody planted on its datasets, refused at ZFS's device, which is
+//! root's alone (M19.76).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
@@ -61,7 +63,8 @@ use crate::acceptance::pooled::{
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
 use crate::acceptance::pooled_states::{
     a_full_pool_takes_writes_again_by_the_command_its_warning_names,
-    data_pool_failing_writes_measured, dev_zfs_narrowed_measured, pool_states_measured,
+    data_pool_failing_writes_measured, dev_zfs_narrowed_measured,
+    everybody_granted_snapshot_and_send, nobody_opens_zfs_s_device, pool_states_measured,
 };
 use crate::acceptance::power_cuts::{
     Breaking, FILES, GENERATIONS, an_esp_writer_is_held_to_its_sync_under_the_name,
@@ -91,6 +94,14 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
+    //
+    // And attack-r35's act (attack-r35-1, roadmap M19.76): the first start
+    // grants everybody `snapshot` and `send` on every dataset below the
+    // pool's root, as whoever holds the disk could without any key; at the
+    // start after, the grants still stand and every key is loaded, ZFS's
+    // device is root's alone (`storage:zfs_device` and its owner's, group's
+    // and kind's claims hold), and `nobody` is refused at its open
+    // (`EACCES`) -- its snapshot of each dataset with it, none made.
     let at = workspace();
     let configuration =
         kept_in_its_project(&at, |fixture| common::fixtures::kept_encrypted(&fixture));
@@ -138,6 +149,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             "storage:encrypted/data",
             "storage:key_not_on_disk/data",
             "storage:reserved/data",
+            "storage:zfs_device",
+            "storage:zfs_device_owner",
+            "storage:zfs_device_group",
+            "storage:zfs_device_kind",
             "journal:dataset",
             "journal:boot_kept",
         ]
@@ -170,7 +185,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             "{status}"
         );
         if last {
+            nobody_opens_zfs_s_device(port, &key);
             refuses_a_key_that_is_not_the_dataset_s(port, &key);
+        } else {
+            everybody_granted_snapshot_and_send(port, &key);
         }
         machine
             .power_off(Timeout::Boot.duration())
@@ -457,10 +475,12 @@ fn what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured() {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when who needs /dev/zfs open to everybody is asked again (measurement 0529)"]
+#[ignore = "a measurement: run it with --ignored when who needs /dev/zfs open to anybody but root is asked again (measurement 0529)"]
 fn what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool() {
-    // Measurement 0529, archreview-r35: the pooled machine with /dev/zfs
-    // at 0660, every claim asked, every failed unit said.
+    // Measurement 0529, archreview-r35, and again for roadmap M19.76: the
+    // pooled machine with /dev/zfs root's alone by its own rule (0660 by a
+    // rule laid for it, at first), every claim asked, every failed unit
+    // said.
     dev_zfs_narrowed_measured(&workspace());
 }
 

@@ -15,7 +15,7 @@ use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
     GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, Restart,
-    Root, Screen, Session, SystemCalls, User, facts,
+    Root, Screen, Session, Stopped, SystemCalls, User, facts,
 };
 
 use common::plain;
@@ -808,6 +808,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
     }
     for case in [
         Root::Storage,
+        Root::PoolUpkeep,
         Root::JournalRetention,
         Root::HostKey,
         Root::Update,
@@ -860,6 +861,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
     }
     for case in [
         Root::Storage,
+        Root::PoolUpkeep,
         Root::JournalRetention,
         Root::HostKey,
         Root::Vault,
@@ -909,6 +911,7 @@ fn a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_socket
     }
     for case in [
         Root::Storage,
+        Root::PoolUpkeep,
         Root::JournalRetention,
         Root::HostKey,
         Root::Vault,
@@ -1253,4 +1256,34 @@ fn a_console_s_holder_and_a_person_s_own_say_their_lines() {
             "BindPaths=-/home/ada/.cache/fontconfig:/run/thing/cache/fontconfig",
         ]
     );
+}
+
+/// Verifies: M19.76. Technique: partition over the ways a program is
+/// stopped, by whether `SIGTERM` is sent and handled. Oracle:
+/// specification -- `signal(7)` (`SIGKILL` is neither caught nor ignored)
+/// and `pid_namespaces(7)` (the first process of a PID namespace takes no
+/// signal it has no handler for).
+///
+/// Nothing is said of a `SIGTERM` handler where none is sent: a program
+/// killed within seconds -- the pool's looks, root's, the first process of
+/// a namespace of their own -- is sent `SIGKILL` alone, as one stopped as
+/// anything is ended by the default action; each other way names its
+/// handler.
+#[test]
+fn a_program_killed_within_seconds_answers_no_sigterm() {
+    for stopped in [Stopped::AsAnything, Stopped::KilledWithinSeconds] {
+        assert_eq!(stopped.answered(), None, "{stopped:?}");
+    }
+    for stopped in [
+        Stopped::AsAnSshAgent,
+        Stopped::WithinSeconds,
+        Stopped::HeldOff,
+    ] {
+        assert!(
+            stopped
+                .answered()
+                .is_some_and(|why| why.contains("SIGTERM")),
+            "{stopped:?}"
+        );
+    }
 }

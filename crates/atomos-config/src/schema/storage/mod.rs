@@ -1090,6 +1090,74 @@ fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
     high * MEBIBYTE
 }
 
+/// ZFS's one device, through which every act on a pool is asked of the
+/// kernel: an `ioctl(2)` on a descriptor of it, which the kernel judges by
+/// the caller's capabilities and by the delegations stored on the dataset.
+pub const ZFS_DEVICE: &str = "/dev/zfs";
+
+/// atomos's own rule of `udev` that makes [`ZFS_DEVICE`] root's alone,
+/// `0600 root:root` (attack-r35-1, roadmap M19.76), laid by the storage
+/// module: read after OpenZFS's own `90-zfs.rules`, which opens it to
+/// everybody (`MODE="0666"`), and final (`:=`), so that no rule read later
+/// opens it again. A static node, as OpenZFS's line says it is
+/// (`static_node=zfs`): `systemd-udevd` gives the node the owner and mode
+/// of every such line in their order each time it starts, before any event
+/// of the device's -- ours last -- so a restart of udev leaves it root's
+/// alone too, where OpenZFS's line alone would open it again until the
+/// device's next event.
+pub const ZFS_DEVICE_RULE: &str = "/etc/udev/rules.d/91-atomos-zfs.rules";
+
+/// [`ZFS_DEVICE_RULE`]'s text.
+pub const ZFS_DEVICE_RULE_TEXT: &str = "\
+# ZFS's device, root's alone (attack-r35-1): no account but root opens it,
+# so no delegation stored on a dataset -- which lies outside its encryption
+# and is set without its key -- is any other account's to use.
+KERNEL==\"zfs\", SUBSYSTEM==\"misc\", MODE:=\"0600\", OWNER:=\"root\", GROUP:=\"root\", \
+OPTIONS+=\"static_node=zfs\"
+";
+
+/// Who may open [`ZFS_DEVICE`] on a machine with a pool ([`super::Config::zfs_device`]).
+///
+/// The kernel judges an act a process asks through the device by its
+/// capabilities, and an act ZFS delegates -- `snapshot`, `send`,
+/// `rollback`, `destroy` ... -- by the grants stored on the dataset, which
+/// lie outside its encryption: whoever holds the disk sets one without any
+/// key (attack-r35-1, proven on OpenZFS 2.4.5). A process that cannot open
+/// the device asks nothing at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZfsDevice {
+    /// Root's alone, `0600 root:root`, by [`ZFS_DEVICE_RULE`]: every unit
+    /// of atomos's that acts on a pool runs as root
+    /// (the unit module's `Root::Storage` and `Root::PoolUpkeep`), and a
+    /// delegation stored on a dataset is nobody's to use.
+    RootsAlone,
+    /// Open to every account, as OpenZFS's own rule leaves it (`0666`): the
+    /// machine's backup's accounts act on its pools as themselves, through
+    /// the delegations its backup grants them, which they can use through
+    /// the device alone (roadmap M10.24) -- and so can every other account
+    /// a delegation planted on a dataset names. Until those accounts act
+    /// through a service of root's that grants each act by a declared right
+    /// (00-backupzfsright), which takes this case away; said meanwhile by
+    /// `zfs-device-open` and by the claim `storage:zfs_device`, not built.
+    OpenForTheBackup,
+}
+
+impl super::Config {
+    /// Who may open [`ZFS_DEVICE`] here: root alone, but where the
+    /// machine's backup's accounts open it as themselves -- a machine its
+    /// hub pulls, and a hub ([`super::Config::backup_carried`]). None
+    /// without a pool, where no image carries ZFS.
+    #[must_use]
+    pub fn zfs_device(&self) -> Option<ZfsDevice> {
+        self.pools.first()?;
+        Some(if self.backup_carried().is_some() {
+            ZfsDevice::OpenForTheBackup
+        } else {
+            ZfsDevice::RootsAlone
+        })
+    }
+}
+
 /// The unit that loads the early key (Q-399) into the datasets an encrypted
 /// state pool holds for what starts before the vault opens -- the device
 /// vault's and the journal's -- given to it as a credential by the early

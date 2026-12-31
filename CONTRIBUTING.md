@@ -15597,7 +15597,12 @@ machine (decision 0295, amended 2026-12-26). **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
 module, each argued there and said in the unit it writes: what makes a
-pool or a dataset, what removes the journal's files once the security
+pool or a dataset, what keeps an imported one -- its reservations, scrub,
+trim, health and room -- through `/dev/zfs`, which atomos keeps root's
+alone (attack-r35-1, the coordinator's ruling of 2026-12-31: a delegation
+stored on a dataset, which whoever holds the disk sets without its key, is
+no other account's to use), what removes
+the journal's files once the security
 evidence's period (`retention.security_evidence`) has passed, from journald's
 directories, which are root's (decision 0295), what keeps the SSH host key
 sealed to the TPM, the keyring and its early half, which hold the vault's

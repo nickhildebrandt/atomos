@@ -23,8 +23,8 @@
 //!
 //! And what a machine with a pool is beside its pools: its host ID, which
 //! every pool it imports carries, of its machine ID; the ARC held to its
-//! share of the memory; and `zed`, which says in the journal what the pools
-//! went through.
+//! share of the memory; `zed`, which says in the journal what the pools
+//! went through; and ZFS's device, `/dev/zfs`, root's alone.
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
@@ -34,14 +34,16 @@ use atomos_hardware::redundancy::Layout;
 use atomos_yaml::Spanned;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
+    Breaker, Check, Expectation, Level, Origin, PathKind, Section, Why, answers, covered,
+    dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
-    ROOT_PROPERTIES, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
+    ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset, key_unit,
+    reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
@@ -83,7 +85,8 @@ const ZED_STARTED: &str = "ZFS Event Daemon";
 /// `failmode` and its headroom), and eight of its health; per dataset it
 /// declares, two -- each where it is mounted; per dataset atomos makes, its
 /// root's owner and mode, and per person's home a filesystem holds, that it
-/// is theirs; and once, its host ID, its ARC and `zed`.
+/// is theirs; and once, its host ID, its ARC, `zed` and ZFS's device root's
+/// alone.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     let datasets = config.datasets();
@@ -118,6 +121,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(config.held_homes().into_iter().flat_map(home));
     if let (Some(first), Some(share)) = (config.pools.first(), &config.file_cache) {
         out.extend(machine_claims(first, share));
+        out.extend(
+            config
+                .zfs_device()
+                .into_iter()
+                .flat_map(|device| zfs_device(first, device)),
+        );
     }
     if let Some(holder) = config.state_holder() {
         out.push(reserved(config, holder));
@@ -937,6 +946,104 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
     .into_iter()
     .chain(console)
     .collect()
+}
+
+/// How udev is told again what to make of ZFS's device: its rules read
+/// anew, and the device's event replayed, waited for until udev has
+/// handled it -- `change`, which applies the owner and mode of every rule
+/// that matches, as `add` does.
+const ZFS_DEVICE_REPLAYED: &str =
+    "udevadm control --reload && udevadm trigger --settle --action=change /sys/class/misc/zfs";
+
+/// Where [`zfs_device`]'s breaker lays atomos's rule aside: memory's, never
+/// a directory udev reads rules from.
+const ZFS_DEVICE_RULE_ASIDE: &str = "/run/atomos-broken-zfs.rules";
+
+/// ZFS's device root's alone (attack-r35-1, roadmap M19.76): `0600`,
+/// root's and its group's, as atomos's own rule of udev lays it after
+/// OpenZFS's ([`ZFS_DEVICE_RULE`]) -- so that no account but root opens it,
+/// and no delegation stored on a dataset, which whoever holds the disk sets
+/// without its key, is any other account's to use -- and a character
+/// device, the node the rule acts on and no file laid in its place. Each
+/// asked by the test daemon itself, which reads the node's metadata and
+/// runs no shell, and says what it found: `storage:zfs_device` its mode,
+/// `storage:zfs_device_owner`, `_group` and `_kind` the rest, at every
+/// start, from the state pool's line.
+///
+/// The mode is broken by OpenZFS's rule alone: atomos's laid aside and the
+/// device's event replayed, which leaves it as OpenZFS opens it, `0666`;
+/// mended by the rule put back and the event replayed again. The owner,
+/// the group and the kind, which OpenZFS's rule leaves as atomos's does,
+/// by the daemon's own breakers of their kinds, which put back what they
+/// found.
+///
+/// Where the machine's backup's accounts open the device as themselves
+/// ([`ZfsDevice::OpenForTheBackup`]), the image lays no rule, and the mode's
+/// claim is not built: asked all the same, said with why where it does not
+/// hold -- the word 00-backupzfsright takes away. Its owner, group and kind
+/// are OpenZFS's, and asked as built.
+fn zfs_device(first: &Pool, device: ZfsDevice) -> [Expectation; 4] {
+    let origin = Origin::declared("pools.name", first.name.defined.line());
+    let claim = |id: &str, breaker, check| Expectation {
+        breaker,
+        id: id.to_owned(),
+        level: Level::Three,
+        origin: origin.clone(),
+        check,
+    };
+    let mode = Check::FileMode {
+        path: ZFS_DEVICE.to_owned(),
+        bits: 0o600,
+    };
+    [
+        claim(
+            "storage:zfs_device",
+            Breaker::Commands {
+                breaks: format!(
+                    "mv {ZFS_DEVICE_RULE} {ZFS_DEVICE_RULE_ASIDE} && {ZFS_DEVICE_REPLAYED}"
+                ),
+                mends: format!(
+                    "mv {ZFS_DEVICE_RULE_ASIDE} {ZFS_DEVICE_RULE} && {ZFS_DEVICE_REPLAYED}"
+                ),
+            },
+            match device {
+                ZfsDevice::RootsAlone => mode,
+                ZfsDevice::OpenForTheBackup => Check::Unbuilt {
+                    why: "the backup's accounts act on the pools as themselves, through ZFS's \
+                          delegations, which they use through /dev/zfs: it stays open to every \
+                          account, as OpenZFS's rule leaves it, until they act through a service \
+                          of root's that grants each act by a declared right \
+                          (00-backupzfsright, zfs-device-open)"
+                        .to_owned(),
+                    claim: Box::new(mode),
+                },
+            },
+        ),
+        claim(
+            "storage:zfs_device_owner",
+            Breaker::OfItsKind,
+            Check::FileOwner {
+                path: ZFS_DEVICE.to_owned(),
+                owner: "root".to_owned(),
+            },
+        ),
+        claim(
+            "storage:zfs_device_group",
+            Breaker::OfItsKind,
+            Check::FileGroup {
+                path: ZFS_DEVICE.to_owned(),
+                group: "root".to_owned(),
+            },
+        ),
+        claim(
+            "storage:zfs_device_kind",
+            Breaker::OfItsKind,
+            Check::PathIs {
+                path: ZFS_DEVICE.to_owned(),
+                kind: PathKind::CharacterDevice,
+            },
+        ),
+    ]
 }
 
 /// `zed`'s process ID and its state where the build of OpenZFS placed them

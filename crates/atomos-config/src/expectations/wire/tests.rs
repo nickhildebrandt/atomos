@@ -295,6 +295,7 @@ fn a_path_claim_says_which_kind_of_thing_it_asks_for() {
         (PathKind::Anything, "anything"),
         (PathKind::File, "file"),
         (PathKind::Directory, "directory"),
+        (PathKind::CharacterDevice, "character-device"),
     ] {
         let written = write(&[claim(Check::PathIs {
             path: "/srv/site".to_owned(),

@@ -56,10 +56,17 @@ fn holds(image: &Rootfs, check: &Check) -> Option<bool> {
         Check::FileContains { path, .. } if path == expectations::PACKAGE_LIST => None,
         Check::FileContains { path, needle } => text(path).map(|found| found.contains(needle)),
         Check::FileEquals { path, content } => text(path).map(|found| found.trim() == content),
+        // A device node is the kernel's, made on the booted machine: no image
+        // holds one, and the booted machine answers it.
+        Check::PathIs {
+            kind: PathKind::CharacterDevice,
+            ..
+        } => None,
         Check::PathIs { path, kind } => image.entry(path).map(|entry| match kind {
             PathKind::Anything => true,
             PathKind::File => matches!(entry.content, Content::File(_) | Content::HardLink(_)),
             PathKind::Directory => matches!(entry.content, Content::Directory),
+            PathKind::CharacterDevice => false,
         }),
         Check::SymlinkTargetEndsWith { path, suffix } => {
             image.entry(path).map(|entry| match &entry.content {
@@ -106,7 +113,9 @@ fn path_of(check: &Check) -> Option<&str> {
 }
 
 /// Where an image built in process has nothing to ask, and a booted one has:
-/// what the kernel shows of itself, the list of its packages the build writes
+/// what the kernel shows of itself -- its devices among it, `/dev/zfs`
+/// (`storage:zfs_device`), which the kernel makes and udev gives its mode
+/// -- the list of its packages the build writes
 /// from what dpkg installed once the steps have run (Q-402), and a link a
 /// module made into /run, which a daemon fills once
 /// the machine is up -- the resolver file NetworkManager writes -- and the
@@ -124,6 +133,7 @@ fn only_a_running_machine_has(image: &Rootfs, path: &str) -> bool {
             .any(|socket| socket.path == path)
         || path.starts_with("/proc/")
         || path.starts_with("/sys/")
+        || path.starts_with("/dev/")
         || path == expectations::PACKAGE_LIST
 }
 

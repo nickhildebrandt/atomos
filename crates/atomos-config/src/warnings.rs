@@ -289,6 +289,13 @@ entries! {
     /// (round 15): the vault's contents, not the configuration.
     VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, Operational, Configuration, None,
         "The project's vault holds an entry no machine refers to";
+    /// `/dev/zfs` left open to every account on a machine whose backup's
+    /// accounts act on its pools through it (attack-r35-1, roadmap M19.76):
+    /// what atomos builds, not what the configuration describes, until
+    /// those accounts act through a service of root's (00-backupzfsright)
+    /// -- recorded and shown, never acknowledged.
+    ZFS_DEVICE_OPEN = "zfs-device-open", Security, Operational, Configuration, None,
+        "ZFS's device stays open to every account where the backup acts on the pools";
     /// An administrator of the project is none of its organisation's staff
     /// (decision 0096): a contractor or a service provider, whose leaving
     /// nothing of the organisation's own records.

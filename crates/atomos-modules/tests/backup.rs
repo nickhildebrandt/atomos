@@ -847,3 +847,38 @@ fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
         assert!(told.contains(said), "{in_the_way}: {told}");
     }
 }
+
+/// Verifies: M19.76. Technique: partition -- both parts of a backup, the
+/// machine its hub pulls and the hub, built. Oracle: specification -- the
+/// coordinator's ruling of 2026-12-31, about 00:55: "no mode that breaks a
+/// backup".
+///
+/// No rule of atomos's over ZFS's device where the backup's accounts act on
+/// the pools as themselves, until they act through a service of root's
+/// (00-backupzfsright): each account opens it as OpenZFS's rule leaves it,
+/// as its endpoint's unit is given it.
+#[test]
+fn zfs_s_device_is_left_as_openzfs_lays_it_where_the_backup_s_accounts_open_it() {
+    use atomos_config::schema::storage::{ZFS_DEVICE_RULE, ZfsDevice};
+    let (keeper, files) = site(&files("passphrase", ""), "backup:\n  every: 3d\n");
+    for config in [&keeper, &files] {
+        assert_eq!(
+            config.zfs_device(),
+            Some(ZfsDevice::OpenForTheBackup),
+            "{}",
+            config.name.value
+        );
+        let image = imaged(config);
+        assert!(
+            image.entry(ZFS_DEVICE_RULE).is_none(),
+            "{}",
+            config.name.value
+        );
+        // Its endpoint's account opens it as itself.
+        written_with(
+            &text(&image, "/etc/systemd/system/atomos-backup-endpoint.service"),
+            &["User=atomos-backup\n", "DeviceAllow=/dev/zfs rw\n"],
+            &[],
+        );
+    }
+}

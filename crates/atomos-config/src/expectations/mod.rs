@@ -1876,6 +1876,9 @@ pub enum PathKind {
     File,
     /// A directory.
     Directory,
+    /// A character device: a node of the kernel's, such as ZFS's
+    /// `/dev/zfs`, and no file laid in its place.
+    CharacterDevice,
 }
 
 impl PathKind {
@@ -1886,6 +1889,7 @@ impl PathKind {
             Self::Anything => "anything",
             Self::File => "file",
             Self::Directory => "directory",
+            Self::CharacterDevice => "character-device",
         }
     }
 }

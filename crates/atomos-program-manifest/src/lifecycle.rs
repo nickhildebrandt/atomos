@@ -78,10 +78,17 @@ pub enum Stopped {
     /// that is the first of a PID namespace of its own
     /// ([`crate::Pids::Own`]) and may handle `SIGTERM` -- which then reaches it, as nothing else but
     /// `SIGKILL` does -- and whose stop stands between a screen and the next
-    /// start: a kiosk's program, stopped with its compositor; or a oneshot
-    /// past its limit whose end something waits for: a pool's looks, which
-    /// the disk disturbance waits for.
+    /// start: a kiosk's program, stopped with its compositor.
     WithinSeconds,
+    /// At once, by `SIGKILL` (`KillSignal=SIGKILL`), and given up where the
+    /// kernel holds the process after each of systemd's four phases of a
+    /// stop has waited five seconds for it (`TimeoutStopSec=5s`), twenty in
+    /// all, not a minute and a half each. For a oneshot
+    /// of root's that is the first of a PID namespace of its own -- which
+    /// no `SIGTERM` reaches without a handler -- past its limit, whose end
+    /// something waits for: a pool's looks, which the disk disturbance waits
+    /// for, on a pool whose I/O may be suspended.
+    KilledWithinSeconds,
     /// `SIGTERM`, which the program holds off: blocked, and read from a
     /// signal descriptor of its own (`signalfd(2)`), which the kernel lets
     /// reach the first process of a PID namespace too, at the points where
@@ -101,7 +108,7 @@ impl Stopped {
     #[must_use]
     pub fn answered(self) -> Option<&'static str> {
         match self {
-            Self::AsAnything => None,
+            Self::AsAnything | Self::KilledWithinSeconds => None,
             Self::AsAnSshAgent => {
                 Some("ssh-agent handles SIGTERM: it takes its socket away and exits with status 2")
             }

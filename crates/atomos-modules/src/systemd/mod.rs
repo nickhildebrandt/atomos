@@ -1053,19 +1053,26 @@ fn environment(part: &mut Part, service: &Service) {
 /// (measurement 0358).
 fn stopping(part: &mut Part, service: &Service) {
     let first = first_of_its_own(service);
-    let answered = service
-        .program
-        .stopped
-        .answered()
-        .or_else(|| match &service.program.user {
-            User::Root(case) => case.answers_its_stop(),
-            User::Dynamic | User::Fixed(_) => None,
-        });
+    // Killed at once, it is sent no `SIGTERM`, whatever its program would
+    // do with one.
+    let answered = (service.program.stopped != Stopped::KilledWithinSeconds)
+        .then(|| {
+            service
+                .program
+                .stopped
+                .answered()
+                .or_else(|| match &service.program.user {
+                    User::Root(case) => case.answers_its_stop(),
+                    User::Dynamic | User::Fixed(_) => None,
+                })
+        })
+        .flatten();
     let directives: &[(&str, &str)] = match service.program.stopped {
         Stopped::AsAnything if first && answered.is_none() => &[("KillSignal", "SIGKILL")],
         Stopped::AsAnything | Stopped::HeldOff => &[],
         Stopped::AsAnSshAgent => &[("SuccessExitStatus", "2")],
         Stopped::WithinSeconds => &[("TimeoutStopSec", "5s")],
+        Stopped::KilledWithinSeconds => &[("KillSignal", "SIGKILL"), ("TimeoutStopSec", "5s")],
     };
     for (directive, value) in directives {
         part.directive(*directive, *value);
