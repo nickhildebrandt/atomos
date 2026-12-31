@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_files_model::thumbnail::{self, Stop, Thumbnail};
+use atomos_files_model::thumbnail::{self, Stop};
+use atomos_files_thumbnailer_interface::Thumbnail;
 use glib::prelude::*;
 
 use crate::item::Item;

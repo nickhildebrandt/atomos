@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded"
+description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer asked, every input bounded"
 
 [package.metadata.atomos]
 domain = "desktop/apps/files"
@@ -38,6 +38,9 @@ atomos-confinement = { workspace = true }
 # A trash's information file, a key file read by the one reader of the
 # format (decision 0342), as GIO reads it.
 atomos-desktop-entry = { workspace = true }
+# The protocol the thumbnailer is asked in, a crate of its own so that
+# the helper links nothing of the model (decision 0139).
+atomos-files-thumbnailer-interface = { workspace = true }
 # The one message type of the desktop: what the model says, by upstream's
 # identifiers (decision 0105).
 atomos-gettext = { workspace = true }

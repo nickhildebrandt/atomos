@@ -209,6 +209,7 @@ members = [
     "crates/atomos-files-model",
     "crates/atomos-files",
     "crates/atomos-files-thumbnailer",
+    "crates/atomos-files-thumbnailer-interface",
     "crates/atomos-console-model",
     "crates/atomos-console-host",
     "crates/atomos-console",
@@ -891,6 +892,7 @@ atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 atomos-name-order = { path = "crates/atomos-name-order", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
+atomos-files-thumbnailer-interface = { path = "crates/atomos-files-thumbnailer-interface", version = "0.1.0" }
 atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model", version = "0.1.0" }
 atomos-scanner-interface = { path = "crates/atomos-scanner-interface", version = "0.1.0" }
 atomos-metadata = { path = "crates/atomos-metadata", version = "0.1.0" }

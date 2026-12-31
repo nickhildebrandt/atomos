@@ -296,6 +296,9 @@ atomos-files-model = { path = "../crates/atomos-files-model" }
 # An image Files must not trust, decoded by the thumbnailer's Rust decoders
 # (`decode_thumbnail`).
 atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
+# The thumbnailer's answer, read as Files's model reads it
+# (`read_thumbnail`).
+atomos-files-thumbnailer-interface = { path = "../crates/atomos-files-thumbnailer-interface" }
 # Any graph, every analysis of the dependency model's engine run on it
 # (`analyse_graph`, decision 0159), and a graph's canonical form read
 # (`read_graph`, roadmap M3.108).

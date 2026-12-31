@@ -58,7 +58,8 @@ planned.
 ### 1.2 File -> Rust module map
 
 `model` is `atomos-files-model`, `program` is `atomos-files`, `helper` is
-`atomos-files-thumbnailer`.
+`atomos-files-thumbnailer`, `interface` is
+`atomos-files-thumbnailer-interface`.
 
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
@@ -75,7 +76,7 @@ planned.
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
 | nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-activation` (`bus_name`, `object_path`, `activatable`, `for_content_type`, `ask`, written from the specifications), which the desktop shell launches by too; program `launcher.rs` (`open`) | D-Bus activation, no unit made (F4, decisions 0238 and 0239) |
-| nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
+| nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, `make`); interface (protocol); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
 | nautilus-window.c (1740), nautilus-window-slot.c (2998), nautilus-toolbar.c (644), nautilus-files-view.c (9262), nautilus-window.blp, nautilus-toolbar.blp, nautilus-view-controls.blp, nautilus-files-view.blp, nautilus-toolbar-view-menu.ui, nautilus-files-view-context-menus.ui | the window, its header, its tabs, menus and actions | program `window/` (`mod.rs`, `imp.rs`, `actions.rs`, `work.rs`), template `data/ui/window.ui`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | tabs §3.11 |
@@ -136,7 +137,8 @@ person's file system and four small formats beside it.
   every launcher shares): the well-known name an activatable app's ID
   makes, or none, and the object path made of it, as the Desktop Entry
   and D-Bus Specifications have them (§3.5).
-- **The thumbnailer's protocol** (model `thumbnail`): a request of a magic
+- **The thumbnailer's protocol** (interface, a crate of its own, so that
+  the helper links nothing of the model): a request of a magic
   number and the size asked for, an answer of the magic, a status and, for
   a thumbnail, its width, height, stride and rows of straight-alpha RGBA
   pixels; every length bounded before it is multiplied, the reader total
@@ -746,8 +748,10 @@ The port adds:
   (bus names and object paths as the specifications make them),
   `naming`, `search` (the walk's order, links, hidden entries, file
   systems, every bound, relevance), `starred`, `drives` (mount tables as
-  the kernel writes them), `thumbnail` (the policy and the protocol, every
-  malformation), `messages` (every message listed once, as upstream
+  the kernel writes them), `thumbnail` (the policy, and the client's
+  refusals before it starts, its deadline, its stop and its reading of a
+  helper that ends early or answers what does not read, against programs
+  of the test's in the helper's place), `messages` (every message listed once, as upstream
   wrote it), `versions` (the decision table -- unchanged, changed,
   deleted, renamed, not readable then, not readable now, thinned while
   listed -- and a state model of saving, snapshotting, thinning, restoring
@@ -755,9 +759,10 @@ The port adds:
 - fuzz targets: `read_location`, `read_starred`,
   `scan_hidden_names` and `read_thumbnail` (`fuzz/targets/`), each with
   its corpus;
-- helper: `tests/thumbnails.rs` (thumbnails made end to end through
-  `thumbnail::make`, every format and size, every refusal, the client's
-  deadline against programs of the test's in the helper's place) and
+- interface: `tests/protocol.rs` (requests and answers written and read
+  back, every malformation, property tests over any bytes);
+- helper: `tests/thumbnails.rs` (thumbnails made end to end, the helper
+  asked as the model asks it, every format and size, every refusal) and
   `tests/confined.rs` (`harness = false`: the list of system calls traced
   again from the reference work, and a breaker for each layer with its
   control -- the attack run under the layer that refuses it and, without
