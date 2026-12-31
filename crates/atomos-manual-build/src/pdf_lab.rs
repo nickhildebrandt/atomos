@@ -496,7 +496,7 @@ mod tests {
         task(
             &PdfLabTask::Lay {
                 into: Some(store.clone()),
-                tier: Some(atomos_ci::model::Tier::Release),
+                tier: Some(atomos_task_grammar::model::Tier::Release),
                 within: None,
             },
             &lab(format!("{gone}{one}")),
@@ -515,7 +515,7 @@ mod tests {
         let cut = task(
             &PdfLabTask::Lay {
                 into: Some(store.clone()),
-                tier: Some(atomos_ci::model::Tier::Release),
+                tier: Some(atomos_task_grammar::model::Tier::Release),
                 within: Some(0),
             },
             &lab(format!("{gone}{one}{lost}")),

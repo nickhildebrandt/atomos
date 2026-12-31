@@ -18,63 +18,20 @@
 //! small files derived from it are committed, each beside its generator
 //! (§5d rule 32).
 
-use std::ffi::OsStr;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_arguments::{FromArgument, Unreadable};
 use atomos_output::Output;
+use atomos_task_grammar::hardware::{FRAMES, GESTURES, SUSPEND};
 
 use super::record::{Row, Verdict};
 use super::remote::{CONNECT, Remote};
 use super::{
     COPY, DIRECTORY, Error, Fault, Moment, Numbers, PROGRAM, STEP, asked_of, kept, slept,
-    started_with, step, text, whole,
+    started_with, step, text,
 };
-
-/// The topics the harness captures, by the words it takes them by.
-pub const TOPICS: [&str; 16] = [
-    "firmware",
-    "display",
-    FRAMES,
-    "input",
-    "power",
-    "kms",
-    SUSPEND,
-    GESTURES,
-    "tpm",
-    "variables",
-    "sound",
-    "camera",
-    "wifi",
-    "bluetooth",
-    "devices",
-    "kdf",
-];
-
-/// The topic that runs the latency and animation claims, and so takes
-/// their numbers, `--samples` and `--cycles`.
-pub const FRAMES: &str = "frames";
-
-/// The topic that runs the suspend claim, and so takes its numbers,
-/// `--cycles` and `--seconds`.
-pub const SUSPEND: &str = "suspend";
-
-/// The topic a person at the machine follows a script for, and that takes
-/// the `--seconds` it records.
-pub const GESTURES: &str = "gestures";
-
-/// A topic the harness captures, by its word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Topic(pub &'static str);
-
-impl FromArgument for Topic {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        whole(word, &TOPICS).map(Self)
-    }
-}
 
 /// Whether the capture of `topic` takes `option`.
 fn takes(topic: &str, option: &str) -> bool {
@@ -379,8 +336,9 @@ mod tests {
     use std::time::Duration;
 
     use atomos_arguments::{Refusal, Why};
+    use atomos_task_grammar::hardware::TOPICS;
 
-    use super::{Capture, TOPICS, Unkept, file_name, kept_in, repository};
+    use super::{Capture, Unkept, file_name, kept_in, repository};
     use crate::hardware::remote::Remote;
     use crate::hardware::tests::{Read, read};
     use crate::hardware::{Error, Numbers, Task};

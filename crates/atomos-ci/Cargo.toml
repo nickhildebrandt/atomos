@@ -152,6 +152,11 @@ atomos-synthetic = { workspace = true }
 # (decisions 0059 and 0200); and the machine's memory, read by the one
 # parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# Its command line, declared once as data with atomos-manual-build's
+# (M3.221): the tree both programs read their words by, a crate of its own
+# so that the manual's builder, a program the release builds, takes the
+# tree without the driver (decision 0200, amended 2026-12-31).
+atomos-task-grammar = { workspace = true }
 # A test daemon's transcript, read by its one definition: the bench's
 # readings. A leaf on nothing of this workspace, so that the driver still
 # builds while the product does not, and links no C library for it.
@@ -180,10 +185,6 @@ atomos-unit-file = { workspace = true }
 # URI references (RFC 3986): a pure leaf of thiserror, so that the driver
 # still builds while the product does not.
 atomos-uri = { workspace = true }
-# The line `cargo xtask --version` says, as every program of atomos's says
-# it (decision 0068): its name, the workspace's version and the commit it
-# was built from, by the leaf every program may link.
-atomos-version = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).
@@ -222,6 +223,10 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# The line every program says for `--version` (decision 0068), which the
+# tests hold `cargo xtask --version`'s to: the tree says it now
+# (atomos-task-grammar).
+atomos-version = { workspace = true }
 # The plan, the allotment and the judge, over arbitrary inputs.
 proptest = { workspace = true }
 

@@ -13,11 +13,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use atomos_ci::machine::Machine;
-use atomos_ci::model::{Stage, Tier};
+use atomos_ci::model::Stage;
 use atomos_ci::password_lists::{self, BOUNDS, Bounds};
 use atomos_ci::plan::{self, Asked, GIB, Job, PASSWORD_LISTS, Tests, Work};
 use atomos_ci::replay::Setting;
 use atomos_ci::run::Outcome;
+use atomos_task_grammar::model::Tier;
 
 /// The source the fixture's record pins, and its SHA-256.
 const SOURCE: (&str, &str) = (
