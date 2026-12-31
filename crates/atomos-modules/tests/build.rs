@@ -872,7 +872,7 @@ fn a_desktop_step_naming_a_program_atomos_does_not_have_is_refused() {
 /// A backup step of a machine its hub pulls, the hub's keys `key`, as the
 /// planner writes one but for its pools.
 fn backup_step(key: &str) -> atomos_modulekit::step::Step {
-    atomos_modulekit::step::Step::new(
+    let step = atomos_modulekit::step::Step::new(
         atomos_modules::backup::ID,
         "snapshot the pools",
         atomos_modulekit::limit::Limit::minutes(1),
@@ -883,7 +883,8 @@ fn backup_step(key: &str) -> atomos_modulekit::step::Step {
     .with("hub", "10.9.0.2")
     .with("hub_key", key)
     .with("hub_host_key", key)
-    .with("signer", key)
+    .with("signer", key);
+    atomos_modules::systemd::Keyed::default().carry(step)
 }
 
 /// An OpenSSH public key, as the build reads one from beside the project.

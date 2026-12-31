@@ -353,9 +353,11 @@ profile "atomos-early-key" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
-  # RuntimeDirectory=atomos-pools/held
+  # RuntimeDirectory=atomos-pools/held atomos-pools/started/atomos-early-key
   /run/atomos-pools/held/ rwkl,
   /run/atomos-pools/held/** rwkl,
+  /run/atomos-pools/started/atomos-early-key/ rwkl,
+  /run/atomos-pools/started/atomos-early-key/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-early-key.service/ r,
   /run/credentials/atomos-early-key.service/* r,
@@ -881,9 +883,11 @@ profile "atomos-pool-key-projects" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
-  # RuntimeDirectory=atomos-pools/held
+  # RuntimeDirectory=atomos-pools/held atomos-pools/started/atomos-pool-key-projects
   /run/atomos-pools/held/ rwkl,
   /run/atomos-pools/held/** rwkl,
+  /run/atomos-pools/started/atomos-pool-key-projects/ rwkl,
+  /run/atomos-pools/started/atomos-pool-key-projects/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-pool-key-projects.service/ r,
   /run/credentials/atomos-pool-key-projects.service/* r,
