@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The decision held to polkit(8)'s semantics and to the owner's rule that
-//! becoming root is for the project's administrators alone; who may check
-//! for whom; and the verdict once presence is known.
+//! The decision held to polkit(8)'s semantics and to D-20261231-0133: no
+//! list names an administrator to the authority, which grants root to
+//! nobody but root and refuses every administrator's challenge until the
+//! certificate check at the screen stands; who may check for whom; and the
+//! verdict once presence is known.
 
 mod common;
 
@@ -27,10 +29,11 @@ use proptest::prelude::*;
 
 use common::{bare, borrowed, declared, files, table};
 
-/// The administrator's account, `ada`.
+/// `ada`'s account, whom a project would list as its administrator: no
+/// list reaches the authority (D-20261231-0133), so she is a person as any.
 const ADMINISTRATOR: u32 = 1000;
 
-/// A person's account who is no administrator, `bob`.
+/// A person's account, `bob`.
 const PERSON: u32 = 1001;
 
 /// The login daemon's account.
@@ -70,46 +73,42 @@ fn challenged(authenticates: Authenticates, keep: bool) -> Outcome {
     )
 }
 
-/// What polkit(8) answers an implicit authorisation for a subject who is
-/// an administrator or not, with atomos's `auth_admin`: an administrator
-/// authenticates as
-/// themselves, anybody else is refused.
-fn oracle(implicit: Implicit, administrator: bool) -> Outcome {
+/// What polkit(8) answers an implicit authorisation, with atomos's
+/// `auth_admin`: refused to everybody, since no administrator is asked
+/// until the certificate check at the screen stands (D-20261231-0133).
+fn oracle(implicit: Implicit) -> Outcome {
     match implicit {
         Implicit::No => Outcome::Refused(Refusal::Implicit, Source::Default),
         Implicit::Yes => Outcome::Authorised(Source::Default),
         Implicit::AuthSelf => challenged(Authenticates::Itself, false),
         Implicit::AuthSelfKeep => challenged(Authenticates::Itself, true),
-        Implicit::AuthAdmin | Implicit::AuthAdminKeep if !administrator => {
+        Implicit::AuthAdmin | Implicit::AuthAdminKeep => {
             Outcome::Refused(Refusal::Administrator, Source::Default)
         }
-        Implicit::AuthAdmin => challenged(Authenticates::Administrator, false),
-        Implicit::AuthAdminKeep => challenged(Authenticates::Administrator, true),
     }
 }
 
-/// Verifies: REQ-SEC-7. Every action of the tests' files, for every
-/// standing, for an administrator and for a person who is none, with a
-/// kept authorisation of the check or without: the implicit authorisation
-/// polkit(8) gives that standing, an `auth_admin` an administrator's
-/// alone, an action that grants root refused to whoever is no
-/// administrator, and a challenge met by the authorisation kept for it.
-/// Technique: decision table, action defaults x session state x
-/// administrator x kept authorisation. Oracle: polkit(8)'s documented
-/// semantics -- its temporary authorisations checked after the implicit
-/// answer -- and decision 0096 (an administrator holds `full`).
+/// Verifies: REQ-SEC-7, REQ-SEC-241. Every action of the tests' files,
+/// for every standing, for the account a project would list as its
+/// administrator and for another person, with a kept authorisation of the
+/// check or without: the implicit authorisation polkit(8) gives that
+/// standing, an `auth_admin` refused to both, an action that grants root
+/// refused to both, and a challenge met by the authorisation kept for it.
+/// Technique: decision table, action defaults x session state x subject
+/// x kept authorisation. Oracle: polkit(8)'s documented semantics -- its
+/// temporary authorisations checked after the implicit answer -- and
+/// D-20261231-0133 (no list grants root or an administrator's challenge).
 #[test]
-fn every_action_answers_each_standing_as_polkit_and_the_signed_list_say() {
+fn every_action_answers_each_standing_as_polkit_says_and_no_list_grants_more() {
     let table = table();
     for (identifier, action) in &table.actions {
-        for (standing, (uid, administrator), kept) in
-            [Standing::Any, Standing::Inactive, Standing::Active]
-                .into_iter()
-                .flat_map(|standing| {
-                    [(ADMINISTRATOR, true), (PERSON, false)]
-                        .into_iter()
-                        .flat_map(move |who| [(standing, who, false), (standing, who, true)])
-                })
+        for (standing, uid, kept) in [Standing::Any, Standing::Inactive, Standing::Active]
+            .into_iter()
+            .flat_map(|standing| {
+                [ADMINISTRATOR, PERSON]
+                    .into_iter()
+                    .flat_map(move |uid| [(standing, uid, false), (standing, uid, true)])
+            })
         {
             let subject = subject(7, uid, standing);
             let mut temporary = Temporary::default();
@@ -119,14 +118,14 @@ fn every_action_answers_each_standing_as_polkit_and_the_signed_list_say() {
             let ruled = table
                 .rules
                 .iter()
-                .find(|rule| rule.applies(identifier, &subject, administrator, &Details::new()));
+                .find(|rule| rule.applies(identifier, &subject, &Details::new()));
             let expected = match ruled {
                 Some(rule) => match (rule.implicit, rule.packaged) {
                     (Implicit::Yes, false) => Outcome::Authorised(Source::Project),
                     (Implicit::No, false) => Outcome::Refused(Refusal::Implicit, Source::Project),
                     other => panic!("a rule of {other:?}"),
                 },
-                None if table.grants_root(identifier) && !administrator => {
+                None if table.grants_root(identifier) => {
                     Outcome::Refused(Refusal::Root, Source::Project)
                 }
                 None if identifier == "org.example.Mechanism.read"
@@ -137,7 +136,7 @@ fn every_action_answers_each_standing_as_polkit_and_the_signed_list_say() {
                     // kept authorisation of read's own answers first.
                     Outcome::Authorised(Source::Default)
                 }
-                None => oracle(action.defaults.of(standing), administrator),
+                None => oracle(action.defaults.of(standing)),
             };
             let expected = match expected {
                 Outcome::Challenged(..) if kept => Outcome::Authorised(Source::Temporary),
@@ -152,45 +151,51 @@ fn every_action_answers_each_standing_as_polkit_and_the_signed_list_say() {
     }
 }
 
-/// Verifies: REQ-SEC-7. run0's action -- systemd's `manage-units` -- for
-/// a person who is no administrator is refused in every standing, its
-/// implicit `auth_admin` notwithstanding; an administrator is challenged to
-/// authenticate as
-/// themselves. Technique: breaker -- the person in the active local session,
-/// whom polkit's own `auth_admin_keep` would ask for an administrator's
-/// password. Oracle: the owner's 2026-12-23 08:18 (becoming root is run0
-/// and for project administrators alone).
+/// Verifies: REQ-SEC-7, REQ-PERM-246. run0's action -- systemd's
+/// `manage-units` -- is refused in every standing to a person and to the
+/// account a project would list as its administrator alike, its implicit
+/// `auth_admin` notwithstanding; that account's own `auth_self` actions are
+/// asked of her as of any person. Technique: breaker -- the would-be
+/// administrator in the active local session, whom polkit's own
+/// `auth_admin_keep` would ask for an administrator's password. Oracle:
+/// D-20261231-0133 (the administrator's one way to root is the certificate
+/// check at the screen, refused until it stands).
 #[test]
-fn run0_s_action_is_an_administrator_s_alone_in_every_standing() {
+fn run0_s_action_is_refused_to_the_would_be_administrator_as_to_any_person() {
     let table = table();
     let units = "org.freedesktop.systemd1.manage-units";
     assert!(table.grants_root(units));
     for standing in [Standing::Any, Standing::Inactive, Standing::Active] {
-        assert_eq!(
-            answered(&table, &subject(7, PERSON, standing), units),
-            Outcome::Refused(Refusal::Root, Source::Project)
-        );
-        assert!(matches!(
-            answered(&table, &subject(7, ADMINISTRATOR, standing), units),
-            Outcome::Challenged(
-                Challenge {
-                    authenticates: Authenticates::Administrator,
-                    ..
-                },
-                Source::Default
-            )
-        ));
+        for whom in [PERSON, ADMINISTRATOR] {
+            assert_eq!(
+                answered(&table, &subject(7, whom, standing), units),
+                Outcome::Refused(Refusal::Root, Source::Project),
+                "{whom} {standing:?}"
+            );
+            // Her own person's challenge, and anybody's: unchanged.
+            assert_eq!(
+                answered(
+                    &table,
+                    &subject(7, whom, standing),
+                    "com.1password.1Password.unlock"
+                ),
+                challenged(Authenticates::Itself, false),
+                "{whom} {standing:?}"
+            );
+        }
     }
-    // An action that is not root's, auth_admin, for a person: refused, never
+    // An action that is not root's, auth_admin: refused to both, never
     // another person's password over their shoulder.
-    assert_eq!(
-        answered(
-            &table,
-            &subject(7, PERSON, Standing::Active),
-            "org.freedesktop.systemd1.reload-daemon"
-        ),
-        Outcome::Refused(Refusal::Administrator, Source::Default)
-    );
+    for whom in [PERSON, ADMINISTRATOR] {
+        assert_eq!(
+            answered(
+                &table,
+                &subject(7, whom, Standing::Active),
+                "org.freedesktop.systemd1.reload-daemon"
+            ),
+            Outcome::Refused(Refusal::Administrator, Source::Default)
+        );
+    }
 }
 
 /// The rules decided elsewhere: logind's chvt for the active session's
@@ -261,7 +266,7 @@ fn the_decided_rules_grant_what_they_name_and_nothing_beside_it() {
     ] {
         assert_eq!(
             decided(&login, &details(unit, verb)),
-            Outcome::Refused(Refusal::Root),
+            Outcome::Refused(Refusal::Root, Source::Project),
             "{unit} {verb}"
         );
     }
@@ -284,7 +289,7 @@ fn the_decided_rules_grant_what_they_name_and_nothing_beside_it() {
     // Everyone else refused (decision 0293, rule 2): behind the active
     // session at its seat, where logind's own default would say yes, and in
     // no local session -- an app, a login over SSH -- where it would ask an
-    // administrator; an administrator too, whom no question reaches.
+    // administrator; the would-be administrator too.
     for whom in [PERSON, ADMINISTRATOR] {
         for standing in [Standing::Inactive, Standing::Any] {
             assert_eq!(
@@ -403,7 +408,7 @@ const LOGIND_REFUSED: [Logind; 9] = {
 };
 
 /// logind's file of [`LOGIND_ORDINARY`], [`LOGIND_REFUSED`] and the wall
-/// message they imply, compiled for the administrator `ada`.
+/// message they imply, compiled with the tests' persons.
 fn logind_table() -> Table {
     let login = "org.freedesktop.login1";
     let wall: Logind = (
@@ -445,7 +450,6 @@ fn logind_table() -> Table {
     );
     compile(&Sources {
         policies: &[("org.freedesktop.login1.policy", file.as_bytes())],
-        administrators: &["ada"],
         ..bare()
     })
     .expect("every action a person is granted classified")
@@ -457,8 +461,9 @@ fn logind_table() -> Table {
 /// the active local session has the ordinary ones, power and the session's
 /// inhibitors, as the session manager's are; no session behind it and none
 /// remote has any; the actions that reach other people's sessions or the
-/// machine's configuration are no person's, and an administrator's by proof
-/// alone. Technique: decision table, every action in every standing.
+/// machine's configuration are no person's, and nobody's while no
+/// administrator is asked (D-20261231-0133). Technique: decision table,
+/// every action in every standing.
 /// Oracle: the ruling's lists, and logind's defaults read from systemd
 /// 257.13's file on a build VM.
 #[test]
@@ -490,8 +495,8 @@ fn logind_s_actions_are_the_active_session_s_or_an_administrator_s_by_proof() {
                 !authorised(PERSON, standing, action),
                 "{action} {standing:?}"
             );
-            // An administrator is asked to prove it, whom no question
-            // reaches yet: never authorised outright.
+            // An administrator's by proof, whom nobody is asked for
+            // until the certificate check at the screen stands.
             assert!(
                 !authorised(ADMINISTRATOR, standing, action),
                 "{action} {standing:?}"
@@ -700,62 +705,75 @@ fn mechanism(process: u64, uid: u32, action: &str, details: &Details) -> Mechani
 }
 
 /// Verifies: REQ-SEC-6. A temporary authorisation answers its subject's
-/// process, action and details alone, until it ends. Technique: one kept,
-/// and every one of the three changed against it; the moment before and at
-/// its end. Oracle: attacker review F11 and trusteddialog section 5.3.
+/// process, action and details alone, until it ends; and nobody but root
+/// keeps anything of root's. Technique: one kept, and every one of the
+/// three changed against it; the moment before and at its end. Oracle:
+/// attacker review F11 and trusteddialog section 5.3.
 #[test]
 fn a_temporary_authorisation_answers_its_own_process_action_and_details_alone() {
     let table = table();
-    let units = "org.freedesktop.systemd1.manage-units";
+    // The group `example`'s member at the active seat, whom the package's
+    // rule asks for `administer` and `nothing`, the answer kept.
+    let member = |process: u64| Subject {
+        process,
+        uid: 1002,
+        groups: BTreeSet::from([2000]),
+        standing: Standing::Active,
+    };
+    let administer = "org.example.Mechanism.administer";
     let shown = Details::from([("unit".to_owned(), "a.service".to_owned())]);
     let mut temporary = Temporary::default();
-    temporary.keep(mechanism(7, ADMINISTRATOR, units, &shown), 1000);
+    temporary.keep(mechanism(7, 1002, administer, &shown), 1000);
     let at = |process: u64, action: &str, details: &Details, now: u64| {
-        decide(
-            &table,
-            &temporary,
-            &subject(process, ADMINISTRATOR, Standing::Active),
-            action,
-            details,
-            now,
-        )
+        decide(&table, &temporary, &member(process), action, details, now)
     };
     assert_eq!(
-        at(7, units, &shown, 1000 + KEPT - 1),
+        at(7, administer, &shown, 1000 + KEPT - 1),
         Outcome::Authorised(Source::Temporary)
     );
     // Ended, another process, other details, another action: the
-    // administrator's
-    // own challenge again.
-    let asked = challenged(Authenticates::Administrator, true);
-    assert_eq!(at(7, units, &shown, 1000 + KEPT), asked);
+    // member's own challenge again.
+    let asked = Outcome::Challenged(
+        Challenge {
+            authenticates: Authenticates::Itself,
+            keep: true,
+        },
+        Source::Package,
+    );
+    assert_eq!(at(7, administer, &shown, 1000 + KEPT), asked);
     // The same process number of another user: not covered.
     assert!(
         temporary
-            .covering(&subject(7, PERSON, Standing::Active), units, &shown, 1001)
+            .covering(
+                &subject(7, PERSON, Standing::Active),
+                administer,
+                &shown,
+                1001
+            )
             .is_none()
     );
-    assert_eq!(at(8, units, &shown, 1001), asked);
-    assert_eq!(at(7, units, &Details::new(), 1001), asked);
-    assert_eq!(
-        at(7, "org.freedesktop.systemd1.reload-daemon", &shown, 1001),
-        asked
-    );
-    // A person who is no administrator keeps nothing of root's, even kept
-    // for them.
-    let mut kept = Temporary::default();
-    kept.keep(mechanism(9, PERSON, units, &shown), 0);
-    assert_eq!(
-        decide(
-            &table,
-            &kept,
-            &subject(9, PERSON, Standing::Active),
-            units,
-            &shown,
-            1
-        ),
-        Outcome::Refused(Refusal::Root, Source::Project)
-    );
+    assert_eq!(at(8, administer, &shown, 1001), asked);
+    assert_eq!(at(7, administer, &Details::new(), 1001), asked);
+    assert_eq!(at(7, "org.example.Mechanism.nothing", &shown, 1001), asked);
+    // Nobody but root keeps anything of root's, even kept for them: the
+    // would-be administrator no more than another person.
+    let units = "org.freedesktop.systemd1.manage-units";
+    for whom in [PERSON, ADMINISTRATOR] {
+        let mut kept = Temporary::default();
+        kept.keep(mechanism(9, whom, units, &shown), 0);
+        assert_eq!(
+            decide(
+                &table,
+                &kept,
+                &subject(9, whom, Standing::Active),
+                units,
+                &shown,
+                1
+            ),
+            Outcome::Refused(Refusal::Root, Source::Project),
+            "{whom}"
+        );
+    }
 }
 
 /// Verifies: REQ-SEC-9. Root and an action's owner check for any subject
@@ -841,7 +859,7 @@ fn facts(locked: bool) -> Facts<'static, u64> {
 #[test]
 fn a_challenge_is_asked_of_a_person_present_and_refused_where_nobody_is() {
     let challenge = Challenge {
-        authenticates: Authenticates::Administrator,
+        authenticates: Authenticates::Itself,
         keep: true,
     };
     let asked = verdict(
@@ -869,7 +887,8 @@ fn a_challenge_is_asked_of_a_person_present_and_refused_where_nobody_is() {
     assert_eq!(root.grade(), Grade::Refuse);
     assert_eq!(
         root.reason(),
-        "the action grants root, which only the project's administrators holding full become"
+        "the action grants root, which nobody is given here until the certificate check at the \
+         screen stands: do it as root"
     );
     for (refusal, text) in [
         (
@@ -878,7 +897,8 @@ fn a_challenge_is_asked_of_a_person_present_and_refused_where_nobody_is() {
         ),
         (
             Refusal::Administrator,
-            "the action needs one of the project's administrators, and the subject is none",
+            "the action needs an administrator, whom nobody is asked for here until the \
+             certificate check at the screen stands: do it as root",
         ),
         (
             Refusal::Unregistered("a.b".to_owned()),
@@ -972,15 +992,15 @@ fn any_subject() -> impl Strategy<Value = Subject<u64>> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Verifies: REQ-SEC-7. Whoever is no administrator is never authorised, nor
-    /// asked, for an action that grants root, but where a decided rule
-    /// names it; and whatever the subject, the details or the temporary
-    /// authorisations kept, an action the image lacks is refused.
-    /// Technique: property over subjects, details and kept
-    /// authorisations. Oracle: the owner's 08:18 and polkit's "not
-    /// registered".
+    /// Verifies: REQ-SEC-7, REQ-PERM-246. Whoever is not root -- the
+    /// would-be administrator too -- is never authorised, nor asked, for
+    /// an action that grants root, but where a decided rule names it; and
+    /// whatever the subject, the details or the temporary authorisations
+    /// kept, an action the image lacks is refused. Technique: property
+    /// over subjects, details and kept authorisations. Oracle:
+    /// D-20261231-0133 and polkit's "not registered".
     #[test]
-    fn root_is_never_granted_to_whoever_is_no_administrator_but_by_a_decided_rule(
+    fn root_is_granted_to_nobody_but_root_but_by_a_decided_rule(
         subject in any_subject(),
         unit in "[a-z@.-]{0,24}",
         kept in any::<bool>(),
@@ -1001,10 +1021,8 @@ proptest! {
             let ruled = table
                 .rules
                 .iter()
-                .any(|rule| {
-                    rule.applies(action, &subject, table.administrator(subject.uid), &details)
-                });
-            if subject.uid != 0 && !table.administrator(subject.uid) && !ruled {
+                .any(|rule| rule.applies(action, &subject, &details));
+            if subject.uid != 0 && !ruled {
                 prop_assert_eq!(outcome, Outcome::Refused(Refusal::Root, Source::Project));
             }
         }
@@ -1059,9 +1077,9 @@ fn kept_authorisations_are_listed_revoked_and_ended_as_their_person_s() {
     let mut temporary = Temporary::default();
     let first = temporary.keep(mechanism(7, PERSON, read, &none), 0);
     let second = temporary.keep(mechanism(8, PERSON, read, &none), 10);
-    let administrators = temporary.keep(mechanism(9, ADMINISTRATOR, read, &none), 10);
+    let third = temporary.keep(mechanism(9, ADMINISTRATOR, read, &none), 10);
     assert_eq!(
-        [first.as_str(), second.as_str(), administrators.as_str()],
+        [first.as_str(), second.as_str(), third.as_str()],
         ["tmpauthz1", "tmpauthz2", "tmpauthz3"]
     );
     let listed = |temporary: &Temporary<u64>, uid: u32, now: u64| {
@@ -1083,8 +1101,8 @@ fn kept_authorisations_are_listed_revoked_and_ended_as_their_person_s() {
         [("tmpauthz2".to_owned(), 8, KEPT + 10)]
     );
     // Another user's identifier revokes nothing; its own user's does.
-    assert!(!temporary.revoke(&administrators, PERSON));
-    assert!(temporary.revoke(&administrators, ADMINISTRATOR));
+    assert!(!temporary.revoke(&third, PERSON));
+    assert!(temporary.revoke(&third, ADMINISTRATOR));
     assert_eq!(listed(&temporary, ADMINISTRATOR, 11), []);
     // A lock revokes every one of its person's.
     assert_eq!(temporary.revoke_user(PERSON), 2);
@@ -1185,14 +1203,23 @@ fn a_check_composes_who_asks_the_decision_and_the_verdict() {
     let table = table();
     let temporary = Temporary::default();
     let units = "org.freedesktop.systemd1.manage-units";
+    let administer = "org.example.Mechanism.administer";
     let shown = carried(&[("unit", "a.service")]);
+    // The group `example`'s member at the active seat, whom the package's
+    // rule asks for `administer`, the answer kept.
+    let member = || Subject {
+        process: 7,
+        uid: 1002,
+        groups: BTreeSet::from([2000]),
+        standing: Standing::Active,
+    };
     let checked = check(
         &table,
         &temporary,
         Asked::<u64, Ended> {
             caller: &ROOT,
-            subject: Ok(subject(7, ADMINISTRATOR, Standing::Active)),
-            action: units,
+            subject: Ok(member()),
+            action: administer,
             details: &shown,
             presence: Err(Absence::Locked),
             now: 0,
@@ -1210,8 +1237,8 @@ fn a_check_composes_who_asks_the_decision_and_the_verdict() {
         &kept,
         Asked::<u64, Ended> {
             caller: &ROOT,
-            subject: Ok(subject(7, ADMINISTRATOR, Standing::Active)),
-            action: units,
+            subject: Ok(member()),
+            action: administer,
             details: &shown,
             presence: Err(Absence::Locked),
             now: 1,
@@ -1382,7 +1409,6 @@ fn classified_by_the_build(file: &str, rules: &str) -> Result<(Table, Vec<String
         let compiled = compile(&Sources {
             policies: &[("generated.policy", file.as_bytes())],
             scripts: &[("10-generated.rules", rules.as_bytes())],
-            administrators: &["ada"],
             ordinary: &ordinary,
             ..bare()
         });
@@ -1402,14 +1428,15 @@ proptest! {
 
     /// Verifies: REQ-SEC-7. The build and the decision never drift apart:
     /// for any generated table -- actions with any implicit authorisations
-    /// implying any others, package rules for an account, a group or the
-    /// administrators, the decided rules -- every action the decision
-    /// authorises a subject who is no administrator for, or asks them for,
-    /// whatever their standing, details and temporary authorisations, is
-    /// classified by the build: it grants root or stands on a row the
-    /// build asked for. Technique: property over generated tables and
-    /// every subject who is no administrator. Oracle: `decide` itself, its
-    /// step 5 one step through `org.freedesktop.policykit.imply`.
+    /// implying any others, package rules for an account, a group or an
+    /// administrative group, which grants nobody, the decided rules --
+    /// every action the decision authorises a subject who is not root for,
+    /// or asks them for, whatever their standing, details and temporary
+    /// authorisations, is classified by the build: it grants root or stands
+    /// on a row the build asked for. Technique: property over generated
+    /// tables and every subject who is not root, the would-be administrator
+    /// among them. Oracle: `decide` itself, its step 5 one step through
+    /// `org.freedesktop.policykit.imply`.
     #[test]
     fn every_action_the_decision_grants_a_person_is_classified_by_the_build(
         actions in proptest::collection::vec(any_action(), POOL.len()),
@@ -1440,8 +1467,8 @@ proptest! {
             Ok(found) => found,
             Err(refusal) => {
                 // A package's rule authorising the action that grants root for
-                // anybody but the administrators, the one other refusal the
-                // generated tables meet: no table to hold the decision to.
+                // anybody but an administrative group, the one other refusal
+                // the generated tables meet: no table to hold the decision to.
                 prop_assert!(
                     matches!(refusal, Error::RootGranting { .. }),
                     "{}",
@@ -1457,7 +1484,13 @@ proptest! {
             ("unit".to_owned(), "atomos-desktop@bob.service".to_owned()),
             ("verb".to_owned(), "start".to_owned()),
         ]);
-        let people = [(PERSON, vec![]), (1002, vec![2000]), (LOGIN, vec![]), (991, vec![])];
+        let people = [
+            (ADMINISTRATOR, vec![]),
+            (PERSON, vec![]),
+            (1002, vec![2000]),
+            (LOGIN, vec![]),
+            (991, vec![]),
+        ];
         for (uid, groups) in people {
             for details in [&none, &session] {
                 // Root's check for the subject's process proves what is
@@ -1494,76 +1527,45 @@ proptest! {
     }
 }
 
-/// The tests' table, `ada` its administrator, the signed list declaring
-/// the prompt's absence for her.
-fn unprompted_table() -> Table {
-    let files = files();
-    compile(&Sources {
-        policies: &borrowed(&files),
-        administrators: &["ada"],
-        unprompted: &["ada"],
-        ..bare()
-    })
-    .expect("the tests' table")
-}
-
-/// Verifies: REQ-SEC-241. Q-364's optional absence of the prompt: an
-/// administrator the signed list declares it for is authorised for her own
-/// `auth_admin*` challenge without a question, standing anywhere -- run0's
-/// over SSH among them -- from the project; her `auth_self*` challenge is
-/// still one; the same administrator without the declaration is
-/// challenged, and a person who is no administrator is refused as before
-/// (breaker: the declaration grants nobody the list does not name).
-/// Technique: decision table, the declaration x the subject x the
-/// challenge. Oracle: Q-364 as the owner gave it (2026-12-12), read with
-/// D-20261223-0818.
+/// Verifies: REQ-SEC-241. No challenge is met without a question but by a
+/// temporary authorisation: every `auth_admin*` challenge, its own
+/// implicit or a rule's, is refused -- to the account a project would list
+/// as its administrator as to anybody -- in every standing, and only the
+/// subject's own person is ever asked. Technique: decision table, every
+/// implicit authorisation x standing x subject, over one action declared
+/// with it. Oracle: D-20261231-0133 (only a person's own challenges and
+/// the presence check reach the prompt dialog).
 #[test]
-fn an_administrator_the_list_declares_unprompted_is_authorised_without_a_question() {
-    let unprompted = unprompted_table();
-    let prompted = table();
-    let units = "org.freedesktop.systemd1.manage-units";
-    for standing in [Standing::Any, Standing::Inactive, Standing::Active] {
-        let administrator = subject(7, ADMINISTRATOR, standing);
-        assert_eq!(
-            answered(&unprompted, &administrator, units),
-            Outcome::Authorised(Source::Project),
-            "{standing:?}"
-        );
-        assert!(matches!(
-            answered(&prompted, &administrator, units),
-            Outcome::Challenged(
-                Challenge {
-                    authenticates: Authenticates::Administrator,
-                    ..
-                },
-                Source::Default
-            )
-        ));
-        assert_eq!(
-            answered(&unprompted, &subject(7, PERSON, standing), units),
-            Outcome::Refused(Refusal::Root, Source::Project)
-        );
+fn no_administrator_s_challenge_is_asked_or_met_without_a_question() {
+    for implicit in Implicit::ALL {
+        let file = declared(&[("org.example.Gen.a", [implicit; 3], &[])]);
+        let table = compile(&Sources {
+            policies: &[("org.example.Gen.policy", file.as_bytes())],
+            ordinary: &[Ordinary {
+                action: "org.example.Gen.a",
+                reason: "the test's own action",
+            }],
+            ..bare()
+        })
+        .expect("the action classified");
+        for whom in [ADMINISTRATOR, PERSON] {
+            for standing in [Standing::Any, Standing::Inactive, Standing::Active] {
+                let outcome = answered(&table, &subject(7, whom, standing), "org.example.Gen.a");
+                assert_eq!(
+                    outcome,
+                    oracle(implicit),
+                    "{implicit:?} {whom} {standing:?}"
+                );
+                assert!(
+                    !matches!(
+                        outcome,
+                        Outcome::Authorised(Source::Project | Source::Temporary)
+                    ),
+                    "{implicit:?} {whom} {standing:?}"
+                );
+            }
+        }
     }
-    // Her own person's challenge stays one: the prompt's absence is an
-    // administrator's authentication alone.
-    assert_eq!(
-        answered(
-            &unprompted,
-            &subject(7, ADMINISTRATOR, Standing::Inactive),
-            "org.example.Mechanism.read"
-        ),
-        challenged(Authenticates::Itself, false)
-    );
-    // A rule's refusal comes before the prompt's absence: her app, in no
-    // session, does not switch the console (decision 0293, rule 2).
-    assert_eq!(
-        answered(
-            &unprompted,
-            &subject(7, ADMINISTRATOR, Standing::Any),
-            "org.freedesktop.login1.chvt"
-        ),
-        Outcome::Refused(Refusal::Implicit, Source::Project)
-    );
 }
 
 /// Verifies: REQ-SEC-4, REQ-SEC-242. A check says where its verdict came
@@ -1575,7 +1577,7 @@ fn an_administrator_the_list_declares_unprompted_is_authorised_without_a_questio
 /// 0297 point 4 (the presence check) and polkit(8) ("not registered").
 #[test]
 fn a_check_says_its_source_and_an_unknown_action_of_one_s_own_is_a_presence_check() {
-    let table = unprompted_table();
+    let table = table();
     let temporary = Temporary::default();
     let shown = carried(&[]);
     let asking = |caller: &Caller<u64>, subject: Subject<u64>, action: &'static str| {
@@ -1592,14 +1594,30 @@ fn a_check_says_its_source_and_an_unknown_action_of_one_s_own_is_a_presence_chec
             },
         )
     };
+    let chvt = asking(
+        &ROOT,
+        subject(7, PERSON, Standing::Active),
+        "org.freedesktop.login1.chvt",
+    );
+    assert_eq!(
+        (chvt.verdict.grade(), chvt.source),
+        (Grade::Allow, Source::Project)
+    );
+    // run0's check for the would-be administrator: refused, saying what to
+    // do instead (D-20261231-0133).
     let run0 = asking(
         &ROOT,
         subject(7, ADMINISTRATOR, Standing::Any),
         "org.freedesktop.systemd1.manage-units",
     );
     assert_eq!(
-        (run0.verdict.grade(), run0.source),
-        (Grade::Allow, Source::Project)
+        (run0.verdict.grade(), run0.verdict.reason(), run0.source),
+        (
+            Grade::Refuse,
+            "the action grants root, which nobody is given here until the certificate check at \
+             the screen stands: do it as root",
+            Source::Project
+        )
     );
     let own = Caller {
         process: 7,

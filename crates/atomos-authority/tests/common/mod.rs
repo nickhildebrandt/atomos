@@ -35,8 +35,8 @@ use atomos_testkit::timeout::Timeout;
 /// How long the bus is waited for, and every answer on it.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
 
-/// The image's accounts: root, an administrator `ada` (4000), a person
-/// `bob` (4001), the login daemon's account, and the tests' mechanism's,
+/// The image's accounts: root, `ada` (4000), whom a project would list as
+/// its administrator, a person `bob` (4001), the login daemon's account, and the tests' mechanism's,
 /// which is the test's own user: the test's process, which connects to
 /// the bus as its own user and is checked as it, asks as the mechanism
 /// that owns the actions it checks for others -- as logind and systemd,
@@ -56,11 +56,12 @@ pub(crate) fn passwd() -> String {
 /// The image's groups.
 pub(crate) const GROUP: &str = "root:x:0:\nsudo:x:27:bob\n";
 
-/// The administrator holding `full`, of a number no user of a build
-/// machine has.
+/// `ada`, whom a project would list as its administrator, of a number no
+/// user of a build machine has: no list reaches the authority
+/// (D-20261231-0133), so she is a person as any.
 pub(crate) const ADMINISTRATOR: u32 = 4000;
 
-/// A person who is no administrator.
+/// A person, `bob`.
 pub(crate) const PERSON: u32 = 4001;
 
 /// run0's action.
@@ -105,23 +106,19 @@ fn policies() -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// The table of the tests' actions, `ada` its administrator, the prompt's
-/// absence declared for her where `unprompted`.
-pub(crate) fn table(unprompted: bool) -> Table {
+/// The table of the tests' actions.
+pub(crate) fn table() -> Table {
     let files = policies();
     let borrowed: Vec<(&str, &[u8])> = files
         .iter()
         .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
         .collect();
-    let without: &[&str] = if unprompted { &["ada"] } else { &[] };
     let accounts = passwd();
     compile(&Sources {
         policies: &borrowed,
         scripts: &[],
         passwd: &accounts,
         group: GROUP,
-        administrators: &["ada"],
-        unprompted: without,
         persons: &["ada", "bob"],
         groups: &[],
         ordinary: &ORDINARY,

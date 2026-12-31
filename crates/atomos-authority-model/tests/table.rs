@@ -26,7 +26,7 @@ fn golden() -> std::path::PathBuf {
 
 /// The table the tests' files compile to, as the build writes it, held to
 /// the golden one: an oracle a person read once -- each action's texts,
-/// defaults, owners and implications, the administrators and the rules.
+/// defaults, owners and implications, and the rules.
 #[test]
 fn the_tests_actions_compile_to_the_golden_table() {
     let written = table().json().expect("written");
@@ -81,7 +81,6 @@ fn each_declared_form_is_held_as_polkit_says() {
         .action("org.example.Mechanism.administer")
         .expect("administer");
     assert!(administer.implies.contains("org.example.Mechanism.read"));
-    assert_eq!(table.administrators, BTreeSet::from([1000]));
 }
 
 /// The rules decided elsewhere are compiled for the accounts the image has,
@@ -277,9 +276,10 @@ fn a_package_rule_asks_the_standing_it_names() {
 
 /// Verifies: REQ-SEC-7. A package's rule that would authorise an action
 /// that grants root, by its identifier or by a beginning of it, fails the
-/// build; one that refuses it is taken. Technique: breakers beside their
-/// control. Oracle: the owner's 2026-12-23 08:18 -- only the project's
-/// administrators become root, never a package's user or group.
+/// build; one that refuses it is taken; one for an administrative group
+/// grants nobody and is left out. Technique: breakers beside their
+/// control. Oracle: D-20261231-0133 -- no list and no package's user or
+/// group becomes root through the authority.
 #[test]
 fn a_package_rule_authorising_root_fails_the_build() {
     let rule = |condition: &str, result: &str| {
@@ -344,18 +344,16 @@ fn a_package_rule_authorising_root_fails_the_build() {
     assert_eq!(
         atomos_error::said(&libvirt),
         "the rules file 60-libvirt.rules authorises org.libvirt.unix.manage, which grants root: \
-         only the project's administrators holding full become root"
+         no package's rule grants root"
     );
-    // An administrative group is the signed list's administrators: root's
-    // to them is taken.
-    let administrators = compiled(&rule(
+    // An administrative group names nobody to the authority: root's to it
+    // compiles to no rule at all.
+    let administrative = compiled(&rule(
         "action.id == \"org.freedesktop.packagekit.package-install\" && subject.isInGroup(\"sudo\")",
         "YES",
     ))
     .expect("taken");
-    let taken = &administrators.rules[DECIDED.len()];
-    assert!(taken.administrators);
-    assert_eq!(taken.gid, None);
+    assert_eq!(administrative.rules.len(), DECIDED.len());
     let broken = compiled(
         "polkit.addAdminRule(function(action, subject) { return [\"unix-group:sudo\"]; });",
     )
@@ -370,11 +368,12 @@ fn a_package_rule_authorising_root_fails_the_build() {
 /// Verifies: REQ-SEC-7. A package's rule that keys on a group the project
 /// does not declare fails the build, naming the file, the rule's action and
 /// the group; one on a declared group is taken by its gid; one on an
-/// administrative group is met by the signed list's administrators alone,
-/// never by `/etc/group`. Technique: one of each against its control.
-/// Oracle: the coordinator's 2026-12-24 01:35 ruling and Q-364.
+/// administrative group compiles to no rule, so that it grants nobody,
+/// never a member by `/etc/group`. Technique: one of each against its
+/// control. Oracle: the coordinator's 2026-12-24 01:35 ruling, Q-364 and
+/// D-20261231-0133.
 #[test]
-fn a_group_is_the_project_s_to_name_and_an_administrative_one_the_signed_list_s() {
+fn a_group_is_the_project_s_to_name_and_an_administrative_one_grants_nobody() {
     let grant = |group: &str| {
         format!(
             "polkit.addRule(function(action, subject) {{ if (action.id == \
@@ -399,9 +398,7 @@ fn a_group_is_the_project_s_to_name_and_an_administrative_one_the_signed_list_s(
     assert_eq!(declared.rules[DECIDED.len()].gid, Some(2000));
     for administrative in ADMINISTRATIVE {
         let taken = compiled(administrative).expect("taken");
-        let rule = &taken.rules[DECIDED.len()];
-        assert!(rule.administrators, "{administrative}");
-        assert_eq!(rule.gid, None);
+        assert_eq!(taken.rules.len(), DECIDED.len(), "{administrative}");
     }
 }
 
@@ -441,9 +438,10 @@ fn an_action_a_person_could_be_granted_stands_classified_or_the_build_fails() {
          granted by the package's rules file 10-x.rules, is classified neither root-granting nor \
          ordinary"
     );
-    // auth_admin alone, and a rule for the administrators: no row needed.
-    let administrators = script.replace("AUTH_SELF", "AUTH_ADMIN");
-    for scripts in [vec![], vec![("10-x.rules", administrators.as_bytes())]] {
+    // auth_admin alone, and a rule's auth_admin, refused to everybody: no
+    // row needed.
+    let auth_admin = script.replace("AUTH_SELF", "AUTH_ADMIN");
+    for scripts in [vec![], vec![("10-x.rules", auth_admin.as_bytes())]] {
         compile(&Sources {
             policies: &[("s.policy", &systemd)],
             scripts: &scripts,
@@ -515,9 +513,10 @@ fn implying_file(defaults: [Implicit; 3]) -> String {
 /// defaults `yes` or `auth_self` (an `auth_self_keep` is met by the
 /// authorisation kept from its answer), a package's rule, or a decided
 /// rule for the login daemon of an action that grants root. Where the
-/// implying action is an administrator's alone, where its rule is for the
-/// administrators, where the implied action grants root (the decision
-/// never implies one) or stands on a row, the build takes it. Technique:
+/// implying action is an administrator's alone, where its rule is for an
+/// administrative group, which grants nobody, where the implied action
+/// grants root (the decision never implies one) or stands on a row, the
+/// build takes it. Technique:
 /// breaker and its controls, each way the implying action is granted.
 /// Oracle: polkit(8), `org.freedesktop.policykit.imply`, one step as the
 /// decision takes it, and the coordinator's 2026-12-24 01:35 ruling.
@@ -549,7 +548,7 @@ fn an_action_implied_by_one_a_person_could_be_granted_stands_classified_or_the_b
         assert_eq!(implied_refusal(&implying_file(defaults), None), None);
     }
     // By a package's rule, for an account or a group's members; a rule for
-    // the administrators needs no row.
+    // an administrative group grants nobody and needs no row.
     let rule = |whom: &str, result: &str| {
         format!(
             "polkit.addRule(function(action, subject) {{ if (action.id == \"{OPEN}\" && \
@@ -763,17 +762,6 @@ fn a_malformed_file_or_an_owner_who_is_no_account_fails_the_build() {
         atomos_error::said(&owner),
         "org.example.Mechanism.read's owner example-mechanism is no account of the image's"
     );
-    let administrator = compile(&Sources {
-        policies: &[],
-        scripts: &[],
-        administrators: &["eve"],
-        ..bare()
-    })
-    .expect_err("refused");
-    assert_eq!(
-        atomos_error::said(&administrator),
-        "the administrator's account eve is no account of the image's"
-    );
 }
 
 /// The table's JSON reads back as the table, and nothing else reads.
@@ -818,7 +806,6 @@ proptest! {
         let shuffled = compile(&Sources {
             policies: &policies,
             scripts: &borrowed(&scripts),
-            administrators: &["ada"],
             ..bare()
         })
         .expect("a table");
@@ -826,52 +813,23 @@ proptest! {
     }
 }
 
-/// Verifies: REQ-SEC-241. The prompt's absence is declared for the
-/// machine's administrators alone: the build fails on an account the list
-/// declares it for that is no administrator holding `full` there, or no
-/// account of the image's, and a table that says it of anybody else does
-/// not read (breaker: a table changed after the build). Technique:
-/// partition of the declared accounts. Oracle: Q-364 as the owner gave it,
-/// read with D-20261223-0818.
+/// Verifies: REQ-SEC-241. The table names no administrator and nobody
+/// without the prompt: a table that carries either list -- a table of the
+/// form before D-20261231-0133, or one changed after the build -- does not
+/// read, whatever it names. Technique: breaker -- each key added to a
+/// table the build wrote, empty and naming an account. Oracle:
+/// D-20261231-0133 (the authority lands without the `administrators` and
+/// `unprompted` columns).
 #[test]
-fn the_prompt_s_absence_is_an_administrator_s_alone() {
-    for (account, said) in [
-        (
-            "bob",
-            "bob is declared without the prompt, and is no administrator holding full on the \
-             machine",
-        ),
-        (
-            "eve",
-            "eve is declared without the prompt, and is no administrator holding full on the \
-             machine",
-        ),
-    ] {
-        let refused = compile(&Sources {
-            administrators: &["ada"],
-            unprompted: &[account],
-            ..bare()
-        })
-        .expect_err("refused");
-        assert_eq!(atomos_error::said(&refused), said);
+fn a_table_naming_administrators_or_anybody_without_the_prompt_does_not_read() {
+    let json = table().json().expect("written");
+    for key in ["administrators", "unprompted"] {
+        for value in ["[]", "[1000]"] {
+            let carried = json.replacen('{', &format!("{{\"{key}\": {value},"), 1);
+            assert!(
+                matches!(read(carried.as_bytes()), Err(Error::Json(_))),
+                "{key} {value}"
+            );
+        }
     }
-    let declared = compile(&Sources {
-        administrators: &["ada"],
-        unprompted: &["ada"],
-        ..bare()
-    })
-    .expect("compiled");
-    assert_eq!(declared.unprompted, BTreeSet::from([1000]));
-    assert_eq!(
-        read(declared.json().expect("written").as_bytes()).expect("read"),
-        declared
-    );
-    let mut changed = declared;
-    changed.unprompted.insert(1001);
-    let refused = read(changed.json().expect("written").as_bytes()).expect_err("refused");
-    assert_eq!(
-        atomos_error::said(&refused),
-        "the account of uid 1001 is declared without the prompt, and is no administrator \
-         holding full on the machine"
-    );
 }

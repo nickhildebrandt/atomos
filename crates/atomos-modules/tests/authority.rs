@@ -84,10 +84,12 @@ fn the_name_the_bus_starts_the_authority_for_is_the_one_it_takes() {
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_authority_s_unit_under_its_ceiling() {
     // Technique: an independent oracle -- systemd's own scoring of the unit
-    // as the build writes it. Oracle: the ceiling the booted machine is
-    // held to (`hardening:confined/atomos-authority.service`).
-    use atomos_config::expectations::{AUTHORITY_EXPOSURE, AUTHORITY_UNIT};
+    // as the build writes it. Oracle: the ceiling the unit says, which the
+    // booted machine holds it to (`hardening:confined/atomos-authority.service`).
+    use atomos_config::expectations::AUTHORITY_UNIT;
     let image = build("", &Recording::default());
+    let unit = text(&image, &format!("/etc/systemd/system/{AUTHORITY_UNIT}"));
+    let ceiling = atomos_modules::systemd::exposure::said(&unit).expect("a ceiling");
     let temporary = common::oracle::scratch("atomos-authority-unit-");
     let root = temporary.path();
     common::oracle::laid_out(
@@ -103,7 +105,7 @@ fn systemd_analyze_scores_the_authority_s_unit_under_its_ceiling() {
             "security".to_owned(),
             "--offline=true".to_owned(),
             format!("--root={}", root.display()),
-            format!("--threshold={AUTHORITY_EXPOSURE}"),
+            format!("--threshold={}", ceiling.0),
             AUTHORITY_UNIT.to_owned(),
         ])
         .env("LANG", "C")
@@ -117,7 +119,7 @@ fn systemd_analyze_scores_the_authority_s_unit_under_its_ceiling() {
         .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
     assert!(
         out.status.success(),
-        "{AUTHORITY_UNIT} over {AUTHORITY_EXPOSURE}: {score}\n{said}"
+        "{AUTHORITY_UNIT} over {ceiling}: {score}\n{said}"
     );
     // The score read back into the run's evidence.
     eprintln!("{AUTHORITY_UNIT}: {score}");

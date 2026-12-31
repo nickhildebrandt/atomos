@@ -58,42 +58,26 @@ fn run0() -> Value {
     ])
 }
 
-/// Verifies: REQ-SEC-241. run0's check -- systemd, root, asks for the
-/// process that runs run0, at no seat as over SSH -- is authorised without
-/// a prompt for the administrator the signed list declares it for, refused
-/// at once saying no dialog exists for the same administrator without the
-/// declaration, and refused for a person in the group `sudo` whom the list
-/// does not name (breaker: a group alone never elevates). Each check is
-/// one access record. Technique: decision table, the declaration x the
-/// subject. Oracle: Q-364 as the owner gave it, read with D-20261223-0818.
+/// Verifies: REQ-SEC-241, REQ-PERM-246. run0's check -- systemd, root,
+/// asks for the process that runs run0, at no seat as over SSH -- is
+/// refused at once, saying what to do instead, for the account a project
+/// would list as its administrator and for a person, both in the group
+/// `sudo` (breaker: neither a list nor a group elevates): no prompt is
+/// asked, and none is skipped. Each check is one access record.
+/// Technique: decision table of the subject. Oracle: D-20261231-0133 (the
+/// administrator's one way to root is the certificate check at the
+/// screen, refused until it stands).
 #[test]
-fn run0_s_check_is_authorised_without_a_prompt_only_where_the_signed_list_declares_it() {
+fn run0_s_check_is_refused_at_once_to_the_would_be_administrator_as_to_a_person() {
     let administrator = Running::start();
     let person = Running::start();
-    for (unprompted, subject, uid, expected, recorded) in [
-        (true, &administrator, ADMINISTRATOR, None, "allow (project)"),
-        (
-            false,
-            &administrator,
-            ADMINISTRATOR,
-            Some(NO_DIALOG),
-            "refuse (default)",
-        ),
-        (
-            true,
-            &person,
-            PERSON,
-            Some(
-                "the action grants root, which only the project's administrators holding full \
-                 become",
-            ),
-            "refuse (project)",
-        ),
-    ] {
+    let refused = "the action grants root, which nobody is given here until the certificate \
+                   check at the screen stands: do it as root";
+    for (subject, uid) in [(&administrator, ADMINISTRATOR), (&person, PERSON)] {
         let mut stage = Stage::new();
         stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::None);
         stage.stand(subject.pid(), START, uid, &[uid, 27], Seat::Remote);
-        let config = settings(table(unprompted), &stage);
+        let config = settings(table(), &stage);
         let (ended, said, _) = served(&config, Temporary::default(), |client| {
             let began = Instant::now();
             let answer = asked(
@@ -105,18 +89,14 @@ fn run0_s_check_is_authorised_without_a_prompt_only_where_the_signed_list_declar
             // At once: never a wait for a person nobody will ask.
             assert!(began.elapsed() < Timeout::Answer.duration());
             let (authorised, challenge, details) = result(&answer);
-            assert_eq!(authorised, expected.is_none(), "{unprompted} {uid}");
+            assert!(!authorised, "{uid}");
             assert!(!challenge);
-            let reasons: Vec<(String, String)> = expected
-                .iter()
-                .map(|reason| (REASON.to_owned(), (*reason).to_owned()))
-                .collect();
-            assert_eq!(details, reasons);
+            assert_eq!(details, [(REASON.to_owned(), refused.to_owned())]);
         });
         ended.expect("served until the bus ended");
         let account = if uid == ADMINISTRATOR { "ada" } else { "bob" };
         let record = format!(
-            "access: {account} (uid {uid}), process {} authorise {UNITS}: {recorded}",
+            "access: {account} (uid {uid}), process {} authorise {UNITS}: refuse (project)",
             subject.pid()
         );
         assert_eq!(said.matches("access: ").count(), 1, "{said}");
@@ -145,7 +125,7 @@ fn a_subject_is_the_process_the_kernel_names_and_a_recycled_number_is_refused() 
         &[PERSON],
         Seat::Active,
     );
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let pid = subject_process.pid();
     let (ended, said, _) = served(&config, Temporary::default(), |client| {
         assert_eq!(
@@ -236,7 +216,7 @@ fn an_action_no_identifier_names_is_recorded_without_the_caller_s_text() {
         &[PERSON],
         Seat::Active,
     );
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let pid = subject_process.pid();
     let forged =
         format!("{CHVT}\naccess: root (uid 0), process 1 authorise {CHVT}: allow (project)");
@@ -299,7 +279,7 @@ fn a_process_that_runs_as_more_than_one_user_is_nobody() {
         ),
     )
     .expect("its status");
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         assert_eq!(
             refused(client, process(mixed_pid, START)),
@@ -314,7 +294,7 @@ fn a_process_that_runs_as_more_than_one_user_is_nobody() {
     // root, and check for anyone).
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, 0, &[0], Seat::None);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, said, _) = served(&config, Temporary::default(), |client| {
         let unique = client.unique_name().to_string();
         assert_eq!(
@@ -355,7 +335,7 @@ fn a_caller_that_is_no_mechanism_checks_for_its_own_process_alone() {
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
     stage.stand(another.pid(), START, PERSON, &[PERSON], Seat::Active);
     stage.stand(1, 1, 0, &[0], Seat::None);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         let unique = client.unique_name().to_string();
         let reason = |client: &mut atomos_dbus::connection::Connection, named, shown| {
@@ -398,9 +378,9 @@ fn a_caller_that_is_no_mechanism_checks_for_its_own_process_alone() {
 /// is the decided rule's yes; for everyone else -- a session behind
 /// another at the seat, where logind's own default would say yes, a login
 /// at no seat and a process of no session, an app's, where it would ask an
-/// administrator -- the decided rule's no, also for an administrator whom
-/// the signed list declares without the prompt (breaker: the prompt's
-/// absence never comes before a rule's refusal). And a caller's check of
+/// administrator -- the decided rule's no, also for the account a project
+/// would list as its administrator (breaker: no list comes before a rule's
+/// refusal). And a caller's check of
 /// its own process for an action the image lacks is a presence check,
 /// which no dialog answers yet, while another process's is refused, as the
 /// action has no owner. Technique: decision table of the subject's
@@ -429,7 +409,7 @@ fn the_console_switch_follows_the_session_and_an_unknown_action_is_a_presence_ch
         &[ADMINISTRATOR],
         Seat::None,
     );
-    let config = settings(table(true), &stage);
+    let config = settings(table(), &stage);
     let (ended, said, _) = served(&config, Temporary::default(), |client| {
         let answered_for = |client: &mut atomos_dbus::connection::Connection, pid, action| {
             let answer = asked(
@@ -487,7 +467,7 @@ fn the_console_switch_follows_the_session_and_an_unknown_action_is_a_presence_ch
     // The caller's own process, for an action the image lacks.
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         let answer = asked(
             client,
@@ -519,7 +499,7 @@ fn the_console_switch_follows_the_session_and_an_unknown_action_is_a_presence_ch
 fn nothing_waits_to_be_cancelled_and_no_agent_is_registered() {
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         assert_eq!(
             asked(
@@ -581,7 +561,7 @@ fn nothing_waits_to_be_cancelled_and_no_agent_is_registered() {
 fn the_interface_and_its_properties_are_polkit_s() {
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         let introspected = answered(
             client,
@@ -655,7 +635,7 @@ fn the_interface_and_its_properties_are_polkit_s() {
 fn what_the_interface_does_not_hold_is_refused_and_a_ping_answered() {
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         let (name, _) = answered(
             client,
@@ -732,7 +712,7 @@ fn what_the_interface_does_not_hold_is_refused_and_a_ping_answered() {
 fn every_action_is_described_in_the_locale_asked() {
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         for (locale, text) in [
             ("de_DE.UTF-8", "Sitzung wechseln"),
@@ -769,7 +749,7 @@ fn every_action_is_described_in_the_locale_asked() {
 /// A temporary authorisation kept for `subject`'s process and user, of
 /// run0's action and details, from 900.
 fn kept(subject: Process, uid: u32) -> Temporary<Process> {
-    let table = table(false);
+    let table = table();
     let shown = Details::from([("unit".to_owned(), "run-p1.service".to_owned())]);
     let named = Subject {
         process: subject,
@@ -812,7 +792,7 @@ fn kept_authorisations_are_refused_to_another_user() {
         &[ADMINISTRATOR],
         Seat::Active,
     );
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, kept_still) = served(&config, kept(subject_process, ADMINISTRATOR), |client| {
         for member in [
             "EnumerateTemporaryAuthorizations",
@@ -858,7 +838,7 @@ fn kept_authorisations_are_listed_and_ended_by_their_own_person() {
         &[own_uid()],
         Seat::Active,
     );
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, left) = served(&config, kept(subject_process, own_uid()), |client| {
         let changed = atomos_dbus::matching::MatchRule::new()
             .kind(atomos_dbus::message::Kind::Signal)
@@ -931,7 +911,7 @@ fn kept_authorisations_end_all_at_once_on_their_person_s_word() {
         &[own_uid()],
         Seat::Active,
     );
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, left) = served(&config, kept(subject_process, own_uid()), |client| {
         assert_eq!(
             asked(client, "RevokeTemporaryAuthorizations", vec![named.clone()]),
@@ -957,7 +937,7 @@ fn kept_authorisations_end_all_at_once_on_their_person_s_word() {
 fn the_calls_waiting_on_the_bus_are_held_to_their_bounds() {
     let mut stage = Stage::new();
     stage.stand(own(), OWN_START, own_uid(), &[own_uid()], Seat::Active);
-    let mut config = settings(table(false), &stage);
+    let mut config = settings(table(), &stage);
     config.bounds.of_one = 0;
     let (ended, said, _) = served(&config, Temporary::default(), |client| {
         let (name, text) = asked(
@@ -986,7 +966,7 @@ fn the_calls_waiting_on_the_bus_are_held_to_their_bounds() {
         .expect("a call")
         .body_length()
         .expect("measured");
-    let mut config = settings(table(false), &stage);
+    let mut config = settings(table(), &stage);
     config.bounds.bytes = length;
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         assert!(asked(client, "CheckAuthorization", small.clone()).is_ok());
@@ -1003,7 +983,7 @@ fn the_calls_waiting_on_the_bus_are_held_to_their_bounds() {
         );
     });
     ended.expect("served");
-    let mut config = settings(table(false), &stage);
+    let mut config = settings(table(), &stage);
     config.bounds.within = Duration::ZERO;
     let (ended, said, _) = served(&config, Temporary::default(), |client| {
         let reason = refused(client, process(own(), OWN_START));
@@ -1036,7 +1016,7 @@ fn the_calls_waiting_on_the_bus_are_held_to_their_bounds() {
     );
     // The bus asked of a connection nobody holds refuses to tell, and the
     // refusal is the subject's, said as the bus said it.
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, _, _) = served(&config, Temporary::default(), |client| {
         let reason = refused(
             client,
@@ -1065,7 +1045,7 @@ fn a_caller_that_cannot_be_told_is_refused_and_a_taken_name_serves_nothing() {
     let subject_pid = subject_process.pid();
     let mut stage = Stage::new();
     stage.stand(subject_pid, START, PERSON, &[PERSON], Seat::Active);
-    let config = settings(table(false), &stage);
+    let config = settings(table(), &stage);
     let (ended, said, _) = served(&config, Temporary::default(), |client| {
         let answer = asked(
             client,

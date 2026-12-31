@@ -115,7 +115,7 @@ fn the_program_without_a_table_that_reads_serves_nothing() {
 fn the_program_serves_its_bus_and_ends_with_it() {
     let directory = atomos_testkit::shallow::directory("authority-serve").expect("a directory");
     let written = directory.path().join("table.json");
-    std::fs::write(&written, table(false).json().expect("written")).expect("the table");
+    std::fs::write(&written, table().json().expect("written")).expect("the table");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("systemd's socket");
     let mut bus = Bus::configured("authority", Configuration::system().owning(NAME));
@@ -186,7 +186,7 @@ fn an_authority_stopped_in_the_middle_of_a_check_authorises_nothing() {
     use atomos_syscall_process::process::{Pid, Signal, kill_process};
     let directory = atomos_testkit::shallow::directory("authority-stop").expect("a directory");
     let written = directory.path().join("table.json");
-    std::fs::write(&written, table(false).json().expect("written")).expect("the table");
+    std::fs::write(&written, table().json().expect("written")).expect("the table");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("systemd's socket");
     let mut bus = Bus::configured("authority", Configuration::system().owning(NAME));
