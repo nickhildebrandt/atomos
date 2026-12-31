@@ -304,12 +304,12 @@ impl Window {
         message: Message,
         kind: &'static atomos_journal::message::Message,
         what: &str,
-        error: &dyn std::error::Error,
+        error: &(dyn std::error::Error + 'static),
     ) {
         atomos_journal::say(
             Priority::Error,
             kind,
-            format_args!("{what}: {}", atomos_error::said(error)),
+            format_args!("{what}: {}", atomos_desktop_kit::journal::said(error)),
         );
         let toast = adw::Toast::builder()
             .title(translated(message))
@@ -740,7 +740,7 @@ impl Window {
                             &SOUND_RECORDER_FILE_NOT_CHANGED,
                             format_args!(
                                 "a recording could not be deleted: {}",
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         ),
                     }

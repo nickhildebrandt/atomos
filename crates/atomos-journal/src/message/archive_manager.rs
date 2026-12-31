@@ -18,7 +18,8 @@ messages! {
         explanation: "An operation the person started -- opening, extracting, \
                       testing or making an archive, adding to it or deleting \
                       from it -- failed, for the reason the entry says after \
-                      the operation's name: the archive is damaged, encrypted \
+                      the operation's kind, which names no archive: the \
+                      archive is damaged, encrypted \
                       by a password not given, of a format not read, or a \
                       file could not be read or written. The person was told in an alert, or in a notification where \
                       the window had closed.",
@@ -67,14 +68,14 @@ messages! {
     ARCHIVE_MANAGER_PARTIAL_REMOVED = Message {
         id: 0x5ead_b804_9d41_41d8_b375_ef50_517f_3492,
         name: "archive-manager-partial-removed",
-        subject: "A partial file an ended Archive Manager left was removed",
+        subject: "Partial files an ended Archive Manager left were removed",
         explanation: "The Archive Manager records each file it writes until \
                       it is whole -- a member being extracted, an archive \
                       being made -- so that a process that ends unexpectedly, \
                       killed or crashed, leaves nothing half written. As the \
                       next process starts, it removes what such a process left: \
-                      the entry names the partial file removed. Nothing whole \
-                      was removed.",
+                      the entry says how many partial files were removed, \
+                      never which. Nothing whole was removed.",
         remedy: "Nothing; where the operation the file was of matters, start it \
                  again.",
         finding: None,

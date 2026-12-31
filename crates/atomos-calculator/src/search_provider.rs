@@ -153,7 +153,7 @@ impl Answers {
             .name("search answers".to_owned())
             .spawn(move || served(&mut answerer, &questions, wait, shown));
         let asking = started.is_ok().then_some(asking);
-        atomos_journal::failed_if(
+        atomos_desktop_kit::journal::failed_if(
             &started,
             Priority::Error,
             &CALCULATOR_SEARCH_NOT_ASKABLE,
@@ -186,7 +186,7 @@ impl Answers {
                     &CALCULATOR_SEARCH_NOT_ANSWERED,
                     format_args!(
                         "a search's calculation was not answered: {}",
-                        atomos_error::said(&failure)
+                        atomos_desktop_kit::journal::said(&failure)
                     ),
                 );
                 None
@@ -257,7 +257,7 @@ pub fn registered(
                 &APP_SEARCH_PROVIDER_NOT_SERVED,
                 format_args!(
                     "the search provider could not be served: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })

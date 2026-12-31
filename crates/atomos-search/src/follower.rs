@@ -416,8 +416,13 @@ fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
         .first_unlisted
         .as_ref()
         .map_or_default(|(path, errno)| {
-            let path = String::from_utf8_lossy(path);
-            let place = if path.is_empty() { "the home" } else { &path };
+            // Which directory is a person's content (CONTRIBUTING §12d):
+            // whether it is the home itself, and what the kernel answered.
+            let place = if path.is_empty() {
+                "the home"
+            } else {
+                "a directory below the home"
+            };
             format!(" ({place} first: {})", atomos_error::said(errno))
         });
     say(
@@ -473,18 +478,15 @@ fn keep(index: &RwLock<Index>, kept: &Path, say: Say<'_>) {
                 kept,
             )
         });
+    // Said without its place, a path below the person's home (CONTRIBUTING
+    // §12d): the index's place is the service's one `KEPT`.
     match written {
-        Ok(()) => say(
-            Priority::Info,
-            &SEARCH_INDEX_KEPT,
-            &format!("kept the index at {}", kept.display()),
-        ),
+        Ok(()) => say(Priority::Info, &SEARCH_INDEX_KEPT, "kept the index"),
         Err(error) => say(
             Priority::Warning,
             &SEARCH_INDEX_NOT_KEPT,
             &format!(
-                "the index could not be kept at {}: {}",
-                kept.display(),
+                "the index could not be kept: {}",
                 atomos_error::said(&error)
             ),
         ),
