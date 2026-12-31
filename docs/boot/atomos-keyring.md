@@ -149,6 +149,15 @@ receiver, and `systemctl status atomos-keyring`; no metric says it yet
 then on, never about every tenth of a second, as NetworkManager alone tries
 it.
 
+The unit's status has two parts, each with one writer: first what the vault
+and its device vault say (`The vault is open, 3 entries, and 0 kept on this
+machine`), which the start's word on a device vault not there may change
+while the keyring runs, then, once its agent said anything, what the agent
+says. Every change of either tells systemd both, so that a device vault the
+start made after NetworkManager took the keyring -- a pool imported late --
+leaves "NetworkManager asks it for its networks' secrets" standing (roadmap
+M0.758).
+
 And it is the internal CA on the machine (Q-201). Where a table gives a unit one
 of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
 `ca_servers_key` — the keyring reads the root from the vault's `ca_root` when
