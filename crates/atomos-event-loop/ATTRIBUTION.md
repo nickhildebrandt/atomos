@@ -100,11 +100,24 @@ descriptors, so that a flood of signals holds no dispatch, and no timer, for
 its length. The modules left out whole are under `## Not taken`.
 
 No calloop release follows 0.14.5. calloop's main branch after it changes
-two followed files: commit `c4f43a4` moves `calloop:src/sources/signals.rs` from
-`nix` to `libc`, with no change of behaviour -- `src/signals.rs` reaches the
-kernel through atomos-syscall -- and commit `333b727` drops an
-`extern crate` from `calloop:src/sources/generic.rs`'s documentation example, which
-is not kept. Neither is taken.
+two followed files, and neither change is taken. Commit `c4f43a4` moves
+`calloop:src/sources/signals.rs` from `nix` to `libc` and rustix's
+`read`, its calls written out under `unsafe` of its own. It asks the
+kernel what `nix` asked, in the same order: the signals blocked by
+`pthread_sigmask(3)`'s `SIG_BLOCK` before the signalfd is made and left
+blocked where it cannot be, the signalfd made with `SFD_NONBLOCK` and
+`SFD_CLOEXEC`, its set changed in place with no flags, one record read
+a call, `EAGAIN` the end of the loop and a short read a panic, and
+the signals unblocked when the source is dropped. One answer is read
+anew: `pthread_sigmask(3)` returns its error number, which `nix` took
+for success, reading only -1 as a failure, and upstream now returns
+it as the error; atomos-syscall reads it so already. Otherwise its
+behaviour is unchanged, and `src/signals.rs` departs from it where it
+departed before, as its line under `## Files` says. The commit changes
+`calloop:tests/signals.rs` only in how it sets the mask and sends a
+signal, with no case added. Commit `333b727` drops an `extern crate`
+from `calloop:src/sources/generic.rs`'s documentation example and from
+`calloop:tests/signals.rs`, neither of them kept here.
 
 ## Changes taken
 
@@ -242,7 +255,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sources/mod.rs` -> `src/source.rs` -- `EventSource` with an error type of its own, and without metadata, the extra lifecycle events but `before_sleep` -- asked of a source whose `ASKED_BEFORE_SLEEP` says so, answering whether it holds events rather than a readiness and a token -- or its forms for `Box` and `&mut`, and `PostAction` without `Disable` or its combination by `|`: what atomos's sources use, a source's failure the dispatch's `Error::Source`
 - `calloop:src/sources/ping.rs` -> `src/ping.rs` -- the eventfd alone, with no pipe or IOCP backend and no `PingError`: atomos runs on Linux alone, where calloop takes the eventfd too, and a failure is the crate's one `Error`
 - `calloop:src/sources/ping/eventfd.rs` -> `src/ping.rs` -- calloop's counter, counted up by a ping and by the last handle's end and the two told apart by its lowest bit, kept; the eventfd made by atomos-syscall's `eventfd` and read and written as a `File` rather than through rustix's calls on a raw descriptor, the counter read whole, on the `Generic` source: the crate says no `unsafe` and reaches the kernel through atomos-syscall alone
-- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal` on its `signalfd` and `pthread_sigmask` rather than nix's, a signal handed over as itself rather than in an `Event` of its `siginfo`, the set fixed when the source is made (no `add_signals`, `remove_signals` or `set_signals`), the source made only in a process of one thread, and the mask restored exactly where the signalfd cannot be made and never lifted after, so that a signal pending as the source is dropped is not acted on: a service blocks one set of signals for its life, and a source that fails leaves the thread's mask as it was; the first signal waited for with no loop (`Signals::waited`), and at most 32 signals read at a dispatch, as many as a wait takes in ready descriptors, rather than every one pending; a flood of signals read until none was left held a dispatch, and every timer, for as long as it lasted (roadmap M4.342); not-forwarded: waits for the owner
+- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal` on its `signalfd` and `pthread_sigmask` rather than nix's, a number that names no signal refused by `sigaddset(3)` before anything is asked, a signal of any number handed over as itself rather than in an `Event` of its `siginfo` (upstream panics at a number it does not name), a read short of a whole record the error `EINVAL` rather than a panic, the set fixed when the source is made (no `add_signals`, `remove_signals` or `set_signals`, whose unblocking of the old set before blocking the new one leaves a signal in both briefly unblocked, its default action free to run), the source made only in a process of one thread, and the mask restored exactly where the signalfd cannot be made and never lifted after, so that a signal pending as the source is dropped is not acted on: a service blocks one set of signals for its life, a source that fails leaves the thread's mask as it was, and a read the kernel answers short or a signal no list names is an error or a value to judge, never the end of the process; the first signal waited for with no loop (`Signals::waited`), and at most 32 signals read at a dispatch, as many as a wait takes in ready descriptors, rather than every one pending; a flood of signals read until none was left held a dispatch, and every timer, for as long as it lasted (roadmap M4.342); not-forwarded: waits for the owner
 - `calloop:src/sources/timer.rs` -> `src/timer.rs` -- `Timer` from a duration alone (no `immediate`, `from_deadline`, setters or `TimeoutFuture`), its deadline reckoned at its registration on the loop's clock, a test's or the machine's (`atomos-monotonic`), `TimeoutAction` without `ToInstant`, its deadline kept in atomos's one store of deadlines, `src/deadlines.rs`, rather than calloop's heap, whose cancellation was a pass over every timer, and the count of insertions there 64 bits wide rather than the heap's 32: what atomos's sources use, a timer a test fires by moving its clock, a cancellation that costs no pass (measurement 0524), and a counter that never wraps in a loop's life; not-forwarded: waits for the owner
 - `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' deadlines, read on the loop's one clock, over atomos-syscall's `epoll_pwait2` and `timerfd` rather than the `polling` crate, what a descriptor waits for an `Interest`, level-triggered alone, with no `Mode`, notifier or emulated level triggering, its `Readiness` without an error of its own, a hang-up or a failure ready to be read and written as the polling crate reads them, and the timer descriptor kept in the epoll set and armed only when the end of a wait changes, a wait's end a timeout or a moment (`wait_until`): a timer descriptor fires on time where epoll's own timeout is stretched by the timer slack, and a dispatch of a ready descriptor makes two calls where calloop's made five, one where its wait ends at a moment that stays (measurements 0137 and 0568)
 - `calloop:src/sys.rs` -> `src/token.rs` -- `Token` and `TokenFactory`, the token's three numbers its own fields rather than a wrapped inner token, and a factory out of parts an error rather than a panic: one token type where calloop has two, and a registration that asks too much fails rather than the process
