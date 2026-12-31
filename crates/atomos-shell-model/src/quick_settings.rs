@@ -145,14 +145,17 @@ impl Item {
 
     /// Whether an image lays the service it acts through: an item whose
     /// service no image lays is not shown, as it would do nothing (the
-    /// rulebook, R21.9). The system row has no service of its own and is
-    /// always laid. A slider is shown only once its service has said what
-    /// it shows, which a service no image lays never does; a toggle shown
-    /// whatever its owner says is shown only where this holds.
+    /// rulebook, R21.9). A service only a test image's preview lays
+    /// ([`Program::preview`](atomos_programs::Program::preview), decision
+    /// 0338) is laid by no image a person runs. The system row has no
+    /// service of its own and is always laid. A slider is shown only once
+    /// its service has said what it shows, which a service no image lays
+    /// never does; a toggle shown whatever its owner says is shown only
+    /// where this holds.
     #[must_use]
     pub const fn laid(self) -> bool {
         match self.service() {
-            Some(program) => program.carried(),
+            Some(program) => program.carried() && program.preview.is_none(),
             None => true,
         }
     }
@@ -1586,9 +1589,12 @@ mod tests {
         }
 
         /// The image that lays `program`, in the table's words, as atomos's
-        /// table of programs derives it.
+        /// table of programs derives it: one only a test image's preview
+        /// lays (decision 0338) is laid by no image a person runs.
         fn image(program: &Program) -> &'static str {
-            if atomos_programs::every_image().contains(&program) {
+            if program.preview.is_some() {
+                "none"
+            } else if atomos_programs::every_image().contains(&program) {
                 "every image"
             } else if atomos_programs::desktop().contains(&program) {
                 "desktop"
