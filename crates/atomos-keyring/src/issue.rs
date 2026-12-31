@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the keyring issues rather than keeps: the certificates of the
-//! machine's servers -- its clock's NTS keys (Q-263) -- issued afresh at
+//! machine's servers -- the intermediate's two users, its clock's NTS key
+//! exchange (Q-263) and, on a router that carries the intermediate for
+//! its clock, its DNS-over-TLS front (decision 0392 point 2 as amended,
+//! D-20261231-2226) -- issued afresh at
 //! every start from the machine's issuing intermediate its vault holds
 //! (Q-485, roadmap M4.59), which a build issued from the project's root:
 //! the root itself is in no machine's vault; and a router pair's members'
@@ -11,9 +14,10 @@
 //!
 //! The issuing is temporary in the keyring, whose job is custody: atomos
 //! CA's host service (roadmap M18.7) takes it over where the project's plane
-//! runs, and the intermediate's key is born in the machine's TPM once the
-//! device's usage keys are (roadmap M4.54); until then it is a key of the
-//! machine's vault, which its TPM opens at boot.
+//! runs, and the intermediate's key is born in the machine's TPM, issued
+//! against its attestation (roadmap M4.207, which ends the vault-held key
+//! for both users); until then it is a key of the machine's vault, which
+//! its TPM opens at boot.
 //!
 //! Issued only where the table gives a server's certificate, or a pair's
 //! certificate, to a unit: a machine whose units ask for none of them makes

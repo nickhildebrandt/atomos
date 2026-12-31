@@ -13,7 +13,7 @@ use crate::{GATEWAY, POOL, PROJECT, SERVED};
 
 /// The gateway of [`PROJECT`], its network `private` saying `without`.
 fn without_on_private(without: &str) -> Rootfs {
-    let project = PROJECT.replace(
+    let mut project = PROJECT.replace(
         "    subdomain: lan\n",
         if without.contains("dns") {
             ""
@@ -22,9 +22,18 @@ fn without_on_private(without: &str) -> Rootfs {
         },
     );
     // A router that serves no time keeps no vault for the clock's
-    // certificate (NTS, Q-263).
-    let gateway = if without.contains("ntp") {
+    // certificate (NTS, Q-263); one that serves names over TLS serves the
+    // clock on a network, whose intermediate its front's certificate is
+    // issued from (decision 0392 point 2, as amended 2027-01-01) -- here
+    // `voice`, every service served on it.
+    let gateway = if without.contains("dns") {
         GATEWAY.replace("vault:\n  unlock: passphrase\n", "")
+    } else if without.contains("ntp") {
+        project.push_str("  - name: voice\n    range: 10.20.0.0/24\n    vlan: 20\n");
+        GATEWAY.replace(
+            "  - network: external\n",
+            "  - network: voice\n    role: provider\n  - network: external\n",
+        )
     } else {
         GATEWAY.to_owned()
     };
