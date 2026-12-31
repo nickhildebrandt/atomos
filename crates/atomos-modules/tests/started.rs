@@ -148,19 +148,18 @@ fn every_start_line_of_a_program_of_atomos_is_read_by_its_tree() {
 
 /// The folder of each crate of the workspace, by its name.
 fn crates() -> Vec<(String, PathBuf)> {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let root = manifest
-        .ancestors()
-        .find(|folder| folder.join("Cargo.toml").is_file() && folder.join("crates").is_dir())
-        .unwrap_or_else(|| panic!("{}: no workspace above it", manifest.display()));
-    atomos_testkit::workspace::crate_directories(&root.join("crates"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        .into_iter()
-        .filter_map(|folder| {
-            let name = folder.file_name()?.to_str()?.to_owned();
-            Some((name, folder))
-        })
-        .collect()
+    // The crates' folder named whole, so that a change beneath it tests
+    // this (M0.27), as the other tests that read every crate name it.
+    atomos_testkit::workspace::crate_directories(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates"),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    .into_iter()
+    .filter_map(|folder| {
+        let name = folder.file_name()?.to_str()?.to_owned();
+        Some((name, folder))
+    })
+    .collect()
 }
 
 /// What a program's own test is seen asking by: the call, its name split
