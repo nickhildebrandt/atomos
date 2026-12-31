@@ -32,11 +32,11 @@ use crate::run::Outcome;
 use crate::verdict::{program, rerun};
 
 /// The rules of `set` over the index of the repository at `root`, what
-/// they found written to `log`, a line each, and how the job came out: a
-/// skip a rule's set makes by design -- a page due to be checked again
-/// (§12e) -- judged by `ci/skips-allowed.tsv` as the index holds it (an
-/// index without the list allows none; one there without its header fails
-/// the job), and in a `strict` run a failure. The lint set's job judges
+/// they found written to `log`, a line each, and how the job came out: no
+/// rule's verdict moves with the calendar, so a rules job makes no skip --
+/// a page due to be checked again (§12e) and a look of the register of
+/// technology choices are the upstream watch's date items (decision 0412
+/// point 3), never a gate's. The lint set's job judges
 /// the change too, against the base `named`, the one the run was given
 /// (`ATOMOS_AFFECTED_BASE`, read once where it starts: the driver's, which
 /// it resolved), or where none is the one Git's history says
@@ -48,15 +48,8 @@ use crate::verdict::{program, rerun};
 /// is left to that process to give back whole
 /// (`atomos_conformance::syntax::Ending::WithTheProcess`).
 #[must_use]
-pub fn run(
-    root: &Path,
-    log: File,
-    set: Set,
-    tier: Tier,
-    strict: bool,
-    named: Option<&str>,
-) -> Outcome {
-    let (lines, outcome) = judged(root, set, tier, strict, named, today());
+pub fn run(root: &Path, log: File, set: Set, tier: Tier, named: Option<&str>) -> Outcome {
+    let (lines, outcome) = judged(root, set, tier, named, today());
     crate::run::written(log, &lines);
     outcome
 }
@@ -67,18 +60,10 @@ fn judged(
     root: &Path,
     set: Set,
     tier: Tier,
-    strict: bool,
     named: Option<&str>,
     today: Day,
 ) -> (Vec<String>, Outcome) {
-    judged_against(
-        root,
-        set,
-        tier,
-        strict,
-        || base::resolved(root, named),
-        today,
-    )
+    judged_against(root, set, tier, || base::resolved(root, named), today)
 }
 
 /// [`judged`], the change's base worked out by `based`, once for the run:
@@ -89,15 +74,11 @@ fn judged_against(
     root: &Path,
     set: Set,
     tier: Tier,
-    strict: bool,
     based: impl FnOnce() -> Result<Base, Baseless>,
     today: Day,
 ) -> (Vec<String>, Outcome) {
     let rules = atomos_conformance::of(set);
-    let mut places = atomos_conformance::places(&rules);
-    if set == Set::Docs {
-        places.push(crate::skips::LIST);
-    }
+    let places = atomos_conformance::places(&rules);
     let tree = match crate::repository::index(root, &places) {
         Ok(tree) => tree,
         Err(error) => {
@@ -169,29 +150,6 @@ fn judged_against(
         .map(|finding| finding.path.as_str())
         .collect();
     lines.extend(crate::fix::shown(root, &tree, &fixable));
-    let reasons = match set {
-        Set::Docs => atomos_conformance::documents::due_again(&tree, today),
-        Set::Lint | Set::Unsafe | Set::Deps => Vec::new(),
-    };
-    // An index without the list allows no skip: each skip is then refused
-    // as one no row allows. A list that is there is read whole, its header
-    // among it, and one out of its form fails the job.
-    let listed = tree
-        .file(crate::skips::LIST)
-        .filter(|_| !reasons.is_empty());
-    let allowed = match listed {
-        None => crate::skips::Allowed::default(),
-        Some(bytes) => match crate::skips::Allowed::read(&String::from_utf8_lossy(bytes)) {
-            Ok(allowed) => allowed,
-            Err(error) => {
-                let why = atomos_error::said(&error);
-                lines.push(format!("  FAIL  {why}"));
-                return (lines, Outcome::Failed(why));
-            }
-        },
-    };
-    let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
-    lines.extend(said.iter().map(|judged| format!("  {judged}")));
     lines.extend(summary(&rules, tree.len(), findings.len()));
     lines.push(costliest(&checked.spent, checked.threads, checked.took));
     if let Some((base, touched)) = &touched {
@@ -200,12 +158,8 @@ fn judged_against(
     if let Some((base, history, judged)) = &change {
         lines.extend(described(base, history, &judged.introduced, today));
     }
-    // Findings and no refused skip: the job failed by the rules alone.
-    let refused = said
-        .iter()
-        .any(|judged| matches!(judged, crate::skips::Judged::Refused { .. }));
-    let outcome = if findings.is_empty() || refused {
-        outcome
+    let outcome = if findings.is_empty() {
+        Outcome::Passed
     } else {
         Outcome::Failed(format!(
             "{} finding(s) of the repository's rules",
@@ -434,21 +388,6 @@ fn described(base: &Base, history: &History, introduced: &[String], today: Day) 
             .into_iter()
             .map(|ending| format!("  NOTE  {ending}")),
     );
-    if let Ok(lapses) = atomos_conformance::technology_register::lapsed(
-        history
-            .last()
-            .file(atomos_conformance::technology_register::REGISTER),
-        today,
-    ) && !lapses.is_empty()
-    {
-        lines.push(format!(
-            "  NOTE  {} row(s) of {} were last looked at more than {} days ago: `cargo xtask \
-             schedule run technology-choices` names them (D-20261224-0545-5)",
-            lapses.len(),
-            atomos_conformance::technology_register::REGISTER,
-            atomos_conformance::technology_register::LOOK_DAYS
-        ));
-    }
     lines
 }
 
@@ -830,7 +769,6 @@ mod tests {
             std::fs::File::create(&log).expect("made"),
             Set::Lint,
             Tier::Feature,
-            false,
             None,
         );
         assert!(
@@ -854,7 +792,7 @@ mod tests {
         atomos_testkit::repository::made(root, &[]);
         // Nothing to read: each rule of the set says so, in the order of
         // the one list of rules, a rule of the whole tree as "the tree".
-        let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, today());
+        let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, None, today());
         let Outcome::Failed(why) = outcome else {
             panic!("nothing to read is no pass: {outcome:?}");
         };
@@ -878,7 +816,7 @@ mod tests {
         // as they would with no file at all -- each rule whose places, as it
         // declares them, hold no README.md, in the order of the list.
         staged(root, "README.md", "# a page\n");
-        let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, today());
+        let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, None, today());
         let expected: Vec<String> = atomos_conformance::of(Set::Lint)
             .iter()
             .filter(|rule| {
@@ -917,7 +855,6 @@ mod tests {
             std::fs::File::create(&log).expect("made"),
             Set::Lint,
             Tier::Feature,
-            true,
             None,
         );
         let said = std::fs::read_to_string(&log).expect("written");
@@ -953,7 +890,6 @@ mod tests {
                 std::fs::File::create(&log).expect("made"),
                 Set::Lint,
                 Tier::Feature,
-                false,
                 None
             ),
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
@@ -1089,7 +1025,6 @@ mod tests {
                 std::fs::File::create(&log).expect("made"),
                 set,
                 Tier::Feature,
-                true,
                 None,
             );
             (outcome, std::fs::read_to_string(&log).expect("written"))
@@ -1567,112 +1502,25 @@ mod tests {
         ("manual/src/SUMMARY.md", "# Summary\n"),
     ];
 
-    /// Verifies: REQ-CI-25. Technique: state-transition. Oracle: specification.
-    /// §12e: a page checked more than half a year ago is a skip, which a row of
-    /// ci/skips-allowed.tsv allows, a strict run refuses, and a list that
-    /// cannot be read fails (§10, D8); the day and the list change.
+    /// Verifies: REQ-CI-25. Technique: boundary of the day of the run --
+    /// the day a module's page was last checked, and long past its half a
+    /// year. Oracle: decision 0412 point 3 -- a page due to be checked again
+    /// is the upstream watch's date item, never a skip or a finding of the
+    /// docs stage, whose verdict on the same index is the same on any day.
     #[test]
-    fn a_page_due_again_is_a_skip_the_list_judges() {
+    fn the_docs_stage_s_verdict_does_not_move_with_the_calendar() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         atomos_testkit::repository::made(root, &[]);
         for (path, text) in DOCUMENTS {
             staged(root, path, text);
         }
-        let row = "# kind: exceptions\n# columns:\treason\twhy\n\
-                   docs/modules/*.md was last checked against its sources on *, and is due again \
-                   (\u{a7}12e)\tthe rule's own\n";
-        staged(root, "ci/skips-allowed.tsv", row);
-        let day = |text: &str| Day::written(text).expect("a day");
-        let (lines, outcome) = judged(
-            root,
-            Set::Docs,
-            Tier::Feature,
-            false,
-            None,
-            day("2026-03-01"),
-        );
-        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
-        let (lines, outcome) = judged(
-            root,
-            Set::Docs,
-            Tier::Feature,
-            false,
-            None,
-            day("2026-12-22"),
-        );
-        let reason = "docs/modules/kiosk.md was last checked against its sources on 2026-01-01, \
-                      355 days ago, and is due again (\u{a7}12e)";
-        assert_eq!(
-            outcome,
-            Outcome::Skipped(vec![reason.to_owned()]),
-            "{lines:?}"
-        );
-        assert_eq!(
-            lines[0],
-            format!("  SKIP  {reason}\n        allowed: the rule's own")
-        );
-        let (_, outcome) = judged(
-            root,
-            Set::Docs,
-            Tier::Feature,
-            true,
-            None,
-            day("2026-12-22"),
-        );
-        assert_eq!(outcome, Outcome::Failed("1 skip(s) refused".to_owned()));
-        staged(
-            root,
-            "ci/skips-allowed.tsv",
-            "# kind: exceptions\n# columns:\treason\twhy\na row without why\n",
-        );
-        let (lines, outcome) = judged(
-            root,
-            Set::Docs,
-            Tier::Feature,
-            false,
-            None,
-            day("2026-12-22"),
-        );
-        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
-        assert!(lines[0].contains("line 3"), "{lines:?}");
-    }
-
-    /// Verifies: REQ-CI-6087. Technique: partition (the list absent from the
-    /// index, the list there without its header). Oracle: specification.
-    /// An index without ci/skips-allowed.tsv allows no skip, so a page due
-    /// again is refused as one no row allows; a list that is there without
-    /// its header fails the job by its declaration (§10).
-    #[test]
-    fn an_absent_list_allows_no_skip_and_a_headless_one_fails() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let root = directory.path();
-        atomos_testkit::repository::made(root, &[]);
-        for (path, text) in DOCUMENTS {
-            staged(root, path, text);
+        for day in ["2026-01-01", "2099-12-31"] {
+            let day = Day::written(day).expect("a day");
+            let (lines, outcome) = judged(root, Set::Docs, Tier::Feature, None, day);
+            assert_eq!(outcome, Outcome::Passed, "{lines:?}");
+            assert!(!lines.iter().any(|line| line.contains("SKIP")), "{lines:?}");
         }
-        let day = Day::written("2026-12-22").expect("a day");
-        let (lines, outcome) = judged(root, Set::Docs, Tier::Feature, false, None, day);
-        assert_eq!(
-            outcome,
-            Outcome::Failed("1 skip(s) refused".to_owned()),
-            "{lines:?}"
-        );
-        assert_eq!(
-            lines[0],
-            "  FAIL  a check did not run, and no row of ci/skips-allowed.tsv allows it: \
-             docs/modules/kiosk.md was last checked against its sources on 2026-01-01, 355 days \
-             ago, and is due again (\u{a7}12e) (\u{a7}10)"
-        );
-        staged(
-            root,
-            "ci/skips-allowed.tsv",
-            "docs/modules/*.md was last checked against its sources on *, and is due again \
-             (\u{a7}12e)\tthe rule's own\n",
-        );
-        let (lines, outcome) = judged(root, Set::Docs, Tier::Feature, false, None, day);
-        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
-        assert!(lines[0].contains("declares no kind"), "{lines:?}");
     }
 
     /// Error guessing: what Git cannot give -- no repository, an index
@@ -2119,8 +1967,7 @@ mod tests {
             asked.set(asked.get() + 1);
             crate::base::resolved(root, Some("HEAD~0"))
         };
-        let (said, outcome) =
-            super::judged_against(root, Set::Lint, Tier::Commit, false, based, day());
+        let (said, outcome) = super::judged_against(root, Set::Lint, Tier::Commit, based, day());
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert_eq!(asked.get(), 1);
         let against: Vec<&String> = said.iter().filter(|line| line.contains(&head)).collect();
@@ -2149,7 +1996,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         a_base_breaking_a_file_the_change_leaves_alone(root);
-        let (said, outcome) = judged(root, Set::Lint, Tier::Commit, false, None, day());
+        let (said, outcome) = judged(root, Set::Lint, Tier::Commit, None, day());
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         let by_file = atomos_conformance::of(Set::Lint)
             .iter()
@@ -2164,7 +2011,7 @@ mod tests {
             "{said:?}"
         );
         for tier in [Tier::Feature, Tier::Release] {
-            let (said, outcome) = judged(root, Set::Lint, tier, false, None, day());
+            let (said, outcome) = judged(root, Set::Lint, tier, None, day());
             assert_eq!(
                 outcome,
                 Outcome::Failed("1 finding(s) of the repository's rules".to_owned()),
@@ -2195,7 +2042,7 @@ mod tests {
         let tree = String::from_utf8_lossy(&said.stdout).trim().to_owned();
         std::fs::remove_file(root.join(format!(".git/objects/{}/{}", &tree[..2], &tree[2..])))
             .expect("removed");
-        let (said, outcome) = judged(root, Set::Unsafe, Tier::Commit, false, Some("HEAD"), day());
+        let (said, outcome) = judged(root, Set::Unsafe, Tier::Commit, Some("HEAD"), day());
         let unread = format!(
             "what the index touched against the base {} could not be read",
             revision(root, "HEAD")
@@ -2207,7 +2054,7 @@ mod tests {
         // At a tier that reads every file, the rules over a change still
         // read the base: its tree gone, the change cannot be read, and the
         // run fails saying which base, never judging without it.
-        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, Some("HEAD"), day());
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, Some("HEAD"), day());
         let unread = format!("the base {} could not be read", revision(root, "HEAD"));
         assert!(
             matches!(&outcome, Outcome::Failed(why) if why.starts_with(&unread)),
@@ -2645,7 +2492,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let develop = develop(root);
-        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, day());
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, None, day());
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
             said.iter()
@@ -2666,7 +2513,7 @@ mod tests {
         );
         git(root, &["checkout", "-q", "-b", "block"]);
         grown(root);
-        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, day());
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, None, day());
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
@@ -2680,14 +2527,7 @@ mod tests {
         let staged_on =
             format!("{develop}, HEAD: a commit of develop, its tracked files' changes against it");
         assert!(against(&said, &staged_on), "{said:?}");
-        let (said, outcome) = judged(
-            root,
-            Set::Lint,
-            Tier::Feature,
-            false,
-            Some("nowhere"),
-            day(),
-        );
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, Some("nowhere"), day());
         let unknown = "the change has no base to compare with: ATOMOS_AFFECTED_BASE names \
                        nowhere, which is no commit of the repository";
         assert_eq!(outcome, Outcome::Failed(unknown.to_owned()), "{said:?}");
@@ -2700,7 +2540,7 @@ mod tests {
                     .to_owned()
             ]
         );
-        let (_, outcome) = judged(root, Set::Lint, Tier::Feature, false, Some(":(bad)"), day());
+        let (_, outcome) = judged(root, Set::Lint, Tier::Feature, Some(":(bad)"), day());
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.ends_with("names :(bad), which is no commit of the repository")),
             "{outcome:?}"
@@ -2739,7 +2579,7 @@ mod tests {
                 "the block",
             ],
         );
-        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, day());
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, None, day());
         assert_eq!(
             outcome,
             Outcome::Failed(
@@ -2755,7 +2595,7 @@ mod tests {
         );
         // The base given: the new debt row found against it, and the base
         // said as the one compared with.
-        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, Some(&develop), day());
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, Some(&develop), day());
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned()),
@@ -2772,42 +2612,44 @@ mod tests {
     /// Verifies: C-TECHNOLOGY-2. Technique: boundary values of the day of
     /// the run, the 60th and the 61st after the register's one look.
     /// Oracle: specification -- a row no change touches lapses with the
-    /// calendar into a note of the `lint` stage, never a finding of
-    /// C-TECHNOLOGY-2 (archreview-r48, R48-4); the list's debt, ended by
-    /// then, is C-LISTS-1's to find.
+    /// calendar into the upstream watch's date item, never a finding of
+    /// C-TECHNOLOGY-2 nor a line of the `lint` stage (archreview-r48,
+    /// R48-4); the list's debt, ended by then, is C-LISTS-1's to find.
     #[test]
-    fn a_lapsed_row_of_the_register_is_noted_by_the_lint_stage_and_refused_by_none() {
+    fn a_lapsed_row_of_the_register_is_refused_by_no_stage() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         develop(root);
         git(root, &["checkout", "-q", "-b", "block"]);
-        let lapse = "  NOTE  1 row(s) of docs/planning/performance.md were last looked at more \
-                     than 60 days ago: `cargo xtask schedule run technology-choices` names them \
-                     (D-20261224-0545-5)";
         // Judged against develop by name: the history of one commit has no
         // base before it, and every row of it would be the change's own.
-        let (said, _) = judged(
+        let (within, _) = judged(
             root,
             Set::Lint,
             Tier::Commit,
-            false,
             Some("develop"),
             day().plus(60),
         );
-        assert!(!said.iter().any(|line| line == lapse), "{said:?}");
-        let (said, _) = judged(
+        let (past, _) = judged(
             root,
             Set::Lint,
             Tier::Commit,
-            false,
             Some("develop"),
             day().plus(61),
         );
-        assert!(said.iter().any(|line| line == lapse), "{said:?}");
         assert!(
-            !said.iter().any(|line| line.contains("(C-TECHNOLOGY-2)")),
-            "{said:?}"
+            !past.iter().any(|line| line.contains("(C-TECHNOLOGY-2)")
+                || line.contains("docs/planning/performance.md")),
+            "{past:?}"
         );
+        let said = |lines: &[String]| -> Vec<String> {
+            lines
+                .iter()
+                .filter(|line| line.starts_with("  FAIL") || line.starts_with("  NOTE"))
+                .cloned()
+                .collect()
+        };
+        assert_eq!(said(&within), said(&past));
     }
 
     // Requirement: stage 1's bound, the row stage-one of the table of

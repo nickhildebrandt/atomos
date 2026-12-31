@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The skips a run may make (CONTRIBUTING §10): `ci/skips-allowed.tsv`,
-//! read whole before any skip of the driver's own jobs is judged by it.
+//! The skips a run may make (CONTRIBUTING §10): the reader of
+//! `ci/skips-allowed.tsv`.
 //!
 //! A row is a skip's reason, as a pattern of the shell's -- `*` any text,
 //! `?` one character, `[...]` one of a set, a backslash the next character
@@ -11,9 +11,16 @@
 //! ([`Allowed::read`]), where the shell's `check_skips_allowed` once read
 //! it as a check of its own after the skips it judged.
 //!
-//! A skip no row allows fails its job, and so does every skip of a strict
-//! run ([`judged`]). The skips of `ci/legacy.sh`'s stages are still judged
-//! by the script itself, from the same list, until each stage is ported.
+//! A skip of the driver's own jobs no row allows fails its job, and so
+//! does every skip of a strict run ([`judged`]); no rule's verdict moves
+//! with the calendar (a page due to be checked again is a date item of
+//! the upstream watch, decision 0412 point 3). The stages of
+//! `ci/legacy.sh` judge their skips by the same list themselves until each
+//! is ported -- a skip no row allows fails its stage, and a strict run fails every skip -- and a
+//! stage run in parts fails, strict, on what any part skipped
+//! ([`crate::partition`]). This reader holds the list's form, the
+//! repository's own list read by its test, and is the one a ported stage
+//! that skips is to judge by.
 
 use std::fmt;
 
@@ -425,24 +432,27 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-25. Technique: scenario. Oracle: specification.
-    /// The list this repository holds is one a skip is judged by, and it allows
-    /// the skip the docs stage makes by design (§12e: a page checked more than
-    /// half a year ago), in atomos-conformance's wording.
+    /// The list this repository holds is one a skip is judged by, and allows
+    /// no skip for a page checked more than half a year ago (§12e), in
+    /// atomos-conformance's old wording: that is a date item of the upstream
+    /// watch.
     #[test]
-    fn the_repository_s_list_reads_and_allows_the_driver_s_skips_by_design() {
+    fn the_repository_s_list_reads_and_allows_no_skip_for_the_calendar() {
         let text = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../ci/skips-allowed.tsv"
         ))
         .expect("the list read");
         let allowed = Allowed::read(&text).expect("a list a skip is judged by");
+        // A page checked long ago is the upstream watch's date item, no
+        // stage's skip: the calendar moves no verdict.
         assert!(
             allowed
                 .why(
                     "docs/modules/firewall.md was last checked against its sources on \
                      2026-01-01, 355 days ago, and is due again (\u{a7}12e)"
                 )
-                .is_some()
+                .is_none()
         );
     }
 

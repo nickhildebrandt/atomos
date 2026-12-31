@@ -20,8 +20,8 @@
 //! bench's scenarios and the table of budgets, as C-BUDGETS-1 reads them,
 //! the documentation's two entries and
 //! a page, whose links are walked (C-DOCS-1), the register of technology
-//! choices, read as its rule reads it (C-TECHNOLOGY-1) and as its scheduled
-//! job does, each look's day counted, and the roadmap, whose rows its one
+//! choices, read as its rule reads it (C-TECHNOLOGY-1) and as the upstream
+//! watch does, each look's day read, and the roadmap, whose rows its one
 //! reader reads for the records' rule (C-RECORDS-1), and the questions,
 //! whose rows' relations the records rule reads (§8), with their list of
 //! unmarked rows. The lists' rules
@@ -49,7 +49,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_conformance::{Day, RULES, Scope, Tree, check, placed, technology_register};
+use atomos_conformance::{RULES, Scope, Tree, check, placed, technology_register};
 
 /// The files the input is: each one the rules read.
 const PATHS: [&str; 48] = [
@@ -126,18 +126,13 @@ fn exercise(data: &[u8]) {
             "{finding}"
         );
     }
-    // The register's lapses on 2026-12-22 (day 20,809 of the Unix epoch),
-    // or why they could not be counted: each line names the register.
-    match technology_register::lapsed(
-        tree.file(technology_register::REGISTER),
-        Day::from_unix_days(20_809),
-    ) {
-        Ok(lapses) => {
-            for lapsed in lapses {
-                assert!(
-                    lapsed.starts_with(technology_register::REGISTER),
-                    "{lapsed}"
-                );
+    // The register's looks, or why they could not be read: each look
+    // lapses after the day it was looked at, and each reason names the
+    // register.
+    match technology_register::looks(tree.file(technology_register::REGISTER)) {
+        Ok(looks) => {
+            for look in looks {
+                assert!(look.lapses() >= look.looked, "{look:?}");
             }
         }
         Err(unread) => {

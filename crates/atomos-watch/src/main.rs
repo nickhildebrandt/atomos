@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     atomos_watch::main(
         &arguments,
         Path::new("."),
-        atomos_ci::toolchain::today(),
+        jiff::Timestamp::now(),
         &Output::new(false),
     )
 }
