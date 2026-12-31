@@ -29,7 +29,7 @@ use super::ffi::{
     EVP_CIPHER_CTX_get_iv_length, EVP_CIPHER_CTX_get_key_length, EVP_CIPHER_get_block_size,
     EVP_CIPHER_get_flags, EVP_CIPHER_get_iv_length, EVP_CIPHER_get_key_length, EVP_MD,
     EVP_MD_get_size, EVP_MD_get_type, EVP_PKEY, EVP_PKEY_get_bits, EVP_PKEY_get_id, SSL,
-    SSL_CTRL_EXTRA_CHAIN_CERT, SSL_CTRL_MODE, SSL_CTRL_SET_GROUPS_LIST,
+    SSL_CTRL_EXTRA_CHAIN_CERT, SSL_CTRL_MODE, SSL_CTRL_SET_GROUPS_LIST, SSL_CTRL_SET_MAX_CERT_LIST,
     SSL_CTRL_SET_MAX_PROTO_VERSION, SSL_CTRL_SET_MIN_PROTO_VERSION, SSL_CTRL_SET_SESS_CACHE_MODE,
     SSL_CTRL_SET_TLSEXT_HOSTNAME, SSL_CTRL_SET_VERIFY_CERT_STORE, SSL_CTX, SSL_CTX_ctrl, SSL_ctrl,
     TLSEXT_NAMETYPE_host_name, X509, X509_STORE,
@@ -367,6 +367,20 @@ pub(crate) unsafe fn SSL_CTX_set_mode(ctx: *mut SSL_CTX, op: c_long) -> c_long {
 pub(crate) unsafe fn SSL_CTX_set_session_cache_mode(ctx: *mut SSL_CTX, m: c_long) -> c_long {
     // SAFETY: OS-3: the caller's contract; the control reads no pointer.
     unsafe { SSL_CTX_ctrl(ctx, SSL_CTRL_SET_SESS_CACHE_MODE, m, ptr::null_mut()) }
+}
+
+/// ssl.h: `SSL_CTX_set_max_cert_list(ctx, m)`, `SSL_CTX_ctrl(ctx,
+/// SSL_CTRL_SET_MAX_CERT_LIST, m, NULL)`; answers the bound it had.
+///
+/// # Safety
+///
+/// `ctx` is a valid context.
+#[inline]
+// SAFETY: OS-1: as unsafe to call as the C function or macro it stands for;
+// its `# Safety` says what the caller holds.
+pub(crate) unsafe fn SSL_CTX_set_max_cert_list(ctx: *mut SSL_CTX, m: c_long) -> c_long {
+    // SAFETY: OS-3: the caller's contract; the control reads no pointer.
+    unsafe { SSL_CTX_ctrl(ctx, SSL_CTRL_SET_MAX_CERT_LIST, m, ptr::null_mut()) }
 }
 
 /// ssl.h: `SSL_CTX_set_min_proto_version(ctx, version)`.

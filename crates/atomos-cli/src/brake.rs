@@ -25,6 +25,17 @@
 //! a record edited by hand reads as broken, and is said. Its rows are in
 //! the repository beside the project's file, so that every administrator
 //! sees what the others published.
+//!
+//! One thing of it is no advice: whether it holds the publication a
+//! machine says it took last. Where it does not, another administrator
+//! published since this project was read, and `atomos publish` refuses
+//! before anything is built (the coordinator's R10-1; decision 0097,
+//! amended 2026-12-31): what is built here would replace that publication
+//! unseen. Where the record is lost or was never shared, `atomos publish
+//! --following <SHA-256>` acknowledges the publication the refusal named
+//! and replaces it, saying whose it is and when it was made. The machine
+//! holds the same line on its own side, by the publication each manifest
+//! follows.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -75,7 +86,7 @@ pub(crate) fn records(project: &Path) -> PathBuf {
 }
 
 /// Where the record of `machine` is.
-fn record_at(project: &Path, machine: &str) -> PathBuf {
+pub(crate) fn record_at(project: &Path, machine: &str) -> PathBuf {
     records(project).join(format!("{machine}{RECORD}"))
 }
 
@@ -155,6 +166,7 @@ pub(crate) fn acts(
             statement,
             signer,
             version: &manifest.version,
+            follows: manifest.follows,
             declared: &manifest.declared,
         },
         &[],
@@ -548,6 +560,7 @@ pub(crate) mod tests {
             machine: "gw".to_owned(),
             version: version.to_owned(),
             requires: None,
+            follows: None,
             root_hash: [2; 32],
             system: held,
             verity: held,

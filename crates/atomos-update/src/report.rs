@@ -17,6 +17,7 @@
 //! minimum 2026-12-13
 //! admission none
 //! rejoin none
+//! published 5e9a1c0d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2e3 nick 20261213t1200z 1765627500000
 //! ```
 //!
 //! The project and the machine the image was built for, which the
@@ -33,7 +34,12 @@
 //! version written stands, and its look once it started again (roadmap
 //! M5.244, [`Admission`], [`Rejoin`]) -- `none` on a machine of no cluster,
 //! and what the cluster said after a word such as `held` one quoted value
-//! (`Foreign::quoted`), which reads back whole.
+//! (`Foreign::quoted`), which reads back whole; and the publication the
+//! machine took last, which a publication signed now follows
+//! ([`crate::published`]) -- the SHA-256 of its manifest, who signed it,
+//! its version and when the machine took it, by its wall clock in
+//! milliseconds since 1970 -- or `published none` where its ledger holds
+//! none.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -45,6 +51,8 @@ use std::fmt::Write as _;
 
 use atomos_terminal_text::{Foreign, unquoted};
 use atomos_vault::administrator::Day;
+
+use crate::published::Published;
 
 /// The report's first line: what it is, by its name alone -- no number of
 /// a form, as none is written before 1.0 (Q-535).
@@ -234,6 +242,8 @@ pub struct Report {
     /// How its look once it started again stands, on a server of a
     /// cluster.
     pub rejoin: Rejoin,
+    /// The publication it took last, where its ledger holds one.
+    pub published: Option<Published>,
 }
 
 impl Report {
@@ -256,6 +266,11 @@ impl Report {
         );
         let _ = writeln!(text, "admission {}", self.admission.value());
         let _ = writeln!(text, "rejoin {}", self.rejoin.value());
+        let _ = writeln!(
+            text,
+            "published {}",
+            crate::published::said(self.published.as_ref(), Published::value)
+        );
         text
     }
 
@@ -368,7 +383,14 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
          short>`",
     )?;
     let rejoin = Rejoin::read(rejoin).ok_or(refused)?;
-    if lines.len() > 9 {
+    let (published, refused) = line(
+        10,
+        "published",
+        "the publication it took last, `published <SHA-256> <signer> <version> <moment>` or \
+         `published none`",
+    )?;
+    let published = crate::published::none_or(published, Published::read, refused)?;
+    if lines.len() > 10 {
         return Err(Error::Longer);
     }
     Ok(Report {
@@ -380,12 +402,13 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         minimum,
         admission,
         rejoin,
+        published,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Admission, Boot, Error, FIRST_LINE, Rejoin, Report, read};
+    use super::{Admission, Boot, Error, FIRST_LINE, Published, Rejoin, Report, read};
 
     fn report() -> Report {
         Report {
@@ -397,6 +420,7 @@ mod tests {
             minimum: Some("2026-12-13".parse().expect("a day")),
             admission: Admission::None,
             rejoin: Rejoin::None,
+            published: None,
         }
     }
 
@@ -407,7 +431,8 @@ mod tests {
             written,
             format!(
                 "atomos-report\nproject office\nmachine gw\nversion 20261213t1200z\n\
-                 root-hash {}\nboot good\nminimum 2026-12-13\nadmission none\nrejoin none\n",
+                 root-hash {}\nboot good\nminimum 2026-12-13\nadmission none\nrejoin none\n\
+                 published none\n",
                 "ab".repeat(32)
             )
         );
@@ -419,7 +444,9 @@ mod tests {
         };
         let text = unsettled.text();
         assert!(
-            text.ends_with("boot on-trial\nminimum unread\nadmission none\nrejoin none\n"),
+            text.ends_with(
+                "boot on-trial\nminimum unread\nadmission none\nrejoin none\npublished none\n"
+            ),
             "{text}"
         );
         assert_eq!(read(text.as_bytes()), Ok(unsettled));
@@ -520,6 +547,30 @@ mod tests {
     }
 
     #[test]
+    fn the_publication_taken_last_reads_back_as_it_was_written() {
+        // The coordinator's R10-1: the report says what the machine took
+        // last, which `atomos publish` signs following.
+        let written = Report {
+            published: Some(Published {
+                statement: [0x5e; 32],
+                by: "nick".to_owned(),
+                version: "20261213t1200z".to_owned(),
+                at: 1_765_627_500_000,
+            }),
+            ..report()
+        };
+        let text = written.text();
+        assert!(
+            text.ends_with(&format!(
+                "\nrejoin none\npublished {} nick 20261213t1200z 1765627500000\n",
+                "5e".repeat(32)
+            )),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(written));
+    }
+
+    #[test]
     fn the_next_hop_waits_for_its_version_marked_good() {
         assert!(report().settled_on("20261213t1200z"));
         assert!(!report().settled_on("20261214t1200z"));
@@ -554,6 +605,16 @@ mod tests {
         assert_eq!(refused("2026-12-13\n", "2026-12-13"), 7);
         assert_eq!(refused("admission none", "admission no"), 8);
         assert_eq!(refused("rejoin none", "rejoin whole again"), 9);
+        assert_eq!(refused("published none", "published None"), 10);
+        assert_eq!(refused("published none", "published"), 10);
+        assert_eq!(refused("published none", "publishing none"), 10);
+        assert_eq!(
+            refused(
+                "published none",
+                &format!("published {} nick", "ab".repeat(32))
+            ),
+            10
+        );
         let said = read(format!("{written}more\n").as_bytes()).expect_err("longer");
         assert_eq!(said, Error::Longer);
         assert_eq!(

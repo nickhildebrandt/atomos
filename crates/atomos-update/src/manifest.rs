@@ -13,6 +13,7 @@
 //! machine gw
 //! version 20261213t1200z
 //! requires none
+//! follows 5e9a1c0d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2e3
 //! root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 //! system 734003200 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
 //! verity 6332416 fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9
@@ -45,7 +46,13 @@
 //! (Q-325); the oldest version a machine may run and still take it straight
 //! away, `requires <version>`, or `requires none` -- a barrier the
 //! publisher computed, which a machine on an older version crosses by the
-//! versions in between first (decision 0098); the root hash its UKI's
+//! versions in between first (decision 0098); the publication it follows,
+//! `follows <SHA-256>` or `follows none` -- the statement of the
+//! publication its publisher read the machine at, or of the hop pushed
+//! before it, which the machine holds to the one it took last, so that a
+//! publication signed from an older read is refused rather than replacing
+//! another administrator's ([`crate::published`], the coordinator's R10-1);
+//! the root hash its UKI's
 //! command line names, which `atomos-init`
 //! finds the slot holding it by; each part's size and SHA-256, held to the
 //! bytes as they are written; what the version needs of a machine's
@@ -256,6 +263,11 @@ pub struct Manifest {
     /// away: none where any may. A machine running an older one takes the
     /// versions between first, each its own hop (decision 0098).
     pub requires: Option<String>,
+    /// The publication it follows, by the SHA-256 of its manifest as it
+    /// was handed over: the one its publisher read the machine at, or the
+    /// hop pushed before it -- none where the machine took none
+    /// ([`crate::published`]).
+    pub follows: Option<[u8; 32]>,
     /// The root hash the UKI's command line names.
     pub root_hash: [u8; 32],
     /// The system.
@@ -288,12 +300,13 @@ impl Manifest {
     #[must_use]
     pub fn statement(&self) -> String {
         let mut text = format!(
-            "{}\nproject {}\nmachine {}\nversion {}\nrequires {}\nroot-hash {}\n",
+            "{}\nproject {}\nmachine {}\nversion {}\nrequires {}\nfollows {}\nroot-hash {}\n",
             FIRST_LINE,
             self.project,
             self.machine,
             self.version,
             self.requires.as_deref().unwrap_or(NO_REQUIREMENT),
+            crate::published::said(self.follows, atomos_hexadecimal::encode),
             atomos_hexadecimal::encode(self.root_hash)
         );
         for part in Part::ALL {
@@ -657,6 +670,12 @@ fn parsed(bytes: &[u8]) -> Result<Manifest, Error> {
         version if is_version(version) => Some(version.to_owned()),
         _ => return Err(refused),
     };
+    let (follows, refused) = line(
+        next(),
+        "follows",
+        "the publication it follows, `follows <64 hexadecimal digits>` or `follows none`",
+    )?;
+    let follows = crate::published::none_or(follows, sha256, refused)?;
     let (root_hash, refused) = line(
         next(),
         "root-hash",
@@ -702,6 +721,7 @@ fn parsed(bytes: &[u8]) -> Result<Manifest, Error> {
         machine,
         version: version.to_owned(),
         requires,
+        follows,
         root_hash,
         system: held[0],
         verity: held[1],
@@ -779,6 +799,7 @@ mod tests {
             machine: "gw".to_owned(),
             version: "20261213t1200z".to_owned(),
             requires: None,
+            follows: None,
             root_hash: [0xab; 32],
             system: Held {
                 bytes: 4096,
@@ -868,7 +889,9 @@ mod tests {
         };
         let written = barred.signed(&key).expect("signed");
         assert!(
-            written.contains("\nversion 20261213t1200z\nrequires 20261201t0800z\nroot-hash "),
+            written.contains(
+                "\nversion 20261213t1200z\nrequires 20261201t0800z\nfollows none\nroot-hash "
+            ),
             "{written}"
         );
         assert_eq!(lines_of(written.as_bytes()).expect("read"), barred);
@@ -886,14 +909,43 @@ mod tests {
     }
 
     #[test]
+    fn the_publication_it_follows_is_signed_and_read_back() {
+        // The coordinator's R10-1: what a manifest follows is among the
+        // lines signed, so that no one between the publisher and the
+        // machine changes it.
+        let key = PrivateKey::generate().expect("a key");
+        let following = Manifest {
+            follows: Some([0x5e; 32]),
+            ..manifest()
+        };
+        let written = following.signed(&key).expect("signed");
+        assert!(
+            written.contains(&format!(
+                "\nrequires none\nfollows {}\nroot-hash ",
+                "5e".repeat(32)
+            )),
+            "{written}"
+        );
+        assert_eq!(lines_of(written.as_bytes()).expect("read"), following);
+        assert!(manifest().statement().contains("\nfollows none\n"));
+        // Its one signature holds no statement that follows another.
+        let apart = separated(written.as_bytes()).expect("held apart");
+        assert!(matches!(
+            apart.signatures.as_slice(),
+            [Schemed::Ed25519(signature)]
+                if signature.verify(NAMESPACE, manifest().statement().as_bytes()).is_err()
+        ));
+    }
+
+    #[test]
     fn a_signature_of_a_scheme_atomos_does_not_know_is_refused_where_it_is() {
         let key = PrivateKey::generate().expect("a key");
         let written = manifest().signed(&key).expect("signed");
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
         let said = lines_of(unknown.as_bytes()).expect_err("unknown");
-        assert!(matches!(said, Error::Scheme { line: 28 }), "{said:?}");
+        assert!(matches!(said, Error::Scheme { line: 29 }), "{said:?}");
         assert!(
-            said.to_string().contains("line 28"),
+            said.to_string().contains("line 29"),
             "{}",
             atomos_error::said(&said)
         );
@@ -909,14 +961,14 @@ mod tests {
         let composite = format!("{}signature composite\nAAAA\n", manifest().statement());
         let said = lines_of(composite.as_bytes()).expect_err("no composite");
         assert!(
-            matches!(&said, Error::Line { line: 29, expected } if expected.contains("composite")),
+            matches!(&said, Error::Line { line: 30, expected } if expected.contains("composite")),
             "{said:?}"
         );
         // A signature whose armour does not end.
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);
         assert!(matches!(
             lines_of(open.as_bytes()),
-            Err(Error::Line { line: 28, .. })
+            Err(Error::Line { line: 29, .. })
         ));
         // A last line with no end.
         let cut = format!("{written}signature ed25519");
@@ -1010,7 +1062,7 @@ mod tests {
         };
         assert!(matches!(
             super::separated(&filled(super::LARGEST_SIGNATURES)),
-            Err(Error::Line { line: 28, .. })
+            Err(Error::Line { line: 29, .. })
         ));
         assert!(matches!(
             super::separated(&filled(super::LARGEST_SIGNATURES + 1)),
@@ -1020,7 +1072,7 @@ mod tests {
         let broken = [written.as_bytes(), b"\xff"].concat();
         assert!(matches!(
             super::separated(&broken),
-            Err(Error::Line { line: 28, .. })
+            Err(Error::Line { line: 29, .. })
         ));
     }
 
@@ -1073,22 +1125,33 @@ mod tests {
         assert_eq!(refused("requires none", "requires None"), 5);
         assert_eq!(refused("requires none", "requires 20261213t120z"), 5);
         assert_eq!(refused("requires none", "required none"), 5);
-        assert_eq!(refused("root-hash abab", "root-hash ABAB"), 6);
-        assert_eq!(refused("root-hash abab", "root-hash ab"), 6);
-        assert_eq!(refused("system 4096", "system 04096"), 7);
-        assert_eq!(refused("system 4096", "system 0"), 7);
-        assert_eq!(refused("system 4096 ", "system 4096"), 7);
-        assert_eq!(refused("system 4096", "system -1"), 7);
-        assert_eq!(refused("verity 8192", "verity 268435457"), 8);
-        assert_eq!(refused("uki 512", "uki 268435457"), 9);
-        assert_eq!(refused("uki 512", "kernel 512"), 9);
-        assert_eq!(refused("0303\n", "03\n"), 9);
-        assert_eq!(refused("expires 2027-01-12", "expires 2027-1-12"), 12);
-        assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 12);
-        assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 12);
-        assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 12);
+        assert_eq!(refused("follows none", "follows None"), 6);
+        assert_eq!(refused("follows none", "follows "), 6);
+        assert_eq!(
+            refused("follows none", &format!("follows {}", "AB".repeat(32))),
+            6
+        );
+        assert_eq!(
+            refused("follows none", &format!("follows {}", "ab".repeat(31))),
+            6
+        );
+        assert_eq!(refused("follows none", "followed none"), 6);
+        assert_eq!(refused("root-hash abab", "root-hash ABAB"), 7);
+        assert_eq!(refused("root-hash abab", "root-hash ab"), 7);
+        assert_eq!(refused("system 4096", "system 04096"), 8);
+        assert_eq!(refused("system 4096", "system 0"), 8);
+        assert_eq!(refused("system 4096 ", "system 4096"), 8);
+        assert_eq!(refused("system 4096", "system -1"), 8);
+        assert_eq!(refused("verity 8192", "verity 268435457"), 9);
+        assert_eq!(refused("uki 512", "uki 268435457"), 10);
+        assert_eq!(refused("uki 512", "kernel 512"), 10);
+        assert_eq!(refused("0303\n", "03\n"), 10);
+        assert_eq!(refused("expires 2027-01-12", "expires 2027-1-12"), 13);
+        assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 13);
+        assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 13);
+        assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 13);
         // A line more, or one cut short, before the signature.
-        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 28);
+        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 29);
         // A signature's line misspelt begins none: lines nobody signed,
         // none of them read.
         let misspelt = written.replacen("signature ed25519", "signatures ed25519", 1);
@@ -1099,7 +1162,7 @@ mod tests {
         let cut = written.replacen("0303\n", "0303", 1);
         assert!(matches!(
             lines_of(cut.as_bytes()),
-            Err(Error::Line { line: 9, .. })
+            Err(Error::Line { line: 10, .. })
         ));
         // Lines that end before a manifest's do.
         let short = "atomos-update\nproject office\n";
@@ -1131,27 +1194,27 @@ mod tests {
         };
         assert_eq!(
             administrator("administrator nick", "administrator  nick"),
-            (13, Field::Name)
+            (14, Field::Name)
         );
         assert_eq!(
             administrator("administrator nick", "administrator Nick"),
-            (13, Field::Name)
+            (14, Field::Name)
         );
         assert_eq!(
             administrator("administrator nick", "administrator nick-"),
-            (13, Field::Name)
+            (14, Field::Name)
         );
         assert_eq!(
             administrator(" ssh-ed25519 AAAA", " ssh-rsa AAAA"),
-            (13, Field::Key)
+            (14, Field::Key)
         );
         assert_eq!(
             administrator("2027-12-01 ssh-ed25519 AAAA", "2026-12-01 ssh-ed25519 AAAA"),
-            (13, Field::Expires)
+            (14, Field::Expires)
         );
         assert_eq!(
             administrator("administrator nick 2026-12-01", "administrator nick"),
-            (13, Field::Expires)
+            (14, Field::Expires)
         );
         // Said under the manifest's own words for the list, by its number
         // in the manifest and its field.
@@ -1163,7 +1226,7 @@ mod tests {
         let said = atomos_error::said(&lines_of(backwards.as_bytes()).expect_err("refused"));
         assert!(
             said.starts_with(
-                "the administrators the version carries, as the manifest declares them: line 13 \
+                "the administrators the version carries, as the manifest declares them: line 14 \
                  is refused at its `expires`: nick's key"
             ),
             "{said}"
@@ -1186,25 +1249,25 @@ mod tests {
         };
         assert_eq!(
             hardware("hardware-minimum boot", "hardware-minimum boots"),
-            10
+            11
         );
         assert_eq!(
             hardware(
                 "ports 2 capabilities x86-64-v3,tpm",
                 "ports 02 capabilities x86-64-v3,tpm"
             ),
-            10
+            11
         );
         assert_eq!(
             hardware("hardware-recommended boot", "hardware-recommended  boot"),
-            11
+            12
         );
         assert_eq!(
             hardware(
                 "recommended boot 125829120 memory 1342177280 cores 1",
                 "recommended boot 125829120 memory 1342177280 cores 0"
             ),
-            11
+            12
         );
         let said = lines_of(
             written
@@ -1215,7 +1278,7 @@ mod tests {
         .to_string();
         assert_eq!(
             said,
-            "line 10 of the manifest is not what the version needs of a machine's hardware"
+            "line 11 of the manifest is not what the version needs of a machine's hardware"
         );
     }
 
@@ -1302,9 +1365,9 @@ mod tests {
         assert!(matches!(
             list_refused(&twice),
             administrators::Error::Line {
-                line: 14,
+                line: 15,
                 field: Field::Name,
-                refused: administrators::Refused::NamedTwice { first: 13, .. },
+                refused: administrators::Refused::NamedTwice { first: 14, .. },
             }
         ));
         let shared = written.replacen(
@@ -1315,9 +1378,9 @@ mod tests {
         assert!(matches!(
             list_refused(&shared),
             administrators::Error::Line {
-                line: 14,
+                line: 15,
                 field: Field::Key,
-                refused: administrators::Refused::KeyTwice { first: 13 },
+                refused: administrators::Refused::KeyTwice { first: 14 },
             }
         ));
     }
@@ -1327,25 +1390,25 @@ mod tests {
         // A class left out is refused at its line too.
         let (_, written) = declaring_two();
         for (from, to, line) in [
-            ("recovery ssh-ed25519", "recovery ssh-rsa", 15),
+            ("recovery ssh-ed25519", "recovery ssh-rsa", 16),
             (
                 "brake administrator_grants 3 5",
                 "brake administrator_grants 3 x",
-                16,
+                17,
             ),
             (
                 "brake administrator_removals",
                 "brake administrator_grants",
-                17,
+                18,
             ),
-            ("brake containment 5 10 10 20\n", "", 29),
+            ("brake containment 5 10 10 20\n", "", 30),
             // An entry out of its order, or of no kind, at its line.
             (
                 "entry database_cluster shop-db\nentry volume search-index\n",
                 "entry volume search-index\nentry database_cluster shop-db\n",
-                31,
+                32,
             ),
-            ("entry volume search-index", "entry disk search-index", 31),
+            ("entry volume search-index", "entry disk search-index", 32),
         ] {
             let changed = written.replacen(from, to, 1);
             assert_ne!(changed, written, "{from}");
@@ -1370,7 +1433,7 @@ mod tests {
         .expect("signed");
         let error = lines_of(none.as_bytes()).expect_err("no administrator");
         assert!(
-            matches!(error, Error::Line { line: 13, .. }),
+            matches!(error, Error::Line { line: 14, .. }),
             "{}",
             atomos_error::said(&error)
         );

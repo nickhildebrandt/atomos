@@ -3,6 +3,7 @@ project mbbwcf
 machine gr
 version 31350205t0800z
 requires none
+follows none
 root-hash 2f46e170458c5f282b6ccff1a22fb107b9cb2a0e8f1e949cf05f9c06c1a11c08
 system 62611 9a79b95e66bdd62de93d997e0b51803508273e818326dbf1b79d9c268389e3fc
 verity 7233807 fdda3e9fcbc98af215310ad490ce5f4e262c01da534af16dff7500a79aac9dd2

@@ -13,10 +13,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Error;
+use atomos_brake::class::Class;
+use atomos_brake::ledger::Outcome;
 use atomos_monotonic::Moved;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::manifest::Part;
+use atomos_update::published::Published;
 use atomos_update::push::{Files, OnQuorum, Verdict};
 use atomos_update::report::{Admission, Boot, Rejoin, Report};
 use atomos_vault::administrator::rights::Right;
@@ -29,7 +32,7 @@ use crate::reading;
 
 /// What the machine of the test's own is, and does next.
 #[derive(Debug, Clone)]
-struct State {
+pub(super) struct State {
     /// The project and the name it says it is.
     said: (String, String),
     /// The machine its writer holds a manifest to.
@@ -89,17 +92,67 @@ struct State {
     /// whole from the push before.
     on_quorum: Vec<OnQuorum>,
     back: Vec<bool>,
+    /// The publication it took last, as its ledger records it once its
+    /// writer passed it; and whether its writer holds what a manifest
+    /// follows to it -- left out only to show the publisher's own check
+    /// passes what the machine's stops.
+    pub(super) published: Option<Published>,
+    pub(super) follows: Check,
 }
 
+/// Whether the test's own writer makes a check, or it is left out -- to
+/// show what the machine's check alone stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Check {
+    Made,
+    LeftOut,
+}
+
+/// What the writer of the machine whose state is `state` says of the
+/// publication of `manifest`, signed by `signer`, whose statement is
+/// `statement`, as it holds it under the ESP's lock before anything is
+/// counted or written: refused where it follows another than the one the
+/// machine took last -- where the check is made -- and nothing otherwise,
+/// the machine having taken it.
+fn superseded(
+    state: &mut State,
+    (manifest, signer): (&atomos_update::manifest::Manifest, &str),
+    statement: [u8; 32],
+) -> Option<Verdict> {
+    let followed = atomos_update::published::followed(
+        (&state.named, &manifest.version),
+        (&statement, manifest.follows.as_ref()),
+        state.published.as_ref(),
+    );
+    if let Err(superseded) = followed
+        && state.follows == Check::Made
+    {
+        return Some(Verdict::Refused {
+            said: atomos_error::said(&superseded),
+        });
+    }
+    state.published = Some(Published {
+        statement,
+        by: signer.to_owned(),
+        version: manifest.version.clone(),
+        at: TAKEN_AT,
+    });
+    None
+}
+
+/// When the machine of the test's own takes a publication, by its wall
+/// clock: 2026-12-31 01:02 UTC.
+pub(super) const TAKEN_AT: i64 = 1_798_678_920_000;
+
 /// A machine of the test's own.
-struct Machine {
+pub(super) struct Machine {
     administrators: Vec<Administrator>,
-    state: RefCell<State>,
+    pub(super) state: RefCell<State>,
 }
 
 impl Machine {
     /// `gw` of `office`, running `version`, marked good.
-    fn running(administrators: Vec<Administrator>, version: &str) -> Self {
+    pub(super) fn running(administrators: Vec<Administrator>, version: &str) -> Self {
         Self {
             administrators,
             state: RefCell::new(State {
@@ -130,11 +183,15 @@ impl Machine {
                 rejoins: VecDeque::new(),
                 on_quorum: Vec::new(),
                 back: Vec::new(),
+                published: None,
+                follows: Check::Made,
             }),
         }
     }
 
-    fn written(&self) -> Vec<(String, Option<String>)> {
+    /// Each version pushed and written, with what it required: what the
+    /// tests here and in `following`'s hold a run to.
+    pub(super) fn written(&self) -> Vec<(String, Option<String>)> {
         self.state.borrow().written.clone()
     }
 }
@@ -158,6 +215,7 @@ impl Link for Machine {
                 minimum: None,
                 admission: state.admissions.pop_front().unwrap_or(Admission::None),
                 rejoin: Rejoin::None,
+                published: state.published.clone(),
             }
             .text()
             .into_bytes());
@@ -189,6 +247,7 @@ impl Link for Machine {
             minimum: None,
             admission: Admission::None,
             rejoin: rejoin.unwrap_or(Rejoin::None),
+            published: state.published.clone(),
         }
         .text();
         // Said on trial once; then it starts with no unit failed, or falls
@@ -267,6 +326,10 @@ impl Link for Machine {
             return Ok(Verdict::Refused {
                 said: atomos_error::said(&refused),
             });
+        }
+        if let Some(refused) = superseded(&mut state, (manifest, &signed.signer().name), statement)
+        {
+            return Ok(refused);
         }
         assert_eq!(
             files.version(),
@@ -378,15 +441,18 @@ const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n
 
 /// A test's directory, with the project of `gw`, which runs its plane,
 /// its one administrator `nick` of `key`, and the db key under `keys`.
-struct Project {
+pub(super) struct Project {
     _directory: tempfile::TempDir,
-    at: PathBuf,
-    key: PrivateKey,
-    administrators: Vec<Administrator>,
+    pub(super) at: PathBuf,
+    pub(super) key: PrivateKey,
+    pub(super) administrators: Vec<Administrator>,
 }
 
 impl Project {
-    fn new() -> Self {
+    /// A project of one machine, `gw`, nick's key good from today
+    /// for 300 days: what each test begins with, here and in
+    /// `following`'s tests.
+    pub(super) fn new() -> Self {
         let today = Day::today();
         Self::with_days(today, today.days_later(300))
     }
@@ -484,7 +550,9 @@ impl Project {
         config.declaration().expect("published").lines()
     }
 
-    fn place(&self) -> reading::Place {
+    /// The machine `gw` as the command line names it, by its file: what
+    /// a publication is asked for, here and in `following`'s tests.
+    pub(super) fn place(&self) -> reading::Place {
         let [place] = <[reading::Place; 1]>::try_from(
             reading::places(Some(&self.at.join("gw.atomos.yaml"))).expect("read"),
         )
@@ -492,7 +560,9 @@ impl Project {
         place
     }
 
-    fn keys(&self) -> PathBuf {
+    /// The machine's keys, where its store of versions published is kept:
+    /// what a publication is handed, here and in `following`'s tests.
+    pub(super) fn keys(&self) -> PathBuf {
         self.at.join("keys")
     }
 
@@ -504,12 +574,12 @@ impl Project {
 
     /// Where the versions published to `gw` are kept, and the brake's
     /// manifests and approvals beside them.
-    fn store(&self) -> PathBuf {
+    pub(super) fn store(&self) -> PathBuf {
         self.keys().join("published")
     }
 
     /// The project's file, beside which the brake's record is kept.
-    fn file(&self) -> PathBuf {
+    pub(super) fn file(&self) -> PathBuf {
         self.at.join("atomos.project.yaml")
     }
 
@@ -519,7 +589,7 @@ impl Project {
     /// UKI whose command line names the two and whose `.osrel` says its
     /// version and the digest of what the project declares, it and its
     /// boot loader signed by the db key.
-    fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
+    pub(super) fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
         use crate::testing::enrolling::tests::{an_image, an_image_released};
         let system: Vec<u8> = (0..4 * 4096u32)
             .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
@@ -566,7 +636,7 @@ impl Project {
 
     /// `atomos publish` of the build at `image` to `machine`, waited for
     /// with the product's patience on a clock of the test's own.
-    fn published(&self, image: &Path, machine: &Machine) -> Result<String, Error> {
+    pub(super) fn published(&self, image: &Path, machine: &Machine) -> Result<String, Error> {
         self.publishing(image, machine, false, &Moved::new())
     }
 
@@ -611,6 +681,7 @@ impl Project {
                 clock,
                 planned,
                 on_quorum,
+                following: None,
             },
             machine,
             &Output::new(false),
@@ -1781,6 +1852,7 @@ fn a_publication_cut_off_goes_on_where_the_machine_is() {
                 clock: &clock,
                 planned: false,
                 on_quorum: OnQuorum::Kept,
+                following: None,
             },
             &away,
             &Output::new(false),
@@ -1880,6 +1952,7 @@ fn a_hop_s_patience_ends_at_its_bound_to_the_pause_and_a_machine_settled_on_it_i
                 clock: &clock,
                 planned: false,
                 on_quorum: OnQuorum::Kept,
+                following: None,
             },
             &machine,
             &Output::new(false),
@@ -1959,6 +2032,7 @@ fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pus
             clock: &Moved::new(),
             planned: false,
             on_quorum: OnQuorum::Kept,
+            following: None,
         },
         &failing,
         &Output::new(false),
@@ -1983,6 +2057,7 @@ fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pus
             clock: &Moved::new(),
             planned: false,
             on_quorum: OnQuorum::Kept,
+            following: None,
         },
         &other,
         &Output::new(false),
@@ -2033,6 +2108,7 @@ fn a_machine_of_no_project_is_published_nothing() {
             clock: &Moved::new(),
             planned: false,
             on_quorum: OnQuorum::Kept,
+            following: None,
         },
         &machine,
         &Output::new(false),
@@ -2210,6 +2286,7 @@ fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_
             clock: &Moved::new(),
             planned: false,
             on_quorum: OnQuorum::Kept,
+            following: None,
         },
         &machine,
         &Output::new(false),
@@ -2259,6 +2336,7 @@ impl Link for Answering {
             minimum: None,
             admission: Admission::None,
             rejoin: Rejoin::None,
+            published: None,
         }
         .text()
         .into_bytes())
@@ -2314,6 +2392,7 @@ fn a_publication_wanting_more_than_its_count_is_held_back_and_pushed_unchanged_o
         machine: "gw".to_owned(),
         version: "20230101t0000z".to_owned(),
         requires: None,
+        follows: None,
         root_hash: [3; 32],
         system: held,
         verity: held,
@@ -2414,8 +2493,7 @@ fn a_planned_publication_is_held_back_and_a_record_that_does_not_read_pushes_not
 
 #[test]
 fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_approval_handed() {
-    use atomos_brake::class::Class;
-    use atomos_brake::ledger::{Acted, Block, Outcome, Record};
+    use atomos_brake::ledger::{Acted, Block, Record};
     let project = Project::new();
     let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
     // Five publications by nick in the last hour, the most a lone

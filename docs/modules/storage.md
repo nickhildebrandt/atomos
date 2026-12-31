@@ -127,7 +127,11 @@ never.
 
 [`zfs`](zfs.md) installs OpenZFS, its programs and its unit for `zed`;
 [`systemd-unit`](systemd-unit.md) writes the units (`systemd::install`,
-`systemd::dataset`, `systemd::timer`, `systemd::change`, `systemd::harden`).
+`systemd::dataset`, `systemd::timer`, `systemd::change`, `systemd::packaged`:
+zed's drop-in, written from its manifest -- root for its case in the machine's
+user namespace and `/run`, `CAP_SYS_ADMIN`, `/dev/zfs` and the disks, the
+kernel's announcements and local sockets and no address, changes of a limit
+refused, 64 MiB of memory).
 `atomos-init` writes the machine's **host ID**, `/etc/hostid`, of its machine
 ID, before anything imports a pool ([atomos-init](../boot/atomos-init.md#the-machines-host-id)):
 a pool carries the host ID of the machine that imported it last, and is not
@@ -1629,6 +1633,14 @@ pool on a file of memory, four random mebibytes written by `dd` with
 `zfs_dio_enabled` is 0; broken by writing 1 there, which OpenZFS reads at
 every request, so that the write goes straight to the disk),
 `storage:zed_said` (`zed` in this boot's journal),
+`storage:zed_heard` (a pool's event of this boot -- its creation or its import
+-- read from ZFS and said by the agent that says every event, under `zed`'s
+name: its work, under its walls), `storage:zed_bounded` (systemd says
+`zed`'s `MemoryMax=` is its manifest's 64 MiB, `ZED_MEMORY_MIB`; broken
+unbounded at run time, mended as its unit says -- over four times the
+14,229,504 bytes it held at most under a failing disk's burst of checksum
+events, the highest of three runs, which the QEMU test `zed_holds_a_failing_disk_s_burst_of_events_within_its_memory_bound`
+measures and holds under it),
 `storage:zed_runtime` (`/run/zfs-zed/zed.pid` names the process systemd
 says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
 broken by another number in the file, mended by systemd's),

@@ -317,6 +317,10 @@ mod vault_opened;
 // its agent (Q-128).
 #[path = "qemu/host_key.rs"]
 mod host_key;
+// ZFS's event daemon under a failing disk's burst of events, within the
+// memory its manifest bounds it to (roadmap M4.318).
+#[path = "qemu/zed_burst.rs"]
+mod zed_burst;
 // The SSH algorithms a running machine agrees, the cryptography register's
 // alone (roadmap M4.24).
 #[path = "qemu/ssh_algorithms.rs"]

@@ -794,6 +794,19 @@ pub const ZED: &str = "zfs-zed.service";
 /// OpenZFS's own command.
 pub const ZED_RUNTIME: &str = "zfs-zed";
 
+/// The most memory [`ZED`] and what it runs for an event may hold together,
+/// in mebibytes: nearly twelve times what `zed` holds at a boot (5,640,192
+/// bytes, [`crate::requirements::ZED`]), for the agent -- a shell -- and the
+/// ZFS command each event runs beside it; over four times the most it held
+/// under a failing disk's burst of events (14,229,504 bytes, the highest of
+/// three runs of 120 to 240 checksum events said in a minute -- 8,318,976 and
+/// 9,076,736 the others --, its bound lifted while it was measured; the QEMU
+/// test `zed_holds_a_failing_disk_s_burst_of_events_within_its_memory_bound`,
+/// 2026-12-31, which holds it under the bound). Its unit says it
+/// (`MemoryMax=`), and the claim `storage:zed_bounded` holds the running
+/// machine to it.
+pub const ZED_MEMORY_MIB: u32 = 64;
+
 /// The unit that writes the ARC's most at every start, once ZFS is loaded
 /// and before any pool is created or imported (decision 0054): one name for
 /// the storage module that writes it and the exposure ceiling that holds it.

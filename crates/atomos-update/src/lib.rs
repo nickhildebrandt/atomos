@@ -21,7 +21,9 @@
 //! written: each slot keeps the names it was laid out with. A failure once
 //! writing began leaves the slot cleared and nothing on the ESP that starts
 //! it. Before it pushes, and after each version until it runs marked good,
-//! the command reads what the machine says of itself ([`report`]). The
+//! the command reads what the machine says of itself ([`report`]), and
+//! each manifest it signs follows the publication the machine took last,
+//! which the writer holds it to ([`published`]). The
 //! writer's unit is a template with an instance for each slot's socket, A
 //! and B, each allowed to open its own slot's two partitions alone -- by
 //! the names udev links them by, which this program tells it
@@ -49,6 +51,7 @@ pub mod manifest;
 pub mod networks;
 pub mod prefix;
 pub mod program;
+pub mod published;
 pub mod push;
 pub mod quorum;
 pub mod receive;
