@@ -48,7 +48,8 @@ atomos-kernel-modules = { workspace = true }
 # once for PID 1, the build and the claims alike: a leaf on nothing.
 atomos-layer-memory = { workspace = true }
 # The memory its layers keep, said on the console by the one writer of a
-# quantity for a person, in binary units (§5d rule 55).
+# quantity for a person, in binary units (§5d rule 55); and the kernel
+# line's `atomos.upper_size=` read by the one reader of a written size.
 atomos-quantity-notation = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),

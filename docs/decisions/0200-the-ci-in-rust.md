@@ -123,7 +123,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-ecmascript-pattern` | the workspace's one matcher of ECMA-262's patterns, which an OpenAPI document's examples are held to | `thiserror` |
 | `atomos-uri` | RFC 3986's URI references, their authority, their query and percent-encoding, read once, by which the archive bench takes an address, the workspace's reader the repository's URL a manifest's origin declares, and the repository's rules the address an attribution says a mend was offered at ([decision 0366](0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29) | `thiserror` |
 | `atomos-hexadecimal` | bytes written and read as hexadecimal, the one codec ([decision 0053](0053-hex.md), amended 2026-12-27), by which the driver, the rules and the one SHA-256 write a digest's text (amendment of 2026-12-30, M3.236) | `thiserror` |
-| `atomos-quantity-notation` | the one writer of a quantity for a person (§5d rule 55), by which the driver writes a size, a share and a count | `atomos-gettext` |
+| `atomos-quantity-notation` | the one writer of a quantity for a person (§5d rule 55), by which the driver writes a size, a share and a count | `atomos-gettext`, `thiserror` |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
 the driver links three leaves beyond the table's first list --
@@ -246,6 +246,14 @@ manual's build writes the lock by: a leaf on `atomos-cryptography`, whose
 SHA-256 the driver links already, `atomos-hexadecimal`, the one codec it
 writes a digest by, and `atomos-yaml`, atomos's own YAML reader, which no
 C library is beneath.
+
+*Amended 2026-12-31 (M22.628, block quantities):* `atomos-concordance`
+links `atomos-gettext`, the one message type, by which it says a count of
+the things built more than once with its noun in its plural; and
+`atomos-quantity-notation` holds, beside the one writer of a quantity, the
+one reader of a size a person writes, whose refusal is a library's error
+made with `thiserror`, which the driver links already. Neither brings a
+crate of the product.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts

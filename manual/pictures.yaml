@@ -131,7 +131,7 @@ pictures:
     caption: "While the radio is on, the page searches and lists each device with its state; choosing a row sets the device up, connects or disconnects it."
   - id: settings-power
     source: crates/atomos-system-settings/tests/golden/power/window.png
-    alt: "The Power panel: the battery at 57 % and Discharging under Battery Level, and the modes Performance, Balanced and Power Saver, with Balanced chosen."
+    alt: "The Power panel: the battery at 57% and Discharging under Battery Level, and the modes Performance, Balanced and Power Saver, with Balanced chosen."
     caption: "The battery's level and state stand over the modes, and the mode chosen is the one the power service has in force."
   - id: settings-sound
     source: crates/atomos-system-settings/tests/golden/sound/window.png
@@ -187,7 +187,7 @@ pictures:
     caption: "Stacked, each processor's share of the whole machine lies on the ones below it, so the top edge is the load of the whole machine."
   - id: system-monitor-processes
     source: crates/atomos-system-monitor/tests/golden/pages/processes.png
-    alt: "The Processes page: firefox at 15.0 % of the processor and gnome-shell at 7.5 %, each with its ID, memory, disk read and disk write."
+    alt: "The Processes page: firefox at 15.0% of the processor and gnome-shell at 7.5%, each with its ID, memory, disk read and disk write."
     caption: "The arrow beside the CPU heading marks the column the list is sorted by, the busiest first."
   - id: system-monitor-columns
     source: crates/atomos-system-monitor/tests/golden/columns/processes.png
