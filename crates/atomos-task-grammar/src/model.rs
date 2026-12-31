@@ -152,7 +152,7 @@ pub fn kept_word(tier: Option<Tier>) -> &'static str {
 /// The words of the stages of the pipeline, in the order they run: what
 /// `test` and `publish` take a stage by, the driver's `Stage::word` of each
 /// of its `Stage::ALL` in turn, which a test of the driver's holds.
-pub const STAGES: [&str; 28] = [
+pub const STAGES: [&str; 29] = [
     "commit",
     "format",
     "lint",
@@ -170,6 +170,7 @@ pub const STAGES: [&str; 28] = [
     "mechanism",
     "coverage",
     "flakes",
+    "counts",
     "fuzz",
     "effect",
     "package",
