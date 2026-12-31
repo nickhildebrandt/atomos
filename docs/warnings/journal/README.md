@@ -840,6 +840,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`test-setup-kept-written`](#test-setup-kept-written) | `atomos-test-setup` | The test's stand-in for Setup kept the device's key on an ESP |
 | [`test-setup-kept-unwritten`](#test-setup-kept-unwritten) | `atomos-test-setup` | The test's stand-in for Setup could not keep the device's key on an ESP |
 | [`test-setup-escrowed-nowhere`](#test-setup-escrowed-nowhere) | `atomos-test-setup` | The test's stand-in for Setup escrowed the device's key nowhere |
+| [`test-setup-firmware-debug-mode`](#test-setup-firmware-debug-mode) | `atomos-test-setup` | The test's stand-in for Setup sealed to a PCR 7 recording the firmware's debug mode |
+| [`test-setup-firmware-unjudged`](#test-setup-firmware-unjudged) | `atomos-test-setup` | The test's stand-in for Setup could not judge the firmware's event log |
 | [`test-setup-key-made`](#test-setup-key-made) | `atomos-test-setup` | The test's stand-in for Setup made the device's own key |
 | [`test-setup-installed`](#test-setup-installed) | `atomos-test-setup` | The test's stand-in for Setup installed the device's vault |
 | [`test-setup-indices-found`](#test-setup-indices-found) | `atomos-test-setup` | The test's stand-in for Setup found an NV index of atomos's defined |
@@ -11088,6 +11090,30 @@ The test image carries no recovery key of the project's, so the stand-in for ato
 ### What to do
 
 Nothing, for a test that builds its image without a recovery key. Otherwise give the project a recovery key and build the test image again.
+
+## test-setup-firmware-debug-mode
+
+**The test's stand-in for Setup sealed to a PCR 7 recording the firmware's debug mode.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4ab7e281f8f04c32a196c5f3c24b737e`
+
+### What it says
+
+The firmware's event log, held to the PCR 7 the TPM holds, shows that the firmware measured its debug mode into PCR 7 ("UEFI Debug Mode", TCG PC Client Platform Firmware Profile section 3.3.4.8): its debugger could change what the firmware ran. The stand-in for atomos Setup sealed the device's key all the same, to that PCR 7, which the next start measures alike. The entry names the event.
+
+### What to do
+
+Turn the firmware's debugger off in its setup and install the test machine again, unless the test is of a firmware that is debugged.
+
+## test-setup-firmware-unjudged
+
+**The test's stand-in for Setup could not judge the firmware's event log.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=660a5c0db6274f1780c4c1a84fe2f87d`
+
+### What it says
+
+Before it sealed the device's key, the stand-in for atomos Setup read the firmware's event log of the TPM to learn whether the firmware measured its debug mode into PCR 7, and the log could not be read, is no event log, is not the record of the PCR 7 the TPM holds, or its PCR 7 is not believed for what it says: an event whose type its digest does not bind, an SPDM event of no variable of devdb, or the firmware's measurement error, the separator's error form by which a firmware says it could not measure. It sealed all the same; whether the seal binds a debugged firmware is not known. The entry says why.
+
+### What to do
+
+Read the cause. A log that is not the record of PCR 7 means that something extended PCR 7 without the firmware recording it, and an event not believed that the log says one thing where the firmware measured another: see the test machine's firmware and what it started. The firmware's measurement error means that it could not measure what it started: see the firmware's own record of the start, and repair or update the firmware.
 
 ## test-setup-key-made
 
