@@ -443,6 +443,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             "backup:raw_only/data",
             "backup:restorable/data",
             "backup:moment/data",
+            "backup:headroom/data",
         ]
     );
     let claimed = |name: &str, id: &str| {
@@ -521,6 +522,45 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             "backup:current/files",
         ]
     );
+}
+
+#[test]
+fn a_machine_backed_up_claims_each_dataset_bounded_below_the_pool_s_headroom() {
+    // Q-454, decision 0058 as amended 2026-12-30 (restorecheckshape's
+    // review, finding 1). Technique: state-based check of the claim's
+    // script and breaker; oracle: docs/modules/backup.md.
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let headroom = atomos_config::expectations::derive(machine_named(&machines, "files"))
+        .into_iter()
+        .find(|claim| claim.id == "backup:headroom/data")
+        .expect("claimed");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &headroom.check else {
+        panic!("a script: {:?}", headroom.check);
+    };
+    let text = argv.join(" ");
+    // Each dataset backed up bounded by a quota that leaves the pool its
+    // headroom; broken by taking the first one's away, mended by the
+    // delegation's start, which sets it anew.
+    for needle in [
+        format!(
+            "is bounded by no quota that leaves the pool of $size bytes {} free",
+            atomos_config::schema::backup::HEADROOM
+        ),
+        "done < /etc/atomos/backup/datasets/data".to_owned(),
+    ] {
+        assert!(text.contains(&needle), "{needle}: {text}");
+    }
+    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &headroom.breaker else {
+        panic!("commands: {:?}", headroom.breaker);
+    };
+    assert!(
+        breaks.starts_with("zfs set quota=none data/$(awk"),
+        "{breaks}"
+    );
+    assert_eq!(mends, "systemctl restart atomos-backup-delegation.service");
 }
 
 #[test]
@@ -765,12 +805,18 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
     for needle in [
         // The earlier generation made first under the later name, and the
         // current one's newest made last under the earliest: the chain's
-        // order, never a name's, is the thinning's.
-        "zfs create -u -p data/atomos-backups/atomos_thinning/pool/data/atomos-2",
-        "zfs create -u data/atomos-backups/atomos_thinning/pool/data/atomos-1",
+        // order, never a name's, is the thinning's. Each generation sealed
+        // as a pull leaves it: its own raw key.
+        "head -c 32 /dev/urandom > /run/atomos_thinning.key && zfs create -u -p \
+         data/atomos-backups/atomos_thinning/pool/data && zfs create -u -o encryption=on -o \
+         keyformat=raw -o keylocation=file:///run/atomos_thinning.key \
+         data/atomos-backups/atomos_thinning/pool/data/atomos-2",
+        "zfs create -u -o encryption=on -o keyformat=raw -o \
+         keylocation=file:///run/atomos_thinning.key \
+         data/atomos-backups/atomos_thinning/pool/data/atomos-1",
         "zfs set atomos:backup-received=1 data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-1",
         "systemctl start 'atomos-backup-thin.service'; ran=$?",
-        "zfs destroy -r data/atomos-backups/atomos_thinning; [ \"$ran\" = 0 ]",
+        "zfs destroy -r data/atomos-backups/atomos_thinning; rm -f /run/atomos_thinning.key; [ \"$ran\" = 0 ]",
         "*data/atomos-backups/atomos_thinning/pool/data/atomos-2*) echo \"the thinning left what is past keeping",
         "*data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-0*) ;;",
         // One the hub received with no time: dated by the thinning, by the

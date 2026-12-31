@@ -11,8 +11,12 @@ part:** Q-299's pruning by the backing-up machine · **Amended by:**
 held in parts by the other sites) and [0084](0084-the-continuity-model.md)
 (a standby site warm by continuous replication by default; `survives:`
 derived, never written); Q-464, Q-467 and Q-468 (2026-12-20: modules, not
-roles; the immutable copy a risk warning; hub-to-hub sends forbidden), and
-Ceph gone · **Superseded in part by:** Q-454 (2026-12-14): restic is
+roles; the immutable copy a risk warning; hub-to-hub sends forbidden),
+Ceph gone, and restorecheckshape (2026-12-29: what the restore's check
+proves and reads, each dataset judged alone, the marker immutable, the
+receivers' holds; 2026-12-30: an order carried out dataset by dataset,
+what the check reads beside file data, its bound, the marker's threat
+model) · **Superseded in part by:** Q-454 (2026-12-14): restic is
 dropped; backups are ZFS raw sends pulled by the hub, which holds no key,
 with no stream validator of atomos's own -- every part below that rests on
 restic is marked so
@@ -59,6 +63,139 @@ restic is marked so
 > servers; "laptops back up through their VPN profile" became a machine
 > that is not on its site's network; "as for servers" became "as for a
 > two-node cluster".
+
+> **Amended 2026-12-29** (restorecheckshape; attack-r5-1, -2 and -5, proven
+> in guests; the coordinator's rulings of 2026-12-29 15:53, 16:17 and
+> 16:56): **what the restore's check proves, and how it reads.**
+> - **What `zfs receive` proves, and what it does not.** A raw receive
+>   writes each block with the salt, IV and MAC the stream carries and
+>   checks none of them: the key is not loaded, and the stream's own
+>   checksums (Fletcher-4) are unkeyed, so a hub that alters a block
+>   recomputes them and the receive takes it. A block's MAC is checked
+>   where the block is read with the pool's key, and nowhere else. So the
+>   check reads every block that holds data with the key loaded: that read
+>   is what proves the hub altered nothing, and it stays.
+> - **Holes are never read.** A hole holds no block and so no MAC: reading
+>   it proves nothing, and a file can say it is as large as ZFS allows
+>   while it holds two blocks -- read whole, such a file held a pool's
+>   restore for years (attack-r5-1). The check reads each file from each
+>   start of data to the hole after it (`SEEK_DATA`, `SEEK_HOLE`), so that
+>   it takes the time of the data a dataset holds -- as its files read it:
+>   a block that compresses is read as large as it was written, up to its
+>   record size over the smallest block the pool allocates (32 times what
+>   it uses for 128 KiB records on 4 KiB sectors) -- and says every minute
+>   how far it is with each dataset it is still reading. It has no time
+>   limit, which would turn a slow restore into a refused one.
+> - **Each dataset is judged alone.** One that is refused -- not fetched,
+>   not sealed, a volume, a snapshot the machine never took, of another
+>   moment, or one whose blocks fail their MAC -- holds back itself alone:
+>   the others are read, each on a thread of its own, marked for a restore
+>   order and put in place; the refused one stays as it is, said.
+> - **The moment marker lies where no account reaches it.** Its directory
+>   is made once and immutable (`FS_IMMUTABLE_FL`), so that the service
+>   whose dataset it is in -- whose root that service owns, as [decision
+>   0094](0094-one-state-model.md) mounts a service's dataset at the path
+>   it knows with its owner at the root, nothing between -- can neither
+>   rename, replace nor fill it; the snapshot has `atomos-backup` write
+>   the marker in place through that directory, held to being the
+>   backup's and never through a link.
+>   A ZFS property cannot carry it: a property is the hub's word, which no
+>   MAC covers. The ruling's other form, the service's data in a directory
+>   below a root of root's, would tell the service another path than its
+>   own, which 0094 rules out.
+> - **What a receiver takes.** The restore's staging and a hub's received
+>   tree carry `volmode=none`, which what is received below inherits and no
+>   account of the backup's may change, so that a volume a stream makes is
+>   never a device the kernel and udev read (attack-r5-2). A received
+>   dataset is held to being a filesystem with no descendant and sealed;
+>   a machine destroys what fails, whole, and fetches the next; a hub
+>   refuses it, never pulls onto it, and its thinning -- the hub's own
+>   privileged step, never the receiving account, which holds no `destroy`
+>   -- takes it away, of every type.
+
+> **Amended 2026-12-30** (restorecheckshape, its review's findings 1-5, 8
+> and 9; the coordinator's rulings of 2026-12-30 05:10, his note of 05:20
+> and his ruling (i) on finding 1 of 12:35):
+> - **A restore order is carried out dataset by dataset** (rulings 3 and
+>   5). The order's check does not wait for its slowest read: once it says
+>   how far it is and one dataset is whole, it stops the reads still
+>   running, marks the whole ones and the machine restarts; their services
+>   start then, and the slow ones follow at a later start, where the check
+>   reads them alone. A dataset the check refused stays as it is and the
+>   order stays pending for it, its reason recorded on the pool and said
+>   at every start and by status; the next start fetches it anew as of the
+>   moment the others are in place, so that the pool is restored to one
+>   moment. The order is recorded carried out once every dataset is in
+>   place. Before, one refused dataset was dropped from the order for good,
+>   and the restart waited for the slowest read.
+> - **What the check reads beside file data.** Each file's extended
+>   attributes and each link's target lie in blocks of their own -- the
+>   system-attribute spill block where `xattr=sa`, an attribute directory
+>   otherwise -- under the same MACs, and a hub may alter them as it alters
+>   file data; the check reads them too (finding 2).
+> - **The check's bound** (ruling 8). The check takes the time of reading
+>   what each dataset holds, as its files read it. For data that does not
+>   compress, that is the time of its used bytes: each block read once,
+>   its MAC checked. For data that compresses, a block is read as large as
+>   it was written, so the read takes up to the time of its record size
+>   over the smallest block the pool allocates for each block it uses --
+>   32 times the used bytes for 128 KiB records on 4 KiB sectors, more for
+>   larger records -- while the disk reads only the used bytes. No
+>   non-raw send is used to shorten it: a raw send is what keeps the
+>   sender from ever sending plaintext to the hub, which holds no key.
+> - **The marker's directory, and what a service's account can do to it**
+>   (ruling 4, accepted expressly). The directory is written by the
+>   snapshots' account, which makes it, writes the marker inside it and
+>   sets it immutable; the mark unit holds `CAP_LINUX_IMMUTABLE` for that
+>   one purpose, effective only around the flag's ioctl (the note of
+>   05:20). An attacker with the rights of the service whose dataset it is
+>   in owns the dataset's root, and so: cannot rename, remove or replace
+>   the directory, nor create, change or remove anything inside it, once
+>   it is immutable -- `EPERM`, as for root without the capability; cannot
+>   write the marker, the snapshots' account's file; cannot alter a
+>   snapshot already taken. It can, before the directory is first made,
+>   put its own directory, file or link in its place -- moved aside and
+>   said, never followed --, and swap one in between the directory's
+>   making and its flag: the mark looks at the directory it opened by its
+>   descriptor (`fstat`) and refuses one of another account's before it
+>   creates the marker or sets the flag, so that it never makes a
+>   service's directory immutable (finding 9). It can fill its dataset so
+>   that the marker cannot be written: that dataset's snapshot then
+>   carries no marker and its restore is refused alone, said the day it is
+>   taken. It cannot fill the pool: see the next point. It can read the
+>   marker, which says only the moment.
+> - **Each dataset backed up is bounded by a quota that leaves the pool a
+>   headroom** (finding 1, the coordinator's ruling (i) of 12:35). A pool
+>   filled whole holds back every dataset: ZFS then takes no snapshot at
+>   all (`out of space`) and no marker can be written. A `refreservation`
+>   on each dataset does not prevent it (measured in a guest at 128 KiB and
+>   at 1 MiB): it lets neither a marker be written nor the snapshot be
+>   taken. So each dataset backed up gets a quota: what it holds and what
+>   the pool has free, less the headroom, `HEADROOM` (64 MiB). The
+>   delegation sets it at every start, so it follows the pool's size when
+>   a disk is added. A service that fills its own dataset is then refused
+>   at its quota (`Disk quota exceeded`), and the pool keeps the headroom.
+>   Every dataset is still snapshotted at one moment and the other markers
+>   are written; only the full dataset's own marker is refused.
+>   The headroom was measured in a guest on 2026-12-30, with the pool's
+>   seven datasets backed up and one service at its quota: ZFS refused the
+>   snapshot of them all with 1.98 MB free and took it with 4.14 MB free.
+>   With 47 datasets listed, ZFS refused the snapshot with 3.84 MB free
+>   and took it with 8.39 MB. The room needed grows by about 0.1 MB per
+>   dataset, and each marker writes up to 135 KB more, so 64 MiB holds a
+>   pool of some 250 datasets backed up.
+>   The quota does not cover two cases:
+>   - Two services filling together fill the pool, and so does one filling
+>     while the others grew after the start, because each quota counts
+>     what the others held as the machine started. Then, measured, ZFS
+>     takes no snapshot of any dataset (`out of space`) and no marker is
+>     written. This is said at the error level each time the snapshot runs
+>     and the unit fails; the newest backup stays the one before, until room
+>     is made.
+>   - A pool with less than the headroom free as the machine starts: each
+>     dataset is bounded by what it holds, said at the warning level.
+>   The claim `backup:headroom/<pool>` holds each quota at or below the
+>   pool's size less the headroom.
 
 ## Context
 

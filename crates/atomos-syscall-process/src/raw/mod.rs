@@ -449,6 +449,10 @@ mod tests {
         // a confined program may reach, by a directory it holds open
         // (decision 0310).
         "landlock_add_rule",
+        // an inode's flags set, `FS_IOC_SETFLAGS`: the backup's moment
+        // marker's directory made immutable (decision 0058, roadmap
+        // M10.59); its reading is `ioctl_int`'s, a site already counted.
+        "ioctl_setflags",
         // a thread's scheduling, set and read (decision 0253);
         "sched_setscheduler",
         "sched_getscheduler",

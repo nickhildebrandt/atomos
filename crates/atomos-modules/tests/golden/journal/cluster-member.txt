@@ -184,6 +184,142 @@ As it starts, the Archive Manager removes the partial files and the folders of o
 
 What to do: See that the person's cache folder can be written. A folder or a partial file left may be removed by hand while no Archive Manager runs.
 
+-- 3a0351614ff1472581041ed12809bc4f
+Subject: atomos-backup was asked for no act it does
+Defined-By: atomos
+
+atomos-backup is run by the backup's units alone, each with the act it asks for: `check <pool> asked`, `check <pool> ordered`, `mark <pool>` or `moment <pool> <snapshot>`. Its arguments were none of these, so it did nothing. The entry says what it was given.
+
+What to do: A unit atomos wrote never asks so: report it to atomos, with the unit that ran the program.
+
+-- 889542f86ac44341abd63f2b3681495e
+Subject: What the image tells the backup could not be read
+Defined-By: atomos
+
+atomos-backup reads what the build wrote into the image for it: each pool's list of the datasets it backs up, the backup's settings, the machine's signers and the pool's restore order. One of them is not there or not as the build writes it, so the program did nothing. The entry names the file and why.
+
+What to do: The image was changed by hand, or a unit names a pool the image backs up nothing of: build and update the image again; where it stays, report it to atomos.
+
+-- 01f3c9de3f4a4ecda494c05d0d8af932
+Subject: A key an earlier check left loaded is let go of
+Defined-By: atomos
+
+A check of what a restore fetched loads the pool's key into each dataset it reads, and lets it go when it is done. A check stopped before then -- its unit stopped, the machine turned off -- leaves the key loaded, and ZFS loads no key twice: so every check first lets go of each key it finds loaded below the restore's staging. The entry names the dataset.
+
+What to do: Nothing: the check goes on. An earlier check was stopped; its own entries say where.
+
+-- f8b406ec1735afa49537a866b8050b0e
+Subject: A check could not let go of what it read
+Defined-By: atomos
+
+A check of what a restore fetched mounts each dataset's snapshot in a mount namespace of its own and loads the pool's key into it, and lets both go as the dataset's read ends. Here one could not be let go of. A mount ends with the check's namespace at the latest, and the next check lets go first of every key it finds loaded below the staging. The entry names the dataset or the place, and why.
+
+What to do: Nothing, as a rule: the next check lets the key go. Where it says so again, look at what holds the dataset (`zfs get keystatus`, the mounts of the check's unit).
+
+-- a0173c30ce584de7a1b9c454dba2af52
+Subject: A dataset fetched back from the hub is whole and restores
+Defined-By: atomos
+
+The dataset is sealed -- encrypted, its own encryption root, under a raw key -- a filesystem, a snapshot this machine took and of the moment asked, as the moment marker inside its encrypted data says, and every block of it that holds data was read with the pool's key, which checks each block's MAC: a hub that changed a block would have made that read fail. Holes, which hold nothing, are not read. The entry names the dataset, the moment, the files and bytes read, and how the machine knows the snapshot as its own.
+
+What to do: Nothing.
+
+-- f3a4a7bee314404c9cf0041970d813f3
+Subject: A dataset fetched back from the hub is refused
+Defined-By: atomos
+
+The check judges each dataset of the pool alone. This one was not fetched, or is not what a backup of this machine's is -- in the clear, under another key, a volume, a snapshot this machine never took, one of another moment, or one whose blocks fail their MAC when read with the pool's key -- or reading it failed. It is not put in place; the live dataset stays as it is, and the pool's other datasets that the check found whole are restored. The entry names the dataset and why.
+
+What to do: Read why. A dataset changed on the hub, or one of another moment, means the hub cannot be trusted: restore it from another copy, and look at the hub. A dataset whose marker names an older moment was full when that snapshot was taken: restore it as of an earlier moment, or free room in it before its next snapshot.
+
+-- 487bae3fe2404c3ba83df17efc23cd1a
+Subject: A dataset fetched back from the hub is still being read
+Defined-By: atomos
+
+The check reads every block of each dataset that holds data, with the pool's key, and says every minute how far it is with each dataset it is still reading: the bytes read, and the bytes the snapshot holds as ZFS counts them before compression. A dataset is read in the time its data takes; holes are not read, so a file that only says it is large costs nothing. The check has no time limit: a slow read is slow, never refused. For a restore order, once a dataset is whole and a minute passes in which no other read ends, the reads still going are stopped and follow at a later start.
+
+What to do: Nothing: wait. The entry names the dataset and how far it is.
+
+-- b9642e90aeb346f2b1d9322e4f341914
+Subject: The check of what was fetched back from the hub could not run
+Defined-By: atomos
+
+Before it judges any dataset, the check reads what the image tells it, opens ZFS's libraries, reads the pool's key and makes where it mounts what it reads; one of these failed, so no dataset was judged, nothing marked and nothing put in place. The entry names the pool and what failed.
+
+What to do: Mend what the entry names -- a vault not open leaves the pool's key out -- and check again: `atomos restore`, or the next start where an order waits.
+
+-- 177e42998fd94c6885f6a18ffe1025d9
+Subject: There is nothing to check for the pool's restore order
+Defined-By: atomos
+
+The check of a restore order runs at every start, and checks only where the image carries a restore the pool has not carried out, and that it was not checked for yet. The entry says which of these is so.
+
+What to do: Nothing.
+
+-- 22da9c8a275c464ea75fd4ea8ad24add
+Subject: Nothing of the pool was fetched back from the hub
+Defined-By: atomos
+
+The check reads what a fetch left below the pool's staging, and the staging names no moment it was fetched as of: no fetch ended, or a release took away what one left.
+
+What to do: Fetch the pool's backups first, then check them: `atomos restore` does both. Where a fetch was started, its own entries say why it ended.
+
+-- 0118d7a551994e51ab0c88fd89362a9f
+Subject: The pool's backups are checked for its restore order
+Defined-By: atomos
+
+Every dataset the restore order puts back and has not put in place yet was judged, each alone, and those found whole are marked for the order on the pool's own dataset, where only root marks: the machine starts again, and puts them in place before it mounts the pool. A dataset the check refused, or whose slow read it stopped, is not marked: the order stays pending for it, its reason kept on the pool, and it is fetched and checked again at the next start. The entry names the order, the moment, the datasets marked and those left.
+
+What to do: Nothing, where every dataset is marked. Otherwise read the entries that refused a dataset; a dataset refused again at each start needs its backup looked at on the hub.
+
+-- 995aeb3e7796667815eeee411a6e01f1
+Subject: A slow dataset of a restore order follows at a later start
+Defined-By: atomos
+
+For a restore order, the check puts in place what it found whole without waiting for the slowest read: once a dataset is whole and a minute passes in which no other read ends, it stops the reads still going and marks the whole ones, so that the machine starts again and their services start. A dataset whose read was stopped is kept as fetched, the order stays pending for it, and the check reads it again at the next start, alone or with others left. The entry names the dataset and how far its read was.
+
+What to do: Nothing: the restore takes it up at the next start, and says when it is in place.
+
+-- bf993dd7062b48f7bef52c573eee3ff1
+Subject: No dataset fetched for the restore order is whole
+Defined-By: atomos
+
+The check refused every dataset the restore order puts back, so nothing is marked for the order, nothing is put in place, and the machine does not start again for it. The pool keeps its datasets as they are. The entries before this one say why each was refused.
+
+What to do: Read why each dataset was refused. Restore from another copy, or as of another moment, with a new restore order.
+
+-- a6b0bfd167594cae87c1017faba927e6
+Subject: A dataset's moment marker has its directory
+Defined-By: atomos
+
+Each dataset a restore puts back holds a moment marker, which each snapshot writes inside its encrypted data, so that a restore knows the moment it is of. Its directory is root's, made once, and immutable: no account -- not the service whose dataset it is in -- can rename, replace or fill it, while the snapshots' account writes the marker in it. The entry names the directory.
+
+What to do: Nothing.
+
+-- 5eb1486a22014182ad8ea7749713e42c
+Subject: Something stood where a moment marker belongs, and was moved aside
+Defined-By: atomos
+
+Where a dataset's moment marker's directory belongs stood something the backup did not make -- a link, a file, or a directory of another account's -- before the backup's own was made there. It was renamed beside it, never removed or followed, and the backup's directory made in its place, immutable from then on. The entry names the place and the name it was moved to.
+
+What to do: Look at what was moved aside: a service whose dataset it is, or a person, put it there. Take it away when it is not needed.
+
+-- 74006cda2c20475d9400a246b409e4b2
+Subject: A dataset's moment marker has no directory
+Defined-By: atomos
+
+The directory of the dataset's moment marker could not be made: the dataset is full, or something is renamed into its place again each time. Its snapshots are taken with the pool's others, but carry no marker of their moment, so a restore refuses that dataset alone; the pool's other datasets are backed up and restored as before. The entry names the place and why.
+
+What to do: Free room in the dataset, or find what renames something into the place; the directory is made before the next snapshot.
+
+-- d506373b5c0234d92175dd19ff78ccff
+Subject: A dataset's moment marker could not be written
+Defined-By: atomos
+
+As the pool's snapshot was about to be taken, the dataset's moment marker could not be written: the dataset is full, or the marker's directory is not the one the backup made and made immutable. The snapshot is taken with the pool's others, but carries no marker of its moment, so a restore of it refuses that dataset alone. The entry names the dataset, the place and why.
+
+What to do: Free room in the dataset; where the directory is not the backup's, its mark unit moves what stands there aside before the next snapshot.
+
 -- d001a67102d74e6785132a8045a477d4
 Subject: The bus's launcher or broker was started wrongly
 Defined-By: atomos

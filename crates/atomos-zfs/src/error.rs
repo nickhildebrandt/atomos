@@ -186,6 +186,15 @@ pub enum Error {
         /// What was granted.
         permissions: String,
     },
+    /// A grant taken away from a dataset of which ZFS still holds a
+    /// permission.
+    #[error("the permissions {permissions} taken away on {dataset} are still held there")]
+    Ungranted {
+        /// The dataset.
+        dataset: String,
+        /// What was taken away.
+        permissions: String,
+    },
     /// A resume token refused before libzfs read it.
     #[error("a resume token was refused")]
     Token(#[from] resume::Malformed),

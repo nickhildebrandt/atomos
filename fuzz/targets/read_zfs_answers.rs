@@ -421,6 +421,7 @@ fn any(data: &[u8]) {
     let _ = answer::failures(&list);
     let _ = resume::read(&list);
     let _ = answer::user_properties(&list);
+    let _ = answer::received(&list);
 }
 
 /// One run.

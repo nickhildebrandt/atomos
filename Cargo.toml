@@ -49,6 +49,7 @@ members = [
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",
+    "crates/atomos-backup",
     "crates/atomos-backup-moment",
     "crates/atomos-recipe",
     "crates/atomos-base-line",

@@ -2,8 +2,8 @@
 
 //! ZFS's delegation (`zfs_set_fsacl()`, `zfs_get_fsacl()`, `<libzfs.h>`,
 //! OpenZFS 2.4.5): a grant of the permissions atomos delegates
-//! ([`atomos_zfs_model::delegation`]) set on a dataset, read back and held
-//! to what was meant.
+//! ([`atomos_zfs_model::delegation`]) set on a dataset, or taken away from
+//! it, read back and held to what was meant.
 
 use atomos_zfs_model::delegation::{self, Grant, Granted};
 use atomos_zfs_model::names::Dataset;
@@ -37,6 +37,35 @@ impl Zfs {
             permissions: grant.permissions().to_string(),
         };
         grant.is_held_by(&own).then_some(()).ok_or(unlike)
+    }
+
+    /// `grant` taken away from the delegation of `dataset`, then read back:
+    /// done only where ZFS holds for the grant's user, in the places it
+    /// names, none of its permissions any more (`zfs_set_fsacl()`,
+    /// `zfs_get_fsacl()`, `<libzfs.h>`). What the user holds on the
+    /// datasets below, granted on them, is theirs.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Ungranted`] where ZFS still holds a permission of it for
+    /// the user on the dataset; [`Error::Library`]; an answer that cannot
+    /// be read.
+    #[doc(alias = "zfs_set_fsacl")]
+    #[doc(alias = "zfs_get_fsacl")]
+    pub fn unallow(&self, dataset: &Dataset, grant: &Grant) -> Result<(), Error> {
+        let opened = self.dataset(dataset.as_str())?;
+        let code = opened.handle().unallow(&list(&grant.list())?);
+        self.refused_unless(code, format!("taking permissions away on {dataset}"))?;
+        let granted = self.granted(dataset)?;
+        let own: Vec<Granted> = granted
+            .into_iter()
+            .filter(|entry| entry.on == dataset.as_str())
+            .collect();
+        let held = Error::Ungranted {
+            dataset: dataset.to_string(),
+            permissions: grant.permissions().to_string(),
+        };
+        grant.is_gone_from(&own).then_some(()).ok_or(held)
     }
 
     /// The grants of `dataset` and of the datasets above it that hold any
