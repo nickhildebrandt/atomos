@@ -71,7 +71,8 @@
 //! starts with an empty session where [`read`] refuses one, and keeps the
 //! refused file aside rather than writing over it, which upstream did not
 //! (a damaged `recently-used.xbel` was replaced by the session's documents,
-//! src/editor-session.c:1132).
+//! src/editor-session.c:1132). Nor does it write over a file it has not
+//! read yet ([`Held`]).
 //!
 //! # Bounds
 //!
@@ -90,10 +91,13 @@
 //! not name ([`State::unnamed_drafts`]), what the open popover lists and in
 //! which order ([`State::items`]), whether its history may be cleared
 //! ([`State::can_clear_history`]), what is forgotten ([`State::forget`]),
-//! and which languages the language dialog offers first
-//! ([`frequent_languages`]).
+//! which languages the language dialog offers first
+//! ([`frequent_languages`]), what a write puts where while the file is
+//! not read yet ([`Held`]), and how windows kept beside an unread file
+//! join the session read next ([`State::merge`]).
 
 mod drafts;
+mod held;
 mod history;
 mod identifiers;
 mod windows;
@@ -103,6 +107,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 pub use drafts::{Draft, Drafts, Full, MOST_DRAFTS};
+pub use held::{
+    Held, PENDING_PREFIX, Pending, Write, is_pending, kept_after, pending_name, read_pending,
+};
 pub use history::{History, MOST_RECENTS, Recent};
 pub use identifiers::{
     DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_STAMP, LONGEST_TITLE,
@@ -238,6 +245,10 @@ pub enum Error {
         /// The document's position in the history, from zero.
         position: usize,
     },
+    /// A pending session lists drafts or holds a history, which only the
+    /// session file keeps ([`read_pending`]).
+    #[error("the pending session lists drafts or holds a history, which only the session keeps")]
+    PendingKeepsMore,
 }
 
 /// What the Text Editor keeps between runs.
