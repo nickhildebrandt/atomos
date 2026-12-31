@@ -489,7 +489,8 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     let said = Mutex::new(said);
     let say = move |_: atomos_journal::Priority,
                     message: &'static atomos_journal::message::Message,
-                    text: &str| {
+                    text: &str,
+                    _: &[atomos_journal::field::Field]| {
         let _ = said
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -571,7 +572,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
 /// caught up with it.
 fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
     assert!(next_said(heard).starts_with("[search-home-walked] walked: "));
-    assert!(next_said(heard).starts_with("[search-index-kept] kept the index at "));
+    assert!(next_said(heard).starts_with("[search-index-kept] kept the index"));
     let mut shell = bus.connect();
     let uri = |path: &str| format!("file://{SCRATCH}/{path}");
     assert_eq!(provided(&mut shell, "first"), [uri("data/first.txt")]);
