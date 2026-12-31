@@ -9,7 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
-pub(crate) mod address;
+pub mod address;
 pub mod administrators;
 pub mod backup;
 pub mod bonds;
@@ -1660,13 +1660,14 @@ pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<()
 }
 
 /// An HTTPS URL with a host and nothing in it the service writes itself,
-/// read by atomos-uri's one reader of URI references: no user, no password,
-/// no port 0 and -- where `query` is false -- no query: dyndns2's update and
-/// `address_from`, and the telemetry receiver's address. Its host is a host
-/// name or an IPv4 address; an IPv6 literal, read as one, is refused (IPv4
-/// only, Q-570).
-pub(crate) fn https_url(url: &str, query: bool) -> bool {
-    let Ok(reference) = atomos_uri::Reference::read(url) else {
+/// as atomos-uri's one reader of URI references read it: no user, no
+/// password, no port 0 and -- where `query` is false -- no query: dyndns2's
+/// update and `address_from`, and the telemetry receiver's address. Its
+/// host is a host name or an IPv4 address; an IPv6 literal, read as one, is
+/// refused (IPv4 only, Q-570). A fragment, which no request sends, is not
+/// judged.
+pub(crate) fn https_url(url: &atomos_uri::Written, query: bool) -> bool {
+    let Some(reference) = url.reference() else {
         return false;
     };
     let Some(authority) = reference.authority() else {
@@ -2062,7 +2063,7 @@ impl Config {
         {
             out.extend(reached(
                 url_host(&url.value).as_deref(),
-                url,
+                at(url),
                 "kiosk.url",
                 "the page the kiosk shows",
             ));
@@ -2070,25 +2071,19 @@ impl Config {
         for (server, name) in self.time.iter().flat_map(|time| time.value.named()) {
             out.extend(reached(
                 Some(name),
-                server,
+                at(server),
                 "time.servers",
                 "a server the clock is kept from",
             ));
         }
         if let Some(dyndns) = &self.dyndns {
-            let (host, field) = match dyndns.protocol.value {
-                dyndns::Protocol::Dyndns2 => (
-                    dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host),
-                    "dyndns.dyndns2",
-                ),
-                dyndns::Protocol::Rfc2136 => (
-                    dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host),
-                    "dyndns.rfc2136",
-                ),
+            let field = match dyndns.protocol.value {
+                dyndns::Protocol::Dyndns2 => "dyndns.dyndns2",
+                dyndns::Protocol::Rfc2136 => "dyndns.rfc2136",
             };
             out.extend(reached(
-                host.as_deref(),
-                &dyndns.server,
+                dyndns.server.value.host().as_deref(),
+                at(&dyndns.server),
                 field,
                 "the server that keeps the instance's domain",
             ));
@@ -2138,7 +2133,7 @@ fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> 
     let (host, written, field, what, served) = match test.kind()? {
         operator_tests::Kind::Tls(site) => (
             address::Site::read(&site.value, 443).map(|site| site.name()),
-            site,
+            at(site),
             "tests.tls",
             "a name a test says is served a certificate",
             own,
@@ -2147,21 +2142,21 @@ fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> 
             address::Site::read(&target.value, 443)
                 .map(|site| site.name())
                 .filter(|name| name != "ssh"),
-            target,
+            at(target),
             "tests.audit",
             "a name a test has audited",
             own,
         ),
         operator_tests::Kind::Http(url, _) => (
             url_host(&url.value),
-            url,
+            at(url),
             "tests.http",
             "a page a test asks for",
             own,
         ),
         operator_tests::Kind::Resolves(name) => (
             Some(name.value.clone()),
-            name,
+            at(name),
             "tests.resolves",
             "a name a test asks the resolver for",
             false,
@@ -2176,27 +2171,27 @@ fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> 
 /// A name reached by name, where `host` is one -- an address is none.
 fn reached(
     host: Option<&str>,
-    written: &Spanned<String>,
+    written: Location,
     field: &'static str,
     what: &'static str,
 ) -> Option<NameInUse> {
     let name = host?.trim_end_matches('.').to_ascii_lowercase();
-    (name.parse::<std::net::Ipv4Addr>().is_err() && dns_name(&name)).then(|| NameInUse {
+    let by_name = name.parse::<std::net::Ipv4Addr>().is_err() && dns_name(&name);
+    by_name.then_some(NameInUse {
         name,
         what,
         field,
-        at: at(written),
+        at: written,
         served: false,
     })
 }
 
 /// The host of an address, without its port and an IPv6 address without
-/// its brackets, read by atomos-uri's one reader of URI references: none
+/// its brackets, as atomos-uri's one reader of URI references read it: none
 /// for a text that is no URI with a host. An address with an account in it
 /// is one no field that names a page lets through.
-pub(crate) fn url_host(url: &str) -> Option<String> {
-    let reference = atomos_uri::Reference::read(url).ok()?;
-    reference
+pub(crate) fn url_host(url: &atomos_uri::Written) -> Option<String> {
+    url.reference()?
         .authority()
         .and_then(atomos_uri::Authority::host)
         .map(atomos_uri::Host::bare)
@@ -2222,7 +2217,11 @@ mod tests {
             ("https://[2001:db8::1]:8443/nic/update", false, false),
             ("https://2001:db8::1/nic/update", false, false),
         ] {
-            assert_eq!(https_url(url, query), holds, "{url}");
+            assert_eq!(
+                https_url(&atomos_uri::Written::read(url), query),
+                holds,
+                "{url}"
+            );
         }
         for (url, host) in [
             ("https://Web.Example:8443/a", Some("web.example")),
@@ -2230,7 +2229,11 @@ mod tests {
             ("https://[2001:db8::1]/a", Some("2001:db8::1")),
             ("https://2001:db8::1/a", None),
         ] {
-            assert_eq!(url_host(url).as_deref(), host, "{url}");
+            assert_eq!(
+                url_host(&atomos_uri::Written::read(url)).as_deref(),
+                host,
+                "{url}"
+            );
         }
     }
 

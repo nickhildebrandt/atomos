@@ -881,14 +881,14 @@ fn kept_with(out: &mut String, config: &Config) {
                 Kind::Dyndns,
                 &[
                     dyndns.protocol.value.word(),
-                    &dyndns.server.value,
+                    dyndns.server.value.as_written(),
                     &domain.value,
                     &account.value,
                     secret.value.entry(),
                     dyndns
                         .address_from
                         .as_ref()
-                        .map_or("-", |from| from.value.as_str()),
+                        .map_or("-", |from| from.value.as_written()),
                 ],
             );
         }
@@ -983,7 +983,11 @@ fn shipped_to(out: &mut String, config: &Config) {
         } else {
             METERED
         };
-        world_line(out, Kind::Telemetry, &[&telemetry.value.to.value, metered]);
+        world_line(
+            out,
+            Kind::Telemetry,
+            &[telemetry.value.to.value.as_written(), metered],
+        );
     }
 }
 

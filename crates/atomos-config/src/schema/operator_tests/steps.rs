@@ -125,7 +125,7 @@ pub struct Step {
     pub resolves: Option<Spanned<String>>,
     /// As a test's [`Test::http`].
     #[serde(default)]
-    pub http: Option<Spanned<String>>,
+    pub http: Option<Spanned<crate::schema::address::Url>>,
     /// As a test's [`Test::tls`].
     #[serde(default)]
     pub tls: Option<Spanned<String>>,

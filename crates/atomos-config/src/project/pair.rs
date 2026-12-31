@@ -416,8 +416,9 @@ fn nothing_of_one_machine(
         let location = dyndns
             .dyndns2
             .as_ref()
-            .or(dyndns.rfc2136.as_ref())
-            .map_or(at(&entry.instances), at);
+            .map(at)
+            .or(dyndns.rfc2136.as_ref().map(at))
+            .unwrap_or(at(&entry.instances));
         return Err(unbuilt(location, "dyndns", "a dynamic name"));
     }
     Ok(())

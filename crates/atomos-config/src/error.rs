@@ -20,6 +20,8 @@
 
 use std::fmt;
 
+use atomos_yaml::Spanned;
+
 use crate::diagnostic::{Diagnostic, Place};
 
 /// A position in a configuration file, one-based, as a reader counts: in
@@ -423,6 +425,88 @@ impl Invalid {
     #[must_use]
     pub fn at(self) -> Error {
         Error::Invalid(Box::new(self))
+    }
+
+    /// The refusal of `address`, a URL `field` of the file `path` holds:
+    /// `found:` is the address as a refusal shows it, and only that --
+    /// what is refused in it, part by part, quoting no user, password,
+    /// query or fragment, nor any part of a text that holds an `@`
+    /// ([`atomos_uri::Written`]); the field's own words say what is wrong,
+    /// what is expected and what to do: the problem, the expected and the
+    /// remedy, in this order. A refusal of such a field is built here, from
+    /// the address read, so that the text as written cannot reach a
+    /// person's screen (CONTRIBUTING.md §6, "never a secret"):
+    ///
+    /// ```
+    /// use atomos_config::error::Invalid;
+    /// use atomos_config::schema::address::Url;
+    /// use atomos_text_location::Location;
+    /// use atomos_yaml::Spanned;
+    ///
+    /// let to = Spanned::new(Url::read("https://ship:s3cret@example.com"), Location::UNKNOWN);
+    /// let refused = Invalid::of_address(
+    ///     "atomos.project.yaml",
+    ///     "telemetry.to",
+    ///     &to,
+    ///     ("not the address of a receiver over HTTPS", "https://example.com", "write it"),
+    /// );
+    /// assert_eq!(refused.found, "an address with a user and a password before its host (not shown)");
+    /// assert_eq!(refused.remedy, "write it");
+    /// ```
+    ///
+    /// Where the address may be a password cut short at a `/`, `?` or `#`,
+    /// the remedy says how to write it ([`atomos_uri::Written::mend`]):
+    ///
+    /// ```
+    /// use atomos_config::error::Invalid;
+    /// use atomos_config::schema::address::Url;
+    /// use atomos_text_location::Location;
+    /// use atomos_yaml::Spanned;
+    ///
+    /// let to = Spanned::new(Url::read("https://ship:s3cret#PW@example.com"), Location::UNKNOWN);
+    /// let refused = Invalid::of_address("p.yaml", "telemetry.to", &to, ("bad", "https://e", "write it"));
+    /// assert_eq!(refused.found, "the port is no number from 0 to 65535, at byte 13 (the address holds an `@` after it)");
+    /// assert_eq!(
+    ///     refused.remedy,
+    ///     "write it; where a password holds a `/`, `?` or `#`, write them %2F, %3F and %23: each \
+    ///      ends the authority before its `@`",
+    /// );
+    /// ```
+    ///
+    /// The text as written is no address it takes:
+    ///
+    /// ```compile_fail,E0308
+    /// use atomos_config::error::Invalid;
+    /// use atomos_text_location::Location;
+    /// use atomos_yaml::Spanned;
+    ///
+    /// let to = Spanned::new("https://ship:s3cret@example.com".to_owned(), Location::UNKNOWN);
+    /// let _ = Invalid::of_address(
+    ///     "atomos.project.yaml",
+    ///     "telemetry.to",
+    ///     &to,
+    ///     ("not the address of a receiver over HTTPS", "https://example.com", "write it"),
+    /// );
+    /// ```
+    #[must_use]
+    pub fn of_address(
+        path: &str,
+        field: &str,
+        address: &Spanned<crate::schema::address::Url>,
+        (problem, expected, remedy): (&str, &str, &str),
+    ) -> Self {
+        Self {
+            path: path.to_owned(),
+            location: crate::schema::at(address),
+            field: field.to_owned(),
+            problem: problem.to_owned(),
+            expected: expected.to_owned(),
+            found: address.value.to_string(),
+            remedy: match address.value.mend() {
+                Some(mend) => format!("{remedy}; {mend}"),
+                None => remedy.to_owned(),
+            },
+        }
     }
 }
 

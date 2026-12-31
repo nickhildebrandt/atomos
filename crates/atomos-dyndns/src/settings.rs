@@ -80,21 +80,30 @@ pub struct Settings {
 impl Settings {
     /// What the program says it does, once, as it starts: every setting as
     /// it read it -- what the machine's claims are asked against, as `sshd
-    /// -T` is for SSH's.
+    /// -T` is for SSH's. A URL is said as atomos says every address a
+    /// person wrote ([`atomos_uri::Written`]): without a user, a password,
+    /// a query or a fragment, which may be a secret the journal keeps.
     #[must_use]
     pub fn said(&self) -> String {
         let (protocol, server, account) = match &self.keeping {
-            Keeping::Dyndns2 { server, username } => ("dyndns2", server, format!("as {username}")),
-            Keeping::Rfc2136 { server, key_name } => {
-                ("rfc2136", server, format!("with the key {key_name}"))
-            }
+            Keeping::Dyndns2 { server, username } => (
+                "dyndns2",
+                atomos_uri::Written::read(server.as_str()).to_string(),
+                format!("as {username}"),
+            ),
+            Keeping::Rfc2136 { server, key_name } => (
+                "rfc2136",
+                server.clone(),
+                format!("with the key {key_name}"),
+            ),
         };
         let source = match &self.source {
             Source::Interface(name) => {
                 format!("{name}'s own, as the kernel announces each change")
             }
             Source::Asked { url, every } => format!(
-                "what {url} answers, asked every {} seconds",
+                "what {} answers, asked every {} seconds",
+                atomos_uri::Written::read(url.as_str()),
                 every.as_secs()
             ),
         };
@@ -291,6 +300,40 @@ mod tests {
             asked.said(),
             "keeps office.example.com by dyndns2 at https://d.example/nic/update as office; \
              the address is what https://checkip.example.net answers, asked every 300 seconds"
+        );
+        // A token in a URL's query is sent, never said: the journal keeps
+        // what the program says.
+        let tokened = Settings {
+            keeping: Keeping::Dyndns2 {
+                server: "https://d.example/nic/update?key=S3CRETKEY".to_owned(),
+                username: "office".to_owned(),
+            },
+            source: Source::Asked {
+                url: "https://checkip.example.net/?token=S3CRETTOKEN".to_owned(),
+                every: Duration::from_secs(300),
+            },
+            ..behind_nat()
+        };
+        assert_eq!(
+            tokened.said(),
+            "keeps office.example.com by dyndns2 at https://d.example/nic/update, with a query \
+             (not shown) as office; the address is what https://checkip.example.net/, with a \
+             query (not shown) answers, asked every 300 seconds"
+        );
+        // An `@` in a query is a valid address, which the program says
+        // without advice on how to write it: that is a refusal's to give.
+        let mailed = Settings {
+            source: Source::Asked {
+                url: "https://checkip.example.net/?email=ops@example.org".to_owned(),
+                every: Duration::from_secs(300),
+            },
+            ..behind_nat()
+        };
+        assert_eq!(
+            mailed.said(),
+            "keeps office.example.com by dyndns2 at https://d.example/nic/update as office; \
+             the address is what an address holding `@` where no user stands (not shown), with \
+             a query (not shown) answers, asked every 300 seconds"
         );
     }
 

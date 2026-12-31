@@ -711,7 +711,10 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
             format!(
                 "# Written by atomos for a test: the receiver of the journal, which the test \
                  stands on the host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
-                atomos_config::schema::telemetry::host_of(to)
+                atomos_config::schema::telemetry::host_of(
+                    &atomos_config::schema::address::Url::read(to.as_str())
+                )
+                .unwrap_or_default()
             ),
         ));
     }

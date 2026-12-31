@@ -59,7 +59,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: Origin::declared("telemetry.to", line),
             check: Check::CommandOutputContains {
                 argv: journal(),
-                needle: format!(" to {} as ", telemetry.value.to.value),
+                // As the shipper says it: the address as written. The check
+                // let it through without user information before its host
+                // or a query, but it judges no fragment, nor an `@` after
+                // the authority (`https://ship:4711/x@host`): those stand
+                // here as written (roadmap M3.386, what waits).
+                needle: format!(" to {} as ", telemetry.value.to.value.as_written()),
             },
         },
         // Given by the keyring as the unit started, into its own credential

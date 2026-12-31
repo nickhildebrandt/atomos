@@ -356,9 +356,17 @@ fn unproved(config: &Config) -> Vec<Warning> {
                         .value
                         .iter()
                         // A feed by its word, the organisation's own
-                        // collection by its URL: each item one of the two.
-                        .filter_map(|threat| threat.feed.as_ref().or(threat.collection.as_ref()))
-                        .map(|written| written.value.as_str())
+                        // collection by its URL as a line shows one: each
+                        // item one of the two.
+                        .filter_map(|threat| {
+                            threat
+                                .feed
+                                .as_ref()
+                                .map(|word| word.value.clone())
+                                .or_else(|| {
+                                    threat.collection.as_ref().map(|url| url.value.to_string())
+                                })
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
