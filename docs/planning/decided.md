@@ -125,8 +125,11 @@ every ESP of the boot set -- a sealed data object of the TPM's made through
 atomos's own TPM code (`atomos_tpm::vault::seal`), not a `systemd-creds`
 credential -- and nothing on the machine seals it again or copies it at the
 first start; an update's image opens it under its own signed policy. The
-keyring opens it itself, its unit and the early unit each, before
-`sysinit.target`; no `LoadCredentialEncrypted=` hands it a key. Left: Setup's
+early unit alone opens it, before any pool is read, and hands the unlock
+key to the keyring, which never opens the seal (changed 2026-12-29, roadmap
+M4.60, decision 0258 as amended; before, the keyring's unit and the early
+unit each opened it before `sysinit.target`); no `LoadCredentialEncrypted=`
+hands it a key. Left: Setup's
 own sealing (M8.24, M8.30), for which `atomos test` stands in.
 
 All four points as recommended. In what order they can be built:

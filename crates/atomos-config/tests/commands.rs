@@ -27,6 +27,11 @@ const PROGRAMS: &[(&str, &str)] = &[
     // `storage:properties`). No package of Debian's: every image with a
     // pool carries it.
     (atomos_config::schema::storage::CHECKER, "atomos-pools"),
+    // The keyring, by its path: its `shut`, whether the TPM refuses the
+    // vault's seal once the moment is over (`vault:seal_shut/tpm`, roadmap
+    // M4.60). No package of Debian's: every image whose vault opens at boot
+    // carries it, as the keyring module installs it.
+    (atomos_config::schema::vault::PROGRAM, "atomos-keyring"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),

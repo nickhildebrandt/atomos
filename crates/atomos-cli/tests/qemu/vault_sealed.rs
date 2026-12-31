@@ -4,8 +4,9 @@
 //! D-20261223-0242), stage 3: atomos Setup -- stood in for by the test
 //! image's program, at the first start alone -- seals the vault's
 //! unlock key once, in its final form, for the start after, and the machine
-//! starts again. From then on the keyring opens the seal itself, through
-//! the TPM, before `sysinit.target`, with nothing typed and no credential
+//! starts again. From then on the early unit opens the seal, through the
+//! TPM, before `sysinit.target`, and hands the keyring the unlock key
+//! (decision 0258 as amended 2026-12-29), with nothing typed and no credential
 //! to open it by: at the first start of the installed system, which writes
 //! nothing -- the seal's bytes and the TPM's NV indices as the stand-in
 //! left them -- at every start after, and in each version `atomos publish`
@@ -51,20 +52,23 @@ static SEAL_WRITTEN: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// What the keyring says of the unlock key it opened from the ESP's seal.
+/// What the early unit says of the unlock key it opened from the ESP's seal
+/// and hands the keyring -- the keyring too, where it was handed nothing.
 pub(super) fn opened_by_the_tpm() -> String {
     format!("the vault's unlock key is opened by the TPM from {SEALED}")
 }
 
 /// The claims a machine the TPM opens makes of its vault, each held at
-/// every start that opened it.
-const OPENED: [&str; 7] = [
+/// every start that opened it: the seal refused to root once the moment is
+/// over among them (roadmap M4.60).
+const OPENED: [&str; 8] = [
     "vault:held_open/tpm",
     "vault:opened_by/tpm",
     "vault:not_opened_stops_itself/tpm",
     "vault:not_opened_falls_back/tpm",
     "vault:network_never_waits/tpm",
     "vault:sealed/tpm",
+    "vault:seal_shut/tpm",
     "vault:sealed_moment_closed",
 ];
 
