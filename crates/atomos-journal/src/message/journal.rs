@@ -138,4 +138,25 @@ messages! {
                  load. The server's counts by cause say which.",
         finding: None,
     };
+
+    /// A program whose act ends as it says it is done said so, and systemd
+    /// had not read it in time: `crate::notify::notify_heard`.
+    ACT_DONE_UNHEARD = Message {
+        id: 0x5e6a_aed0_ff51_4680_bcd2_3b1c_bf21_95b6,
+        name: "act-done-unheard",
+        subject: "A program's act is done, and systemd did not hear it in time",
+        explanation: "A program that tells systemd itself that its act is done, \
+                      as the act ends, said so, and systemd had not read it \
+                      within the time the entry names, or it could not be \
+                      said, as the entry says. The program ends failed rather \
+                      than end before its word was read, and its unit fails: \
+                      where systemd had not read the word, the start fails \
+                      and what requires it does not start; where it had read \
+                      it and only closed the barrier late, the unit started, \
+                      and fails after.",
+        remedy: "Read systemd's own entries of the same moment: a manager \
+                 that reads nothing for that long is stuck or starved. Start \
+                 the machine again once it is mended.",
+        finding: None,
+    };
 }

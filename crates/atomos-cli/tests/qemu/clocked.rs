@@ -2058,7 +2058,8 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
 const A_SHORT_START: Duration = Duration::from_secs(60);
 
 /// The unit of the minimum's check, which `boot-complete.target` waits
-/// for.
+/// for. Its program says its act done (`Type=notify`, roadmap M24.107), so
+/// systemd says it `Started` as the check ends, never `Finished`.
 pub(crate) const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 
 /// How a wait for the clock is said as it ends, by `atomos-time wait` and
@@ -2069,7 +2070,7 @@ pub(crate) const A_WAIT_ENDED: [&str; 2] =
     ["the clock is synchronised", "the clock is not synchronised"];
 
 /// Requirement: the check's waits are read up to its own last line, its
-/// verdict, never only to systemd's "Finished", which the console can
+/// verdict, never only to systemd's "Started", which the console can
 /// write first. Technique: equivalence partitioning -- a wait said before
 /// systemd's line, one said between it and the verdict, one said after
 /// the verdict by another program, and a check that said no verdict.
@@ -2082,7 +2083,7 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
     let said = [
         "systemd[1]: Starting atomos-update-floor.service - Read this machine's minimum version from its TPM...",
         "atomos-update[788]: atomos-update: the clock is not synchronised",
-        "systemd[1]: Finished atomos-update-floor.service - Read this machine's minimum version from its TPM.",
+        "systemd[1]: Started atomos-update-floor.service - Read this machine's minimum version from its TPM.",
         "atomos-update[788]: atomos-update: the clock is synchronised",
         &verdict,
         "atomos-time[900]: atomos-time: the clock is synchronised",
@@ -2550,6 +2551,10 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
 // A version on trial and the networks it starts on (roadmap M9.98).
 #[path = "clocked_networks.rs"]
 mod networks;
+
+// The minimum's check says its act done (roadmap M24.107).
+#[path = "clocked_acts.rs"]
+mod acts;
 
 // The time service's entries in the journal, found by their identity.
 #[path = "clocked_journal.rs"]

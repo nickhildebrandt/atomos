@@ -15861,7 +15861,9 @@ else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`) but where its case answers or asks over a
 local one and says why -- the keyring, its early half and the password agent,
-`AF_UNIX` alone, never the network. systemd and
+`AF_UNIX` alone, never the network -- or where its program says its act done
+itself over the manager's notify socket (the unit module's kind `Act`,
+roadmap M24.107), the one socket its `/run` of its own shows it. systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
@@ -15908,8 +15910,10 @@ case of the unit module's that writes the declaration itself (the rule of
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with the network or netlink, or with a local socket its
-case gives no reason for; a user of the moment that
+named user; root with the network or netlink, or with a local socket
+neither its case nor its kind gives a reason for; a unit whose program says
+its act done with any command beside its one program of atomos's own, or
+with a program not atomos's own; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or

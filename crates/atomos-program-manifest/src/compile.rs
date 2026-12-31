@@ -75,10 +75,13 @@ impl Walls<'_> {
     /// ready (`sd_notify`) from the machine's own network namespace -- the
     /// drawing unit, whose wait for a card hears udev there:
     /// [`Network::Unix`] would give it a namespace of its own, cut off from
-    /// udev's uevents, and no netlink; and a local socket for a program of a
+    /// udev's uevents, and no netlink; a local socket for a program of a
     /// person's session ([`crate::PersonsOwn`]), which the person's bus is
     /// -- the sound stack's session manager, which hears udev in the
-    /// machine's namespace by [`Network::Kernel`], talks on it. Any other
+    /// machine's namespace by [`Network::Kernel`], talks on it; and a local
+    /// socket for one that says its act done ([`Kind::Act`]), which reaches
+    /// no network and tells systemd over the one socket its `/run` shows it.
+    /// Any other
     /// program that tells systemd says what it reaches by its network, the
     /// socket among it.
     fn also(self) -> Vec<AddressFamily> {
@@ -87,9 +90,11 @@ impl Walls<'_> {
             (false, true) => vec![AddressFamily::Netlink],
             (false, false) => Vec::new(),
         };
-        // One that holds tells systemd it is ready over a local socket, and
-        // a program of a person's session talks on the person's bus, one.
-        if (self.program.kind == Kind::Holding || self.program.persons_own.is_some())
+        // One that holds, or says its act done, tells systemd so over a
+        // local socket, and a program of a person's session talks on the
+        // person's bus, one.
+        if (matches!(self.program.kind, Kind::Holding | Kind::Act)
+            || self.program.persons_own.is_some())
             && !also.contains(&AddressFamily::Unix)
         {
             also.push(AddressFamily::Unix);

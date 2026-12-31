@@ -323,18 +323,21 @@ fn assert_confined(name: &str, text: &str) {
 
 /// Requirement: §12b -- a process of root's that reaches systemd's
 /// private socket or D-Bus is taken for an administrator, so a unit of
-/// root's may open a socket only where it answers or asks over one; none
-/// of the updater's does inside its sandbox (systemd starts the machine
-/// again as one succeeds, the boot loader's variables are read inside,
-/// and the connections are handed in). Technique: exhaustive over every
-/// service the updates module writes, on each kind of machine (the clock
-/// settable or not,
-/// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
-/// no socket of any family (`RestrictAddressFamilies=none`), and every
-/// one but the hardware's, which lists the machine's interfaces, runs in
-/// a network namespace of its own.
+/// root's may open a socket only where it answers or asks over one, or
+/// says its act done over the manager's notify socket (roadmap M24.107);
+/// none of the updater's answers or asks over one inside its sandbox
+/// (systemd starts the machine again as one succeeds, the boot loader's
+/// variables are read inside, and the connections are handed in), and the
+/// minimum's check alone says its act done. Technique: exhaustive over
+/// every service the updates module writes, on each kind of machine (the
+/// clock settable or not, pushed to or not). Oracle: §12b's rule -- every
+/// unit of root's opens no socket of any family
+/// (`RestrictAddressFamilies=none`) but the minimum's check, which opens a
+/// local one alone behind a `/run` of its own that shows the notify
+/// socket (decision 0327); and every one but the hardware's, which lists
+/// the machine's interfaces, runs in a network namespace of its own.
 #[test]
-fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
+fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done() {
     for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
         let rootfs = written(settable, pushed);
         let mut of_root = 0;
@@ -347,13 +350,30 @@ fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
                 continue;
             }
             of_root += 1;
-            assert!(
-                has(&text, "RestrictAddressFamilies=none"),
-                "/{path}:\n{text}"
-            );
             assert_eq!(
                 has(&text, "PrivateNetwork=yes"),
                 !path.ends_with(HARDWARE),
+                "/{path}:\n{text}"
+            );
+            let says_its_act_done = path.ends_with(&format!("/{FLOOR}"));
+            assert_eq!(
+                has(&text, "Type=notify"),
+                says_its_act_done,
+                "/{path}:\n{text}"
+            );
+            if says_its_act_done {
+                for line in [
+                    "RestrictAddressFamilies=AF_UNIX",
+                    "TemporaryFileSystem=/run",
+                    "BindReadOnlyPaths=/run/systemd/notify",
+                    "PrivateUsers=yes",
+                ] {
+                    assert!(has(&text, line), "{line}: /{path}:\n{text}");
+                }
+                continue;
+            }
+            assert!(
+                has(&text, "RestrictAddressFamilies=none"),
                 "/{path}:\n{text}"
             );
         }
@@ -1685,7 +1705,6 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
             "DeviceAllow=/dev/tpmrm0 rw",
             "SupplementaryGroups=tss",
             "PrivateNetwork=yes",
-            "RestrictAddressFamilies=none",
             "User=root",
             "PrivatePIDs=yes",
         ] {
@@ -1704,12 +1723,47 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
             Some(beside(name))
         );
     }
+    // The check says its verdict done itself, heard by systemd from its
+    // main process alone (roadmap M24.107): a start systemd counts done
+    // before it is a failed one. So it opens the one local socket it tells
+    // systemd over, behind a `/run` of its own that shows it the notify
+    // socket and the time service's directory, whose unit it starts after,
+    // in a user namespace of its own (decision 0327); the raise, a oneshot
+    // of three commands, none.
+    for line in [
+        "Type=notify",
+        "NotifyAccess=main",
+        "RemainAfterExit=yes",
+        "TimeoutStartSec=300s",
+        "RestrictAddressFamilies=AF_UNIX",
+        "PrivateUsers=yes",
+        "TemporaryFileSystem=/run",
+    ] {
+        assert!(has(&floor, line), "{line}:\n{floor}");
+    }
+    assert_eq!(
+        values(&floor, "BindReadOnlyPaths"),
+        ["/run/systemd/notify", "-/run/atomos-time"],
+        "{floor}"
+    );
+    assert_eq!(
+        listed(&floor, "After"),
+        [atomos_config::schema::time::SYNCHRONISER_UNIT],
+        "{floor}"
+    );
+    assert_eq!(
+        Some(std::path::Path::new(units::TIME_RECORDS)),
+        std::path::Path::new(atomos_time_record::FILE).parent()
+    );
     for line in [
         "Type=oneshot",
         "RemainAfterExit=yes",
-        "TimeoutStartSec=300s",
+        "RestrictAddressFamilies=none",
     ] {
-        assert!(has(&floor, line), "{line}:\n{floor}");
+        assert!(has(&raise, line), "{line}:\n{raise}");
+    }
+    for directive in ["PrivateUsers=", "TemporaryFileSystem=/run", "NotifyAccess="] {
+        assert!(!raise.contains(directive), "{directive}:\n{raise}");
     }
     assert!(has(&raise, "DefaultDependencies=no"), "{raise}");
     assert_eq!(listed(&raise, "Requisite"), [FLOOR]);
@@ -1937,10 +1991,14 @@ fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         asks.keys().collect::<Vec<_>>()
     );
     for (path, waited) in &waits {
-        // The keeper differs too: told that nothing sets the clock.
+        // The keeper differs too: told that nothing sets the clock. And the
+        // check's profile, which reads the time service's directory where
+        // something sets the clock (its `/run` shows it there alone).
+        let floor_profile = format!("etc/apparmor.d/{}", FLOOR.trim_end_matches(".service"));
         let asks_the_clock = [FLOOR, RAISE, BRAKE_KEEP]
             .iter()
-            .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]));
+            .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]))
+            || *path == floor_profile;
         assert_eq!(waited != &asks[path], asks_the_clock, "{path}");
     }
     assert_eq!(

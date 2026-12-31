@@ -165,6 +165,9 @@ profile "atomos-update-floor" {
   # RuntimeDirectory=atomos-update-floor
   /run/atomos-update-floor/ rwkl,
   /run/atomos-update-floor/** rwkl,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -176,7 +179,10 @@ profile "atomos-update-floor" {
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-update-floor",
@@ -1085,7 +1091,7 @@ X-AtomosStartedBecause=a version on trial whose boot never completes runs out of
 Description=Read this machine's minimum version from its TPM
 
 [Service]
-Type=oneshot
+Type=notify
 Slice=base-agent.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
@@ -1093,20 +1099,24 @@ UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-update floor check unsettable
 Restart=no
+NotifyAccess=main
 KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
 Group=root
+PrivateUsers=yes
 PrivatePIDs=yes
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/notify
 TimeoutStartSec=300s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -1134,7 +1144,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.4
+X-AtomosExposure=1.3
 
 [Install]
 WantedBy=multi-user.target

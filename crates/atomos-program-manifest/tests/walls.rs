@@ -310,6 +310,78 @@ fn the_session_s_environment_says_each_variable_once_in_its_order() {
     );
 }
 
+/// Verifies: M24.107. Technique: partition. Oracle: specification
+/// (`sd_notify(3)`: the manager hears a service on a local datagram socket).
+///
+/// One that holds and one that says its act done tell systemd over a
+/// local socket, the one family either opens beside its network's, and
+/// once where its network opens it already; every other kind opens what
+/// its network opens alone.
+#[test]
+fn a_program_that_says_its_act_done_opens_a_local_socket_beside_its_network() {
+    for kind in [Kind::Holding, Kind::Act] {
+        let telling = ProgramManifest { kind, ..plain() };
+        assert_eq!(
+            telling.walls().families(),
+            [AddressFamily::Unix],
+            "{kind:?}"
+        );
+        assert_eq!(
+            values(&telling.walls().reach(), "RestrictAddressFamilies"),
+            ["AF_UNIX"],
+            "{kind:?}"
+        );
+        // Its network's own namespace kept: no network, a namespace of its
+        // own, across which a socket bound to a path is reached.
+        assert_eq!(
+            values(&telling.walls().reach(), "PrivateNetwork"),
+            ["yes"],
+            "{kind:?}"
+        );
+        let reaching = ProgramManifest {
+            kind,
+            network: Network::Ipv4,
+            ..plain()
+        };
+        assert_eq!(
+            reaching.walls().families(),
+            [AddressFamily::Unix, AddressFamily::Inet],
+            "{kind:?}"
+        );
+    }
+    for kind in [Kind::Oneshot, Kind::Standing, Kind::Notify] {
+        let quiet = ProgramManifest { kind, ..plain() };
+        assert_eq!(quiet.walls().families(), [], "{kind:?}");
+    }
+}
+
+/// Verifies: M24.107. Technique: decision table. Oracle: specification
+/// (systemd.service(5): `Type=`, `RemainAfterExit=`).
+///
+/// Every kind: whether its program tells its manager over `sd_notify`,
+/// whether its start is its run, and whether its program ends by itself
+/// -- the one that says its act done all three, as no other is.
+#[test]
+fn each_kind_says_whether_it_tells_its_manager_starts_as_it_runs_and_ends() {
+    for (kind, tells, starts_as_it_runs, ends) in [
+        (Kind::Simple, false, false, false),
+        (Kind::Exec, false, false, false),
+        (Kind::Batch, false, false, true),
+        (Kind::StandingBatch, false, false, true),
+        (Kind::Oneshot, false, true, true),
+        (Kind::Standing, false, true, true),
+        (Kind::Held, false, true, true),
+        (Kind::Notify, true, false, false),
+        (Kind::Holding, true, false, false),
+        (Kind::Act, true, true, true),
+        (Kind::Forking, false, false, false),
+    ] {
+        assert_eq!(kind.tells_its_manager(), tells, "{kind:?}");
+        assert_eq!(kind.starts_as_it_runs(), starts_as_it_runs, "{kind:?}");
+        assert_eq!(kind.ends(), ends, "{kind:?}");
+    }
+}
+
 /// A session on console 2 through the PAM service `kiosk`, drawn by
 /// `screen`.
 fn session(screen: Screen) -> Session {
@@ -1111,13 +1183,14 @@ fn a_program_that_mounts_is_given_its_calls_and_a_namespace_of_its_own() {
     assert_eq!(SystemCalls::Resources.group(), "@resources");
 }
 
-/// Technique: equivalence partitioning over every kind: the three that
-/// stand -- a oneshot, one held for another, and a batch run -- and the
-/// seven that do not. Oracle: systemd.service(5)'s `RemainAfterExit=`, which
-/// keeps a unit active once its last process ended.
+/// Technique: equivalence partitioning over every kind: the four that
+/// stand -- a oneshot, one held for another, a batch run, and one whose
+/// program says its act done -- and the seven that do not. Oracle:
+/// systemd.service(5)'s `RemainAfterExit=`, which keeps a unit active once
+/// its last process ended.
 #[test]
 fn only_a_kind_that_stands_stays_active_once_its_program_ended() {
-    for kind in [Kind::Standing, Kind::Held, Kind::StandingBatch] {
+    for kind in [Kind::Standing, Kind::Held, Kind::StandingBatch, Kind::Act] {
         assert!(kind.stays(), "{kind:?}");
     }
     for kind in [
@@ -1144,6 +1217,8 @@ fn start_and_end_are_said_as_systemd_names_them() {
         (Kind::Standing, "oneshot"),
         (Kind::Held, "oneshot"),
         (Kind::Notify, "notify"),
+        (Kind::Holding, "notify"),
+        (Kind::Act, "notify"),
         (Kind::Forking, "forking"),
     ] {
         assert_eq!(kind.directive(), said);

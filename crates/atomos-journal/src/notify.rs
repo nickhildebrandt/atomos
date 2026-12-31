@@ -14,19 +14,29 @@
 //! `NOTIFY_SOCKET`, a path or, after an `@`, a name in the abstract
 //! namespace: the one thing this crate writes itself ([`notify_with`]),
 //! with the descriptors that go beside it where systemd is to keep them
-//! across a restart (`FDSTORE=1`). What it kept is handed back at the
+//! across a restart (`FDSTORE=1`). A program whose act ends as it says it
+//! is done waits until systemd has read what it said
+//! (`sd_notify_barrier(3)`, [`notify_heard`]) before it ends, so that its end
+//! never comes before its word. What it kept is handed back at the
 //! next start: taken by `atomos-syscall`'s `take_inherited`, the one
 //! reader of `sd_listen_fds_with_names(3)`'s variables, and handed on by
 //! [`inherited`] with the names it was kept under.
 
 use std::io;
-use std::os::fd::{BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixDatagram;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::Inheritance;
 use atomos_syscall::net::SocketAddrUnix;
+use atomos_syscall::time::Timespec;
+
+/// What asks systemd to say that it read every message before it
+/// (`sd_notify_barrier(3)`): a message of its own, alone, with one
+/// descriptor beside it -- a pipe's end systemd closes once it read it.
+const BARRIER: &str = "BARRIER=1";
 
 /// Sends `state` -- lines such as `READY=1` or `STATUS=...` -- to `socket`,
 /// the value of `NOTIFY_SOCKET`. Without one, as when the program is not run
@@ -67,6 +77,42 @@ pub fn notify_with(
         descriptors,
         &address,
     )?;
+    Ok(())
+}
+
+/// Sends `state` to `socket`, as [`notify`], and returns once systemd has
+/// read it, within `within`: `sd_notify_barrier(3)`'s barrier -- `BARRIER=1`,
+/// a message of its own, with the writing end of a pipe beside it, which
+/// systemd closes as it reads the message, after every message before it;
+/// the reading end then hangs up. For a program that says `READY=1` as its
+/// act ends and then ends itself (`Kind::Act` of the program manifest,
+/// roadmap M24.107): ended before systemd read its word, it would be taken
+/// for one that ended without it. Without a socket, as when the program is
+/// not run by systemd, there is nobody to tell and nothing to wait for.
+///
+/// # Errors
+///
+/// Where the socket is not one, a datagram was not sent, the pipe could
+/// not be made or waited on, or systemd had not read it within `within`
+/// ([`io::ErrorKind::TimedOut`]).
+pub fn notify_heard(socket: Option<&str>, state: &str, within: Duration) -> Result<(), io::Error> {
+    let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
+        return Ok(());
+    };
+    notify(Some(socket), state)?;
+    let (reading, writing) = io::pipe()?;
+    notify_with(Some(socket), BARRIER, &[writing.as_fd()])?;
+    // Ours let go, the one in the message is the last writing end: the
+    // reading end hangs up once systemd closed it.
+    drop(writing);
+    // A hang-up is said whatever is asked for (`poll(2)`).
+    let mut hung_up = [PollFd::new(&reading, PollFlags::empty())];
+    if atomos_syscall::event::poll(&mut hung_up, Some(&Timespec::from(within)))? == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("systemd had not read {state:?} within {within:?}"),
+        ));
+    }
     Ok(())
 }
 
@@ -346,7 +392,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Inheritance, NotTold, OwnedFd, Supervisor, Systemd, Told, inherited, notify, notify_with,
+        Inheritance, NotTold, OwnedFd, PollFd, PollFlags, Supervisor, Systemd, Timespec, Told,
+        inherited, notify, notify_heard, notify_with,
     };
 
     // twin: begin
@@ -653,6 +700,101 @@ mod tests {
             Some(36),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+
+    /// A socket of the test's own that stands in for systemd's, in a
+    /// directory of the test's own: the socket, its path and the
+    /// directory, gone with it.
+    fn listening() -> (UnixDatagram, String, tempfile::TempDir) {
+        // Shallow (§5d rule 31): the socket is bound by its path, which
+        // `sockaddr_un` holds to 108 bytes.
+        let temporary = atomos_testkit::shallow::directory("notify").expect("a directory");
+        let path = temporary.path().join("notify");
+        let listening = UnixDatagram::bind(&path).expect("a socket to tell");
+        let path = path.to_str().expect("a path of text").to_owned();
+        (listening, path, temporary)
+    }
+
+    /// What `listening` received next, whole, and every descriptor beside
+    /// it: waited for within a test's timeout.
+    fn received(listening: &UnixDatagram) -> (Vec<u8>, Vec<OwnedFd>) {
+        let mut readable = [PollFd::new(listening, PollFlags::IN)];
+        let ready = atomos_syscall::event::poll(
+            &mut readable,
+            Some(&Timespec::from(Timeout::Answer.duration())),
+        )
+        .expect("waited");
+        assert_eq!(ready, 1, "nothing told within the test's bound");
+        let mut said = [0u8; 64];
+        let received = atomos_syscall::net::recvmsg(
+            listening,
+            &mut said,
+            atomos_syscall::net::RecvFlags::DONTWAIT,
+        )
+        .expect("heard");
+        (said[..received.length].to_vec(), received.descriptors)
+    }
+
+    /// Verifies: M24.107. Technique: state-transition. Oracle:
+    /// specification (`sd_notify_barrier(3)`: the barrier a message of its
+    /// own, `BARRIER=1` with one descriptor, the writing end of a pipe; the
+    /// wait over once the manager closed it).
+    ///
+    /// The state first, then the barrier; while the stand-in for systemd
+    /// holds the barrier's end the program waits, and once it let it go
+    /// the wait is over, heard.
+    #[test]
+    fn a_state_said_as_an_act_ends_is_waited_on_until_systemd_closed_its_barrier() {
+        let (listening, path, _temporary) = listening();
+        let (ended, end) = mpsc::channel();
+        let telling = std::thread::spawn(move || {
+            let heard = notify_heard(Some(&path), "READY=1", Timeout::Answer.duration());
+            ended
+                .send(heard.map_err(|refused| refused.kind()))
+                .expect("the test hears the end");
+        });
+        let (state, beside) = received(&listening);
+        assert_eq!(state, b"READY=1");
+        assert!(beside.is_empty(), "{beside:?}");
+        let (barrier, held) = received(&listening);
+        assert_eq!(barrier, b"BARRIER=1");
+        assert_eq!(held.len(), 1);
+        // The pipe's last writing end held here: the program waits on.
+        assert_eq!(end.try_recv(), Err(mpsc::TryRecvError::Empty));
+        drop(held);
+        assert_eq!(end.recv_timeout(Timeout::Answer.duration()), Ok(Ok(())));
+        telling.join().expect("the program");
+    }
+
+    /// Verifies: M24.107. Technique: boundary. Oracle: specification
+    /// (`sd_notify_barrier(3)`, `poll(2)`).
+    ///
+    /// A systemd that has not read the state by the bound -- nought, the
+    /// barrier never read -- is said, both messages sent all the same; with
+    /// nobody to tell nothing is waited for; and a socket that is no path
+    /// is said, nothing sent.
+    #[test]
+    fn a_state_unread_by_its_bound_is_said_unheard_and_nobody_to_tell_is_no_wait() {
+        let (listening, path, _temporary) = listening();
+        let refused =
+            notify_heard(Some(&path), "READY=1", Duration::ZERO).expect_err("never read in time");
+        assert_eq!(refused.kind(), std::io::ErrorKind::TimedOut);
+        assert_eq!(
+            refused.to_string(),
+            "systemd had not read \"READY=1\" within 0ns"
+        );
+        assert_eq!(received(&listening).0, b"READY=1");
+        assert_eq!(received(&listening).0, b"BARRIER=1");
+        notify_heard(None, "READY=1", Duration::ZERO).expect("nobody to tell");
+        notify_heard(Some(""), "READY=1", Duration::ZERO).expect("nobody to tell");
+        let long = format!("/{}", "x".repeat(200));
+        let unsent = notify_heard(Some(&long), "READY=1", Duration::ZERO).expect_err("no socket");
+        assert_eq!(
+            unsent.raw_os_error(),
+            Some(36),
+            "{}",
+            atomos_error::said(&unsent)
         );
     }
 
