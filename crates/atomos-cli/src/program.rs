@@ -376,15 +376,23 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
         }
         Administrators::Confirm {
             name,
+            statement,
             project,
             because,
             rehearsal,
-        } => admin::recovery::confirmed(
-            &reading::found(project.project.as_deref())?,
-            (name, because),
-            &vault::Performance::of(*rehearsal, yes),
-            output,
-        ),
+        } => {
+            let project = reading::found(project.project.as_deref())?;
+            let performance = vault::Performance::of(*rehearsal, yes);
+            if let Some(statement) = statement {
+                brake::confirmed(&project, (statement, because), &performance, output)
+            } else {
+                let name = name.as_deref().context(
+                    "`atomos admin confirm` names the administrator the recovery key admitted, \
+                     or the acts past a limit by `--statement`",
+                )?;
+                admin::recovery::confirmed(&project, (name, because), &performance, output)
+            }
+        }
         Administrators::Set {
             name,
             project,

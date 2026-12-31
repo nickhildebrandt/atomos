@@ -3,7 +3,7 @@
 **The recovery key was used, and no owner has confirmed it.**
 · Category: security · Kind: [operational](README.md#four-kinds) -- recorded
 and shown, never acknowledged: each use is confirmed in its own record, by
-another owner admitted independently of it.
+one owner -- the one it admitted too.
 
 ## What it says
 
@@ -22,8 +22,13 @@ The recovery key stands in for every administrator: whoever holds the paper
 admits whom they like, and opens the vault. An admission with it is right
 where every administrator was gone, and it is how a stolen paper takes the
 project. So no admission passes unseen: it is said to everybody who builds
-the project until another administrator has looked at it and written down
-why it was right.
+the project until an owner has looked at it and written down, signed, why
+it was right; the confirmation stays in the use's record, beside who gave
+it and why, for every other administrator to read. Confirmed, the use is
+still said once on each computer, at its next command, as
+[`recovery-key-use-confirmed`](recovery-key-use-confirmed.md), with who
+confirmed it and why: the one it admitted may confirm it, and nobody closes
+the alarm about their own admission unseen.
 
 This warning sees the admissions the paper signs, never a read. Whoever
 sees its words opens the vault with them, and with a device's disk or a
@@ -40,11 +45,11 @@ use it answers and is signed by the administrator who gives it.
 
 ## What to do
 
-An administrator who knows the use was right, and was admitted
-independently of it -- not the one it admitted, nor by way of them, nor of
-another use nobody confirmed -- confirms it, naming whom the use admitted
-and why the recovery key was used; for `bert`, admitted after ada's laptop
-was wiped:
+An administrator who holds `full` and knows the use was right -- any owner,
+the one it admitted too: no independence is asked ([decision
+0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md)) --
+confirms it, naming whom the use admitted and why the recovery key was used;
+for `bert`, admitted after ada's laptop was wiped:
 
 ```
 $ atomos admin confirm bert --because "ada's laptop was wiped, and nobody else administered it"
@@ -55,10 +60,9 @@ name, the reason and their signature over both -- and commits it, signed.
 One written by hand is refused, as the project is read.
 
 Where the project has one administrator, or every administrator came by the
-recovery key -- those from before are gone -- nobody can confirm it, and the
-warning says so. Nothing blocks: the use stays said, in every command that
-reads the project, until an administrator admitted independently of it
-signs a confirmation.
+recovery key -- those from before are gone -- the one it admitted confirms
+it. Nothing blocks: the use stays said, in every command that reads the
+project, until an owner signs a confirmation.
 
 Where nobody knows the use -- the paper was taken -- the administrator
 admitted by it is removed (`atomos admin remove`), the key is replaced
