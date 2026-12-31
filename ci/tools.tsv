@@ -4,8 +4,9 @@
 # on a machine that lacks one; `cargo xtask setup` installs what it lacks --
 # the packages, Vale, ProVerif, the devices' access and the settings by
 # ci/host-setup.sh as root, the programs cargo installs and the toolchain's
-# targets rustup adds as the person -- and docs/host-tools.md is written
-# from it.
+# targets rustup adds as the person (on a gate host, root's places instead,
+# filled by the coordination's root helper from keeper accounts' builds:
+# CONTRIBUTING section 2) -- and docs/host-tools.md is written from it.
 #
 # A row: its kind (toolchain, package, cargo, program, device, setting,
 # target, memory), its name, the version pinned or - (a toolchain's is its
@@ -40,7 +41,7 @@
 # kind: data
 # columns:	kind	name	version	stages	used by	why
 # subjects:	used by: user of name
-toolchain	rust	-	all	crates/atomos-ci/src/tools/mod.rs (rustc)	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone
+toolchain	rust	-	all	crates/atomos-ci/src/tools/mod.rs (rustc)	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone; on a gate host the keeper account toolchain installs it, root moves it into its place once it is held to its signed record, and no gate run installs one (CONTRIBUTING section 2; the scheduled jobs there wait for accounts of their own, roadmap M0.678)
 package	git	-	all	crates/atomos-ci/src/affected.rs	the tree, its index and its history are read through Git
 package	python3	-	all	crates/atomos-ci/src/affected.rs	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	crates/atomos-ci/src/password_lists.rs	Vale, ProVerif's source release and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
