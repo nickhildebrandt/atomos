@@ -115,9 +115,10 @@ use std::fmt::Write as _;
 use atomos_brake::class::Class;
 use atomos_brake::kept::{Entry, Kept};
 use atomos_brake::limits::Limits;
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 use atomos_image::disk;
 use atomos_statement::{Field, Malformed, Namespace, Statement, Unsigned};
-use atomos_update_interface::{is_version, sha256, well_named};
+use atomos_update_interface::{is_version, sha256};
 use atomos_vault::administrator::{Administrator, Day, PrivateKey, PublicKey, Separated};
 
 use crate::administrators;
@@ -742,9 +743,15 @@ pub(crate) fn sized(value: &str, largest: u64) -> Option<Held> {
     })
 }
 
-/// A name of the project's, `name`, or `refused`.
-fn named((name, refused): (&str, Error)) -> Result<String, Error> {
-    well_named(name).ok_or(refused)
+/// `name`, where it is a name of the project's -- one DNS label by the
+/// project's one name rule ([`is_name`]) -- or `refused`: a project's, a
+/// machine's and an administrator's, in a manifest and in a report.
+pub(crate) fn named<E>((name, refused): (&str, E)) -> Result<String, E> {
+    if is_name(name, LONGEST_LABEL) {
+        Ok(name.to_owned())
+    } else {
+        Err(refused)
+    }
 }
 
 #[cfg(test)]
