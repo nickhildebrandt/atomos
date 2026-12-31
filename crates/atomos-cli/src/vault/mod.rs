@@ -25,6 +25,8 @@
 //! without a terminal -- read from standard input, one line per answer, which
 //! is what a script should be using anyway.
 
+pub(crate) mod begun;
+
 use std::collections::BTreeMap;
 use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
