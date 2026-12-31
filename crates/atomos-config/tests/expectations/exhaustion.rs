@@ -916,7 +916,7 @@ fn the_grant_held(found: &Found<'_>) -> (bool, String, String) {
     atomos_testkit::executable::write(
         at.join("atomos-testd"),
         format!(
-            "#!/bin/bash\n[ \"$*\" = 'read-journal --since @7 -u atomos-realtime.service -o \
+            "#!/bin/bash\n[ \"$*\" = 'read-journal -- --since @7 -u atomos-realtime.service -o \
              cat' ] || {{ echo \"unasked: $*\" >&2; exit 2; }}\n{read}\n",
             read = if found.read_whole {
                 format!("cat '{}/journal'", at.display())
