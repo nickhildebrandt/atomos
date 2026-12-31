@@ -700,7 +700,7 @@ X-AtomosExposure=0.8
 Description=Snapshot the pool data every 1 d
 
 [Timer]
-OnCalendar=daily
+OnCalendar=*-*-* 00:00:00 UTC
 RandomizedDelaySec=1h
 Persistent=yes
 Unit=atomos-backup-snapshot-data.service

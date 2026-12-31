@@ -75,6 +75,7 @@ use std::fmt::Write as _;
 use atomos_backup_moment::keeping::{DATASETS, EVERY, SETTINGS};
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
+use atomos_config::schema::backup::schedule::Schedule;
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS, Order,
     PORT, RESTORE_ACCOUNT, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit,
@@ -133,16 +134,6 @@ const SOURCE: &str = "source:";
 /// line ([`Order::line`]).
 const ORDER: &str = "order:";
 
-/// The days between two pulls as `OnCalendar=` says them: two hours after
-/// the machines' snapshots, which their timers spread over the first.
-fn pulled_at(days: u64) -> String {
-    match days {
-        1 => "*-*-* 02:00:00".to_owned(),
-        7 => "Mon *-*-* 02:00:00".to_owned(),
-        _ => format!("*-*-1/{days} 02:00:00"),
-    }
-}
-
 /// The module.
 #[derive(Debug)]
 pub struct Backup;
@@ -182,7 +173,7 @@ impl Legacy for Backup {
                 .map_or(backup.entered, |holding| holding.at),
         )
         .with("machine", config.name.value.to_string())
-        .with("every", backup.every.to_string())
+        .with("every", backup.schedule.days().to_string())
         .with("keep", backup.keep.to_string());
         if let Some(hub) = &backup.to {
             step = step
@@ -286,11 +277,11 @@ impl Legacy for Backup {
         // pulled, or it pulls, and never both.
         if let Some(held) = &inputs.held {
             for source in &held.sources {
-                pulled(build, source, inputs.every, held.pool)?;
+                pulled(build, source, &inputs.schedule, held.pool)?;
                 let pull = pull_entry(inputs.machine);
                 let _ = writeln!(table, "give\t{}\t{KEY}\t{pull}", pull_unit(source.name));
             }
-            thinned(build, held.pool)?;
+            thinned(build, held.pool, &inputs.schedule)?;
             delegation(
                 build,
                 &["hub".to_owned(), held.pool.to_owned()],
@@ -339,8 +330,8 @@ fn said(config: &Config, backup: &atomos_config::schema::backup::Backup) -> Stri
 struct Inputs<'a> {
     /// The machine's name.
     machine: &'a str,
-    /// Days between two backups.
-    every: u64,
+    /// When it is backed up, `every` days apart.
+    schedule: Schedule,
     /// Days a hub keeps a backup.
     keep: u64,
     /// What it is as a machine backed up.
@@ -508,7 +499,7 @@ impl<'a> Inputs<'a> {
         };
         Ok(Self {
             machine: input("machine")?,
-            every: number("every")?,
+            schedule: number("every").and_then(scheduled)?,
             keep: number("keep")?,
             sent,
             held,
@@ -523,6 +514,16 @@ impl<'a> Inputs<'a> {
 /// sends and its restore puts back.
 fn is_listable(name: &str) -> bool {
     !name.is_empty() && !name.contains('/')
+}
+
+/// The schedule of a backup every `days` days, as a step says it: refused
+/// where no backup is made at that interval.
+fn scheduled(days: u64) -> Result<Schedule, Error> {
+    Schedule::every(days).ok_or_else(|| {
+        unplanned(&format!(
+            "a step whose every is {days} days, no backup's interval"
+        ))
+    })
 }
 
 /// A step the planner does not make.
@@ -581,7 +582,7 @@ fn backed_up(
                 ),
             },
         )?;
-        snapshotted(build, pool, inputs.every)?;
+        snapshotted(build, pool, &inputs.schedule)?;
         let _ = writeln!(
             table,
             "give\t{}\t{KEY}\t{}",
@@ -622,7 +623,9 @@ fn install_settings(build: &mut Build<'_>, inputs: &Inputs<'_>) -> Result<(), Er
     // `every`.
     let mut settings = format!(
         "machine={}\nkeep={}\n{EVERY}={}\n",
-        inputs.machine, inputs.keep, inputs.every
+        inputs.machine,
+        inputs.keep,
+        inputs.schedule.days()
     );
     let mut known = String::new();
     let mut authorised = String::new();
@@ -860,7 +863,11 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
 /// snapshots' account, with no network, given the key it signs with,
 /// writing the moment markers' directories alone -- and the one it starts
 /// first, which makes those directories its own.
-fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result<(), Error> {
+fn snapshotted(
+    build: &mut Build<'_>,
+    listed: &Listed<'_>,
+    schedule: &Schedule,
+) -> Result<(), Error> {
     let pool = listed.pool;
     let marked = listed.marked();
     marking(build, pool, &marked)?;
@@ -884,8 +891,8 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
         ID,
         &Timer {
             service: &service,
-            description: &format!("Snapshot the pool {pool} every {every} d"),
-            calendar: &atomos_config::schema::backup::calendar(every),
+            description: &format!("Snapshot the pool {pool} every {} d", schedule.days()),
+            calendar: &schedule.snapshot().on_calendar(),
             spread: "1h",
             first: First::AtItsDate,
         },
@@ -1113,7 +1120,12 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
 /// The unit by which a hub pulls the machine `source`, and its timer: as the
 /// account the hub receives that machine as, reaching the network with the
 /// key it pulls with.
-fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) -> Result<(), Error> {
+fn pulled(
+    build: &mut Build<'_>,
+    source: &Pulled<'_>,
+    schedule: &Schedule,
+    pool: &str,
+) -> Result<(), Error> {
     let machine = source.name;
     let unit = pull_unit(machine);
     let name = unit.trim_end_matches(".service");
@@ -1141,8 +1153,8 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
         ID,
         &Timer {
             service: &service,
-            description: &format!("Pull the backups of {machine} every {every} d"),
-            calendar: &pulled_at(every),
+            description: &format!("Pull the backups of {machine} every {} d", schedule.days()),
+            calendar: &schedule.pull().on_calendar(),
             spread: "1h",
             first: First::AtItsDate,
         },
@@ -1151,7 +1163,7 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
 
 /// The unit that thins what a hub received, and its timer: daily, as the
 /// thinning account, with no network.
-fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
+fn thinned(build: &mut Build<'_>, pool: &str, schedule: &Schedule) -> Result<(), Error> {
     let name = THIN_UNIT.trim_end_matches(".service");
     let mut program = ProgramManifest::new(name, format!("Thin the backups the pool {pool} holds"))
         .running(&[THIN_PROGRAM]);
@@ -1168,7 +1180,7 @@ fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
         &Timer {
             service: &service,
             description: &format!("Thin the backups the pool {pool} holds, daily"),
-            calendar: "*-*-* 04:00:00",
+            calendar: &schedule.thinning().on_calendar(),
             spread: "1h",
             first: First::AtItsDate,
         },
@@ -1179,23 +1191,17 @@ fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
 mod tests {
     use atomos_config::error::Location;
     use atomos_config::schema::backup::Backup;
+    use atomos_config::schema::backup::schedule::Schedule;
     use atomos_modulekit::step::Step;
 
-    use super::{Inputs, pulled_at};
-
-    #[test]
-    fn a_hub_pulls_two_hours_after_its_machines_snapshot_on_their_interval() {
-        assert_eq!(pulled_at(1), "*-*-* 02:00:00");
-        assert_eq!(pulled_at(7), "Mon *-*-* 02:00:00");
-        assert_eq!(pulled_at(3), "*-*-1/3 02:00:00");
-    }
+    use super::Inputs;
 
     #[test]
     fn a_backup_that_neither_pulls_nor_is_pulled_says_it_backs_nothing_up() {
         let config =
             atomos_config::recommended::alone("lone.atomos.yaml", "lone", "").expect("read");
         let backup = Backup {
-            every: 1,
+            schedule: Schedule::every(1).expect("a backup's interval"),
             keep: 90,
             every_at: Location { line: 1, column: 1 },
             keep_at: Location { line: 1, column: 1 },
@@ -1235,6 +1241,10 @@ mod tests {
             (
                 a_hub_s_step("daily", &fine),
                 "a step whose every is no number",
+            ),
+            (
+                a_hub_s_step("31", &fine),
+                "a step whose every is 31 days, no backup's interval",
             ),
             (
                 a_hub_s_step("1", "10.9.0.20\ndata"),
