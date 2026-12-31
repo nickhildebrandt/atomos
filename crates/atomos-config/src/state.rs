@@ -93,8 +93,10 @@ pub enum Keeper {
     NetworkManager,
     /// The login daemon, where it runs (roadmap M22.16, M6.36): each
     /// person's one record on the machine and the machine's naming key
-    /// (decision 0316 point 4 as amended 2026-12-30).
-    Persons,
+    /// (decision 0316 point 4 as amended 2026-12-30), and every account's
+    /// failed attempts and line of tries at the TPM (decision 0270;
+    /// D-20261230-0939 as amended 2026-12-31).
+    Login,
     /// The shipper of the machine's own metrics, where the journal's is
     /// kept and the machine runs a producer of them (roadmap M7.2): its
     /// buffer shares the journal's fate, as the cursor does.
@@ -633,7 +635,7 @@ pub const NETWORK: Place = Place {
 /// `atomos_login::store_key::DIRECTORY`. A backup restored onto another
 /// machine opens none of it: each needs this TPM.
 pub const PERSONS: Place = Place {
-    keeper: Keeper::Persons,
+    keeper: Keeper::Login,
     path: "/var/lib/atomos-persons",
     dataset: "atomos-persons",
     unit: Some("atomos-login.service"),
@@ -702,8 +704,55 @@ pub const SITES_MEMBER: Place = Place {
     loss: Loss::Holding,
 };
 
+/// The login daemon's attempts (decision 0270; D-20261230-0939 as amended
+/// 2026-12-31, a place of its own by the coordinator's word on coretech-r121
+/// B-1): every account's failed sign-ins, `attempts`, and every account's
+/// line of tries at the TPM, `offline` (`atomos_login::offline::OFFLINE`),
+/// each a line an account in a file the daemon's alone, mode 0600 by its
+/// writer. Kept, so that no start of the machine gives an account its
+/// waits back -- at the TPM, whose count no start resets, the five free
+/// tries the waits begin with would come back at each start. Readable, and
+/// so never beside the persons' records ([`PERSONS`]), which hold sealed
+/// secrets alone (D-20261230-0026-2). An older copy of it put back buys
+/// nothing past the TPM's own count (docs/desktop/login.md).
+pub const ATTEMPTS: Place = Place {
+    keeper: Keeper::Login,
+    path: "/var/lib/atomos-login",
+    dataset: "atomos-login",
+    unit: Some("atomos-login.service"),
+    beside: &[],
+    // The login daemon's own account, as its unit's `User=` will name it
+    // once the wiring lays it (roadmap M22.16).
+    user: "atomos-login",
+    group: "atomos-login",
+    // The daemon's alone: who failed to sign in, and when, is nobody
+    // else's to read.
+    mode: 0o700,
+    // Two files of a line an account, each written beside itself and
+    // renamed: the least room a place keeps.
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the login daemon.
+    writers: 1,
+    // A wait is earned by wrong passwords and has no moment until which it
+    // is to be there: the place's own outliving is what the claim asks.
+    content: None,
+    holds: "every account's failed sign-ins and its line of tries at the TPM, and the waits they \
+            earned",
+    lost: "every account's waits after its wrong passwords, so that each start of the machine \
+           gives every account its five free tries again -- at the TPM too, whose count no start \
+           resets, so that starts between them bring one person's wrong tries to the machine's \
+           gate, where every person's passwords and keys stay locked; a file that cannot be read \
+           makes every account wait the longest wait, an hour",
+    // Its unit names it in `StateDirectory=`: the login daemon counts every
+    // attempt or makes none.
+    reach: Reach::Required,
+    // A start that forgets the waits hands every account its free tries
+    // again: somebody left unprotected.
+    loss: Loss::Holding,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 11] = [
+pub const PLACES: [Place; 12] = [
     LEASES,
     FEEDS,
     CURSOR,
@@ -715,6 +764,7 @@ pub const PLACES: [Place; 11] = [
     NETWORK,
     PERSONS,
     SITES_MEMBER,
+    ATTEMPTS,
 ];
 
 // No place keeps less than its writers' room: refused as the crate is
@@ -1003,8 +1053,9 @@ impl Config {
             // Where the login daemon runs as a unit of its own: on no
             // machine of this tree either -- its unit comes with the wiring
             // that lays it (roadmap M22.16), whose arm here then reads the
-            // desktop that carries it, and the persons' records with it.
-            Keeper::NetworkManager | Keeper::Persons => false,
+            // desktop that carries it, and the persons' records and the
+            // attempts with it.
+            Keeper::NetworkManager | Keeper::Login => false,
             // The buffer where its shipper runs -- a producer of metrics
             // there -- and the journal is kept: both share its fate.
             Keeper::Metrics => {
@@ -1050,8 +1101,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS,
-        PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        ATTEMPTS, BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK,
+        OWN_DATASETS, PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -1118,6 +1169,21 @@ mod tests {
         assert!(PERSONS.kept_by("atomos-login.service"));
         assert_eq!((PERSONS.mode, PERSONS.content), (0o700, None));
         assert_eq!(class("atomos-persons"), Some(Class::Kept(&PERSONS)));
+        // The attempts, the login daemon's too, in a place of their own
+        // beside the records' (D-20261230-0939 as amended 2026-12-31): kept
+        // and required, as the records are.
+        assert_eq!(ATTEMPTS.directory(), "atomos-login");
+        assert_eq!(ATTEMPTS.dataset, "atomos-login");
+        assert!(ATTEMPTS.kept_by("atomos-login.service"));
+        assert_eq!(
+            (ATTEMPTS.user, ATTEMPTS.mode, ATTEMPTS.content),
+            ("atomos-login", 0o700, None)
+        );
+        assert_eq!(
+            (ATTEMPTS.reach, ATTEMPTS.loss),
+            (Reach::Required, Loss::Holding)
+        );
+        assert_eq!(class("atomos-login"), Some(Class::Kept(&ATTEMPTS)));
         // The clock's saved time: systemd-timesyncd's directory, the
         // synchronising account's, reached without its mount required.
         assert_eq!(CLOCK.directory(), "systemd/timesync");
@@ -1382,8 +1448,9 @@ mod tests {
             let machine =
                 crate::recommended::on("networks:\n  - name: uplink\n    internet: none\n", source)
                     .expect("the case reads");
-            assert!(!machine.keeps(super::Keeper::Persons), "{source}");
+            assert!(!machine.keeps(super::Keeper::Login), "{source}");
             assert!(!machine.state_places().contains(&&PERSONS), "{source}");
+            assert!(!machine.state_places().contains(&&ATTEMPTS), "{source}");
         }
     }
 
