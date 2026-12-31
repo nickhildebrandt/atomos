@@ -42,5 +42,6 @@ storm
 seal-opening
 restore-rate
 undriven-graphics
+docking-station
 rollback-trial
 script	--seconds	60
