@@ -162,9 +162,9 @@ signature of its own.
   30 days, so that an old signed update cannot be pushed again, as
   [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   explains.
-- Administrators sign their admissions and the project's Git commits with
-  their personal Ed25519 key, in OpenSSH's signature format with a
-  namespace for each purpose, as
+- Administrators sign their admissions and renewals with their personal
+  Ed25519 key, in OpenSSH's signature format with a namespace for each
+  purpose, as
   [Manage administrators and the recovery key](../../guides/users/manage-administrators.md)
   describes.
 - The firmware checks the signature on the boot image with the machine's

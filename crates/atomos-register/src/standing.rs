@@ -53,6 +53,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_cryptography::identity::Public as Seeded;
 use atomos_vault::administrator::rights::{Grants, Place, Right, Scope};
 use atomos_vault::administrator::{Day, PublicKey, Schemed};
 
@@ -120,6 +121,11 @@ pub struct Administrator {
     pub person: Person,
     /// The key.
     pub key: PublicKey,
+    /// The public halves of the keys the person's seed makes, as their
+    /// grant or renewal bound them (decision 0452): what a signature by
+    /// their composite key, a key wrapped to their HPKE key and their SSH
+    /// login are judged by.
+    pub seeded: Seeded,
     /// What it holds.
     pub rights: Grants,
     /// The day it expires on.
@@ -247,7 +253,16 @@ pub enum Refusal {
         /// The act's namespace.
         namespace: String,
     },
-    /// A key that signed twice.
+    /// A signature of a scheme an act is not signed with.
+    #[error(
+        "the act carries a {scheme} signature, and an act is signed by an administrator's \
+         Ed25519 key"
+    )]
+    Scheme {
+        /// The scheme it carries.
+        scheme: &'static str,
+    },
+    /// The same key signed twice.
     #[error("{fingerprint} signed the act twice")]
     Twice {
         /// Its fingerprint.
@@ -645,38 +660,7 @@ impl Register {
                     },
                 );
             }
-            (
-                Body::Grant {
-                    person,
-                    key,
-                    expires,
-                    rights,
-                }
-                | Body::Renewal {
-                    person,
-                    key,
-                    expires,
-                    rights,
-                    ..
-                },
-                _,
-            ) => {
-                if let Body::Renewal { replaces, .. } = &act.body {
-                    self.administrators
-                        .entry(*replaces)
-                        .and_modify(|old| old.standing = Standing::Removed);
-                }
-                self.administrators.insert(
-                    act.about,
-                    Administrator {
-                        person: *person,
-                        key: key.clone(),
-                        rights: rights.clone(),
-                        expires: *expires,
-                        standing: Standing::Admitted,
-                    },
-                );
-            }
+            (Body::Grant { .. } | Body::Renewal { .. }, _) => self.admit_granted(act),
             (Body::Scope(rights), _) => {
                 self.administrators
                     .entry(act.about)
@@ -743,6 +727,45 @@ impl Register {
         Ok(Some(administrator))
     }
 
+    /// The administrator `act`, a grant or a renewal, admits -- in place of
+    /// the key a renewal replaces, which it removes.
+    fn admit_granted(&mut self, act: &Act) {
+        let (Body::Grant {
+            person,
+            key,
+            seeded,
+            expires,
+            rights,
+        }
+        | Body::Renewal {
+            person,
+            key,
+            seeded,
+            expires,
+            rights,
+            ..
+        }) = &act.body
+        else {
+            return;
+        };
+        if let Body::Renewal { replaces, .. } = &act.body {
+            self.administrators
+                .entry(*replaces)
+                .and_modify(|old| old.standing = Standing::Removed);
+        }
+        self.administrators.insert(
+            act.about,
+            Administrator {
+                person: *person,
+                key: key.clone(),
+                seeded: seeded.clone(),
+                rights: rights.clone(),
+                expires: *expires,
+                standing: Standing::Admitted,
+            },
+        );
+    }
+
     /// Whether `eyes` are four eyes holding `right` on `place`: two
     /// different people, the lone administrator, or the recovery key.
     fn four(&self, eyes: &Eyes<'_>, right: Right, place: Option<Place<'_>>) -> bool {
@@ -781,7 +804,11 @@ impl Register {
         };
         let mut seen: Vec<&PublicKey> = Vec::new();
         for schemed in &signed.signatures {
-            let Schemed::Ed25519(signature) = schemed;
+            let Schemed::Ed25519(signature) = schemed else {
+                return Err(Refusal::Scheme {
+                    scheme: schemed.scheme(),
+                });
+            };
             let key = signature.signer();
             let fingerprint = key.fingerprint();
             if signature.verify(&namespace, statement.as_bytes()).is_err() {

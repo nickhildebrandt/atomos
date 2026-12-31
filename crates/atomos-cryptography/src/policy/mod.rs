@@ -245,6 +245,9 @@ pub enum Profile {
     /// generator's, as a cipher outside this crate takes it -- ZFS's
     /// `keyformat=raw`, a passphrase written as hexadecimal.
     RawKey(usize),
+    /// [`PASSPHRASES`]: what `atomos-recovery`'s proposal and an
+    /// administrator's passphrase rules read.
+    Passphrases(&'static PassphraseProfile),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -340,6 +343,11 @@ impl Profile {
             Self::Key(key) => signing(key),
             Self::X25519 => "X25519".to_owned(),
             Self::RawKey(bytes) => format!("{} random bits", bytes * 8),
+            Self::Passphrases(passphrases) => format!(
+                "{} words of the recovery engine's list of the person's language (BIP-39 \
+                 English, dys2p de-2048), generated",
+                passphrases.words
+            ),
         }
     }
 
@@ -439,6 +447,7 @@ impl Profile {
                     curves.join(", ")
                 ))
             }
+            Self::Passphrases(passphrases) => Some(passphrases.parameters()),
             Self::Certificates(certificates) => Some(certificates.parameters()),
             Self::Key(Kind::Rsa(_)) => Some("exponent 65537".to_owned()),
             Self::Digest(_) | Self::Randomness | Self::Key(_) | Self::X25519 | Self::RawKey(_) => {
@@ -570,6 +579,33 @@ pub struct ObjectSealProfile {
     pub tag: usize,
     /// How the object's key is wrapped under the caller's.
     pub wrap: &'static SealProfile,
+}
+
+/// The passphrases atomos proposes and admits: what [`Profile::Passphrases`]
+/// reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PassphraseProfile {
+    /// How many words a proposal has.
+    pub words: usize,
+    /// How many words its list has: a power of two, each word as likely.
+    pub list: usize,
+    /// The fewest characters an own passphrase has.
+    pub minimum: u16,
+}
+
+impl PassphraseProfile {
+    /// Its parameters, as its row says them: the bits a proposal carries,
+    /// its words and their list, and the least an own passphrase is.
+    fn parameters(&self) -> String {
+        format!(
+            "{} bits, {} of a list of {}; an own passphrase of at least {} characters, not on \
+             the blocklist",
+            u32::try_from(self.words).map_or(0, |words| words * self.list.ilog2()),
+            self.words,
+            self.list,
+            self.minimum
+        )
+    }
 }
 
 /// How atomos derives a key from a passphrase: Argon2id.
@@ -926,6 +962,17 @@ pub const PASSWORD: PasswordProfile = PasswordProfile {
     floor: Cost::new(65_536, 3, 4),
     ceiling: Cost::new(4_194_304, 30, 64),
     salt: 16,
+};
+
+/// The passphrases atomos proposes and admits (roadmap M4.19): a proposal
+/// of eleven words of a list of 2,048, 121 bits, as BSI TR-02102-1
+/// (2026-01) Remark 6.4 (iii) asks of a password a key is derived from
+/// directly; an own passphrase of 15 characters at the least, NIST SP
+/// 800-63B-4's where it is the only factor, and not on the blocklist.
+pub const PASSPHRASES: PassphraseProfile = PassphraseProfile {
+    words: 11,
+    list: 2048,
+    minimum: 15,
 };
 
 /// How atomos derives a key from another key: HKDF over SHA-256 (RFC 5869),
@@ -1680,11 +1727,16 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::Passphrases,
-        primary: "10 words of the recovery engine's list of the person's language (BIP-39 \
+        primary: "11 words of the recovery engine's list of the person's language (BIP-39 \
                   English, dys2p de-2048), generated",
-        parameters: "an own passphrase of at least 15 characters, not on the blocklist",
-        sources: &["NIST SP 800-63B-4"],
+        parameters: "121 bits, 11 of a list of 2048; an own passphrase of at least 15 \
+                     characters, not on the blocklist",
+        sources: &["NIST SP 800-63B-4", "BSI TR-02102-1 Remark 6.4 (iii)"],
         exception: None,
+        // The words are held by the recovery key's proposal and an
+        // administrator's passphrase rules (Profile::Passphrases); a
+        // machine's passphrase and a cluster's token are 256 random bits
+        // until phase 2, item 4.
         status: Status::Planned {
             item: Some("phase 2, item 4"),
             today: Some(Profile::RawKey(atomos_secret::KEY)),

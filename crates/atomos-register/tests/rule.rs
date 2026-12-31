@@ -113,6 +113,28 @@ fn a_signature_over_another_act_or_in_another_namespace_does_not_hold() {
         office.register.judge(&elsewhere),
         Err(Refusal::Forged { namespace, .. }) if namespace == "atomos-register-lock"
     ));
+    // A composite signature, which no act takes yet (decision 0452 item
+    // 7): the act refused by its scheme, whatever else signed it.
+    let mut composite = signed(bare(Kind::Lock, Subject::Device, laptop), &[&office.anna]);
+    let statement = composite.act.statement();
+    composite.signatures.push(Schemed::Composite(
+        atomos_vault::administrator::seed::Seed::generate()
+            .expect("a seed")
+            .identity()
+            .expect("its keys")
+            .signing()
+            .sign(
+                atomos_cryptography::signature::Namespace::Ledger,
+                statement.as_bytes(),
+            )
+            .expect("signed"),
+    ));
+    let refused = office.register.judge(&composite).expect_err("a composite");
+    assert_eq!(
+        said(&refused),
+        "the act carries a composite signature, and an act is signed by an administrator's \
+         Ed25519 key"
+    );
 }
 
 #[test]

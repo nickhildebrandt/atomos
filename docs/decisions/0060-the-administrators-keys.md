@@ -20,7 +20,8 @@ the project vault's generations amended 2026-12-30 (roadmap M5.37) ·
 [0418](0418-every-act-on-its-actor-s-permission-alone.md) (a recovery key's use confirmed by one
 holder of `full`, no independence asked);
 [0349](0349-the-project-ledger.md) (2026-12-27: which fact lives in the
-register and which in the project ledger) ·
+register and which in the project ledger);
+[0452](0452-the-administrator-s-seed-file.md) (the seed file beside the key) ·
 **Superseded in part by:** [0074](0074-the-cryptography-crate.md)
 (2026-12-13, the owner's cryptography standard, Q-410: the administrator's
 and the recovery key's signatures RFC 10073's composite of ML-DSA-87 and
@@ -138,7 +139,9 @@ the vault's was: twelve characters at least, not one or two repeated.
 each -- and a commit in Git's namespace, `git`. A commit is verified as
 Git does: the `gpgsig` header and its continued lines taken out of the
 object are what was signed; the signer must be an administrator the
-project admitted whose key signed on the committer's day.
+project admitted whose key signed on the committer's day. (*Superseded
+2026-12-30:* administrators sign no Git commit; see the amendment at the
+end.)
 
 > **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
 > the coordinator's ruling D-20261225-1325): in a project with a plane,
@@ -340,6 +343,7 @@ before it is signed.
 
 - A person's `id_atomos` signs Git commits with `gpg.format ssh` and
   `ssh-keygen -Y`, and `atomos admin init --sign-commits` sets that up.
+  (*Superseded 2026-12-30:* removed; see the amendment at the end.)
 - Opening the vault costs one scrypt of the key per command, as Argon2id
   cost before.
 - A removed administrator keeps what they could read: `admin remove` lists
@@ -426,3 +430,36 @@ with fewer mistakes than groups of characters, the mistake then located.
 The project's file, its signatures and the vault's recipients are as
 above; only the private half's form and derivation changed, and nothing
 reads the former form ([decision 0082](0082-no-compatibility-before-1-0.md)).
+
+## Amended 2026-12-30 (adminseed, M18.45, Q-491)
+
+Git commit signing is removed. Administrators never use Git (Q-491, the
+owner, 2026-12-16): what they publish, `atomos publish` writes, signs and
+hands over, as signed entries of the project store's ledger (roadmap
+M9.43), and no push hook checks a commit (M9.21 dropped 2026-12-16). So
+`atomos admin init --sign-commits`, the module of atomos-cli that wrote
+Git's signing configuration and re-wrote it on a renewal, the commit check
+`atomos_vault::administrator::Commit`, its fixtures, its fuzz target
+`read_commit` and the oracle tests that had Git sign with the key are gone,
+with no replacement and nothing kept for a project that used them
+([decision 0082](0082-no-compatibility-before-1-0.md)). What this record
+says of a commit's signature above -- the namespace `git`, the `gpgsig`
+header, the committer's day, and that Git's SSH signing reads the key --
+is the record of what was built, and decides nothing any more. The key,
+its admissions and renewals, their namespaces and the vault are as above.
+
+## Amended 2026-12-30 by [decision 0452](0452-the-administrator-s-seed-file.md) (adminseed, M4.19)
+
+Beside the key file lies the administrator's seed file, `<key file>.seed`,
+under the same passphrase: 32 bytes sealed under the vault's Argon2id and
+AES-256-GCM-SIV, from which the composite signing pair, the HPKE pair and
+the SSH login key are made. `atomos admin init` makes it with the key, or
+for a key made before it. A passphrase made now is the standard's
+`Passphrases` row: eleven words proposed, or the person's own of 15
+characters at least, not on the blocklist, as decision 0270 already asked
+of the key's. The entry in the project's file names the seed's public
+keys (`signing`, `recipient`, `login`) beside the key, outside what the
+admission signs, and the register's grants and renewals carry them. The
+key file of this record stays, in its PKCS#8 form, until its last use has
+moved to the seed's keys (M4.18, M4.20); M4.20 removes it with scrypt and
+CBC.

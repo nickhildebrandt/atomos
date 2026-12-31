@@ -3,8 +3,8 @@
 //! A signature as `ssh-keygen -Y sign` armours it (PROTOCOL.sshsig): the
 //! armour, the base64, the blob and each of its strings -- the signer's key,
 //! the namespace, the hash's name and the signature -- then a check of it
-//! over nothing. An admission in the project's file and a commit's
-//! signature are anyone's who commits to it.
+//! over nothing. An admission in the project's file is anyone's who
+//! commits to it.
 //!
 //! Checksums: none.
 

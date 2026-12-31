@@ -76,6 +76,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Error};
+use atomos_cryptography::identity::Public as SeedKeys;
 use atomos_ledger::key::{self, Composite, Verifier};
 use atomos_output::{Output, Summary};
 use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed};
@@ -740,6 +741,7 @@ fn founding(
     let about = (Subject::Administrator, register.key_id(&public));
     let body = Body::Grant {
         person,
+        seeded: seeded_of(project, read, &public)?,
         key: public,
         expires: owner.expires,
         rights: Grants::full(),
@@ -751,6 +753,45 @@ fn founding(
         founding.push(act(&read.name, Kind::Recovery, about, body)?.signed(key)?);
     }
     Ok(founding)
+}
+
+/// The keys the seed of `key`'s holder makes (decision 0452), as the
+/// project's file `read`, at `project`, lists them in the entry of `key`:
+/// what the register's grant binds to the person (R2-2).
+///
+/// # Errors
+///
+/// A file that lists no entry of `key`, or one without the keys its seed
+/// makes -- an entry listed by its key alone -- or with keys that do not
+/// read.
+fn seeded_of(project: &Path, read: &Project, key: &PublicKey) -> Result<SeedKeys, Error> {
+    let display = project.display().to_string();
+    let entry = read
+        .read
+        .administrators
+        .iter()
+        .find(|entry| {
+            atomos_config::schema::administrators::read(&display, entry)
+                .is_ok_and(|record| record.key == *key)
+        })
+        .with_context(|| {
+            format!(
+                "{display} lists no entry of the key {} with the keys its seed makes, which the \
+                 register's grant binds to the person (decision 0452): a person admitted where \
+                 the project keeps a register lists themselves with `atomos admin init` on their \
+                 copy of the project, not by `--key`",
+                key.fingerprint()
+            )
+        })?;
+    atomos_config::schema::administrators::seeded(&display, entry)?.with_context(|| {
+        format!(
+            "{display} lists {} without the keys their seed makes (decision 0452), which the \
+             register's grant binds to them: they run `atomos admin init {}` on their copy of \
+             the project, which lists them with those keys, in place of an entry listed by its \
+             key alone",
+            entry.name.value, entry.name.value
+        )
+    })
 }
 
 /// What the founding acts `founding`, `key`'s -- whose fingerprint is
@@ -1326,6 +1367,8 @@ pub(crate) fn renewed(
         replaces: register.key_id(&old_public),
         person: administrator.person,
         key: new_public.clone(),
+        // The seed is the person's, and a renewal of the key keeps it.
+        seeded: administrator.seeded,
         expires,
         rights: administrator.rights,
     };
@@ -1403,7 +1446,7 @@ pub(crate) fn pended(pending: Option<&Pending>) -> Result<(), Error> {
 fn pending(
     guard: &mut vault::Guard,
     (key, public): (&PrivateKey, &PublicKey),
-    made: impl FnOnce(&Register) -> Option<(Kind, Body)>,
+    made: impl FnOnce(&Register, &Project) -> Result<Option<(Kind, Body)>, Error>,
     output: &Output,
 ) -> Result<Option<Pending>, Error> {
     let project = &guard.project().to_owned();
@@ -1414,7 +1457,7 @@ fn pending(
     let limits = crate::brake::project_limits(project)?;
     let (kept, seed) = writer(guard, &read, key, output)?;
     let register = kept.register();
-    let Some((kind, body)) = made(register) else {
+    let Some((kind, body)) = made(register, &read)? else {
         return Ok(None);
     };
     let about = (Subject::Administrator, register.key_id(public));
@@ -1466,22 +1509,29 @@ pub(crate) fn listing(
         )),
         Change::Scope(..) | Change::Removal(_) => None,
     };
-    let made = |register: &Register| match *change {
-        Change::Grant(public, rights, expires) => person.map(|person| {
-            (
-                Kind::Grant,
-                Body::Grant {
-                    person,
-                    key: public.clone(),
-                    expires,
-                    rights: rights.clone(),
-                },
-            )
-        }),
-        Change::Scope(public, rights) => unremoved(register, public)
-            .filter(|administrator| administrator.rights != *rights)
-            .map(|_| (Kind::Scope, Body::Scope(rights.clone()))),
-        Change::Removal(public) => unremoved(register, public).map(|_| (Kind::Removal, Body::Bare)),
+    let project = guard.project().to_owned();
+    let made = |register: &Register, read: &Project| {
+        Ok(match *change {
+            Change::Grant(public, rights, expires) => match person {
+                Some(person) => Some((
+                    Kind::Grant,
+                    Body::Grant {
+                        person,
+                        key: public.clone(),
+                        seeded: seeded_of(&project, read, public)?,
+                        expires,
+                        rights: rights.clone(),
+                    },
+                )),
+                None => None,
+            },
+            Change::Scope(public, rights) => unremoved(register, public)
+                .filter(|administrator| administrator.rights != *rights)
+                .map(|_| (Kind::Scope, Body::Scope(rights.clone()))),
+            Change::Removal(public) => {
+                unremoved(register, public).map(|_| (Kind::Removal, Body::Bare))
+            }
+        })
     };
     pending(guard, (key, public), made, output)
 }
@@ -1501,7 +1551,8 @@ pub(crate) fn recovering(
     recovery: &PublicKey,
     output: &Output,
 ) -> Result<Option<Pending>, Error> {
-    let made = |_: &Register| Some((Kind::Recovery, Body::Recovery(recovery.clone())));
+    let made =
+        |_: &Register, _: &Project| Ok(Some((Kind::Recovery, Body::Recovery(recovery.clone()))));
     pending(guard, (key, recovery), made, output)
 }
 

@@ -35,7 +35,7 @@
 //! | `admit` | the admission: `identity`, then `name`, `site`, `class` and `owner` where it has them, `role`; where atomos Setup made it, `checkpoint` -- the register's checkpoint it was made against, its size and root (decision 0379 item 16) -- and the device's lines up to its quote ([`crate::device`]); a `key` line for each key bound to it; and last, where Setup made it, its quote's two lines |
 //! | `supersede` | `supersedes` and the identity id it replaces, then the admission |
 //! | `lock`, `unlock`, `revoke`, `lift`, `wipe`, `suspend`, `release`, `removal` | none: the subject is the whole of it |
-//! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, `expires` and the day the key expires on (Q-389), and a `right` line for each right granted |
+//! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, the public halves of the keys their seed makes (decision 0452, R2-2) -- `signing` and the composite signing key's `SubjectPublicKeyInfo` in base64, `recipient` and the HPKE recipient key in base64, `login` and the SSH login key -- `expires` and the day the key expires on (Q-389), and a `right` line for each right granted |
 //! | `renewal` | `replaces` and the identity id of the key it replaces, then the grant's lines: the same person's renewed key, which the replaced key's removal goes with in this one act |
 //! | `recovery` | `key` and the project's recovery key (Q-384), which the register names from its founding and at every replacement |
 //! | `scope` | a `right` line for each right the administrator holds from now |
@@ -48,6 +48,7 @@
 use std::fmt::{self, Write as _};
 
 use atomos_cryptography::base64;
+use atomos_cryptography::identity::Public as Seeded;
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{self, Day, Malformed, PrivateKey, PublicKey, Schemed};
 
@@ -337,6 +338,10 @@ pub enum Body {
         person: Person,
         /// The key.
         key: PublicKey,
+        /// The public halves of the keys the person's seed makes (decision
+        /// 0452): their composite signing key, HPKE recipient key and SSH
+        /// login key -- what the register binds to the person (R2-2).
+        seeded: Seeded,
         /// The day it expires on: it signs until the day before (Q-389).
         expires: Day,
         /// What it holds.
@@ -351,6 +356,8 @@ pub enum Body {
         person: Person,
         /// The new key.
         key: PublicKey,
+        /// The public halves of the keys the person's seed makes.
+        seeded: Seeded,
         /// The day the new key expires on.
         expires: Day,
         /// What it holds.
@@ -417,23 +424,26 @@ impl Act {
             Body::Grant {
                 person,
                 key,
+                seeded,
                 expires,
                 rights,
             } => {
-                let _ = writeln!(text, "person {person}\nkey {key}\nexpires {expires}");
+                let _ = writeln!(text, "person {person}\nkey {key}");
+                seeded_lines(&mut text, seeded);
+                let _ = writeln!(text, "expires {expires}");
                 granted(&mut text, rights);
             }
             Body::Renewal {
                 replaces,
                 person,
                 key,
+                seeded,
                 expires,
                 rights,
             } => {
-                let _ = writeln!(
-                    text,
-                    "replaces {replaces}\nperson {person}\nkey {key}\nexpires {expires}"
-                );
+                let _ = writeln!(text, "replaces {replaces}\nperson {person}\nkey {key}");
+                seeded_lines(&mut text, seeded);
+                let _ = writeln!(text, "expires {expires}");
                 granted(&mut text, rights);
             }
             Body::Recovery(key) => {
@@ -502,6 +512,16 @@ fn admitted(text: &mut String, admission: &Admission, quote: Quote) {
     if let (Some(device), Quote::Written) = (&admission.device, quote) {
         device.quoted(text);
     }
+}
+
+/// The lines of `seeded` in a grant or a renewal: `signing`, `recipient`
+/// and `login`, each in its one writing.
+fn seeded_lines(text: &mut String, seeded: &Seeded) {
+    let [signing, recipient, login] = seeded.written();
+    let _ = writeln!(
+        text,
+        "signing {signing}\nrecipient {recipient}\nlogin {login}"
+    );
 }
 
 /// A grant's `right` lines.
@@ -879,8 +899,9 @@ fn rights(lines: &mut Lines<'_>) -> Result<Grants, Error> {
 }
 
 /// A grant's lines and a renewal's after `replaces`: the person, the key,
-/// the day it expires on, its rights.
-fn granting(lines: &mut Lines<'_>) -> Result<(Person, PublicKey, Day, Grants), Error> {
+/// the public halves of the person's seed's keys, the day it expires on,
+/// its rights.
+fn granting(lines: &mut Lines<'_>) -> Result<Granting, Error> {
     let person = lines.required(
         "person",
         "the person, `person <32 hexadecimal digits>`",
@@ -891,6 +912,29 @@ fn granting(lines: &mut Lines<'_>) -> Result<(Person, PublicKey, Day, Grants), E
         "the administrator's key, `key ssh-ed25519 <base64>`",
         key_of,
     )?;
+    let signing = lines.required(
+        "signing",
+        "the composite signing key, `signing <base64 SubjectPublicKeyInfo>`",
+        |written| atomos_cryptography::signature::PublicKey::read_text(written).ok(),
+    )?;
+    let recipient = lines.required(
+        "recipient",
+        "the HPKE recipient key, `recipient <base64>`",
+        |written| {
+            base64_of(written, atomos_cryptography::hpke::PUBLIC_KEY)
+                .and_then(|bytes| atomos_cryptography::hpke::PublicKey::read(&bytes).ok())
+        },
+    )?;
+    let login = lines.required(
+        "login",
+        "the SSH login key, `login ssh-ed25519 <base64>`",
+        key_of,
+    )?;
+    let seeded = Seeded {
+        signing,
+        recipient,
+        login: *login.raw(),
+    };
     let expires = lines.required(
         "expires",
         "the day the key expires on, `expires <YYYY-MM-DD>`",
@@ -901,7 +945,27 @@ fn granting(lines: &mut Lines<'_>) -> Result<(Person, PublicKey, Day, Grants), E
                 .filter(|day| day.to_string() == written)
         },
     )?;
-    Ok((person, key, expires, rights(lines)?))
+    Ok(Granting {
+        person,
+        key,
+        seeded,
+        expires,
+        rights: rights(lines)?,
+    })
+}
+
+/// What a grant's lines say, and a renewal's after `replaces`.
+struct Granting {
+    /// The person.
+    person: Person,
+    /// The administrator's key.
+    key: PublicKey,
+    /// The public halves of the keys the person's seed makes.
+    seeded: Seeded,
+    /// The day the key expires on.
+    expires: Day,
+    /// What it holds.
+    rights: Grants,
 }
 
 /// The fields of a kind this reader does not know: up to the signatures.
@@ -949,10 +1013,17 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
             admission: admission(lines)?,
         },
         Kind::Grant => {
-            let (person, key, expires, rights) = granting(lines)?;
+            let Granting {
+                person,
+                key,
+                seeded,
+                expires,
+                rights,
+            } = granting(lines)?;
             Body::Grant {
                 person,
                 key,
+                seeded,
                 expires,
                 rights,
             }
@@ -963,11 +1034,18 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
                 "the key it replaces, `replaces <64 hexadecimal digits>`",
                 Id::read,
             )?;
-            let (person, key, expires, rights) = granting(lines)?;
+            let Granting {
+                person,
+                key,
+                seeded,
+                expires,
+                rights,
+            } = granting(lines)?;
             Body::Renewal {
                 replaces,
                 person,
                 key,
+                seeded,
                 expires,
                 rights,
             }

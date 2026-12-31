@@ -88,6 +88,21 @@ fn public_in(keys: &[&Path], file: &str) -> Result<Option<PublicKey>, Error> {
     Ok(None)
 }
 
+/// The public halves of the project's SSH host authorities, the one now
+/// and the one before it in a rotation's transition, beside the project
+/// whose file is `project`: none before a build made one.
+///
+/// # Errors
+///
+/// As [`public_in`].
+pub(crate) fn authorities(project: &Path) -> Result<Vec<PublicKey>, Error> {
+    let keys = crate::material::beside(project);
+    let authority = public_in(&[&keys], SSH_HOST_AUTHORITY_FILE)?;
+    let previous = public_in(&[&keys], SSH_HOST_AUTHORITY_PREVIOUS_FILE)?
+        .filter(|previous| Some(previous) != authority.as_ref());
+    Ok([authority, previous].into_iter().flatten().collect())
+}
+
 /// Seconds since 1970, now.
 fn now() -> u64 {
     std::time::SystemTime::now()
