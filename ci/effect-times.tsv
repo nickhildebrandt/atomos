@@ -7,7 +7,6 @@
 # one makes the parts unequal, never a test left out.
 # kind: data
 # columns:	target	test	seconds
-atomos-cli/qemu	a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way	355.8
 atomos-cli/qemu	a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside	319.2
 atomos-cli/qemu	a_configuration_becomes_a_machine_that_starts	678.8
 atomos-cli/qemu	a_configuration_becomes_a_machine_that_starts_on_the_oldest_processor_atomos_supports	681.3
@@ -127,6 +126,7 @@ atomos-cli/qemu	reproduced::the_same_configuration_built_twice_is_the_same_image
 atomos-cli/qemu	resolving::a_server_behind_somebody_s_router_asks_the_resolvers_it_names_through_its_own	392.3
 atomos-cli/qemu	rollback::a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself	120.7
 atomos-cli/qemu	routed::a_router_serves_its_network_to_a_machine_on_it	1568.9
+atomos-cli/qemu	sampled::a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way	355.8
 atomos-cli/qemu	screen::the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen	135.4
 atomos-cli/qemu	sealed::a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots	525.5
 atomos-cli/qemu	shipping::a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away	200.5
