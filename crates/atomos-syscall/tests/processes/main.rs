@@ -26,6 +26,7 @@
 //! its topic's module, as the crate's modules are.
 
 mod adversarial;
+mod alone;
 mod io;
 mod mount;
 mod net;
@@ -39,8 +40,9 @@ mod time;
 mod wire;
 
 /// Each topic's tests and child parts, as its module lists them.
-const TOPICS: [(&[Test], &[Part]); 11] = [
+const TOPICS: [(&[Test], &[Part]); 12] = [
     (adversarial::TESTS, adversarial::PARTS),
+    (alone::TESTS, alone::PARTS),
     (io::TESTS, io::PARTS),
     (mount::TESTS, mount::PARTS),
     (net::TESTS, net::PARTS),

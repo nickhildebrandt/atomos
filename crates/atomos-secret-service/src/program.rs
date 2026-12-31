@@ -132,14 +132,15 @@ pub enum Error {
     /// The process could not be made undumpable.
     #[error("the provider could not be made undumpable")]
     Undumpable(#[source] std::io::Error),
-    /// A directory of the provider's could not be made the person's.
-    #[error("{} could not be made", path.display())]
+    /// A directory of the provider's is not the person's alone, or could
+    /// not be made so ([`atomos_syscall::fs::alone`]).
+    #[error("the provider's directory {} could not be taken as the person's alone", path.display())]
     Directory {
         /// The directory.
         path: PathBuf,
         /// Why.
         #[source]
-        source: std::io::Error,
+        source: atomos_syscall::fs::NotAlone,
     },
     /// The store's key could not be had.
     #[error("the store's key could not be had")]
@@ -449,12 +450,19 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
     })
 }
 
-/// `directory` made the person's alone.
+/// `directory` the person's alone: made so where it is not there, and
+/// where it is, read and never written ([`atomos_syscall::fs::alone`]) --
+/// the provider starts on a home that takes no write, a full one, as it
+/// needs nothing written to start; and a directory somebody opened to
+/// others, or gave to somebody else, is refused with what differs, never
+/// set back by the provider.
 fn made(directory: &Path) -> Result<(), Error> {
-    store::directory(directory).map_err(|source| Error::Directory {
-        path: directory.to_owned(),
-        source,
-    })
+    atomos_syscall::fs::alone(directory, atomos_syscall::process::geteuid())
+        .map(drop)
+        .map_err(|source| Error::Directory {
+            path: directory.to_owned(),
+            source,
+        })
 }
 
 impl Provider {

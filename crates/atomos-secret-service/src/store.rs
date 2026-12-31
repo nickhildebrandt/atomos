@@ -47,7 +47,6 @@
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::seal;
@@ -565,20 +564,6 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
     })
 }
 
-/// `directory` made where it is not, the person's alone.
-///
-/// # Errors
-///
-/// What the kernel said where it could not be made.
-pub fn directory(directory: &Path) -> Result<(), std::io::Error> {
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)?;
-    // One that was there already is made the person's alone too.
-    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
-}
-
 /// Whether `name` names a collection or an alias: an element of an object
 /// path, `[A-Za-z0-9_]`, one to [`LONGEST_NAME`] bytes long.
 #[must_use]
@@ -776,7 +761,7 @@ mod tests {
 
     use super::{
         APP_SECRET, Collection, Error, FILE, Item, LONGEST_NAME, LONGEST_SEALED, MAGIC, Sealed,
-        Store, app_id, directory, keep, path_name,
+        Store, app_id, keep, path_name,
     };
 
     fn key(byte: u8) -> Key {
@@ -1085,32 +1070,10 @@ mod tests {
     }
 
     #[test]
-    fn the_directory_is_the_person_s_alone_made_or_found() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().expect("a directory");
-        let mode = |place: &std::path::Path| {
-            std::fs::metadata(place)
-                .expect("there")
-                .permissions()
-                .mode()
-                & 0o777
-        };
-        let deeper = dir.path().join("made/deeper");
-        directory(&deeper).expect("made");
-        assert_eq!(mode(&deeper), 0o700);
-        let found = dir.path().join("found");
-        std::fs::create_dir(&found).expect("made");
-        std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o755))
-            .expect("opened to others");
-        directory(&found).expect("taken");
-        assert_eq!(mode(&found), 0o700);
-    }
-
-    #[test]
     fn a_store_is_kept_sealed_and_opens_under_its_key_alone() {
         let dir = tempfile::tempdir().expect("a directory");
         let place = dir.path().join("secrets");
-        directory(&place).expect("made");
+        std::fs::create_dir(&place).expect("made");
         // Nothing kept yet: a person's first.
         let first = Store::open(&place, &key(1), 42).expect("opened");
         assert!(same(&first, &Store::first(42)));

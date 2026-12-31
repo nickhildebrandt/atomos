@@ -782,6 +782,32 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
     nothing_failed_to_start(&plain(&desktop.machine.said()));
 }
 
+/// Verifies: REQ-SECRETS-83, REQ-SECRETS-14. Technique: scenario, boundary.
+/// Oracle: observation.
+///
+/// The boundary: a home that takes no write, held by the file system's own
+/// refusal of a change of mode, the control.
+#[test]
+fn a_person_s_secrets_are_served_from_a_full_home_and_a_change_it_cannot_keep_is_refused() {
+    // secretsroom (realuse-r4, 2026-12-29): ada's home, a dataset of the
+    // machine's pool, filled until a change of mode is refused (ENOSPC);
+    // the Secret Service started anew on it serves the secret kept before,
+    // stays active with nothing restarted, refuses a change it cannot keep
+    // with the reason and says it as an error, and keeps it once room is
+    // made again.
+    use acceptance::full_home::secrets_are_served_from_a_full_home;
+    use acceptance::versions::a_desktop_whose_home_is_a_dataset;
+
+    let at = workspace();
+    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Boot.duration())
+        .plain();
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    secrets_are_served_from_a_full_home(port, (&key, &root));
+}
+
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {

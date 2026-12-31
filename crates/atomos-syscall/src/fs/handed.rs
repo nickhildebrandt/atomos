@@ -27,7 +27,7 @@ use std::path::Path;
 
 use atomos_syscall_process::Errno;
 
-use super::{FileType, Mode, OFlags, fstat, open};
+use super::{FileType, Mode, OFlags, Stat, fstat, open};
 use crate::process::Uid;
 
 /// Why a place handed to a unit is not one to use.
@@ -67,13 +67,10 @@ pub enum Unfit {
 /// [`Unfit`]: where it could not be opened or its status read, or is
 /// another kind or somebody else's.
 pub fn handed(place: &Path, kind: FileType, user: Uid) -> Result<(), Unfit> {
-    let opened =
-        open(place, OFlags::PATH | OFlags::NOFOLLOW, Mode::empty()).map_err(Unfit::Unopened);
-    let opened = match opened {
-        Err(Unfit::Unopened(Errno::NOENT | Errno::NOTDIR)) => return Ok(()),
-        opened => opened?,
+    let status = match object(place) {
+        Err(Errno::NOENT | Errno::NOTDIR) => return Ok(()),
+        status => status.map_err(Unfit::Unopened)?,
     };
-    let status = fstat(&opened).map_err(Unfit::Unopened)?;
     let found = FileType::from_raw_mode(status.st_mode);
     if found != kind {
         return Err(Unfit::Kind {
@@ -88,6 +85,20 @@ pub fn handed(place: &Path, kind: FileType, user: Uid) -> Result<(), Unfit> {
         });
     }
     Ok(())
+}
+
+/// The status of the object at `place` itself, never one a link at its
+/// name leads to: opened `O_PATH | O_NOFOLLOW` -- whatever its mode lets
+/// the process do with it -- and read by `fstat(2)`. The one way a place is
+/// judged by what is there: a handed place ([`handed`]) and a directory a
+/// user keeps to themself ([`super::alone`]).
+///
+/// # Errors
+///
+/// What the kernel answered opening it or reading its status.
+pub(super) fn object(place: &Path) -> Result<Stat, Errno> {
+    let opened = open(place, OFlags::PATH | OFlags::NOFOLLOW, Mode::empty())?;
+    fstat(&opened)
 }
 
 #[cfg(test)]
