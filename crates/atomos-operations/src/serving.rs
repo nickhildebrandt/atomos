@@ -18,8 +18,8 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_event_loop::{EventLoop, Generic, PingSource, PostAction, Readiness, Signals};
 use atomos_journal::message::operations::OPERATIONS_STOPPING;
 use atomos_journal::{Journal, Priority};
-use atomos_peer::Refusal;
 use atomos_peer::unit::{self, Claim, Placement};
+use atomos_peer::{PersonService, Refusal, Roots, Rule};
 use atomos_syscall_process::process::Signal;
 use atomos_systemd_client::unit::{InstalledApp, NotGranted, described};
 use atomos_systemd_client::{manager, service as unit_service};
@@ -30,6 +30,12 @@ use crate::service::{self, Caller, Service};
 
 /// How long a call to the bus may take.
 pub const CALL: Duration = Duration::from_secs(5);
+
+/// Who may call the service, before it judges where the caller runs: any
+/// user's process, held to the person the service serves by the
+/// person's-user bound ([`PersonService`]), so that only the person's own
+/// are judged further.
+const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 
 /// How long the loop waits where no work runs; it waits again after.
 const IDLE: Duration = Duration::from_secs(3600);
@@ -73,13 +79,15 @@ enum Unjudged {
         #[source]
         source: connection::Error,
     },
-    /// The caller runs as another user.
-    #[error("{sender} runs as user {user}, not the service's")]
-    Stranger {
+    /// The person's-user bound refuses the caller: it runs as another user
+    /// than the person the service serves ([`PersonService`]).
+    #[error("{sender} is refused")]
+    Unadmitted {
         /// The caller's name on the bus.
         sender: String,
-        /// The user it runs as.
-        user: u32,
+        /// What the bound said.
+        #[source]
+        source: Refusal,
     },
     /// Where the caller runs could not be read.
     #[error("where {sender} runs could not be read")]
@@ -88,7 +96,7 @@ enum Unjudged {
         sender: String,
         /// What the peer said.
         #[source]
-        source: atomos_peer::Refusal,
+        source: Refusal,
     },
     /// The caller runs in the apps' slice, and as no app.
     #[error("{sender} runs as no app")]
@@ -272,7 +280,8 @@ fn handled<R: Runner>(
 /// describes that unit ([`proven`]), or the
 /// person's own: in a session's scope, as a login's processes
 /// are, or a shell a terminal started ([`unit::is_terminal`]). Every
-/// other place is refused, as is another user's process (fail closed): a
+/// other place is refused, as is another user's process, which the
+/// person's-user bound refuses first ([`PersonService`]; fail closed): a
 /// unit of the person's that runs as no app and in no session -- one
 /// another launcher made, say -- is no person's own program.
 fn judged(
@@ -287,12 +296,15 @@ fn judged(
         Ok(credentials) => credentials,
         Err(source) => return Err(Unjudged::Unsaid { sender, source }),
     };
-    if credentials.uid != uid {
-        return Err(Unjudged::Stranger {
-            sender,
-            user: credentials.uid,
-        });
-    }
+    // The person's-user bound (coretech-r46 B1), admission the one judge of
+    // another user: a rule of the user alone, which opens none of the
+    // machine's places.
+    PersonService::new(uid, &CALLERS)
+        .admitted_pidfd(&credentials.process, credentials.uid, &Roots::machine())
+        .map_err(|source| Unjudged::Unadmitted {
+            sender: sender.clone(),
+            source,
+        })?;
     let placed = unit::grouped(&credentials.process, processes, |group| {
         if group.session(uid).is_some() {
             return Ok(Placed::Session);

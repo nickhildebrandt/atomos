@@ -2378,8 +2378,11 @@ fn answered(
 /// outside the person's manager and sessions, another user, a caller
 /// whose process cannot be read) and breaker (an app's unit by its name
 /// that the person's manager loaded from the person's own files, runs
-/// elsewhere, or has not loaded). Oracle: specification (fail closed;
-/// decision 0274: a grant only from an installed app's own unit).
+/// elsewhere, or has not loaded; the person's-user bound asked of the
+/// person's own user in place of the caller's, which lets another user's
+/// caller on to be judged by its place). Oracle: specification (fail
+/// closed; decision 0274: a grant only from an installed app's own unit;
+/// coretech-r46 B1: admission the one judge of another user).
 #[test]
 fn the_service_answers_the_person_s_apps_and_own_programs_and_no_other() {
     let uid = uid();
@@ -2458,7 +2461,7 @@ fn the_service_answers_the_person_s_apps_and_own_programs_and_no_other() {
             HOST,
             1,
             None,
-            Some(format!("runs as user {uid}, not the service's")),
+            Some("runs as another user, not as the person the service serves".to_owned()),
         ),
         ("", 0, None, Some("could not be read".to_owned())),
     ];
