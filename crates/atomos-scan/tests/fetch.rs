@@ -19,8 +19,15 @@ use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
 use atomos_testkit::published::{Document, Heard, Published, YEARS};
 
 use common::{
-    addresses, client, crates, fixture, gzipped, keeper, packages, published, sha256, tagged, usage,
+    addresses, client, crates, fixture, gzipped, keeper, modules, packages, published, sha256,
+    tagged, usage,
 };
+
+/// The feeds `keeper` takes as `taking` says, for the fixtures' packages,
+/// crates and Go modules.
+fn fed(keeper: &Keeper, taking: &Taking) -> Result<Feeds, Error> {
+    keeper.feeds("Debian:13", &packages(), &crates(), &modules(), taking)
+}
 
 /// What was heard of `path`.
 fn of(heard: &[Heard], path: &str) -> Vec<(bool, u16)> {
@@ -92,9 +99,7 @@ fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
     let keeper = keeper(directory.path(), &published);
-    let feeds = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds");
+    let feeds = fed(&keeper, &Taking::Live).expect("the feeds");
     let names: Vec<&str> = feeds
         .taken
         .iter()
@@ -106,6 +111,7 @@ fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
             "debian-security-tracker",
             "osv-debian-13",
             "osv-crates.io",
+            "osv-go",
             "cisa-kev",
             "first-epss"
         ]
@@ -148,15 +154,14 @@ fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
     for feed in [
         Feed::Tracker,
         Feed::Osv("Debian:13".to_owned()),
+        Feed::Osv("Go".to_owned()),
         Feed::Kev,
         Feed::Epss,
     ] {
         assert!(keeper.latest(&feed).is_some(), "{feed} remembered");
     }
 
-    let again = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds again");
+    let again = fed(&keeper, &Taking::Live).expect("the feeds again");
     assert!(
         again.taken.iter().all(|taken| taken.current),
         "each unchanged"
@@ -221,7 +226,22 @@ fn as_published(feeds: &Feeds, published: &Published) {
             Some("\"osv-crates-1\"")
         )
     );
-    let kev = &feeds.taken[3].kept;
+    // OSV's archive of Go's modules, alike.
+    let go = &feeds.taken[3].kept;
+    let archive = published.document(common::GO).expect("Go's archive");
+    assert_eq!(
+        (
+            go.url.as_str(),
+            go.sha256.as_str(),
+            go.entity_tag.as_deref()
+        ),
+        (
+            published.url(common::GO).as_str(),
+            sha256(&archive.body).as_str(),
+            Some("\"osv-go-1\"")
+        )
+    );
+    let kev = &feeds.taken[4].kept;
     assert!(
         kev.modified
             .as_deref()
@@ -233,7 +253,7 @@ fn as_published(feeds: &Feeds, published: &Published) {
         .document(&scores_of_the_day(published))
         .expect("the day's scores");
     assert_eq!(
-        feeds.taken[4].kept.sha256,
+        feeds.taken[5].kept.sha256,
         sha256(&scores.body),
         "the redirect followed"
     );
@@ -250,7 +270,7 @@ fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
     let keeper = keeper(directory.path(), &published);
     let read = |crates: &BTreeSet<String>| -> Vec<String> {
         keeper
-            .feeds("Debian:13", &packages(), crates, &Taking::Live)
+            .feeds("Debian:13", &packages(), crates, &modules(), &Taking::Live)
             .expect("the feeds")
             .crates
             .into_iter()
@@ -272,6 +292,44 @@ fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
 }
 
 #[test]
+fn osv_s_records_of_the_go_modules_wanted_alone_are_read_and_none_of_none() {
+    // Requirement: the scan reads of OSV's archive of Go the records of the
+    // modules its bills hold, by their paths -- Go's standard library among
+    // them -- through the one reader of OSV's archives (roadmap M4.82).
+    // Technique: the fixtures' archive, read for modules it names records
+    // of, for one it names none of, and for none. Oracle: the fixtures'
+    // records, by the modules they name.
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let read = |modules: &BTreeSet<String>| -> Vec<String> {
+        keeper
+            .feeds("Debian:13", &packages(), &crates(), modules, &Taking::Live)
+            .expect("the feeds")
+            .modules
+            .into_iter()
+            .map(|record| record.id)
+            .collect()
+    };
+    assert_eq!(
+        read(&modules()),
+        ["GO-2026-9001", "GO-2026-9002", "GO-2026-9003"]
+    );
+    assert_eq!(
+        read(&BTreeSet::from(["stdlib".to_owned()])),
+        ["GO-2026-9003"]
+    );
+    assert_eq!(
+        read(&BTreeSet::from([
+            "github.com/k3s-io/containerd/v2".to_owned()
+        ])),
+        Vec::<String>::new(),
+        "a fork's own path, which no record names"
+    );
+    assert_eq!(read(&BTreeSet::new()), Vec::<String>::new());
+}
+
+#[test]
 fn fewer_packages_wanted_are_less_read() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -280,6 +338,7 @@ fn fewer_packages_wanted_are_less_read() {
         .feeds(
             "Debian:13",
             &BTreeSet::from(["dbus".to_owned()]),
+            &BTreeSet::new(),
             &BTreeSet::new(),
             &Taking::Live,
         )
@@ -348,17 +407,13 @@ fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
     let keeper = keeper(directory.path(), &published);
-    let first = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds");
+    let first = fed(&keeper, &Taking::Live).expect("the feeds");
     // The tracker's document, damaged where it is kept.
     let store = Store::open(directory.path()).expect("the store");
     store
         .put(&first.taken[0].kept.sha256, &gzipped(b"{}"))
         .expect("replaced");
-    let again = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds, fetched again");
+    let again = fed(&keeper, &Taking::Live).expect("the feeds, fetched again");
     assert_eq!(again.tracker, first.tracker);
     assert!(!again.taken[0].current);
     assert_eq!(
@@ -374,21 +429,12 @@ fn an_archive_not_as_it_was_kept_is_not_read() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
     let keeper = keeper(directory.path(), &published);
-    let first = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds");
+    let first = fed(&keeper, &Taking::Live).expect("the feeds");
     let store = Store::open(directory.path()).expect("the store");
     store
         .put(&first.taken[1].kept.sha256, b"not the archive")
         .expect("replaced");
-    let damaged = keeper
-        .feeds(
-            "Debian:13",
-            &packages(),
-            &crates(),
-            &Taking::Pinned(kept(&first)),
-        )
-        .expect_err("not as kept");
+    let damaged = fed(&keeper, &Taking::Pinned(kept(&first))).expect_err("not as kept");
     assert!(
         matches!(damaged, Error::Unkept { ref feed, .. } if feed == "osv-debian-13"),
         "{damaged:?}"
@@ -400,9 +446,7 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
     let keeper = keeper(directory.path(), &published);
-    let first = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds");
+    let first = fed(&keeper, &Taking::Live).expect("the feeds");
     published.publish(
         "/kev.json",
         tagged(
@@ -412,20 +456,11 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
             "kev-2",
         ),
     );
-    let latest = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("the feeds, the catalogue changed");
+    let latest = fed(&keeper, &Taking::Live).expect("the feeds, the catalogue changed");
     assert_eq!(latest.catalogue.version, "2");
     let asked = published.heard().len();
 
-    let pinned = keeper
-        .feeds(
-            "Debian:13",
-            &packages(),
-            &crates(),
-            &Taking::Pinned(kept(&first)),
-        )
-        .expect("the feeds, pinned");
+    let pinned = fed(&keeper, &Taking::Pinned(kept(&first))).expect("the feeds, pinned");
     assert_eq!(published.heard().len(), asked, "nothing asked");
     assert_eq!(
         pinned.catalogue.version, "2026.12.11",
@@ -443,7 +478,7 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
     // found unchanged by the second fetch, since then. And so is the moment
     // each is of, whatever a report says of it.
     assert_eq!(pinned.taken[0].confirmed, latest.taken[0].confirmed);
-    assert_eq!(pinned.taken[3].confirmed, first.taken[3].confirmed);
+    assert_eq!(pinned.taken[4].confirmed, first.taken[4].confirmed);
     for (pinned, first) in pinned.taken.iter().zip(&first.taken) {
         assert_eq!(pinned.dated, first.dated, "{}", first.kept.feed);
     }
@@ -451,25 +486,21 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
     for kept in &mut said {
         kept.dated = Some("2099-01-01T00:00:00Z".to_owned());
     }
-    let unsaid = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Pinned(said))
-        .expect("the feeds, a report's dates aside");
+    let unsaid = fed(&keeper, &Taking::Pinned(said)).expect("the feeds, a report's dates aside");
     assert_eq!(kept(&unsaid), kept(&first), "this machine's dates");
 
     let unpinned = keeper.take(
         &Feed::Epss,
-        &Taking::Pinned(vec![first.taken[3].kept.clone()]),
+        &Taking::Pinned(vec![first.taken[4].kept.clone()]),
     );
     assert!(matches!(unpinned, Err(Error::Unpinned { ref feed }) if feed == "first-epss"));
     let refused = |kev: Kept| {
         let mut named = kept(&first);
-        named[3] = kev;
-        keeper
-            .feeds("Debian:13", &packages(), &crates(), &Taking::Pinned(named))
-            .expect_err("not kept")
+        named[4] = kev;
+        fed(&keeper, &Taking::Pinned(named)).expect_err("not kept")
     };
     for digest in ["0".repeat(64), "../x".to_owned(), "AB".repeat(32)] {
-        let mut unknown = first.taken[3].kept.clone();
+        let mut unknown = first.taken[4].kept.clone();
         unknown.sha256 = digest;
         let unkept = refused(unknown);
         assert!(matches!(unkept, Error::Unkept { .. }), "{unkept:?}");
@@ -481,7 +512,7 @@ fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
 
     // A document that is not what its digest says is not taken.
     let store = Store::open(directory.path()).expect("the store");
-    let kev = first.taken[3].kept.clone();
+    let kev = first.taken[4].kept.clone();
     store.put(&kev.sha256, &gzipped(b"{}")).expect("replaced");
     assert!(matches!(refused(kev.clone()), Error::Unkept { .. }));
     store.put(&kev.sha256, b"not gzip").expect("replaced");
@@ -509,11 +540,15 @@ fn each_release_of_one_archive_is_known_of_its_own_moment() {
     let published = published();
     let keeper = keeper(directory.path(), &published);
     let bookworm = keeper
-        .feeds("Debian:12", &packages(), &crates(), &Taking::Live)
+        .feeds(
+            "Debian:12",
+            &packages(),
+            &crates(),
+            &modules(),
+            &Taking::Live,
+        )
         .expect("Debian 12's feeds");
-    let trixie = keeper
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-        .expect("Debian 13's feeds");
+    let trixie = fed(&keeper, &Taking::Live).expect("Debian 13's feeds");
     let (old, new) = (&bookworm.taken[1], &trixie.taken[1]);
     assert_eq!(
         (old.kept.feed.as_str(), new.kept.feed.as_str()),
@@ -550,9 +585,15 @@ fn a_feed_that_says_it_is_of_a_moment_yet_to_come_dates_nothing() {
         ),
     );
     let feeds = keeper(directory.path(), &published)
-        .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
+        .feeds(
+            "Debian:13",
+            &packages(),
+            &crates(),
+            &modules(),
+            &Taking::Live,
+        )
         .expect("the feeds");
-    let kev = &feeds.taken[3];
+    let kev = &feeds.taken[4];
     assert_eq!(kev.kept.feed, "cisa-kev");
     assert!(kev.confirmed.is_some(), "confirmed current, all the same");
     assert_eq!((kev.dated, kev.kept.dated.as_deref()), (None, None));
@@ -837,9 +878,7 @@ fn a_feed_that_does_not_read_is_said_to_by_its_name() {
     let keeper = keeper(directory.path(), &published);
     let unread = |path: &str, document: Document, feed: &str| {
         published.publish(path, document);
-        let refused = keeper
-            .feeds("Debian:13", &packages(), &crates(), &Taking::Live)
-            .expect_err("unread");
+        let refused = fed(&keeper, &Taking::Live).expect_err("unread");
         assert!(
             matches!(refused, Error::Unread { feed: ref named, .. } if named == feed),
             "{refused:?}"

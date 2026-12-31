@@ -179,11 +179,15 @@ pub struct Feeds {
     pub records: Vec<osv::Record>,
     /// OSV's records of `crates.io`, of the crates wanted.
     pub crates: Vec<osv::Record>,
+    /// OSV's records of `Go`, of the modules wanted -- Go's standard library
+    /// among them -- by their paths.
+    pub modules: Vec<osv::Record>,
     /// CISA's catalogue of known exploited vulnerabilities.
     pub catalogue: kev::Catalogue,
     /// FIRST's scores.
     pub scores: epss::Scores,
-    /// Each as it was taken, in the order of [`Feed`].
+    /// Each as it was taken, in the order of [`Feed`]: OSV's of the
+    /// release's ecosystem, then of `crates.io`, then of `Go`.
     pub taken: Vec<Taken>,
 }
 
@@ -548,11 +552,13 @@ impl Keeper {
     /// The tracker and OSV's records of `ecosystem` -- a release's,
     /// `Debian:13`, from OSV's archive of every release's -- each of the
     /// source packages `wanted` alone, OSV's records of `crates.io` of the
-    /// crates `crates` alone, CISA's catalogue and FIRST's scores, taken as
-    /// `taking` says -- the five at once, none waiting for another -- and
-    /// read as they stream from the store, each dated as [`Feed::dating`]
-    /// says. OSV's crates are taken whether or not any is wanted: a scan
-    /// names the same feeds whatever its images hold.
+    /// crates `crates` alone, OSV's records of `Go` of the modules
+    /// `modules` alone, by their paths, CISA's catalogue and FIRST's
+    /// scores, taken as `taking` says -- the six at once, none waiting for
+    /// another -- and read as they stream from the store, each dated as
+    /// [`Feed::dating`] says. OSV's crates and Go's modules are taken
+    /// whether or not any is wanted: a scan names the same feeds whatever
+    /// its images hold.
     ///
     /// # Errors
     ///
@@ -562,10 +568,12 @@ impl Keeper {
         ecosystem: &str,
         wanted: &BTreeSet<String>,
         crates: &BTreeSet<String>,
+        modules: &BTreeSet<String>,
         taking: &Taking,
     ) -> Result<Feeds, Error> {
         let osv = Feed::Osv(ecosystem.to_owned());
         let registry = Feed::Osv(osv::CRATES_IO.to_owned());
+        let go = Feed::Osv(osv::GO.to_owned());
         let records = |feed: &Feed, ecosystem: &str, wanted: &BTreeSet<String>| {
             self.read(feed, taking, |taken| {
                 let records = document::records(
@@ -578,9 +586,10 @@ impl Keeper {
                 Ok((records.records, records.newest))
             })
         };
-        let (tracker, osv, registry, kev, epss) = std::thread::scope(|scope| {
+        let (tracker, osv, registry, go, kev, epss) = std::thread::scope(|scope| {
             let osv = scope.spawn(|| records(&osv, ecosystem, wanted));
             let registry = scope.spawn(|| records(&registry, osv::CRATES_IO, crates));
+            let go = scope.spawn(|| records(&go, osv::GO, modules));
             let kev = scope.spawn(|| {
                 self.read(&Feed::Kev, taking, |taken| {
                     let catalogue =
@@ -617,6 +626,7 @@ impl Keeper {
                 tracker,
                 joined(osv),
                 joined(registry),
+                joined(go),
                 joined(kev),
                 joined(epss),
             )
@@ -625,19 +635,22 @@ impl Keeper {
             (tracker, tracker_taken),
             (records, osv_taken),
             (crates, registry_taken),
+            (modules, go_taken),
             (catalogue, kev_taken),
             (scores, epss_taken),
-        ) = (tracker?, osv?, registry?, kev?, epss?);
+        ) = (tracker?, osv?, registry?, go?, kev?, epss?);
         Ok(Feeds {
             tracker,
             records,
             crates,
+            modules,
             catalogue,
             scores,
             taken: vec![
                 tracker_taken,
                 osv_taken,
                 registry_taken,
+                go_taken,
                 kev_taken,
                 epss_taken,
             ],

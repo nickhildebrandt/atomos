@@ -13,7 +13,7 @@
 mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::download::{Downloads, Entry};
+use atomos_modulekit::download::{Downloads, Entry, Laid};
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::packages::Packages;
 use atomos_modulekit::rootfs::Rootfs;
@@ -155,15 +155,15 @@ fn a_machine_without_a_screen_lays_no_face() {
 struct WithoutTheLicence;
 
 impl Downloads for WithoutTheLicence {
-    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
-        common::sandboxes::Months.downloaded(name)
+    fn downloaded(&self, name: &str, laid: Laid) -> Result<Vec<u8>, Refusal> {
+        common::sandboxes::Months.downloaded(name, laid)
     }
 
-    fn entry(&self, name: &str, entry: &Entry) -> Result<Vec<u8>, Refusal> {
+    fn entry(&self, name: &str, entry: &Entry, laid: Laid) -> Result<Vec<u8>, Refusal> {
         if *entry == LICENCE_TEXT {
             return Err(Refusal(format!("{} is not to be had", entry.name)));
         }
-        common::sandboxes::Months.entry(name, entry)
+        common::sandboxes::Months.entry(name, entry, laid)
     }
 }
 

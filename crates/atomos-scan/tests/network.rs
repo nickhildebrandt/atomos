@@ -54,8 +54,11 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     let wanted = BTreeSet::from(["openssl".to_owned(), "linux".to_owned()]);
     // Crates RustSec and GitHub have long had advisories of.
     let crates = BTreeSet::from(["smallvec".to_owned(), "time".to_owned()]);
+    // Go's standard library and a module of Go's own that Go's database has
+    // long had records of.
+    let modules = BTreeSet::from(["stdlib".to_owned(), "golang.org/x/net".to_owned()]);
     let feeds = keeper
-        .feeds("Debian:13", &wanted, &crates, &Taking::Live)
+        .feeds("Debian:13", &wanted, &crates, &modules, &Taking::Live)
         .expect("the feeds");
     assert!(feeds.tracker.packages.contains_key("openssl"));
     assert!(feeds.records.len() > 100);
@@ -67,6 +70,20 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
         assert!(
             feeds.crates.iter().any(|record| record.id == id),
             "{id} among OSV's records of crates.io"
+        );
+    }
+    for module in &modules {
+        assert!(
+            feeds
+                .modules
+                .iter()
+                .any(|record| record.id.starts_with("GO-")
+                    && record
+                        .affected
+                        .iter()
+                        .any(|affected| affected.package.ecosystem == "Go"
+                            && affected.package.name == *module)),
+            "Go's records of {module} among OSV's records of Go"
         );
     }
     assert!(feeds.catalogue.entries.contains_key("CVE-2021-44228"));

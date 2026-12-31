@@ -55,7 +55,11 @@
 //! ([`atomos_modulekit::download::Entry`]). The archive is a build's cost
 //! alone, fetched once for each version pinned and kept in the build's
 //! store, read from there and never whole into memory, and it never reaches
-//! a machine: what is laid is the face ([`laid`]).
+//! a machine: what is laid is the face ([`laid`]), by the one call that lays
+//! a file of a download, as the step says at the plan
+//! ([`atomos_modulekit::step::Step::laying_entry`]), so that the build's
+//! record and the image's bill name every face and the licence as the file
+//! laid, by its own SHA-256, a file of its release's archive.
 //!
 //! **The order by language** ([`ORDER`], [`order`]) is written once, the
 //! image's one order of faces: the interface's face, the monospace face and
@@ -220,6 +224,10 @@ macro_rules! noto {
                 ),
                 most: $archive_size,
                 sha256: Some($archive_sha256),
+                version: Some($version),
+                purl: None,
+                carried: None,
+                module: None,
             },
             entry: Entry {
                 name: concat!($directory, "/unhinted/", $kind, "/", $file),
@@ -618,6 +626,10 @@ const CJK: Face = Face {
         template: "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip",
         most: 259_440_949,
         sha256: Some("d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd"),
+        version: Some(CJK_RELEASE),
+        purl: None,
+        carried: None,
+        module: None,
     },
     entry: Entry {
         name: "Variable/OTC/NotoSansCJK-VF.otf.ttc",
@@ -715,6 +727,10 @@ const SERIF_CJK: Face = Face {
         template: "https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/02_NotoSerifCJK-OTF-VF.zip",
         most: 224_945_129,
         sha256: Some("7898cfb54156cc0d8a2f2c00d5645c573ff367d03d29085bb495966d99d2529e"),
+        version: Some(SERIF_CJK_RELEASE),
+        purl: None,
+        carried: None,
+        module: None,
     },
     entry: Entry {
         name: "Variable/OTC/NotoSerifCJK-VF.otf.ttc",
@@ -962,6 +978,10 @@ fn entry_input(face: &Face) -> (String, String) {
     )
 }
 
+/// The mode every file the step lays is given: read by all, written by
+/// none but root.
+const MODE: u32 = 0o644;
+
 /// The input that marks the step laying the faces among its module's
 /// ([`lays`]), and what it says there.
 const PART: (&str, &str) = ("part", "faces");
@@ -995,10 +1015,11 @@ pub fn faces_step(module: ModuleId, field: &str, declared: Location, shown: Show
     );
     let step = shown.faces().fold(step, |step, face| {
         let (key, value) = entry_input(face);
-        step.downloading(face.download)
+        step.laying_entry(face.download, face.entry, face.path(), MODE)
             .with(key, value)
             .writes(Place::path(face.path()))
     });
+    let step = step.laying_entry(CJK.download, LICENCE_TEXT, LICENCE, MODE);
     [COPYRIGHT, LICENCE, ORDER]
         .into_iter()
         .map(Place::path)
@@ -1012,9 +1033,10 @@ pub fn lays(step: &Step) -> bool {
 }
 
 /// Do a [`faces_step`]: every face first, and the licence, each its file
-/// out of its release's archive ([`Build::entry`]: the archive held to its
-/// pin, the file found by its name and held to its own); then every file
-/// laid, one way for each.
+/// out of its release's archive, laid where the step says by the one call
+/// that lays a file of a download ([`Build::lay_entry`]: the archive held
+/// to its pin, the file found by its name and held to its own); then the
+/// copyright file and the order.
 ///
 /// # Errors
 ///
@@ -1033,26 +1055,15 @@ pub fn laid(build: &mut Build<'_>, step: &Step) -> Result<(), Error> {
         })?;
     let entries = shown
         .faces()
-        .map(|face| (face.path(), face.download.name, &face.entry))
-        .chain(std::iter::once((
-            LICENCE.to_owned(),
-            LICENCE_ARCHIVE,
-            &LICENCE_TEXT,
-        )));
-    let mut written = Vec::new();
-    for (path, name, entry) in entries {
-        let bytes = build
-            .entry(name, entry)
-            .map_err(|refusal| Error::download(module, name, refusal))?;
-        written.push((path, bytes));
+        .map(|face| (face.download.name, &face.entry))
+        .chain(std::iter::once((LICENCE_ARCHIVE, &LICENCE_TEXT)));
+    for (name, entry) in entries {
+        build.lay_entry(step, name, entry)?;
     }
-    written.push((COPYRIGHT.to_owned(), copyright(shown).into_bytes()));
-    for (path, bytes) in written {
-        build
-            .image
-            .write(&path, &bytes, 0o644)
-            .map_err(|error| Error::tree(module, format!("laying {path} down"), error))?;
-    }
+    build
+        .image
+        .write(COPYRIGHT, copyright(shown).as_bytes(), MODE)
+        .map_err(|error| Error::tree(module, format!("laying {COPYRIGHT} down"), error))?;
     systemfile::install_value(
         build.image,
         &SystemFile {
@@ -1074,9 +1085,9 @@ mod tests {
     use atomos_modulekit::written::Written;
 
     use super::{
-        ARABIC, CJK, DOCUMENT_FACES, EMOJI, FACES, GENERICS, HAN, INTERFACE, LICENCE_ARCHIVE,
-        LICENCE_TEXT, MONOSPACE, ORDER_BECAUSE, SERIF, SHOWS, Shown, copyright, entry_input,
-        faces_step, laid, order, preferences, prepended,
+        ARABIC, CJK, DOCUMENT_FACES, EMOJI, FACES, GENERICS, HAN, INTERFACE, LICENCE,
+        LICENCE_ARCHIVE, LICENCE_TEXT, MONOSPACE, ORDER_BECAUSE, SERIF, SHOWS, Shown, copyright,
+        entry_input, faces_step, laid, order, preferences, prepended,
     };
 
     /// Whether `text` is a SHA-256 as a module pins one.
@@ -1179,11 +1190,31 @@ mod tests {
             let (key, value) = entry_input(face);
             assert_eq!(step.inputs.get(&key), Some(&value), "{key}");
             assert!(value.contains(face.entry.sha256), "{value}");
+            // Laid as the file it is, where the image carries it.
+            let laying = step
+                .laid(face.download.name, Some(&face.entry))
+                .unwrap_or_else(|| panic!("{face:?} is laid"));
+            assert_eq!(
+                (laying.path.as_str(), laying.mode),
+                (face.path().as_str(), 0o644)
+            );
         }
         assert_eq!(downloaded.len(), 24);
         assert_eq!(
             step.inputs.get(&format!("entry.{LICENCE_ARCHIVE}.licence")),
             Some(&format!("LICENSE 4301 {}", LICENCE_TEXT.sha256))
+        );
+        assert_eq!(
+            step.laid(LICENCE_ARCHIVE, Some(&LICENCE_TEXT))
+                .map(|laying| (laying.path.as_str(), laying.mode)),
+            Some((LICENCE, 0o644))
+        );
+        // No archive is laid whole.
+        assert!(
+            step.downloads
+                .iter()
+                .flat_map(|download| &download.layings)
+                .all(|laying| laying.entry.is_some())
         );
     }
 

@@ -799,6 +799,10 @@ mod tests {
             template: "https://example.org/k3s",
             most: 7,
             sha256: Some(Box::leak(release.clone().into_boxed_str())),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let legacy = Asked::Wanted(&wanted);
         assert_eq!(legacy.name(), "k3s");

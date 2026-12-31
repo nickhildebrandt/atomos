@@ -14,10 +14,16 @@
 //!   the lock list pins are held to ([`Wanted::sha256`]), never another
 //!   file at the address. The publisher signs nothing a build could check:
 //!   the pin in this file is what a change of version is reviewed by. It
-//!   unpacks what it carries -- containerd, runc, flannel's plugins -- into
+//!   unpacks what it carries -- its server, runc, flannel's plugins -- into
 //!   its data at its first start, which a dataset of the member's pool
 //!   holds (`atomos_config::project::CLUSTER_DATA`), able to run what is on
-//!   it.
+//!   it. Laid by the one call that lays a download as it is
+//!   (`Build::lay`), it is a component of the image's bill: its release,
+//!   its publisher's package URL ([`PACKAGE`]), and the Go modules its own
+//!   build information names -- of k3s's launcher, which the release
+//!   publishes; what it unpacks at its start, its server among it, is said
+//!   there as carried and not inventoried ([`CARRIED`]) until those
+//!   programs are built from recipes of their own (roadmap M24.74).
 //! - **Its configuration**, `/etc/rancher/k3s/config.yaml` ([`settings`]):
 //!   the member's name and address on the cluster's network, the pods'
 //!   and the services' addresses, flannel's `WireGuard` backend between the
@@ -129,12 +135,38 @@ pub const BINARY_URL: &str = concat!(
     "/k3s"
 );
 
-/// The binary, as its publisher posts it.
-const BINARY: Wanted = Wanted {
+/// Its publisher's package URL, of no version: a release of the GitHub
+/// repository `k3s-io/k3s` (purl-spec's type `github`).
+pub const PACKAGE: &str = "pkg:github/k3s-io/k3s";
+
+/// What the binary carries that no reader of the build opens, as the bill
+/// says it beside it: the programs its data archive holds, which it unpacks
+/// at its first start -- k3s's server, which links containerd, Kubernetes
+/// and etcd, runc, the containerd shim and the CNI plugins among them --
+/// until each is built from a recipe of its own, with its record (roadmap
+/// M24.74). The binary published is k3s's launcher (`cmd/k3s`): its own
+/// build information, which the bill lists, names the few modules the
+/// launcher links, and none of the server's (read of v1.37.4+k3s1,
+/// 2026-12-30).
+pub const CARRIED: &str = "the programs its data archive holds and it unpacks at its first start \
+     (k3s's server, which links containerd, Kubernetes and etcd; runc, the containerd shim and \
+     the CNI plugins): carried, not inventoried (M24.74)";
+
+/// The Go module k3s's binary is built as, its main module, which its
+/// build information names of no version (`(devel)`): the bill names it at
+/// [`VERSION`], so that the scan holds k3s itself to Go's records.
+pub const MODULE: &str = "github.com/k3s-io/k3s";
+
+/// The binary, as its publisher posts it, laid at [`PATH`].
+pub const BINARY: Wanted = Wanted {
     name: BINARY_NAME,
     template: BINARY_URL,
     most: SIZE,
     sha256: Some(SHA256),
+    version: Some(VERSION),
+    purl: Some(PACKAGE),
+    carried: Some(CARRIED),
+    module: Some(MODULE),
 };
 
 /// Where it is in the image.
@@ -268,7 +300,7 @@ impl Legacy for K3s {
         .with(FOUNDER, (cluster.founder() == name).to_string())
         .with(OTHERS, others.join(" "))
         .with(OBJECTS, cluster.objects.as_str())
-        .downloading(BINARY);
+        .laying(BINARY, PATH, 0o755);
         if let Some(address) = config.pods_resolver() {
             // Where the network's own resolver file binds the address: its
             // DNS served here (roadmap M3.172).
@@ -319,13 +351,7 @@ impl Legacy for K3s {
         let others: Vec<&str> = input(OTHERS)?.split_whitespace().collect();
         let objects = input(OBJECTS)?;
 
-        let binary = build
-            .downloaded(BINARY.name)
-            .map_err(|refusal| Error::download(ID, BINARY.name, refusal))?;
-        build
-            .image
-            .write(PATH, &binary, 0o755)
-            .map_err(|error| Error::tree(ID, format!("laying {PATH} down"), error))?;
+        build.lay(step, BINARY.name)?;
 
         for (path, contents, because) in files(
             (name, network, address),
@@ -1043,6 +1069,18 @@ mod tests {
         assert_eq!(
             BINARY.template,
             format!("https://github.com/k3s-io/k3s/releases/download/{VERSION}/k3s")
+        );
+        // Named in the bill as the release of its publisher's repository it
+        // is (REQ-SEC-281), and what it carries unread said there.
+        assert_eq!(
+            (BINARY.version, BINARY.purl),
+            (Some(VERSION), Some("pkg:github/k3s-io/k3s"))
+        );
+        assert!(
+            BINARY
+                .carried
+                .is_some_and(|carried| carried.contains("runc")
+                    && carried.ends_with("carried, not inventoried (M24.74)"))
         );
     }
 

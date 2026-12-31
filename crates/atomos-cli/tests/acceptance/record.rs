@@ -278,6 +278,7 @@ pub(crate) fn feeds_kept(
             &scanning::ecosystem(one),
             &scanning::packages(one),
             &scanning::crates(one),
+            &scanning::modules(one),
             &Taking::Live,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
