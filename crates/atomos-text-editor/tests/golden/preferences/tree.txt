@@ -204,7 +204,7 @@ Dialog AtomosTextEditorPreferences [named]
                                                   Generic GtkBox
                                                     Generic GtkBox
                                                       Label GtkLabel "_Restore Session" [named]
-                                                      Label GtkLabel "Return to your previous session when Text Editor is started" [named]
+                                                      Label GtkLabel "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open" [named]
                                                     Generic GtkBox
                                                       Switch GtkSwitch [named] [described]
                                                         None GtkImage

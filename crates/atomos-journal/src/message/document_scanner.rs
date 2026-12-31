@@ -49,16 +49,36 @@ messages! {
         name: "document-scanner-draft-not-kept",
         subject: "The Document Scanner's draft could not be kept",
         explanation: "The Document Scanner keeps the pages of a document not \
-                      saved as a draft, in \
-                      ~/.local/state/atomos-document-scanner/draft, so that \
-                      they outlive the program, and removes it once the \
+                      saved as a draft, in its store of unsaved work, \
+                      ~/.local/state/atomos/document-scanner/drafts, so \
+                      that they outlive the program, and ends it once the \
                       document is saved or discarded. The draft could not \
-                      be written or removed, for the reason the entry says: \
+                      be written or ended, or what a stopped write left \
+                      could not be swept, for the reason the entry says: \
                       the pages are held only while the program runs, or a \
                       draft no longer needed stays until the next change \
                       replaces it.",
-        remedy: "See whether ~/.local/state/atomos-document-scanner may be \
+        remedy: "See whether ~/.local/state/atomos/document-scanner may be \
                  written and its disk has room, and save the document.",
+        finding: None,
+    };
+
+    /// The person has no state directory: the scanned pages are kept
+    /// nowhere.
+    DOCUMENT_SCANNER_DRAFT_UNPLACED = Message {
+        id: 0x669c_67f5_1af9_4aeb_8cf7_b65d_2be4_76de,
+        name: "document-scanner-draft-unplaced",
+        subject: "The Document Scanner keeps no draft",
+        explanation: "The Document Scanner keeps the pages of a document not \
+                      saved in its store of unsaved work, in the person's \
+                      state directory ($XDG_STATE_HOME, else \
+                      ~/.local/state). It could not be placed there, for \
+                      the reason the entry says: the program runs, and its \
+                      window says that the scanned pages are not kept until \
+                      they are saved, and why.",
+        remedy: "Give the person a home directory, or set XDG_STATE_HOME to \
+                 a directory they may write, and start the Document Scanner \
+                 again.",
         finding: None,
     };
 
@@ -69,7 +89,7 @@ messages! {
         subject: "The Document Scanner's draft could not be read back",
         explanation: "The Document Scanner reads back, as it starts, the \
                       draft of the document a run before it did not save, \
-                      from ~/.local/state/atomos-document-scanner/draft. It \
+                      from ~/.local/state/atomos/document-scanner/drafts. It \
                       could not be read, for the reason the entry says: the \
                       window starts empty, and the draft is left alone until \
                       the next change replaces it.",

@@ -131,6 +131,9 @@ pub struct Window {
     /// pages are being saved after the answer: a close requested meanwhile
     /// is that one already.
     pub(super) answering: Cell<bool>,
+    /// Whether the window, the last of a kept session, had the session
+    /// written as ended before it goes: it closes now.
+    pub(super) written: Cell<bool>,
     /// The pointer's watch that reveals the header bar in fullscreen.
     pub(super) fullscreen_motion: OnceCell<gtk::EventControllerMotion>,
 }
@@ -210,8 +213,7 @@ impl WindowImpl for Window {
     fn close_request(&self) -> glib::Propagation {
         let window = self.obj();
         if self.closing.get() {
-            window.closed();
-            return self.parent_close_request();
+            return self.closed_or_kept();
         }
         if self.answering.get() {
             return glib::Propagation::Stop;
@@ -220,8 +222,7 @@ impl WindowImpl for Window {
             window.close_after_asking();
             return glib::Propagation::Stop;
         }
-        window.closed();
-        self.parent_close_request()
+        self.closed_or_kept()
     }
 }
 
@@ -229,6 +230,18 @@ impl ApplicationWindowImpl for Window {}
 impl AdwApplicationWindowImpl for Window {}
 
 impl Window {
+    /// The window goes -- or, where it is the last of a kept session, stays
+    /// while the session is written first, and goes once it is kept
+    /// ([`super::Window::writes_before_closing`]).
+    fn closed_or_kept(&self) -> glib::Propagation {
+        let window = self.obj();
+        if window.writes_before_closing() {
+            return glib::Propagation::Stop;
+        }
+        window.closed();
+        self.parent_close_request()
+    }
+
     /// The open popover.
     pub(super) fn open_popover(&self) -> &OpenPopover {
         self.open_popover.get_or_init(glib::Object::new)

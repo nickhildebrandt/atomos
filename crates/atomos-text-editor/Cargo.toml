@@ -47,6 +47,11 @@ adw = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# Where the person's state lies, the store of unsaved work's place.
+atomos-directories = { workspace = true }
+# The one store of unsaved work of every app: each document's draft
+# (D-20261224-1434-7).
+atomos-drafts = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one way of filling a translated message's placeholders,

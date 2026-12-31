@@ -33,9 +33,6 @@ use crate::page_settings::PageSettings;
 pub use panel::{OPEN_FOLDER_FAILED, Panel};
 pub use statistics::{DELAY, Statistics, counted};
 
-/// What the name of a document without a file reads.
-pub const NO_NAME: &str = "\u{2014}";
-
 /// The line ends, in the order the panel lists them.
 pub const NEWLINES: [sourceview5::NewlineType; 3] = [
     sourceview5::NewlineType::Lf,

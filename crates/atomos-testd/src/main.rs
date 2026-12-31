@@ -73,6 +73,7 @@ mod devices;
 mod dhcp;
 mod disc;
 mod dns;
+mod draft_writes;
 mod early;
 mod enforced;
 mod evidence;
@@ -642,6 +643,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // A desktop's rest traced by the kernel, its wakeups and frames
         // (roadmap M22.456).
         Some("trace-rest") => rest_trace::trace_rest(rest, &mut std::io::stdout()),
+        // How long an app's draft takes to be kept, for a measurement
+        // (measurement 0494).
+        Some("draft-writes") => draft_writes::draft_writes(rest),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -1982,6 +1986,7 @@ mod tests {
             "horizon",
             "read-cost",
             "trace-rest",
+            "draft-writes",
             "serve-scanners",
             "ask-scanner",
             "weighed",

@@ -113,11 +113,8 @@ msgstr "Zaho_dit změny a znovu načíst"
 msgid "Save a _Copy"
 msgstr "Uložit _kopii"
 
-msgid "Document Restored"
-msgstr "Obnovený dokument"
-
-msgid "Unsaved document has been restored."
-msgstr "Neuložený dokument byl obnoven."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Ulo_žit jako"
@@ -125,12 +122,6 @@ msgstr "Ulo_žit jako"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Zavřít"
-
-msgid "Draft Changes Restored"
-msgstr "Obnovený koncept"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Neuložené změny v dokumentu byly obnoveny."
 
 msgid "_Discard"
 msgstr "Za_hodit"
@@ -226,8 +217,8 @@ msgstr "Ukládat dokumenty, které mají soubor, dvě sekundy po každé změně
 msgid "_Restore Session"
 msgstr "O_bnovovat sezení"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Při spuštění Textového editoru se vrátit k předchozímu sezení"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Vy_mazat historii"
@@ -267,9 +258,6 @@ msgstr "Znaků, bez mezer"
 
 msgid "All Characters"
 msgstr "Všech znaků"
-
-msgid "Remove"
-msgstr "Odebrat"
 
 msgid "Replace"
 msgstr "nahradit"
@@ -574,6 +562,10 @@ msgstr "Zhruba před rokem"
 msgid "An hour ago"
 msgstr "Před hodinou"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Vymazat historii souborů?"
 
@@ -585,6 +577,13 @@ msgstr "Šlo načíst jen zčásti a už neexistuje: uloží se jen načtená č
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Nelze spustit „%s“"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -622,8 +621,15 @@ msgstr "Zvýrazňování je kvůli velmi dlouhým řádkům tohoto dokumentu vyp
 msgid "Highlighting is off for this large document"
 msgstr "Zvýrazňování je pro tento velký dokument vypnuto"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Právě teď"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -638,6 +644,9 @@ msgstr "Nový dokument"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Následující stránka"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Otevřené dokumenty obsahují neuložené změny. Ty, které neuložíte, budou nenávratně ztraceny."
@@ -672,6 +681,12 @@ msgstr "Náhled tisku"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Nastavení tisku nebylo uchováno"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Výchozí přiblížení"
@@ -736,9 +751,6 @@ msgstr "Neuložené změny v „%s“ nelze uchovat: %s"
 msgid "There are unsaved documents"
 msgstr "Jsou zde neuložené dokumenty"
 
-msgid "This action cannot be undone"
-msgstr "Tuto akci nelze vrátit zpět"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "dnes"
@@ -782,6 +794,9 @@ msgstr "_Zrušit"
 
 msgid "_Clear All"
 msgstr "Vymazat _vše"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "Zahodit _vše"

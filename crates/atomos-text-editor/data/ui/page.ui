@@ -286,7 +286,7 @@
                           <class name="info-bar"/>
                         </style>
                         <accessibility>
-                          <property name="label" translatable="yes">Document Restored</property>
+                          <property name="label" translatable="yes">Draft Restored</property>
                         </accessibility>
                         <child>
                           <object class="GtkBox">
@@ -294,7 +294,7 @@
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label" translatable="yes">Document Restored</property>
+                                <property name="label" translatable="yes">Draft Restored</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="wrap-mode">word-char</property>
@@ -304,8 +304,9 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkLabel">
-                                <property name="label" translatable="yes">Unsaved document has been restored.</property>
+                              <!-- When the draft was last changed: set in
+                                   code (Page::update_info_bar). -->
+                              <object class="GtkLabel" id="restored_draft_said">
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="wrap-mode">word-char</property>
@@ -371,7 +372,7 @@
                           <class name="info-bar"/>
                         </style>
                         <accessibility>
-                          <property name="label" translatable="yes">Draft Changes Restored</property>
+                          <property name="label" translatable="yes">Draft Restored</property>
                         </accessibility>
                         <child>
                           <object class="GtkBox">
@@ -379,7 +380,7 @@
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label" translatable="yes">Draft Changes Restored</property>
+                                <property name="label" translatable="yes">Draft Restored</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="wrap-mode">word-char</property>
@@ -389,8 +390,9 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkLabel">
-                                <property name="label" translatable="yes">Unsaved changes to the document have been restored.</property>
+                              <!-- When the draft's changes were last made:
+                                   set in code (Page::update_info_bar). -->
+                              <object class="GtkLabel" id="restored_file_said">
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="wrap-mode">word-char</property>

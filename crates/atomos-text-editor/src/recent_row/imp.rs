@@ -28,6 +28,9 @@ pub struct RecentRow {
     /// The directory the document is in.
     #[template_child]
     pub(super) subtitle: TemplateChild<gtk::Inscription>,
+    /// The button that forgets the document, or deletes its draft.
+    #[template_child]
+    pub(super) remove: TemplateChild<gtk::Button>,
     /// The recent document the row shows.
     #[property(get, set = Self::set_item, explicit_notify, nullable)]
     pub(super) item: RefCell<Option<Recent>>,
@@ -63,6 +66,7 @@ impl ObjectImpl for RecentRow {
     fn constructed(&self) {
         self.parent_constructed();
         atomos_desktop_kit::motion::instant(&self.stack);
+        self.obj().name_removal();
     }
 
     fn dispose(&self) {
@@ -75,7 +79,8 @@ impl WidgetImpl for RecentRow {}
 impl BinImpl for RecentRow {}
 
 impl RecentRow {
-    /// Shows `item`, and highlights the search in it.
+    /// Shows `item`, highlights the search in it, and names what its
+    /// button does to it.
     fn set_item(&self, item: Option<Recent>) {
         if *self.item.borrow() == item {
             return;
@@ -89,6 +94,7 @@ impl RecentRow {
         let row = self.obj();
         row.notify_item();
         row.highlight();
+        row.name_removal();
     }
 
     /// Sets the search whose matches are highlighted.

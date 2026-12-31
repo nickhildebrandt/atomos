@@ -87,10 +87,40 @@ pub const DISCARD_CHANGES_TO: Message = Message::new("Discard Changes to \u{201c
 pub const DISCARD_LOSES: Message = Message::new("Unsaved changes will be permanently lost.");
 /// The question before the history of recent documents is cleared.
 pub const CLEAR_HISTORY: Message = Message::new("Clear File History?");
-/// What clearing the history does.
-pub const CLEAR_HISTORY_FINAL: Message = Message::new("This action cannot be undone");
+/// What clearing the history clears, and what it keeps (new in the port:
+/// upstream said only that it cannot be undone).
+pub const CLEAR_HISTORY_KEEPS: Message =
+    Message::new("Recent files are removed from the list. Drafts are kept.");
 /// Clearing the history.
 pub const CLEAR_ALL: Label = Label::new("_Clear All");
+/// The question before a draft is deleted, `%s` its title (new in the
+/// port: upstream deleted a draft taken off the list without asking).
+pub const DELETE_DRAFT_ASKED: Message = Message::new("Delete \u{201c}%s\u{201d}?");
+/// What deleting a draft loses (new in the port).
+pub const DRAFT_TEXT_LOST: Message = Message::new("Its text is lost.");
+/// Deleting a draft, the answer to [`DELETE_DRAFT_ASKED`] (new in the
+/// port).
+pub const DELETE_DRAFT: Label = Label::new("_Delete Draft");
+/// The tooltip and the name of a recent file's remove button, which
+/// takes the file off the list (new in the port: upstream said "Remove").
+pub const REMOVE_FROM_LIST: Label = Label::new("Remove From List");
+/// The tooltip and the name of a draft's remove button, which asks
+/// [`DELETE_DRAFT_ASKED`] (new in the port: upstream said "Remove").
+pub const DELETE_DRAFT_FROM_LIST: Label = Label::new("Delete Draft");
+
+/// What the bar of a restored draft says, `%s` when it was last changed,
+/// in the person's zone (new in the port: upstream said "Unsaved document
+/// has been restored.").
+pub const RESTORED_DRAFT_CHANGED: Message = Message::new("Last changed %s. Not saved yet.");
+/// What the bar of a file's restored draft says, `%s` when its changes
+/// were last made (new in the port: upstream said "Unsaved changes to the
+/// document have been restored.").
+pub const RESTORED_CHANGES_FROM: Message =
+    Message::new("Changes from %s, not saved to the file yet.");
+/// What a draft's properties say in place of a file's name (new in the
+/// port: upstream showed a dash, and the location "Draft" with a folder
+/// to open).
+pub const NOT_SAVED_YET: Message = Message::new("Not saved yet");
 
 /// The zoom buttons' tooltips and names.
 pub const ZOOM_IN: Label = Label::new("Zoom In");
@@ -417,11 +447,14 @@ pub mod shortcuts {
 /// translations, whose catalogues end it in no ellipsis in any language
 /// (the desktop's rulebook, R23.6); the shortcuts' names are
 /// [`crate::application::PROGRAM`]'s.
-pub const LABELS: [Label; 9] = [
+pub const LABELS: [Label; 12] = [
     ABOUT,
     CLOSE,
     CANCEL,
     CLEAR_ALL,
+    DELETE_DRAFT,
+    DELETE_DRAFT_FROM_LIST,
+    REMOVE_FROM_LIST,
     DISCARD,
     DISCARD_ALL,
     SAVE,
@@ -461,8 +494,16 @@ pub fn all() -> Vec<Message> {
         DISCARD_CHANGES_TO,
         DISCARD_LOSES,
         CLEAR_HISTORY,
-        CLEAR_HISTORY_FINAL,
+        CLEAR_HISTORY_KEEPS,
         CLEAR_ALL.message(),
+        DELETE_DRAFT_ASKED,
+        DRAFT_TEXT_LOST,
+        DELETE_DRAFT.message(),
+        REMOVE_FROM_LIST.message(),
+        DELETE_DRAFT_FROM_LIST.message(),
+        RESTORED_DRAFT_CHANGED,
+        RESTORED_CHANGES_FROM,
+        NOT_SAVED_YET,
         ZOOM_IN.message(),
         ZOOM_IN_NAME,
         ZOOM_OUT.message(),
@@ -548,7 +589,7 @@ pub fn note(message: Message) -> Option<&'static str> {
         WINDOW_TITLE => Some(
             "translators: the first %s is replaced with the title, the second %s is replaced with the subtitle",
         ),
-        SAVE_CHANGES_TO | DISCARD_CHANGES_TO => {
+        SAVE_CHANGES_TO | DISCARD_CHANGES_TO | DELETE_DRAFT_ASKED => {
             Some("translators: %s is replaced with the document title")
         }
         DRAFT_TITLED => Some("translators: %s is replaced with the title of the draft"),
@@ -559,6 +600,12 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("translators: %s is what an app offers to do with a file, such as Open in Console")
         }
         YEARS_AGO => Some("translators: %u is the number of years"),
+        RESTORED_DRAFT_CHANGED => Some(
+            "translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them",
+        ),
+        RESTORED_CHANGES_FROM => Some(
+            "translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them",
+        ),
         DRAFT_UNKEPT => Some(
             "translators: the first %s is replaced with the document title, the second %s with why its changes could not be written",
         ),

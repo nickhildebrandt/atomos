@@ -62,14 +62,7 @@ Window AtomosTextEditorWindow [named]
                                                                   Generic GtkBox
                                                                     Generic GtkBox
                                                                       Label GtkLabel "File Name" [named]
-                                                                      Label GtkLabel "\u{2014}" [named]
-                                                                ListItem AdwActionRow [named] [described]
-                                                                  Generic GtkBox
-                                                                    Generic GtkBox
-                                                                      Label GtkLabel "Location" [named]
-                                                                      Label GtkLabel "Draft" [named]
-                                                                    Generic GtkBox
-                                                                      Presentation GtkImage
+                                                                      Label GtkLabel "Not saved yet" [named]
                                                                 ListItem AdwActionRow [named] [described]
                                                                   Generic GtkBox
                                                                     Generic GtkBox

@@ -12,6 +12,8 @@
 //! Each test keeps a session of its own under a scratch directory, joined to
 //! the application, so that the process's own session is left as it was.
 
+#[path = "restoring/closing.rs"]
+mod closing;
 #[path = "restoring/opening.rs"]
 mod opening;
 #[path = "restoring/session_file.rs"]
@@ -41,7 +43,7 @@ use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
 use atomos_text_editor::page::Page;
 use atomos_text_editor::recent::Recent;
-use atomos_text_editor::session::{REFUSED_FILE_NAME, Session, WRITE_PAUSE};
+use atomos_text_editor::session::{REFUSED_FILE_NAME, WRITE_PAUSE};
 use atomos_text_editor::settings::{SCHEMA, keys};
 use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{
@@ -52,15 +54,16 @@ use sourceview5::prelude::*;
 use self::session_file::{
     BROKEN, FILE_DRAFT, FIRST_DRAFT, LISTED_DRAFT, MISSING_DRAFT, NOTHING_DRAFT, ORPHAN_DRAFT,
     OTHER_DRAFT, PAGE_DRAFT, SECOND_DRAFT, UNUSED_DRAFT, draft, kept_page, kept_window,
-    position_at, read_state, uri, write_state, written_file,
+    offered_at_its_last_change, position_at, read_state, uri, write_state, written_file,
 };
 use self::shown::{
     listed_file, listed_recents, mark_at, newest, of_draft, page_of_file, pages, pages_said,
     read_file,
 };
 use super::{
-    activate, drained, fresh_settings, half_read, of_type, read_begun, registered, respond,
-    revealed_banners, said, scratch, text_of, until,
+    DraftAt, activate, draft_at, draft_held, draft_string, draft_text, drafts_of, drained,
+    fresh_settings, half_read, of_type, read_begun, registered, respond, revealed_banners, said,
+    scratch, seeded, store_held, text_of, until,
 };
 
 /// The tests of this part.
@@ -162,6 +165,7 @@ pub(super) fn restoring_tests() -> Vec<Test> {
     ]
     .into_iter()
     .chain(reading_tests())
+    .chain(closing::failing_tests())
     .chain(opening::opening_tests())
     .collect()
 }
@@ -232,7 +236,7 @@ fn cleared() {
 /// application, kept and restoring pages as asked; no other window open.
 pub(super) fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
     cleared();
-    let session = Session::new(&gio::Settings::new(SCHEMA.word()), directory);
+    let session = super::session_under(&gio::Settings::new(SCHEMA.word()), directory);
     session.set_application(&registered());
     session.set_kept(kept);
     session.set_restore_pages(restore_pages);
@@ -288,17 +292,18 @@ fn session_alert(window: &Window) -> (adw::AlertDialog, String, String) {
     (dialog, heading, body)
 }
 
-/// Waits for the journal's entry of a quit's session write that failed:
-/// the quit says it as an error, and the session's writes while it runs as
-/// warnings, so that the next error said is the quit's, however many of
-/// those came before or after it.
+/// Waits for the journal's entry of a session write that failed `when`,
+/// "the program quit" or "its last window closed": that write says it as
+/// an error, and the session's writes while it runs as warnings, so that
+/// the next error said is its own, however many of those came before or
+/// after it.
 #[track_caller]
-fn unwritten_at_quit() {
+fn session_unwritten(when: &str) {
     let unwritten = journal::awaited(Sought::Priority(Priority::Error));
     assert!(
         unwritten
             .text
-            .starts_with("the session could not be written as the program quit: "),
+            .starts_with(&format!("the session could not be written as {when}: ")),
         "{}",
         unwritten.text
     );
@@ -308,22 +313,21 @@ fn unwritten_at_quit() {
 /// the files under `scratch`, the session under `kept`; the paths of the
 /// two files that open.
 fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(kept);
     let first = scratch.join("first.txt");
     let second = scratch.join("second.txt");
     let missing = scratch.join("missing.txt");
     written_file(&first, b"one\ntwo\nthree\n");
     written_file(&second, b"second\nline\n");
-    written_file(&drafts.join(PAGE_DRAFT), b"draft page\n");
-    written_file(&drafts.join(LISTED_DRAFT), b"listed\n");
-    written_file(&drafts.join(UNUSED_DRAFT), b"unused\n");
+    seeded(&drafts, PAGE_DRAFT, b"draft page\n");
+    seeded(&drafts, LISTED_DRAFT, b"listed\n");
+    seeded(&drafts, UNUSED_DRAFT, b"unused\n");
     written_file(&drafts.join("stray"), b"stray\n");
+    // What a write cut short left: a file under the store's own name.
     written_file(
-        &drafts.join(format!(
-            "{}{:016x}",
-            atomos_text_editor_model::session::DRAFT_STAGING,
-            0xc07_u64
-        )),
+        &drafts
+            .join(PAGE_DRAFT)
+            .join(format!("{}c07", atomos_drafts::STAGING)),
         b"cut short\n",
     );
     let mut chosen = kept_page(Some(&first), FIRST_DRAFT, position_at(1, 2), true);
@@ -386,12 +390,12 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
 /// A session file of three windows, the one in front first: a start opens
 /// it last; each page whose file is there or that has a draft opens with its
 /// cursor, encoding and language, the shown one raised; a window left
-/// without pages gets a new document; the drafts no one names are deleted,
-/// and the listed ones offered; a window closing leaves the session.
+/// without pages gets a new document; the drafts are kept, the listed ones
+/// and the one no one names offered; a window closing leaves the session.
 fn restored() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let (first, second) = restorable(scratch.path(), &kept);
     let windows = own(&kept, true, true);
     windows.activate();
@@ -451,15 +455,12 @@ fn restored() {
         (0, 6),
         "the end of its line"
     );
-    // The drafts no one names are gone; the others stay.
-    assert!(!drafts.join(UNUSED_DRAFT).exists());
+    // Every draft stays, the one no one names offered; what a write cut
+    // short left is gone.
     assert!(
         !drafts
-            .join(format!(
-                "{}{:016x}",
-                atomos_text_editor_model::session::DRAFT_STAGING,
-                0xc07_u64
-            ))
+            .join(PAGE_DRAFT)
+            .join(format!("{}c07", atomos_drafts::STAGING))
             .exists(),
         "a write cut short stays"
     );
@@ -467,15 +468,17 @@ fn restored() {
         drafts.join("stray").exists(),
         "a file of no draft's name is deleted"
     );
-    assert!(drafts.join(LISTED_DRAFT).exists());
-    assert!(drafts.join(PAGE_DRAFT).exists());
+    for id in [UNUSED_DRAFT, LISTED_DRAFT, PAGE_DRAFT] {
+        assert!(draft_held(&drafts, id), "{id} is gone");
+    }
     let offered = listed_recents(&windows);
-    assert_eq!(offered.len(), 1);
-    assert!(offered.iter().all(|recent| {
+    assert_eq!(offered.len(), 2);
+    assert!(offered.iter().any(|recent| {
         recent.draft_id().as_deref() == Some(LISTED_DRAFT)
             && recent.title() == "Listed"
             && recent.is_modified()
     }));
+    assert!(offered_at_its_last_change(&drafts, &offered, UNUSED_DRAFT));
     // A window closing is written out of the session.
     for page in front.pages() {
         page.document().set_modified(false);
@@ -534,10 +537,10 @@ fn refused() {
     ] {
         let scratch = scratch();
         let kept = scratch.path().join("kept");
-        let drafts = kept.join(model::DRAFTS_DIRECTORY);
+        let drafts = drafts_of(&kept);
         let file = kept.join(model::FILE_NAME);
         let aside = kept.join(REFUSED_FILE_NAME);
-        written_file(&drafts.join(ORPHAN_DRAFT), b"orphan\n");
+        seeded(&drafts, ORPHAN_DRAFT, b"orphan\n");
         written_file(&drafts.join("stray"), b"stray\n");
         written_file(&aside, b"refused before\n");
         make(&file);
@@ -555,7 +558,7 @@ fn refused() {
             read_state(&kept).is_some()
         });
         assert_eq!(fingerprint(&aside), made, "the refused file is set aside");
-        assert!(drafts.join(ORPHAN_DRAFT).exists() && drafts.join("stray").exists());
+        assert!(draft_held(&drafts, ORPHAN_DRAFT) && drafts.join("stray").exists());
         let offered = listed_recents(&windows);
         let [orphan] = offered.as_slice() else {
             panic!("{} entries are offered", offered.len());
@@ -577,21 +580,14 @@ fn refused() {
     let kept = scratch.path().join("kept");
     let file = kept.join(model::FILE_NAME);
     written_file(&kept.join(REFUSED_FILE_NAME).join("inside"), b"x");
-    written_file(
-        &kept.join(model::DRAFTS_DIRECTORY).join(ORPHAN_DRAFT),
-        b"orphan\n",
-    );
+    seeded(&drafts_of(&kept), ORPHAN_DRAFT, b"orphan\n");
     broken(&file);
     let windows = own(&kept, true, true);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     assert_eq!(std::fs::read(&file).ok().as_deref(), Some(BROKEN));
     assert!(kept.join(REFUSED_FILE_NAME).join("inside").exists());
-    assert!(
-        kept.join(model::DRAFTS_DIRECTORY)
-            .join(ORPHAN_DRAFT)
-            .exists()
-    );
+    assert!(draft_held(&drafts_of(&kept), ORPHAN_DRAFT));
     assert_eq!(listed_recents(&windows).len(), 1, "the draft is offered");
     ran_for(WRITE_PAUSE * 3 / 2);
     assert_eq!(
@@ -734,7 +730,7 @@ fn not_kept() {
         std::fs::read(scratch.path().join(model::FILE_NAME)).ok(),
         before
     );
-    assert!(!scratch.path().join(model::DRAFTS_DIRECTORY).exists());
+    assert!(!drafts_of(scratch.path()).exists());
     session_ended(&windows);
     fresh_settings();
 }
@@ -895,10 +891,7 @@ fn opened_from_command_line() {
     written_file(&first, b"alpha\nbeta\n");
     written_file(&second, b"bee\n");
     written_file(&latin, b"caf\xe9\n");
-    written_file(
-        &kept.join(model::DRAFTS_DIRECTORY).join(FILE_DRAFT),
-        b"draft of b\n",
-    );
+    seeded(&drafts_of(&kept), FILE_DRAFT, b"draft of b\n");
     write_remembered(&kept, &first, &second);
     let windows = own(&kept, true, false);
     windows.activate();
@@ -1015,13 +1008,13 @@ fn failed_load_no_draft() {
         .unwrap_or_else(|| panic!("no page"))
         .document();
     let good = read_file(&windows, &readable).unwrap_or_else(|| panic!("no page"));
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     failed.insert_at_cursor("typed");
     good.insert_at_cursor("typed");
-    until("the good draft", || drafts.join(good.draft_id()).exists());
+    until("the good draft", || draft_held(&drafts, &good.draft_id()));
     ran_for(WRITE_PAUSE / 2);
     assert!(
-        !drafts.join(failed.draft_id()).exists(),
+        !draft_held(&drafts, &failed.draft_id()),
         "a failed load's draft was written"
     );
     windows.quit();
@@ -1029,7 +1022,7 @@ fn failed_load_no_draft() {
         read_state(&kept).is_some_and(|state| state.shutdown)
     });
     assert!(
-        !drafts.join(failed.draft_id()).exists(),
+        !draft_held(&drafts, &failed.draft_id()),
         "a failed load's draft was written at quit"
     );
     session_ended(&windows);
@@ -1042,10 +1035,10 @@ fn failed_load_no_draft() {
 fn recent_opened() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let recent_file = scratch.path().join("recent.txt");
     written_file(&recent_file, b"recent\n");
-    written_file(&drafts.join(LISTED_DRAFT), b"remembered text\n");
+    seeded(&drafts, LISTED_DRAFT, b"remembered text\n");
     let mut state = State {
         shutdown: true,
         ..State::default()
@@ -1104,9 +1097,9 @@ fn recent_opened() {
     let document = of_draft(&windows, "not-a-draft").unwrap_or_else(|| panic!("no page"));
     read_through(&document);
     document.insert_at_cursor("odd");
-    until("its draft written", || drafts.join("not-a-draft").exists());
+    until("its draft written", || draft_held(&drafts, "not-a-draft"));
     document.set_text("");
-    until("its draft deleted", || !drafts.join("not-a-draft").exists());
+    until("its draft deleted", || !draft_held(&drafts, "not-a-draft"));
     assert!(
         listed_recents(&windows)
             .iter()
@@ -1124,7 +1117,7 @@ fn reopened_and_remembered() {
     quick_drafts();
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let first = scratch.path().join("first.txt");
     let second = scratch.path().join("second.txt");
     written_file(&first, b"first\n");
@@ -1147,11 +1140,11 @@ fn reopened_and_remembered() {
     let staying = page_of(&second).document();
     staying.insert_at_cursor("y");
     until("the staying draft", || {
-        drafts.join(staying.draft_id()).exists()
+        draft_held(&drafts, &staying.draft_id())
     });
     ran_for(WRITE_PAUSE / 2);
     assert!(
-        !drafts.join(closing.draft_id()).exists(),
+        !draft_held(&drafts, &closing.draft_id()),
         "a closed page's draft was written"
     );
     closing.set_modified(false);
@@ -1249,7 +1242,7 @@ fn quit() {
         })
     });
     assert_eq!(
-        std::fs::read_to_string(kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id())).ok(),
+        draft_string(&drafts_of(&kept), &document.draft_id()),
         Some("quit text\n".to_owned())
     );
     ran_for(WRITE_PAUSE * 5 / 2);
@@ -1279,7 +1272,7 @@ fn quit_waits_for_draft() {
     until("the session started", || windows.list().len() == 1);
     let document = super::page(&newest(&windows)).document();
     document.insert_at_cursor("first");
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let draft = draft_at(&drafts_of(&kept), &document.draft_id());
     glib::spawn_future_local({
         let document = document.clone();
         async move {
@@ -1298,7 +1291,7 @@ fn quit_waits_for_draft() {
         read_state(&kept).is_some_and(|state| state.shutdown)
     });
     assert_eq!(
-        std::fs::read_to_string(&draft).ok().as_deref(),
+        draft.string().as_deref(),
         Some("first second\n"),
         "the program quit before the draft held the text"
     );
@@ -1321,7 +1314,7 @@ fn undone_to_file() {
     until("the file open", || read_file(&windows, &path).is_some());
     let document = read_file(&windows, &path).unwrap_or_else(|| panic!("no page"));
     let id = document.draft_id();
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(&id);
+    let draft = draft_at(&drafts_of(&kept), &id);
     let listed = || {
         read_state(&kept)
             .is_some_and(|state| state.drafts.iter().any(|listed| listed.id.as_str() == id))
@@ -1345,7 +1338,7 @@ fn undone_to_file() {
 /// windows, the document, its draft's file, and whether a session file
 /// lists the draft. The auto-save delay is the shortest; its timer for the
 /// undo is pending.
-fn undone_and_drafted(kept: &Path, path: &Path) -> (Windows, Document, PathBuf) {
+fn undone_and_drafted(kept: &Path, path: &Path) -> (Windows, Document, DraftAt) {
     quick_drafts();
     written_file(path, b"saved\n");
     let windows = own(kept, true, false);
@@ -1354,7 +1347,7 @@ fn undone_and_drafted(kept: &Path, path: &Path) -> (Windows, Document, PathBuf) 
     windows.open(&newest(&windows), &gio::File::for_path(path), None);
     until("the file open", || read_file(&windows, path).is_some());
     let document = read_file(&windows, path).unwrap_or_else(|| panic!("no page"));
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let draft = draft_at(&drafts_of(kept), &document.draft_id());
     // Told once the write has ended: an undo while it runs would have it
     // write once more, which deletes the draft itself.
     let told = Rc::new(Cell::new(false));
@@ -1552,7 +1545,7 @@ fn autosave_waits_for_reading() {
     fresh_settings();
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let [reread, other] = ["reread.txt", "other.txt"].map(|name| scratch.path().join(name));
     written_file(&reread, b"reread\n");
     written_file(&other, b"other\n");
@@ -1575,12 +1568,12 @@ fn autosave_waits_for_reading() {
     let writer = half_read(&reading);
     written.insert_at_cursor("typed ");
     until("the other draft", || {
-        drafts.join(written.draft_id()).exists()
+        draft_held(&drafts, &written.draft_id())
     });
     ran_for(WRITE_PAUSE / 2);
     assert!(reading.loading(), "the read ended before its input did");
     assert!(
-        !drafts.join(reading.draft_id()).exists(),
+        !draft_held(&drafts, &reading.draft_id()),
         "a draft was written while the text was read"
     );
     drop(writer);
@@ -1741,7 +1734,7 @@ fn full_draft_list() {
     let window = newest(&windows);
     let document = super::page(&window).document();
     document.insert_at_cursor("unlisted");
-    let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let written = draft_at(&drafts_of(&kept), &document.draft_id());
     until("the draft written", || written.exists());
     let unlisted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
     assert_eq!(unlisted.priority, Priority::Warning);
@@ -1763,9 +1756,9 @@ fn full_draft_list() {
     // The first session said its unlisted draft each time it stashed it.
     journal::passed_over();
     let refused = scratch.path().join("refused");
-    let drafts = refused.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&refused);
     for _ in 0..=model::MOST_DRAFTS {
-        written_file(&drafts.join(glib::uuid_string_random().as_str()), b"x\n");
+        seeded(&drafts, glib::uuid_string_random().as_str(), b"x\n");
     }
     broken(&refused.join(model::FILE_NAME));
     let windows = own(&refused, true, false);
@@ -1779,14 +1772,15 @@ fn full_draft_list() {
     assert!(
         unoffered
             .text
-            .starts_with("1 drafts of a refused session are not offered: "),
+            .starts_with("1 drafts no session names are not offered: "),
         "{}",
         unoffered.text
     );
     assert_eq!(
-        std::fs::read_dir(&drafts)
+        atomos_drafts::Store::in_directory(drafts)
+            .listed()
             .unwrap_or_else(|error| panic!("{}", said(&error)))
-            .count(),
+            .len(),
         model::MOST_DRAFTS + 1,
         "a draft past the list was deleted"
     );
@@ -1829,10 +1823,12 @@ fn listed_once_room() {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let document = super::page(&window).document();
     document.insert_at_cursor("unlisted");
-    let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let written = draft_at(&drafts_of(&kept), &document.draft_id());
     until("the draft written", || written.exists());
     assert!(!lists_draft(read_state(&kept).as_ref(), &document));
-    windows.session().forget(&ids[0]);
+    windows
+        .session()
+        .delete_draft(&ids[0], atomos_drafts::Confirmation::given());
     document.insert_at_cursor(" now");
     until("the draft listed", || {
         lists_draft(read_state(&kept).as_ref(), &document)
@@ -1857,9 +1853,9 @@ fn listed_once_room() {
 fn half_read_at_quit() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(PAGE_DRAFT);
+    let draft = draft_at(&drafts_of(&kept), PAGE_DRAFT);
     let whole = b"the person's whole text\n".to_vec();
-    written_file(&draft, &whole);
+    draft.write(&whole);
     let state = State {
         windows: vec![kept_window(
             true,
@@ -1882,7 +1878,7 @@ fn half_read_at_quit() {
         read_state(&kept).is_some_and(|state| state.shutdown)
     });
     assert!(
-        std::fs::read(&draft).ok() == Some(whole),
+        draft.text() == Some(whole),
         "the draft was written over while the text was read"
     );
     assert!(
@@ -1905,7 +1901,7 @@ fn draft_kept_while_reading() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
     let whole = b"the person's whole text\n".to_vec();
-    written_file(&drafts.join(PAGE_DRAFT), &whole);
+    seeded(&drafts, PAGE_DRAFT, &whole);
     let reading = Document::restored(&drafts, PAGE_DRAFT, None, None);
     let restoring = reading.clone();
     completed("the draft read", async move { restoring.load(None).await })
@@ -1917,14 +1913,14 @@ fn draft_kept_while_reading() {
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
-        std::fs::read(drafts.join(PAGE_DRAFT)).ok() == Some(whole),
+        draft_text(&drafts, PAGE_DRAFT) == Some(whole),
         "the draft was written over while its document was read"
     );
     drop(writer);
     until("the read ended", || !reading.busy());
     // Its read failed: its file a folder, and no draft of its own read.
     let failed = failed_read(&drafts, &scratch.path().join("a-folder"));
-    written_file(&drafts.join(OTHER_DRAFT), b"the person's text\n");
+    seeded(&drafts, OTHER_DRAFT, b"the person's text\n");
     // Unmodified and empty, a file's document would have its draft
     // deleted: not after its read failed.
     let discarded = Rc::new(Cell::new(0));
@@ -1949,7 +1945,7 @@ fn draft_kept_while_reading() {
         "the draft was discarded after a failed read"
     );
     assert!(
-        drafts.join(OTHER_DRAFT).exists(),
+        draft_held(&drafts, OTHER_DRAFT),
         "the draft was deleted after a failed read"
     );
     failed.insert_at_cursor("changed");
@@ -1959,7 +1955,7 @@ fn draft_kept_while_reading() {
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
-        std::fs::read(drafts.join(OTHER_DRAFT)).ok().as_deref(),
+        draft_text(&drafts, OTHER_DRAFT).as_deref(),
         Some(b"the person's text\n".as_slice()),
         "the draft was written over after a failed read"
     );
@@ -2011,9 +2007,11 @@ fn standard_input_drafted() {
         gio::MemoryInputStream::from_bytes(&glib::Bytes::from_static(b"from standard input\n"));
     windows.command(&[], true, Some(input.upcast()));
     let document = page_with_text(&windows, "from standard input");
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let draft = draft_at(&drafts_of(&kept), &document.draft_id());
     until("the draft of standard input", || {
-        std::fs::read_to_string(&draft).is_ok_and(|text| text == "from standard input\n")
+        draft
+            .string()
+            .is_some_and(|text| text == "from standard input\n")
     });
     session_ended(&windows);
     fresh_settings();
@@ -2040,7 +2038,7 @@ fn typed_while_reading() {
         "",
         "a person's edit went in while the text was read"
     );
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let draft = draft_at(&drafts_of(&kept), &document.draft_id());
     assert!(
         !draft.exists(),
         "a draft was written while the text was read"
@@ -2049,7 +2047,7 @@ fn typed_while_reading() {
     until("the read ended", || !document.busy());
     let read = "half\n".repeat(4096);
     until("the draft of the text read", || {
-        std::fs::read_to_string(&draft).is_ok_and(|text| text == read)
+        draft.string().is_some_and(|text| text == read)
     });
     assert!(!text_of(&document).contains("typed"));
     session_ended(&windows);
@@ -2071,7 +2069,7 @@ fn typed_into_nothing() {
     quick_drafts();
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let missing = scratch.path().join("not-yet.txt");
     let windows = own(&kept, true, false);
     windows.activate();
@@ -2083,9 +2081,9 @@ fn typed_into_nothing() {
         assert!(document.loading(), "the edit fell after the read");
         until("the read ended", || !document.busy());
         assert!(document.is_modified(), "the text typed is not modified");
-        let draft = drafts.join(document.draft_id());
+        let draft = draft_at(&drafts, &document.draft_id());
         until("the draft with the text typed", || {
-            std::fs::read_to_string(&draft).is_ok_and(|text| text == "typed\n")
+            draft.string().is_some_and(|text| text == "typed\n")
         });
     };
     windows.open_recent(&window, &Recent::draft(NOTHING_DRAFT, "Gone"));
@@ -2123,7 +2121,7 @@ fn remnant_kept() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let path = scratch.path().join("gone.txt");
     std::fs::create_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let windows = own(&kept, true, false);
@@ -2143,9 +2141,9 @@ fn remnant_kept() {
     });
     assert!(document.remnant(), "the part read is no remnant");
     assert!(document.is_modified(), "the part read is not modified");
-    let file = drafts.join(document.draft_id());
+    let file = draft_at(&drafts, &document.draft_id());
     until("the draft with the part read", || {
-        std::fs::read_to_string(&file).is_ok_and(|text| text == "the part read\n")
+        file.string().is_some_and(|text| text == "the part read\n")
     });
     let id = draft(&document.draft_id());
     until("the draft listed as a remnant's", || {
@@ -2157,7 +2155,7 @@ fn remnant_kept() {
     // edit is drafted, and the file stays gone.
     document.insert_at_cursor("!");
     until("the draft with the edit", || {
-        std::fs::read_to_string(&file).is_ok_and(|text| text.contains('!'))
+        file.string().is_some_and(|text| text.contains('!'))
     });
     ran_for(WRITE_PAUSE * 2);
     assert!(!path.exists(), "the remnant was saved by itself");
@@ -2209,10 +2207,7 @@ fn remnant_restored() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
     let gone = scratch.path().join("gone.txt");
-    written_file(
-        &kept.join(model::DRAFTS_DIRECTORY).join(PAGE_DRAFT),
-        b"the part read\n",
-    );
+    seeded(&drafts_of(&kept), PAGE_DRAFT, b"the part read\n");
     let mut state = State {
         shutdown: true,
         windows: vec![kept_window(
@@ -2266,9 +2261,10 @@ fn remnant_restored() {
 }
 
 /// A read begun as a draft is written -- by a handler of the write's
-/// `save` signal, the read going on while the draft's folder is made --
-/// writes no draft: the text it reads in is no draft, and its end asks for
-/// the draft due then.
+/// `save` signal, the read going on while the store writes -- has nothing
+/// of the text it reads in drafted by that write: the draft holds the text
+/// as it was when the write took it, and the read's end asks for the draft
+/// due then.
 fn read_begun_while_drafting() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
@@ -2290,10 +2286,11 @@ fn read_begun_while_drafting() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     document.disconnect(handler);
     assert!(writer.borrow().is_some(), "no read began");
-    let written = std::fs::read_to_string(drafts.join(document.draft_id())).ok();
-    assert!(
-        written.is_none(),
-        "a draft was written though a read began: {written:?}"
+    let written = draft_string(&drafts, &document.draft_id());
+    assert_eq!(
+        written.as_deref(),
+        Some("the person's text\n"),
+        "the draft holds other than the text the write took"
     );
     drop(writer.take());
     until("the read ended", || !document.busy());
@@ -2307,8 +2304,8 @@ fn failed_saved_elsewhere() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
     let failed = failed_read(&drafts, &scratch.path().join("a-folder"));
-    let draft = drafts.join(OTHER_DRAFT);
-    written_file(&draft, b"the person's whole text\n");
+    let draft = draft_at(&drafts, OTHER_DRAFT);
+    draft.write(b"the person's whole text\n");
     failed.set_text("the text held");
     let elsewhere = scratch.path().join("elsewhere.txt");
     let saving = failed.clone();
@@ -2323,7 +2320,7 @@ fn failed_saved_elsewhere() {
     );
     assert!(!failed.is_modified());
     assert_eq!(
-        std::fs::read(&draft).ok().as_deref(),
+        draft.text().as_deref(),
         Some(b"the person's whole text\n".as_slice()),
         "the draft was deleted by the save elsewhere"
     );
@@ -2344,9 +2341,9 @@ fn second_read_refused() {
     until("the session started", || windows.list().len() == 1);
     let page = super::page(&newest(&windows));
     let document = page.document();
-    let draft = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
+    let draft = draft_at(&drafts_of(&kept), &document.draft_id());
     let whole = b"the person's whole text\n".to_vec();
-    written_file(&draft, &whole);
+    draft.write(&whole);
     let restoring = document.clone();
     completed("the draft read", async move { restoring.load(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2430,7 +2427,7 @@ fn second_read_refused() {
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
-        std::fs::read(&draft).ok() == Some(whole),
+        draft.text() == Some(whole),
         "the draft was written over while its document was read"
     );
     drop(writer);
@@ -2440,22 +2437,21 @@ fn second_read_refused() {
 }
 
 /// An empty page without a file read again -- by Retry here, as the
-/// administrator alike -- from a draft not in yet is kept in the session
-/// written at quit, as a restored page being read is.
+/// administrator alike -- whose draft is not in yet, the store held by
+/// another meanwhile, is kept in the session written at quit, as a
+/// restored page being read is.
 fn read_again_at_quit() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let windows = own(&kept, true, false);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     let page = super::page(&newest(&windows));
     let document = page.document();
     assert_eq!(document.char_count(), 0);
-    std::fs::create_dir_all(&drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
-    // A pipe: reading it waits until it is written.
-    let pipe = drafts.join(document.draft_id());
-    made_fifo(&pipe);
+    // The store held: reading the draft waits until it is let go.
+    let held = store_held(&drafts);
     page.activate_action("page.retry", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the read begun", || document.loading());
@@ -2472,26 +2468,23 @@ fn read_again_at_quit() {
             .any(|page| page.draft.as_str() == id)),
         "the page being read again was left out"
     );
-    handed_over(&pipe, b"late text\n");
-    // GtkSourceView reads no pipe as a document: the read ends, as failed.
+    drop(held);
     until("the read ended", || !document.busy());
     session_ended(&windows);
 }
 
-/// A page whose draft is still being read -- its text not in it yet -- is
-/// kept in the session written at quit.
+/// A restored page still being read -- its text not in it yet -- is kept
+/// in the session written at quit.
 fn still_reading() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
-    std::fs::create_dir_all(&drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
-    // A pipe: reading it waits until it is written.
-    let pipe = drafts.join(PAGE_DRAFT);
+    // A pipe as the page's file: reading it waits until it is written.
+    let pipe = scratch.path().join("pipe");
     made_fifo(&pipe);
     let state = State {
         windows: vec![kept_window(
             true,
-            vec![kept_page(None, PAGE_DRAFT, position_at(0, 0), true)],
+            vec![kept_page(Some(&pipe), PAGE_DRAFT, position_at(0, 0), true)],
         )],
         ..State::default()
     };
@@ -2526,9 +2519,8 @@ fn still_reading() {
 /// it is discarded, and in the journal. Quitting a session whose directory
 /// cannot be made, or whose file cannot be written, says so in an alert,
 /// translated, with why, after each draft that cannot be written either,
-/// and in the journal as an error; the window stays, and its closing tries
-/// once more; without a window, nothing is shown, and the journal alone
-/// says it.
+/// and in the journal as an error; the window stays; without a window,
+/// nothing is shown, and the journal alone says it.
 fn unsaved_at_quit() {
     quick_drafts();
     let scratch = scratch();
@@ -2555,7 +2547,7 @@ fn unsaved_at_quit() {
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
-    unwritten_at_quit();
+    session_unwritten("the program quit");
     let (drafted, directory) = body
         .split_once("\n\n")
         .unwrap_or_else(|| panic!("the draft and the session are not both said: {body}"));
@@ -2565,7 +2557,7 @@ fn unsaved_at_quit() {
     drained();
     assert_eq!(windows.list().len(), 1, "the program ended unsaved");
     document.set_modified(false);
-    document.discard_draft();
+    document.discard_draft(atomos_drafts::Ending::Superseded(document.newer()));
     until("the banner hidden", || {
         banner().is_some_and(|banner| !banner.is_revealed())
     });
@@ -2578,29 +2570,11 @@ fn unsaved_at_quit() {
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     let window = newest(&windows);
-    // The started session is written a write's pause after its start: the
-    // directory takes the place of that file once it is there, so that the
-    // quit's write is the one refused. A directory made at the start found
-    // the file there wherever the main loop came to it a pause late (the
-    // flakes stage's row 7, 2026-12-24). Made beside it and swapped with it
-    // in one step, so that no moment leaves the name empty for a write
-    // still on its way to take; the session file is then removed by the
-    // name it was swapped to.
-    until("the started session written", || {
-        read_state(&kept).is_some()
-    });
-    let beside = kept.join("taking-the-session-s-place");
-    written_file(&beside.join("inside"), b"x");
-    atomos_syscall_process::replacement::exchanged(
-        atomos_syscall_process::replacement::Name::path(&beside),
-        atomos_syscall_process::replacement::Name::path(&kept.join(model::FILE_NAME)),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::remove_file(&beside).unwrap_or_else(|error| panic!("{}", said(&error)));
+    session_blocked(&kept);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
-    unwritten_at_quit();
+    session_unwritten("the program quit");
     // The system's own words for the replacement the session tried.
     let refusal = atomos_syscall_process::replacement::replace(
         &kept.join(model::FILE_NAME),
@@ -2616,14 +2590,16 @@ fn unsaved_at_quit() {
     dialog.close();
     drained();
     assert_eq!(windows.list().len(), 1, "the program ended unsaved");
+    // Once the session can be written again, the window closes.
+    std::fs::remove_dir_all(kept.join(model::FILE_NAME))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.close();
     until("the window closed", || windows.list().is_empty());
-    ran_for(WRITE_PAUSE * 3 / 10);
-    assert!(kept.join(model::FILE_NAME).join("inside").exists());
     // Without a window, a quit that cannot write says it to the journal
     // alone, and opens none.
+    session_blocked(&kept);
     windows.quit();
-    unwritten_at_quit();
+    session_unwritten("the program quit");
     ran_for(WRITE_PAUSE * 3 / 10);
     assert!(registered().windows().is_empty(), "a quit opened a window");
     assert!(kept.join(model::FILE_NAME).join("inside").exists());
@@ -2631,13 +2607,39 @@ fn unsaved_at_quit() {
     fresh_settings();
 }
 
-/// Forgetting a draft deletes it; a key of nothing forgets nothing;
-/// clearing the history leaves nothing to clear.
+/// The started session of `kept`, once written, has a folder with a file
+/// in it take the session file's place, so that the next write of the
+/// session is refused. The started session is written a write's pause
+/// after its start: the folder takes the place of that file once it is
+/// there, so that the write looked at is the one refused. A folder made at
+/// the start found the file there wherever the main loop came to it a
+/// pause late (the flakes stage's row 7, 2026-12-24). Made beside it and
+/// swapped with it in one step, so that no moment leaves the name empty
+/// for a write still on its way to take; the session file is then removed
+/// by the name it was swapped to.
+fn session_blocked(kept: &Path) {
+    until("the started session written", || read_state(kept).is_some());
+    let beside = kept.join("taking-the-session-s-place");
+    written_file(&beside.join("inside"), b"x");
+    atomos_syscall_process::replacement::exchanged(
+        atomos_syscall_process::replacement::Name::path(&beside),
+        atomos_syscall_process::replacement::Name::path(&kept.join(model::FILE_NAME)),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::remove_file(&beside).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Forgetting an entry and deleting a draft are two calls: forgetting a
+/// draft's entry keeps it, and only deleting it as the person agreed takes
+/// it away -- not while a page holds it; a file's draft is named by its
+/// file; a key of nothing forgets and deletes nothing; clearing the
+/// history leaves nothing to clear.
 fn history_forgotten() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
-    written_file(&drafts.join(LISTED_DRAFT), b"forgotten\n");
+    let drafts = drafts_of(&kept);
+    seeded(&drafts, LISTED_DRAFT, b"forgotten\n");
+    seeded(&drafts, OTHER_DRAFT, b"a file's\n");
     let mut state = State {
         shutdown: true,
         ..State::default()
@@ -2659,16 +2661,70 @@ fn history_forgotten() {
             remnant: false,
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file_s = uri(&scratch.path().join("z.txt"));
+    state
+        .drafts
+        .stash(Draft {
+            id: draft(OTHER_DRAFT),
+            title: None,
+            uri: Some(file_s.clone()),
+            stashed: 400,
+            remnant: false,
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     write_state(&kept, &state);
     let windows = own(&kept, true, false);
     windows.activate();
     until("the session started", || {
-        windows.list().len() == 1 && listed_recents(&windows).len() == 3
+        windows.list().len() == 1 && listed_recents(&windows).len() == 4
     });
     assert!(windows.session().can_clear_history());
     windows.session().forget(LISTED_DRAFT);
-    until("the draft forgotten", || {
-        !drafts.join(LISTED_DRAFT).exists() && listed_recents(&windows).len() == 2
+    drained();
+    assert!(
+        draft_held(&drafts, LISTED_DRAFT) && listed_recents(&windows).len() == 4,
+        "forgetting an entry deleted its draft"
+    );
+    // Opened meanwhile, the draft is its page's: deleting it does nothing.
+    let window = newest(&windows);
+    windows.open_recent(&window, &Recent::draft(LISTED_DRAFT, "Forgotten"));
+    let document = of_draft(&windows, LISTED_DRAFT).unwrap_or_else(|| panic!("no page"));
+    read_through(&document);
+    windows
+        .session()
+        .delete_draft(LISTED_DRAFT, atomos_drafts::Confirmation::given());
+    drained();
+    assert!(
+        draft_held(&drafts, LISTED_DRAFT),
+        "the draft of an open page was deleted"
+    );
+    document.set_modified(false);
+    let page = pages(&windows)
+        .into_iter()
+        .find(|page| page.document() == document)
+        .unwrap_or_else(|| panic!("no page"));
+    close(&window, &page);
+    windows
+        .session()
+        .delete_draft(LISTED_DRAFT, atomos_drafts::Confirmation::given());
+    until("the draft deleted", || {
+        !draft_held(&drafts, LISTED_DRAFT) && listed_recents(&windows).len() == 3
+    });
+    // A file's draft with no title of its own is asked about by its file's
+    // name, and deleted by its file's key; a key of no draft deletes
+    // nothing.
+    assert_eq!(
+        windows.session().draft_of(file_s.as_str()),
+        Some((draft(OTHER_DRAFT), "z.txt".to_owned()))
+    );
+    windows
+        .session()
+        .delete_draft("nothing", atomos_drafts::Confirmation::given());
+    windows
+        .session()
+        .delete_draft(file_s.as_str(), atomos_drafts::Confirmation::given());
+    until("the file's draft deleted", || {
+        !draft_held(&drafts, OTHER_DRAFT) && listed_recents(&windows).len() == 2
     });
     windows.session().forget("nothing");
     assert_eq!(
@@ -2764,10 +2820,7 @@ fn restore_off() {
         let kept = scratch.path().join("kept");
         let file = scratch.path().join("page.txt");
         written_file(&file, b"page\n");
-        written_file(
-            &kept.join(model::DRAFTS_DIRECTORY).join(PAGE_DRAFT),
-            b"page draft\n",
-        );
+        seeded(&drafts_of(&kept), PAGE_DRAFT, b"page draft\n");
         let state = State {
             windows: vec![kept_window(
                 true,
@@ -2787,7 +2840,7 @@ fn restore_off() {
         });
         let restored = of_draft(&windows, PAGE_DRAFT).is_some();
         assert_eq!(restored, !shutdown, "restored after shutdown {shutdown}");
-        assert!(kept.join(model::DRAFTS_DIRECTORY).join(PAGE_DRAFT).exists());
+        assert!(draft_held(&drafts_of(&kept), PAGE_DRAFT));
         session_ended(&windows);
     }
 }
@@ -2801,7 +2854,7 @@ fn outlived_session() {
     quick_drafts();
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let drafts = drafts_of(&kept);
     let windows = own(&kept, true, false);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
@@ -2818,7 +2871,7 @@ fn outlived_session() {
     until("the document gone", || weak_document.upgrade().is_none());
     ran_for(WRITE_PAUSE * 5 / 2);
     assert!(
-        !drafts.join(&gone_draft).exists(),
+        !draft_held(&drafts, &gone_draft),
         "a draft of a document gone was written"
     );
     windows.new_window();
@@ -2839,7 +2892,7 @@ fn outlived_session() {
         "a session gone wrote its file"
     );
     assert!(
-        !drafts.join(left.draft_id()).exists(),
+        !draft_held(&drafts, &left.draft_id()),
         "a session gone wrote a draft"
     );
     left.insert_at_cursor(" more");
@@ -2850,12 +2903,12 @@ fn outlived_session() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
-        std::fs::read_to_string(drafts.join(left.draft_id())).ok(),
+        draft_string(&drafts, &left.draft_id()),
         Some("left more\n".to_owned())
     );
-    left.discard_draft();
+    left.discard_draft(atomos_drafts::Ending::Superseded(left.newer()));
     until("the draft deleted", || {
-        !drafts.join(left.draft_id()).exists()
+        !draft_held(&drafts, &left.draft_id())
     });
     // Read on its own, its read's end asks no session for a draft.
     let reading = left.clone();

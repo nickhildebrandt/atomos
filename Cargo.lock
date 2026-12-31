@@ -1607,7 +1607,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-directories",
  "atomos-document-scanner-model",
+ "atomos-drafts",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -1662,6 +1664,22 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "bitflags",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-drafts"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-directories",
+ "atomos-error",
+ "atomos-removal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
  "proptest",
  "tempfile",
  "thiserror",
@@ -5606,6 +5624,7 @@ dependencies = [
  "atomos-dhcp",
  "atomos-directories",
  "atomos-dns",
+ "atomos-drafts",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-error",
@@ -5749,6 +5768,8 @@ dependencies = [
  "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-directories",
+ "atomos-drafts",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",

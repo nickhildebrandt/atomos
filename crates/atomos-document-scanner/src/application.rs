@@ -14,10 +14,12 @@
 //! else: upstream's `--debug`, `--fix-pdf` and device argument are not
 //! taken, as the service is the one way to a scanner.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_directories::Directories;
+use atomos_drafts::{App, Store};
 use atomos_scanner_interface::service::SOCKET;
 
 use crate::keys;
@@ -57,22 +59,37 @@ pub static PROGRAM: Program = Program {
 /// exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    let mut scanning = Scanning::at(Path::new(SOCKET));
-    if let Some(directory) = draft_directory() {
-        scanning = scanning.drafting_in(directory);
-    }
+    let scanning = Scanning::at(Path::new(SOCKET)).drafting_in(draft_store());
     let code = PROGRAM.run(|| application(scanning.clone()));
     scanning.finish();
     code
 }
 
-/// Where the document's draft is kept: the person's state directory
-/// (`$XDG_STATE_HOME`), where it is an absolute path.
-fn draft_directory() -> Option<PathBuf> {
-    let state = glib::user_state_dir();
-    state
-        .is_absolute()
-        .then(|| state.join(DOMAIN).join("draft"))
+/// Where the document's draft is kept: the app's store of unsaved work in
+/// the person's state directory
+/// (`$XDG_STATE_HOME/atomos/document-scanner/drafts`); where the person
+/// has none, the store of no place, which keeps nothing
+/// ([`Store::nowhere`]), the reason said to the journal. The window then
+/// says that the scanned pages are not kept, and why -- the store's one
+/// rule for every app.
+fn draft_store() -> Store {
+    let placed = || -> Result<Store, Box<dyn std::error::Error>> {
+        Ok(Store::of(
+            &App::of_domain(DOMAIN)?,
+            &Directories::of_this_process(),
+        )?)
+    };
+    placed().unwrap_or_else(|error| {
+        atomos_journal::say(
+            atomos_journal::Priority::Warning,
+            &atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DRAFT_UNPLACED,
+            format_args!(
+                "the draft could not be placed: {}",
+                atomos_error::said(&*error)
+            ),
+        );
+        Store::nowhere()
+    })
 }
 
 /// The Document Scanner's application, its window scanning through
