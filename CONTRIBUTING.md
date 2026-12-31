@@ -1824,7 +1824,10 @@ holds, each with its breakers:
   `atomos-config`'s `recommended` and `atomos-wayland`'s `reference`, the
   reference compositor another crate's test serves its client by; and a
   gate of tests on what is outside the machine (§5d rule 33), `network`,
-  `qemu`, `real-world` and `kms` -- and
+  `qemu`, `real-world` and `kms`; and the tests' own TPM on the loopback,
+  `atomos-tss2`'s and `atomos-cryptography`'s `tpm-emulator`, so that a
+  shipped program reaches the machine's TPM through the kernel's device
+  alone (roadmap M4.302) -- and
   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
   test's key of an algorithm it names, of no row of the register of keys
   (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with
