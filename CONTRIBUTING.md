@@ -1734,7 +1734,10 @@ holds, each with its breakers:
   nonce, which no server may hold: `fuzz/` alone turns it on, no build root
   of the main workspace. A seam a crate opens for its tests alone, which
   its manifest names `testing-only = [...]` -- `atomos-syscall-process`'s
-  `fault-injection`, the replacement's crashes (§5d rule 52) -- and
+  `fault-injection`, the replacement's crashes (§5d rule 52), and
+  `atomos-compositor`'s `harness`, which grants a test's session the lock
+  role no unit of its image has (`Session::grant_lock_role`, roadmap
+  M22.109) -- and
   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
   test's key of an algorithm it names, of no row of the register of keys
   (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with

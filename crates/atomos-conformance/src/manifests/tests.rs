@@ -1114,6 +1114,19 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRYPTO-3",
+        "a shipped program's build that turns the compositor's lock role on",
+        "the build root atomos-compositor turns on atomos-compositor's feature `harness`, \
+         sanctioned to a dev-dependency alone by `testing-only` in \
+         crates/atomos-compositor/Cargo.toml: it opens a seam for the tests, which no program \
+         may hold",
+    ),
+    (
+        "C-CRYPTO-3",
+        "the workspace's build that turns the compositor's lock role on",
+        "the build root workspace turns on atomos-compositor's feature `harness`",
+    ),
+    (
+        "C-CRYPTO-3",
         "a testing-only fence that is no list",
         "`testing-only` is no list of the names of its features",
     ),
