@@ -137,21 +137,25 @@ fn a_desktop_machine_s_login_screen_is_a_unit_its_compositor_and_the_login_daemo
     a_login_screen_killed_until_its_starts_are_spent(&seated);
 }
 
-/// The login daemon's start line, its failed attempts kept in
-/// `attempts`: the program, then `serve` and its two options in the words
-/// its own tree declares (`atomos_login::command_line`), so that a change
-/// of the daemon's grammar changes the start line with it.
-pub(crate) fn login_served(attempts: &str) -> String {
-    use atomos_login::command_line::{ATTEMPTS, SERVE, SOCKET};
+/// The start line of the login daemon served on its socket, keeping its
+/// failed sign-ins in `attempts` and its tries at the TPM in `offline`:
+/// the program, then `serve` and its three options in the words its own
+/// tree declares (`atomos_login::command_line`), so that a change of the
+/// daemon's grammar changes the start line with it.
+pub(crate) fn login_served(attempts: &str, offline: &str) -> String {
+    use atomos_login::command_line::{ATTEMPTS, OFFLINE, SERVE, SOCKET};
     format!(
-        "{} {} --{}={} --{}={attempts}",
+        "{} {} --{}={} --{}={attempts} --{}={offline}",
         atomos_programs::LOGIN.path,
         SERVE.name,
         SOCKET.long.expect("the socket's option, by its long name"),
         atomos_login::protocol::SOCKET,
         ATTEMPTS
             .long
-            .expect("the attempts' option, by its long name")
+            .expect("the attempts' option, by its long name"),
+        OFFLINE
+            .long
+            .expect("the offline tries' option, by its long name")
     )
 }
 
@@ -173,7 +177,7 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
     // wiring's unit is not built yet.
     seated.as_root(&format!(
         "systemd-run --unit={DAEMON} --service-type=notify -p RuntimeDirectory=atomos-login {}",
-        login_served("/run/atomos-login/attempts")
+        login_served("/run/atomos-login/attempts", "/run/atomos-login/offline")
     ));
     let uid = greeter_uid(seated);
     let start = cursor(seated);

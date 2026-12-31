@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The login daemon's command line: `atomos-login serve --socket=PATH
-//! --attempts=PATH`, the daemon, or `atomos-login verify --socket=PATH`,
+//! --attempts=PATH --offline=PATH`, the daemon, or `atomos-login verify --socket=PATH`,
 //! the program `pam_exec` runs (decision 0270), read by its tree in
 //! `atomos-arguments`' model before anything starts (the owner,
 //! 2026-12-23, D-20261223-0659-4), so that `--help` and `--version` are
@@ -68,16 +68,26 @@ pub static ATTEMPTS: Flag = Flag::long(
 )
 .takes(Argument::new("PATH", Kind::Path));
 
+/// `--offline=PATH`: the file every account's line of tries at the TPM is
+/// kept in (`crate::offline`).
+pub static OFFLINE: Flag = Flag::long(
+    "offline",
+    "the file every account's line of tries at the TPM is kept in",
+)
+.takes(Argument::new("PATH", Kind::Path));
+
 /// `serve`: the daemon.
 pub static SERVE: Command = Command {
     description: "Serves de.ts13.atomos.Login on the socket it binds, readable and writable \
                   by every account -- whom it answers is decided per connection --, keeps \
-                  every account's failed attempts in the file --attempts names, and runs \
-                  until SIGTERM or SIGINT. Its unit names both.",
-    flags: &[&SOCKET, &ATTEMPTS],
+                  every account's failed sign-ins in the file --attempts names and its \
+                  line of tries at the TPM in the file --offline names, and runs until \
+                  SIGTERM or SIGINT. Its unit names all three.",
+    flags: &[&SOCKET, &ATTEMPTS, &OFFLINE],
     relations: &[
         Relation::AtLeastOne(&[&SOCKET]),
         Relation::AtLeastOne(&[&ATTEMPTS]),
+        Relation::AtLeastOne(&[&OFFLINE]),
     ],
     exits: &[&SUCCESS, &FAILED, &USAGE],
     ..Command::named("serve", "Serve the login daemon")
@@ -114,7 +124,7 @@ mod tests {
     use atomos_arguments::faults;
     use atomos_testkit::command_line::started;
 
-    use super::{ATTEMPTS, COMMAND_LINE, FAILED, REFUSED, SERVE, SOCKET, VERIFY};
+    use super::{ATTEMPTS, COMMAND_LINE, FAILED, OFFLINE, REFUSED, SERVE, SOCKET, VERIFY};
     use crate::verify::Verdict;
 
     /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
@@ -125,25 +135,35 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17, REQ-LOGIN-31. Technique: partition -- the
-    /// daemon with its two paths in any order and spelling, and `verify`
+    /// daemon with its three paths in any order and spelling, and `verify`
     /// as the PAM line of decision 0270 runs it. Oracle: specification
     /// (docs/desktop/login.md's PAM line; `getopt_long`).
     #[test]
     fn each_command_is_read_with_its_paths() {
         for words in [
-            &["serve", "--socket", "/run/s", "--attempts", "/var/a"][..],
-            &["serve", "--attempts=/var/a", "--socket=/run/s"][..],
+            &[
+                "serve",
+                "--socket",
+                "/run/s",
+                "--attempts",
+                "/var/a",
+                "--offline",
+                "/var/o",
+            ][..],
+            &["serve", "--offline=/var/o", "--attempts=/var/a", "--socket=/run/s"][..],
         ] {
             let serving = started(&COMMAND_LINE, words).unwrap_or_else(|why| panic!("{why}"));
             assert!(std::ptr::eq(serving.command(), &raw const SERVE));
             assert_eq!(
                 (
                     serving.value::<PathBuf>(&SOCKET),
-                    serving.value::<PathBuf>(&ATTEMPTS)
+                    serving.value::<PathBuf>(&ATTEMPTS),
+                    serving.value::<PathBuf>(&OFFLINE)
                 ),
                 (
                     Ok(Some(PathBuf::from("/run/s"))),
-                    Ok(Some(PathBuf::from("/var/a")))
+                    Ok(Some(PathBuf::from("/var/a"))),
+                    Ok(Some(PathBuf::from("/var/o")))
                 )
             );
         }
@@ -176,6 +196,10 @@ mod tests {
             (
                 &["serve", "--attempts", "/a"][..],
                 "missing option '--socket'",
+            ),
+            (
+                &["serve", "--socket", "/a", "--attempts", "/b"][..],
+                "missing option '--offline'",
             ),
             (&["verify"][..], "missing option '--socket'"),
             (

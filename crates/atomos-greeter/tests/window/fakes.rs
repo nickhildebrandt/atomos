@@ -24,6 +24,7 @@ use atomos_greeter_model::conversation::Finish;
 use atomos_journal::{Recorded, Recording};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
+use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
 use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
@@ -582,6 +583,8 @@ impl store_key::Sealer for Sealer {
             counter: 0,
             max_tries: 32,
             interval: Duration::from_mins(15),
+            authorization_set: true,
+            orderly: true,
         })
     }
 }
@@ -644,7 +647,11 @@ impl Daemon {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,
-            store_keys: Keys::new(root.join("persons"), Box::new(Sealer::default())),
+            store_keys: Keys::new(
+                root.join("persons"),
+                Offline::new(Throttle::open(&root.join(OFFLINE), NOW).0),
+                Box::new(Sealer::default()),
+            ),
             stores: Box::new(Stores),
             answer_within: Timeout::Answer.duration(),
             step_within: Timeout::Answer.duration(),

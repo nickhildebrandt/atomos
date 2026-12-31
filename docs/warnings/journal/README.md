@@ -603,7 +603,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-store-key-set-aside`](#login-store-key-set-aside) | `atomos-login` | A person's store key is set aside, and a new one made |
 | [`login-store-key-previous-wrong`](#login-store-key-previous-wrong) | `atomos-login` | A password given as the one before opened nothing of a store key |
 | [`login-store-key-replaced`](#login-store-key-replaced) | `atomos-login` | A person's store key was sealed by another TPM, and is set aside |
-| [`login-offline-tries-used-up`](#login-offline-tries-used-up) | `atomos-login` | A password before was not tried: the TPM's count of failures stands at its limit |
+| [`login-offline-tries-used-up`](#login-offline-tries-used-up) | `atomos-login` | A try at the TPM was not made: the TPM's count of failures stands at the machine's gate |
+| [`login-offline-try-waits`](#login-offline-try-waits) | `atomos-login` | A try at the TPM was not made: the account waits for its own wrong tries |
+| [`login-tpm-start-unorderly`](#login-tpm-start-unorderly) | `atomos-login` | The TPM's last start followed no shutdown: it may have counted a failure |
 | [`network-manager-written`](#network-manager-written) | `atomos-network-manager` | The Network Manager wrote to the kernel |
 | [`network-manager-written-again`](#network-manager-written-again) | `atomos-network-manager` | The Network Manager made a write again and again |
 | [`network-manager-write-refused`](#network-manager-write-refused) | `atomos-network-manager` | The kernel refused a write of the Network Manager |
@@ -8326,15 +8328,39 @@ Find out why the TPM changed: a clear or a replaced mainboard that nobody of thi
 
 ## login-offline-tries-used-up
 
-**A password before was not tried: the TPM's count of failures stands at its limit.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0515b363ab6d4f3eb82e8733e9c6da13`
+**A try at the TPM was not made: the TPM's count of failures stands at the machine's gate.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0515b363ab6d4f3eb82e8733e9c6da13`
 
 ### What it says
 
-A person whose password was changed elsewhere signed in, and the password they had before, which nothing online vets, could not be tried: the TPM's own count of failed passwords stood at four, or one below the TPM's lockout where that is lower (D-20261230-0240-6, one count, the TPM's own), so that no sequence of guesses reaches the TPM's lockout. The count is the whole machine's: one person's wrong tries make every other person's guess at a password before wait too. The TPM was not asked; the person, whose password the sign-in accepted, is let in with their passwords and keys shut, and told to sign in again after the wait to be asked for the password before, as the TPM heals one failure each interval it runs. The entry names the account, the TPM's count, its lockout and its interval, and the seconds until the next try at the latest.
+A person signed in, and the password the sign-in took, or the password they had before where theirs was changed elsewhere, was not tried at the TPM: the TPM's own count of failed passwords stood at the machine's gate -- the TPM's lockout less four where its lockout authorization is set, 28 of the 32 atomos sets; four where it is clear; never past one below its lockout (D-20261230-0939 as amended 2026-12-31) --, so that no try of the login daemon's reaches the TPM's lockout. Each person's own wrong tries hold that person first (login-offline-try-waits); what reaches the gate is several persons' tries, or starts after power cuts (login-tpm-start-unorderly), or a TPM another system holds. The TPM was not asked; the person, whose password the sign-in accepted, is let in with their passwords and keys shut, and told to sign in again after the wait, as the TPM heals one failure each interval it runs. The entry names the account, the TPM's count, the gate, its lockout and its interval, and the seconds until the next try at the latest.
 
 ### What to do
 
-Nothing, where the person tries again later; many of them are guesses at a password on this machine, whoever makes them.
+Nothing, where the person tries again later. Many of them are guesses at passwords on this machine, whoever makes them, or power cut again and again: find out which.
+
+## login-offline-try-waits
+
+**A try at the TPM was not made: the account waits for its own wrong tries.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=642cb0e9e0cd4a739db2a0c96bc4520a`
+
+### What it says
+
+A person signed in, and the password the sign-in took, or the password they had before where theirs was changed elsewhere, was not tried at the TPM: the account's own line of tries at the TPM -- every try charged before the TPM sees it, given back where it opens, never ended by a sign-in -- holds its wrong tries, five free, then a wait from 30 s doubling to an hour (decision 0270's figures; D-20261230-0240-6 as amended 2026-12-31). One person's wrong tries hold that person alone: the others' tries go on. The TPM was not asked; the person, whose password the sign-in accepted, is let in with their passwords and keys shut, and told to sign in again after the wait. The entry names the account and the seconds the wait runs still.
+
+### What to do
+
+Nothing, where the person tries again later; many of them are guesses at the account's password before.
+
+## login-tpm-start-unorderly
+
+**The TPM's last start followed no shutdown: it may have counted a failure.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d2cfb224299b494ca5a423e306eaaf03`
+
+### What it says
+
+A security event. At its start the login daemon read the TPM's own sign that its last start followed no TPM2_Shutdown (TPMA_STARTUP_CLEAR's orderly clear): power was cut, or the machine reset without shutting down. The TPM counts such a start as one more failure against its dictionary-attack protection where its recovery time is not nought and an object under it was used since its last shutdown, and no gate of the daemon's meters it: cuts alone bring the count to the machine's gate, where no person's passwords and keys open until the TPM has healed below it, and to the TPM's lockout. The entry names the TPM's count, the gate and its lockout; it is said at each start of the daemon until the machine shuts down.
+
+### What to do
+
+Nothing for one cut. Many in a row, by nobody of this machine, are an attack on its TPM's count: find out who cuts the power.
 
 ## network-manager-written
 

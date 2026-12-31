@@ -301,20 +301,21 @@ impl Tpm {
 
     /// The TPM's dictionary-attack protection as it stands now
     /// ([`Lockout`]), read in one `TPM2_GetCapability` of its properties
-    /// from `TPM_PT_LOCKOUT_COUNTER` on: what an offline guess at a
+    /// from `TPM_PT_PERMANENT` to `TPM_PT_LOCKOUT_INTERVAL`, one range of
+    /// the variable properties (TPM 2.0 Part 2, §6.13): what a try at a
     /// password is weighed by before the TPM is asked with it.
     ///
     /// # Errors
     ///
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused, and
-    /// [`Error::Unmarshalled`] where it answered without the three.
+    /// [`Error::Unmarshalled`] where it answered without the five.
     pub fn lockout(&mut self) -> Result<Lockout, Error> {
         use tss_esapi::constants::CapabilityType;
-        let property = tss_esapi::constants::PropertyTag::LockoutCounter.into();
+        let property = tss_esapi::constants::PropertyTag::Permanent.into();
         let (answered, _) = esys(
             "TPM2_GetCapability",
             self.context.execute_without_session(|context| {
-                context.get_capability(CapabilityType::TpmProperties, property, 3)
+                context.get_capability(CapabilityType::TpmProperties, property, LOCKOUT_RANGE)
             }),
         )?;
         lockout(&answered).ok_or(Error::Unmarshalled(
@@ -469,17 +470,15 @@ fn count_of(bytes: &[u8]) -> Result<u64, Error> {
 /// from that one on: none where the answer holds no such property -- the
 /// TPM has none to name, or answered of another capability.
 fn write_recovery(answered: &CapabilityData) -> Option<std::time::Duration> {
-    match answered {
-        CapabilityData::TpmProperties(properties) => properties
-            .find(tss_esapi::constants::PropertyTag::WriteRecovery)
-            .map(|recovery| std::time::Duration::from_millis(u64::from(recovery.value()))),
-        _ => None,
-    }
+    property(answered, tss_esapi::constants::PropertyTag::WriteRecovery)
+        .map(|recovery| std::time::Duration::from_millis(u64::from(recovery)))
 }
 
 /// The TPM's dictionary-attack protection as it stands (TPM 2.0 Part 1,
-/// §19.8.6; Part 2, §6.13): the failures it has counted, the count it locks
-/// out at, and the time it forgives one in.
+/// §19.8.6; Part 2, §6.13, §8.6, §8.7): the failures it has counted, the
+/// count it locks out at, the time it forgives one in, whether anybody but
+/// the holder of an authorization can reset the count, and whether its
+/// last start came after an orderly shutdown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lockout {
     /// `TPM_PT_LOCKOUT_COUNTER`: the failures it counts now.
@@ -491,38 +490,81 @@ pub struct Lockout {
     /// it forgives one -- that time started again at each failure and at
     /// its start, and the part of it that has run told to nobody.
     pub interval: std::time::Duration,
+    /// `TPMA_PERMANENT`'s `lockoutAuthSet`: an authorization is set for the
+    /// lockout hierarchy, which `TPM2_DictionaryAttackLockReset` and
+    /// `TPM2_DictionaryAttackParameters` need. Clear, whoever starts
+    /// another system on the machine resets the count to nought, or sets
+    /// other figures.
+    pub authorization_set: bool,
+    /// `TPMA_STARTUP_CLEAR`'s `orderly`: the TPM's last start followed a
+    /// `TPM2_Shutdown`. Clear, power was cut, or the machine reset, without
+    /// one -- a start the TPM counts as one more failure where its recovery
+    /// time is not nought (Part 1, §19.8.6).
+    pub orderly: bool,
 }
 
+/// How many variable properties [`Tpm::lockout`] asks for: from
+/// `TPM_PT_PERMANENT` to `TPM_PT_LOCKOUT_INTERVAL`, both included.
+const LOCKOUT_RANGE: u32 = tss_esapi::constants::tss::TPM2_PT_LOCKOUT_INTERVAL
+    - tss_esapi::constants::tss::TPM2_PT_PERMANENT
+    + 1;
+
+/// `TPMA_PERMANENT`'s `ownerAuthSet` (TPM 2.0 Part 2, §8.6).
+const OWNER_AUTH_SET: u32 = 1;
+
+/// `TPMA_PERMANENT`'s `lockoutAuthSet` (TPM 2.0 Part 2, §8.6).
+const LOCKOUT_AUTH_SET: u32 = 1 << 2;
+
+/// `TPMA_STARTUP_CLEAR`'s `orderly` (TPM 2.0 Part 2, §8.7).
+const ORDERLY: u32 = 1 << 31;
+
 /// The [`Lockout`] in what `TPM2_GetCapability` answered when the TPM's
-/// properties were asked from `TPM_PT_LOCKOUT_COUNTER` on: none where the
-/// answer lacks one of the three.
+/// properties were asked from `TPM_PT_PERMANENT` on: none where the
+/// answer lacks one of the five.
 fn lockout(answered: &CapabilityData) -> Option<Lockout> {
     use tss_esapi::constants::PropertyTag;
-    let CapabilityData::TpmProperties(properties) = answered else {
-        return None;
-    };
-    let value = |tag| {
-        properties
-            .find(tag)
-            .map(tss_esapi::structures::TaggedProperty::value)
-    };
+    let value = |tag| property(answered, tag);
     Some(Lockout {
         counter: value(PropertyTag::LockoutCounter)?,
         max_tries: value(PropertyTag::MaxAuthFail)?,
         interval: std::time::Duration::from_secs(u64::from(value(PropertyTag::LockoutInterval)?)),
+        authorization_set: lockout_set(answered)?,
+        orderly: orderly(answered)?,
     })
+}
+
+/// The value of the property `tag` in what `TPM2_GetCapability` answered:
+/// none where it holds none, or answered of another capability.
+fn property(answered: &CapabilityData, tag: tss_esapi::constants::PropertyTag) -> Option<u32> {
+    match answered {
+        CapabilityData::TpmProperties(properties) => properties
+            .find(tag)
+            .map(tss_esapi::structures::TaggedProperty::value),
+        _ => None,
+    }
 }
 
 /// Whether `TPMA_PERMANENT`, in what `TPM2_GetCapability` answered when
 /// the TPM's properties were asked from `TPM_PT_PERMANENT` on, has
 /// `ownerAuthSet`, its bit 0: none answered is none set.
 fn owner_set(answered: &CapabilityData) -> bool {
-    match answered {
-        CapabilityData::TpmProperties(properties) => properties
-            .find(tss_esapi::constants::PropertyTag::Permanent)
-            .is_some_and(|permanent| permanent.value() & 1 == 1),
-        _ => false,
-    }
+    property(answered, tss_esapi::constants::PropertyTag::Permanent)
+        .is_some_and(|permanent| permanent & OWNER_AUTH_SET != 0)
+}
+
+/// Whether `TPMA_PERMANENT`, in what `TPM2_GetCapability` answered, has
+/// `lockoutAuthSet`, its bit 2: none where it answered no `TPMA_PERMANENT`.
+fn lockout_set(answered: &CapabilityData) -> Option<bool> {
+    property(answered, tss_esapi::constants::PropertyTag::Permanent)
+        .map(|permanent| permanent & LOCKOUT_AUTH_SET != 0)
+}
+
+/// Whether `TPMA_STARTUP_CLEAR`, in what `TPM2_GetCapability` answered,
+/// has `orderly`, its bit 31: none where it answered no
+/// `TPMA_STARTUP_CLEAR`.
+fn orderly(answered: &CapabilityData) -> Option<bool> {
+    property(answered, tss_esapi::constants::PropertyTag::StartupClear)
+        .map(|startup| startup & ORDERLY != 0)
 }
 
 /// `public` as TPM 2.0 marshals `TPMS_NV_PUBLIC`.
@@ -717,35 +759,80 @@ mod tests {
         }
     }
 
+    /// The variable properties as a TPM answers them from `TPM_PT_PERMANENT`
+    /// on, with `permanent` and `startup` as its `TPMA_PERMANENT` and
+    /// `TPMA_STARTUP_CLEAR`, and every other property between them.
+    fn variable(permanent: u32, startup: u32) -> CapabilityData {
+        properties(&[
+            (PropertyTag::Permanent, permanent),
+            (PropertyTag::StartupClear, startup),
+            (PropertyTag::HrNvIndex, 2),
+            (PropertyTag::LoadedCurves, 3),
+            (PropertyTag::LockoutCounter, 3),
+            (PropertyTag::MaxAuthFail, 32),
+            (PropertyTag::LockoutInterval, 900),
+        ])
+    }
+
     /// Verifies: REQ-VAULT-356. Technique: partition. Oracle: specification
     /// (TPM 2.0 Part 2, §6.13: `TPM_PT_LOCKOUT_COUNTER`,
     /// `TPM_PT_MAX_AUTH_FAIL` and `TPM_PT_LOCKOUT_INTERVAL`, the last in
-    /// seconds; `TPM2_GetCapability` answers the properties from the one
-    /// asked on).
+    /// seconds, and `TPM_PT_PERMANENT` and `TPM_PT_STARTUP_CLEAR` before
+    /// them in the same range; `TPM2_GetCapability` answers the properties
+    /// from the one asked on).
     ///
-    /// The three read as the TPM gives them, and none where one is missing
+    /// The five read as the TPM gives them, and none where one is missing
     /// or the answer is of another capability.
     #[test]
     fn the_tpm_s_dictionary_attack_figures_are_read_whole_or_not_at_all() {
         assert_eq!(
-            lockout(&properties(&[
-                (PropertyTag::LockoutCounter, 3),
-                (PropertyTag::MaxAuthFail, 32),
-                (PropertyTag::LockoutInterval, 900),
-            ])),
+            lockout(&variable(0b100, 1 << 31)),
             Some(Lockout {
                 counter: 3,
                 max_tries: 32,
                 interval: Duration::from_mins(15),
+                authorization_set: true,
+                orderly: true,
             })
         );
-        assert_eq!(
-            lockout(&properties(&[
-                (PropertyTag::LockoutCounter, 3),
-                (PropertyTag::MaxAuthFail, 32),
-            ])),
-            None
-        );
+        let figures = [
+            (PropertyTag::Permanent, 0),
+            (PropertyTag::StartupClear, 0),
+            (PropertyTag::LockoutCounter, 3),
+            (PropertyTag::MaxAuthFail, 32),
+            (PropertyTag::LockoutInterval, 900),
+        ];
+        for missing in 0..figures.len() {
+            let mut short = figures.to_vec();
+            short.remove(missing);
+            assert_eq!(lockout(&properties(&short)), None, "{missing}");
+        }
         assert_eq!(lockout(&CapabilityData::Handles(HandleList::new())), None);
+    }
+
+    /// Verifies: REQ-VAULT-356. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §8.6, `TPMA_PERMANENT`: `lockoutAuthSet` is bit 2,
+    /// `ownerAuthSet` bit 0 and `endorsementAuthSet` bit 1; §8.7,
+    /// `TPMA_STARTUP_CLEAR`: `orderly` is bit 31, the hierarchies' enables
+    /// bits 0 to 3).
+    ///
+    /// The lockout's authorization is set exactly where bit 2 is, whatever
+    /// the other bits; the last start was orderly exactly where bit 31 is.
+    #[test]
+    fn a_lockout_authorization_and_an_orderly_start_are_their_own_bits() {
+        for (permanent, set) in [(0b000, false), (0b100, true), (0b001, false), (0b101, true)] {
+            let read = lockout(&variable(permanent, 0)).expect("read");
+            assert_eq!(read.authorization_set, set, "{permanent:#b}");
+            assert_eq!(owner_set(&variable(permanent, 0)), permanent & 1 == 1);
+        }
+        for (startup, orderly) in [
+            (0, false),
+            (1 << 31, true),
+            (0b1111, false),
+            (u32::MAX, true),
+        ] {
+            let read = lockout(&variable(0, startup)).expect("read");
+            assert_eq!(read.orderly, orderly, "{startup:#b}");
+        }
     }
 }

@@ -231,8 +231,9 @@ impl Throttle {
         }
     }
 
-    /// The run of `account`, as kept.
-    fn run(&self, account: &str) -> Option<Run> {
+    /// The run of `account`, as kept: what [`Self::restore`] puts back.
+    #[must_use]
+    pub fn run(&self, account: &str) -> Option<Run> {
         self.runs
             .iter()
             .find(|(name, _)| name == account)
@@ -314,6 +315,28 @@ impl Throttle {
         }
         // A run of no failure is no run.
         self.runs.retain(|(_, run)| run.failures > 0);
+        self.write()
+    }
+
+    /// The attempt for `account` whose place was [`Place::Taken`] is given
+    /// back whole: its run put back as `run`, as [`Self::run`] said it
+    /// before the attempt began, the second of the last failure with it, on
+    /// the disk before this returns. For a line whose success spends
+    /// nothing and ends nothing -- the login daemon's line of tries at the
+    /// TPM, where a right password is given back and only a day without a
+    /// failure forgets the run --; [`Self::refund`] is the sign-in's own,
+    /// whose success ends the run.
+    ///
+    /// # Errors
+    ///
+    /// [`Unkept`], where the file could not be written: the attempt is
+    /// given back while the daemon runs, and counted again after a restart
+    /// -- the side that fails closed.
+    pub fn restore(&mut self, account: &str, run: Option<Run>) -> Result<(), Unkept> {
+        self.runs.retain(|(name, _)| name != account);
+        if let Some(run) = run {
+            self.runs.push((account.to_owned(), run));
+        }
         self.write()
     }
 
@@ -481,6 +504,35 @@ mod tests {
         let (mut held, _) = Throttle::open(&path, NOW);
         assert_eq!(held.waits("ada", NOW), Some(LONGEST_WAIT));
         assert_eq!(held.failures("ada"), 0);
+    }
+
+    /// Equivalence: an attempt given back to a run that had none, and to
+    /// one that had failures -- the run as it was, its last second among
+    /// it, so that the wait after it is the wait before.
+    #[test]
+    fn an_attempt_given_back_whole_leaves_the_run_as_it_was() {
+        let (directory, mut throttle) = fresh();
+        let before = throttle.run("ada");
+        assert_eq!(before, None);
+        assert_eq!(throttle.begin("ada", NOW).expect("kept"), Place::Taken);
+        throttle.restore("ada", before).expect("written");
+        assert_eq!(throttle.run("ada"), None);
+        assert_eq!(file(&directory), "");
+        for _ in 0..FREE {
+            assert_eq!(throttle.begin("ada", NOW).expect("kept"), Place::Taken);
+        }
+        let before = throttle.run("ada");
+        let later = NOW + FIRST_WAIT;
+        assert_eq!(throttle.begin("ada", later).expect("kept"), Place::Taken);
+        throttle.restore("ada", before).expect("written");
+        assert_eq!(throttle.run("ada"), before);
+        assert_eq!(throttle.waits("ada", later), None);
+        assert_eq!(file(&directory), format!("ada 5 {NOW}\n"));
+        // A file that cannot be written: given back in memory, said.
+        let missing = directory.path().join("gone").join("attempts");
+        let (mut unwritable, _) = Throttle::open(&missing, NOW);
+        assert!(unwritable.restore("ada", before).is_err());
+        assert_eq!(unwritable.run("ada"), before);
     }
 
     #[test]

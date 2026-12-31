@@ -23,17 +23,19 @@ use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED,
-    LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_PASSWORD_COMPROMISED,
-    LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING,
-    LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_NOT_OPENED,
-    LOGIN_STORE_KEY_PREVIOUS_WRONG, LOGIN_STORE_KEY_REPLACED, LOGIN_STORE_KEY_RESEALED,
-    LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
+    LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_OFFLINE_TRY_WAITS,
+    LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
+    LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED,
+    LOGIN_STORE_KEY_NOT_OPENED, LOGIN_STORE_KEY_PREVIOUS_WRONG, LOGIN_STORE_KEY_REPLACED,
+    LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TPM_START_UNORDERLY,
+    LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
 use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::{
-    COMPROMISED, NOT_HANDED, NOT_KNOWN, PREVIOUS, PREVIOUS_WRONG, REPLACED, SET_ASIDE, stays_locked,
+    self, COMPROMISED, NOT_HANDED, NOT_KNOWN, NOT_OPENED, PREVIOUS, PREVIOUS_WRONG, REPLACED,
+    SET_ASIDE, opens_later, stays_locked,
 };
 use atomos_login::store_key;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
@@ -1869,25 +1871,37 @@ fn asked_before(told: &[Value]) -> Value {
 }
 
 /// The reply that lets a person in with their store shut, told when they
-/// are asked again: `seconds` from now at the latest, where known.
-fn locked_for(seconds: Option<u64>) -> Value {
+/// are asked again for the password before: `seconds` from now at the
+/// latest.
+fn locked_for(seconds: u64) -> Value {
     json!({"notes": [{"kind": "error", "text": stays_locked(seconds)}]})
 }
 
-/// Verifies: REQ-SECRETS-79, REQ-VAULT-356. Technique: scenario. Oracle: specification.
+/// The reply that lets a person in with their store shut, the password the
+/// sign-in took not tried at it, told when it opens: `seconds` from now at
+/// the latest.
+fn opens_for(seconds: u64) -> Value {
+    json!({"notes": [{"kind": "error", "text": opens_later(seconds)}]})
+}
+
+/// The reply that lets a person in whose store could not be opened.
+fn not_opened() -> Value {
+    json!({"notes": [{"kind": "error", "text": NOT_OPENED}]})
+}
+
+/// Verifies: REQ-SECRETS-79, REQ-VAULT-356. Technique: scenario. Oracle: the coordinator's rulings of 2026-12-30 20:10 and 2026-12-31 12:4x (D-20261230-0939, D-20261230-0240-6 as amended).
 ///
-/// One person's guesses never keep another out (the coordinator's ruling
-/// of 2026-12-30 on storekey): bob's password was changed elsewhere, and
-/// his wrong passwords before bring the machine's count to its limit;
-/// then alice, whose password was changed elsewhere too, signs in with
-/// the one the sign-in accepts. She is not asked for the password before,
-/// which could not be tried: she is let in and gets her session, her
-/// store shut and nothing handed, told to sign in again after the wait --
-/// her own password's refusal by the TPM counted too, half an hour.
+/// One person's wrong tries hold that person alone: bob's password was
+/// changed elsewhere, and his wrong passwords before are tried until his
+/// own wait holds the next -- he is let in, his store shut, told when he is
+/// asked again, as the entry says --; alice then signs in, and her store
+/// opens at once. The machine's gate holds every person: at 28 of the
+/// TPM's 32 failures, alice's own password is not tried at her store --
+/// she is let in, it shut, told when it opens, as the entry says.
 #[test]
-fn another_person_s_guesses_never_keep_a_person_out_only_their_store_waits() {
+fn one_person_s_wrong_tries_hold_that_person_alone_and_the_gate_holds_everyone() {
     let bed = Bed::new(&Made::default());
-    sealed_before(&bed, "before");
+    sealed_before(&bed, "right");
     sealed_before_of(&bed, BOB, "bob's before");
     let mut bob = bed.connect(Caller::Greeter);
     step(bob.call("Begin", &json!({"account": "bob"})));
@@ -1895,21 +1909,119 @@ fn another_person_s_guesses_never_keep_a_person_out_only_their_store_waits() {
         step(bob.call("Answer", &json!({"answer": "right"}))),
         asked_before(&[])
     );
-    for typo in ["one", "two", "three"] {
-        step(bob.call("Answer", &json!({"answer": typo})));
+    let wrong = [json!({"kind": "error", "text": PREVIOUS_WRONG})];
+    for typo in ["one", "two", "three", "four"] {
+        assert_eq!(
+            step(bob.call("Answer", &json!({"answer": typo}))),
+            asked_before(&wrong)
+        );
     }
-    drop(bob);
-    assert_eq!(bed.sealed.failures.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        step(bob.call("Answer", &json!({"answer": "five"}))),
+        locked_for(FIRST_WAIT)
+    );
+    assert_eq!(bob.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(bed.sealed.failures.load(Ordering::SeqCst), 5);
+    assert_eq!(bed.offline(), format!("bob 5 {}\n", common::NOW));
+    assert_eq!(
+        said_of(&bed, &LOGIN_OFFLINE_TRY_WAITS, Priority::Notice),
+        [about("bob", "greeter", 0, &[(WAIT, "30")])]
+    );
+    // Again at once: his password before is not asked while his wait runs,
+    // and he is let in, told when; where the TPM's figures cannot be read,
+    // he is let in, told his store could not be opened.
+    for (unread, told) in [(false, locked_for(FIRST_WAIT)), (true, not_opened())] {
+        bed.sealed.unread.store(unread, Ordering::SeqCst);
+        let mut again = bed.connect(Caller::Greeter);
+        step(again.call("Begin", &json!({"account": "bob"})));
+        assert_eq!(
+            step(again.call("Answer", &json!({"answer": "right"}))),
+            told
+        );
+    }
+    bed.sealed.unread.store(false, Ordering::SeqCst);
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
         step(greeter.call("Answer", &json!({"answer": "right"}))),
-        locked_for(Some(1800))
+        json!({"notes": []})
+    );
+    assert_eq!(bed.handed.keys(), [sealed()]);
+    // The machine's gate: 28 failures, whoever's.
+    bed.sealed.failures.store(28, Ordering::SeqCst);
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        opens_for(900)
     );
     assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
-    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
-    assert_eq!(bed.sealed.failures.load(Ordering::SeqCst), 5);
-    assert!(!alice_s_aside(&bed).exists());
+    assert_eq!(bed.handed.keys(), [sealed()], "nothing more handed");
+    assert_eq!(
+        said_of(&bed, &LOGIN_OFFLINE_TRIES_USED_UP, Priority::Notice),
+        [about("alice", "greeter", 0, &[(WAIT, "900")])]
+    );
+    assert_eq!(bed.offline(), format!("bob 5 {}\n", common::NOW));
+}
+
+/// Verifies: REQ-VAULT-356. Technique: fault-injection. Oracle: decision
+/// 0270 (a verdict the file could not keep is said, and counts again after
+/// a restart, the side that fails closed) and the review of 38-personwait
+/// (finding 5).
+///
+/// A right password's try at the TPM is given back; where its line cannot
+/// be written then, the person is let in, the key handed, and it is said
+/// as a sign-in's verdict that could not be kept is.
+#[test]
+fn a_try_given_back_whose_line_cannot_be_written_is_said() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "right");
+    *bed.sealed.in_the_way.lock().expect("not poisoned") =
+        Some(bed.directory.path().join(atomos_login::offline::OFFLINE));
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(bed.handed.keys(), [sealed()]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_ATTEMPT_NOT_SETTLED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
+}
+
+/// Verifies: REQ-VAULT-356. Technique: partition. Oracle: attack-r46, item 4 as ruled, and D-20261223-0423-2 (detect and warn).
+///
+/// At its start the daemon says a start of the TPM that followed no
+/// shutdown, as a security event with the TPM's count, the gate and its
+/// lockout; an orderly start, and a TPM whose figures cannot be read, say
+/// nothing.
+#[test]
+fn a_start_of_the_tpm_after_no_shutdown_is_said_as_a_security_event() {
+    let bed = Bed::new(&Made {
+        fault: Fault::Unorderly,
+        ..Made::default()
+    });
+    bed.sealed.failures.store(3, Ordering::SeqCst);
+    server::started(&bed.daemon);
+    let said = bed.said();
+    let entries = said.of(&LOGIN_TPM_START_UNORDERLY);
+    assert_eq!(entries.len(), 1, "{said:?}");
+    assert_eq!(entries[0].priority, Priority::Warning);
+    assert_eq!(
+        entries[0].text,
+        "the TPM's last start followed no shutdown: it counts 3 failures, the machine's gate \
+         stands at 28 and its lockout at 32"
+    );
+    for fault in [Fault::None, Fault::Unread] {
+        let bed = Bed::new(&Made {
+            fault,
+            ..Made::default()
+        });
+        server::started(&bed.daemon);
+        assert!(bed.said().entries.is_empty(), "{fault:?}");
+    }
 }
 
 /// Verifies: REQ-SECRETS-79, REQ-SECRETS-78. Technique: scenario. Oracle: specification.
@@ -1994,14 +2106,17 @@ fn a_password_changed_elsewhere_asks_for_the_one_before_until_it_opens_the_key()
         step(greeter.call("Answer", &json!({"answer": "befor"}))),
         asked_before(&[json!({"kind": "error", "text": PREVIOUS_WRONG})])
     );
-    assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+    // On her line of tries at the TPM, never the sign-ins': the one PAM
+    // took, which the TPM refused, and the typo.
+    assert_eq!(bed.attempts(), "");
+    assert_eq!(bed.offline(), format!("alice 2 {}\n", common::NOW));
     assert_eq!(
         std::fs::read(alice_s_record(&bed)).expect("her file"),
         written
     );
     assert_eq!(
         said_of(&bed, &LOGIN_STORE_KEY_PREVIOUS_WRONG, Priority::Notice),
-        [about("alice", "greeter", 1, &[])]
+        [about("alice", "greeter", 0, &[])]
     );
     // Let go, and asked again at the next login: the TPM is not asked with
     // a password that opened nothing before -- each such try is a failure
@@ -2021,6 +2136,8 @@ fn a_password_changed_elsewhere_asks_for_the_one_before_until_it_opens_the_key()
     assert_eq!(bed.handed.keys(), [sealed()]);
     assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
     assert_eq!(bed.attempts(), "");
+    // The right one given back whole: her two wrong tries stay.
+    assert_eq!(bed.offline(), format!("alice 2 {}\n", common::NOW));
     assert_eq!(
         said_of(&bed, &LOGIN_STORE_KEY_RESEALED, Priority::Notice),
         [about("alice", "greeter", 0, &[])]
@@ -2129,7 +2246,7 @@ fn a_file_gone_or_kept_from_being_set_aside_is_said() {
     .expect("the directory kept from the daemon");
     assert_eq!(
         step(greeter.call("Answer", &json!({"answer": ""}))),
-        json!({"notes": []})
+        not_opened()
     );
     std::fs::set_permissions(
         persons(&bed),
@@ -2163,65 +2280,65 @@ fn the_password_before_typed_after_an_empty_answer_is_tried() {
     assert_eq!(bed.handed.keys(), [sealed()]);
 }
 
-/// Verifies: REQ-SECRETS-81. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-SECRETS-81, REQ-VAULT-356. Technique: partition, scenario. Oracle: attack-r46 (iii) as ruled -- the tries at the TPM stand on a line of their own.
+///
+/// Guesses at alice's sign-in -- at the console, five, which make her
+/// sign-ins wait -- are not her tries at the TPM: her password before goes
+/// to it all the same, and opens her key. And a right password at the
+/// sign-in ends the sign-ins' run, never her line of tries at the TPM.
 #[test]
-fn the_password_before_waits_as_every_guess_before_the_tpm_is_asked() {
+fn guesses_at_the_sign_in_never_hold_the_password_before_nor_its_success_her_line() {
     let bed = Bed::new(&Made::default());
     sealed_before(&bed, "before");
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     step(greeter.call("Answer", &json!({"answer": "right"})));
     assert_eq!(bed.sealed.openings(), 1);
-    // Meanwhile, guesses elsewhere make alice wait: the password the
-    // sign-in accepted still lets her in, her store shut until a later one.
     let mut console = bed.connect(Caller::Root);
     wrong(&mut console, "alice", FREE);
+    assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
     assert_eq!(
         step(greeter.call("Answer", &json!({"answer": "before"}))),
-        locked_for(Some(FIRST_WAIT))
+        json!({"notes": []})
     );
-    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
-    // The TPM was not asked with it, nothing set aside, nothing handed.
-    assert_eq!(bed.sealed.openings(), 1);
-    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
-    assert!(!alice_s_aside(&bed).exists());
+    assert_eq!(bed.handed.keys(), [sealed()]);
+    assert_eq!(bed.offline(), format!("alice 1 {}\n", common::NOW));
 }
 
 /// Verifies: REQ-VAULT-356, REQ-SECRETS-81. Technique: boundary, scenario. Oracle: specification.
 ///
-/// The TPM's own count (D-20261230-0240-6): alice's password was changed
-/// elsewhere, the TPM counts its refusal of the one PAM took, and three
-/// wrong passwords before are tried; with four failures counted the fourth
-/// is not -- the TPM not asked, the guess not counted against her account
-/// --, and she is let in, her store shut, told to sign in again after a
-/// quarter of an hour, as the entry says. Once the TPM has healed one failure, the right one is
-/// tried, and opens the key.
+/// The machine's gate (D-20261230-0939 as amended): alice's password was
+/// changed elsewhere, and the TPM, at 26 failures, counts its refusal of
+/// the one PAM took and one wrong password before; at 28 the next is not
+/// tried -- the TPM not asked, nothing charged to her line --, and she is
+/// let in, her store shut, told to sign in again after a quarter of an
+/// hour, as the entry says. Once the TPM has healed one failure, the right
+/// one is tried, and opens the key.
 #[test]
-fn the_tpm_s_count_at_its_limit_holds_the_password_before_and_says_when() {
+fn the_tpm_s_count_at_the_gate_holds_the_password_before_and_says_when() {
     let bed = Bed::new(&Made::default());
     sealed_before(&bed, "before");
+    bed.sealed.failures.store(26, Ordering::SeqCst);
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     step(greeter.call("Answer", &json!({"answer": "right"})));
-    for typo in ["one", "two", "three"] {
-        step(greeter.call("Answer", &json!({"answer": typo})));
-    }
-    assert_eq!(bed.sealed.openings(), 4);
+    step(greeter.call("Answer", &json!({"answer": "one"})));
+    assert_eq!(bed.sealed.openings(), 2);
     assert_eq!(
-        step(greeter.call("Answer", &json!({"answer": "four"}))),
-        locked_for(Some(900))
+        step(greeter.call("Answer", &json!({"answer": "two"}))),
+        locked_for(900)
     );
     assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
-    assert_eq!(bed.sealed.openings(), 4, "the TPM not asked");
-    assert_eq!(bed.attempts(), format!("alice 3 {}\n", common::NOW));
+    assert_eq!(bed.sealed.openings(), 2, "the TPM not asked");
+    assert_eq!(bed.offline(), format!("alice 2 {}\n", common::NOW));
     assert_eq!(
         said_of(&bed, &LOGIN_OFFLINE_TRIES_USED_UP, Priority::Notice),
-        [about("alice", "greeter", 3, &[(WAIT, "900")])]
+        [about("alice", "greeter", 0, &[(WAIT, "900")])]
     );
     assert_eq!(bed.handed.uids(), Vec::<u32>::new());
     // The TPM healed one failure: at her next sign-in she is asked.
-    assert_eq!(bed.sealed.failures.load(Ordering::SeqCst), 4);
-    bed.sealed.failures.store(3, Ordering::SeqCst);
+    assert_eq!(bed.sealed.failures.load(Ordering::SeqCst), 28);
+    bed.sealed.failures.store(27, Ordering::SeqCst);
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
@@ -2273,8 +2390,10 @@ fn a_store_key_another_tpm_made_is_set_aside_and_the_person_told() {
         step(greeter.call("Answer", &json!({"answer": "before"}))),
         told
     );
-    // The TPM judged no password: no guess is counted.
+    // The TPM judged no password: no guess is counted, but the one PAM
+    // took, which it refused.
     assert_eq!(bed.attempts(), "");
+    assert_eq!(bed.offline(), format!("alice 1 {}\n", common::NOW));
     assert_eq!(bed.handed.uids(), [1000]);
 }
 
@@ -2306,8 +2425,9 @@ fn a_transaction_without_one_password_opens_nothing_and_is_said() {
 /// Verifies: REQ-SECRETS-79, REQ-SECRETS-78. Technique: partition. Oracle: specification.
 ///
 /// A TPM in lockout, or a store that takes nothing, still lets the person
-/// in, and is said; a key that did not reach the store is told to the
-/// person, and their next unlock hands it again.
+/// in, and is said; a store the TPM refused to open for another cause than
+/// a wrong password is told to the person (attack-r46, item 3), and so is
+/// a key that did not reach the store, whose next unlock hands it again.
 #[test]
 fn a_tpm_in_lockout_or_a_store_that_takes_nothing_still_lets_the_person_in_and_is_said() {
     let bed = Bed::new(&Made {
@@ -2315,14 +2435,22 @@ fn a_tpm_in_lockout_or_a_store_that_takes_nothing_still_lets_the_person_in_and_i
         ..Made::default()
     });
     sealed_before(&bed, "right");
-    logged_in(&bed);
-    // And at the lock screen: unlocked, nothing handed.
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        not_opened()
+    );
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    // And at the lock screen: unlocked, nothing handed, told.
     let mut lock = bed.connect(alice());
     step(lock.call("Begin", &json!({})));
     assert_eq!(
         step(lock.call("Answer", &json!({"answer": "right"}))),
-        json!({"notes": []})
+        not_opened()
     );
+    // The refusal no wrong password: nothing charged to her line.
+    assert_eq!(bed.offline(), "");
     assert_eq!(bed.handed.uids(), Vec::<u32>::new());
     assert_eq!(
         said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Error),
@@ -2347,7 +2475,8 @@ fn a_tpm_in_lockout_or_a_store_that_takes_nothing_still_lets_the_person_in_and_i
         [about("alice", "greeter", 0, &[])]
     );
     // In lockout as the password before is tried: the person is let in,
-    // the guess taken back -- the TPM judged nothing --, and it is said.
+    // the guess taken back -- the TPM judged nothing --, and it is said,
+    // to the person too.
     let bed = Bed::new(&Made::default());
     sealed_before(&bed, "before");
     let mut greeter = bed.connect(Caller::Greeter);
@@ -2358,7 +2487,7 @@ fn a_tpm_in_lockout_or_a_store_that_takes_nothing_still_lets_the_person_in_and_i
         .store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
         step(greeter.call("Answer", &json!({"answer": "before"}))),
-        json!({"notes": []})
+        not_opened()
     );
     assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
     assert_eq!(bed.handed.uids(), Vec::<u32>::new());
