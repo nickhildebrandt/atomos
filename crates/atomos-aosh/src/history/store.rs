@@ -1340,8 +1340,8 @@ pub(super) mod tests {
     }
 
     /// A directory of the test's own, and its path as the history takes it.
-    fn directory() -> atomos_aosh_tempfile::TempDir {
-        atomos_aosh_tempfile::new_dir().unwrap()
+    fn directory() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        crate::tests::prelude::scratch_directory()
     }
 
     mod places {

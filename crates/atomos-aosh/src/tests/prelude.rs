@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/tests/prelude.rs`; its own test lock and
 //! signal handlers, the property-test helper named from atomos-aosh-util,
-//! and its items documented.
+//! a test's own directory and file on atomos's temporary directory, and its
+//! items documented.
 //!
 //! What the Shell's unit tests share: the process set up as the program
 //! sets itself up ([`test_init`]), a hold on the process's shared state
-//! ([`serial`]), environments and a parser for a test, and the one
+//! ([`serial`]), a directory and a file of a test's own
+//! ([`scratch_directory`], [`ScratchFile`]), environments and a parser for a
+//! test, and the one
 //! property-test helper ([`property`], the lead's ruling 8 of 2026-12-29,
 //! atomos-aosh-util's since the coordinator's ruling of 2026-12-30).
 //! A module of its own because tests in every part of the crate need the
@@ -15,9 +18,12 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::env::set_current_dir;
+use std::fs::File;
 use std::ops::{Deref, DerefMut};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, Once, PoisonError};
+
+use atomos_syscall_process::temporary::TemporaryDirectory;
 
 use crate::common::BUILD_DIR;
 use crate::env::{EnvMode, EnvStack, EnvVar, EnvVarFlags, Environment};
@@ -63,6 +69,60 @@ impl DataDirectoryReached {
 impl Drop for DataDirectoryReached {
     fn drop(&mut self) {
         DATA_DIRECTORY_REACHED.with(|reached| reached.set(false));
+    }
+}
+
+/// A directory of the test's own in the test build's directory, as a test's
+/// is under the build's (§5d rule 31), removed with everything in it when it
+/// is dropped: atomos's one temporary directory (the coordinator's ruling of
+/// 2026-12-29 14:09: temporary files have one maker).
+pub(crate) fn scratch_directory() -> TemporaryDirectory {
+    TemporaryDirectory::new_in(Path::new(BUILD_DIR), "aosh-test-")
+        .expect("a test's own directory is made")
+}
+
+/// A file of the test's own: made empty, open for reading and writing, in a
+/// [`scratch_directory`] of its own, which goes with it when it is dropped.
+pub(crate) struct ScratchFile {
+    /// The file, open for reading and writing; closed first when dropped.
+    file: File,
+    /// Where it is.
+    path: PathBuf,
+    /// The directory it stands in, removed last.
+    _directory: TemporaryDirectory,
+}
+
+impl ScratchFile {
+    /// An empty file, `file` in a directory of its own.
+    pub(crate) fn new() -> Self {
+        let directory = scratch_directory();
+        let path = directory.path().join("file");
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .expect("a test's own file is made");
+        Self {
+            file,
+            path,
+            _directory: directory,
+        }
+    }
+
+    /// The file, to read or to write through a shared reference.
+    pub(crate) fn file(&self) -> &File {
+        &self.file
+    }
+
+    /// The file, to write.
+    pub(crate) fn file_mut(&mut self) -> &mut File {
+        &mut self.file
+    }
+
+    /// Where it is.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
@@ -229,6 +289,47 @@ impl DerefMut for TestParser {
 
 #[cfg(test)]
 mod tests {
+    mod scratch {
+        use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+
+        use crate::tests::prelude::{ScratchFile, scratch_directory};
+
+        /// Verifies: REQ-FILE-5. Technique: state-transition (made, filled,
+        /// dropped). Oracle: specification (a temporary directory is removed
+        /// with what it holds when it is dropped).
+        #[test]
+        fn a_scratch_directory_goes_with_what_it_holds_when_dropped() {
+            let directory = scratch_directory();
+            let path = directory.path().to_owned();
+            std::fs::create_dir(path.join("inner")).expect("a directory in it is made");
+            std::fs::write(path.join("inner/file"), b"held").expect("a file in it is written");
+            assert!(path.join("inner/file").is_file());
+            drop(directory);
+            assert!(!path.exists(), "{} is gone", path.display());
+        }
+
+        /// Verifies: REQ-FILE-5. Technique: state-transition (made, written,
+        /// read back, dropped). Oracle: specification (the bytes written read
+        /// back; the file and its directory go when it is dropped).
+        #[test]
+        fn a_scratch_file_reads_back_what_is_written_and_goes_when_dropped() {
+            let mut scratch = ScratchFile::new();
+            scratch
+                .file_mut()
+                .write_all(b"test")
+                .expect("the file takes four bytes");
+            let mut read = String::new();
+            let mut file = scratch.file();
+            file.seek(SeekFrom::Start(0)).expect("the file is rewound");
+            file.read_to_string(&mut read).expect("the file is read");
+            assert_eq!(read, "test");
+            let path = scratch.path().to_owned();
+            let directory = path.parent().expect("its directory").to_owned();
+            drop(scratch);
+            assert!(!path.exists() && !directory.exists());
+        }
+    }
+
     mod environments {
         use crate::env::{EnvMode, Environment as _};
         use crate::prelude::*;

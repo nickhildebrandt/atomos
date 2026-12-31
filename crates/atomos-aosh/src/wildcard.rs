@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wildcard.rs`; the message catalogue's look-up and
 //! every other platform's code cut, English only; a file's description read by
 //! its path.
@@ -1481,8 +1481,11 @@ mod tests {
     /// A directory of the entries named, made for one test: a name ending
     /// in `/` a directory, `*` an executable file, else a file; each link
     /// given a symbolic link to its target.
-    fn tree(entries: &[&str], links: &[(&str, &str)]) -> atomos_aosh_tempfile::TempDir {
-        let root = atomos_aosh_tempfile::new_dir().unwrap();
+    fn tree(
+        entries: &[&str],
+        links: &[(&str, &str)],
+    ) -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = crate::tests::prelude::scratch_directory();
         for entry in entries {
             if let Some(directory) = entry.strip_suffix('/') {
                 std::fs::create_dir_all(root.path().join(directory)).unwrap();
@@ -1515,7 +1518,7 @@ mod tests {
     /// Complete the empty token in `root` with `flags`: each completion's
     /// text with its description.
     fn completed_in(
-        root: &atomos_aosh_tempfile::TempDir,
+        root: &atomos_syscall_process::temporary::TemporaryDirectory,
         flags: ExpandFlags,
     ) -> BTreeMap<String, String> {
         let working_directory = WString::from(format!("{}/", root.path().to_str().unwrap()));

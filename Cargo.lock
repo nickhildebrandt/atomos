@@ -150,6 +150,8 @@ dependencies = [
  "atomos-aosh-feature-flags",
  "atomos-aosh-util",
  "atomos-aosh-widestring",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "libc",
  "nix",
  "thiserror",
@@ -201,7 +203,6 @@ dependencies = [
 name = "atomos-aosh-tempfile"
 version = "0.1.0"
 dependencies = [
- "nix",
  "rand",
 ]
 

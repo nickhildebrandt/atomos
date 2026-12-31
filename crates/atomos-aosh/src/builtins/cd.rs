@@ -269,15 +269,15 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
 
-    use atomos_aosh_tempfile::TempDir;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use crate::builtins::tests::{Children, Ran, Shell};
 
     /// A directory of the test's own, its path resolved (the system's
     /// temporary directory may be reached through a link), with `sub/`,
     /// `file` and `base/x/` in it.
-    fn place() -> (TempDir, PathBuf) {
-        let directory = atomos_aosh_tempfile::new_dir().expect("a temporary directory");
+    fn place() -> (TemporaryDirectory, PathBuf) {
+        let directory = crate::tests::prelude::scratch_directory();
         let root = directory.path().canonicalize().expect("its real path");
         std::fs::create_dir_all(root.join("sub")).expect("sub");
         std::fs::create_dir_all(root.join("base/x")).expect("base/x");

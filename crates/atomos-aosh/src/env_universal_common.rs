@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/env_universal_common.rs`; its names by atomos's
 //! rules, its version line read without the C library, its notice naming the
 //! Shell and its tests split by concern.
@@ -784,8 +784,8 @@ fn skip_spaces(text: &wstr) -> &wstr {
 
 #[cfg(test)]
 mod tests {
-    use atomos_aosh_tempfile::TempDir;
     use atomos_aosh_widestring::{ENCODE_DIRECT_BASE, char_offset, osstr2wcstring};
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use crate::env::{EnvVar, EnvVarFlags, VarTable};
     use crate::env_universal_common::{EnvUniversal, UvarFormat};
@@ -793,8 +793,8 @@ mod tests {
     use crate::tests::prelude::{serial, test_init};
 
     /// A directory of its own and the path of a variables file in it.
-    fn variables_file() -> (TempDir, WString) {
-        let directory = atomos_aosh_tempfile::new_dir().expect("a temporary directory");
+    fn variables_file() -> (TemporaryDirectory, WString) {
+        let directory = crate::tests::prelude::scratch_directory();
         let path = osstr2wcstring(directory.path().join("varsfile.txt"));
         (directory, path)
     }

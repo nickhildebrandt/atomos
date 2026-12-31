@@ -44,7 +44,7 @@ None.
 
 ## Upstream tests
 
-- `fish-shell:crates/tempfile/src/lib.rs` -> `src/lib.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `fish-shell:crates/tempfile/src/lib.rs` -- not ported: its four unit tests tested the temporary file and directory, which are cut
 - `fish-shell` documentation examples: 0 -- upstream has none in these files
 
 ## Names
@@ -57,4 +57,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/tempfile/src/lib.rs` -> `src/lib.rs` -- unchanged but for format
+- `fish-shell:crates/tempfile/src/lib.rs` -> `src/lib.rs` -- its temporary file and directory (`TempFile`, `TempDir`, `new_file`, `new_dir`) cut, as the Shell's tests take atomos's one temporary directory (the coordinator's ruling of 2026-12-29 14:09: temporary files have one maker), and `unsafe` forbidden at its root; the two functions the atomic replace of `fs.rs` calls kept until it takes atomos's replacement, with this crate (block U3), documented, their error's `Result` written with both parameters and their error bound by its name, beside an example and tests of their own

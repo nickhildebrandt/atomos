@@ -118,8 +118,8 @@ mod tests {
     /// program, and a second directory holding a second `g3_tool`.
     fn in_path(script: &str) -> (Ran, String, String) {
         use std::os::unix::fs::PermissionsExt as _;
-        let first = atomos_aosh_tempfile::new_dir().expect("a directory");
-        let second = atomos_aosh_tempfile::new_dir().expect("a directory");
+        let first = crate::tests::prelude::scratch_directory();
+        let second = crate::tests::prelude::scratch_directory();
         for (directory, name, mode) in [
             (&first, "g3_tool", 0o755),
             (&first, "g3_other", 0o755),

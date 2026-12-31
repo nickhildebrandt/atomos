@@ -12,7 +12,7 @@ use std::sync::{
     atomic::{AtomicPtr, Ordering},
 };
 
-use atomos_aosh_common::{STDIN_FD, write_loop};
+use atomos_aosh_common::write_loop;
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
 use atomos_aosh_util::perror;
 use nix::errno::Errno;
@@ -473,7 +473,7 @@ impl TtyHandoff {
         let Some(ref mut owner) = self.owner else {
             return;
         };
-        match tcgetattr(STDIN_FD) {
+        match tcgetattr(std::io::stdin()) {
             Ok(modes) => {
                 *owner
                     .tmodes()
@@ -531,7 +531,7 @@ impl TtyHandoff {
         //   3. The tty is owned by a different process. This may come about if fish is running in the
         //      background with job control enabled. Do not transfer it.
         //   4. The tty is owned by fish. In that case we want to transfer the pgid.
-        let current_owner = tcgetpgrp(STDIN_FD);
+        let current_owner = tcgetpgrp(std::io::stdin());
         match current_owner {
             Err(_) => {
                 // Case 1.
@@ -557,14 +557,14 @@ impl TtyHandoff {
         // 4.4.0), EPERM does indeed disappear on retry. The important thing is that we can
         // guarantee the process isn't going to exit while we wait (which would cause us to possibly
         // block indefinitely).
-        while let Err(error) = tcsetpgrp(STDIN_FD, pgid.as_nullable_pid()) {
+        while let Err(error) = tcsetpgrp(std::io::stdin(), pgid.as_nullable_pid()) {
             flogf!(proc_termowner, "tcsetpgrp failed: %d", error as i32);
 
             // Before anything else, make sure that it's even necessary to call tcsetpgrp.
             // Since it usually _is_ necessary, we only check in case it fails so as to avoid the
             // unnecessary syscall and associated context switch, which profiling has shown to have
             // a significant cost when running process groups in quick succession.
-            let terminal_owner = match tcgetpgrp(STDIN_FD) {
+            let terminal_owner = match tcgetpgrp(std::io::stdin()) {
                 Ok(pgid) => pgid,
                 Err(error) => {
                     // This may come about if job control is enabled but we are not a tty -
@@ -655,7 +655,7 @@ impl Drop for TtyHandoff {
     fn drop(&mut self) {
         if self.owner.is_some() {
             flog!(proc_pgroup, "aosh reclaiming terminal");
-            if let Err(error) = tcsetpgrp(STDIN_FD, getpgrp()) {
+            if let Err(error) = tcsetpgrp(std::io::stdin(), getpgrp()) {
                 flog!(warning, "Could not return shell to foreground:", error);
                 perror_nix("tcsetpgrp", error);
             }

@@ -306,8 +306,8 @@ mod tests {
         // The Shell first: it holds the process's working directory against
         // every other test that changes it.
         let mut shell = Shell::new();
-        let first = atomos_aosh_tempfile::new_dir().expect("a directory");
-        let second = atomos_aosh_tempfile::new_dir().expect("a directory");
+        let first = crate::tests::prelude::scratch_directory();
+        let second = crate::tests::prelude::scratch_directory();
         for directory in [&first, &second] {
             // Written and made executable by a process of its own, which the
             // Shell starts as it starts any program, never through a
@@ -386,7 +386,7 @@ mod tests {
         /// Verifies: REQ-SHELL-369. Technique: partition. Oracle: specification.
         #[test]
         fn a_function_from_a_file_or_from_source_names_where() {
-            let file = atomos_aosh_tempfile::new_dir().expect("a directory");
+            let file = crate::tests::prelude::scratch_directory();
             let path = file.path().join("g3_filed.fish");
             std::fs::write(&path, "\nfunction g3_filed\n  true\nend\n").expect("a script");
             let path = path.to_str().expect("UTF-8");

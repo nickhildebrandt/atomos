@@ -134,9 +134,9 @@ mod tests {
         use crate::builtins::tests::ran;
 
         /// A file in the test's own directory holding `text`.
-        fn script(text: &str) -> atomos_aosh_tempfile::TempFile {
-            let mut file = atomos_aosh_tempfile::new_file().expect("a file of the test's own");
-            file.get_mut()
+        fn script(text: &str) -> crate::tests::prelude::ScratchFile {
+            let mut file = crate::tests::prelude::ScratchFile::new();
+            file.file_mut()
                 .write_all(text.as_bytes())
                 .expect("the script written");
             file

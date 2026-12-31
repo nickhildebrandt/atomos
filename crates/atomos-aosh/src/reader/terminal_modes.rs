@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
 //! concern, its messages English only, its raw calls safe and its tests added.
 //!
@@ -11,7 +11,7 @@ use std::{
     sync::{PoisonError, atomic::Ordering},
 };
 
-use atomos_aosh_common::{STDIN_FD, ScopeGuard, exit_without_destructors};
+use atomos_aosh_common::{ScopeGuard, exit_without_destructors};
 use atomos_aosh_sys::reader::{
     set_terminal_attributes, set_terminal_foreground, terminal_attributes,
 };
@@ -125,7 +125,7 @@ pub(super) fn term_fix_external_modes(modes: &mut Termios) {
 pub(super) fn term_donate(quiet: bool /* = false */) {
     loop {
         match tcsetattr(
-            STDIN_FD,
+            std::io::stdin(),
             SetArg::TCSANOW,
             &TTY_MODES_FOR_EXTERNAL_CMDS
                 .lock()
@@ -149,7 +149,7 @@ pub(super) fn term_donate(quiet: bool /* = false */) {
 /// for the programs the shell runs, carrying their flow control into the
 /// shell's own modes.
 pub fn term_copy_modes() {
-    let mut external_modes = tcgetattr(STDIN_FD).unwrap_or_else(|_| zeroed_termios());
+    let mut external_modes = tcgetattr(std::io::stdin()).unwrap_or_else(|_| zeroed_termios());
     // We still want to fix most egregious breakage.
     // E.g. OPOST is *not* something that should be set globally,
     // and 99% triggered by a crashed program.
@@ -227,7 +227,7 @@ pub(super) fn acquire_tty_or_exit(shell_pgid: NullablePid) {
     // Check if we are in control of the terminal, so that we don't do semi-expensive things like
     // reset signal handlers unless we really have to, which we often don't.
     // Common case.
-    let mut owner = tcgetpgrp(STDIN_FD);
+    let mut owner = tcgetpgrp(std::io::stdin());
     if owner == Ok(shell_pgid) {
         return;
     }
@@ -262,17 +262,17 @@ pub(super) fn acquire_tty_or_exit(shell_pgid: NullablePid) {
     // harder, because it may succeed or block. So we loop for a while, trying those strategies.
     // Eventually we just give up and assume we're orphaned.
     for loop_count in 0.. {
-        owner = tcgetpgrp(STDIN_FD);
+        owner = tcgetpgrp(std::io::stdin());
         // 0 is a valid return code from `tcgetpgrp()` under at least FreeBSD and testing
         // indicates that a subsequent call to `tcsetpgrp()` will succeed. 0 is the
         // pid of the top-level kernel process, so I'm not sure if this means ownership
         // of the terminal has gone back to the kernel (i.e. it's not owned) or if it is
         // just an "invalid" pid for all intents and purposes.
         if owner == Ok(NullablePid::from_raw(0)) {
-            _ = tcsetpgrp(STDIN_FD, shell_pgid);
+            _ = tcsetpgrp(std::io::stdin(), shell_pgid);
             // Since we expect the above to work, call `tcgetpgrp()` immediately to
             // avoid a second pass through this loop.
-            owner = tcgetpgrp(STDIN_FD);
+            owner = tcgetpgrp(std::io::stdin());
         }
         if owner == Err(Errno::ENOTTY) {
             if !is_interactive_session() {
@@ -344,7 +344,7 @@ pub(super) fn reader_interactive_init() {
         }
 
         // Take control of the terminal.
-        if let Err(error) = tcsetpgrp(STDIN_FD, shell_pgid) {
+        if let Err(error) = tcsetpgrp(std::io::stdin(), shell_pgid) {
             flog!(error, L!("Failed to take control of the terminal"));
             perror_nix("tcsetpgrp", error);
             exit_without_destructors(1);

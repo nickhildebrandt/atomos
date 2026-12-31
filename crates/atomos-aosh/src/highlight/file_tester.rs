@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/highlight/file_tester.rs`; macOS's
 //! case-insensitive check cut, its names by atomos's rules and its tests split
 //! by concern.
@@ -348,8 +348,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
 
-    use atomos_aosh_tempfile::TempDir;
     use atomos_aosh_widestring::osstr2wcstring;
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{FileTester, IsErr, IsFile, PathFlags, is_potential_path};
     use crate::env::{EnvMode, EnvStack, EnvVar, EnvVarFlags, Environment};
@@ -359,18 +359,18 @@ mod tests {
     use crate::tests::prelude::*;
 
     /// A directory of its own for a test, removed when it ends.
-    fn temp_dir() -> TempDir {
-        atomos_aosh_tempfile::new_dir().unwrap()
+    fn temp_dir() -> TemporaryDirectory {
+        crate::tests::prelude::scratch_directory()
     }
 
     /// The path of `name` in `tempdir`.
-    fn filepath(tempdir: &TempDir, name: &str) -> PathBuf {
+    fn filepath(tempdir: &TemporaryDirectory, name: &str) -> PathBuf {
         tempdir.path().join(name)
     }
 
     /// A temporary directory holding the file `file.txt` and the directory `somedir`, as its
     /// text.
-    fn directory_with_file_and_subdirectory() -> (TempDir, WString) {
+    fn directory_with_file_and_subdirectory() -> (TemporaryDirectory, WString) {
         let tempdir = temp_dir();
         File::create(filepath(&tempdir, "file.txt")).unwrap();
         File::create(filepath(&tempdir, "x[1]")).unwrap();

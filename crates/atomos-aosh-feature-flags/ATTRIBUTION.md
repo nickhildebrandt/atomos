@@ -59,4 +59,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/feature-flags/src/lib.rs` -> `src/lib.rs` -- its items documented and given a `Debug`, `FeatureMetadata`'s fields all public where they were mixed, and its tests named as the sentences they prove (one split in two), beside new tests of groups and `all`: every item says what it is (§5d rule 13), a type's fields are all public or all private (§5d rule 12), and tests are named by what they show
+- `fish-shell:crates/feature-flags/src/lib.rs` -> `src/lib.rs` -- the flags' array made by a loop the compiler runs in place of an uninitialised array and a transmute, and `unsafe` forbidden at its root, so that the crate writes no `unsafe` (§3); its items documented and given a `Debug`, `FeatureMetadata`'s fields all public where they were mixed, and its tests named as the sentences they prove (one split in two), beside new tests of groups and `all`: every item says what it is (§5d rule 13), a type's fields are all public or all private (§5d rule 12), and tests are named by what they show

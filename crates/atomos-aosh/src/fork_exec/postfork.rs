@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 // The stuff that happens after fork.
 // Everything in this module must be async-signal safe.
 // That means no locking, no allocating, no freeing memory, etc!
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn test_get_interpreter_returns_none_on_embedded_nul() {
-        let script = atomos_aosh_tempfile::new_file().unwrap();
+        let script = crate::tests::prelude::ScratchFile::new();
         std::fs::write(script.path(), b"#!/bin/\0sh\n").unwrap();
 
         let command = CString::new(script.path().as_os_str().as_bytes()).unwrap();

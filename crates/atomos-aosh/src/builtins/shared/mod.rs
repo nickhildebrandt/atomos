@@ -74,7 +74,7 @@ pub(crate) mod tests {
     pub(crate) fn script(script: &str, input: Option<&str>) -> Answer {
         let _serial = serial();
         test_init();
-        let directory = atomos_aosh_tempfile::new_dir().expect("a test's directory is made");
+        let directory = crate::tests::prelude::scratch_directory();
         let place = |name: &str| directory.path().join(name);
         let read =
             |name: &str| std::fs::read_to_string(place(name)).expect("the script's output is read");

@@ -652,7 +652,7 @@ mod tests {
         /// Verifies: REQ-SHELL-41. Technique: partition. Oracle: specification.
         #[test]
         fn bindings_from_a_file_are_listed_under_its_name() {
-            let directory = atomos_aosh_tempfile::new_dir().expect("a directory");
+            let directory = crate::tests::prelude::scratch_directory();
             let path = directory.path().join("g3_bindings.fish");
             std::fs::write(&path, "bind -M g3_file ctrl-o 'echo filed'\n").expect("a script");
             let path = path.to_str().expect("UTF-8");
@@ -802,7 +802,7 @@ mod tests {
         #[test]
         fn a_file_header_is_highlighted_where_standard_output_is_not_redirected() {
             let mut shell = Shell::new();
-            let directory = atomos_aosh_tempfile::new_dir().expect("a directory");
+            let directory = crate::tests::prelude::scratch_directory();
             let path = directory.path().join("g3_header.fish");
             std::fs::write(&path, "bind -M g3_header ctrl-o 'echo headed'\n").expect("a script");
             let path = path.to_str().expect("UTF-8");

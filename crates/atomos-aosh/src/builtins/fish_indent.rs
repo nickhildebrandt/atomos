@@ -1675,7 +1675,7 @@ mod tests {
     /// in their order, written to standard output.
     #[test]
     fn each_file_named_is_laid_out_in_turn() {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         let first = directory.path().join("first.fish");
         let second = directory.path().join("second.fish");
         std::fs::write(&first, "begin\necho a\nend\n").unwrap();
@@ -1801,7 +1801,7 @@ mod tests {
     /// files not laid out, and prints their names.
     #[test]
     fn check_counts_and_names_each_file_not_laid_out() {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         let names: Vec<String> = ["good", "bad", "worse"]
             .iter()
             .map(|name| directory.path().join(name).display().to_string())
@@ -1826,7 +1826,7 @@ mod tests {
     /// file is laid out in place and nothing is written elsewhere.
     #[test]
     fn write_lays_out_each_file_in_place() {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         let file = directory.path().join("indent_test.fish");
         std::fs::write(&file, "echo \"foo\" \"bar\"\n").unwrap();
         for option in ["-w", "--write"] {
@@ -1845,7 +1845,7 @@ mod tests {
     /// already laid out is not written at all, so the same file passes.
     #[test]
     fn write_says_where_a_file_cannot_be_written_and_leaves_a_laid_out_file_alone() {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         let file = directory.path().join("read_only.fish");
         let name = file.display().to_string();
         std::fs::write(&file, "echo \"foo\" \"bar\"\n").unwrap();
@@ -1987,7 +1987,7 @@ mod tests {
         let globals = EnvStack::globals();
         let mode = EnvSetMode::new(EnvMode::GLOBAL, false);
         globals.set_one(L!("fish_color_command"), mode, L!("red").to_owned());
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         for (input, expected) in [
             ("echo   hello", "echo hello\n"),
             ("PATH={$PATH[echo \" \"\n", "PATH={$PATH[echo \" \"\n"),

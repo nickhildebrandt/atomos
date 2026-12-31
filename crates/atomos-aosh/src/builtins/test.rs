@@ -999,13 +999,13 @@ mod tests {
 
     /// A directory of the test's own, removed when it ends.
     struct Place {
-        directory: atomos_aosh_tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Place {
         fn new() -> Self {
             Self {
-                directory: atomos_aosh_tempfile::new_dir().expect("a directory is made"),
+                directory: crate::tests::prelude::scratch_directory(),
             }
         }
 

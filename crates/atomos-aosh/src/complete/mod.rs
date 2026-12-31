@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/complete.rs`; the completer and the sources split
 //! off, Cygwin's executable suffix and the message catalogue cut, no unwrap
 //! outside tests.
@@ -1642,7 +1642,7 @@ mod tests {
     fn a_changed_completion_path_unloads_the_autoloaded_rules_to_load_them_again() {
         let _serial = serial();
         test_init();
-        let directory = atomos_aosh_tempfile::new_dir().expect("a test's directory is made");
+        let directory = crate::tests::prelude::scratch_directory();
         std::fs::write(
             directory.path().join("aoshm5reloaded.fish"),
             "complete -c aoshm5reloaded -s x\n",

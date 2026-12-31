@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/function.rs`; its message look-up and its
 //! embedded files cut, two defects mended and its items documented.
 //!
@@ -568,7 +568,7 @@ mod tests {
         let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         std::fs::write(
             directory.path().join("m5_loaded.fish"),
             "function m5_loaded --description loaded; end\n",
@@ -616,7 +616,7 @@ mod tests {
         let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         for file in ["m5_listed.fish", "_m5_hidden.fish", ".fish", "m5_text.txt"] {
             std::fs::write(directory.path().join(file), "").unwrap();
         }

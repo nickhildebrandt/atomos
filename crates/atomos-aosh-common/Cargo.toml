@@ -26,9 +26,13 @@ version = "4.10.0"
 atomos-aosh-feature-flags = { workspace = true }
 # Its text.
 atomos-aosh-widestring = { workspace = true }
-# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
+# A descriptor read and asked again after a signal: atomos's calls of the system, a shared part offered under MIT (D-20261230-0011).
+atomos-syscall = { workspace = true }
+# The terminal's foreground process group, the process's own group and a signal ignored: atomos's process calls, a shared part offered under MIT (D-20261230-0011).
+atomos-syscall-process = { workspace = true }
+# The `_exit` of a child after fork, until the Shell's starts by fork go (block U1).
 libc = { workspace = true }
-# Safe calls into the C library (MIT).
+# The write(2) of `write_loop`, until atomos-syscall offers it (MIT).
 nix = { workspace = true }
 # A library's error, said once (§5d rule 22; MIT/Apache-2.0, the coordinator's ruling of 2026-12-30 for the Shell's sub-crates).
 thiserror = { workspace = true }

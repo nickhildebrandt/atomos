@@ -1628,7 +1628,7 @@ mod tests {
     /// and neither is a file that cannot be opened.
     #[test]
     fn a_file_is_a_script_by_its_first_256_bytes_unless_its_name_ends_in_fish() {
-        let directory = atomos_aosh_tempfile::new_dir().expect("a directory");
+        let directory = crate::tests::prelude::scratch_directory();
         let script = |name: &str, contents: &[u8]| {
             let path = directory.path().join(name);
             std::fs::write(&path, contents).expect("the file is written");
@@ -1684,7 +1684,7 @@ mod tests {
     fn a_block_s_internal_process_is_logged_by_an_empty_name() {
         let _serial = serial();
         test_init();
-        let directory = atomos_aosh_tempfile::new_dir().expect("a directory");
+        let directory = crate::tests::prelude::scratch_directory();
         let log_path = directory.path().join("log");
         let log = std::fs::File::create(&log_path).expect("the log is made");
         let mut parser = TestParser::new();

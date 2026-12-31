@@ -1676,7 +1676,6 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::time::SystemTime;
 
-    use atomos_aosh_tempfile::TempFile;
     use libc::{STDERR_FILENO, STDOUT_FILENO};
     use nix::sys::termios::OutputFlags;
     use rand::RngExt as _;
@@ -1697,7 +1696,7 @@ mod tests {
     };
     use crate::terminal::Outputter;
     use crate::termsize::Termsize;
-    use crate::tests::prelude::{TestEnvironment, property, serial, test_init};
+    use crate::tests::prelude::{ScratchFile, TestEnvironment, property, serial, test_init};
 
     /// A terminal of the part of ECMA-48 the screen writes, as xterm does
     /// it: text with automatic wrapping at the right margin (DECAWM, the
@@ -1863,7 +1862,7 @@ mod tests {
     /// held; the log's place and categories before restored after.
     struct Logged {
         /// The log.
-        file: TempFile,
+        file: ScratchFile,
         /// The log's descriptor before.
         before: i32,
     }
@@ -1871,9 +1870,9 @@ mod tests {
     impl Logged {
         /// Starts logging the reader and the screen to a file.
         fn start() -> Self {
-            let file = atomos_aosh_tempfile::new_file().expect("a file for the log");
+            let file = crate::tests::prelude::ScratchFile::new();
             let before = get_flog_file_fd();
-            set_flog_file_fd(file.get().as_raw_fd());
+            set_flog_file_fd(file.file().as_raw_fd());
             categories::reader.enabled.store(true, Ordering::Relaxed);
             categories::screen.enabled.store(true, Ordering::Relaxed);
             Self { file, before }
@@ -1988,9 +1987,9 @@ mod tests {
         /// What it writes through.
         outputter: &'static RefCell<Outputter>,
         /// What it writes past the writer.
-        terminal: TempFile,
+        terminal: ScratchFile,
         /// What it watches.
-        watched: TempFile,
+        watched: ScratchFile,
     }
 
     impl Drawn {
@@ -1998,12 +1997,12 @@ mod tests {
         fn new() -> Self {
             let outputter: &'static RefCell<Outputter> =
                 Box::leak(Box::new(RefCell::new(Outputter::new_buffering())));
-            let terminal = atomos_aosh_tempfile::new_file().expect("a file for the terminal");
-            let watched = atomos_aosh_tempfile::new_file().expect("a file to watch");
+            let terminal = crate::tests::prelude::ScratchFile::new();
+            let watched = crate::tests::prelude::ScratchFile::new();
             let mut screen = Screen::new(
                 outputter,
-                terminal.get().as_raw_fd(),
-                [watched.get().as_raw_fd(); 2],
+                terminal.file().as_raw_fd(),
+                [watched.file().as_raw_fd(); 2],
             );
             screen.save_status();
             Self {
@@ -2226,7 +2225,7 @@ mod tests {
         drawn.draw(&frame);
         drawn
             .watched
-            .get()
+            .file()
             .set_modified(SystemTime::UNIX_EPOCH)
             .expect("a modification time set");
         let again = String::from_utf8(drawn.draw(&frame)).expect("UTF-8");

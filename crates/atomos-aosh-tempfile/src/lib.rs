@@ -1,81 +1,60 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `crates/tempfile/src/lib.rs`; kept as upstream wrote
-//! it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/tempfile/src/lib.rs`; its temporary file and
+//! directory cut, which the Shell's tests now take from atomos's one
+//! temporary directory, its errors' `Result`s written with both parameters
+//! and its bindings named; what the atomic replace of `fs.rs` still calls
+//! kept until that file takes atomos's replacement (block U3), with this
+//! crate.
+//!
+//! A file made under a name no other file has, beside the file it is to
+//! replace:
+//!
+//! ```
+//! use std::ffi::OsString;
+//!
+//! use atomos_aosh_tempfile::{create_file_with_retry, random_filename};
+//!
+//! let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+//! let name = random_filename(OsString::from("example."));
+//! assert_eq!(name.len(), "example.".len() + 10);
+//! let (path, made) = create_file_with_retry(|| directory.join("absent").join(&name));
+//! assert!(made.is_err(), "no file is made in a directory that is not there");
+//! assert!(path.starts_with(directory));
+//! ```
+
+#![forbid(unsafe_code)]
 
 use std::{
     ffi::OsString,
     fs::{File, OpenOptions},
-    io::ErrorKind,
+    io::{self, ErrorKind},
     path::PathBuf,
 };
 
 use rand::distr::{Alphanumeric, Distribution as _};
 
+/// The number of random characters a name made by [`random_filename`] ends in.
+const SUFFIX_LENGTH: usize = 10;
+
+/// `prefix` followed by ten alphanumeric ASCII characters drawn at random.
 #[must_use]
-pub struct TempFile {
-    file: File,
-    path: PathBuf,
-}
-
-impl TempFile {
-    pub fn get(&self) -> &File {
-        &self.file
-    }
-
-    pub fn get_mut(&mut self) -> &mut File {
-        &mut self.file
-    }
-
-    pub fn path(&self) -> &PathBuf {
-        &self.path
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        _ = std::fs::remove_file(&self.path);
-    }
-}
-
-#[must_use]
-pub struct TempDir {
-    path: PathBuf,
-}
-
-impl TempDir {
-    pub fn path(&self) -> &PathBuf {
-        &self.path
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        _ = std::fs::remove_dir_all(&self.path);
-    }
-}
-
-/// Creates a random filename with the given prefix.
-/// Appends a random sequence of alphanumeric ASCII characters.
 pub fn random_filename(mut prefix: OsString) -> OsString {
-    let mut rng = rand::rng();
-    let suffix_length = 10;
     let random_part: String = Alphanumeric
-        .sample_iter(&mut rng)
-        .take(suffix_length)
+        .sample_iter(&mut rand::rng())
+        .take(SUFFIX_LENGTH)
         .map(char::from)
         .collect();
-    assert_eq!(random_part.len(), suffix_length);
     prefix.push(random_part);
     prefix
 }
 
-/// Tries to create a new file at the path returned by `generate_path`.
-/// If a file already exists at this path, `generate_path` will be called again and file creation
-/// will be retried. This is repeated until a new file is created, or an error occurs.
+/// A new file, made at the path `generate_path` gives and opened to read and write: where a file
+/// is there already, `generate_path` is asked again, until a file is made or another error
+/// comes. The path last tried, and the file or that error.
 pub fn create_file_with_retry(
     generate_path: impl Fn() -> PathBuf,
-) -> (PathBuf, std::io::Result<File>) {
+) -> (PathBuf, Result<File, io::Error>) {
     loop {
         let path = generate_path();
         match OpenOptions::new()
@@ -84,95 +63,51 @@ pub fn create_file_with_retry(
             .create_new(true)
             .open(&path)
         {
-            Ok(file) => {
-                return (path, Ok(file));
-            }
-            Err(e) => {
-                if e.kind() != ErrorKind::AlreadyExists {
-                    return (path, Err(e));
-                }
-            }
+            Ok(file) => return (path, Ok(file)),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) => return (path, Err(error)),
         }
     }
-}
-
-/// Tries to create a new temporary file in the operating system's default location for temporary
-/// files.
-/// On success, a [`TempFile`] is returned.
-/// When this struct is dropped, the backing file will be deleted.
-pub fn new_file() -> std::io::Result<TempFile> {
-    let (path, result) = create_file_with_retry(|| {
-        std::env::temp_dir().join(random_filename(OsString::from("fish_tmp_")))
-    });
-    let file = result?;
-    Ok(TempFile { file, path })
-}
-
-/// Tries to create a new temporary directory using `mkdtemp`.
-/// On success, a [`TempDir`] is returned.
-/// When this struct is dropped, the backing directory, including all its contents, will be deleted.
-pub fn new_dir() -> std::io::Result<TempDir> {
-    let template = std::env::temp_dir().join("fish_tmp_XXXXXX");
-    let path = nix::unistd::mkdtemp(&template)?;
-    Ok(TempDir { path })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs::File,
-        io::{Read as _, Seek as _, Write as _},
-    };
+    use std::{cell::Cell, ffi::OsString, path::PathBuf};
 
+    use super::{SUFFIX_LENGTH, create_file_with_retry, random_filename};
+
+    /// Verifies: REQ-SHELL-467. Technique: partition. Oracle: specification (the name is the
+    /// prefix and ten alphanumeric ASCII characters).
     #[test]
-    fn create_tempfile() {
-        _ = super::new_file().unwrap();
+    fn a_random_name_is_its_prefix_and_ten_alphanumeric_characters() {
+        let name = random_filename(OsString::from("prefix."));
+        let name = name.to_str().expect("ASCII");
+        let suffix = name.strip_prefix("prefix.").expect("the prefix first");
+        assert_eq!(suffix.len(), SUFFIX_LENGTH);
+        assert!(suffix.bytes().all(|byte| byte.is_ascii_alphanumeric()));
     }
 
+    /// Verifies: REQ-SHELL-467. Technique: state-transition (a path taken, then a path in a
+    /// directory that is not there). Oracle: specification (`open(2)` with `O_CREAT | O_EXCL`
+    /// answers `EEXIST` for a path taken, which is tried again, and `ENOENT` for a missing
+    /// directory, which ends the tries).
     #[test]
-    #[should_panic(expected = "file should no longer exist")]
-    fn use_tempfile() {
-        let mut tempfile = super::new_file().unwrap();
-        let expected_content = "test";
-        {
-            let file = tempfile.get_mut();
-            file.write_all(expected_content.as_bytes()).unwrap();
-            file.seek(std::io::SeekFrom::Start(0)).unwrap();
-        }
-        let mut actual_content = String::new();
-        {
-            let mut file = tempfile.get();
-            file.read_to_string(&mut actual_content).unwrap();
-        }
-        let path = tempfile.path().to_owned();
-        drop(tempfile);
-        assert_eq!(expected_content, actual_content);
-        File::open(&path).expect("file should no longer exist");
-    }
-
-    #[test]
-    fn create_tempdir() {
-        _ = super::new_dir().unwrap();
-    }
-
-    #[test]
-    #[should_panic(expected = "file should no longer exist")]
-    fn use_tempdir() {
-        let tempdir = super::new_dir().unwrap();
-        let file_path = tempdir.path().join("foo");
-        let expected_content = "test";
-        {
-            let mut file = File::create(&file_path).unwrap();
-            file.write_all(expected_content.as_bytes()).unwrap();
-        }
-
-        {
-            let mut file = File::open(&file_path).unwrap();
-            let mut actual_content = String::new();
-            file.read_to_string(&mut actual_content).unwrap();
-            assert_eq!(expected_content, actual_content);
-        }
-        drop(tempdir);
-        File::open(&file_path).expect("file should no longer exist");
+    fn a_taken_path_is_tried_again_and_another_error_ends_the_tries() {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let asked = Cell::new(0);
+        let (path, made) = create_file_with_retry(|| {
+            asked.set(asked.get() + 1);
+            if asked.get() == 1 {
+                directory.join("Cargo.toml")
+            } else {
+                directory.join("absent").join("file")
+            }
+        });
+        assert_eq!(asked.get(), 2);
+        assert_eq!(
+            made.map(drop).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::NotFound)
+        );
+        assert!(path.ends_with("absent/file"));
     }
 }

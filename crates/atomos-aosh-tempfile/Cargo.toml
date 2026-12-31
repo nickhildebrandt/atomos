@@ -6,7 +6,7 @@ license = "GPL-2.0-only"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Shell's temporary files and directories, made beside where they are used (adopted from fish)"
+description = "The atomos Shell's temporary file beside a file it replaces, until its atomic replace takes atomos's (adopted from fish)"
 
 [package.metadata.atomos]
 domain = "commands/shell"
@@ -22,9 +22,7 @@ source = "git+https://github.com/fish-shell/fish-shell"
 version = "4.10.0"
 
 [dependencies]
-# Safe calls into the C library (MIT).
-nix = { workspace = true }
-# The random numbers of `random` and of temporary names.
+# The random characters of a temporary file's name.
 rand = { workspace = true }
 
 [lints]
