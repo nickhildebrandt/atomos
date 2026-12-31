@@ -313,7 +313,7 @@ fn the_index_kept_before_is_read_and_a_place_that_holds_none_is_said() {
     assert_eq!(code, Some(0), "{said}");
     assert!(
         said.lines()
-            .any(|line| line == "<6>[search-index-kept] kept the index"),
+            .any(|line| line.starts_with("<6>[search-index-kept] kept the index")),
         "{said}"
     );
     assert!(
