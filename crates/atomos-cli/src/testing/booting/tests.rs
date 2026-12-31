@@ -212,7 +212,7 @@ fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
         super::provisioned_for(setup, (updated, &uki)),
         Some((
             &b"the stand-in"[..],
-            atomos_image::floor::count(day.number())
+            atomos_version_floor::count(day.number())
         ))
     );
     assert_eq!(

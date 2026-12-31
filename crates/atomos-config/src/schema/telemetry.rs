@@ -429,7 +429,7 @@ pub const BRAKE: Provider = Provider {
     account: Account::Updater,
     reads: &[
         atomos_brake::clock::DIRECTORY,
-        atomos_image::floor::DIRECTORY,
+        atomos_version_floor::DIRECTORY,
     ],
     reads_clocks: true,
 };
