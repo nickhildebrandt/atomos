@@ -139,7 +139,7 @@ pub fn listed(recipes: &[Recipe], builder: &mut Builder) -> Result<(), Unspelled
             let evidence = match &output.kind {
                 Kind::File { .. } => format!("file {declared}"),
                 Kind::Link { target } => format!("link {declared} -> {target}"),
-                Kind::Directory => format!("directory {declared}"),
+                Kind::Directory { .. } => format!("directory {declared}"),
             };
             let reason = |derivation| Reason {
                 derivation,
@@ -155,7 +155,7 @@ pub fn listed(recipes: &[Recipe], builder: &mut Builder) -> Result<(), Unspelled
                 file,
                 reason(Derivation::Listed),
             );
-            let directory = matches!(output.kind, Kind::Directory);
+            let directory = matches!(output.kind, Kind::Directory { .. });
             for (interface, derivation) in places.found_by(&path, directory) {
                 let interface = Node::Interface(interface);
                 builder.node(interface.clone()).edge(

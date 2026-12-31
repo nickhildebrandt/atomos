@@ -136,6 +136,15 @@ mpfr4:
   development: [libmpfr-dev]
 ncurses:
   recipe: [ncurses]
+# NSS and NSPR, built from Mozilla's one release (M24.18): Chromium's
+# libraries, and the release's certdata.txt, which the system's root store
+# is made from. NSS ships its own copy of SQLite, libsqlite3.so, which
+# libsoftokn3 needs: the nss source's here, as the line has no SQLite recipe
+# (decision 0300, point 3 as amended 2026-12-25).
+nspr:
+  recipe: [nspr]
+nss:
+  recipe: [nss]
 openssl:
   recipe: [openssl]
   development: [libssl-dev]
@@ -690,14 +699,6 @@ libcdio:
 # roadmap M24.73 waits on curl's nghttp2 (laid in 01-corelibs2), without
 # which curl as laid cannot be built; curl.yaml --with-nghttp2
 nghttp2:
-  planned: {row: M24.73}
-# roadmap M24.73: NSS with NSPR and SQLite, decided with the Chromium
-# recipe; also M24.18 written, not laid
-nspr:
-  planned: {row: M24.73}
-# roadmap M24.73: NSS with NSPR and SQLite, decided with the Chromium
-# recipe; Chromium's certificates; also M24.18 written, not laid
-nss:
   planned: {row: M24.73}
 # roadmap M24.73: NSS with NSPR and SQLite, decided with the Chromium
 # recipe; 0300 point 3: SQLite stays for NSS

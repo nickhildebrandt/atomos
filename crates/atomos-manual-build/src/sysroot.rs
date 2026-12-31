@@ -1614,7 +1614,7 @@ mod tests {
             match &output.kind {
                 Kind::File { .. } => tree.write(&path, path.as_bytes(), 0o644).expect("a file"),
                 Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
-                Kind::Directory => tree
+                Kind::Directory { .. } => tree
                     .write(&format!("{path}/one.h"), b"h", 0o644)
                     .expect("a header"),
             }
