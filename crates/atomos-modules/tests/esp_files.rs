@@ -28,10 +28,13 @@ fn each_file_the_record_keeps_is_labelled_with_the_path_its_owner_gives_it() {
     let seal = on_the_esp(atomos_keyring::sealed::SEALED);
     let (vault, _) = seal.rsplit_once('/').expect("the seal's directory");
     let owners = [
-        (File::MachineId, atomos_init::esp::ID_FILE.to_owned()),
+        (File::MachineId, atomos_boot_disk::esp::ID_FILE.to_owned()),
         // The writer's spelling: the pools' model reads it in another case,
         // which FAT finds alike.
-        (File::Members, atomos_image::disk::MEMBERS_FILE.to_owned()),
+        (
+            File::Members,
+            atomos_boot_disk::disk::MEMBERS_FILE.to_owned(),
+        ),
         // The pools' model names its record within atomos's own directory.
         (
             File::Pools,
@@ -79,6 +82,6 @@ fn each_file_the_record_keeps_is_labelled_with_the_path_its_owner_gives_it() {
     assert_eq!(on_the_esp(atomos_config::schema::vault::SEALED), seal);
     assert!(
         on_the_esp(atomos_pool_members::members::FILE)
-            .eq_ignore_ascii_case(atomos_image::disk::MEMBERS_FILE)
+            .eq_ignore_ascii_case(atomos_boot_disk::disk::MEMBERS_FILE)
     );
 }

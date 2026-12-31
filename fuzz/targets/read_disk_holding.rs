@@ -25,13 +25,13 @@
 //!
 //! Checksums: the CRC32 of the GUID table's header and of its entry array,
 //! recomputed by `sealed`, which has the image crate's own writer of tables
-//! (`atomos_image::gpt::write`) seal the table it lays the input behind.
+//! (`atomos_boot_disk::gpt::write`) seal the table it lays the input behind.
 
 use std::cell::RefCell;
 
+use atomos_boot_disk::gpt::{Guid, Kind, Partition, Table};
+use atomos_boot_disk::sector::Size;
 use atomos_fat::medium::{Medium, Source};
-use atomos_image::gpt::{Guid, Kind, Partition, Table};
-use atomos_image::sector::Size;
 use atomos_installer::contents::{self, Holds};
 
 /// How large the disk the reading is told of is, whatever its table says.
@@ -121,7 +121,7 @@ fn sealed(data: &[u8], kind: Kind) -> Option<Laid> {
     };
     let (sectors, first, length) = (number(0), number(8), number(16));
     let per = Size::Bytes512.bytes();
-    let table = atomos_image::gpt::write(&Table {
+    let table = atomos_boot_disk::gpt::write(&Table {
         guid: atomos_installer::layout::disk_guid("box", SERIAL),
         sector: Size::Bytes512,
         sectors,

@@ -15,6 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # SHA-256, the digest of the bank replayed and of an event's data (decision
 # 0074); and the SHA-256 bank's identifier, `TPM_ALG_SHA256`, written once
 # (`tpm_policy::SHA256`).

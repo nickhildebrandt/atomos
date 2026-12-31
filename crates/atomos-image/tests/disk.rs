@@ -13,10 +13,11 @@
 
 mod common;
 
-use atomos_image::disk::{self, BOOT_DISK, Data, ESP, Layout, SYSTEM, VERITY};
+use atomos_boot_disk::disk::{BOOT_DISK, ESP, SYSTEM, VERITY};
+use atomos_boot_disk::gpt::Kind;
+use atomos_boot_disk::sector::Size;
+use atomos_image::disk::{self, Data, Layout};
 use atomos_image::entries::{self, Version};
-use atomos_image::gpt::Kind;
-use atomos_image::sector::Size;
 use atomos_image::verity;
 
 use common::{guid, ran, resealed};
@@ -194,14 +195,14 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     let mut data = two_pools();
     data[0].name = disk::member("data", 1);
     data[1].name = disk::member("logs", 1);
-    let members: Vec<(&str, atomos_image::gpt::Guid, disk::Transport)> = data
+    let members: Vec<(&str, atomos_boot_disk::gpt::Guid, disk::Transport)> = data
         .iter()
         .zip([disk::Transport::Internal, disk::Transport::External])
         .map(|(one, transport)| (one.name.as_str(), one.guid, transport))
         .collect();
     let listed = disk::members_list(&members);
     let beside = [atomos_fat::write::File {
-        path: disk::MEMBERS_FILE,
+        path: atomos_boot_disk::disk::MEMBERS_FILE,
         contents: listed.as_bytes(),
     }];
     let layout = Layout {
@@ -252,7 +253,7 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     );
     // A GUID as the kernel writes it, and none on a disk without members.
     assert_eq!(
-        atomos_image::gpt::Guid::from_bytes([
+        atomos_boot_disk::gpt::Guid::from_bytes([
             0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
             0xee, 0xff
         ])
@@ -427,7 +428,7 @@ fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where
             .collect();
         String::from_utf16(&units).expect("a name")
     };
-    assert_eq!([1, 2, 3, 4].map(name), disk::SLOT_NAMES);
+    assert_eq!([1, 2, 3, 4].map(name), atomos_boot_disk::disk::SLOT_NAMES);
 }
 
 #[test]
@@ -460,12 +461,13 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
     // lies, its identifiers the disk's -- the same whatever it holds, so
     // that a version is found by its verity partition's top block alone.
     let front = extents.first().expect("the table at the front");
-    let found = atomos_image::gpt::read(&front.bytes[..34 * 512], Size::Bytes512).expect("a table");
-    let [a, b] = disk::slots(&found).expect("two slots");
+    let found =
+        atomos_boot_disk::gpt::read(&front.bytes[..34 * 512], Size::Bytes512).expect("a table");
+    let [a, b] = atomos_boot_disk::disk::slots(&found).expect("two slots");
     assert_eq!((a.system.number, a.verity.number), (2, 3));
     assert_eq!((b.system.number, b.verity.number), (4, 5));
     let names = [&a.system, &a.verity, &b.system, &b.verity].map(|held| held.name.clone());
-    assert_eq!(names, disk::SLOT_NAMES);
+    assert_eq!(names, atomos_boot_disk::disk::SLOT_NAMES);
     let placed_slots = disk::place(&layout.data, Size::Bytes512).slots;
     let partitions = disk::slot_partitions(guid(0), placed_slots);
     assert_eq!(
@@ -484,14 +486,14 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
     );
     // A table without slot B is no disk of two slots.
     let held = found.held();
-    let one = atomos_image::gpt::write(&atomos_image::gpt::Table {
+    let one = atomos_boot_disk::gpt::write(&atomos_boot_disk::gpt::Table {
         sector: Size::Bytes512,
         guid: guid(0),
         sectors: placed.sectors,
         partitions: held[..3]
             .iter()
             .zip([Kind::EfiSystem, Kind::Root, Kind::RootVerity])
-            .map(|(held, kind)| atomos_image::gpt::Partition {
+            .map(|(held, kind)| atomos_boot_disk::gpt::Partition {
                 kind,
                 guid: held.guid,
                 first: held.extent.first(),
@@ -501,23 +503,23 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
             .collect(),
     })
     .expect("a table of one slot");
-    let one = atomos_image::gpt::read(&one.front, Size::Bytes512).expect("read");
-    assert_eq!(disk::slots(&one), None);
+    let one = atomos_boot_disk::gpt::read(&one.front, Size::Bytes512).expect("read");
+    assert_eq!(atomos_boot_disk::disk::slots(&one), None);
 }
 
 #[test]
 fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     // Q-325: the version names the boot image, as its UKI's `.osrel` says it.
     assert_eq!(
-        disk::version_name("20261209t0130z"),
+        atomos_boot_disk::disk::version_name("20261209t0130z"),
         "atomos_20261209t0130z"
     );
     assert_eq!(
-        disk::boot_image("20261209t0130z"),
+        atomos_boot_disk::disk::boot_image("20261209t0130z"),
         "EFI/ATOMOS/atomos_20261209t0130z.efi"
     );
     assert_eq!(
-        disk::version_of("atomos_20261209t0130z"),
+        atomos_boot_disk::disk::version_of("atomos_20261209t0130z"),
         Some("20261209t0130z")
     );
     for none in [
@@ -526,7 +528,7 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
         "atomos_20261209t0130z_verity",
         "Microsoft basic data",
     ] {
-        assert_eq!(disk::version_of(none), None, "{none}");
+        assert_eq!(atomos_boot_disk::disk::version_of(none), None, "{none}");
     }
 }
 
@@ -572,17 +574,23 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_its_entries_its_default_
     .expect("its ESP read back");
     assert_eq!(
         esp.started().expect("one starts"),
-        disk::boot_image("20261209t0130z")
+        atomos_boot_disk::disk::boot_image("20261209t0130z")
     );
     let mut files: Vec<(String, Vec<u8>)> = esp.files.clone();
     files.sort();
     let version = Version::new("20261209t0130z").expect("a moment");
     let mut wanted = vec![
-        (disk::BOOT_FILE.to_owned(), loader.to_vec()),
-        (disk::boot_image("20261209t0130z"), uki.clone()),
         (
-            disk::HOST_KEY_TO_MAKE.to_owned(),
-            disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
+            atomos_boot_disk::disk::BOOT_FILE.to_owned(),
+            loader.to_vec(),
+        ),
+        (
+            atomos_boot_disk::disk::boot_image("20261209t0130z"),
+            uki.clone(),
+        ),
+        (
+            atomos_boot_disk::disk::HOST_KEY_TO_MAKE.to_owned(),
+            atomos_boot_disk::disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
         ),
         (
             entries::path(version, entries::Kind::System),
@@ -608,9 +616,11 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_its_entries_its_default_
 /// reads it.
 #[test]
 fn the_image_lays_the_ukis_and_entries_where_atomos_init_reads_them() {
-    assert!(disk::BOOT_IMAGES.eq_ignore_ascii_case(atomos_init::esp::BOOT_IMAGES));
-    assert_eq!(entries::ENTRIES, atomos_init::esp::ENTRIES);
-    assert_eq!(entries::ENDING, atomos_init::esp::boot_count::ENDING);
+    assert!(
+        atomos_boot_disk::esp::BOOT_IMAGES.eq_ignore_ascii_case(atomos_boot_disk::esp::BOOT_IMAGES)
+    );
+    assert_eq!(entries::ENTRIES, atomos_boot_disk::esp::ENTRIES);
+    assert_eq!(entries::ENDING, atomos_boot_disk::esp::boot_count::ENDING);
 }
 
 #[test]
@@ -632,7 +642,7 @@ fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
     let extents = laid.extents();
     assert!(extents.iter().any(|extent| extent.bytes == uki.as_slice()));
     let back = extents.last().expect("the backup table");
-    for (n, name) in (1..=4).zip(disk::SLOT_NAMES) {
+    for (n, name) in (1..=4).zip(atomos_boot_disk::disk::SLOT_NAMES) {
         let units: Vec<u16> = back.bytes[n * 128 + 56..(n + 1) * 128]
             .chunks(2)
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
@@ -1023,10 +1033,10 @@ fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
     // (nothing, a machine ID). Oracle: the ESP read back. And its name is
     // the one atomos-init reads, in whichever case, as FAT names are.
     assert!(
-        disk::HOST_KEY_TO_MAKE
+        atomos_boot_disk::disk::HOST_KEY_TO_MAKE
             .eq_ignore_ascii_case(atomos_init_interface::sealed_key::HOST_KEY.mark),
         "{}",
-        disk::HOST_KEY_TO_MAKE
+        atomos_boot_disk::disk::HOST_KEY_TO_MAKE
     );
     let uki = vec![0xAB; 4096];
     let id = b"0123456789abcdef0123456789abcdef\n";
@@ -1058,7 +1068,7 @@ fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
         assert!(
             esp.files
                 .iter()
-                .all(|(path, _)| path != disk::HOST_KEY_TO_MAKE),
+                .all(|(path, _)| path != atomos_boot_disk::disk::HOST_KEY_TO_MAKE),
             "{:?}",
             esp.files.iter().map(|(path, _)| path).collect::<Vec<_>>()
         );
@@ -1102,20 +1112,20 @@ fn a_real_disk_larger_than_its_layout_has_its_backup_table_at_its_end() {
 /// The sectors a table written whole for a disk of `sectors` of `size`
 /// lets a partition use, as its header says them.
 fn usable(sectors: u64, size: Size) -> std::ops::RangeInclusive<u64> {
-    atomos_image::gpt::first_usable(size)
-        ..=sectors - 1 - atomos_image::gpt::Written::reserved_at_the_end(size)
+    atomos_boot_disk::gpt::first_usable(size)
+        ..=sectors - 1 - atomos_boot_disk::gpt::Written::reserved_at_the_end(size)
 }
 
 /// Another system's disk of 64 GiB: an ESP of a gibibyte from sector
 /// `esp`, and nothing else -- its table as `gpt::write` lays it, with the
 /// header's first and last usable sector then set to `first` and `last`.
-fn another_with_usable(esp: u64, first: u64, last: u64) -> atomos_image::gpt::Found {
+fn another_with_usable(esp: u64, first: u64, last: u64) -> atomos_boot_disk::gpt::Found {
     let sectors = 64 * (1 << 30) / 512;
-    let table = atomos_image::gpt::write(&atomos_image::gpt::Table {
+    let table = atomos_boot_disk::gpt::write(&atomos_boot_disk::gpt::Table {
         guid: guid(0),
         sector: Size::Bytes512,
         sectors,
-        partitions: vec![atomos_image::gpt::Partition {
+        partitions: vec![atomos_boot_disk::gpt::Partition {
             kind: Kind::EfiSystem,
             guid: guid(1),
             first: esp,
@@ -1128,13 +1138,13 @@ fn another_with_usable(esp: u64, first: u64, last: u64) -> atomos_image::gpt::Fo
         front[512 + 40..512 + 48].copy_from_slice(&first.to_le_bytes());
         front[512 + 48..512 + 56].copy_from_slice(&last.to_le_bytes());
     });
-    atomos_image::gpt::read(&front, Size::Bytes512).expect("a table")
+    atomos_boot_disk::gpt::read(&front, Size::Bytes512).expect("a table")
 }
 
 /// The slots `disk::beside` plans on `found`, added to it as `install
 /// --beside` adds them -- or why the plan or the addition refused, said
 /// whole.
-fn planned_and_added(found: &atomos_image::gpt::Found) -> Result<[(u64, u64); 4], String> {
+fn planned_and_added(found: &atomos_boot_disk::gpt::Found) -> Result<[(u64, u64); 4], String> {
     let present: Vec<disk::Present> = found
         .held()
         .iter()
@@ -1446,13 +1456,13 @@ fn a_boot_disk_laid_out_in_4096_byte_sectors_puts_its_slots_where_one_of_512_doe
     assert!(at(&large, &image).is_some());
     // The table read in 4096 holds the two slots, numbered and named as in
     // 512, in sectors of 4096; the ESP from sector 256.
-    let found = atomos_image::gpt::read(&front.1, Size::Bytes4096).expect("a table");
+    let found = atomos_boot_disk::gpt::read(&front.1, Size::Bytes4096).expect("a table");
     let held = found.held();
     assert_eq!(
         (held[0].extent.first(), held[0].extent.sectors()),
         (256, ESP / 4096)
     );
-    let [a, b] = disk::slots(&found).expect("two slots");
+    let [a, b] = atomos_boot_disk::disk::slots(&found).expect("two slots");
     assert_eq!((a.system.number, a.verity.number), (2, 3));
     assert_eq!((b.system.number, b.verity.number), (4, 5));
     assert_eq!(
@@ -1478,7 +1488,7 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
     let sectors = 64 * 256;
     let written = disk::member_disk((guid(0), guid(1)), ("data", 2), (sectors, Size::Bytes4096))
         .expect("a table");
-    let found = atomos_image::gpt::read(&written.front, Size::Bytes4096).expect("read");
+    let found = atomos_boot_disk::gpt::read(&written.front, Size::Bytes4096).expect("read");
     let held = found.held();
     assert_eq!(
         (held[0].extent.first(), held[0].extent.last()),

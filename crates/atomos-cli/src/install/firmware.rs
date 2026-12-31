@@ -24,7 +24,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_image::gpt::Guid;
+use atomos_boot_disk::gpt::Guid;
 use atomos_image::{boot_order, load_option, signature_list};
 use atomos_installer::firmware::boot_entry::BootEntries;
 use atomos_uefi_variables::{Variable, Variables};
@@ -197,8 +197,8 @@ pub(super) fn secure_boot(variables: &Variables, certificate: &Path) -> Result<S
 mod tests {
     use std::path::Path;
 
+    use atomos_boot_disk::gpt::Guid;
     use atomos_image::boot_order;
-    use atomos_image::gpt::Guid;
     use atomos_image::load_option::{HardDrive, LoadOption};
     use atomos_image::signature_list::{self, List, Signature, X509};
     use atomos_uefi_variables::{Attributes, Name, Value, Variable, Variables, Vendor};

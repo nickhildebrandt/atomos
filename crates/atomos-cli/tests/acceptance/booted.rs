@@ -19,7 +19,7 @@ use atomos_testkit::qemu::{Machine, Said, Transcript};
 pub(crate) fn it_handed_over(said: &str) {
     if atomos_testkit::measured::measurement().is_some() {
         assert!(
-            said.contains(atomos_init::measurement::KEPT),
+            said.contains(atomos_boot_disk::measurement::KEPT),
             "the measured machine kept no counters:\n{}",
             tail(said)
         );
@@ -917,10 +917,10 @@ const UNMOUNTED: &[&str] = &[
 
 /// The identifier of the disk that is the `number`th member of a pool, for
 /// `role`: its table's, 1, or its partition's, 2.
-fn pool_guid(number: u32, role: u8) -> atomos_image::gpt::Guid {
+fn pool_guid(number: u32, role: u8) -> atomos_boot_disk::gpt::Guid {
     let mut bytes = [role; 16];
     bytes[0] = u8::try_from(number).expect("a small number");
-    atomos_image::gpt::Guid::from_bytes(bytes)
+    atomos_boot_disk::gpt::Guid::from_bytes(bytes)
 }
 
 /// The list of the members [`pool_disks`] makes, as the installer lists them
@@ -929,7 +929,11 @@ pub(crate) fn pool_listed(pool: &str, disks: u32) -> String {
     let named: Vec<String> = (1..=disks)
         .map(|number| atomos_image::disk::member(pool, number))
         .collect();
-    let members: Vec<(&str, atomos_image::gpt::Guid, atomos_image::disk::Transport)> = named
+    let members: Vec<(
+        &str,
+        atomos_boot_disk::gpt::Guid,
+        atomos_image::disk::Transport,
+    )> = named
         .iter()
         .zip(1..=disks)
         .map(|(name, number)| {
@@ -978,7 +982,7 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
             let written = atomos_image::disk::member_disk(
                 (guid(1), guid(2)),
                 (pool, number),
-                (BYTES / 512, atomos_image::sector::Size::Bytes512),
+                (BYTES / 512, atomos_boot_disk::sector::Size::Bytes512),
             )
             .expect("a member's table");
             let path = at.join(format!("member-{pool}-{number}.raw"));
@@ -1057,7 +1061,7 @@ fn leaving_out(
     leaving: Leaving,
     file: &std::path::Path,
 ) -> usize {
-    let claims = atomos_image::uki::carried(image, atomos_image::uki::Section::Claims)
+    let claims = atomos_boot_disk::uki::carried(image, atomos_boot_disk::uki::Section::Claims)
         .expect("the image's claims");
     let ids: Vec<&str> = std::str::from_utf8(claims)
         .expect("claims in UTF-8")
