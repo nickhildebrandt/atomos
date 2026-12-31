@@ -15,6 +15,10 @@
 //! it ([`Rerun`]), and a debug build runs each view function twice to find
 //! one that is no function of its props and its reads ([`Checking`]).
 //!
+//! The window's time is its module [`time`]: the one clock, the main loop
+//! whose turn runs the handlers, the flush and the frames in one order, the
+//! executor, timers, workers, the frame clock and the loop's watchdog.
+//!
 //! A component never sees the app's state type: a [`Node`] and an
 //! [`Element`] name none, a component's scope reads through a
 //! [`ViewContext`], which has none, and it takes [`Handler`]s typed by what
@@ -29,7 +33,7 @@
 //! global of the process to count runtimes (CONTRIBUTING §5d rule 54).
 //!
 //! What it does not hold: the retained nodes themselves, their layout and
-//! drawing, events beyond a handler's dispatch, the clock and the lists --
+//! drawing, events beyond a handler's dispatch, animations and the lists --
 //! the library's next blocks (design §5).
 //!
 //! ```
@@ -88,6 +92,7 @@ mod record;
 mod runtime;
 mod scope;
 mod state;
+pub mod time;
 mod view;
 mod write;
 

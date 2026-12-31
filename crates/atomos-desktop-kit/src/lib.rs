@@ -96,10 +96,10 @@
 //! `atomos-gettext`, whose [`Message`] names every message of the desktop,
 //! `atomos-textdomain`, the motion's and the label colours' models,
 //! `atomos-dbus`, whose answer of who a sender is [`credentials`] reads
-//! into the same type, `atomos-syscall` (the watchdog's reading of its main
-//! thread: its thread ID, and the names of the system calls it waits in)
-//! and `atomos-syscall-process` (the main thread's `Pid`, by which the
-//! watchdog reads it in `/proc`).
+//! into the same type, `atomos-syscall` (the main thread's ID, which the
+//! watchdog reads it in `/proc` by), `atomos-monotonic`, the clock it
+//! reckons a wait's age on, and `atomos-watchdog`, the one watchdog of a
+//! main loop, which [`watchdog`] marks through GTK's hooks.
 //!
 //! [`Message`]: atomos_gettext::Message
 
