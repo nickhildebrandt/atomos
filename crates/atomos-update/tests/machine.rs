@@ -25,7 +25,7 @@ fn a_disk_of_either_sector_size_is_read_in_its_own_and_its_slots_found() {
     // (decision 0133), and the updater reads its table in those: on a disk
     // of 4096-byte sectors the header is at byte 4096, and a table read in
     // 512 would be no table.
-    for sector in atomos_image::sector::Size::ALL {
+    for sector in atomos_boot_disk::sector::Size::ALL {
         let machine = Machine::on(None, sector);
         let updater = machine.updater();
         let disk = updater.disk().expect("found");
@@ -131,7 +131,7 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     machine.booted(&common::RUNNING_ROOT);
     assert_eq!(updater.root_hash().expect("shown"), common::RUNNING_ROOT);
     for directory in [
-        atomos_image::disk::BOOT_IMAGES,
+        atomos_boot_disk::esp::BOOT_IMAGES,
         atomos_image::entries::ENTRIES,
     ] {
         std::fs::remove_dir_all(machine.path(&format!("efi/{directory}"))).expect("removed");
@@ -167,7 +167,7 @@ fn the_version_that_runs_is_the_one_its_image_says() {
     // the UKI that runs renamed to a newer version's names, counted or
     // not, or none there at all.
     let entries = machine.path(&format!("efi/{}", atomos_image::entries::ENTRIES));
-    let images = machine.path(&format!("efi/{}", atomos_image::disk::BOOT_IMAGES));
+    let images = machine.path(&format!("efi/{}", atomos_boot_disk::esp::BOOT_IMAGES));
     for renamed in [
         Some("atomos_20261213t1200z".to_owned()),
         Some("atomos_20261213t1200z+2-1".to_owned()),
@@ -190,7 +190,7 @@ fn the_version_that_runs_is_the_one_its_image_says() {
                 "title atomos\n",
             );
             machine.write(
-                &format!("efi/{}/{name}.efi", atomos_image::disk::BOOT_IMAGES),
+                &format!("efi/{}/{name}.efi", atomos_boot_disk::esp::BOOT_IMAGES),
                 common::running_uki(),
             );
         }
@@ -349,15 +349,15 @@ fn a_disk_whose_table_atomos_does_not_read_is_said() {
 fn a_table_with_one_slot_is_no_disk_to_update() {
     use std::os::unix::fs::FileExt as _;
 
-    use atomos_image::gpt::{Kind, Partition, Table};
+    use atomos_boot_disk::gpt::{Kind, Partition, Table};
     // The table written again with slot B's two partitions left out.
     let why = said(|machine| {
-        let sector = atomos_image::sector::Size::Bytes512;
-        let mut front = vec![0u8; atomos_image::gpt::front_bytes(sector)];
+        let sector = atomos_boot_disk::sector::Size::Bytes512;
+        let mut front = vec![0u8; atomos_boot_disk::gpt::front_bytes(sector)];
         std::fs::File::open(machine.path("dev/vda"))
             .and_then(|disk| disk.read_exact_at(&mut front, 0))
             .expect("read");
-        let held = atomos_image::gpt::read(&front, sector)
+        let held = atomos_boot_disk::gpt::read(&front, sector)
             .expect("a table")
             .held();
         let kinds = [Kind::EfiSystem, Kind::Root, Kind::RootVerity];
@@ -376,7 +376,7 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
             .expect("the disk")
             .len()
             / 512;
-        let written = atomos_image::gpt::write(&Table {
+        let written = atomos_boot_disk::gpt::write(&Table {
             guid: common::disk_guid(),
             sector,
             sectors,
@@ -401,13 +401,13 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
 /// Technique: partitions of what the kernel may show -- none, another
 /// subsystem's, atomos's with no digest, in capitals, cut, lengthened, not
 /// one line -- and the device not there. Oracle: decision 0078 and
-/// `atomos_init::verity::identifier`.
+/// `atomos_boot_disk::verity::identifier`.
 #[test]
 fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said() {
     let machine = Machine::new(None);
     let identified = common::IDENTIFIED;
     let running = atomos_hexadecimal::encode(common::RUNNING_ROOT);
-    let atomos = atomos_init::verity::identifier::PREFIX;
+    let atomos = atomos_boot_disk::verity::identifier::PREFIX;
     // Not the identifier atomos-init makes the verified root with: refused,
     // never guessed.
     for shown in [
@@ -434,7 +434,7 @@ fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said() {
             "{said}"
         );
         // And why, the identifier's own reason after it.
-        let error = atomos_init::verity::identifier::read(&shown).expect_err("refused");
+        let error = atomos_boot_disk::verity::identifier::read(&shown).expect_err("refused");
         assert!(said.ends_with(&error.to_string()), "{said}");
     }
     // Shown as atomos-init makes it: the root hash it names.

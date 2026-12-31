@@ -205,7 +205,7 @@ pub(crate) struct Machine<'a> {
     pub(crate) disk: &'a Path,
     /// The logical sector its disk is presented in: the one it is laid out
     /// in (decision 0133).
-    pub(crate) sector: atomos_image::sector::Size,
+    pub(crate) sector: atomos_boot_disk::sector::Size,
     /// How much memory it gets, in mebibytes.
     pub(crate) memory: NonZeroU64,
     /// How many processors it gets.

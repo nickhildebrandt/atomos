@@ -1182,11 +1182,11 @@ impl Built {
         // atomos's directory on the ESP named as the kernel names it, which
         // systemd compares a unit's places with byte for byte.
         assert_eq!(
-            atomos_init::esp::named_otherwise(&written),
+            atomos_boot_disk::esp::named_otherwise(&written),
             None,
             "{module} names atomos's directory on the ESP otherwise than {}/{} for {case}",
-            atomos_init::esp::RUNNING_AT,
-            atomos_init::esp::DIRECTORY
+            atomos_boot_disk::esp::RUNNING_AT,
+            atomos_boot_disk::esp::DIRECTORY
         );
         golden_text(case, &written);
     }
