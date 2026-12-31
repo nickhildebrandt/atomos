@@ -201,8 +201,11 @@ ReceiveVLANCTAGHardwareAcceleration=false
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Assess the networks the XDP ingress program protects
+DefaultDependencies=no
+Conflicts=shutdown.target
 Wants=atomos-ingress@lab.service
 After=atomos-ingress.service atomos-ingress@lab.service
+Before=multi-user.target shutdown.target
 RequiresMountsFor=/run/atomos-ingress/bpf
 
 [Service]
@@ -267,7 +270,11 @@ Before=boot-complete.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Load the XDP ingress program in front of the network stack
+DefaultDependencies=no
+Conflicts=shutdown.target
 Wants=atomos-ingress@lab.service
+After=systemd-sysctl.service
+Before=multi-user.target shutdown.target
 RequiresMountsFor=/run/atomos-ingress/bpf
 
 [Service]
@@ -341,10 +348,13 @@ IgnoreOnIsolate=yes
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Protect lab by the XDP ingress program
+DefaultDependencies=no
 Requires=atomos-ingress.service
+Conflicts=shutdown.target
 BindsTo=sys-subsystem-net-devices-lab.device
 PartOf=atomos-ingress.service
 After=atomos-ingress.service sys-subsystem-net-devices-lab.device
+Before=shutdown.target
 RequiresMountsFor=/run/atomos-ingress/bpf
 
 [Service]

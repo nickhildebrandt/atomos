@@ -8,7 +8,7 @@
 
 use atomos_unit_file::written::{Part, Unit, literal};
 
-use super::{Ordering, Service};
+use super::Service;
 
 /// A socket systemd listens on for a service ([`Service::listening`]),
 /// bound to a path, each connection the client's: how it frames what it
@@ -100,15 +100,16 @@ impl Service {
 /// The `.socket` unit of a service [`Service::listening`] on `listening`:
 /// one socket, framed as `listening` says, its directory everyone's to
 /// enter, the socket handed whole to the one process it starts. A service
-/// [`Ordering::Early`] has its socket listening before `sysinit.target`,
-/// without systemd's default dependencies, which would order it after.
+/// started early ([`super::Ordering::listens_early`]) has its socket listening
+/// before `sysinit.target`, without systemd's default dependencies, which
+/// would order it after.
 fn socket_unit(service: &Service, listening: &Listening) -> Unit {
     let mut what = Part::new("Unit");
     what.directive(
         "Description",
         format!("The socket of: {}", literal(&service.program.description)),
     );
-    if service.ordering == Ordering::Early {
+    if service.ordering.listens_early() {
         what.directive("DefaultDependencies", "no")
             .directive("Before", "sysinit.target sockets.target");
     }
