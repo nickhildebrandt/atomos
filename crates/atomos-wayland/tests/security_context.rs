@@ -476,7 +476,7 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
 
 #[test]
 fn a_sandboxed_client_sees_the_public_globals_alone() {
-    let mut display = Display::<Server>::new().expect("a display");
+    let mut display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut server = Server::made(&display.handle());
     let (theirs, ours) = UnixStream::pair().expect("a pair");
     let identity = SandboxIdentity {

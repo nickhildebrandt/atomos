@@ -22,7 +22,9 @@
 //! client holds ([`OBJECTS`]) and the processor time the dispatches of
 //! every connection of one process, sandboxed app's instance or role may
 //! use together within a window ([`DISPATCH_TIME`], [`DISPATCH_WINDOW`]).
-//! The server's side holds the bounds of a connection itself
+//! One is stated here and held by the server's side, which the compositor
+//! gives it as it makes its display: the ids a client's objects may take
+//! ([`IDS`]). The server's side holds the bounds of a connection itself
 //! (`atomos_wayland_server::bounds`), named here among the others: the
 //! requests one dispatch reads, one read's (`READS`, `MESSAGES` there), the
 //! descriptors a client has it keep ([`DESCRIPTORS`]), and what it queues
@@ -189,11 +191,37 @@ pub const MOTIONS: usize = 64;
 /// Objects one client may hold -- every object of its connection the
 /// backend keeps, those it made and those the compositor made for it;
 /// past it, the client is ended with `wl_display.no_memory`
-/// ([`crate::clients`]). The backend bounds none, and its map of a client's
-/// objects grows to the highest id the client used: a client making
-/// regions in a loop grew the compositor without end (D-2). GTK 4 holds a
-/// few hundred; a browser a few thousand.
+/// ([`crate::clients`]): a client making regions in a loop grew the
+/// compositor without end (D-2). GTK 4 holds a few hundred; a browser a
+/// few thousand. It bounds what a client holds, counted after a dispatch,
+/// and not the ids it names: the server's map of a client's objects grows
+/// to the highest id the client named, whatever it still holds, which
+/// [`IDS`] bounds.
 pub const OBJECTS: usize = 65_536;
+
+/// Ids of each side one client's objects may take -- those the client
+/// names, its `wl_display` among them, and those the compositor names for
+/// it: the server's map of a client's objects grows to the highest id
+/// named and never shrinks, so past it the next id ends the client with
+/// `wl_display.no_memory`, at the request that names it, in words that
+/// name the bound; the server's side alike, at the object the compositor
+/// would make (`atomos_wayland_server::Display::new`). Before it, a client
+/// that named a fresh id at each request, its earlier objects gone, grew
+/// the compositor by 40 bytes an id, 307 MiB over 8,000,000 ids, and was
+/// never ended (archreview-r168-2, D-2); at the bound a side's slots are
+/// 5 MiB, 1.25 GiB over all of [`CONNECTIONS`], less than their live
+/// objects may hold within [`OBJECTS`]. Twice [`OBJECTS`], because
+/// libwayland's and wayland-rs' clients take a freed id before a new one
+/// and free one only once they read its `wl_display.delete_id`, so a
+/// client's highest id is the most it held at once -- its live objects and
+/// those awaiting their `delete_id`, which the server's count of what it
+/// holds does not see. How many may await is the client's reading, which
+/// no server bound holds below this (the queue's [`OUTGOING_BYTES`] would
+/// let some 87,000 `delete_id`s wait): the bound chooses to leave it as
+/// many awaiting as it may hold live, a whole [`OBJECTS`] destroyed and
+/// made anew before one event is read, where a library reads its events
+/// at every dispatch of its queue.
+pub const IDS: usize = 2 * OBJECTS;
 
 /// The processor time the dispatches of one holder's connections -- a
 /// process's, a sandboxed app's instance's or a role of the shell's
