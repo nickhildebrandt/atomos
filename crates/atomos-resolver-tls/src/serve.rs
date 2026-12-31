@@ -2,11 +2,11 @@
 
 //! The service: the sockets systemd binds for it on port 853 of each
 //! address the machine serves (`LISTEN_FDS`) -- never bound here, so that
-//! it holds no capability -- each accepted on a thread of its own, every
-//! connection on a thread of its own, as many at once as Unbound takes at
-//! most ([`Front::new`]) and [`PER_PEER`] of one [`Peer`]; one more is
-//! closed at once. A connection's handshake is done under the certificate
-//! and key systemd's credentials hold ([`crate::CERTIFICATE`],
+//! it holds no capability -- every one accepted on one loop ([`serve`]),
+//! every connection on a thread of its own, as many at once as Unbound
+//! takes at most ([`Front::new`]) and [`PER_PEER`] of one [`Peer`]; one
+//! more is closed at once. A connection's handshake is done under the
+//! certificate and key systemd's credentials hold ([`crate::CERTIFICATE`],
 //! [`crate::KEY`]), read by [`atomos_secret::credential`]; then Unbound is
 //! asked over the loopback, the connection begun with the client's address
 //! ([`crate::proxy`]), and the client's queries carried ([`crate::relay`])
@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use atomos_accounts::Database;
 use atomos_cryptography::tls::{self, ResolverServer, Stream, Uninterrupted};
 use atomos_error::said;
+use atomos_event_loop::{EventLoop, Ping, Stop, make_ping};
 use atomos_ip_address::Prefix;
 use atomos_journal::Priority;
 use atomos_journal::message::Message;
@@ -37,6 +38,7 @@ use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_THREADLESS, DNS_OVER_TLS_UNANSWERED,
 };
 use atomos_secret::credential;
+use atomos_serving::accepting::{Accepted, Accepting, Listener};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::{Inheritance, retry_on_intr};
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
@@ -100,15 +102,19 @@ pub enum Unserved {
     /// No TLS server could be made of them.
     #[error("no server of DNS over TLS could be made of its certificate and key")]
     Tls(#[source] tls::Error),
-    /// A socket's thread could not be made.
-    #[error("a thread for the socket {socket} could not be made")]
-    Threadless {
+    /// A socket could not be made not to wait, as its loop accepts.
+    #[error("the socket {socket} could not be made not to wait")]
+    Blocking {
         /// The socket's address.
         socket: String,
         /// What the system said.
         #[source]
         why: std::io::Error,
     },
+    /// The loop that accepts on the sockets failed: it could not be made,
+    /// a socket could not be watched, or a wait failed.
+    #[error("the loop that accepts on its sockets failed")]
+    Loop(#[source] atomos_event_loop::Error),
     /// A socket stopped accepting: it is none, or none that listens.
     #[error("the socket {0} accepts no more")]
     Ended(String),
@@ -232,7 +238,8 @@ pub fn credentialed(directory: Option<&Path>) -> Result<ResolverServer, Unserved
 /// What every connection is served with: the TLS server, where Unbound
 /// takes the connections, each served network's share of them, and the
 /// connections at once -- each given back said to whoever waits for one
-/// ([`Front::waited_for_a_slot`]).
+/// ([`Front::waited_for_a_slot`]), and to the loop that accepts
+/// ([`serve`]).
 #[derive(Debug)]
 pub struct Front {
     server: ResolverServer,
@@ -246,6 +253,10 @@ pub struct Front {
     handshaken_within: Duration,
     active: Mutex<Active>,
     freed: Condvar,
+    /// What wakes the loop that accepts ([`serve`]) as a connection is
+    /// given back, where one runs: a socket a failure paused accepts again
+    /// at once.
+    woken: Mutex<Option<Ping>>,
 }
 
 /// A served network's share of the connections at once: as many of its
@@ -300,6 +311,7 @@ impl Front {
             handshaken_within: HANDSHAKEN_WITHIN,
             active: Mutex::new(Active::default()),
             freed: Condvar::new(),
+            woken: Mutex::new(None),
         }
     }
 
@@ -628,6 +640,15 @@ impl Drop for Slot {
         running.given_back = running.given_back.wrapping_add(1);
         drop(running);
         self.front.freed.notify_all();
+        if let Some(woken) = self
+            .front
+            .woken
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+        {
+            woken.ping();
+        }
     }
 }
 
@@ -715,51 +736,122 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
     }
 }
 
-/// Every socket of `listeners` accepted on a thread of its own, each
-/// connection served under `front`: until a socket accepts no more, which
-/// ends the service with a failure for systemd to start it again.
+/// Every socket of `listeners` accepted on one loop of the calling thread
+/// -- no thread a socket -- by atomos-serving's paused accept
+/// ([`Accepting`]), each connection served under `front` on a thread of its
+/// own: until a socket accepts no more, which ends the service with a
+/// failure for systemd to start it again. A socket a failure paused accepts
+/// again at once when a connection is given back.
 ///
 /// # Errors
 ///
-/// [`Unserved::Threadless`] where a socket's thread could not be made, and
-/// [`Unserved::Ended`] once a socket accepts no more.
+/// [`Unserved::Unhanded`] where `listeners` holds none,
+/// [`Unserved::Blocking`] where a socket cannot be made not to wait,
+/// [`Unserved::Loop`] where the loop fails, and [`Unserved::Ended`] once a
+/// socket accepts no more.
 pub fn serve(listeners: Vec<TcpListener>, front: &Arc<Front>) -> Result<(), Unserved> {
-    let (ended, heard) = std::sync::mpsc::channel();
-    for listener in listeners {
-        let socket = listener
-            .local_addr()
-            .map_or_else(|_| "of port 853".to_owned(), |address| address.to_string());
-        let (front, ended) = (Arc::clone(front), ended.clone());
-        let named = socket.clone();
-        std::thread::Builder::new()
-            .name("accepting".to_owned())
-            .spawn(move || {
-                atomos_serving::accepting::serve(
-                    atomos_serving::accepting::connections(&listener),
-                    &named,
-                    |stream| answered(&front, stream),
-                    |longest| pause(&front, longest),
-                    say,
-                );
-                let _ = ended.send(named);
-            })
-            .map_err(|why| Unserved::Threadless { socket, why })?;
+    if listeners.is_empty() {
+        return Err(Unserved::Unhanded);
     }
-    drop(ended);
-    match heard.recv() {
-        Ok(socket) => Err(Unserved::Ended(socket)),
-        Err(_) => Err(Unserved::Unhanded),
-    }
+    let sockets = listeners
+        .into_iter()
+        .map(|listener| {
+            let socket = listener
+                .local_addr()
+                .map_or_else(|_| "of port 853".to_owned(), |address| address.to_string());
+            listener
+                .set_nonblocking(true)
+                .map_err(|why| Unserved::Blocking {
+                    socket: socket.clone(),
+                    why,
+                })?;
+            Ok(Accepting::new(listener, &socket))
+        })
+        .collect::<Result<Vec<_>, Unserved>>()?;
+    let mut event_loop = on_one_loop(sockets, front)?;
+    let mut ended = None;
+    event_loop
+        .run(&mut ended, |_| None)
+        .map_err(Unserved::Loop)?;
+    // The run stops only once a socket accepts no more, kept as it stops.
+    Err(ended.map_or(Unserved::Unhanded, Unserved::Ended))
 }
 
-/// A pause after accepting failed, as [`atomos_serving::accepting`] bids
-/// it: until a connection of `front`'s ends -- which gives a descriptor and
-/// its memory back, what `EMFILE` wants -- and no longer than the bid's
-/// `longest`, where what is wanted is the machine's (`ENFILE`, `ENOMEM`),
-/// which no event of the service's says.
-fn pause(front: &Front, longest: Duration) {
-    let seen = front.given_back();
-    front.waited_for_a_slot(seen, longest);
+/// A loop that accepts on each of `sockets`, every connection answered
+/// under `front` ([`answered`]), each line of a socket's said ([`say`]),
+/// and the name of a socket that accepts no more kept in its data, which
+/// ends its run. A failure pauses its socket -- for the pause
+/// [`Accepting`] bids, which bounds it where what is wanted is the
+/// machine's (`ENFILE`, `ENOMEM`), which no event of the service's says --
+/// and a connection of `front`'s given back ends the pause at once: it
+/// gives a descriptor and its memory back, what `EMFILE` wants. `front`
+/// wakes the loop for it ([`Front`]'s ping), and every socket that pauses
+/// is watched again ([`atomos_serving::accepting::Closing`]).
+fn on_one_loop<L>(
+    sockets: Vec<Accepting<L>>,
+    front: &Arc<Front>,
+) -> Result<EventLoop<Option<String>>, Unserved>
+where
+    L: Listener<Stream = TcpStream> + 'static,
+{
+    let event_loop = EventLoop::new().map_err(Unserved::Loop)?;
+    let handle = event_loop.handle();
+    let mut paused = Vec::with_capacity(sockets.len());
+    for accepting in sockets {
+        let closing = accepting.closing();
+        let front = Arc::clone(front);
+        let stop = event_loop.stop();
+        let socket = accepting.name().to_owned();
+        let token = handle
+            .insert_source(accepting, move |accepted, ended: &mut Option<String>| {
+                heard(accepted, (&front, &stop, &socket), ended);
+            })
+            .map_err(Unserved::Loop)?;
+        paused.push((closing, token));
+    }
+    let (ping, given_back) = make_ping().map_err(Unserved::Loop)?;
+    *front.woken.lock().unwrap_or_else(PoisonError::into_inner) = Some(ping);
+    let watching = handle.clone();
+    handle
+        .insert_source(given_back, move |(), _: &mut Option<String>| {
+            for (closing, token) in &paused {
+                if closing.closed() {
+                    // A socket the loop no longer holds has no pause to
+                    // end; one the kernel would not watch again pauses on
+                    // until its timer.
+                    let _ = watching.update(*token);
+                }
+            }
+        })
+        .map_err(Unserved::Loop)?;
+    Ok(event_loop)
+}
+
+/// What a socket's accepting handed on, done: a connection answered under
+/// `front` ([`answered`]), a line said ([`say`]), and a socket that accepts
+/// no more -- `socket`, by its name -- kept in `ended`, its run stopped by
+/// `stop`.
+fn heard(
+    accepted: Accepted<TcpStream>,
+    (front, stop, socket): (&Arc<Front>, &Stop, &str),
+    ended: &mut Option<String>,
+) {
+    match accepted {
+        Accepted::Connection(stream) => answered(front, stream),
+        Accepted::Resumed(said)
+        | Accepted::Refused {
+            said: Some(said), ..
+        } => {
+            let (priority, message, text) = said;
+            say(priority, message, &text);
+        }
+        Accepted::Refused { said: None, .. } => {}
+        Accepted::Shut((priority, message, text)) => {
+            say(priority, message, &text);
+            *ended = Some(socket.to_owned());
+            stop.stop();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -774,23 +866,33 @@ mod tests {
     //! of many addresses held by its share with room for its neighbours, a
     //! handshake held to its deadline and its connection free of it after,
     //! a query whose Unbound refuses answered nothing and asked of nothing
-    //! else, and a socket handed that is none of IP's streams refused.
+    //! else, a socket handed that is none of IP's streams refused, and the
+    //! sockets on one loop: one a failure paused accepting again once a
+    //! connection is given back, and one failing beside one that accepts.
 
+    use std::cell::Cell;
+    use std::io;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+    use std::os::fd::{AsFd, BorrowedFd};
     use std::os::unix::net::UnixStream;
+    use std::rc::Rc;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use atomos_config::schema::dns::SERVED_CONNECTIONS;
     use atomos_cryptography::tls::{Client, ResolverServer, Uninterrupted};
     use atomos_dns::tcp;
+    use atomos_event_loop::EventLoop;
     use atomos_ip_address::Prefix;
+    use atomos_serving::accepting::{Accepted, Accepting, Listener};
+    use atomos_syscall::net::{self, Shutdown};
+    use atomos_syscall_process::Errno;
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
         Crowded, FRAMED_WITHIN, Front, HANDSHAKEN_WITHIN, IDLE, PER_PEER, Peer, Share, Slot,
-        Unconnected, handshaken, owner, serve, shares,
+        Unconnected, handshaken, on_one_loop, owner, serve, shares,
     };
     use crate::peer;
     use crate::relay::{Unrelayed, Ways};
@@ -808,12 +910,104 @@ mod tests {
         (server, certificate)
     }
 
-    /// The next connection `listener` accepts, by the service's own accept.
+    /// The next connection `listener` accepts, by the service's own accept
+    /// -- atomos-serving's [`Accepting`], on a loop of the test's own --
+    /// within the bound of an answer. The listener is made not to wait; the
+    /// connection waits, as every one accepted does.
     fn accepted_by(listener: &TcpListener) -> TcpStream {
-        atomos_serving::accepting::connections(listener)
-            .next()
-            .expect("a connection")
-            .expect("accepted")
+        let listener = listener.try_clone().expect("a copy");
+        listener.set_nonblocking(true).expect("made not to wait");
+        let mut event_loop = EventLoop::<Option<TcpStream>>::new().expect("a loop");
+        let accepting = Accepting::new(listener, "test");
+        event_loop
+            .handle()
+            .insert_source(accepting, |accepted, taken: &mut Option<TcpStream>| {
+                if let Accepted::Connection(stream) = accepted {
+                    *taken = Some(stream);
+                }
+            })
+            .expect("inserted");
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        let mut taken = None;
+        while taken.is_none() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "no connection within an answer's bound");
+            event_loop
+                .dispatch(Some(left), &mut taken)
+                .expect("dispatched");
+        }
+        taken.expect("a connection")
+    }
+
+    /// A TCP listener as the service holds one, made not to wait, what its
+    /// accepts answered counted: the first `failing` of them failed as a
+    /// process out of descriptors fails, however many connections wait.
+    struct Counted {
+        listener: TcpListener,
+        failing: Cell<usize>,
+        failed: Rc<Cell<usize>>,
+        taken: Rc<Cell<usize>>,
+    }
+
+    impl AsFd for Counted {
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            self.listener.as_fd()
+        }
+    }
+
+    impl Listener for Counted {
+        type Stream = TcpStream;
+
+        fn accept_stream(&self) -> Result<Option<TcpStream>, io::Error> {
+            let answer = match self.failing.get() {
+                0 => self.listener.accept_stream(),
+                left => {
+                    self.failing.set(left - 1);
+                    Err(io::Error::from(Errno::MFILE))
+                }
+            };
+            match &answer {
+                Ok(Some(_)) => self.taken.set(self.taken.get() + 1),
+                Err(_) => self.failed.set(self.failed.get() + 1),
+                Ok(None) => {}
+            }
+            answer
+        }
+    }
+
+    /// A [`Counted`] listener of the loopback, its first `failing` accepts
+    /// failed, and its address.
+    fn counted(failing: usize) -> (Counted, SocketAddr) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        listener.set_nonblocking(true).expect("made not to wait");
+        let at = listener.local_addr().expect("its address");
+        let counted = Counted {
+            listener,
+            failing: Cell::new(failing),
+            failed: Rc::default(),
+            taken: Rc::default(),
+        };
+        (counted, at)
+    }
+
+    /// `event_loop`, the service's, dispatched until `done` holds, within the
+    /// bound of an answer, and no socket of it ended: how long it took.
+    fn dispatched_until(
+        event_loop: &mut EventLoop<Option<String>>,
+        done: impl Fn() -> bool,
+    ) -> Duration {
+        let started = Instant::now();
+        let deadline = started + Timeout::Answer.duration();
+        let mut ended = None;
+        while !done() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "not within an answer's bound");
+            event_loop
+                .dispatch(Some(left), &mut ended)
+                .expect("dispatched");
+            assert_eq!(ended, None, "a socket ended");
+        }
+        started.elapsed()
     }
 
     fn prefix(written: &str) -> Prefix {
@@ -1169,25 +1363,93 @@ mod tests {
         assert!(Slot::taken(&front, mapped, None).is_ok());
     }
 
+    /// Verifies: REQ-SERVING-2. Technique: state-transition -- a socket
+    /// paused by a failure to accept, a connection given back before its
+    /// pause ends. Oracle: what the socket's accepts answered, and the
+    /// pause it was bid.
+    ///
+    /// A socket of the service's loop, paused by a failure for four times
+    /// an answer's bound, takes nothing while it pauses; once a connection
+    /// of the front's is given back -- the loop woken by the front's ping
+    /// -- it accepts its waiting connection at once, long before its pause
+    /// ends.
     #[test]
-    fn a_failed_accept_waits_for_a_connection_given_back_and_no_longer_than_its_bid() {
-        // State transitions: a slot given back before the wait ends it at
-        // once, however long its bound; one given back while another thread
-        // waits ends that wait; none given back, the bound alone ends it.
-        let front = front();
-        let slot = Slot::taken(&front, address(7), None).expect("a slot");
-        let seen = front.given_back();
-        drop(slot);
-        assert!(front.waited_for_a_slot(seen, Timeout::Answer.duration()));
-        let slot = Slot::taken(&front, address(7), None).expect("a slot");
-        let seen = front.given_back();
-        let waiting = Arc::clone(&front);
-        let waiter =
-            std::thread::spawn(move || waiting.waited_for_a_slot(seen, Timeout::Answer.duration()));
-        drop(slot);
-        assert!(waiter.join().expect("the waiter returns"));
-        let seen = front.given_back();
-        assert!(!front.waited_for_a_slot(seen, Duration::ZERO));
+    fn a_socket_paused_by_a_failure_accepts_again_once_a_connection_is_given_back() {
+        let front = front_of(&[prefix("127.0.0.0/8")]);
+        let (listener, at) = counted(1);
+        let (failed, taken) = (Rc::clone(&listener.failed), Rc::clone(&listener.taken));
+        let long = Timeout::Answer.duration() * 4;
+        let accepting = Accepting::new(listener, "test").pausing(long, long);
+        let mut event_loop = on_one_loop(vec![accepting], &front).expect("a loop");
+        let held = Slot::taken(&front, IpAddr::V4(Ipv4Addr::LOCALHOST), None).expect("a slot");
+        let _client = TcpStream::connect(at).expect("connected");
+        dispatched_until(&mut event_loop, || failed.get() == 1);
+        // Paused: the connection waits, and is not taken.
+        let mut ended = None;
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut ended)
+            .expect("dispatched");
+        assert_eq!(taken.get(), 0);
+        drop(held);
+        let took = dispatched_until(&mut event_loop, || taken.get() == 1);
+        assert!(took < long, "{took:?}");
+        assert_eq!(failed.get(), 1);
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: scenario -- two sockets on one
+    /// loop, one of them shut for reading, whose `accept(2)` fails
+    /// (`EINVAL`) each time it is asked. Oracle: what each socket's accepts
+    /// answered, the client's handshake under the front's certificate, and
+    /// the place given back.
+    ///
+    /// The service's sockets on one loop: one failing to accept, paused and
+    /// asked again at its pause's end, while the other still accepts and
+    /// its connection is served -- its handshake done, Unbound asked, which
+    /// refuses -- and its place given back.
+    #[test]
+    fn of_two_sockets_on_one_loop_one_failing_to_accept_the_other_still_accepts_and_serves() {
+        let (server, certificate) = server();
+        // Unbound's port held bound and never listening: refused.
+        let (_held, closed) = listening::refusing();
+        let front = Arc::new(Front::new(
+            server,
+            (SocketAddr::V4(closed), UNBOUND),
+            SERVED_CONNECTIONS,
+            &[prefix("127.0.0.0/8")],
+        ));
+        let (failing, _) = counted(0);
+        let (accepting, at) = counted(0);
+        net::shutdown(&failing.listener, Shutdown::Read).expect("shut for reading");
+        let refused = Rc::clone(&failing.failed);
+        let (failed, taken) = (Rc::clone(&accepting.failed), Rc::clone(&accepting.taken));
+        let sockets = vec![
+            Accepting::new(failing, "failing"),
+            Accepting::new(accepting, "accepting"),
+        ];
+        let mut event_loop = on_one_loop(sockets, &front).expect("a loop");
+        // Failed, and failed again once its first pause ended.
+        dispatched_until(&mut event_loop, || refused.get() >= 2);
+        let client = std::thread::spawn(move || {
+            let client = Client::trusting_only(certificate.as_bytes()).expect("a client");
+            let socket = TcpStream::connect(at).expect("connected");
+            let mut tls = client
+                .connect(
+                    "gw.test",
+                    Uninterrupted::new(socket, Timeout::Answer.duration()),
+                )
+                .expect("a handshake");
+            // The front may have closed before the query is written: what
+            // is read is all that counts.
+            tcp::write(&mut tls, b"query").ok();
+            tcp::read(&mut tls).ok().flatten()
+        });
+        dispatched_until(&mut event_loop, || taken.get() == 1);
+        assert_eq!(failed.get(), 0);
+        assert_eq!(client.join().expect("the client"), None, "an answer came");
+        assert!(
+            front.waited_for_a_slot(0, Timeout::Answer.duration()),
+            "its place given back"
+        );
     }
 
     #[test]
@@ -1371,10 +1633,8 @@ mod tests {
                 if accepted.is_some() {
                     return false;
                 }
-                accepted = atomos_serving::accepting::connections(&listener)
-                    .next()
-                    .and_then(Result::ok);
-                accepted.is_some()
+                accepted = Some(accepted_by(&listener));
+                true
             });
             if owner == account && account != 0 {
                 assert!(matches!(proven, Ok(1 | 2)), "{proven:?}");
