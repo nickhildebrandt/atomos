@@ -1,12 +1,13 @@
 # 0418 -- Every act on its actor's permission alone: no second administrator
 
-**Date:** 2026-12-27 · **Status:** accepted; the owner, voice, 2026-12-27
+**Date:** 2026-12-27 · **Status:** amended; accepted; the owner, voice, 2026-12-27
 about 19:12 (D-20261227-1912); the warning's reading of "too few",
 the closing of an alarm and the removals' details the study
 onepermission's; recorded 2026-12-29 (block onepermrecord); not built:
 the removals are the blocks onepermbrake, onepermregister and
 onepermlines and item 3 of adminidentity, their work named in the notes
-of 2026-12-27 on roadmap M4.56, M18.8 and M4.83 · **Paragraphs:** §12 · **Amends:**
+of 2026-12-27 on roadmap M4.56, M18.8 and M4.83 · **Amended by:** D-20261229-2100-5 (Web Push struck: an
+administrator is told by mail alone), 2026-12-31 · **Paragraphs:** §12 · **Amends:**
 [0079](0079-a-guest-s-vault-key-in-two-halves.md) (its kept
 `out-of-service` on one signature; its state stays superseded),
 [0060](0060-the-administrators-keys.md) (a recovery key's use confirmed
@@ -149,8 +150,8 @@ clause), D-20261227-0747-4 and D-20261227-1526-36.
   shorten retention, remove a backup target, lift a lock, change the
   administrator list. What bounds it: the act is signed and logged before
   it counts and cannot be hidden; every other administrator is alarmed (at
-  their next `atomos` run today, by mail and Web Push once the alert
-  bundler, roadmap M9.29, lands); any other full administrator suspends
+  their next `atomos` run today, by mail once the alert bundler, roadmap
+  M9.29, lands -- amended 2026-12-31: no Web Push, D-20261229-2100-5); any other full administrator suspends
   the key at once; the recovery key re-admits whoever the key removed;
   backups already in an Object Lock copy (M10.14, M10.25, not yet
   built) cannot be deleted before their time by anyone. Until that copy
