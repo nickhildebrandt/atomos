@@ -11,7 +11,7 @@
 //! until it ends, and the next waits for it. Every step that runs cargo's
 //! tests therefore asks cargo only how it starts each program, and the
 //! programs are run here, several at a time, the slowest first. The
-//! commands, none a person types ([`PROGRAMS`]):
+//! commands, none a person types ([`atomos_task_grammar::programs::PROGRAMS`]):
 //!
 //! - `record FILE PROGRAM [ARGUMENT...]`: cargo's runner for a step's
 //!   recording pass (`target.<host>.runner`), which notes how cargo starts
@@ -57,71 +57,20 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_arguments::{
-    Argument, Arity, Command, Exit, Flag, Invocation, Kind, Operand, Order, Relation,
-};
+use atomos_arguments::{Command, Invocation};
 use atomos_output::Output;
+use atomos_task_grammar::programs::{
+    AGAIN, BOND, CEILING, ENTER, JOBS, JOBSERVER, MACHINE_BOUND, RECORD, RESULTS, STALE, TARGETS,
+    TIMINGS,
+};
 
 use crate::model::Kept;
-use crate::task::grammar::{
-    BECOMING_EXITS, DONE, FAILED as FAILED_EXIT, FLOOR, HANGUP, HISTORY, INTERRUPTED, STAGE_EXITS,
-    TASK_EXITS, TERMINATED, TIER, USAGE,
-};
+use crate::task::grammar::{FLOOR, HISTORY, TIER, USAGE};
 use crate::task::{self, Misread};
 
 /// The status of a part that could not do its work: a file it could not
 /// read or write.
 const FAILED: u8 = 1;
-
-/// What `run` exits with: the run's status ([`schedule::run`]), 128 and
-/// the signal's number where one ended it.
-static RUN_EXITS: &[&Exit] = &[
-    &DONE,
-    &FAILED_EXIT,
-    &USAGE,
-    &HANGUP,
-    &INTERRUPTED,
-    &TERMINATED,
-];
-
-/// `--jobs`: how many programs run at once, at most.
-static JOBS: Flag = Flag::long("jobs", "run COUNT programs at once at the most")
-    .takes(Argument::new("COUNT", Kind::Number));
-
-/// `--ceiling`: the most a hang raises a deadline to.
-static CEILING: Flag = Flag::long(
-    "ceiling",
-    "the most a hang raises a deadline to, and the bound of a program never measured, in whole \
-     seconds",
-)
-.takes(Argument::new("SECONDS", Kind::Number));
-
-/// `--timings`: the tree's history of the programs' times, which gives the
-/// deadlines.
-static TIMINGS: Flag = Flag::long(
-    "timings",
-    "the tree's history of the programs' times, which gives their deadlines",
-)
-.takes(Argument::new("FILE", Kind::Path));
-
-/// `--results`: where the steps' files are written.
-static RESULTS: Flag = Flag::long("results", "write each step's files in DIRECTORY")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
-
-/// `--machine-bound`: the list of the tests that need the machine.
-static MACHINE_BOUND: Flag = Flag::long(
-    "machine-bound",
-    "the list of the tests that need the machine's network",
-)
-.takes(Argument::new("FILE", Kind::Path));
-
-/// `--jobserver`: the jobserver each program is admitted from.
-static JOBSERVER: Flag = Flag::long(
-    "jobserver",
-    "admit each program from the run's jobserver its environment names (environment), or from \
-     none (none), where it is started outside a run, by a test",
-)
-.takes(Argument::choice::<Jobserver>("JOBSERVER"));
 
 /// Which jobserver `run` admits each program from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,219 +82,12 @@ pub enum Jobserver {
     Unused,
 }
 
-atomos_arguments::choice!(Jobserver {
-    ["environment"] => Environment,
-    ["none"] => Unused,
-});
-
-/// A recording of a step's programs.
-const RECORDED: Operand = Operand::new(
-    Argument::new("RECORDED", Kind::Path),
-    Arity::One,
-    "the recording of a step's programs",
-);
-
-/// A program and its arguments after `--`, as the stage and the bond take
-/// them: the words of the one command they start.
-const COMMAND: Operand = Operand::new(
-    Argument::new("COMMAND", Kind::Text).read_as::<String>(),
-    Arity::Some,
-    "--, then the program to start and its arguments",
-);
-
-/// `__programs record`: cargo's runner of a step's recording pass.
-pub static RECORD: Command = Command {
-    description: "Cargo's runner of a step's recording pass (target.<host>.runner): how cargo \
-                  starts PROGRAM -- its arguments, directory and environment -- noted in FILE, \
-                  and nothing run. Every word after FILE is the program's own, an option among \
-                  them.",
-    order: Order::RequireOrder,
-    operands: &[
-        Operand::new(
-            Argument::new("FILE", Kind::Path),
-            Arity::One,
-            "the recording the start is added to",
-        ),
-        Operand::new(
-            Argument::new("PROGRAM", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "the test program cargo starts",
-        ),
-        Operand::new(
-            Argument::new("ARGUMENT", Kind::Text).read_as::<String>(),
-            Arity::Any,
-            "what cargo hands the program",
-        ),
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "record",
-        "Note how cargo starts a test program, and run nothing",
-    )
-};
-
-/// `__programs targets`: each program given its crate's target.
-pub static TARGETS: Command = Command {
-    description: "Writes RECORDED again, each program with the target of its crate cargo built \
-                  it from, as MESSAGES -- cargo's artifact messages of the step's build -- say \
-                  it; writes nothing where they name no target of a program.",
-    operands: &[
-        RECORDED,
-        Operand::new(
-            Argument::new("MESSAGES", Kind::Path),
-            Arity::One,
-            "cargo's artifact messages of the step's build",
-        ),
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "targets",
-        "Give each recorded program the target cargo built it from",
-    )
-};
-
-/// `__programs stale`: each recording a binary of which was built again.
-pub static STALE: Command = Command {
-    operands: &[Operand::new(
-        Argument::new("RECORDED", Kind::Path),
-        Arity::Some,
-        "a recording of a step's programs",
-    )],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "stale",
-        "Name each recording a binary of which was built again since",
-    )
-};
-
-/// `__programs again`: a step's programs as cargo starts them for
-/// another's arguments.
-pub static AGAIN: Command = Command {
-    description: "The programs of RECORDED, which cargo handed the arguments of the file HANDED, \
-                  written to TO as cargo starts them handed those of HANDING; nothing written \
-                  where one was not handed exactly those, or a binary it starts was built again \
-                  since.",
-    operands: &[
-        RECORDED,
-        Operand::new(
-            Argument::new("HANDED", Kind::Path),
-            Arity::One,
-            "the arguments cargo handed the recorded step, each ended by a NUL",
-        ),
-        Operand::new(
-            Argument::new("TO", Kind::Path),
-            Arity::One,
-            "the recording to write",
-        ),
-        Operand::new(
-            Argument::new("HANDING", Kind::Path),
-            Arity::One,
-            "the arguments this step hands, each ended by a NUL",
-        ),
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "again",
-        "Write a step's programs again, handed another step's arguments",
-    )
-};
-
-/// `__programs run`: the programs of the steps on standard input, side by
-/// side.
-pub static RUN: Command = Command {
-    description: "Every program of the steps standard input names -- a line each: its number, \
-                  its deadline, its recording and its network -- run side by side, the slowest \
-                  first, each admitted from the jobserver --jobserver says and run in its \
-                  network, its time kept in --timings and its step's files written in \
-                  --results.",
-    flags: &[
-        &JOBS,
-        &FLOOR,
-        &CEILING,
-        &HISTORY,
-        &TIMINGS,
-        &TIER,
-        &crate::task::grammar::COMMIT,
-        &RESULTS,
-        &MACHINE_BOUND,
-        &JOBSERVER,
-    ],
-    relations: &[
-        Relation::AtLeastOne(&[&JOBS]),
-        Relation::AtLeastOne(&[&FLOOR]),
-        Relation::AtLeastOne(&[&CEILING]),
-        Relation::AtLeastOne(&[&HISTORY]),
-        Relation::AtLeastOne(&[&TIMINGS]),
-        Relation::AtLeastOne(&[&TIER]),
-        Relation::AtLeastOne(&[&crate::task::grammar::COMMIT]),
-        Relation::AtLeastOne(&[&RESULTS]),
-        Relation::AtLeastOne(&[&MACHINE_BOUND]),
-        Relation::AtLeastOne(&[&JOBSERVER]),
-    ],
-    exits: RUN_EXITS,
-    ..Command::named(
-        "run",
-        "Run every program of the steps on standard input, side by side",
-    )
-};
-
-/// `__programs enter`: the stage every test program is started through.
-pub static ENTER: Command = Command {
-    description: "Starts PROGRAM in its network -- bound to its runner where --runner names one, \
-                  its ephemeral ports kept to --ports where they are named -- and waits for it: \
-                  ends as the program did, 125 where it passed and left a process running, 126 \
-                  where it was not started.",
-    order: Order::RequireOrder,
-    flags: &[&network::RUNNER, &network::NETWORK, &network::PORTS],
-    operands: &[
-        Operand::new(
-            Argument::new("PROGRAM", Kind::Path).read_as::<String>(),
-            Arity::One,
-            "the test program it starts",
-        ),
-        Operand::new(
-            Argument::new("ARGUMENT", Kind::Text).read_as::<String>(),
-            Arity::Any,
-            "the program's own arguments",
-        ),
-    ],
-    relations: &[Relation::AtLeastOne(&[&network::NETWORK])],
-    exits: STAGE_EXITS,
-    ..Command::named(
-        "enter",
-        "Start a test program in its network, and fail what it leaves",
-    )
-};
-
-/// `__programs bond`: the program bound to its stage.
-pub static BOND: Command = Command {
-    description: "This process bound to its stage, whose ID is STAGE, and turned into the \
-                  program, with the environment it was handed; 126 where it was not.",
-    order: Order::RequireOrder,
-    operands: &[
-        Operand::new(
-            Argument::new("STAGE", Kind::Number).read_as::<u32>(),
-            Arity::One,
-            "the stage's process ID",
-        ),
-        COMMAND,
-    ],
-    exits: BECOMING_EXITS,
-    ..Command::named(
-        "bond",
-        "Bind this process to its stage, and turn into the program",
-    )
-};
-
-/// `__programs`: a test step's programs, as cargo starts them.
-pub static PROGRAMS: Command = Command {
-    shown: false,
-    commands: &[&RECORD, &TARGETS, &STALE, &AGAIN, &RUN, &ENTER, &BOND],
-    ..Command::named(
-        "__programs",
-        "Record and run a test step's programs, as cargo starts them",
-    )
-};
+// `--jobserver` names one by the tree's words, in this order, which a
+// test reads back through the whole tree.
+impl atomos_arguments::Choice for Jobserver {
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::programs::JOBSERVERS;
+    const VALUES: &'static [Self] = &[Self::Environment, Self::Unused];
+}
 
 /// Why a part could not do its work.
 #[derive(Debug, thiserror::Error)]
@@ -513,7 +255,7 @@ fn asked(invocation: &Invocation) -> Result<Task, Misread> {
                 let mut program = vec![task::operand::<String>(invocation, 0)?];
                 program.extend(task::operands::<String>(invocation, 1)?);
                 Task::Enter(network::Entered {
-                    runner: task::optional(invocation, &network::RUNNER)?,
+                    runner: task::optional(invocation, &atomos_task_grammar::programs::RUNNER)?,
                     network,
                     ports,
                     program,
@@ -1006,7 +748,7 @@ mod tests {
             std::path::Path::new("/driver"),
             Some(7),
             super::bound::Network::Own,
-            Some(super::network::Ports { low: 1, high: 2 }),
+            Some(atomos_task_grammar::programs::Ports { low: 1, high: 2 }),
             "/test",
             &owned(&["--exact", "a", "--", "-v", "--help"]),
         )
@@ -1025,7 +767,7 @@ mod tests {
             Task::Enter(super::network::Entered {
                 runner: Some(7),
                 network: super::bound::Network::Own,
-                ports: Some(super::network::Ports { low: 1, high: 2 }),
+                ports: Some(atomos_task_grammar::programs::Ports { low: 1, high: 2 }),
                 program: owned(&["/test", "--exact", "a", "--", "-v", "--help"]),
             })
         );
@@ -1133,7 +875,10 @@ mod tests {
         };
         assert_eq!(statuses(&super::ENTER), [0, 1, 3, 125, 126]);
         assert_eq!(statuses(&super::BOND), [0, 1, 3, 126]);
-        assert_eq!(statuses(&crate::flakes::enter::ENTER), [0, 1, 3, 126]);
+        assert_eq!(
+            statuses(&atomos_task_grammar::flakes::ENTER),
+            [0, 1, 3, 126]
+        );
         assert_eq!(
             (LEFT_RUNNING.status, UNSTARTED.status),
             (super::stage::LEFT_RUNNING, super::stage::NOT_STARTED)

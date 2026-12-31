@@ -20,11 +20,12 @@ use atomos_ci::deadline;
 use atomos_ci::evidence::{Evidence, Opening};
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
-use atomos_ci::partition::{self, Part, Ran, Times};
+use atomos_ci::partition::{self, Ran, Times};
 use atomos_ci::plan::{self, Asked, GIB};
 use atomos_ci::run::{Outcome, Setting, execute};
 use atomos_concordance::{Build, Carried, Identity, Kind};
 use atomos_output::Output;
+use atomos_task_grammar::partition::Part;
 use atomos_testkit::run::Run;
 
 /// The effect stage: what its part is told and where its division goes

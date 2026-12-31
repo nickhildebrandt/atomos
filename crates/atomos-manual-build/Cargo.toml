@@ -65,10 +65,6 @@ atomos-base-line = { workspace = true }
 # The browser's seam protocol's Rust and C++, generated from its CDDL schema
 # (roadmap M22.701).
 atomos-cddl = { workspace = true }
-# The tree of `cargo xtask`, which declares this program's commands beside
-# the driver's own (`atomos_ci::task::manual`): one tree for both programs,
-# read by each, so that neither takes a word the other refuses.
-atomos-ci = { workspace = true }
 # The grammar of the command line, which the manual's command reference is
 # rendered from (decision 0071).
 atomos-cli = { workspace = true }
@@ -162,6 +158,11 @@ atomos-syscall-process = { workspace = true }
 # atomos's sysroot: its components' pins, read, held and laid whole
 # (roadmap M24.8), from what the engine's facility builds outside an image.
 atomos-sysroot = { workspace = true }
+# The tree of `cargo xtask`, which declares this program's commands beside
+# the driver's own (`atomos_task_grammar::manual`): one tree for both
+# programs, read by each, so that neither takes a word the other refuses
+# -- the tree alone, in a crate of its own, not the driver beneath it.
+atomos-task-grammar = { workspace = true }
 # Every transcript of a page shown to its reader as the terminal showed it,
 # by the notation's one rendering (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }

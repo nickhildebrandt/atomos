@@ -31,11 +31,9 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_arguments::Command;
 use atomos_output::Output;
 
 use crate::process::{self, Exit, Program};
-use crate::task::grammar::TASK_EXITS;
 
 /// How long `atomos-sysroot-check` may take to answer: cargo's build of it
 /// and of the crates it links where they are not yet built, then a read of
@@ -178,16 +176,6 @@ pub fn held(
         processor,
     })
 }
-
-/// `validate sysroot`: whether the sysroot is its pins, laying nothing;
-/// attached beneath `validate`.
-pub static VALIDATE_SYSROOT: Command = Command {
-    description: "Says whether the sysroot the workspace's programs link against is every \
-                  component's pin, by atomos-sysroot-check, a program that links the sysroot's \
-                  own crate alone, and lays nothing: cargo xtask build sysroot lays it.",
-    exits: TASK_EXITS,
-    ..Command::named("sysroot", "Say whether the sysroot is its pins")
-};
 
 /// Where the workspace pins its sysroot's components, a file each: the
 /// crate that checks a build against them carries them.

@@ -3,7 +3,7 @@
 //! The product's part of `cargo xtask build generated` and `validate generated`
 //! (STD-STRUCT-15, STD-UNI-05): the files generated from the tree by what
 //! links the product, written again, or compared and nothing written. The
-//! driver (`atomos_ci::generate`) runs the rest -- its own generator, and
+//! driver (atomos-ci's `generate`) runs the rest -- its own generator, and
 //! every test that writes its files -- and hands this program the same
 //! request as `__generate build` or `__generate verify`, the names of its
 //! own generators with `--driver`. Generators named run alone: `cargo
@@ -50,7 +50,7 @@ pub(crate) const REGISTRY: &str = "ci/generated.tsv";
 
 /// The command a row of the registry names for a generator of this
 /// module, before the generator's name: the registry's own column, which
-/// the driver reads by the same words (`atomos_ci::generate`), and moves
+/// the driver reads by the same words (atomos-ci's `generate`), and moves
 /// with it.
 const COMMAND: &str = "cargo xtask build generated ";
 

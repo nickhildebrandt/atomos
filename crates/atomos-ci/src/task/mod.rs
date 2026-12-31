@@ -67,20 +67,20 @@ mod claims;
 mod error;
 mod readiness;
 
-pub mod grammar;
 pub mod manual;
 pub mod standard;
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 
-use atomos_arguments::{Asked as Read, Environment, FromArgument, Invocation, Unreadable};
+use atomos_arguments::{Asked as Read, Environment, Invocation};
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::machine::Told;
+use atomos_task_grammar::{misread, refused, versioned};
 
 use crate::base;
 use crate::budgets::quiet;
@@ -100,6 +100,10 @@ use crate::tools;
 use readiness::{Readiness, environment_of, handed_the_run, ready};
 
 pub use self::error::Error;
+pub(crate) use atomos_task_grammar::grammar;
+pub(crate) use atomos_task_grammar::{
+    Misread, every, operand, operands, optional, path_of, required,
+};
 
 /// A usage error's status: the tree's ([`grammar::USAGE`]).
 pub const USAGE: u8 = grammar::USAGE.status;
@@ -149,130 +153,6 @@ fn answered(
         Ok(Read::Version) => versioned(output),
         Err(error) => refused(&error, output),
     }
-}
-
-/// The answer to `--version`, said through `output`: the one line every
-/// program of atomos's says ([`atomos_version::Identity`], decision 0068),
-/// named as the tree is, and success. `atomos-manual-build` answers so too,
-/// as it reads the same tree.
-pub fn versioned(output: &Output) -> ExitCode {
-    output.answer(&format!(
-        "{}\n",
-        atomos_version::Identity::of(grammar::NAME)
-    ));
-    ExitCode::SUCCESS
-}
-
-/// A command line the tree refuses, said through `output` as GNU's programs
-/// say it -- the refusal, then the pointer to the help of the command
-/// reached: the usage status. A former spelling is refused as any unknown
-/// word: before 1.0 nothing is read or warned of as former (decision 0082).
-/// `atomos-manual-build` says its own refusals so, as it reads the same
-/// tree.
-pub fn refused(error: &atomos_arguments::Error, output: &Output) -> ExitCode {
-    output.relayed(error.report(OsStr::new(grammar::NAME)));
-    ExitCode::from(error.status)
-}
-
-/// Why a command could not read what its tree declares for it: a fault of
-/// the program, never of its command line, which the reader checked by the
-/// same reading.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// An argument the reader took that the command's own reading refuses:
-    /// the tree and the command read it as different types.
-    #[error("{of} is declared as one type and read as another ({why}): a fault of cargo xtask")]
-    Unreadable {
-        /// The flag or operand.
-        of: String,
-        /// What the reading said.
-        why: String,
-    },
-    /// A flag the tree requires, absent.
-    #[error("{0} is required by the tree, and absent: a fault of cargo xtask")]
-    Absent(String),
-}
-
-impl Misread {
-    /// The misreading of `of`, for `error`.
-    fn of(of: String) -> impl FnOnce(Unreadable) -> Self {
-        move |error| Self::Unreadable {
-            of,
-            why: error.to_string(),
-        }
-    }
-}
-
-/// The argument of the last `flag` given, else its default, as `T`.
-///
-/// # Errors
-///
-/// [`Misread::Unreadable`]: the tree declares another type for it.
-pub fn optional<T: FromArgument>(
-    invocation: &Invocation,
-    flag: &atomos_arguments::Flag,
-) -> Result<Option<T>, Misread> {
-    invocation.value(flag).map_err(Misread::of(flag.spelled()))
-}
-
-/// The argument of `flag`, which the tree requires (a relation of the
-/// command's), as `T`.
-///
-/// # Errors
-///
-/// [`Misread`]: the tree declares another type for it, or does not require
-/// it.
-pub fn required<T: FromArgument>(
-    invocation: &Invocation,
-    flag: &atomos_arguments::Flag,
-) -> Result<T, Misread> {
-    optional(invocation, flag)?.ok_or_else(|| Misread::Absent(flag.spelled()))
-}
-
-/// Every argument given to `flag`, in order, as `T`.
-///
-/// # Errors
-///
-/// [`Misread::Unreadable`]: the tree declares another type for it.
-pub fn every<T: FromArgument>(
-    invocation: &Invocation,
-    flag: &atomos_arguments::Flag,
-) -> Result<Vec<T>, Misread> {
-    invocation.values(flag).map_err(Misread::of(flag.spelled()))
-}
-
-/// The words the command's declared operand at `place` took, as `T`.
-///
-/// # Errors
-///
-/// [`Misread::Unreadable`]: the tree declares another type for it.
-pub fn operands<T: FromArgument>(invocation: &Invocation, place: usize) -> Result<Vec<T>, Misread> {
-    let name = invocation
-        .command()
-        .operands
-        .get(place)
-        .map_or("an operand", |operand| operand.argument.name);
-    invocation
-        .operand(place)
-        .map_err(Misread::of(name.to_owned()))
-}
-
-/// The one word the command's declared operand at `place` took, as `T`.
-///
-/// # Errors
-///
-/// [`Misread`]: the tree declares another type for it, or the operand took
-/// no word.
-pub fn operand<T: FromArgument>(invocation: &Invocation, place: usize) -> Result<T, Misread> {
-    let name = invocation
-        .command()
-        .operands
-        .get(place)
-        .map_or("an operand", |operand| operand.argument.name);
-    operands(invocation, place)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| Misread::Absent(name.to_owned()))
 }
 
 /// The commands whose answer `--json` writes as one document of the one
@@ -515,21 +395,6 @@ fn handed_to_manual(path: &[&str]) -> bool {
             | ["rust-release", "verify"]
             | ["__generate", "build" | "verify"]
     )
-}
-
-/// The words of the command `invocation` names, from the program's name:
-/// `cargo xtask fold merge`.
-#[must_use]
-pub fn path_of(invocation: &Invocation) -> String {
-    let mut words = vec![grammar::NAME];
-    words.extend(invocation.path.iter().skip(1).map(|command| command.name));
-    words.join(" ")
-}
-
-/// A command whose tree and reading disagree, said: a fault of the
-/// program's, which fails.
-pub fn misread(output: &Output, error: &Misread) -> ExitCode {
-    failed(output, &atomos_error::said(error))
 }
 
 /// A usage error of a run of the pipeline the tree cannot say: what its
@@ -913,13 +778,13 @@ fn setup_reasons(
 /// was classified by its run -- each a test in quarantine (decision 0259
 /// §9) -- and said: never 0, and the only status beside it a landing moves
 /// develop on (decision 0424 point 4).
-pub const CLASSIFIED: u8 = 2;
+pub const CLASSIFIED: u8 = grammar::PARTLY.status;
 
 /// The status of a run in which every job that ran passed, or failed by
 /// classified failures alone, but a check did not run: incomplete, no
 /// proof of anything it left out, and never read as classified (decision
 /// 0424 point 4: a skip has its own code).
-pub const INCOMPLETE: u8 = 4;
+pub const INCOMPLETE: u8 = grammar::FOUND.status;
 
 /// CONTRIBUTING §7: no test reaches the services of the machine it runs on.
 /// Every program a job runs -- cargo, each test's own process, what a test
@@ -2540,8 +2405,8 @@ fn outcome_said(
 fn gating(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     let request = if invocation.flag(&grammar::MEASURED) {
         crate::listing::Request::measured(
-            &required::<String>(invocation, &crate::bless::PACKAGE)?,
-            &required::<String>(invocation, &crate::bless::TEST)?,
+            &required::<String>(invocation, &atomos_task_grammar::bless::PACKAGE)?,
+            &required::<String>(invocation, &atomos_task_grammar::bless::TEST)?,
         )
     } else {
         crate::listing::Request::listed(invocation.flag(&grammar::IGNORED))
