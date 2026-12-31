@@ -20,8 +20,17 @@
 //!   `dataset-missing`, the pool and the dataset named in its text: what an
 //!   act of root's cannot, whose unit reaches no socket (§12b).
 //!
-//! A fact is one line, `lost` or `below <dataset>` -- the dataset the pool
-//! lost that the held one would have been made in --, read by
+//! The import and each act that loads a key hold the pool's datasets as
+//! well where one is not as the image declares it
+//! ([`super::proven`]; attack-r20-2): the one found unlike, [`Held::Unlike`],
+//! and each other the image names, [`Held::Beside`] it -- every mount of the
+//! pool held, the one unlike said by the pool's unit, the others by the act
+//! that held them; an act that finds the pool so again lays them again, and
+//! takes none away.
+//!
+//! A fact is one line, `lost`, `below <dataset>` -- the dataset the pool
+//! lost that the held one would have been made in --, `unlike` or
+//! `beside <dataset>` -- the dataset found unlike --, read by
 //! [`Held::read`], which bounds and checks it. Each is everybody's to read
 //! (`0644`, set past the act's `UMask=`): a pool's datasets' names are no
 //! secret, and the readers run as other users. The directory is under
@@ -47,9 +56,10 @@ pub const DIRECTORY: &str = "/run/atomos-pools/held";
 /// as the acts of a pool share it.
 pub const RUNTIME: &str = "atomos-pools/held";
 
-/// How long a fact may be, in bytes: `below `, the longest name of a
-/// dataset, and the line's end.
-pub const LONGEST_FACT: usize = "below ".len() + LONGEST_NAME + 1;
+/// How long a fact may be, in bytes: `beside `, the longer of the two
+/// words a dataset follows, the longest name of a dataset, and the line's
+/// end.
+pub const LONGEST_FACT: usize = "beside ".len() + LONGEST_NAME + 1;
 
 /// What a file of a fact is everybody's to read with.
 const READABLE: u32 = 0o644;
@@ -61,6 +71,11 @@ pub enum Held {
     Lost,
     /// It was not made, below the dataset named, which the pool lost.
     Below(String),
+    /// It is not as the image declares it ([`super::proven`]).
+    Unlike,
+    /// It is held beside the dataset named, which is not as the image
+    /// declares it: no dataset of a pool so is mounted.
+    Beside(String),
 }
 
 /// The name of the file of the fact of `dataset`: its name with each `/`
@@ -110,6 +125,8 @@ impl Held {
         match self {
             Self::Lost => "lost\n".to_owned(),
             Self::Below(lost) => format!("below {lost}\n"),
+            Self::Unlike => "unlike\n".to_owned(),
+            Self::Beside(unlike) => format!("beside {unlike}\n"),
         }
     }
 
@@ -143,6 +160,10 @@ impl Held {
             .ok_or_else(|| unreadable(format!("{text:?} is not one line")))?;
         let held = match line.split_once(' ') {
             None if line == "lost" => Self::Lost,
+            None if line == "unlike" => Self::Unlike,
+            Some(("beside", unlike)) if of_the_pool(pool, unlike) && unlike != pool => {
+                Self::Beside(unlike.to_owned())
+            }
             Some(("below", lost))
                 if of_the_pool(pool, lost)
                     && dataset
@@ -153,7 +174,8 @@ impl Held {
             }
             _ => {
                 return Err(unreadable(format!(
-                    "{line:?} is neither lost nor below a dataset of the pool above it"
+                    "{line:?} is neither lost, below a dataset of the pool above it, unlike, nor \
+                     beside a dataset of the pool"
                 )));
             }
         };
@@ -225,6 +247,89 @@ pub enum Unread {
     /// A file that is no fact of the pool's.
     #[error(transparent)]
     Fact(#[from] Unreadable),
+}
+
+/// Each of `named` -- every dataset the image names on a pool -- held in
+/// `directory` where the pool is not as the image declares it, by the
+/// first of `unlike`, its differences ([`super::proven`]): each dataset
+/// found unlike, named or not, [`Held::Unlike`], so that the pool's unit
+/// says it at its name; each other named one [`Held::Beside`] the first;
+/// each difference said in `told` at the error level, as the journal's
+/// catalogue's `dataset-missing`. Nothing where there is none. What could
+/// not be laid is said in `told`, and the act failed: a mount whose hold
+/// has no fact would be started.
+pub fn unproven(
+    directory: &Path,
+    (declared, unlike): (&super::proven::Declared<'_>, &[super::proven::Difference]),
+    told: &mut Told,
+) {
+    let Some(first) = unlike.first() else {
+        return;
+    };
+    for difference in unlike {
+        told.unlike(&difference.said(declared));
+    }
+    let unlike: Vec<&str> = unlike.iter().map(|one| one.dataset.as_str()).collect();
+    let mut every = declared.named.to_vec();
+    every.extend(
+        unlike
+            .iter()
+            .filter(|dataset| !declared.named.iter().any(|named| named == *dataset))
+            .map(|dataset| (*dataset).to_owned()),
+    );
+    beside(directory, (&every, &unlike, &first.dataset), told);
+}
+
+/// Each of `named` held in `directory`: [`Held::Unlike`] where `unlike`
+/// holds it, and [`Held::Beside`] `first` -- a dataset of the pool found
+/// unlike its declaration -- otherwise; said by whoever found it. What
+/// could not be laid is said in `told`, and the act failed.
+pub fn beside(
+    directory: &Path,
+    (named, unlike, first): (&[String], &[&str], &str),
+    told: &mut Told,
+) {
+    for dataset in named {
+        let held = if unlike.contains(&dataset.as_str()) {
+            Held::Unlike
+        } else {
+            Held::Beside(first.to_owned())
+        };
+        let file = directory.join(file_name(dataset));
+        let written = std::fs::write(&file, held.written()).and_then(|()| {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(READABLE))
+        });
+        if let Err(why) = written {
+            told.fail(
+                &DATASET_HOLD_NOT_LAID,
+                format!(
+                    "the fact that {dataset} is held, {}, was not written: its mount is not held \
+                     ({})",
+                    file.display(),
+                    atomos_error::said(&why)
+                ),
+            );
+        }
+    }
+}
+
+/// The first dataset of the pool `pool` that the facts in `directory` say
+/// is not as the image declares it -- held [`Held::Unlike`], or named by a
+/// fact [`Held::Beside`] it -- where one is: what another act of the pool
+/// found, which an act that loads a key honours, holding its own datasets
+/// beside it rather than taking their facts away.
+///
+/// # Errors
+///
+/// As [`held`].
+pub fn unlike_held(directory: &Path, pool: &str) -> Result<Option<String>, Vec<Unread>> {
+    Ok(held(directory, pool)?
+        .into_iter()
+        .find_map(|(dataset, held)| match held {
+            Held::Unlike => Some(dataset),
+            Held::Beside(unlike) => Some(unlike),
+            Held::Lost | Held::Below(_) => None,
+        }))
 }
 
 /// The datasets of the pool `pool` held in `directory`, by their names,
@@ -320,18 +425,25 @@ fn fact(pool: &str, path: &Path, file: &str) -> Result<(String, Held), Unread> {
 /// The act `lost <pool>`: each dataset of the pool `pool` its acts found
 /// lost, as the facts in `directory` say, said in `told` as the journal's
 /// catalogue's `dataset-missing` ([`Told::missing`]), the pool and the
-/// dataset in its fields; a dataset held below one lost is said by the act
-/// that held it, and here passed over. Where the facts could not be read,
-/// each cause said, and the act failed.
+/// dataset in its fields, and each found unlike what the image declares as
+/// the same ([`super::unlike`]); a dataset held below one lost, or beside
+/// one unlike, is said by the act that held it, and here passed over.
+/// Where the facts could not be read, each cause said, and the act failed.
 pub fn said(directory: &Path, pool: &str, told: &mut Told) {
     match held(directory, pool) {
         Ok(facts) => {
-            let lost: Vec<&str> = facts
-                .iter()
-                .filter(|(_, held)| *held == Held::Lost)
-                .map(|(dataset, _)| dataset.as_str())
-                .collect();
-            if lost.is_empty() {
+            let of = |kind: &Held| -> Vec<&str> {
+                facts
+                    .iter()
+                    .filter(|(_, held)| held == kind)
+                    .map(|(dataset, _)| dataset.as_str())
+                    .collect()
+            };
+            let (lost, unlike) = (of(&Held::Lost), of(&Held::Unlike));
+            for dataset in &unlike {
+                told.unlike(&super::unlike(pool, dataset));
+            }
+            if lost.is_empty() && unlike.is_empty() {
                 told.say(
                     Priority::Info,
                     &DATASET_NONE_LOST,
