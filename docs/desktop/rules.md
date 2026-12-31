@@ -2610,10 +2610,16 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   - Every answer is read within the bounds of
     `atomos-shell-model::provided` or refused whole, and said to the
     journal (R18.2).
+  - The person's files are offered by the names index's provider
+    (`atomos-search serve`), which offers no name hidden by a dot, nor
+    one beneath a hidden directory, whatever is typed -- an app's state
+    in `~/.local/state`, its settings in `~/.config` -- as GNOME's Files
+    offers none; Files finds them by its own switch (decision 0205,
+    point 8 as amended 2026-12-31).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0205](../decisions/0205-the-central-search-s-names-index.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended 2026-12-24; Q-609; M22.48; M22.50; M22.52; M22.60; M22.154 | in force; not met until M22.154 | compatibility.interoperability | major | test: syntax, property, boundary, fault-injection |
+  | [0205](../decisions/0205-the-central-search-s-names-index.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md), amended 2026-12-31; [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md), amended 2026-12-24; Q-609; M22.48; M22.50; M22.52; M22.60; M22.154; M22.780 | in force; not met until M22.154 | compatibility.interoperability | major | test: syntax, property, boundary, fault-injection |
 - **R21.7 The overview and the window switcher** (the owner, 2026-12-23
   07:42, after using the laptop, D-20261223-0742-2; built by the block
   overviewpolish, roadmap M22.152 and M22.153). The rules are the
