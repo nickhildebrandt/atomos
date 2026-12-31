@@ -61,6 +61,11 @@ pub enum Malformed {
     /// A reason where the clock is not unsettable, or none where it is.
     #[error("a reason is said with unsettable alone, and always with it")]
     Reason,
+    /// A length of time below zero: a root delay or dispersion, which RFC
+    /// 5905 has never negative, and which a negative one would lower the
+    /// root distance by, so that a clock past its bound would pass.
+    #[error("{0} is below zero")]
+    Negative(&'static str),
 }
 
 impl Synchronisation {
@@ -164,8 +169,8 @@ impl Synchronisation {
             quorum: number(object, "quorum")?,
             stratum: number(object, "stratum")?,
             reference: number(object, "reference")?,
-            root_delay: nanoseconds(object, "rootDelay")?,
-            root_dispersion: nanoseconds(object, "rootDispersion")?,
+            root_delay: lasting(object, "rootDelay")?,
+            root_dispersion: lasting(object, "rootDispersion")?,
             updated: nanoseconds(object, "updated")?,
             leap: LeapSecond::EVERY
                 .into_iter()
@@ -333,6 +338,15 @@ fn nanoseconds(object: &Map<String, Value>, name: &'static str) -> Result<Option
     match object.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => value.as_i64().map(Some).ok_or(Malformed::Type(name)),
+    }
+}
+
+/// The nanoseconds field `name` holds, a length of time never below zero;
+/// none where it is absent or null.
+fn lasting(object: &Map<String, Value>, name: &'static str) -> Result<Option<i64>, Malformed> {
+    match nanoseconds(object, name)? {
+        Some(negative) if negative < 0 => Err(Malformed::Negative(name)),
+        lasting => Ok(lasting),
     }
 }
 
@@ -569,6 +583,28 @@ mod tests {
         }
     }
 
+    /// Requirement: a root delay or dispersion below zero is refused, so
+    /// that none lowers the root distance a clock is judged by (roadmap
+    /// M5.277, timerefusals' part of the interface). Technique: boundary
+    /// value -- the least length of time and the one below it, and the
+    /// offset, which may lie either side. Oracle: specification, RFC 5905
+    /// (root delay and dispersion are lengths of time).
+    #[test]
+    fn a_root_delay_or_dispersion_below_zero_is_refused_naming_its_field() {
+        for field in ["rootDelay", "rootDispersion"] {
+            assert_eq!(
+                changed(|wire: &mut Value| wire[field] = json!(-1)),
+                Err(Malformed::Negative(field)),
+                "{field}"
+            );
+            assert!(
+                changed(|wire: &mut Value| wire[field] = json!(0)).is_ok(),
+                "{field}"
+            );
+        }
+        assert!(changed(|wire: &mut Value| wire["offset"] = json!(-1)).is_ok());
+    }
+
     #[test]
     fn what_is_no_trusted_time_is_refused_naming_its_field() {
         for (change, refused) in [
@@ -724,8 +760,8 @@ mod tests {
             any::<u8>(),
             any::<u32>(),
             (
-                prop::option::of(any::<i64>()),
-                prop::option::of(any::<i64>()),
+                prop::option::of(0..=i64::MAX),
+                prop::option::of(0..=i64::MAX),
                 prop::option::of(any::<i64>()),
             ),
             (
