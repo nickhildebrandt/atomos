@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A statement of the one form every atomos ledger keeps (decision 0349,
+//! A statement of the one form every atomos ledger keeps, and every act of
+//! the admission register and every update's manifest is (decision 0349,
 //! §7: every parser boundary), as a replica receives it from whoever
 //! serves the ledger: its lines, its signatures, and a digest as an entry
 //! names another by. Whatever the bytes are, each reader refuses them or

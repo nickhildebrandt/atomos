@@ -1011,7 +1011,7 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
     let admit = signed(
         Act {
             project: "shop".to_owned(),
-            ..lock.act.clone()
+            ..lock.act().clone()
         },
         &[&office.anna],
     );
@@ -1030,18 +1030,18 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
     ));
     // The list as its acts make it, replayed by the register's rule; and a
     // list no register logged -- a grant without the founding -- refused.
-    // An act longer written than an act is -- signed over and over --
-    // which no reader would take: refused where the state is made.
+    // An act past the form's bounds -- signed over and over -- which no
+    // reader would take: refused where the state is made.
     let mut long = lock.clone();
-    while long.text().len() <= atomos_register::act::LARGEST {
+    for _ in 0..atomos_statement::SIGNATURES {
         long.cosign(&office.anna).expect("cosigned");
     }
-    let refused = new(Vec::new(), vec![lock.clone(), long]).expect_err("too long");
+    let refused = new(Vec::new(), vec![lock.clone(), long]).expect_err("too many");
     assert!(
         matches!(
             &refused,
             Unread::Act { list: "the restrictions' acts", index: 1, why }
-                if why.ends_with("and an act is at most 65536")
+                if why.ends_with("the statement carries 9 signatures, and a statement carries at most 8")
         ),
         "{}",
         atomos_error::said(&refused)
@@ -1501,10 +1501,10 @@ fn setup_s_admission_names_its_checkpoint_and_key_and_is_quoted_then_signed_and_
         )
         .expect("made");
         assert_eq!(made.admits, Admits::Itself);
-        let act = &made.signed.act;
+        let act = made.signed.act();
         assert_eq!(
             digest,
-            Some(act.quoted()),
+            Some(act.quoted().expect("a statement")),
             "the quote is over every other line"
         );
         let Body::Admission(admission) = &act.body else {
@@ -1540,7 +1540,7 @@ fn setup_s_admission_names_its_checkpoint_and_key_and_is_quoted_then_signed_and_
     })
     .expect("made");
     assert_eq!(made.admits, Admits::Full);
-    assert_eq!(made.signed.signatures.len(), 1);
+    assert_eq!(made.signed.signatures().len(), 1);
 }
 
 #[test]
@@ -1611,7 +1611,10 @@ fn setup_quotes_and_signs_nothing_for_a_key_it_does_not_take() {
         atomos_error::said(&refused)
     );
     assert!(
-        atomos_error::said(&refused).starts_with("the admission made is none the register reads: "),
+        atomos_error::said(&refused).starts_with(
+            "the admission made is none the register reads: line 7 of the act is not its name, \
+             `name <name>`"
+        ),
         "{}",
         atomos_error::said(&refused)
     );

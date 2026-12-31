@@ -424,6 +424,10 @@ personal key -- the same presence that opens the image's secret bundle
 owner's answer to evening item 16.1, (a), 2026-12-22 20:49) -- signs
 **the admission act**:
 
+*(Amended 2026-12-31, block onestatement: the act is a statement of the
+one form, `atomos-statement` in the namespace `atomos-register/admit`,
+decision 0349 as amended that day.)*
+
 ```
 atomos-register-act, kind admit (decision 0379 item 1)
   project, machine name (a class's device: <class>-<8 hex of SHA-256(project ‖ the EK's public area)>, Q-273 as amended), class,
@@ -2079,7 +2083,8 @@ bindings of PCR 7 by value today, each with its fate:
   gain the link attestation's rules beside the port's `notrack`.
 - **D-20261223-0809, Q-535, 0082**: no number in this record's formats --
   the act is in the register's form (`atomos-register-act`, signed in
-  `atomos-register-admit`), the policyRefs `atomos-boot-approval` and
+  `atomos-register-admit`; since 2026-12-31 a statement of the one form
+  in the namespace `atomos-register/admit`, block onestatement), the policyRefs `atomos-boot-approval` and
   `atomos-image-approval`; the link attestation carries named fields and
   keeps working across a rollout's waves by its rule (§4), with no number
   and no translation of former forms.
