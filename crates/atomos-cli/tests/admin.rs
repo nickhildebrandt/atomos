@@ -1304,10 +1304,10 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
             && said.contains("used 1 time, 1 not confirmed"),
         "{said}"
     );
-    confirmed_only_by_another(&at, &bert);
+    confirmed_by_hand_not_at_all(&at, &bert);
 
     replaced_as_ada_leaves(&at, &bert, &key);
-    confirmed_by_nobody_yet(&at, &bert);
+    confirmed_by_the_one_it_admitted(&at, &bert);
 }
 
 /// In the project in `at`, whose recovery key `key` -- ada vouched for it --
@@ -1375,42 +1375,94 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
 }
 
 /// In the project in `at`, whose recovery key admitted bert -- his key at
-/// `bert` -- after which ada, the first, left: carl, whom bert admits, rests
-/// on the use and cannot confirm it, and the use is said with why; bert
+/// `bert` -- after which ada, the first, left: erin, whom bert admits to a
+/// narrower right, cannot confirm the use, and bert, whom it admitted and
+/// who holds `full`, confirms it himself (decision 0418 item 4), which ends
+/// its warning -- and carl, another owner, is told of the use at his next
+/// run on his own computer, once, with who confirmed it and why -- and
+/// `atomos diff --json` answers it as often; bert
 /// removes carl, and is told to replace the key where carl saw its paper.
-fn confirmed_by_nobody_yet(at: &Path, bert: &Path) {
-    let carl = at.join("carl/id_atomos");
-    common::asks(at, &carl, "carl", PHRASE);
-    let carl_s = opened(&carl).public().expect("public").fingerprint();
-    let (ok, said) = run_as(
-        at,
-        bert,
-        &[
-            "admin",
-            "add",
-            "carl",
-            "--right=full",
-            "--fingerprint",
-            &carl_s,
-        ],
-        &[PHRASE],
+fn confirmed_by_the_one_it_admitted(at: &Path, bert: &Path) {
+    let [carl, erin] = ["carl", "erin"].map(|name| at.join(format!("{name}/id_atomos")));
+    for (name, right, held) in [
+        ("carl", "--right=full", &carl),
+        ("erin", "--right=diagnostics", &erin),
+    ] {
+        common::asks(at, held, name, PHRASE);
+        let fingerprint = opened(held).public().expect("public").fingerprint();
+        let (ok, said) = run_as(
+            at,
+            bert,
+            &["admin", "add", name, right, "--fingerprint", &fingerprint],
+            &[PHRASE],
+        );
+        assert!(ok, "{said}");
+    }
+    let confirm = ["admin", "confirm", "bert", "--because", "ada lost her key"];
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let (ok, said) = run_as(at, &erin, &confirm, &[PHRASE]);
+    assert!(
+        !ok && said.contains("one the project admits with `full`"),
+        "{said}"
     );
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
+        project
+    );
+    let (ok, said) = run_as(at, bert, &["--yes", "validate"], &[]);
+    assert!(
+        ok && said.contains("warning[recovery-key-used]")
+            && said.contains("bert too")
+            && said.contains("atomos admin confirm bert"),
+        "{said}"
+    );
+    confirmation_rehearsed(at, (bert, "bert"), &confirm);
+    let (ok, said) = run_as(at, bert, &confirm, &[PHRASE]);
+    assert!(
+        ok && said.contains("Use of the recovery key confirmed") && says_whole(&said, "By bert"),
+        "{said}"
+    );
+    let (ok, said) = run_as(at, bert, &["--yes", "validate"], &[]);
+    assert!(ok && !said.contains("recovery-key-used"), "{said}");
+    // carl's computer says it at his next run, once.
+    let carls = at.join("carl/state");
+    for told in [true, false] {
+        let (code, said) = common::exited_in(
+            at,
+            &carl,
+            &["--yes", "validate"],
+            &[],
+            &[(atomos_testkit::run::STATE_HOME, Some(&carls))],
+        );
+        assert!(
+            code == Some(0)
+                && !said.contains("recovery-key-used")
+                && said.contains("note[recovery-key-use-confirmed]") == told
+                && said.contains("it admitted bert, whose key is") == told
+                && said.contains("and bert confirmed it: ada lost her key") == told,
+            "{told}: {said}"
+        );
+    }
+    // `atomos diff --json` answers it as a finding just as often: once on a
+    // computer, its second answer there carrying it no more.
+    let danas = at.join("dana/state");
+    let project = at.to_str().expect("a path in UTF-8");
+    for told in [true, false] {
+        let (_, said) = common::exited_in(
+            at,
+            &carl,
+            &["diff", "--json", "-p", project, "--baseline", project],
+            &[],
+            &[(atomos_testkit::run::STATE_HOME, Some(&danas))],
+        );
+        assert_eq!(
+            said.contains("recovery-key-use-confirmed"),
+            told,
+            "{told}: {said}"
+        );
+    }
+    let (ok, said) = run_as(at, bert, &["admin", "remove", "erin"], &[PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run_as(
-        at,
-        &carl,
-        &["admin", "confirm", "bert", "--because", "bert said so"],
-        &[PHRASE],
-    );
-    assert!(
-        !ok && said.contains("leads back through bert, whom the use admitted"),
-        "{said}"
-    );
-    let (ok, said) = run_as(at, &carl, &["--yes", "validate"], &[]);
-    assert!(
-        ok && said.contains("No administrator can confirm it yet"),
-        "{said}"
-    );
     let (ok, said) = run_as(at, bert, &["admin", "remove", "carl"], &[PHRASE]);
     assert!(
         ok && said.contains("where carl ever saw its paper"),
@@ -1465,7 +1517,7 @@ fn confirmation_rehearsed(at: &Path, (key, name): (&Path, &str), arguments: &[&s
 
 /// Verifies: REQ-IDENTITY-325. Technique: scenario. Oracle: specification.
 #[test]
-fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them() {
+fn another_owner_confirms_a_use_and_takes_it_with_them() {
     let at = Workspace::new("recovery-confirmed");
     let (ok, said) = run(
         &at,
@@ -1503,7 +1555,7 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
     assert!(ok, "{said}");
     let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &words);
     assert!(ok, "{said}");
-    // dora, whom ada admitted, rests on no use: her word clears it.
+    // dora, another owner, confirms it: one holder of `full` is enough.
     let confirm = [
         "admin",
         "confirm",
@@ -1569,9 +1621,9 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
 }
 
 /// In the project in `at`, whose recovery key admitted bert -- his key at
-/// `bert` -- and nobody confirmed it: a confirmation written by hand
-/// is refused, and bert confirms not his own.
-fn confirmed_only_by_another(at: &Path, bert: &Path) {
+/// `bert` -- and nobody confirmed it: a confirmation written by hand, and
+/// signed by nobody, is refused.
+fn confirmed_by_hand_not_at_all(at: &Path, bert: &Path) {
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -1588,17 +1640,6 @@ fn confirmed_only_by_another(at: &Path, bert: &Path) {
         "{said}"
     );
     std::fs::write(at.join("atomos.project.yaml"), &project).expect("written");
-    let (ok, said) = run_as(
-        at,
-        bert,
-        &["admin", "confirm", "bert", "--because", "I needed it"],
-        &[PHRASE],
-    );
-    assert!(!ok && said.contains("the use admitted you"), "{said}");
-    assert_eq!(
-        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
-        project
-    );
 }
 
 #[test]

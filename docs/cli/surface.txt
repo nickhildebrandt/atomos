@@ -31,8 +31,9 @@ atomos admin add
     --passphrase-file <PATH>
 
 atomos admin confirm
-    <NAME>
+    [NAME]
     -p, --project <PATH>
+    --statement <STATEMENT>
     --because <BECAUSE>  required
     -n, --dry-run
     --passphrase-file <PATH>

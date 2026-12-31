@@ -32,6 +32,7 @@ Every identifier an atomos command or a running machine says a finding by, each 
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no owner has confirmed it | operational | -- | -- |
 | [`emergency-sheet-outdated`](emergency-sheet-outdated.md) | security | The emergency sheet says what the project no longer is | operational | -- | -- |
 | [`register-right-unknown`](register-right-unknown.md) | security | The admission register grants a right this version does not know | operational | -- | -- |
+| [`recovery-key-use-confirmed`](recovery-key-use-confirmed.md) | security | The recovery key was used, and an owner confirmed it | information | -- | -- |
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- | -- |
 | [`authority-ending`](authority-ending.md) | security | An organisation's authority the project names ends within two months | operational | -- | -- |
