@@ -20,13 +20,18 @@ use crate::acceptance::entries;
 use crate::acceptance::pooled::as_root;
 
 /// One entry of the journal as `journalctl --output=json` writes it, found
-/// by its message's identity: when it was said by the machine's monotonic
-/// clock, the unit that said it, its words, and the step it records where
-/// it is the steerer's of one (`atomos_time::record`).
+/// by its message's identity: when journald took it in, by the machine's
+/// monotonic clock, and when its sender's datagram reached journald's
+/// socket, by the clock of the day -- journald can take an entry in
+/// seconds after it was said, as it forwards a backlog --, the unit that
+/// said it, its words, and the step it records where it is the steerer's
+/// of one (`atomos_time::record`).
 #[derive(serde::Deserialize)]
 pub(super) struct JournalEntry {
     #[serde(rename = "__MONOTONIC_TIMESTAMP")]
     monotonic: String,
+    #[serde(rename = "_SOURCE_REALTIME_TIMESTAMP")]
+    sent: Option<String>,
     #[serde(rename = "MESSAGE_ID")]
     id: Option<String>,
     #[serde(rename = "SYSLOG_IDENTIFIER")]
@@ -55,7 +60,17 @@ impl JournalEntry {
         identity::identity(&read).map_or(read.text, |found| found.text)
     }
 
-    /// The monotonic time it was said at, in microseconds.
+    /// When its sender's datagram reached journald's socket, in
+    /// microseconds since 1970 by the clock of the day as it stood then:
+    /// the moment it was said, which journald's own stamps can trail.
+    pub(super) fn sent(&self) -> u64 {
+        self.sent
+            .as_deref()
+            .and_then(|sent| sent.parse().ok())
+            .unwrap_or_else(|| panic!("no moment its sender said it at in {:?}", self.said()))
+    }
+
+    /// The monotonic time journald took it in at, in microseconds.
     pub(super) fn at(&self) -> u64 {
         self.monotonic
             .parse()
@@ -89,7 +104,7 @@ pub(super) fn entries_read_by_root(
         &format!(
             "journalctl --no-pager --quiet --output=json \
              --output-fields=_SYSTEMD_UNIT,MESSAGE,MESSAGE_ID,SYSLOG_IDENTIFIER,\
-             ATOMOS_STEP_NANOSECONDS {selected}"
+             ATOMOS_STEP_NANOSECONDS,_SOURCE_REALTIME_TIMESTAMP {selected}"
         ),
     );
     read.lines()
