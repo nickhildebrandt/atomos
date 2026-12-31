@@ -117,11 +117,15 @@ path = "src/main.rs"
 # The targets whose program asks the resolvers a configuration names, each
 # run in a network of its own: its `main` enters the network before any
 # thread is made (atomos_testkit::network_namespace) -- the documentation's
-# transcripts, the command line's speech, `validate`, the pairwise variants
-# and the vault.
+# transcripts, the command line's speech, `validate`, the pairwise variants,
+# the vault and the exploration's projects drawn from the variants' table.
 [[test]]
 harness = false
 name = "documented"
+
+[[test]]
+harness = false
+name = "explore_projects"
 
 [[test]]
 harness = false

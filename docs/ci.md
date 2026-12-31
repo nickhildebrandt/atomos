@@ -3026,6 +3026,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, each its share of an `ATOMOS_FUZZ_SECONDS` campaign on a processor of its own, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
+| Exploration | `cargo xtask explore turn <results>`: the generator of the exploration's registry whose turn it is -- never run, or run the longest ago -- run for its budget from a seed drawn and said first, every draw judged and the rare states it reached counted, recorded in the results' `exploration.tsv`, of which `cargo xtask explore map <results>` is the exploration map; a find, or a run that reached no rare state, exits 4 with its seed and the command that replays it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the tests' tools (`cargo xtask setup`); a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run; its unit's `OnFailure=`, which reports a red run with its seed to the coordinator -- each the coordinator's to install | one machine of the build machines' idle class: a single gate machine, its record there alone, at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first |
 | After-landing tier | `cargo xtask after-landing run <repository> <record> <spool> <target> <attention>`: the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask after-landing overdue`) | on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again | `cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | After-landing bisect | `cargo xtask after-landing bisect <repository> <record> <spool> <target> <attention>`: each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
@@ -3681,6 +3682,79 @@ the import says the fall as a find. The target is 100 % for every crate;
 each survivor is a row of `ci/mutants-survived.tsv`, a task of its crate.
 What a full pass costs, and the order the crates come in, is measured in
 [measurement 0224](measurements/0224-the-workspace-s-mutants-and-a-full-pass.md).
+
+## Exploration
+
+The tiers test what somebody asked about; exploration looks where nobody
+has (roadmap M0.25; the owner, 2026-12-29). A generator draws a case from
+a seed -- a valid project, later a clock moved, a disk filled, an update
+cut -- runs it and judges what the run did, and counts how often it
+reached each rare state it names: a run is judged by what it reached, as
+FoundationDB counts its `TEST()` points and Antithesis its "sometimes"
+assertions, not by what it drew. A run that reaches none of its rare
+states did not explore, and is red as loudly as a find.
+
+```
+cargo xtask explore list
+cargo xtask explore <generator> [--seed <n>] [--budget <seconds>] [--record <directory>]
+cargo xtask explore turn <directory> [--budget <seconds>]
+cargo xtask explore map <directory>
+```
+
+- `explore <generator>` draws a seed from the kernel unless one is
+  given, says it before anything runs, and runs the generator's test
+  program (`cargo test --locked -p <package> --test <target>`) from the
+  checkout's root, handing it the seed (`ATOMOS_SIMULATION_SEED`, the
+  one variable a seeded test of the kit draws from), the budget in whole
+  seconds (`ATOMOS_EXPLORATION_BUDGET`) and the file its report is
+  written to (`ATOMOS_EXPLORATION_REPORT`). Without a budget the program
+  makes the gate's number of draws. Each draw's seed is the one after
+  the draw before it, so that a find names its own seed, and `--seed`
+  with it draws it first and alone again -- the same case; where a
+  generator drives processes at once, their interleaving is the
+  machine's again, not the seed's. A draw that panics is a find of its
+  seed as a judge's is. The program's output and its report are kept in
+  a directory of the run's own under `<directory>/runs`, the run's
+  evidence, and the run is appended to `<directory>/exploration.tsv`
+  (`target/exploration` of the checkout where no directory is named). 0
+  it explored, 4 it found something or reached no rare state -- said as
+  an error, with the seed and the command that replays it --, 1 it could
+  not be run or wrote no report, 3 a usage error.
+- `explore turn` is the scheduled job's step: the generator never run,
+  or else the one whose newest run ended the longest ago, run with a
+  fresh seed for its registered budget.
+- `explore map` is the exploration map as the record holds it: for each
+  generator its newest run -- the part of atomos and the kind of trouble
+  that run said, the day, the method, the seed and the result -- in the
+  map's columns, so that a part said anew replaces its old words. The
+  record is the one list; the map is a view of it.
+
+A generator is a type of `atomos_testkit::exploration` -- a name, a draw
+from a seed, a run and a judge -- in a test program of the crate that
+links what it drives, so that the driver links none of the product; its
+part, its kind of trouble and its method are said once, in the driver's
+registry (`atomos_ci::explore::GENERATORS`), and the program's report
+names its generator and seed, a report of another refused. Its rare
+states are a type of its own, each counted by `Reached::sometimes` where
+the generator meets it: a state misspelled does not compile, one left
+out of the type's list stops the run that counts it, and counting is
+test code, in no image. The report's line and the three variables are
+defined once for both sides by `atomos_test_world::exploration`; the
+record's line by `atomos_ci::explore::record`.
+
+In the gate the same programs run as tests, from the seed of the commit
+they were built from: each tree explores its own ground, and the same
+ground at each run of it.
+
+### The generators
+
+| Generator | Program | Explores | Rare states |
+| --- | --- | --- | --- |
+| `projects` | `atomos-cli --test explore_projects` | a machine's project drawn (`atomos_testkit::variants::drawn`, assurance-r8): its seed of levels from the pairwise variants' table -- every factor at a level drawn, no two levels the schema refuses together -- and what the table writes at one value drawn across what `validate` states of it, each condition said beside the fields it draws, which a test holds to the schema registry's paths: a pool's name to its longest, its disks and what it survives, each layout one the machine creates today, its size on a virtual machine, its encryption beside a vault, its datasets and their mount points, a second pool beside the one that holds the state, the networks' VLANs; made ready as `atomos test` is handed one -- its administrator admitted, its vault filled, its choices written -- and validated with its plan (`atomos validate --plan`): the plan alone is checked, no drawn project is booted and no claim of it held (a release-tier QEMU target that boots one a turn is 04-explorejobs2's); a refusal is a find, of the drawer's conditions or of `validate`. Beside it the same draw with a protective rule of `validate` broken in a part of its domain drawn, which `validate` must refuse by that rule at the line that breaks it: today `no_route_comes_from_the_internet` (Q-336), a route from the internet's network into each network the machine is on, with every port or with ports of TCP and UDP (assurance-r2's F4), IPv4 alone as every network a route names is; and `a_service_user_has_no_way_in`, a service's account granted SSH beside the person the machine grants or alone, reached from the served network, from the internet's, or from a network somebody else runs, where IPv6 may be on beside IPv4; the line sought in the machine's file as `validate` read it, its choices written in. Every other protective rule is named as left in the roadmap (M0.25) | each counted where `validate` answered in it, a breach refused or a project held with its plan: a breach with ports, one over PPPoE, one into a WireGuard network, one on an installation, a service's account granted SSH from a network somebody else runs, a pool named at its longest, two pools, an encrypted pool, a service's account granted SSH from the internet, two served networks behind PPPoE, a kiosk beside a service, a service with no way out |
+| `writers` | `atomos-cli --test explore_writers` | two writers at once, and more: a number of processes drawn, each a drawn sequence of `atomos vault set` of a name of its own and reads of the vault's names, all at once on one vault through the real program, their history recorded as Jepsen records one (`atomos_testkit::history`) and held to two checks -- every set acknowledged is in every read that began after it, and no two acknowledged sets report the same number of entries (assurance-r15: with the vault's lock taken away these two named a lost write first); under the lock no set fails and every read reads, so a set that ended other than well, or a vault a read could not read, is a find too, said with the history | two sets under way at once, a read during a set, a read begun after a set was acknowledged, five processes each with a set acknowledged |
+
+The clocks moved, the disks filled and the update cut are the next
+generators (roadmap M0.25's own parts, brief 04-explorejobs2).
 
 ## The router's finds
 

@@ -91,7 +91,11 @@
 //! [`floats`].
 //! And the deterministic [`simulation`] of atomos's own distributed parts:
 //! a tick clock, faults on a schedule a seed draws, and every failure
-//! replayed from its seed.
+//! replayed from its seed; and the [`exploration`] of unknown ground on
+//! it: a generator's draws from a seed, each run and judged, and the rare
+//! states the run reached counted by name; and a [`history`] of operations
+//! on shared state, recorded as Jepsen records one, with the checks of a
+//! set's adds and reads.
 //! And Debian's journald [`held_journald`] while a sender says its line
 //! and ends, so that it reads the line after its sender is gone, as a
 //! loaded machine's journald does by chance (decision 0256 §1).
@@ -189,11 +193,13 @@ pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
 pub mod executable;
+pub mod exploration;
 pub mod faults;
 pub mod floats;
 pub mod golden;
 pub mod heard;
 pub mod held_journald;
+pub mod history;
 pub mod hosted;
 pub mod http;
 pub mod ipp;

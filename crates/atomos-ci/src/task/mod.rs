@@ -127,6 +127,9 @@
 //!   back, the mutation job's step ([`crate::continuous`]), with their own
 //!   exit codes; `continuous strike` -- the survivors of code that is gone
 //!   struck from their table;
+//! - `cargo xtask explore <generator>|turn|map|list ...` -- a generator run
+//!   from a seed of its own and recorded, the exploration job's turn, its
+//!   map ([`crate::explore`]), with their own exit codes;
 //! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
 //!   <directory> ...` -- atomos's builds and tests measured, two versions
 //!   in turn ([`crate::bench`]), with the CI's exit codes;
@@ -322,6 +325,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "bless" => crate::bless::task(rest, output),
         "schedule" => crate::schedule::main(rest, output),
         "continuous" => crate::continuous::main(rest, output),
+        crate::explore::TASK => crate::explore::main(rest, output),
         "hardware" => crate::hardware::main(rest, output),
         "release" => crate::release::main(rest, output),
         "unicode" => crate::unicode::main(rest, output),
