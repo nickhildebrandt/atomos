@@ -75,10 +75,12 @@ pub fn fish_wcwidth(c: char) -> Option<usize> {
         WcWidth::NonCharacter | WcWidth::Combining | WcWidth::Unassigned => 0,
         WcWidth::Ambiguous | WcWidth::PrivateUse => {
             // TR11: "All private-use characters are by default classified as Ambiguous".
+            // Ordering: Relaxed -- a setting read alone, which orders no other memory.
             FISH_AMBIGUOUS_WIDTH.load(Ordering::Relaxed)
         }
         WcWidth::One => 1,
         WcWidth::Two => 2,
+        // Ordering: Relaxed -- a setting read alone, which orders no other memory.
         WcWidth::WidenedIn9 => FISH_EMOJI_WIDTH.load(Ordering::Relaxed),
     })
 }
