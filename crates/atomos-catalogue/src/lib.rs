@@ -105,8 +105,8 @@ pub enum Kind {
     /// What the operation met -- a run, the archive, a key's days, the
     /// vault's entries, a use of the recovery key: recorded with the run,
     /// signed where its record is, shown; never acknowledged, and stopping
-    /// nothing by itself. Where two administrators confirm each other, they
-    /// do so in the operation itself, never by an acknowledgement.
+    /// nothing by itself. Where an administrator confirms an event, they do
+    /// so in the event's own record, signed, never by an acknowledgement.
     Operational,
     /// No bearing on security, reliability or correctness: said as
     /// `note[<id>]`, never acknowledged.
