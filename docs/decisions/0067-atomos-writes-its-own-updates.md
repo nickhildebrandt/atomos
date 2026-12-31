@@ -816,7 +816,8 @@ alias needs the name the writer meant recorded before its rename, which is
 left open; systemd-boot's and `systemd-bless-boot`'s own renames carry the
 same exposure.
 *Amended 2026-12-30 (roadmap M0.547, measured on the update pass's disk,
-write by write):* on Linux's vfat a rename is **three writes**, not two:
+write by write, in esppowercut's QEMU runs 2 and 4 of 2026-12-30 on its
+base 22547345162):* on Linux's vfat a rename is **three writes**, not two:
 the new name's entries -- first cluster nought, length nought -- the old
 one's marked deleted, and the moved file's own entry given its first
 cluster and its length by the file's write-back. A cut before the third
