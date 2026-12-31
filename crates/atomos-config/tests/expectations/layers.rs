@@ -1698,8 +1698,10 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
     assert!(
         script.contains(
             "taken() { cleanup; zfs destroy -r data/atomos-attack >/dev/null 2>&1; rm -f \
-             \"$journaled/.atomos-attack-journal\"; zpool wait -t free data; zpool sync data; \
-             zpool sync data; }; trap 'trap \"\" TERM; taken' EXIT; trap 'exit 124' TERM;"
+             \"$journaled/.atomos-attack-journal\"; for writer in ${writers:-}; do wait \
+             \"${writer%%:*}\" 2>/dev/null; rm -f \"/run/atomos-attack-probe.${writer##*/}\"; \
+             done; zpool wait -t free data; zpool sync data; zpool sync data; }; trap 'trap \
+             \"\" TERM; taken' EXIT; trap 'exit 124' TERM;"
         ),
         "{script}"
     );

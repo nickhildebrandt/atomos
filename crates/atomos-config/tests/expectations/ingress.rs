@@ -277,28 +277,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             interface: "uplink".to_owned()
         }
     );
-    // Each flood broken alike: the limit lifted on the network -- its unit
-    // started again with its attachment limiting no DHCP, still protecting
-    // it, so that its Kea serves it -- which lets it all through; mended
-    // with the network's Kea's leases forgotten, and both started again.
-    let starved = Breaker::Commands {
-        breaks: format!(
-            "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
-             '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
-             1:lan/10=early,storm\n' > \
-             '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
-             systemctl daemon-reload && {}",
-            restarted("lan")
-        ),
-        mends: format!(
-            "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
-             systemctl daemon-reload && systemctl stop 'atomos-kea@lan.service' && rm -f \
-             '/var/lib/kea/kea-leases4-lan.csv' '/var/lib/kea/kea-leases4-lan.csv.2' \
-             '/var/lib/kea/kea-leases4-lan.csv.1' '/var/lib/kea/kea-leases4-lan.csv.completed' \
-             && {} && systemctl start 'atomos-kea@lan.service'",
-            restarted("lan")
-        ),
-    };
+    // Each flood broken alike ([`starved`]).
     for (id, flood) in [
         ("ingress:dhcp_flood/lan", Flood::MadeUp),
         (
@@ -318,9 +297,147 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
         );
         assert_eq!(claimed.level, Level::Four, "{id}");
         assert_eq!(claimed.origin.field, "networks.dhcp", "{id}");
-        assert_eq!(claimed.breaker, starved, "{id}");
+        assert_eq!(claimed.breaker, starved(), "{id}");
     }
-    started_attaching(&starved, "flood");
+    started_attaching(&starved(), "flood");
+}
+
+/// The breaker of each flood on `lan`: the limit lifted on the network -- its
+/// unit started again with its attachment limiting no DHCP, still protecting
+/// it, so that its Kea serves it -- which lets it all through, Kea's lease
+/// files kept under `/run` while it is stopped; mended with them put back
+/// while it is stopped again, and both started again.
+fn starved() -> Breaker {
+    let kept = ["", ".2", ".1", ".completed"]
+        .map(|suffix| {
+            format!(
+                "rm -f '/run/atomos-broken-kea-leases4-lan.csv{suffix}' && {{ [ ! -e \
+                 '/var/lib/kea/kea-leases4-lan.csv{suffix}' ] || cp -p \
+                 '/var/lib/kea/kea-leases4-lan.csv{suffix}' \
+                 '/run/atomos-broken-kea-leases4-lan.csv{suffix}'; }}"
+            )
+        })
+        .join(" && ");
+    let put_back = ["", ".2", ".1", ".completed"]
+        .map(|suffix| {
+            format!(
+                "if [ -e '/run/atomos-broken-kea-leases4-lan.csv{suffix}' ]; then mv -f \
+                 '/run/atomos-broken-kea-leases4-lan.csv{suffix}' \
+                 '/var/lib/kea/kea-leases4-lan.csv{suffix}'; else rm -f \
+                 '/var/lib/kea/kea-leases4-lan.csv{suffix}'; fi"
+            )
+        })
+        .join(" && ");
+    Breaker::Commands {
+        breaks: format!(
+            "systemctl stop 'atomos-kea@lan.service' && {kept} && mkdir -p \
+             '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
+             '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
+             1:lan/10=early,storm\n' > \
+             '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
+             systemctl daemon-reload && {} && systemctl start 'atomos-kea@lan.service'",
+            restarted("lan")
+        ),
+        mends: format!(
+            "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
+             systemctl daemon-reload && systemctl stop 'atomos-kea@lan.service' && {put_back} \
+             && {} && systemctl start 'atomos-kea@lan.service'",
+            restarted("lan")
+        ),
+    }
+}
+
+/// Verifies: REQ-TEST-13. Technique: scenario, the breaker's own words run
+/// over stood-in places -- Kea's state directory and `/run` under a
+/// directory of the test's, `systemctl` a script that says what it was
+/// asked. Oracle: the leases a client held before the break (beside's
+/// desk, 2026-12-31: forgotten by the mend, its address was handed to a
+/// starvation's new client, which declined it).
+///
+/// A flood broken and mended keeps every lease held before the break: the
+/// lease file as it was, the files the flood made taken away, nothing left
+/// under `/run`, and Kea stopped before each look at its files and started
+/// after.
+#[test]
+fn a_starvation_s_mend_gives_kea_back_the_leases_held_before_the_break() {
+    let claims = claims_on(PROJECT, ROUTER);
+    let Breaker::Commands { breaks, mends } = &claim(&claims, "ingress:dhcp_flood/lan").breaker
+    else {
+        panic!("a breaker of commands");
+    };
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let (state, run, tools) = (at.join("kea"), at.join("run"), at.join("bin"));
+    for made in [&state, &run, &tools] {
+        std::fs::create_dir(made).expect("a directory");
+    }
+    let asked = at.join("asked");
+    atomos_testkit::executable::write(
+        tools.join("systemctl"),
+        format!("#!/bin/sh\necho \"$*\" >> '{}'\n", asked.display()),
+        0o755,
+    );
+    let stood_in = |script: &str| {
+        script
+            .replace("/var/lib/kea/", &format!("{}/", state.display()))
+            .replace("/run/", &format!("{}/", run.display()))
+    };
+    let ran = |script: &str| {
+        let out = atomos_testkit::run::command("sh")
+            .args(["-ec", &stood_in(script)])
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+            .output()
+            .expect("sh runs");
+        assert!(
+            out.status.success(),
+            "{script}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let held = "address,hwaddr\n192.168.30.101,52:54:00:00:32:01\n";
+    let leases = state.join("kea-leases4-lan.csv");
+    std::fs::write(&leases, held).expect("the leases");
+    ran(breaks);
+    // The flood's leases, as Kea writes them while the limit is lifted, and
+    // a cleanup's files beside them.
+    std::fs::write(&leases, format!("{held}192.168.30.102,8e:22:a7:00:00:00\n"))
+        .expect("the flood's leases");
+    std::fs::write(state.join("kea-leases4-lan.csv.2"), "flooded").expect("a cleanup's file");
+    ran(mends);
+    assert_eq!(std::fs::read_to_string(&leases).expect("the leases"), held);
+    let mut left: Vec<String> = std::fs::read_dir(&state)
+        .expect("Kea's state")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    left.sort();
+    assert_eq!(left, ["kea-leases4-lan.csv"]);
+    assert!(
+        !std::fs::read_dir(&run)
+            .expect("/run")
+            .map(|entry| entry.expect("an entry").file_name())
+            .any(|name| name.to_string_lossy().starts_with("atomos-broken-kea")),
+        "a lease file is left under /run"
+    );
+    let asked = std::fs::read_to_string(&asked).expect("what systemctl was asked");
+    let kea: Vec<&str> = asked
+        .lines()
+        .filter(|line| line.contains("atomos-kea@lan.service"))
+        .collect();
+    assert_eq!(
+        kea,
+        [
+            "stop atomos-kea@lan.service",
+            "start atomos-kea@lan.service",
+            "stop atomos-kea@lan.service",
+            "start atomos-kea@lan.service",
+        ]
+    );
 }
 
 #[test]
