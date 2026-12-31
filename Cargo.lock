@@ -768,6 +768,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-statistics",
+ "atomos-suites",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1453,6 +1454,25 @@ dependencies = [
  "atomos-testkit",
  "atomos-uri",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-corpora"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-oci",
+ "atomos-suites",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -3558,6 +3578,7 @@ dependencies = [
  "atomos-compliance",
  "atomos-config",
  "atomos-conformance",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-desktop-entry",
  "atomos-directories",
@@ -3586,6 +3607,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-s3-generator",
  "atomos-status",
+ "atomos-suites",
  "atomos-syscall-process",
  "atomos-sysroot",
  "atomos-task-grammar",
@@ -4410,6 +4432,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-checksum",
+ "atomos-corpora",
  "atomos-error",
  "atomos-lookup",
  "atomos-paint",
@@ -4432,6 +4455,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-diff",
  "atomos-error",
@@ -4459,6 +4483,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-corpora",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-lookup",
@@ -6095,6 +6120,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-suites"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-testkit",
+ "atomos-tsv",
+ "atomos-uri",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -7115,6 +7153,7 @@ dependencies = [
  "atomos-intake",
  "atomos-json",
  "atomos-output",
+ "atomos-suites",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
@@ -7302,8 +7341,10 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-suites",
  "atomos-terminal-text",
  "atomos-testkit",
  "atomos-text-location",
