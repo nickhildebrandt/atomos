@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::{Base, Directories};
 use atomos_journal::message::operations::{OPERATIONS_ENDED, OPERATIONS_STOPPED};
@@ -59,8 +60,8 @@ enum Error {
     Kept(#[source] atomos_syscall::io::Inheritance),
     #[error("where the program itself is could not be read")]
     Program(#[source] std::io::Error),
-    #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
-    NoBus,
+    #[error(transparent)]
+    NoBus(#[from] address::Unnamed),
     #[error("there is no place to keep the work")]
     NoState(#[source] atomos_directories::Error),
     #[error(transparent)]
@@ -167,7 +168,7 @@ fn run(arguments: &[String], journal: &mut dyn Journal) -> Result<Signal, Error>
     if !arguments.is_empty() {
         return Err(Error::Arguments);
     }
-    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
+    let address = address::of_the_process(Bus::Session)?;
     let state = Directories::of_this_process()
         .atomos(Base::State)
         .map_err(Error::NoState)?;

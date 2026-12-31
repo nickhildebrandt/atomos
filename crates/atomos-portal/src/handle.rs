@@ -37,8 +37,9 @@
 //!
 //! **The end.** When the caller's connection leaves the bus, the bus says
 //! so (`NameOwnerChanged`, its new owner empty): the portal follows that
-//! ([`follow`], by the rule [`departures`]), and [`Objects::departed`] ends
-//! every handle of the connection, on the bus's word alone ([`departed`]).
+//! ([`follow`], by the rule [`owner::departures`]), and [`Objects::departed`]
+//! ends every handle of the connection, on the bus's word alone
+//! ([`owner::left`]).
 //! Where messages were let go while it waited for an answer, the departure
 //! may be among them: [`Objects::resync`] asks the bus about each owner of
 //! a live handle and ends those gone.
@@ -55,12 +56,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::matching::{self, MatchRule};
-use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::message::{self, Message};
 use atomos_dbus::names::{self, ObjectPath};
-use atomos_dbus::specified::{
-    ACCESS_DENIED, BUS, BUS_PATH, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_OBJECT,
-};
+use atomos_dbus::owner;
+use atomos_dbus::specified::{ACCESS_DENIED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_OBJECT};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
 
@@ -213,57 +212,14 @@ pub fn element(name: &str) -> Result<String, Error> {
     }
 }
 
-/// The match rule for every connection's departure: the bus's
-/// `NameOwnerChanged` whose new owner is empty.
-///
-/// # Errors
-///
-/// None the rule's own grammar would give; as [`MatchRule`]'s builders.
-pub fn departures() -> Result<MatchRule, matching::Error> {
-    MatchRule::new()
-        .kind(Kind::Signal)
-        .sender(BUS.word())
-        .and_then(|rule| rule.path(BUS_PATH))
-        .and_then(|rule| rule.interface(BUS.word()))
-        .and_then(|rule| rule.member("NameOwnerChanged"))
-        .and_then(|rule| rule.argument(2, ""))
-}
-
-/// The unique name `message` says left the bus: where it is the bus's own
-/// `NameOwnerChanged` of a unique name whose new owner is empty. A signal
-/// of that name from anybody but the bus is none.
-#[must_use]
-pub fn departed(message: &Message) -> Option<String> {
-    let is = |interface: &str, member: &str| {
-        message.interface().is_some_and(|name| **name == *interface)
-            && message.member().is_some_and(|name| **name == *member)
-    };
-    if message.kind() != Kind::Signal
-        || message
-            .sender()
-            .is_none_or(|sender| **sender != *BUS.word())
-        || !is(BUS.word(), "NameOwnerChanged")
-    {
-        return None;
-    }
-    match message.body() {
-        Ok([Value::String(name), Value::String(_), Value::String(owner)])
-            if name.starts_with(':') && owner.is_empty() =>
-        {
-            Some(name.clone())
-        }
-        _ => None,
-    }
-}
-
 /// Asks the bus on `connection`, within `within`, for every connection's
-/// departure ([`departures`]): what [`Objects::departed`] reads.
+/// departure ([`owner::departures`]): what [`Objects::departed`] reads.
 ///
 /// # Errors
 ///
 /// What failed on the connection.
 pub fn follow(connection: &mut Connection, within: Duration) -> Result<(), connection::Error> {
-    let rule = departures().map_err(connection::Error::from)?;
+    let rule = owner::departures().map_err(connection::Error::from)?;
     connection.add_match(&rule, within)
 }
 
@@ -379,10 +335,10 @@ impl<P, S> Objects<P, S> {
     }
 
     /// Every request and session ended whose caller left the bus, where
-    /// `message` is the bus's word of it ([`departed`]): their values,
+    /// `message` is the bus's word of it ([`owner::left`]): their values,
     /// the requests' first. None for any other message.
     pub fn departed(&mut self, message: &Message) -> Vec<Ended<P, S>> {
-        departed(message).map_or_else(Vec::new, |name| self.depart(&name))
+        owner::left(message).map_or_else(Vec::new, |name| self.depart(name.as_ref()))
     }
 
     /// Every request and session ended whose caller the bus on
@@ -572,9 +528,7 @@ mod tests {
     use atomos_dbus::value::{Array, Value};
     use proptest::prelude::*;
 
-    use super::{
-        Error, HandleToken, Handles, LIVE, TOKEN_LENGTH, departed, departures, element, token,
-    };
+    use super::{Error, HandleToken, Handles, LIVE, TOKEN_LENGTH, element, token};
     use crate::call::{EXISTS, FAILED};
     use crate::caller::{App, Caller};
 
@@ -994,70 +948,6 @@ mod tests {
         assert_eq!(handles.owners().into_iter().collect::<Vec<_>>(), [":1.8"]);
         assert_eq!(handles.depart(":1.8"), Vec::<i32>::new());
         assert!(handles.owners().is_empty());
-    }
-
-    #[test]
-    fn the_bus_s_word_that_a_unique_name_left_is_a_departure_and_nobody_else_s() {
-        assert_eq!(
-            departed(&from(BUS, owner_changed(":1.7", ":1.7", ""))),
-            Some(":1.7".to_owned())
-        );
-        for message in [
-            // A client's forgery of the bus's signal.
-            from(":1.9", owner_changed(":1.7", ":1.7", "")),
-            // A name taken, not left; a well-known name let go.
-            from(BUS, owner_changed(":1.7", "", ":1.7")),
-            from(BUS, owner_changed("org.x", ":1.7", "")),
-            // Another signal of the bus's with the same body, and a body of
-            // other types.
-            from(
-                BUS,
-                Message::signal(BUS_PATH, specified::BUS, "NameLost")
-                    .and_then(|signal| {
-                        signal.with_body(vec![":1.7".into(), ":1.7".into(), "".into()])
-                    })
-                    .expect("a signal"),
-            ),
-            from(
-                BUS,
-                Message::signal(BUS_PATH, specified::BUS, "NameOwnerChanged")
-                    .and_then(|signal| signal.with_body(vec![":1.7".into()]))
-                    .expect("a signal"),
-            ),
-            from(
-                BUS,
-                Message::signal(
-                    BUS_PATH,
-                    atomos_namespace::name!("Test"),
-                    "NameOwnerChanged",
-                )
-                .and_then(|signal| signal.with_body(vec![":1.7".into(), ":1.7".into(), "".into()]))
-                .expect("a signal"),
-            ),
-            // A call is no signal, though it says the same; a signal with no
-            // sender is nobody's.
-            from(
-                BUS,
-                Message::method_call(BUS_PATH, "NameOwnerChanged")
-                    .and_then(|call| call.with_interface(specified::BUS))
-                    .and_then(|call| call.with_body(vec![":1.7".into(), ":1.7".into(), "".into()]))
-                    .expect("a call"),
-            ),
-            owner_changed(":1.7", ":1.7", ""),
-        ] {
-            assert_eq!(departed(&message), None, "{message:?}");
-        }
-    }
-
-    #[test]
-    fn the_departures_rule_asks_the_bus_for_its_own_word_of_an_owner_gone() {
-        let rule = departures().expect("a rule");
-        assert_eq!(
-            rule.to_string(),
-            "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',path='/org/freedesktop/DBus',arg2=''"
-        );
-        assert!(rule.matches(&from(BUS, owner_changed(":1.7", ":1.7", ""))));
-        assert!(!rule.matches(&from(BUS, owner_changed(":1.7", "", ":1.7"))));
     }
 
     proptest! {

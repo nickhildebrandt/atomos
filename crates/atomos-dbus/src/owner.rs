@@ -86,6 +86,51 @@ pub fn rule(name: &str) -> Result<MatchRule, matching::Error> {
         .argument(0, name)
 }
 
+/// The rule that has the bus send its word of every connection's
+/// departure: its `NameOwnerChanged` whose new owner is empty, the bus as
+/// its sender ([`left`] reads it).
+///
+/// # Errors
+///
+/// None the rule's own grammar gives; as [`MatchRule`]'s builders.
+pub fn departures() -> Result<MatchRule, matching::Error> {
+    MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS.word())?
+        .interface(BUS.word())?
+        .member(NAME_OWNER_CHANGED)?
+        .path(BUS_PATH)?
+        .argument(2, "")
+}
+
+/// The unique name `message` says left the bus: where it is the bus's own
+/// `NameOwnerChanged` -- from the bus, of the bus's object, interface and
+/// signal -- of a unique name whose new owner is empty. The same signal
+/// from anybody but the bus says nothing.
+#[must_use]
+pub fn left(message: &Message) -> Option<BusName> {
+    if !from_the_bus(message) {
+        return None;
+    }
+    match message.body() {
+        Ok([Value::String(name), Value::String(_), Value::String(owner)]) if owner.is_empty() => {
+            unique(name)
+        }
+        _ => None,
+    }
+}
+
+/// Whether `message` is the bus's own `NameOwnerChanged`: from the bus, of
+/// the bus's object, interface and signal.
+fn from_the_bus(message: &Message) -> bool {
+    let is = |field: Option<&str>, wanted: &str| field == Some(wanted);
+    message.kind() == Kind::Signal
+        && is(message.sender().map(AsRef::as_ref), BUS.word())
+        && is(message.path().map(AsRef::as_ref), BUS_PATH)
+        && is(message.interface().map(AsRef::as_ref), BUS.word())
+        && is(message.member().map(AsRef::as_ref), NAME_OWNER_CHANGED)
+}
+
 /// What a message is to a program that follows a name's owner.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
@@ -142,6 +187,31 @@ impl Followed {
         };
         followed.ask_again(connection, within)?;
         Ok(followed)
+    }
+
+    /// `name` to be followed, nobody believed to own it until the bus's
+    /// answer is taken ([`Followed::answered`]): the follower a program on
+    /// the event loop drives (`crate::dispatch`), whose loop hands on the
+    /// bus's changes after the answer in their order, and nothing before.
+    ///
+    /// # Errors
+    ///
+    /// [`matching::Error::Name`] where `name` is no bus name.
+    pub fn unasked(name: &str) -> Result<Self, matching::Error> {
+        Ok(Self {
+            name: BusName::read(name).map_err(matching::Error::Name)?,
+            owner: None,
+            judging: None,
+            past: 0,
+            doubtful: 0,
+        })
+    }
+
+    /// The bus's `answer` of who owns the name taken as who owns it now,
+    /// nothing queued before it left to judge: whether the name changed
+    /// hands since the program last knew.
+    pub fn answered(&mut self, answer: Option<BusName>) -> Heard {
+        self.settle(answer, std::iter::empty(), 0)
     }
 
     /// Who owns the name asked of the bus again, on `connection` within
@@ -254,13 +324,7 @@ impl Followed {
     /// interface and signal, of the signal's arguments. An owner the bus
     /// names that is no unique name is believed to be nobody.
     fn change(&self, message: &Message) -> Option<(Option<BusName>, Option<BusName>)> {
-        let is = |field: Option<&str>, wanted: &str| field == Some(wanted);
-        if message.kind() != Kind::Signal
-            || !is(message.sender().map(AsRef::as_ref), BUS.word())
-            || !is(message.path().map(AsRef::as_ref), BUS_PATH)
-            || !is(message.interface().map(AsRef::as_ref), BUS.word())
-            || !is(message.member().map(AsRef::as_ref), NAME_OWNER_CHANGED)
-        {
+        if !from_the_bus(message) {
             return None;
         }
         let Ok([Value::String(name), Value::String(old), Value::String(new)]) = message.body()
@@ -286,7 +350,9 @@ mod tests {
     use proptest::prelude::{Strategy, any, prop_assert_eq, prop_oneof, proptest};
     use proptest::sample::Index;
 
-    use super::{BUS, BUS_PATH, Followed, Heard, NAME_OWNER_CHANGED, rule, unique};
+    use super::{
+        BUS, BUS_PATH, Followed, Heard, NAME_OWNER_CHANGED, departures, left, rule, unique,
+    };
     use crate::message::Message;
     use crate::names::BusName;
 
@@ -361,6 +427,99 @@ mod tests {
         );
         assert!(rule.matches(&changed(BUS.word(), NAME, "", ":1.4")));
         assert!(!rule.matches(&changed(BUS.word(), "org.example.Other", "", ":1.4")));
+    }
+
+    /// Verifies: REQ-BUS-1. Technique: partition -- the bus's word of a
+    /// departure, of a name taken, a stranger's forgery, a well-known name
+    /// let go. Oracle: specification -- `NameOwnerChanged`'s arguments in
+    /// the D-Bus Specification 0.43.
+    #[test]
+    fn a_departure_is_the_bus_s_word_that_a_unique_name_has_no_owner() {
+        let rule = departures().expect("a rule");
+        assert_eq!(
+            rule.to_string(),
+            "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',\
+             member='NameOwnerChanged',path='/org/freedesktop/DBus',arg2=''"
+        );
+        let gone = changed(BUS.word(), &peer(7), &peer(7), "");
+        assert!(rule.matches(&gone));
+        assert_eq!(left(&gone), owned(Some(7)));
+        for word in [
+            // A name taken, not left.
+            changed(BUS.word(), &peer(7), "", &peer(7)),
+            // A stranger's forgery of the bus's word.
+            changed(&peer(9), &peer(7), &peer(7), ""),
+            // A well-known name let go: its owner is still there.
+            changed(BUS.word(), NAME, &peer(7), ""),
+            said(BUS.word(), ""),
+            // Another signal of the bus's with the same body, the signal
+            // of another body, and of another interface.
+            received(
+                &Message::signal(BUS_PATH, BUS, "NameLost")
+                    .and_then(|signal| signal.with_sender(BUS.word()))
+                    .and_then(|signal| {
+                        signal.with_body(vec![peer(7).into(), peer(7).into(), "".into()])
+                    })
+                    .expect("a signal"),
+            ),
+            received(
+                &Message::signal(BUS_PATH, BUS, NAME_OWNER_CHANGED)
+                    .and_then(|signal| signal.with_sender(BUS.word()))
+                    .and_then(|signal| signal.with_body(vec![peer(7).into()]))
+                    .expect("a signal"),
+            ),
+            received(
+                &Message::signal(
+                    BUS_PATH,
+                    atomos_namespace::name!("Test"),
+                    NAME_OWNER_CHANGED,
+                )
+                .and_then(|signal| signal.with_sender(BUS.word()))
+                .and_then(|signal| {
+                    signal.with_body(vec![peer(7).into(), peer(7).into(), "".into()])
+                })
+                .expect("a signal"),
+            ),
+            // A call is no signal, though it says the same; a signal with
+            // no sender is nobody's.
+            received(
+                &Message::method_call(BUS_PATH, NAME_OWNER_CHANGED)
+                    .and_then(|call| call.with_interface(BUS))
+                    .and_then(|call| call.with_sender(BUS.word()))
+                    .and_then(|call| {
+                        call.with_body(vec![peer(7).into(), peer(7).into(), "".into()])
+                    })
+                    .expect("a call"),
+            ),
+            received(
+                &Message::signal(BUS_PATH, BUS, NAME_OWNER_CHANGED)
+                    .and_then(|signal| {
+                        signal.with_body(vec![peer(7).into(), peer(7).into(), "".into()])
+                    })
+                    .expect("a signal"),
+            ),
+        ] {
+            assert_eq!(left(&word), None, "{word:?}");
+        }
+        assert!(!rule.matches(&changed(BUS.word(), &peer(7), "", &peer(7))));
+    }
+
+    /// Verifies: REQ-BUS-1. Technique: state transition -- a follower made
+    /// before the bus's answer, then answered. Oracle: specification --
+    /// nobody is believed until the bus says, and its answer is the owner.
+    #[test]
+    fn a_follower_unasked_believes_nobody_until_the_bus_answers() {
+        let mut followed = Followed::unasked(NAME).expect("a follower");
+        assert_eq!(followed.owner(), None);
+        assert_eq!(followed.name().as_ref(), NAME);
+        assert_eq!(
+            followed.answered(owned(Some(3))),
+            Heard::Owner(owned(Some(3)))
+        );
+        assert_eq!(followed.answered(owned(Some(3))), Heard::Other);
+        assert_eq!(followed.owner(), owned(Some(3)).as_ref());
+        assert_eq!(followed.answered(None), Heard::Owner(None));
+        assert!(Followed::unasked("not a name").is_err());
     }
 
     /// Verifies: REQ-BUS-1. Technique: partition. Oracle: specification.

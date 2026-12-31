@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
@@ -29,13 +30,16 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::from(status);
     }
     let journal: &mut dyn atomos_journal::Journal = &mut atomos_journal::Process;
-    let Some(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok() else {
-        journal.say(
-            Priority::Error,
-            &PORTAL_ENDED,
-            "the session's bus is not named: DBUS_SESSION_BUS_ADDRESS is not set",
-        );
-        return std::process::ExitCode::FAILURE;
+    let address = match address::of_the_process(Bus::Session) {
+        Ok(address) => address,
+        Err(error) => {
+            journal.say(
+                Priority::Error,
+                &PORTAL_ENDED,
+                format_args!("the session's bus is not named: {}", said(&error)),
+            );
+            return std::process::ExitCode::FAILURE;
+        }
     };
     let places = match places() {
         Ok(places) => places,

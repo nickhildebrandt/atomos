@@ -39,10 +39,11 @@ pub struct Granted {
 /// the refusal the service answered, and [`Error::Answer`] for a reply
 /// that is no grant.
 pub fn requested(path: &Path, home: &OwnedFd) -> Result<Granted, Error> {
-    let mut client = Client::connect(path, LIMIT).map_err(|source| Error::Unreachable {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let mut client =
+        Client::connect(path, LIMIT, PATIENCE).map_err(|source| Error::Unreachable {
+            path: path.to_path_buf(),
+            source,
+        })?;
     let passed = home.try_clone().map_err(Error::Framing)?;
     let mut call = Call::new(GRANT, Map::new());
     call.upgrade = true;

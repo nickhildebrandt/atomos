@@ -388,8 +388,8 @@ fn the_program_says_why_it_cannot_serve() {
         (&[APP], &[], "it takes no argument but --version".to_owned()),
         (
             &[],
-            &[(SESSION_BUS, None)],
-            "DBUS_SESSION_BUS_ADDRESS names no session bus".to_owned(),
+            &[(SESSION_BUS, None), ("XDG_RUNTIME_DIR", None)],
+            "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus".to_owned(),
         ),
         (
             &[],

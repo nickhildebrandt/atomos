@@ -10,12 +10,16 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use atomos_dbus::address::Unnamed;
+use atomos_dbus::connection::{Connection, QUEUED_BYTES};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
@@ -23,22 +27,26 @@ use atomos_journal::Recording;
 use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
 use atomos_journal::notify::Told;
 use atomos_session_manager::ending::ASKED_AT_MOST;
-use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
+use atomos_session_manager::interface::{GENERAL_ERROR, INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
 use atomos_syscall::net::SendFlags;
 use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 
-use common::{INHIBITION, Journal, LOGOUT, Said, Session, awaited_let_go, refused, value};
+use common::{
+    Hold, INHIBITION, Journal, LOGOUT, SWITCH, Said, Session, awaited_let_go, refused, value,
+};
 
 /// The environment `pairs` give.
-fn environment(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
-    move |name| {
+fn environment(
+    pairs: &'static [(&'static str, &'static str)],
+) -> impl Fn(&str) -> Option<OsString> {
+    move |name: &str| {
         pairs
             .iter()
             .find(|(key, _)| *key == name)
-            .map(|(_, value)| (*value).to_owned())
+            .map(|(_, value)| OsString::from(*value))
     }
 }
 
@@ -46,7 +54,7 @@ fn environment(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) 
 #[test]
 fn the_places_are_the_buses_the_environment_names() {
     // Partition: the system bus named or the specification's, the session
-    // bus named or not.
+    // bus named, at `bus` in the runtime directory, or not.
     let places = Places::of(
         1000,
         environment(&[("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/session/bus")]),
@@ -71,9 +79,12 @@ fn the_places_are_the_buses_the_environment_names() {
     )
     .expect("places");
     assert_eq!(named.system_bus, "unix:path=/y");
+    let runtime =
+        Places::of(1000, environment(&[("XDG_RUNTIME_DIR", "/run/user/1000")])).expect("places");
+    assert_eq!(runtime.session_bus, "unix:path=/run/user/1000/bus");
     assert!(matches!(
         Places::of(1000, environment(&[])),
-        Err(Error::NoSessionBus)
+        Err(Error::Unnamed(Unnamed::Session))
     ));
 }
 
@@ -199,7 +210,7 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
         (
             PATH,
             specified::PEER,
-            "GetMachineId",
+            "Quit",
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
     ] {
@@ -446,4 +457,198 @@ fn an_answer_that_comes_in_the_bytes_of_the_greeting_is_let_go_at_once() {
         end.recv_timeout(Timeout::Answer.duration()),
         Ok(Error::Bus { .. })
     ));
+}
+
+/// The calls of the burst [`a_burst_amid_a_suspend_is_answered_call_by_call`]
+/// sends, as the probe sent them.
+const BURST: usize = 40;
+
+/// The length of each burst call's reason, in bytes: 1 MB, as the probe's.
+const BURST_REASON: usize = 1_000_000;
+
+/// The burst call, counted from 1, that `Suspend` is sent before: the
+/// probe's 20th.
+const SUSPEND_BEFORE: usize = 20;
+
+/// The session bus's room for a connection in that test: 256 MiB, of which a
+/// lone sender may fill a quarter (decision 0240) -- the whole burst and
+/// more, as dbus-daemon's 1 GB (`max_outgoing_bytes`) held it for the probe
+/// --, so that the bus refuses none of it and the service's own connection
+/// meets all of it.
+const BURST_ROOM: usize = 256 << 20;
+
+/// A call of `member` of the manager's interface, with `body`.
+fn manager_call(member: &str, body: Vec<Value>) -> Message {
+    Message::method_call(PATH, member)
+        .and_then(|call| call.with_interface(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
+}
+
+/// The answer to each of `called` that `client` receives, each once,
+/// within `patience`: the bus's signals passed over.
+fn answered_once(
+    client: &mut Connection,
+    called: &[NonZeroU32],
+    patience: Duration,
+) -> BTreeMap<NonZeroU32, Message> {
+    let mut answers: BTreeMap<NonZeroU32, Message> = BTreeMap::new();
+    let deadline = Instant::now() + patience;
+    while answers.len() < called.len() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let Some(answer) = client.receive(left).expect("received") else {
+            panic!(
+                "waited {patience:?} in vain: {} of {} calls answered, {:?} not",
+                answers.len(),
+                called.len(),
+                called
+                    .iter()
+                    .filter(|serial| !answers.contains_key(*serial))
+                    .collect::<Vec<_>>()
+            );
+        };
+        // The bus's word of the name it gave the connection is no answer.
+        let Some(serial) = answer.reply_serial() else {
+            assert_eq!(answer.kind(), Kind::Signal, "{answer:?}");
+            continue;
+        };
+        assert!(called.contains(&serial), "{answer:?}");
+        assert!(answers.insert(serial, answer).is_none(), "answered twice");
+    }
+    answers
+}
+
+/// How the `inhibits` were refused among `answers`: how many as too long,
+/// and the places in the burst, from 1, of those the service `service`
+/// refused as past what its connection keeps while it waits.
+fn refusals_of(
+    inhibits: &[NonZeroU32],
+    answers: &BTreeMap<NonZeroU32, Message>,
+    service: &str,
+) -> (usize, Vec<usize>) {
+    let mut too_long = 0;
+    let mut let_go = Vec::new();
+    for (at, serial) in inhibits.iter().enumerate() {
+        let answer = &answers[serial];
+        assert_eq!(answer.kind(), Kind::Error, "{answer:?}");
+        let name = answer.error_name().map(ToString::to_string);
+        if name.as_deref() == Some(GENERAL_ERROR.word()) {
+            too_long += 1;
+        } else {
+            assert_eq!(
+                name.as_deref(),
+                Some(specified::LIMITS_EXCEEDED.word()),
+                "{answer:?}"
+            );
+            assert_eq!(
+                answer.sender().map(ToString::to_string).as_deref(),
+                Some(service),
+                "refused by the service, not the bus"
+            );
+            let_go.push(at + 1);
+        }
+    }
+    (too_long, let_go)
+}
+
+/// Verifies: REQ-BUS-161. Technique: fault injection -- 40 `Inhibit` calls
+/// of a 1 MB reason each, a `Suspend` before the 20th, pipelined by one
+/// client while the service waits on logind (its `CanSuspend` held), so that
+/// all of it waits for the service at once; then logind answers. Oracle:
+/// specification -- the D-Bus Specification 0.43, "Message Protocol",
+/// Method Calls: every call is replied to, once, with its serial: each
+/// `Inhibit` refused, as reason too long (gnome-session's `GeneralError`) or
+/// by the service as past what its connection keeps while it asks the bus
+/// who the caller of `Suspend` is (`LimitsExceeded`); the `Suspend` asked of
+/// logind and answered; the service serving after. It reproduces the probe
+/// of norms-r14 (smmid20), which left five of the burst's calls unanswered
+/// until their caller gave up.
+#[test]
+fn a_burst_amid_a_suspend_is_answered_call_by_call() {
+    let (hold, holding) = Hold::of("CanSuspend");
+    let mut session = Session::on(
+        &Said {
+            held: Some(hold),
+            ..Said::desktop()
+        },
+        Configuration::session().outbox_budget(BURST_ROOM),
+    );
+    let patience = Timeout::Answer.duration();
+    let service = session
+        .app
+        .name_owner(NAME.word(), patience)
+        .expect("the owner asked")
+        .expect("the service's name owned")
+        .to_string();
+    let mut burst = session.bus.connect();
+    // The service waits on logind, reading nothing of the session bus,
+    // until the whole burst waits for it.
+    let can = burst
+        .send(&manager_call("CanSuspend", Vec::new()), patience)
+        .expect("sent");
+    holding
+        .asked
+        .recv_timeout(patience)
+        .expect("logind asked CanSuspend in time");
+    let reason = "x".repeat(BURST_REASON);
+    let mut inhibits = Vec::with_capacity(BURST);
+    let mut suspend = None;
+    for at in 1..=BURST {
+        if at == SUSPEND_BEFORE {
+            suspend = Some(
+                burst
+                    .send(&manager_call("Suspend", Vec::new()), patience)
+                    .expect("sent"),
+            );
+        }
+        let inhibit = manager_call(
+            "Inhibit",
+            vec![
+                "org.example.Burst".into(),
+                0_u32.into(),
+                reason.as_str().into(),
+                SWITCH.into(),
+            ],
+        );
+        inhibits.push(burst.send(&inhibit, patience).expect("sent"));
+    }
+    let suspend = suspend.expect("the suspend sent");
+    drop(holding.release);
+    let mut called = inhibits.clone();
+    called.extend([can, suspend]);
+    let answers = answered_once(&mut burst, &called, patience);
+    assert_eq!(
+        answers[&can].kind(),
+        Kind::MethodReturn,
+        "{:?}",
+        answers[&can]
+    );
+    assert_eq!(
+        answers[&suspend].kind(),
+        Kind::MethodReturn,
+        "{:?}",
+        answers[&suspend]
+    );
+    assert_eq!(session.logind.calls("Suspend").len(), 1);
+    let (too_long, let_go) = refusals_of(&inhibits, &answers, &service);
+    // The first of those after the suspend kept, as many as the connection
+    // keeps meanwhile; the rest of the burst refused.
+    let kept = (BURST + 1 - SUSPEND_BEFORE).saturating_sub(let_go.len());
+    assert!(
+        !let_go.is_empty()
+            && let_go.iter().copied().eq(BURST + 1 - let_go.len()..=BURST)
+            && kept * BURST_REASON <= QUEUED_BYTES
+            && (kept + 1) * BURST_REASON > QUEUED_BYTES,
+        "the burst's calls past what is kept after the suspend refused, not {let_go:?} \
+         ({too_long} too long)"
+    );
+    assert_eq!(
+        value(Session::call_by(
+            &mut burst,
+            "IsInhibited",
+            vec![SWITCH.into()]
+        )),
+        Value::Boolean(false)
+    );
 }

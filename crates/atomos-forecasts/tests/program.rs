@@ -65,7 +65,8 @@ impl Served {
         let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("the socket");
-        let first = Client::connect(&socket, 1 << 20).expect("the first client");
+        let first = Client::connect(&socket, 1 << 20, Timeout::Answer.duration())
+            .expect("the first client");
         let journal = said.journal();
         let thread = std::thread::spawn(move || {
             serve(&listener, &Arc::new(service), SERVING, &journal);
@@ -80,7 +81,7 @@ impl Served {
 
     /// Another client.
     fn client(&self) -> Client {
-        Client::connect(&self.socket, 1 << 20).expect("a client")
+        Client::connect(&self.socket, 1 << 20, Timeout::Answer.duration()).expect("a client")
     }
 
     /// The client connected first.
@@ -422,7 +423,8 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     }
     std::fs::remove_file(&socket).expect("removed");
     let listener = UnixListener::bind(&socket).expect("the socket");
-    let mut client = Client::connect(&socket, 1 << 16).expect("a client");
+    let mut client =
+        Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
     let journal = Said::default().journal();
     let running =
         std::thread::spawn(move || run(Some(listener), (Some(cache), &passwd), SERVING, &journal));
@@ -456,7 +458,7 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
         idle: Timeout::Answer.duration(),
         longest: Duration::from_millis(300),
     };
-    let mut open = Client::connect(&socket, 1 << 16).expect("a client");
+    let mut open = Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
     // Each run's journal says to the test's, on the run's thread.
     let journal = said.journal();
     let began = std::time::Instant::now();
@@ -486,7 +488,8 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
     assert!(began.elapsed() < short.idle);
     // A connection after the end waits in the socket, and the next run
     // -- systemd's next start -- serves it.
-    let mut waiting = Client::connect(&socket, 1 << 16).expect("a client");
+    let mut waiting =
+        Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
     std::thread::scope(|scope| {
         let running = scope.spawn(|| serve(&listener, &service, short, &journal));
         let reply = asked(&mut waiting, &precise("Held"));

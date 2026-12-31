@@ -8,6 +8,9 @@
   </interface>
   <interface name="org.freedesktop.DBus.Peer">
     <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg name="machine_uuid" type="s" direction="out"/>
+    </method>
   </interface>
   <!-- A picture of the screen, or of an area wholly on it in logical
        pixels, drawn at the highest scale of the outputs it shows: width by

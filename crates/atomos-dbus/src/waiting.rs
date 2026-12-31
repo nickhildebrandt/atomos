@@ -20,6 +20,11 @@
 //! of what it made of messages, a state to be read again -- says so in its
 //! watch ([`Watch::or_held`]).
 //!
+//! A connection that has something queued to send -- what a program on the
+//! loop sends without waiting (`crate::dispatch`) -- is waited for until
+//! its socket has room to write too, and no longer: a socket with room is
+//! ready at every wait ([`Watch::sending`]).
+//!
 //! A connection whose stream broke -- a header that breaks the protocol, a
 //! write cut short -- stays held, so that its next receive says so at once:
 //! a program that reads a failure from a connection ends it and takes its
@@ -41,8 +46,8 @@
 //! // A peer whose first call came with the end of its authentication:
 //! // read with it, so that the socket will never say it.
 //! let (server, mut client) = UnixStream::pair()?;
-//! let call = atomos_dbus::message::Message::method_call("/", "Ping")?
-//!     .with_interface(atomos_dbus::specified::PEER)?
+//! let call = atomos_dbus::message::Message::method_call("/", "Introspect")?
+//!     .with_interface(atomos_dbus::specified::INTROSPECTABLE)?
 //!     .encode(std::num::NonZeroU32::MIN)?;
 //! let written = [atomos_dbus::authentication::GREETING, &call].concat();
 //! std::io::Write::write_all(&mut client, &written)?;
@@ -72,7 +77,9 @@ use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::rc::Rc;
 
-use atomos_event_loop::{EventSource, Generic, Poll, PostAction, Readiness, Token, TokenFactory};
+use atomos_event_loop::{
+    EventSource, Generic, Interest, Poll, PostAction, Readiness, Token, TokenFactory,
+};
 
 /// What the loop waits on for D-Bus: a connection's socket, readable when
 /// more came, and whether a message is held already, which the socket will
@@ -82,13 +89,19 @@ use atomos_event_loop::{EventSource, Generic, Poll, PostAction, Readiness, Token
 pub struct Watch<'a> {
     socket: BorrowedFd<'a>,
     held: bool,
+    sending: bool,
 }
 
 impl<'a> Watch<'a> {
     /// The watch of a connection's `socket`: `held` where it holds a whole
-    /// message read already, or what ends its stream.
-    pub(crate) const fn of(socket: BorrowedFd<'a>, held: bool) -> Self {
-        Self { socket, held }
+    /// message read already, or what ends its stream; `sending` where it
+    /// has something queued to send.
+    pub(crate) const fn of(socket: BorrowedFd<'a>, held: bool, sending: bool) -> Self {
+        Self {
+            socket,
+            held,
+            sending,
+        }
     }
 
     /// The same watch, held also where `also` holds: for a client that
@@ -98,6 +111,7 @@ impl<'a> Watch<'a> {
         Self {
             socket: self.socket,
             held: self.held || also,
+            sending: self.sending,
         }
     }
 
@@ -106,6 +120,22 @@ impl<'a> Watch<'a> {
     #[must_use]
     pub const fn held(&self) -> bool {
         self.held
+    }
+
+    /// Whether something waits to be sent: the socket is then waited for
+    /// until it has room to write too.
+    #[must_use]
+    pub const fn sending(&self) -> bool {
+        self.sending
+    }
+
+    /// What its socket is waited for.
+    const fn interest(self) -> Interest {
+        if self.sending {
+            Interest::BOTH
+        } else {
+            Interest::READ
+        }
     }
 }
 
@@ -173,6 +203,18 @@ impl<T: Watched> Source<T> {
     }
 }
 
+impl<T: Watched> Source<T> {
+    /// What the socket is to be waited for now, as its watch says: what it
+    /// is waited for already where the thing is borrowed, which the loop
+    /// asks again before its next wait.
+    fn wanted(&self) -> Interest {
+        self.watched.try_borrow().map_or_else(
+            |_| self.socket.interest(),
+            |watched| watched.watch().interest(),
+        )
+    }
+}
+
 impl<T: Watched> EventSource for Source<T> {
     type Event = ();
     type Ret = PostAction;
@@ -189,8 +231,15 @@ impl<T: Watched> EventSource for Source<T> {
     where
         C: FnMut(()) -> PostAction,
     {
-        self.socket
-            .process_events(readiness, token, |_| Ok(callback(())))
+        let done = self
+            .socket
+            .process_events(readiness, token, |_| Ok(callback(())))?;
+        // What it is waited for follows what it has to send now: changed
+        // by the callback, it is registered again.
+        if done == PostAction::Continue && self.wanted() != self.socket.interest() {
+            return Ok(PostAction::Reregister);
+        }
+        Ok(done)
     }
 
     fn register(
@@ -198,6 +247,8 @@ impl<T: Watched> EventSource for Source<T> {
         poll: &mut Poll,
         tokens: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
+        let wanted = self.wanted();
+        self.socket.set_interest(wanted);
         self.socket.register(poll, tokens)?;
         self.polled = true;
         Ok(())
@@ -208,6 +259,8 @@ impl<T: Watched> EventSource for Source<T> {
         poll: &mut Poll,
         tokens: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
+        let wanted = self.wanted();
+        self.socket.set_interest(wanted);
         self.socket.reregister(poll, tokens)?;
         self.polled = true;
         Ok(())
@@ -249,9 +302,12 @@ mod tests {
     use crate::message::{Kind, Message};
     use crate::peer_to_peer::PeerConnection;
     use crate::peer_to_peer::tests::written_with_the_authentication;
-    use crate::specified::PEER;
 
     const WITHIN: Duration = Timeout::Answer.duration();
+
+    /// The interface of the client's calls: one the connection hands on,
+    /// as it answers `org.freedesktop.DBus.Peer` itself.
+    const PEER: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Test", "Peer");
 
     /// A call of the client's, of `serial`.
     fn call(serial: u32) -> Vec<u8> {

@@ -108,7 +108,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         .received(|socket| socket.recv(&mut ready))
         .expect("told");
     assert_eq!(&ready[..length], b"READY=1");
-    let mut client = Client::connect(&path, 64 * 1024).expect("connected");
+    let mut client =
+        Client::connect(&path, 64 * 1024, Timeout::Answer.duration()).expect("connected");
     let answer = client
         .call(
             &Call::new("org.varlink.service.GetInfo", atomos_json::Map::new()),
@@ -131,7 +132,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // No descriptor left for the next connection: the kernel refuses it,
     // and the service says so and waits it out.
     limited(pid, 1);
-    let mut waiting = Client::connect(&path, 64 * 1024).expect("connected");
+    let mut waiting =
+        Client::connect(&path, 64 * 1024, Timeout::Answer.duration()).expect("connected");
     let line = seen(&|_| true);
     assert_eq!(
         line,

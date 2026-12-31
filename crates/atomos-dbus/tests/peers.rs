@@ -7,7 +7,11 @@
 //! answered in the byte order the machine does not use, so each reads the
 //! other -- and sends a signal this crate's client receives; and each
 //! authenticates against this crate's server side directly, with no
-//! broker between, and calls it.
+//! broker between, and calls it. And libdbus and this crate's
+//! reader of addresses are given the same addresses: each refuses one
+//! for a byte left unescaped where the other does. And GDBus and sd-bus
+//! read an object served from its description (`served`): its
+//! introspection document, by their own parsers, and its properties.
 //!
 //! Oracles (§5d rule 33): each asks Debian's program, as an image installs
 //! it, pinned and laid over the machine's own in a namespace of its own
@@ -23,11 +27,14 @@ mod common;
 use std::process::Output;
 use std::thread::JoinHandle;
 
+use atomos_dbus::address;
 use atomos_dbus::connection::Connection;
+use atomos_dbus::description::{Access, Argument, Interface, Method, Object, Property, Signal};
 use atomos_dbus::marshalling::Endianness;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::served::{self, Implementation, Outcome};
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::specified::UNKNOWN_METHOD;
 use atomos_dbus::value::{Array, Value};
@@ -472,6 +479,53 @@ fn libdbus_signals_this_crate_receives() {
     assert_eq!(heard(&mut connection), what_dbus_send_sends());
 }
 
+/// Verifies: REQ-BUS-166. Technique: partition -- a byte of each kind a
+/// value holds only escaped (a space, `=`, `:`, `~`, a byte outside
+/// ASCII, one in a list's second address), and the same escaped, and the
+/// plain set. Oracle: reference -- libdbus's `dbus_parse_address`, through
+/// `dbus-send`, which refuses such an address before it connects ("should
+/// have been escaped") and fails only to connect to every other.
+#[test]
+#[ignore = "an oracle: needs the pinned dbus-send, and unshare, and the mechanism stage runs it"]
+fn libdbus_and_this_crate_refuse_the_same_bytes_unescaped_in_an_address() {
+    for (text, unescaped) in [
+        ("unix:path=/nonexistent/a b", true),
+        ("unix:path=/nonexistent/a=b", true),
+        ("unix:path=/nonexistent/a:b", true),
+        ("unix:path=/nonexistent/a~b", true),
+        ("unix:path=/nonexistent/caf\u{e9}", true),
+        ("unix:path=/nonexistent/a;unix:path=/nonexistent/b c", true),
+        ("unix:path=/nonexistent/a%20b", false),
+        ("unix:path=/nonexistent/a%3db%3Ac", false),
+        ("unix:path=/nonexistent/caf%C3%A9", false),
+        ("unix:path=/nonexistent/a-b_c.d\\e*f/0Z", false),
+    ] {
+        let bus = format!("--bus={text}");
+        let Output { status, stderr, .. } = pinned("dbus-send")
+            .env("LC_ALL", "C")
+            .args([
+                bus.as_str(),
+                "--type=signal",
+                PATH,
+                "de.ts13.atomos.Test.Said",
+            ])
+            .output()
+            .unwrap_or_else(|error| panic!("dbus-send: {}", atomos_error::said(&error)));
+        let said = String::from_utf8_lossy(&stderr);
+        assert!(!status.success(), "{text}: {said}");
+        assert_eq!(
+            said.contains("should have been escaped"),
+            unescaped,
+            "{text}: {said}"
+        );
+        assert_eq!(
+            matches!(address::read(text), Err(address::Error::Unescaped { .. })),
+            unescaped,
+            "{text}"
+        );
+    }
+}
+
 #[test]
 #[ignore = "an oracle: needs the pinned busctl, and unshare, and the mechanism stage runs it"]
 fn sd_bus_authenticates_against_this_crate_s_server() {
@@ -494,4 +548,133 @@ fn libdbus_authenticates_against_this_crate_s_server() {
     let fake = Scripted::serve(|peer| echo_once(peer, &what_dbus_send_sends()));
     assert_eq!(dbus_send_call(fake.address()), DBUS_SEND_SAID);
     fake.ended();
+}
+
+/// The interface the described object serves.
+const DESCRIBED: Interface = Interface::new(
+    TEST,
+    &[Method::new(
+        "Echo",
+        &[Argument::new("said", "s")],
+        &[Argument::new("heard", "s")],
+    )],
+    &[Signal::new("Said", &[Argument::new("what", "s")])],
+    &[
+        Property::new("Count", "u", Access::Read),
+        Property::new("Label", "s", Access::ReadWrite),
+    ],
+);
+
+/// The described object's values.
+struct Values;
+
+impl Implementation for Values {
+    fn call(&mut self, _: &'static Interface, _: &'static Method, call: &Message) -> Outcome {
+        Outcome::Returned(call.body().expect("its body").to_vec())
+    }
+
+    fn property(&self, _: &'static Interface, property: &'static Property) -> Value {
+        match property.name() {
+            "Count" => Value::Uint32(3),
+            _ => Value::from("third"),
+        }
+    }
+}
+
+/// An object served at [`PATH`] from its description ([`DESCRIBED`]),
+/// answered by `served::answer` until it is asked to quit: nothing it was
+/// called with kept.
+fn serve_described(bus: &Bus) -> JoinHandle<Vec<Vec<Value>>> {
+    let mut connection = connected(bus);
+    assert_eq!(
+        connection
+            .request_name(TEST, 4, PATIENCE)
+            .expect("the name"),
+        1,
+        "the primary owner"
+    );
+    let object = Object::new(&[&DESCRIBED]).expect("described");
+    std::thread::spawn(move || {
+        loop {
+            let call = connection
+                .receive(PATIENCE)
+                .expect("the bus")
+                .expect("a call before the test ends");
+            if call.kind() != Kind::MethodCall {
+                continue;
+            }
+            if call.member().is_some_and(|member| **member == *"Quit") {
+                let answer = Message::method_return(&call).expect("an answer");
+                connection.send(&answer, PATIENCE).expect("answered");
+                return Vec::new();
+            }
+            let answered = served::answer(&object, &[], &call, &mut Values).expect("answered");
+            if let Some(reply) = answered.reply {
+                connection.send(&reply, PATIENCE).expect("answered");
+            }
+        }
+    })
+}
+
+/// Verifies: REQ-BUS-163. Technique: example, an object of a method, a
+/// signal and two properties. Oracle: reference implementation -- GDBus's
+/// parser of the introspection document (`gdbus introspect`), which reads
+/// the properties' values by `GetAll` too.
+#[test]
+#[ignore = "an oracle: needs the pinned gdbus, and unshare, and the mechanism stage runs it"]
+fn gdbus_reads_the_document_and_the_properties_of_a_described_object() {
+    let bus = Bus::start("dbus");
+    let serving = serve_described(&bus);
+    let printed = said(
+        "gdbus",
+        &[
+            "introspect",
+            "--address",
+            bus.address(),
+            "--dest",
+            NAME,
+            "--object-path",
+            PATH,
+        ],
+    );
+    quit(&bus, serving);
+    for line in [
+        "interface de.ts13.atomos.Test {",
+        "interface org.freedesktop.DBus.Properties {",
+        "interface org.freedesktop.DBus.Peer {",
+        "Said(s what);",
+        "readonly u Count = 3;",
+        "readwrite s Label = 'third';",
+    ] {
+        assert!(printed.contains(line), "{line} in {printed}");
+    }
+}
+
+/// Verifies: REQ-BUS-163. Technique: example, as GDBus reads it. Oracle:
+/// reference implementation -- sd-bus's parser of the introspection
+/// document (`busctl introspect`), which reads each property by `Get`.
+#[test]
+#[ignore = "an oracle: needs the pinned busctl, and unshare, and the mechanism stage runs it"]
+fn sd_bus_reads_the_document_and_the_properties_of_a_described_object() {
+    let bus = Bus::start("dbus");
+    let serving = serve_described(&bus);
+    let address = format!("--address={}", bus.address());
+    let printed = said("busctl", &[address.as_str(), "introspect", NAME, PATH]);
+    quit(&bus, serving);
+    let rows: Vec<Vec<&str>> = printed
+        .lines()
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    for row in [
+        &["de.ts13.atomos.Test", "interface", "-", "-", "-"][..],
+        &[".Echo", "method", "s", "s", "-"],
+        &[".Count", "property", "u", "3"],
+        &[".Label", "property", "s", "\"third\""],
+        &[".Said", "signal", "s", "-", "-"],
+    ] {
+        assert!(
+            rows.iter().any(|printed| printed.starts_with(row)),
+            "{row:?} in {printed}"
+        );
+    }
 }

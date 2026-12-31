@@ -4,7 +4,8 @@
 //!
 //! It serves `org.freedesktop.Notifications`, `org.gtk.Notifications` and
 //! the shell's `de.ts13.atomos.Notifications1` on the session bus that
-//! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
+//! `DBUS_SESSION_BUS_ADDRESS` names, or else at `bus` in the person's
+//! runtime directory (`atomos_dbus::address::of`), and keeps what it holds in
 //! `atomos/notifications` in the person's state directory, as
 //! `atomos-directories` finds it (`$XDG_STATE_HOME`, else
 //! `~/.local/state`). The shell's interface answers the connection that
@@ -39,6 +40,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::owner::{Followed, Heard};
@@ -70,9 +72,9 @@ const PRIMARY: u32 = 1;
 /// Why the daemon ended.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// No session bus is named.
-    #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
-    NoBus,
+    /// No session bus is named, or its variable holds what is no text.
+    #[error(transparent)]
+    Unnamed(#[from] address::Unnamed),
     /// The person's state directory is not known.
     #[error("there is no place to keep the notifications")]
     NoState(#[source] atomos_directories::Error),
@@ -196,7 +198,7 @@ fn run() -> Result<Infallible, Error> {
     // the two are the loop's, however soon they come, and end it with
     // what waits written.
     let signals = Signals::new(&[Signal::TERM, Signal::INT])?;
-    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
+    let address = address::of_the_process(Bus::Session)?;
     let directories = Directories::of_this_process();
     let state = directories.base(Base::State).map_err(Error::NoState)?;
     let path = record::path(state);
