@@ -23,7 +23,7 @@ use atomos_fat::crash::{self, Laid, Recording, Sampling, Step};
 use atomos_fat::medium::{Medium, Memory, Source};
 use atomos_fat::read::Reader;
 use atomos_fat::transaction::{self, Error, SLACK, Transaction, Volume};
-use atomos_fat::write::{self, Format, Layout};
+use atomos_fat::write::{self, Format, Layout, Room};
 use atomos_fat::{entry, names};
 use proptest::prelude::*;
 
@@ -63,6 +63,7 @@ fn fat32(cluster: u32) -> Format {
         cluster: Some(cluster),
         label: *b"NO NAME    ",
         serial: 7,
+        room: Room::Whole,
     }
 }
 
@@ -72,6 +73,17 @@ fn gibibyte(sector: Sector) -> Layout {
         u32::try_from((1u64 << 30) / u64::from(sector.bytes())).expect("sectors"),
         sector,
     )
+}
+
+/// The smallest ESP from a gibibyte up, in mebibytes, whose data region the
+/// writer lays on a 4096-byte block on 512-byte sectors, the machine
+/// record's room kept: below it the region lies half a block off (roadmap
+/// M7.60's second part aligns it at every size).
+const ALIGNED_MIB: u32 = 1_038;
+
+/// An ESP of `mebibytes` in sectors of 512 bytes.
+fn mebibytes(mebibytes: u32) -> Layout {
+    layout(mebibytes * 2_048, Sector::Bytes512)
 }
 
 /// What the writer of a whole volume makes of `files`, in memory.
@@ -336,17 +348,17 @@ fn every_cut_of_a_transaction_leaves_the_old_tree_or_the_new() {
 
 /// Verifies: REQ-BOOT-195. Technique: boundary. Oracle: specification.
 #[test]
-fn a_one_gibibyte_esp_lays_its_clusters_on_4096_byte_blocks_and_one_4_mib_short_does_not() {
+fn an_esp_of_1038_mib_lays_its_clusters_on_4096_byte_blocks_and_1036_or_1024_mib_do_not() {
     // The torn-block test holds a 512e disk only where the base's geometry
     // lays the data region on a physical block's boundary: where it does
     // not, a cluster straddles two blocks and a torn one reaches a neighbour
     // the transaction did not write (roadmap M7.60's second part aligns it).
-    // Today's ESP of a gibibyte is on the boundary; the same less 4 MiB --
-    // the machine record's room -- is not.
-    for (mebibytes, aligned) in [(1_024u32, true), (1_020, false)] {
-        let sectors = mebibytes * 2_048;
-        let volume =
-            write::write(&[], layout(sectors, Sector::Bytes512), &Format::ESP).expect("an ESP");
+    // With the machine record's room kept -- four mebibytes reserved, the
+    // volume four short of its partition (decision 0304 §3) -- an ESP of a
+    // gibibyte is off the boundary by half a block, and so is every size
+    // from it to 1036 MiB; from 1038 MiB, every second mebibyte is on it.
+    for (size, aligned) in [(ALIGNED_MIB, true), (1_036, false), (1_024, false)] {
+        let volume = write::write(&[], mebibytes(size), &Format::ESP).expect("an ESP");
         let memory = Memory::new(volume.bytes);
         for piece in &volume.pieces {
             memory.store(&piece.bytes, piece.at).expect("within");
@@ -355,7 +367,7 @@ fn a_one_gibibyte_esp_lays_its_clusters_on_4096_byte_blocks_and_one_4_mib_short_
         assert_eq!(
             reader.geometry().data_at % 4_096 == 0,
             aligned,
-            "{mebibytes} MiB"
+            "{size} MiB"
         );
     }
 }
@@ -363,11 +375,12 @@ fn a_one_gibibyte_esp_lays_its_clusters_on_4096_byte_blocks_and_one_4_mib_short_
 /// Verifies: REQ-BOOT-195. Technique: exhaustive, fault-injection. Oracle: reference (the crate's reader).
 #[test]
 fn a_torn_block_leaves_a_volume_the_firmware_cannot_read_only_where_it_is_the_commit() {
-    // 512n, any size: a sector is the block; 512e and 4Kn at a gibibyte,
-    // where the data region lies on a block's boundary.
+    // 512n, any size: a sector is the block; 512e at the smallest size from
+    // a gibibyte up where the data region lies on a block's boundary, and
+    // 4Kn at a gibibyte, where every sector is a block.
     for (name, layout, format, physical) in [
         ("512n", layout(SMALL, Sector::Bytes512), fat32(512), 512),
-        ("512e", gibibyte(Sector::Bytes512), Format::ESP, 4_096),
+        ("512e", mebibytes(ALIGNED_MIB), Format::ESP, 4_096),
         ("4Kn", gibibyte(Sector::Bytes4096), Format::ESP, 4_096),
     ] {
         let run = recorded(layout, &format, physical);

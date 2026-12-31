@@ -43,7 +43,9 @@ without a Management Server), [0057](0057-the-administrators-trust-model.md)
 which Q-115 records; D-20261230-0009 (the owner, 2026-12-30 00:09: no
 machine has a start PIN, and what is encrypted, each dataset once);
 D-20261230-0028-3 (the coordinator, 2026-12-30: what atomos claims against
-theft)
+theft); [0304](0304-the-boot-side-heals-itself.md) (proposed: the seal and
+its wraps kept in the machine record, each ESP's in its copies; the
+record's key derived from the unlock key under `atomos machine record`)
 
 > **Amended 2026-12-29** (roadmap M4.60, REQ-BOOT-124, REQ-VAULT-113,
 > REQ-VAULT-117; the brief `earlywindow`; decision
