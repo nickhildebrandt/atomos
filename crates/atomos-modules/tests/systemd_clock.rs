@@ -97,3 +97,59 @@ fn an_early_unit_names_the_machine_s_stop_it_is_stopped_at() {
     // A unit of the default dependencies conflicts with nothing itself.
     assert!(!unit_of(&Service::declared(plain())).contains("Conflicts="));
 }
+
+/// Requirement: the routerfirst block (speed-r4-1; decision 0152 §1,
+/// Q-499) -- a unit started early and still waited for drops systemd's
+/// default dependencies, is ordered after what it names alone, and before
+/// each target that wants it -- once, where it names one itself -- and
+/// never before a unit that wants it that is no target, beside the stop it
+/// is stopped at; a unit that drops them for another reason is before no
+/// target that wants it. Technique: equivalence partitioning over the
+/// orderings that drop the defaults, and over what wants the unit.
+/// Oracle: systemd.target(5) -- a target orders itself after what it
+/// wants unless that drops its default dependencies -- and
+/// systemd.service(5), "Default Dependencies".
+#[test]
+fn a_unit_started_early_and_waited_for_is_before_the_targets_that_want_it() {
+    use atomos_modules::systemd::{Ordering, Stage};
+    let early = |ordering: Ordering, before: &[&str]| {
+        unit_of(
+            &Service {
+                ordering,
+                after: vec!["systemd-sysctl.service".to_owned()],
+                before: before.iter().map(|unit| (*unit).to_owned()).collect(),
+                ..Service::declared(plain())
+            }
+            .at_boot(Stage::MultiUser, "it serves its networks from the start")
+            .with(
+                "atomos-time-synchronised.target",
+                "a target of atomos's own",
+            )
+            .with("atomos-ingress.service", "a unit that is no target"),
+        )
+    };
+    let waited = early(Ordering::EarlyWaited, &[]);
+    for line in [
+        "\nDefaultDependencies=no\n",
+        "\nConflicts=shutdown.target\n",
+        "\nAfter=systemd-sysctl.service\n",
+        "\nBefore=multi-user.target atomos-time-synchronised.target shutdown.target\n",
+        "\nWantedBy=multi-user.target atomos-time-synchronised.target atomos-ingress.service\n",
+    ] {
+        assert!(waited.contains(line), "{line:?} in {waited}");
+    }
+    let named = early(Ordering::EarlyWaited, &["multi-user.target"]);
+    assert!(
+        named.contains(
+            "\nBefore=multi-user.target atomos-time-synchronised.target shutdown.target\n"
+        ),
+        "{named}"
+    );
+    for ordering in [Ordering::Early, Ordering::Unwaited] {
+        let unwaited = early(ordering, &[]);
+        assert!(
+            unwaited.contains("\nBefore=shutdown.target\n"),
+            "{ordering:?}: {unwaited}"
+        );
+    }
+}

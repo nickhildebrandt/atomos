@@ -46,7 +46,23 @@ What the build writes:
   draws, each starting the program with one of its commands (`load`,
   `unload`, `attach`, `detach`, `attach-card`, `detach-card`, `assess`,
   `clients`; it answers `--help` and `--version` as every program does, and
-  refuses an attachment that does not read before it does anything):
+  refuses an attachment that does not read before it does anything). The
+  loader, each network's unit, each card's and the assessment start early
+  and are still waited for (the unit builder's `Ordering::EarlyWaited`; the
+  routerfirst block, roadmap M5.284): without systemd's default
+  dependencies, which would order them after `sysinit.target` and so
+  after every pool's mounts, ordered after what they read alone -- the
+  pins' file system, the loader, the interface; the loader also after
+  `systemd-sysctl.service`, since it compiles the program and
+  `net.core.bpf_jit_harden=2` ([`hardening`](hardening.md)) must hold
+  by then, which the units after it inherit, and so after
+  `systemd-modules-load.service`, which the settings wait for, ZFS's
+  module among what it loads -- and before the target
+  that wants them, so that the program stands in front of the network
+  stack before any address is given, whatever a pool does (decision
+  0152 §1, Q-499). The assessment still follows the Kea of each network
+  served DHCP, whose packet socket it judges. The clients' teller keeps
+  the defaults: it reads Kea's leases.
   - `atomos-ingress.service`, `/usr/lib/atomos/atomos-ingress load`: a
     oneshot that stays active once it has exited. It loads the object --
     the kernel's verifier its first judge -- writes the budgets, pins the

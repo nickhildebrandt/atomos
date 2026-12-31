@@ -31,13 +31,21 @@
 //!   from the device vault, or hands it something to keep, requires the
 //!   gate: the SSH server among them is held, and everything else runs.
 //!
+//! The first question of either places the device vault ([`placed`]): both
+//! are ordered after the job of its mount, which ends once its dataset is
+//! mounted or its pool's import failed, and the keyring opens it where it
+//! is at that moment -- on its pool, or refused as not open, never in
+//! memory in its place -- rather than as it starts, which waits for no
+//! mount of the device vault (the coordinator's K3 of 2026-12-30;
+//! D-20261230-0055).
+//!
 //! The answer is `made`, `kept`, `lost`, or `refused:` and why.
 
 use std::io::{Read as _, Write as _};
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -46,8 +54,11 @@ use atomos_journal::message::keyring::KEYRING_DECIDING_ENDED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_journal::{Journal, Priority, Said};
 use atomos_serving::accepting::{Accepted, Accepting};
+use atomos_vault::Vault;
 
+use crate::credentials::Table;
 use crate::device_vault::{Kept, Refusal, Status};
+use crate::issue::{self, Issued, Unissued};
 use crate::keep::Refused;
 
 /// Where the start's two units ask.
@@ -109,9 +120,35 @@ pub struct Decider {
     /// The entries of the vault, which the status counts.
     pub entries: usize,
     /// systemd, as the keyring's unit names it: told the status anew once
-    /// the device vault is made or refused (`vault:device_vault_kept` reads
-    /// it).
+    /// the device vault is placed, made or refused (`vault:device_vault_kept`
+    /// reads it).
     pub systemd: Systemd,
+    /// What places the device vault at the first question of the start's
+    /// two units.
+    pub placing: Placing,
+}
+
+/// What the device vault is placed with, at the first question of
+/// [`RECORD_UNIT`] or [`KEPT_UNIT`] -- each ordered after the job of the
+/// device vault's mount, which ends once its dataset is mounted or its
+/// pool's import failed (the coordinator's K3 of 2026-12-30): where its
+/// directory is on its pool then, and what was issued as the keyring
+/// started, kept in it or given from it ([`issue::kept_as_placed`]).
+#[derive(Debug)]
+pub struct Placing {
+    /// The vault, which no name of the device vault may be in as well.
+    pub vault: Arc<Vault>,
+    /// The table, which names the router pair's members.
+    pub table: Table,
+    /// What is issued, which the watch issues again: held for the whole
+    /// placement, so that what it issues meanwhile is kept by one of them.
+    pub issued: Arc<RwLock<Issued>>,
+    /// The members whose certificates were not issued as the keyring
+    /// started.
+    pub unissued: Vec<Unissued>,
+    /// Whether a directory is on its pool:
+    /// [`crate::device_vault::on_a_pool`], or a test's.
+    pub pooled: fn(&Path) -> bool,
 }
 
 /// Answers whoever connects to `listener` for as long as it is there, each
@@ -256,6 +293,9 @@ fn asked(
             pid: judged.pid(),
             uid: judged.user().uid(),
         })?;
+    if unit == RECORD_UNIT || unit == KEPT_UNIT {
+        placed(&decider.placing, &decider.kept, journal);
+    }
     let mut kept = decider.kept.lock().unwrap_or_else(PoisonError::into_inner);
     let answered = decided(&unit, question.trim_end_matches('\n'), &mut kept, journal);
     let status = kept.status(decider.entries);
@@ -268,6 +308,32 @@ fn asked(
         decider.systemd.clone().tell(&format!("STATUS={whole}"));
     }
     answered
+}
+
+/// Places the device vault `kept` by `placing`, where it is not placed yet
+/// ([`Kept::placed`]): what was issued as the keyring started kept in it, or
+/// given from it where it was not issued ([`issue::kept_as_placed`]) --
+/// where it is refused or not told apart yet, what is then not kept or
+/// given none is said, as a start that found it so said it; said in
+/// `journal`. What is issued is held
+/// first and throughout, as the watch holds it, so that a member's
+/// certificate the watch issues again is kept by the one that comes
+/// second.
+pub fn placed(placing: &Placing, kept: &Mutex<Kept>, journal: &mut dyn Journal) {
+    let mut issued = placing
+        .issued
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    if !kept.placed(placing.pooled, &placing.vault) {
+        return;
+    }
+    let said = issue::kept_as_placed(&placing.table, &mut issued, &placing.unissued, &mut kept);
+    drop(kept);
+    drop(issued);
+    for (priority, message, line) in said {
+        journal.say(priority, message, line);
+    }
 }
 
 /// What `unit` saying `question` of the device vault `kept` is answered:
@@ -302,9 +368,17 @@ pub fn decided(
         },
         (RECORD_UNIT, LOST) => {
             if kept.lost() {
-                Ok(KEPT)
-            } else {
-                Ok(LOST)
+                return Ok(KEPT);
+            }
+            // Refused for a cause of its own -- not on its pool, or its
+            // file there and not opened --, which the gate says: never
+            // taken for lost, so that the record's unit says nothing of
+            // it as not there.
+            match kept.refusal() {
+                Some(refusal) if !matches!(refusal, Refusal::Lost { .. }) => {
+                    Err(Unanswered::Refused(refusal.clone()))
+                }
+                _ => Ok(LOST),
             }
         }
         (KEPT_UNIT, KEPT) => match kept.decide() {
