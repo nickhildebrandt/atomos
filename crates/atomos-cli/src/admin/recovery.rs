@@ -106,7 +106,7 @@ pub(crate) fn made(
     // What refuses the key without a passphrase, refused before one is
     // asked; `made_with` holds to it again once it is.
     unrooted(project, &read(project)?)?;
-    crate::register::writable(project)?;
+    crate::register::writable(project, output)?;
     free_both(writing)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
@@ -129,7 +129,7 @@ pub(crate) fn made(
 fn made_rehearsed(project: &Path, writing: Writing<'_>, output: &Output) -> Result<(), Error> {
     let before = read(project)?;
     unrooted(project, &before)?;
-    crate::register::writable(project)?;
+    crate::register::writable(project, output)?;
     free_both(writing)?;
     let vault = vault::existing(project)?;
     let admin = super::acting_rehearsed(project)?;
@@ -211,7 +211,7 @@ pub(crate) fn made_with(
     // typed back, and the writing, lets no change be made meanwhile.
     let listed = recipients(project, &before)?;
     same_recipients(project, &guard.opened_with(own)?, &listed)?;
-    crate::register::writable(project)?;
+    crate::register::writable(project, output)?;
     let ceremony = Ceremony::begin(&first, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
     sheet_first(&scope, sheet, output)?;
@@ -292,7 +292,7 @@ pub(crate) fn rotated(
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    replaceable(project, writing)?;
+    replaceable(project, writing, output)?;
     let rotations = crate::derived::rotations(project);
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
@@ -311,6 +311,7 @@ pub(crate) fn rotated(
 pub(crate) fn replaceable(
     project: &Path,
     (file, sheet): Writing<'_>,
+    output: &Output,
 ) -> Result<
     (
         atomos_config::project::Project,
@@ -325,7 +326,7 @@ pub(crate) fn replaceable(
             project.display()
         )
     })?;
-    crate::register::writable(project)?;
+    crate::register::writable(project, output)?;
     free_both((file, sheet))?;
     Ok((before, recovery))
 }
@@ -345,7 +346,7 @@ pub(crate) fn rotated_with(
 ) -> Result<(), Error> {
     let display = project.display().to_string();
     let (file, sheet) = writing;
-    let (before, recovery) = replaceable(project, writing)?;
+    let (before, recovery) = replaceable(project, writing, output)?;
     let recovery = &recovery;
     let mut recorded = Recorded::of(&before);
     let admin = acting(project, own)?;

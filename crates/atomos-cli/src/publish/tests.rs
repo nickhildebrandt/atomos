@@ -697,7 +697,7 @@ fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
                     .and_then(|identity| identity.public())
                     .expect("its keys"),
                 expires: atomos_vault::administrator::Day::at(1_000_000_000),
-                rights: atomos_vault::administrator::rights::Grants::full(),
+                rights: atomos_vault::administrator::rights::Grants::full().into(),
             },
         },
         Act {
@@ -925,7 +925,7 @@ fn a_register_is_read_as_none_only_where_the_vault_proves_none_begun() {
         holding(&project, directory);
         let (output, kept) = atomos_output::Output::kept(false);
         let pushed = crate::register::pushable(&project.file(), "gw", &output);
-        let held = crate::register::held(&project.file());
+        let held = crate::register::held(&project.file(), &atomos_output::Output::kept(false).0);
         assert_eq!(root.exists(), directory != Holding::Absent, "{row}");
         // No seed and no directory: the push says plainly that the
         // project keeps no register yet, and nothing else does.
@@ -1056,7 +1056,7 @@ fn a_register_taken_away_holds_every_push_back_and_put_back_holds_its_machine_as
         decided(&project, &mut kept, ended, first);
         drop(kept);
         assert_eq!(
-            crate::register::held(&project.file())
+            crate::register::held(&project.file(), &atomos_output::Output::kept(false).0)
                 .expect("it reads")
                 .entries
                 .len(),
