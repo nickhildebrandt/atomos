@@ -17383,7 +17383,9 @@ and cert-manager are the ACME client once they are built
   ([decision 0392](docs/decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)).
   The intermediate's key held in the machine's vault, not born in its
   TPM, is a named debt against Q-343 and Q-489 (roadmap M4.207), and NTS
-  its one user: nothing new issues from a vault-held intermediate.
+  and, on a machine that carries one for NTS, DNS over TLS its two users
+  (decision 0392 point 2, as amended 2027-01-01): nothing else issues from
+  a vault-held intermediate.
 - One server is taken by its key, for now, not by a name a CA vouches
   for: a machine's receiver of pushed versions, which `atomos publish`
   takes by the public half of the key the project made for that machine in
