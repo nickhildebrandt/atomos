@@ -7,7 +7,7 @@
 //!
 //! | Partition | Type | Size |
 //! | --- | --- | --- |
-//! | ESP | EFI System, FAT32 | [`crate::disk::ESP`], or larger where the machines' UKIs need it |
+//! | ESP | EFI System, FAT32 | [`atomos_boot_disk::disk::ESP`], or larger where the machines' UKIs need it |
 //! | `medium-1` | Root (x86-64) | the first machine's system image, to the mebibyte |
 //! | `medium-1-verity` | Root verity (x86-64) | its hash tree and parity, to the mebibyte |
 //! | `medium-2`, ... | | each further machine's, in the project's order |
@@ -33,16 +33,17 @@
 //! to the mebibyte, and an image larger than a slot is refused, as the
 //! machine it installs could not hold it. The medium is laid out in the
 //! logical sectors of the disk it is written onto, by the same parametric
-//! path as every disk ([`crate::sector`]).
+//! path as every disk ([`atomos_boot_disk::sector`]).
 //!
 //! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
+use atomos_boot_disk::disk::{ALIGNMENT, BOOT_FILE, aligned};
+use atomos_boot_disk::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_boot_disk::sector;
 use atomos_fat::write as fat;
 
-use crate::disk::{self, ALIGNMENT, BOOT_FILE, Error, aligned, derived};
+use crate::disk::{self, Error, derived};
 use crate::entries::{self, Act, ENTRIES, Entry, Unversioned, Version};
-use crate::gpt::{self, Guid, Kind, Partition, Table};
-use crate::sector;
 use crate::sparse::Extent;
 
 /// How long systemd-boot's menu waits for a choice: until one is made,
@@ -184,10 +185,14 @@ pub fn directory(machine: &str) -> String {
 
 /// Where `machine`'s UKI of `version` lies on the ESP:
 /// `EFI/atomos/gw/atomos_20261209t0130z.efi`, named as an installed
-/// machine's is ([`disk::boot_image`]) in a directory of the machine's.
+/// machine's is ([`atomos_boot_disk::disk::boot_image`]) in a directory of the machine's.
 #[must_use]
 pub fn boot_image(machine: &str, version: &str) -> String {
-    format!("{}/{}.efi", directory(machine), disk::version_name(version))
+    format!(
+        "{}/{}.efi",
+        directory(machine),
+        atomos_boot_disk::disk::version_name(version)
+    )
 }
 
 /// Where `machine`'s settings lie, beside its UKI:
@@ -238,7 +243,7 @@ fn names(number: usize) -> [String; 2] {
 }
 
 /// Work out where everything goes, in sectors of `sector`'s size: the ESP
-/// as large as the files it holds need, at least [`disk::ESP`]; each
+/// as large as the files it holds need, at least [`atomos_boot_disk::disk::ESP`]; each
 /// system's two partitions after it, each as large as what it holds to the
 /// mebibyte, the verity partition where its system ends.
 #[must_use]
@@ -266,7 +271,7 @@ pub fn place(carried: &[Carried<'_>], menu: &Menu, sector: sector::Size) -> Plac
         .sum::<u64>();
     let esp_bytes = (files + files / 64 + (32 << 20))
         .next_multiple_of(ALIGNMENT)
-        .max(disk::ESP);
+        .max(atomos_boot_disk::disk::ESP);
     let esp = (alignment, esp_bytes / one);
     let mut next = esp.0 + esp.1;
     let systems = carried

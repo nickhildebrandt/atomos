@@ -457,4 +457,18 @@ mod tests {
         assert_eq!(entries(&header(2, 1025, 128), 512), None);
         assert_eq!(entries(&header(2, 128, 8192), 512), None);
     }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-BOOT-251. Technique: property, over whatever a
+        /// disk's first blocks hold. Oracle: an answer or nothing, never a
+        /// panic -- a panic in PID 1 is a machine that stops.
+        #[test]
+        fn whatever_a_disk_holds_is_walked_without_a_panic(
+            bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..2048),
+        ) {
+            let _ = entries(&bytes, 512);
+        }
+    }
 }

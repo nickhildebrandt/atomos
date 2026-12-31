@@ -37,9 +37,9 @@
 //!   measures the image too, and holds each signature to its key's public
 //!   half over the policy it works out itself before `.pcrsig` carries it.
 
+use atomos_boot_disk::uki::{self, Section};
 use atomos_cryptography::key::PublicKey;
 use atomos_image::pcr::{self, Phase};
-use atomos_image::uki::{self, Section};
 use atomos_signer::protocol::{Answer, Banks, Request};
 
 use crate::signing::{Error, PolicyPublic, Signing};

@@ -441,7 +441,7 @@ pub(in crate::testing) fn gateway(firmware: &super::Firmware) -> Machine<'_> {
     Machine {
         name: "gw",
         disk: Path::new("/run/gw,1.disk.qcow2"),
-        sector: atomos_image::sector::Size::Bytes512,
+        sector: atomos_boot_disk::sector::Size::Bytes512,
         memory: mebibytes(1536),
         processors: NonZeroU32::MIN,
         clock: super::Clock::Real,
@@ -557,7 +557,7 @@ fn a_disk_laid_out_in_4096_byte_sectors_is_presented_in_them_and_a_stand_in_in_5
     // Decision 0133: the firmware finds the table where the disk's own
     // sectors put it; a disk stood in for a pool's member is QEMU's usual.
     let machine = Machine {
-        sector: atomos_image::sector::Size::Bytes4096,
+        sector: atomos_boot_disk::sector::Size::Bytes4096,
         beside: super::Beside {
             stood_in: vec![PathBuf::from("/run/member-data-1.raw")],
             nvme: None,

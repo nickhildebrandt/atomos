@@ -182,7 +182,10 @@ fn failed_update(name: &'static str, version: &str, before: Option<&str>) -> Act
                 entries::installed(named, Kind::Setup),
             ),
         ],
-        ukis: vec![format!("{}.efi", atomos_image::disk::version_name(version))],
+        ukis: vec![format!(
+            "{}.efi",
+            atomos_boot_disk::disk::version_name(version)
+        )],
         broken: false,
         gone: before.map_or_else(Vec::new, |before| {
             let before = Version::new(before).expect("a version");
@@ -215,7 +218,10 @@ fn cut_while_put_in_place(name: &'static str, with_setup: bool) -> Act {
         } else {
             Vec::new()
         },
-        ukis: vec![format!("{}.efi", atomos_image::disk::version_name(NEWER))],
+        ukis: vec![format!(
+            "{}.efi",
+            atomos_boot_disk::disk::version_name(NEWER)
+        )],
         gone: Vec::new(),
         broken: false,
     }
@@ -263,7 +269,10 @@ fn power_cut() -> Act {
             ),
             (counted(own, "+0-1"), entries::installed(own, Kind::System)),
         ],
-        ukis: vec![format!("{}.efi", atomos_image::disk::version_name(NEWER))],
+        ukis: vec![format!(
+            "{}.efi",
+            atomos_boot_disk::disk::version_name(NEWER)
+        )],
         gone: vec![
             counted(older, "+0-3"),
             entries::id(older, Kind::Setup),
@@ -334,7 +343,7 @@ fn laid_by(acts: &[Act]) -> Vec<(String, String)> {
 /// with, below the kernel's release as an image carries them, Debian's
 /// `systemd-bless-boot` with what it needs to start -- and the shipped
 /// `atomos-trial-generator` likewise, the two drop-ins an image carries for
-/// it (`atomos_init::slot::ON_TRIAL`, `RESCUED_ON_TRIAL`), a unit that
+/// it (`atomos_boot_disk::slot::ON_TRIAL`, `RESCUED_ON_TRIAL`), a unit that
 /// stops the machine where it fails, a package's unit atomos's drop-in
 /// makes stop it, and one that does not; and the files of `acts`.
 pub(super) fn root_probing_the_entries(parts: &Parts, acts: &[Act]) -> Vec<u8> {
@@ -394,11 +403,11 @@ pub(super) fn root_probing_the_entries(parts: &Parts, acts: &[Act]) -> Vec<u8> {
     }
     for (path, text) in [
         (
-            atomos_init::slot::ON_TRIAL,
+            atomos_boot_disk::slot::ON_TRIAL,
             "[Unit]\nFailureAction=reboot\n",
         ),
         (
-            atomos_init::slot::RESCUED_ON_TRIAL,
+            atomos_boot_disk::slot::RESCUED_ON_TRIAL,
             "[Service]\nRuntimeMaxSec=15min\n",
         ),
         (
@@ -422,7 +431,7 @@ pub(super) fn root_probing_the_entries(parts: &Parts, acts: &[Act]) -> Vec<u8> {
     ] {
         tree.add(path, node(0o644, text.as_bytes())).unwrap();
     }
-    let uki = format!("{}.efi", atomos_image::disk::version_name(VERSION));
+    let uki = format!("{}.efi", atomos_boot_disk::disk::version_name(VERSION));
     tree.add("probe/uki", node(0o644, uki.as_bytes())).unwrap();
     let laid = laid_by(acts);
     for (path, text) in &laid {
@@ -601,7 +610,7 @@ fn setup_started_while_a_version_is_on_trial_counts_no_try_and_the_version_is_bl
             entries::ENDING
         )
     };
-    let uki = format!("{}.efi", atomos_image::disk::version_name(VERSION));
+    let uki = format!("{}.efi", atomos_boot_disk::disk::version_name(VERSION));
     let setup_line = String::from_utf8(atomos_engine::deliver::setup_line(line.as_bytes()))
         .expect("a line of text");
     let noughts = "0".repeat(64);

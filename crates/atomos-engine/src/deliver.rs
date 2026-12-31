@@ -61,6 +61,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_boot_disk::uki::{self, Payload, Profile, Section};
 use atomos_config::expectations::{
     CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, MEMORY_COMMAND_LINE, PtraceScope,
     kernel_command_line,
@@ -68,7 +69,6 @@ use atomos_config::expectations::{
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
 use atomos_image::initramfs::{self, Content, Initramfs};
-use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
@@ -310,9 +310,9 @@ const FOR_THE_DISKS: &[&str] = &[
 /// which say the entry systemd-boot started. Each the kernel has neither as
 /// a module nor built in refuses the build, naming it.
 const DECLARED: [&[&str]; 3] = [
-    atomos_init::boot::MODULES,
-    atomos_init::verity::MODULES,
-    &[atomos_init::esp::EFIVARS_MODULE],
+    atomos_boot_disk::boot::MODULES,
+    atomos_boot_disk::verity::MODULES,
+    &[atomos_boot_disk::esp::EFIVARS_MODULE],
 ];
 
 /// Where the kernel keeps the drivers of network cards, below its module
@@ -436,7 +436,7 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 ///
 /// A measured image's ([`crate::measured`]) names the record its
 /// `atomos-init` counts into on the share
-/// ([`atomos_init::measurement::VARIABLE`]): before the parameters a test's
+/// ([`atomos_boot_disk::measurement::VARIABLE`]): before the parameters a test's
 /// line adds, so that its test image carries it too.
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = format!(
@@ -460,7 +460,7 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     line.push_str(booted.verity);
     if measured {
         line.push(' ');
-        line.push_str(atomos_init::measurement::VARIABLE);
+        line.push_str(atomos_boot_disk::measurement::VARIABLE);
     }
     line.push_str(NO_AUTOMATIC_MOUNTS);
     if booted.virtual_machine {
@@ -503,12 +503,12 @@ pub struct Booted<'a> {
 ///   so nothing is required for that
 ///   ([measurement 0196](../../../docs/measurements/0196-the-system-read-from-its-slot.md)).
 /// - What the table `atomos-init` loads dm-verity with needs, as it
-///   declares it beside the table (`atomos_init::verity::SETTINGS`): the
+///   declares it beside the table (`atomos_boot_disk::verity::SETTINGS`): the
 ///   parity's forward error correction, a part of dm-verity rather than a
 ///   module of its own (decision 0061).
 const BUILT_IN: [&[(&str, &str)]; 2] = [
     &[("CONFIG_SQUASHFS_ZSTD", "read this image's compression")],
-    atomos_init::verity::SETTINGS,
+    atomos_boot_disk::verity::SETTINGS,
 ];
 
 /// The first release of systemd whose stub takes an initrd a boot loader
@@ -1150,14 +1150,14 @@ pub fn bootable(
         archive.add(
             &format!(
                 "{}/{path}",
-                atomos_init::boot::MODULE_DIRECTORY.trim_start_matches('/')
+                atomos_boot_disk::boot::MODULE_DIRECTORY.trim_start_matches('/')
             ),
             0o644,
             Content::File(bytes),
         )?;
     }
     if let Some(measurement) = parts.measurement {
-        let layer = atomos_init::measurement::LAID_OVER.trim_start_matches('/');
+        let layer = atomos_boot_disk::measurement::LAID_OVER.trim_start_matches('/');
         for (path, mode, content) in measurement.laid_over {
             archive.add(&format!("{layer}{path}"), mode, content)?;
         }
@@ -1317,7 +1317,7 @@ pub fn measurement_laid_over(image: &Rootfs) -> Vec<(String, u32, Content)> {
     );
     // `%` written twice: a unit's value expands specifiers, and the record's
     // name is the runtime's to expand.
-    let record = atomos_init::measurement::RECORD.replace('%', "%%");
+    let record = atomos_boot_disk::measurement::RECORD.replace('%', "%%");
     let told = format!(
         "# Where a measured machine's programs keep their counters (atomos, roadmap \
          M0.101).\n\
@@ -1581,7 +1581,7 @@ fn initramfs_modules(
         root_modules.push(name);
     }
     // The implementations of dm-verity's hash, by the names the kernel's
-    // crypto API asks a module by (`atomos_init::verity::implementations`):
+    // crypto API asks a module by (`atomos_boot_disk::verity::implementations`):
     // on x86-64 `sha256_ssse3`, SHA-NI, AVX2, AVX and SSSE3, and VIA's
     // `padlock_sha` -- chosen by the kernel's own declarations, the aliases
     // its modules give, rather than by a list of their names, and resolved
@@ -1590,7 +1590,7 @@ fn initramfs_modules(
     // loaded, would otherwise hash every block the machine reads with it
     // (roadmap M15.87). None is a root the build refuses without: a kernel
     // may have none, and a machine may lack the instructions of each.
-    for asked in atomos_init::verity::implementations(atomos_init::verity::HASH) {
+    for asked in atomos_boot_disk::verity::implementations(atomos_boot_disk::verity::HASH) {
         root_modules.extend(tree.resolve(&asked).into_iter().map(Module::name));
     }
     if measured {

@@ -411,6 +411,13 @@ atomos-selinux-policy = { path = "../crates/atomos-selinux-policy" }
 # (`check_shell_pattern`, roadmap M0.560).
 atomos-fnmatch = { path = "../crates/atomos-fnmatch" }
 atomos-image = { path = "../crates/atomos-image" }
+# The boot disk's formats: the partition table (`read_partition_table`),
+# the ESP's files and boot counts (`read_esp`, `read_boot_count`),
+# systemd-boot's variables (`check_boot_entry`), the verified root
+# (`read_verity_parameters`, `read_verity_identifier`), a UKI's sections and
+# its PE headers (`read_pe`) and the command line as the kernel
+# reads it (`read_cmdline`).
+atomos-boot-disk = { path = "../crates/atomos-boot-disk" }
 atomos-init = { path = "../crates/atomos-init" }
 # What PID 1 shares with the programs after it: the credential sealed to
 # the TPM it holds the ESP's to (`check_sealed_key`).

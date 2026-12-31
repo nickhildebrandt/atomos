@@ -64,7 +64,7 @@ cannot be named by `LoaderEntryOneShot`: it is reached at the menu only.
 ## Decision
 
 1. **The count is a state machine of one crate's**,
-   `atomos_init::esp::boot_count`, the lowest crate every party reaches
+   `atomos_boot_disk::esp::boot_count`, the lowest crate every party reaches
    (§5): `read` of a UKI's file name exactly as systemd-boot 257 reads it,
    and `Count`'s transitions, each the rename its party makes --
    `new_version` (`+3-0`) and `fallback` (`+1`) as the update writes them,
@@ -91,7 +91,7 @@ cannot be named by `LoaderEntryOneShot`: it is reached at the menu only.
    rescue shell any more and `atomos.rescue` is gone; `asks_for_setup` is
    read on its own, and a Setup start that stops names an installation
    medium as the next step.)* The variable is read by the one reader the ESP's repair and
-   `atomos-update trial` read it by too, `atomos_init::slot::counted_file`,
+   `atomos-update trial` read it by too, `atomos_boot_disk::slot::counted_file`,
    as systemd's own programs read it (`efi_get_variable_path`): each `\` a
    `/`, the name what follows the last, the directory what goes before it.
    Only a file in `/EFI/Linux` is given back.
@@ -192,7 +192,7 @@ cannot be named by `LoaderEntryOneShot`: it is reached at the menu only.
 
 ## Tests
 
-- `atomos_init::esp::boot_count`: unit tests of every transition, systemd's
+- `atomos_boot_disk::esp::boot_count`: unit tests of every transition, systemd's
   own series from its comment, the spellings, and every name a counter is
   refused in; property tests (`crates/atomos-init/tests/boot_count.rs`)
   holding `read` to a transliteration of systemd-boot's C as the oracle,

@@ -11,7 +11,7 @@
 //! not yet.
 //!
 //! The partition table is read by the one reader of tables
-//! ([`atomos_image::gpt::read`]), an atomos installation's ESP by the one
+//! ([`atomos_boot_disk::gpt::read`]), an atomos installation's ESP by the one
 //! reader of a FAT volume on a disk ([`atomos_fat::edit`]), and a
 //! pool's member by the one reader of ZFS's labels
 //! ([`atomos_pools_model::content`]):
@@ -24,7 +24,7 @@
 //!   finding; with a signature, or anything at its front or its end, it
 //!   holds that, or something unknown ([`Holds::Unpartitioned`]);
 //! - a table whose ESP holds an atomos machine's ID
-//!   ([`atomos_init::esp::ID_FILE`], as every disk's of an installation
+//!   ([`atomos_boot_disk::esp::ID_FILE`], as every disk's of an installation
 //!   holds it), or a partition of atomos's pool member's type: an atomos
 //!   installation ([`Holds::Atomos`]): its table's own GUID, which atomos
 //!   draws from the machine and the disk's serial; whether its ESP holds
@@ -32,7 +32,7 @@
 //!   name ([`crate::install::SETTINGS_ON_THE_ESP`], read by the one reader
 //!   of a machine's settings) where they name one, what it is called to a
 //!   person; the versions of the UKIs that ESP holds
-//!   ([`atomos_image::disk::BOOT_IMAGES`]) which the running image's
+//!   ([`atomos_boot_disk::esp::BOOT_IMAGES`]) which the running image's
 //!   project signed, each as its signed `.osrel` says it, never as a file's
 //!   name says it (roadmap M8.51); and each pool's member, with its size
 //!   and what ZFS's labels on it say -- the pool and its name, no pool made
@@ -45,17 +45,17 @@
 //!
 //! Nothing a disk says is taken on trust: the table is held to its
 //! checksums, the ESP's files are read only as long as their bounds
-//! ([`ID_LONGEST`](atomos_init::esp::ID_LONGEST), [`SETTINGS_LONGEST`]), an
+//! ([`ID_LONGEST`](atomos_boot_disk::esp::ID_LONGEST), [`SETTINGS_LONGEST`]), an
 //! ESP that does not read as FAT32 tells of no installation, and a label
 //! counts only as its own checksums hold. A pool's datasets are not read:
 //! they lie in the pool's own objects, which only ZFS reads, once the pool
 //! is imported -- what a person is told is lost is each pool by its name
 //! and the room its member takes on the disk.
 
+use atomos_boot_disk::gpt::{self, Guid};
+use atomos_boot_disk::sector;
 use atomos_fat::edit::Editor;
 use atomos_fat::medium::Medium;
-use atomos_image::gpt::{self, Guid};
-use atomos_image::sector;
 use atomos_image::signed_data::Vouching;
 use atomos_pools_model::Content;
 use atomos_quantity_notation::{Notation, Rounding, Stored};
@@ -96,7 +96,7 @@ pub enum Holds {
         /// ([`crate::layout::disk_guid`]).
         disk: Guid,
         /// Whether its ESP holds an atomos machine's record, its ID
-        /// ([`atomos_init::esp::ID_FILE`]): none where it has no ESP
+        /// ([`atomos_boot_disk::esp::ID_FILE`]): none where it has no ESP
         /// of atomos's, a pool's member alone.
         record: bool,
         /// The machine its ESP's settings name, where they name one -- a
@@ -463,13 +463,16 @@ fn installation(
         Ok(volume) => volume,
         Err(error) => return unless_the_disk(error),
     };
-    let id = match volume.file(atomos_init::esp::ID_FILE, atomos_init::esp::ID_LONGEST) {
+    let id = match volume.file(
+        atomos_boot_disk::esp::ID_FILE,
+        atomos_boot_disk::esp::ID_LONGEST,
+    ) {
         Ok(id) => id,
         Err(error) => return unless_the_disk(error),
     };
     if id
         .as_deref()
-        .and_then(atomos_init::esp::machine_id)
+        .and_then(atomos_boot_disk::esp::machine_id)
         .is_none()
     {
         return Ok(Esp::Foreign);
@@ -482,7 +485,7 @@ fn installation(
         crate::install::SETTINGS_ON_THE_ESP,
         SETTINGS_LONGEST,
     )?;
-    let names = match volume.names(atomos_image::disk::BOOT_IMAGES) {
+    let names = match volume.names(atomos_boot_disk::esp::BOOT_IMAGES) {
         Ok(names) => names,
         Err(error) => the_disk_s(error).map(|()| Vec::new())?,
     };
@@ -547,7 +550,7 @@ fn versions(
 ) -> Result<Vec<String>, std::io::Error> {
     let mut found = Vec::new();
     for name in names.iter().filter(|name| uki_named(name)).take(UKIS_READ) {
-        let path = format!("{}/{name}", atomos_image::disk::BOOT_IMAGES);
+        let path = format!("{}/{name}", atomos_boot_disk::esp::BOOT_IMAGES);
         let uki = file(volume, &path, UKI_LONGEST)?;
         if let Some(admitted) =
             uki.and_then(|uki| atomos_image::admission::admitted(&uki, signers).ok())
@@ -576,8 +579,8 @@ pub(crate) mod tests {
     use std::os::unix::fs::FileExt as _;
     use std::path::Path;
 
-    use atomos_image::gpt::{Guid, Kind, Partition, Table};
-    use atomos_image::sector::Size;
+    use atomos_boot_disk::gpt::{Guid, Kind, Partition, Table};
+    use atomos_boot_disk::sector::Size;
     use atomos_image::signed_data::{Signatory, Vouching};
     use atomos_testkit::secure_boot::{ANOTHER, DbKey, PROJECT};
     use proptest::prelude::*;
@@ -600,13 +603,13 @@ pub(crate) mod tests {
         let mut stub = atomos_testkit::uki::stub();
         stub[260..264].copy_from_slice(&16u32.to_le_bytes());
         let release = atomos_testkit::uki::release_of(version);
-        let (mut uki, opened) = atomos_image::uki::open(
+        let (mut uki, opened) = atomos_boot_disk::uki::open(
             &stub,
-            &[atomos_image::uki::Payload {
-                section: atomos_image::uki::Section::OsRelease,
+            &[atomos_boot_disk::uki::Payload {
+                section: atomos_boot_disk::uki::Section::OsRelease,
                 data: release.as_bytes(),
             }],
-            atomos_image::uki::Section::Cmdline,
+            atomos_boot_disk::uki::Section::Cmdline,
             &[],
         )
         .expect("opened");
@@ -762,7 +765,7 @@ pub(crate) mod tests {
                         },
                     );
                 }
-                let table = atomos_image::gpt::write(&Table {
+                let table = atomos_boot_disk::gpt::write(&Table {
                     guid: *disk,
                     sector,
                     sectors: DISK / per,
@@ -1112,8 +1115,12 @@ pub(crate) mod tests {
                 disk: disk_of("box"),
             }
         };
-        let in_linux =
-            |name: &str, uki: Vec<u8>| (format!("{}/{name}", atomos_image::disk::BOOT_IMAGES), uki);
+        let in_linux = |name: &str, uki: Vec<u8>| {
+            (
+                format!("{}/{name}", atomos_boot_disk::esp::BOOT_IMAGES),
+                uki,
+            )
+        };
         let laid = esp(vec![
             in_linux("atomos_20261229t1000z+2-1.efi", uki_of(VERSION, &PROJECT)),
             in_linux(

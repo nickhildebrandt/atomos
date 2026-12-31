@@ -27,7 +27,7 @@ fn uki_of(path: &Path) -> Result<(Vec<u8>, String), Error> {
     let uki = atomos_image::read::image(path)
         .with_context(|| format!("reading the UKI out of {}", path.display()))?
         .uki;
-    let cmdline = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
+    let cmdline = atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::Cmdline)
         .with_context(|| format!("reading the command line of {}", path.display()))?;
     let cmdline = String::from_utf8_lossy(cmdline).into_owned();
     Ok((uki, cmdline))
@@ -148,8 +148,9 @@ impl Described {
     /// does not say how its system is held.
     pub(crate) fn slot(&self, path: &Path) -> Result<OwnedSystem, Error> {
         let (image, partition) = (self.image.read()?, self.verity.read()?);
-        let cmdline = atomos_image::uki::carried(&self.uki, atomos_image::uki::Section::Cmdline)
-            .with_context(|| format!("reading the command line of {}", path.display()))?;
+        let cmdline =
+            atomos_boot_disk::uki::carried(&self.uki, atomos_boot_disk::uki::Section::Cmdline)
+                .with_context(|| format!("reading the command line of {}", path.display()))?;
         let line = String::from_utf8_lossy(cmdline);
         let held = atomos_image::verity::named(as_given(&line), &partition).ok_or_else(|| {
             anyhow!(
@@ -179,8 +180,9 @@ impl Described {
 /// A UKI whose command line names no slot, or a record that names no
 /// version.
 pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
-    let cmdline = atomos_image::uki::carried(&built.uki, atomos_image::uki::Section::Cmdline)
-        .with_context(|| format!("reading the command line of {}", path.display()))?;
+    let cmdline =
+        atomos_boot_disk::uki::carried(&built.uki, atomos_boot_disk::uki::Section::Cmdline)
+            .with_context(|| format!("reading the command line of {}", path.display()))?;
     if atomos_image_names::parameter(
         &String::from_utf8_lossy(cmdline),
         atomos_image_names::ROOT_HASH,
@@ -206,7 +208,7 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use atomos_image::uki::Section;
+    use atomos_boot_disk::uki::Section;
 
     use super::{as_given, beside, described, read};
 

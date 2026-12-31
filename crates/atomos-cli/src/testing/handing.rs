@@ -419,10 +419,11 @@ pub(super) fn copied(
 
 /// The machine the image whose UKI is `uki` says it is: the `IMAGE_ID` of
 /// its signed `.osrel`, as the build wrote it, read by the one reader of an
-/// `os-release` ([`atomos_init::slot::field`]). None where it says none.
+/// `os-release` ([`atomos_boot_disk::slot::field`]). None where it says none.
 fn said_to_be(uki: &[u8]) -> Option<String> {
-    let release = atomos_image::uki::carried(uki, atomos_image::uki::Section::OsRelease).ok()?;
-    atomos_init::slot::field(std::str::from_utf8(release).ok()?, "IMAGE_ID").map(str::to_owned)
+    let release =
+        atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::OsRelease).ok()?;
+    atomos_boot_disk::slot::field(std::str::from_utf8(release).ok()?, "IMAGE_ID").map(str::to_owned)
 }
 
 /// [`copied`]'s vault, of an image whose vault opens `way`, which is
