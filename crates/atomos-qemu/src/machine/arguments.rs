@@ -12,7 +12,7 @@ use atomos_dbus::address::Address;
 use super::{
     Accelerator, BLOCK, Bus, CREDENTIALS_UNDER, Card, Credential, Disk, Display, End, Error,
     Format, Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Iommu, Machine,
-    Network, Place, Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
+    Network, Node, Place, Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -413,6 +413,12 @@ impl Disk {
                 ),
             })
         };
+        // A disk whose writes are kept has its format's node and its
+        // file's named, so that what is done to its writes later finds them
+        // (`crate::monitor::writes_failing`); one whose writes are thrown
+        // away has none named, as QEMU writes to an overlay above them that
+        // nothing names, and neither has a recorded one, whose format is
+        // beneath the recorder: the act is refused on both.
         let drive = match &self.written {
             Written::Discarded => {
                 let (format, file) = node("file.")?;
@@ -420,7 +426,11 @@ impl Disk {
             }
             Written::Kept => {
                 let (format, file) = node("file.")?;
-                format!("format={format},{file}")
+                format!(
+                    "format={format},node-name={},file.node-name={},{file}",
+                    Node::Format.of(index),
+                    Node::File.of(index)
+                )
             }
             Written::Recorded { log } => {
                 let (format, file) = node("file.file.")?;

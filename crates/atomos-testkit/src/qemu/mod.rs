@@ -39,6 +39,8 @@ mod appended;
 
 mod power_cut;
 
+mod failing;
+
 mod said;
 
 pub mod probe_data;

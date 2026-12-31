@@ -43,6 +43,18 @@ property read back as written but `acltype=posixacl`, which `zfs get`
 shows as `posix`; the claim held. And the machine's own pool, every write to its
 member failed, degraded rather than suspended, and the machine ran out of
 memory and started anew within five minutes, in either mode.
+**Amended 2026-12-31** (writefaultbound, roadmap M19.71): that was
+OpenZFS's own injector, `zinject`, whose write errors spare the probe
+OpenZFS sends a disk after a failed write. A disk that fails its writes
+itself -- every write, or about one in three, failed by the emulated disk
+outside the machine -- fails the probe too, and OpenZFS suspends the pool
+within two seconds, so that `failmode` decides; the kernel's memory stayed
+as it was and the machine up ("A pool of data whose disk fails its writes",
+below). A disk failing at bad sectors outside its labels answers the
+probe: the pool stays online, never suspended, and a block laid on a bad
+sector is written there again without end, its writers held; the
+kernel's memory stayed as it was there too, at the emulated disk's pace
+under `wait` (the same section; the writers are roadmap M19.81's).
 
 ## 1. Input and hardware
 
@@ -349,7 +361,187 @@ on, but the kernel kept what it had taken -- `SUnreclaim` 1.45 GB for the
 100 seconds after, as at the clearing. The growth ran at 5 to 17 MB a
 second. Not measured: a device that fails every write (`dm-error`), as
 the guest has no `dmsetup`; which of the allocations is the one kept;
-and the bound, which roadmap M19.71 and its brief take.
+and the bound, which roadmap M19.71 and its brief take. (Measured since,
+with the emulated disk's write errors in `dm-error`'s place: "A pool of
+data whose disk fails its writes", below.)
+
+### A pool of data whose disk fails its writes
+
+Asked again by roadmap M19.71 (writefaultbound), with the failing writes
+coming from outside the machine, as a disk's own do (the coordinator's
+rulings D-20261230-1000-3 and D-20261230-1133-6: the emulated disk's
+write errors take the place of `zinject` and of `dm-error`). The same
+test, `pools::what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured`
+(`acceptance::pooled_states::data_pool_failing_writes_measured`), makes the
+same pool `atomos-measured-data` on the same disk under the same writer,
+and samples each five seconds as before, now with the pool's last
+transaction group; then QEMU's `blkdebug` is put beneath the disk's raw
+format over QMP (`atomos_qemu::monitor::writes_failing`: `blockdev-add` of
+the failing node over the disk's file, `blockdev-reopen` of the format
+onto it), so that the disk answers its writes with `EIO` and its reads as
+before -- every write for four minutes on the machine's own timer, then,
+the disk given back and the pool cleared (`zpool clear`), about one write
+in three for four minutes (`Failing::OneIn(3)`: 84 of a cycle of 251
+places, spread by a fixed hash), then given back and cleared again and
+sampled for 90 seconds more. Ten seconds into each round the kernel's
+paired histograms count the allocations of 64 to 128 bytes and their
+frees by the allocating stack (`PINNED`). Runs: atomos-build8 (unit
+`atomos-writefaultbound-qemu-20261231T041227-2269136`, its second round
+one write in three by a cycle of three) and atomos-build7
+(`atomos-writefaultbound-qemu-20261231T045611-4120462`, the cycle of 251),
+each beside the claim of the same rounds, which held in both. The second
+run's samples, in kB, by round:
+
+```text
+samples  when                     MemAvailable     SUnreclaim     txg       pool
+1        before                   1588320          83452          9         ONLINE
+2-47     every write failing      1500976-1545236  84068-85460    42        SUSPENDED
+48-53    given back, cleared      1512704-1553568  85020-85104    56-256    ONLINE
+54-99    about one in three       1485944-1524632  85576-86008    274       SUSPENDED
+100-122  given back, cleared      1503092-1564132  85484-85872    293-1105  ONLINE
+```
+
+but for the tracer's own windows ten seconds into each round, samples 5-9
+and 56-59, where `SUnreclaim` rose to 237,884 kB and `MemAvailable` fell to
+1,331,244 kB and both came back once the triggers were taken away: the
+tracer's maps, by the histograms' own count 139,264 elements allocated by
+`tracing_map_init`, with `kmalloc-256` at 67 MB among the slab's three
+largest caches in those samples alone. The claim's runs, without the
+tracer, have no such window.
+
+and of the console, each round:
+
+```text
+[  114.065172] WARNING: Pool 'atomos-measured-data' has encountered an uncorrectable I/O failure and has been suspended.
+[  243.481703] INFO: task txg_sync:5322 blocked for more than 120 seconds.
+[  243.565301] INFO: task dd:5466 blocked for more than 120 seconds.
+[  354.379478] WARNING: Pool 'atomos-measured-data' was suspended and is being resumed. Failed I/O will be retried.
+[  386.872041] WARNING: Pool 'atomos-measured-data' has encountered an uncorrectable I/O failure and has been suspended.
+[  625.891541] WARNING: Pool 'atomos-measured-data' was suspended and is being resumed. Failed I/O will be retried.
+```
+
+`zed` was told of two failed probes (`probe_failure`), 328 data errors
+and 195 I/O errors in the two rounds. Every write failing, the pool was
+suspended within half a second of the disk's first failed write; one
+write in three, within two seconds. `failmode=wait` held the writer and OpenZFS's syncing
+thread (blocked more than 120 seconds, as `wait` means); root logged in
+during each round; outside the tracer's windows the kernel's
+unreclaimable slab stayed between 83,452 and 86,008 kB and `MemAvailable`
+above 1,485,944 kB of 1,980,348 kB; the boot that began was the boot that
+ended; no out-of-memory kill. Given back and cleared, the
+pool was online with no error counted on its disk, and the writer went
+on at once: from transaction group 274 to 1,105 in the two minutes after
+the second round.
+
+Its error log, which `zpool status -x` reads, listed the writes that had
+failed -- 94, 23, 108, 137 and 266 data errors in later runs -- as
+OpenZFS logs each failed logical write as a data error before it decides
+to send the write again (`zio_done`, `module/zfs/zio.c`, lines
+5809-5821); no data was lost by them: a scrub, which reads every block,
+found every block whole and left the log empty (`scrub repaired 0B ...
+with 0 errors`, `No known data errors`; atomos-build15,
+`atomos-writefaultbound-qemu-20261231T070337-3207355`, and atomos-build3,
+`atomos-writefaultbound-qemu-20261231T070530-3309910`). The clearing
+starts a resilver on a thread of OpenZFS's a moment later, which a scrub
+asked at once can meet and be refused by (`currently resilvering`, the
+second of these runs); the claim then waits for the resilver and asks
+the scrub again.
+
+The pool is suspended because OpenZFS probes a disk after a failed write
+(`vdev_probe`, `module/zfs/vdev.c`): it reads the pads of three of its
+labels and writes them back, and where none of the writes is taken, it
+marks the disk unwritable, posts `probe_failure` and asks for the disk to
+be faulted; as the disk holds the pool's only copy, it is degraded
+instead and the pool suspended (`spa_async_fault_vdev`,
+`module/zfs/spa.c`, lines 9795-9815 and 9913-9920). A disk that fails a
+share of its writes fails the probe as soon as the probe's three writes
+fail together. `zinject -e io -T write` spares the probe -- probe I/O
+matches only an injection of the type `probe` (`zio_match_iotype`,
+`module/zfs/zio_inject.c`, lines 390-392) -- and the labels' areas
+(lines 417-423): under it the probe passed, the disk stayed writable to
+OpenZFS, and each failed block was written again without end, under which
+the memory above filled. Which allocation that regime keeps is not pinned
+(below), so why it filled is not known: that it came of the injector's
+pace -- it fails a write in memory, without the round trip to a device,
+some 1,900 fault reports a second -- is a hypothesis, which the bad
+sectors' round below, the same writing again at a disk's pace with no
+growth, is consistent with but does not prove.
+
+The first run's second round failed one write in three by a cycle of
+three, which met the blocks OpenZFS sent again in step: the probe's write
+to label 1 failed 1,515 times and one block 1,124 times at the same
+place, the probe passed, and the pool was degraded, never suspended, its
+writer and `txg_sync` blocked -- each failed block written again without
+end, as under the injector, but at the pace of the emulated disk's
+answers: at least 17 failed writes a second, counted by the kernel's line
+of each (`zio pool=...`, which it may rate-limit). The kernel's
+unreclaimable slab stayed within 850 kB of where the round began (85,416
+kB; 86,268 kB at the most, the tracer's window left out) and was 85,912
+kB once cleared: written again without end at that pace, the blocks held
+the writers but no memory. Measured under `wait` alone, for four
+minutes. The cycle was then
+spread over 251 places (the second run), which a block sent again meets
+a few times running at most.
+
+Bad sectors, the probe passing (writefaultbound's fix round, the review's
+decision 1): a third round, after the second was given back and cleared,
+fails every write that touches one of 64 sectors 15 MiB apart from 16 MiB
+on (`Failing::Sectors`; up to 961 MiB of the disk's 1 GiB, past the
+pool's front labels and boot block and short of its back labels), for
+four minutes, the claim beside it with the same rounds. On atomos-build5
+(`atomos-writefaultbound-qemu-20261231T092451-3053401`) the pool stayed
+`ONLINE` through it -- never suspended and never degraded: no
+`probe_failure`, no change of state, as OpenZFS's probe writes to the
+labels alone -- while the kernel said 2,217 failed writes (`zio pool=...`, a
+line each, which it may rate-limit; `zed` was told of far fewer), one place
+(offset 912,261,120) 1,874 times: it laid a block on a bad sector,
+failed, freed the place (`zio_dva_unallocate`) and laid the block there
+again (`zio_reexecute`), without end. Its last transaction group went from
+85 to 162 in the round's first minute and stood there for the rest; the
+claim's machine stood at 69 for all four minutes, its writer held. A
+second run, on atomos-build15
+(`atomos-writefaultbound-qemu-20261231T100357-1201800`), went alike: online
+throughout, the last transaction group standing for all four minutes (88;
+the claim's machine 85), one place failing 2,558 times (the claim's 2,462). Outside
+the tracer's window `SUnreclaim` stayed between 86,212 and 86,924 kB and
+`MemAvailable` above 1,493,176 kB (the claim's machine: 85,688 to 85,888
+kB, above 1,495,640 kB); same boot, no out-of-memory kill. Given back and
+cleared, the transaction groups went on at once (the claim's machine: 69
+to 949 in 90 seconds), and a scrub found every block whole; the first
+scrub met the clearing's resilver and was refused, the second ran. The
+tracer's window in this round shows what each failed write costs while
+it is reported -- `zed`'s forks (`anon_vma_clone`, 8,988), OpenZFS's
+events and reports (`zfs_zevent_next`, 7,535; `zfs_ereport_start`,
+3,825), the re-executed writes' maps (`vdev_mirror_map_init`, 1,859) --
+none of which the samples show growing. Measured at the emulated disk's
+pace (some 8 failed writes a second at the place failing most) and under
+`wait` alone; a disk failing faster, and `continue`, which OpenZFS's
+source never asks here (`zio_done` sends a failed allocating write again
+whatever the `failmode`), are not measured: roadmap M19.81.
+
+Pinning (item 1 of M19.71's brief): nothing grew, so nothing was held to
+pin. The paired histograms (`PINNED`) were made sharper over the runs --
+the first two filled their map of addresses with the tracer's own
+allocations (131,072 entries, 21,264 and 37,176 dropped); a third run,
+on atomos-build12 (`atomos-writefaultbound-qemu-20261231T054655-3854223`),
+left the script's own allocations out and counted two seconds, and
+dropped none; the same form, run again on atomos-build3, filled one map
+of addresses in its first window (132,096 allocations, 17,677 dropped),
+so its counts are a sample, not a census. A form attached paused and
+counted between `cont` and `pause` counted next to nothing and could not
+be taken away after (atomos-build7,
+`atomos-writefaultbound-qemu-20261231T062711-1280275`), and was given up.
+What they show allocated and not freed within the two
+seconds, ten seconds into each round, is what waits on the suspended
+pool and what passes: the memory maps of the processes `zed` forks
+(`anon_vma_clone`, `anon_vma_fork`, 389 and 259), the holds of the
+writer's transactions waiting for the pool (`dmu_tx_hold_*` from
+`zfs_putpage`, 329 each), the headers of the buffers of writes queued
+(`abd_alloc_struct_impl`, some 50), and `zpool`'s own requests'
+name-value lists (`spa_get_stats`, 47) -- a few thousand objects of 64 to
+128 bytes in all, none of which the samples show growing. Which
+allocation `zinject`'s regime keeps stays unpinned: pinning it needs the
+injector, which the rulings above took out of this measurement.
 
 ### `/dev/zfs` narrowed to 0660
 
@@ -427,7 +619,24 @@ on the machine), and (e) a file service's names (none runs there).
   within four minutes, once starting anew. That is Q-499 broken by one
   disk. No tunable of OpenZFS's bounds the re-execution; the bound, and
   which allocation is kept, are roadmap M19.71, and the table says so on
-  each row.
+  each row. **Amended 2026-12-31** (writefaultbound, M19.71): that was
+  `zinject`'s, which spares OpenZFS's probe of the disk. A disk failing
+  its writes itself -- every write, or about one in three -- fails the
+  probe too, and OpenZFS suspends the pool within two seconds, so that
+  `failmode` decides: for a disk whose failing writes the probe meets, the
+  bound is OpenZFS's own, and no tunable and no change of OpenZFS's is
+  needed. The kernel's memory stayed as it was and
+  the machine up through four minutes of each, the pool online, every
+  block whole by a scrub and its writer on once the disk was whole and
+  the pool cleared; the QEMU test
+  `pools::a_disk_of_a_pool_that_fails_its_writes_never_takes_its_machine_down`
+  holds it. Blocks failing again and again with the probe passing -- a
+  disk whose bad places are not its labels' -- held the writers, the pool
+  online and never suspended (degraded under the first run's cycle of
+  three), but no memory, at the emulated disk's pace and under `wait`
+  alone, four minutes, the claim's third round holding it; what the
+  injector's regime kept is not pinned, and the writers held, under
+  `continue` too, are roadmap M19.81's.
 - **`normalization=formD` on a person's files** (the owner's
   D-20261224-0145, -0146, and the coordinator's ruling 2 (a) of
   2026-12-29). It refuses every name that is no UTF-8; every ZIP
