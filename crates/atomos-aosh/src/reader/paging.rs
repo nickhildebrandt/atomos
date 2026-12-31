@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
 //! concern, its items documented and its tests added.
 //!
@@ -125,7 +125,7 @@ mod tests {
     use atomos_aosh_wcstringutil::StringFuzzyMatch;
 
     use super::super::tests::{line_and_cursor, with_cursor_marked, with_reader};
-    use super::super::{EditableLineTag, Reader, SelectionData};
+    use super::super::{EditableLineTag, Reader, ReaderData, SelectionData};
     use crate::complete::{CompleteFlags, Completion};
     use crate::pager::SelectionMotion;
     use crate::prelude::*;
@@ -156,7 +156,7 @@ mod tests {
                 .collect();
             reader.pager.set_term_size(&Termsize::defaults());
             reader.pager.set_completions(&completions, true);
-            reader.data.current_page_rendering = reader.pager.render();
+            reader.current_page_rendering = reader.pager.render();
             body(reader)
         })
     }
@@ -165,7 +165,7 @@ mod tests {
     /// line where `force`), and renders the pager anew, as painting does.
     fn moved(reader: &mut Reader<'_>, motion: SelectionMotion, force: bool) -> String {
         reader.select_completion_in_direction(motion, force);
-        let data = &mut *reader.data;
+        let data: &mut ReaderData = reader;
         data.pager
             .update_rendering(&mut data.current_page_rendering);
         with_cursor_marked(reader)
@@ -200,7 +200,7 @@ mod tests {
             assert!(reader.selection_is_at_top());
             for (index, at_top) in [(0, true), (1, false), (5, false), (18, false)] {
                 reader.pager.selected_completion_index = Some(index);
-                let data = &mut *reader.data;
+                let data: &mut ReaderData = reader;
                 data.pager
                     .update_rendering(&mut data.current_page_rendering);
                 assert_eq!(reader.selection_is_at_top(), at_top, "index {index}");
@@ -228,7 +228,7 @@ mod tests {
         with_reader("abc^", |reader| {
             assert_eq!(reader.get_selection(), None);
             for (start, stop, expected) in [(0, 2, Some(0..2)), (1, 9, Some(1..3)), (2, 2, None)] {
-                reader.data.selection = Some(SelectionData {
+                reader.selection = Some(SelectionData {
                     begin: start,
                     start,
                     stop,

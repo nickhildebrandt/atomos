@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; the abbreviation expansion
 //! split from the reader, without `unwrap`, and tested.
 //!
@@ -216,13 +216,15 @@ impl Reader<'_> {
     /// This may change the command line but does NOT repaint it, to allow the caller to coalesce
     /// repaints. Returns true if an abbreviation was expanded.
     pub(super) fn expand_abbreviation_at_cursor(&mut self, cursor_backtrack: usize) -> bool {
-        let (elt, el) = self.data.active_edit_line();
+        let (elt, el) = self.active_edit_line();
         if self.conf.expand_abbrev_ok && elt == EditableLineTag::Commandline {
             // Try expanding abbreviations.
             let cursor_pos = el.position().saturating_sub(cursor_backtrack);
-            if let Some(replacement) =
-                reader_expand_abbreviation_at_cursor(el.text(), cursor_pos, self.parser)
-            {
+            // An abbreviation's function runs fish script, which reaches the reader.
+            let text = el.text().to_owned();
+            if let Some(replacement) = self.with_parser(|parser| {
+                reader_expand_abbreviation_at_cursor(&text, cursor_pos, parser)
+            }) {
                 self.push_edit(elt, Edit::new(replacement.range.into(), replacement.text));
                 self.update_buff_pos(elt, replacement.cursor);
                 return true;
@@ -289,8 +291,7 @@ mod tests {
         with_reader(before, |reader| {
             if !script.is_empty() {
                 reader
-                    .parser
-                    .eval(&WString::from_str(script), &IoChain::new());
+                    .with_parser(|parser| parser.eval(&WString::from_str(script), &IoChain::new()));
             }
             with_abbrs_mut(|set| {
                 set.clear();
@@ -398,10 +399,10 @@ mod tests {
             );
         }
         with_reader("^", |reader| {
-            reader.parser.eval(
+            reader.with_parser(|parser| parser.eval(
                 L!("functions -e abbreviation_test_vim abbreviation_test_lines abbreviation_test_fails"),
                 &IoChain::new(),
-            );
+            ));
         });
     }
 
@@ -431,9 +432,9 @@ mod tests {
         assert_eq!(logged, quiet);
         assert_eq!(quiet[1], ("expanded fn ^".to_owned(), true));
         with_reader("^", |reader| {
-            reader
-                .parser
-                .eval(L!("functions -e abbreviation_test_echo"), &IoChain::new());
+            reader.with_parser(|parser| {
+                parser.eval(L!("functions -e abbreviation_test_echo"), &IoChain::new())
+            });
         });
     }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
 //! concern, its event handling split by kind, its raw calls safe and its tests
 //! added.
@@ -37,8 +37,7 @@ use super::{
     ReadlineLoopState,
     completion::{is_backslashed, replace_line_at_cursor},
     prompt::reader_write_title,
-    reader_data_stack, reader_received_exit_signal, reader_schedule_prompt_repaint,
-    reader_update_termsize,
+    reader_data_stack, reader_received_exit_signal,
     rendering::reader_save_screen_state,
     signal_safe_reader_set_exit_signal,
     terminal_modes::{set_shell_modes, term_donate, term_steal},
@@ -99,13 +98,15 @@ impl Reader<'_> {
         old_modes: Option<Termios>,
         nchars: Option<NonZeroUsize>,
     ) -> Option<WString> {
+        // The handoff tells the reader it wrote, through the stack: each change of the
+        // protocols runs lent.
         let mut tty = TtyHandoff::new(reader_save_screen_state);
 
         self.rls = Some(ReadlineLoopState::new());
 
         // Suppress fish_trace during executing key bindings.
         // This is simply to reduce noise.
-        let _restore = self.parser.push_scope(|s| s.suppress_fish_trace = true);
+        let _restore = self.parser().push_scope(|s| s.suppress_fish_trace = true);
 
         // If nchars_or_0 is positive, then that's the maximum number of chars. Otherwise keep it at
         // SIZE_MAX.
@@ -130,7 +131,8 @@ impl Reader<'_> {
         self.first_prompt = false;
 
         if !self.conf.event.is_empty() {
-            event::fire_generic(self.parser, self.conf.event.to_owned(), vec![]);
+            let name = self.conf.event.to_owned();
+            self.with_parser(|parser| event::fire_generic(parser, name, vec![]));
         }
         self.exec_prompt(true, false);
 
@@ -148,14 +150,14 @@ impl Reader<'_> {
                 });
             }
             // Enable tty protocols while we read input.
-            tty.enable_tty_protocols();
+            self.lend(|| tty.enable_tty_protocols());
             if self.handle_char_event(None).is_break() {
                 break;
             }
         }
 
         // Disable tty protocols now that we're going to execute a command.
-        tty.disable_tty_protocols();
+        self.lend(|| tty.disable_tty_protocols());
 
         self.present_line_for_execution();
         self.restore_terminal_after_reading(old_modes);
@@ -164,6 +166,7 @@ impl Reader<'_> {
             .finished
             .then(|| self.command_line.text().to_owned());
         self.rls = None;
+        self.lend(move || drop(tty));
         result
     }
 
@@ -229,13 +232,17 @@ impl Reader<'_> {
     /// keeping the last statuses as they were, so that a binding does not
     /// change `$status`.
     pub(super) fn eval_bind_cmd(&mut self, cmd: &wstr) {
-        let last_statuses = self.parser.vars().last_statuses();
+        let last_statuses = self.parser().vars().last_statuses();
         // Disable TTY protocols while we run a bind command, because it may call out.
         let mut scoped_tty = TtyHandoff::new(reader_save_screen_state);
-        scoped_tty.disable_tty_protocols();
-
-        self.parser.eval(cmd, &IoChain::new());
-        self.parser.set_last_statuses(last_statuses);
+        // The command, and the handoff that tells the reader it wrote, reach the reader through
+        // the stack: they run lent.
+        self.with_parser(|parser| {
+            scoped_tty.disable_tty_protocols();
+            parser.eval(cmd, &IoChain::new());
+            parser.set_last_statuses(last_statuses);
+            drop(scoped_tty);
+        });
     }
 
     /// Run a sequence of commands from an input binding.
@@ -333,7 +340,7 @@ impl Reader<'_> {
             self.rls_mut().completion_action = None;
         }
         // Perhaps update the termsize. This is cheap if it has not changed.
-        reader_update_termsize(self.parser);
+        self.update_termsize();
 
         // Repaint as needed.
         self.colour_suggest_repaint_now();
@@ -347,8 +354,9 @@ impl Reader<'_> {
         let event_needing_handling = injected_event.or_else(|| self.read_event_needing_handling());
 
         // If we ran `exit` anywhere, exit.
-        self.exit_loop_requested |= self.parser.libdata().exit_current_script;
-        self.parser.libdata_mut().exit_current_script = false;
+        let exit_current_script = self
+            .with_parser(|parser| std::mem::take(&mut parser.libdata_mut().exit_current_script));
+        self.exit_loop_requested |= exit_current_script;
         if self.exit_loop_requested {
             return ControlFlow::Continue(());
         }
@@ -467,11 +475,15 @@ impl Reader<'_> {
             Eof => signal_safe_reader_set_exit_signal(libc::SIGHUP),
             CheckExit => (),
             FocusIn => {
-                event::fire_generic(self.parser, L!("fish_focus_in").to_owned(), vec![]);
+                self.with_parser(|parser| {
+                    event::fire_generic(parser, L!("fish_focus_in").to_owned(), vec![]);
+                });
                 self.save_screen_state();
             }
             FocusOut => {
-                event::fire_generic(self.parser, L!("fish_focus_out").to_owned(), vec![]);
+                self.with_parser(|parser| {
+                    event::fire_generic(parser, L!("fish_focus_out").to_owned(), vec![]);
+                });
                 self.save_screen_state();
             }
             MouseLeft(position) => {
@@ -553,7 +565,7 @@ impl Reader<'_> {
                 if let Some(background_colour_query) = query.background_colour
                     && let Some(background_colour) = &background_colour_query.result
                 {
-                    self.parser.set_colour_theme(Some(background_colour));
+                    self.with_parser(|parser| parser.set_colour_theme(Some(background_colour)));
                 }
                 self.blocking_query_mut()
             }
@@ -611,7 +623,7 @@ impl Reader<'_> {
         // using a backslash, insert a newline.
         // If the user hits return while navigating the pager, it only clears the pager.
         if self.is_navigating_pager_contents() {
-            let search_field = &self.data.pager.search_field_line;
+            let search_field = &self.pager.search_field_line;
             if self.history_pager.is_some() && self.pager.selected_completion_index.is_none() {
                 let range = 0..self.command_line.len();
                 let offset_from_end = search_field.len() - search_field.position();
@@ -625,7 +637,7 @@ impl Reader<'_> {
                 self.command_line.set_position(cursor - offset_from_end);
             } else if self
                 .pager
-                .selected_completion(&self.data.current_page_rendering)
+                .selected_completion(&self.current_page_rendering)
                 .is_none()
             {
                 let failed_search = search_field.text().to_owned();
@@ -702,14 +714,12 @@ impl Reader<'_> {
     pub(super) fn expand_for_execute(&mut self) -> Result<(), ParseIssue> {
         // Expand abbreviations at the cursor.
         // The first expansion is "user visible" and enters into history.
-        let el = &self.command_line;
-
         let mut test_res = Ok(());
 
         // Syntax check before expanding abbreviations. We could consider relaxing this: a string may be
         // syntactically invalid but become valid after expanding abbreviations.
         if self.conf.syntax_check_ok {
-            test_res = reader_shell_test(self.parser, el.text());
+            test_res = self.shell_test();
             if test_res.is_err_and(|issue| issue.error) {
                 return test_res;
             }
@@ -721,11 +731,20 @@ impl Reader<'_> {
             // Trigger syntax highlighting as we are likely about to execute this command.
             self.super_highlight_me_plenty();
             if self.conf.syntax_check_ok {
-                let el = &self.command_line;
-                test_res = reader_shell_test(self.parser, el.text());
+                test_res = self.shell_test();
             }
         }
         test_res
+    }
+
+    /// The syntax check of the command line (`reader_shell_test`), the prompt repainted where it
+    /// found an error, which it printed.
+    fn shell_test(&mut self) -> Result<(), ParseIssue> {
+        let result = reader_shell_test(self.parser(), self.command_line.text());
+        if result.is_err_and(|issue| issue.error) {
+            self.schedule_prompt_repaint();
+        }
+        result
     }
 }
 
@@ -1002,7 +1021,6 @@ pub(super) fn reader_shell_test(parser: &Parser, bstr: &wstr) -> Result<(), Pars
             error_desc.push('\n');
         }
         eprintf!("\n%s", error_desc);
-        reader_schedule_prompt_repaint();
     }
     res
 }
@@ -1034,17 +1052,19 @@ impl Reader<'_> {
     /// saved in the history: as `fish_should_add_to_history` answers where it
     /// is defined, else unless it starts with a space.
     pub(super) fn should_add_to_history(&mut self, text: &wstr) -> bool {
-        let parser = &mut *self.parser;
-        if !function::exists(L!("fish_should_add_to_history"), parser) {
-            // The historical behaviour: if the command starts with a space we don't save it.
-            return text.as_char_slice()[0] != ' ';
-        }
+        // The function runs fish script, which reaches the reader.
+        self.with_parser(|parser| {
+            if !function::exists(L!("fish_should_add_to_history"), parser) {
+                // The historical behaviour: if the command starts with a space we don't save it.
+                return text.as_char_slice()[0] != ' ';
+            }
 
-        let mut cmd: WString = L!("fish_should_add_to_history ").into();
-        cmd.push_utfstr(&escape(text));
-        let _not_interactive = parser.push_scope(|s| s.is_interactive = false);
+            let mut cmd: WString = L!("fish_should_add_to_history ").into();
+            cmd.push_utfstr(&escape(text));
+            let _not_interactive = parser.push_scope(|s| s.is_interactive = false);
 
-        exec_subshell(&cmd, parser, None, /*apply_exit_status=*/ false).is_ok()
+            exec_subshell(&cmd, parser, None, /*apply_exit_status=*/ false).is_ok()
+        })
     }
 
     /// Adds the current command line's contents to the history.
@@ -1080,7 +1100,7 @@ impl Reader<'_> {
             PersistenceMode::Disk
         };
         self.history
-            .add_pending_with_file_detection(&text, &self.parser.variables, mode);
+            .add_pending_with_file_detection(&text, &self.parser().variables, mode);
     }
 
     /// Checks whether there are background jobs the user has not been warned
@@ -1097,12 +1117,12 @@ impl Reader<'_> {
             return false;
         }
         // Do we have background jobs?
-        let bg_jobs = jobs_requiring_warning_on_exit(self.parser);
+        let bg_jobs = jobs_requiring_warning_on_exit(self.parser());
         if bg_jobs.is_empty() {
             return false;
         }
-        // Print the warning!
-        print_exit_warning_for_jobs(&bg_jobs);
+        // Print the warning! It asks the reader for a repaint through the stack.
+        self.lend(|| print_exit_warning_for_jobs(&bg_jobs));
         self.did_warn_for_bg_jobs = true;
         true
     }
@@ -1145,9 +1165,11 @@ mod tests {
     /// at `^`), with no title written and no terminal query sent.
     fn with_quiet_reader<R>(before: &str, body: impl FnOnce(&mut Reader<'_>) -> R) -> R {
         with_reader(before, |reader| {
-            quiet_terminal(reader.parser);
+            reader.with_parser(quiet_terminal);
             let result = body(reader);
-            erase_functions(reader.parser, "fish_title");
+            reader.with_parser(|parser| {
+                erase_functions(parser, "fish_title");
+            });
             result
         })
     }
@@ -1242,7 +1264,7 @@ mod tests {
         /// the line after it and whether the read finished.
         fn executed(before: &str) -> (String, bool) {
             with_reader(before, |reader| {
-                reader.data.conf.syntax_check_ok = true;
+                reader.conf.syntax_check_ok = true;
                 reader.handle_readline_command(ReadlineCmd::Execute);
                 (with_cursor_marked(reader), reader.rls().finished)
             })
@@ -1289,7 +1311,7 @@ mod tests {
         fn executed_line_is_added_to_the_history() {
             let newest = |before: &str, silent: bool| {
                 with_reader(before, |reader| {
-                    reader.data.conf.in_silent_mode = silent;
+                    reader.conf.in_silent_mode = silent;
                     reader.history.clear();
                     reader.handle_readline_command(ReadlineCmd::Execute);
                     reader.history.resolve_pending();
@@ -1307,11 +1329,13 @@ mod tests {
             assert_eq!(newest("echo secret^", true), None);
             assert_eq!(newest("  ^", false), None);
             let private = with_reader("echo private^", |reader| {
-                reader.parser.set_one(
-                    L!("fish_private_mode"),
-                    crate::parser::ParserEnvSetMode::new(crate::env::EnvMode::LOCAL),
-                    L!("1").to_owned(),
-                );
+                reader.with_parser(|parser| {
+                    parser.set_one(
+                        L!("fish_private_mode"),
+                        crate::parser::ParserEnvSetMode::new(crate::env::EnvMode::LOCAL),
+                        L!("1").to_owned(),
+                    )
+                });
                 reader.history.clear();
                 reader.handle_readline_command(ReadlineCmd::Execute);
                 reader.history.resolve_pending();
@@ -1331,12 +1355,14 @@ mod tests {
             with_reader("^", |reader| {
                 assert!(!reader.should_add_to_history(L!(" echo hidden")));
                 assert!(reader.should_add_to_history(L!("echo shown")));
-                reader.parser.eval(
+                reader.with_parser(|parser| {
+                    parser.eval(
                     L!(
                         "function fish_should_add_to_history; string match -q 'keep*' -- $argv; end"
                     ),
                     &crate::io::IoChain::new(),
-                );
+                )
+                });
                 reader.history.clear();
                 for line in [" echo hidden", "echo next"] {
                     reader.set_command_line_and_position(
@@ -1352,10 +1378,12 @@ mod tests {
                 assert_eq!(kept, [L!("echo next").to_owned()]);
                 assert!(reader.should_add_to_history(L!("keep this")));
                 assert!(!reader.should_add_to_history(L!("drop this")));
-                super::super::super::tests::erase_functions(
-                    reader.parser,
-                    "fish_should_add_to_history",
-                );
+                reader.with_parser(|parser| {
+                    super::super::super::tests::erase_functions(
+                        parser,
+                        "fish_should_add_to_history",
+                    );
+                });
                 reader.import_history_if_necessary();
             });
         }
@@ -1367,10 +1395,10 @@ mod tests {
         #[test]
         fn syntax_check_tells_complete_incomplete_and_wrong_lines_apart() {
             with_reader("^", |reader| {
-                assert_eq!(reader_shell_test(reader.parser, L!("echo hi")), Ok(()));
-                let incomplete = reader_shell_test(reader.parser, L!("begin")).unwrap_err();
+                assert_eq!(reader_shell_test(reader.parser(), L!("echo hi")), Ok(()));
+                let incomplete = reader_shell_test(reader.parser(), L!("begin")).unwrap_err();
                 assert!(incomplete.incomplete && !incomplete.error);
-                let wrong = reader_shell_test(reader.parser, L!("echo )")).unwrap_err();
+                let wrong = reader_shell_test(reader.parser(), L!("echo )")).unwrap_err();
                 assert!(wrong.error);
             });
         }
@@ -1384,8 +1412,8 @@ mod tests {
             let name = L!("aoshreadtestabbr");
             for syntax_check in [true, false] {
                 with_reader("aoshreadtestabbr^", |reader| {
-                    reader.data.conf.expand_abbrev_ok = true;
-                    reader.data.conf.syntax_check_ok = syntax_check;
+                    reader.conf.expand_abbrev_ok = true;
+                    reader.conf.syntax_check_ok = syntax_check;
                     with_abbrs_mut(|abbreviations| {
                         abbreviations.add(Abbreviation::new(
                             name.to_owned(),
@@ -1411,7 +1439,7 @@ mod tests {
         #[test]
         fn execute_in_the_history_pager_takes_the_search_text() {
             with_reader("old^", |reader| {
-                reader.data.history_pager = Some(0..0);
+                reader.history_pager = Some(0..0);
                 reader.pager.search_field_line.push_edit(
                     crate::editable_line::Edit::new(0..0, "needle".into()),
                     false,
@@ -1475,9 +1503,9 @@ mod tests {
         #[test]
         fn read_ended_by_execute_gives_back_the_line() {
             with_quiet_reader("echo hi^", |reader| {
-                reader.data.conf.event = L!("aosh_read_test_event");
-                reader.data.conf.transient_prompt = true;
-                reader.data.conf.read_prompt_str_is_empty = true;
+                reader.conf.event = L!("aosh_read_test_event");
+                reader.conf.transient_prompt = true;
+                reader.conf.read_prompt_str_is_empty = true;
                 reader
                     .input_data
                     .queue_char(readline_event(ReadlineCmd::BeginningOfLine));
@@ -1499,7 +1527,8 @@ mod tests {
             with_quiet_reader("ab^", |reader| {
                 let line = reader.readline(None, NonZeroUsize::new(2));
                 assert_eq!(line, Some(L!("ab").to_owned()));
-                let line = reader_readline(reader.parser, None, NonZeroUsize::new(1));
+                let line = reader
+                    .with_parser(|parser| reader_readline(parser, None, NonZeroUsize::new(1)));
                 assert_eq!(line, Some(L!("ab").to_owned()));
             });
         }
@@ -1517,23 +1546,23 @@ mod tests {
                 let mut modes = before.clone();
                 term_fix_shell_modes(&mut modes);
                 let former_shell_modes = std::mem::replace(&mut *shell_modes(), modes.clone());
-                reader.data.conf.inputfd = terminal.as_raw_fd();
+                reader.conf.inputfd = terminal.as_raw_fd();
                 let former = set_shell_modes_temporarily(terminal.as_raw_fd());
                 let during = tcgetattr(terminal.as_fd()).unwrap();
-                reader.data.exit_loop_requested = true;
+                reader.exit_loop_requested = true;
                 let line = reader.readline(former.clone(), None);
                 let after = tcgetattr(terminal.as_fd()).unwrap();
-                reader.data.conf.inputfd = -1;
-                reader.data.exit_loop_requested = true;
+                reader.conf.inputfd = -1;
+                reader.exit_loop_requested = true;
                 reader
                     .pager
                     .set_completions(&[Completion::from_completion("x".into())], true);
                 let unrestorable = reader.readline(former, None);
                 assert!(reader.pager.is_empty());
-                reader.data.conf.inputfd = 0;
-                reader.data.exit_loop_requested = true;
+                reader.conf.inputfd = 0;
+                reader.exit_loop_requested = true;
                 let from_standard_input = reader.readline(None, None);
-                reader.data.conf.inputfd = -1;
+                reader.conf.inputfd = -1;
                 assert_eq!(from_standard_input, None);
                 *shell_modes() = former_shell_modes;
                 assert!(
@@ -1558,13 +1587,13 @@ mod tests {
             with_quiet_reader("ab^c", |reader| {
                 assert!(!check_exit_loop_maybe_warning(None));
                 assert!(!check_exit_loop_maybe_warning(Some(&mut *reader)));
-                reader.parser.libdata_mut().exit_current_script = true;
+                reader.with_parser(|parser| parser.libdata_mut().exit_current_script = true);
                 let flow =
                     reader.handle_char_event(Some(readline_event(ReadlineCmd::BeginningOfLine)));
                 assert!(flow.is_continue());
                 assert_eq!(with_cursor_marked(reader), "ab^c");
                 assert!(reader.exit_loop_requested);
-                assert!(!reader.parser.libdata().exit_current_script);
+                assert!(!reader.parser().libdata().exit_current_script);
                 assert!(check_exit_loop_maybe_warning(Some(&mut *reader)));
                 reader.did_warn_for_bg_jobs = true;
                 assert!(!reader.try_warn_on_background_jobs());
@@ -1596,9 +1625,9 @@ mod tests {
                 _ = reader.handle_char_event(Some(readline_event(ReadlineCmd::BeginningOfLine)));
                 assert_eq!(reader.rls().yank_len, 2);
                 assert_eq!(reader.rls().last_cmd, Some(ReadlineCmd::BeginningOfLine));
-                reader.data.conf.inputfd = 0;
+                reader.conf.inputfd = 0;
                 reader.colour_suggest_repaint_now();
-                reader.data.conf.inputfd = -1;
+                reader.conf.inputfd = -1;
                 assert!(!reader.force_exec_prompt_and_repaint);
             });
         }
@@ -1783,11 +1812,11 @@ mod tests {
                         result: Some(position),
                     }),
                 }));
-                assert!(reader.input_data.blocking_query == answered);
+                assert_eq!(reader.input_data.blocking_query, answered);
                 reader.handle_query_result(response(QueryResponse::PrimaryDeviceAttribute));
                 assert!(reader.input_data.blocking_query.is_none());
                 let theme = reader
-                    .parser
+                    .parser()
                     .vars()
                     .get(L!("fish_terminal_color_theme"))
                     .map(|variable| variable.as_string());
@@ -1808,9 +1837,9 @@ mod tests {
                 reader.handle_query_result(response(QueryResponse::CursorPosition(position)));
                 reader.handle_query_result(response(QueryResponse::PrimaryDeviceAttribute));
                 assert!(reader.input_data.blocking_query.is_none());
-                reader
-                    .parser
-                    .eval(L!("set -e -g fish_terminal_color_theme"), &IoChain::new());
+                reader.with_parser(|parser| {
+                    parser.eval(L!("set -e -g fish_terminal_color_theme"), &IoChain::new())
+                });
             });
         }
 
@@ -1878,16 +1907,21 @@ mod tests {
         #[test]
         fn exit_with_a_background_job_warns_once_then_exits() {
             with_reader("^", |reader| {
-                reader.parser.eval(L!("/bin/sleep 30 &"), &IoChain::new());
+                reader.with_parser(|parser| parser.eval(L!("/bin/sleep 30 &"), &IoChain::new()));
                 let pids: Vec<_> = reader
-                    .parser
+                    .parser()
                     .jobs()
                     .iter()
                     .flat_map(|job| job.external_procs().filter_map(crate::proc::Process::pid))
                     .collect();
                 reader.exit_loop_requested = true;
+                reader.force_exec_prompt_and_repaint = false;
                 let first = check_exit_loop_maybe_warning(Some(&mut *reader));
-                let after_first = (reader.exit_loop_requested, reader.did_warn_for_bg_jobs);
+                let after_first = (
+                    reader.exit_loop_requested,
+                    reader.did_warn_for_bg_jobs,
+                    reader.force_exec_prompt_and_repaint,
+                );
                 reader.exit_loop_requested = true;
                 let second = check_exit_loop_maybe_warning(Some(&mut *reader));
                 // The child is waited for but not reaped, so that its number
@@ -1906,17 +1940,38 @@ mod tests {
                 reader.select_interrupted();
                 assert_eq!(pids.len(), 1);
                 assert!(!first);
-                assert_eq!(after_first, (false, true));
+                // The warning repaints the prompt below it.
+                assert_eq!(after_first, (false, true, true));
                 assert!(second);
             });
         }
     }
 
     mod bindings {
-        use super::super::super::tests::with_reader;
+        use std::sync::mpsc::channel;
+        use std::thread::spawn;
+
+        use nix::sys::termios::{SetArg, cfmakeraw, tcgetattr, tcsetattr};
+        use nix::unistd::{ttyname, write};
+
+        use super::super::super::terminal_modes::term_fix_shell_modes;
+        use super::super::super::tests::{pseudo_terminal, with_cursor_marked, with_reader};
+        use super::super::super::{Refusal, current_reader_data, reader_data_stack};
+        use super::with_quiet_reader;
+        use crate::common::shell_modes;
+        use crate::env::EnvMode;
         use crate::env::Environment as _;
+        use crate::env_dispatch::{
+            VarChangeMilieu, env_dispatch_var_change, handle_fish_cursor_selection_mode_change,
+        };
+        use crate::input::init_input;
         use crate::io::IoChain;
+        use crate::parser::ParserEnvSetMode;
         use crate::prelude::*;
+        use crate::reader::{
+            CursorSelectionMode, reader_exit_signal, signal_safe_reader_set_exit_signal,
+        };
+        use crate::timeout::Timeout;
 
         /// Verifies: REQ-SHELL-396. Technique: partition. Oracle: invariant.
         ///
@@ -1924,15 +1979,141 @@ mod tests {
         #[test]
         fn binding_command_keeps_the_last_status() {
             with_reader("^", |reader| {
-                reader.parser.eval(L!("false"), &IoChain::new());
-                assert_eq!(reader.parser.last_status(), 1);
+                reader.with_parser(|parser| parser.eval(L!("false"), &IoChain::new()));
+                assert_eq!(reader.parser().last_status(), 1);
                 reader.eval_bind_cmd(L!("set -g aosh_bound_ran yes; true"));
-                assert_eq!(reader.parser.last_status(), 1);
-                let ran = reader.parser.vars().get(L!("aosh_bound_ran"));
+                assert_eq!(reader.parser().last_status(), 1);
+                let ran = reader.parser().vars().get(L!("aosh_bound_ran"));
                 assert!(ran.is_some());
+                reader.with_parser(|parser| {
+                    parser.eval(L!("set -e -g aosh_bound_ran"), &IoChain::new())
+                });
+            });
+        }
+
+        /// Verifies: REQ-SHELL-394, REQ-SHELL-469. Technique: scenario. Oracle: specification
+        /// (`doc_src/cmds/commandline.rst`).
+        ///
+        /// `commandline` in a binding's command acts on the line the reader
+        /// reads: it prints it, inserts at the cursor (`-i`), replaces it
+        /// (`-r`), moves the cursor (`-C`) and runs a readline command (`-f`).
+        #[test]
+        fn commandline_in_a_binding_acts_on_the_reading_line() {
+            with_reader("ab^c", |reader| {
+                // A binding runs in an interactive Shell; `commandline` refuses outside one.
+                reader.with_parser(|parser| parser.interactive_initialised = true);
+                reader.eval_bind_cmd(L!("set -g aosh_seen (commandline); commandline -i X"));
+                assert_eq!(with_cursor_marked(reader), "abX^c");
+                let seen = reader
+                    .parser()
+                    .vars()
+                    .get(L!("aosh_seen"))
+                    .map(|variable| variable.as_string());
+                assert_eq!(seen, Some(L!("abc").to_owned()));
+                reader.eval_bind_cmd(L!("commandline -r 'hello world'; commandline -C 5"));
+                assert_eq!(with_cursor_marked(reader), "hello^ world");
+                reader.eval_bind_cmd(L!("commandline -f end-of-line"));
+                assert_eq!(with_cursor_marked(reader), "hello world^");
                 reader
-                    .parser
-                    .eval(L!("set -e -g aosh_bound_ran"), &IoChain::new());
+                    .with_parser(|parser| parser.eval(L!("set -e -g aosh_seen"), &IoChain::new()));
+            });
+        }
+
+        /// Verifies: REQ-SHELL-469. Technique: scenario. Oracle: specification
+        /// (fish 4.10.0's `doc_src/interactive.rst`, the variables the line editor reads).
+        ///
+        /// The handlers of the variables the line editor watches, run while the
+        /// reader is lent as a binding's `set` runs them, act on the reader that
+        /// reads: the cursor's selection mode follows its variable, and a colour
+        /// asks for a repaint.
+        #[test]
+        fn a_variable_handler_run_lent_acts_on_the_reading_reader() {
+            with_reader("^", |reader| {
+                reader.force_exec_prompt_and_repaint = false;
+                reader.with_parser(|parser| {
+                    _ = parser.set_one(
+                        L!("fish_cursor_selection_mode"),
+                        ParserEnvSetMode::new(EnvMode::GLOBAL),
+                        L!("inclusive").to_owned(),
+                    );
+                    handle_fish_cursor_selection_mode_change(parser.vars());
+                    let milieu = VarChangeMilieu {
+                        is_repainting: false,
+                        global_or_universal: true,
+                    };
+                    env_dispatch_var_change(milieu, L!("fish_color_normal"), parser.vars());
+                });
+                assert_eq!(reader.cursor_selection_mode, CursorSelectionMode::Inclusive);
+                assert!(reader.force_exec_prompt_and_repaint);
+                reader.with_parser(|parser| {
+                    _ = parser.remove_var(
+                        L!("fish_cursor_selection_mode"),
+                        ParserEnvSetMode::new(EnvMode::GLOBAL),
+                    );
+                });
+            });
+        }
+
+        /// Verifies: REQ-SHELL-394, REQ-SHELL-469. Technique: scenario. Oracle: specification
+        /// (`doc_src/cmds/read.rst`).
+        ///
+        /// `read` run by a binding's command, its input a terminal where the
+        /// keys wait: it reads with a reader of its own, which starts from the
+        /// line `--command` gives and ends at enter, so that the variable holds
+        /// that line with the key typed; `read`'s reader is popped, and the
+        /// binding's is left as it was, held by its holder again. The
+        /// terminal's other end is closed once `Timeout::Answer` has passed,
+        /// ending a reading that waits for more.
+        #[test]
+        fn read_in_a_binding_reads_a_reader_of_its_own() {
+            with_quiet_reader("ab^c", |reader| {
+                let (controller, side) = pseudo_terminal();
+                let mut raw = tcgetattr(&side).expect("the terminal's modes");
+                cfmakeraw(&mut raw);
+                tcsetattr(&side, SetArg::TCSANOW, &raw).expect("the terminal is raw");
+                // The keys arrive while the terminal is raw, so that enter
+                // stays a carriage return, whatever the Shell's modes do later.
+                let typed = write(&controller, b"x\r").expect("the keys are typed");
+                assert_eq!(typed, 2);
+                let path = ttyname(&side).expect("the terminal has a name");
+                let (done, finished) = channel::<()>();
+                let watcher = spawn(move || {
+                    let late = finished.recv_timeout(Timeout::Answer.duration()).is_err();
+                    drop(controller);
+                    late
+                });
+                // The Shell's start: its own modes for the terminal, an
+                // interactive parser, and the preset bindings, by which enter
+                // executes the line.
+                let mut modes = raw.clone();
+                term_fix_shell_modes(&mut modes);
+                let former_shell_modes = std::mem::replace(&mut *shell_modes(), modes);
+                reader.with_parser(|parser| parser.interactive_initialised = true);
+                init_input();
+                reader.eval_bind_cmd(&WString::from_str(&format!(
+                    "read -g --command preset aosh_read <{}",
+                    path.display()
+                )));
+                *shell_modes() = former_shell_modes;
+                _ = done.send(());
+                let late = watcher.join().expect("the watcher ends");
+                let exit_signal = reader_exit_signal();
+                signal_safe_reader_set_exit_signal(0);
+                assert!(!late, "read did not end within its bound");
+                assert_eq!(exit_signal, 0);
+                let read = reader
+                    .parser()
+                    .vars()
+                    .get(L!("aosh_read"))
+                    .map(|variable| variable.as_string());
+                assert_eq!(read, Some(L!("presetx").to_owned()));
+                assert_eq!(with_cursor_marked(reader), "ab^c");
+                // `read`'s reader is gone, and the binding's is its holder's again.
+                assert_eq!(reader_data_stack().len(), 1);
+                assert_eq!(current_reader_data().err(), Some(Refusal::InUse));
+                reader.with_parser(|parser| {
+                    parser.eval(L!("set -e -g aosh_read"), &IoChain::new());
+                });
             });
         }
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; the text-editing commands
 //! split from the reader into a function per group of commands, and tested.
 //!
@@ -56,12 +56,8 @@ impl Reader<'_> {
 
                 let range = begin..end;
                 if !range.is_empty() {
-                    self.data.kill(
-                        elt,
-                        range,
-                        Kill::Append,
-                        self.rls().last_cmd != Some(ReadlineCmd::KillLine),
-                    );
+                    let newv = self.rls().last_cmd != Some(ReadlineCmd::KillLine);
+                    self.kill(elt, range, Kill::Append, newv);
                 }
             }
             ReadlineCmd::BackwardKillLine => {
@@ -92,12 +88,8 @@ impl Reader<'_> {
                 if elt == EditableLineTag::Commandline {
                     self.suppress_autosuggestion = true;
                 }
-                self.data.kill(
-                    elt,
-                    end - len..end,
-                    Kill::Prepend,
-                    self.rls().last_cmd != Some(ReadlineCmd::BackwardKillLine),
-                );
+                let newv = self.rls().last_cmd != Some(ReadlineCmd::BackwardKillLine);
+                self.kill(elt, end - len..end, Kill::Prepend, newv);
             }
             _ => unreachable!(
                 "handle_editing_command passes only kill-line and backward-kill-line here"
@@ -150,12 +142,8 @@ impl Reader<'_> {
         assert!(end >= begin);
 
         if end > begin {
-            self.data.kill(
-                elt,
-                begin..end,
-                Kill::Append,
-                self.rls().last_cmd != Some(command),
-            );
+            let newv = self.rls().last_cmd != Some(command);
+            self.kill(elt, begin..end, Kill::Append, newv);
         }
     }
 
@@ -166,8 +154,8 @@ impl Reader<'_> {
             ReadlineCmd::Yank => {
                 let yank_str = kill_yank();
                 let yank_len = yank_str.len();
-                self.data
-                    .insert_string(self.active_edit_line_tag(), yank_str);
+                let elt = self.active_edit_line_tag();
+                self.insert_string(elt, yank_str);
                 self.rls_mut().yank_len = yank_len;
                 if yank_len != 0 && self.cursor_end_mode == CursorEndMode::Inclusive {
                     let (_elt, el) = self.active_edit_line();
@@ -202,7 +190,8 @@ impl Reader<'_> {
             }
             ReadlineCmd::Exit => {
                 // This is by definition a successful exit, override the status
-                self.parser.set_last_statuses(Statuses::just(STATUS_CMD_OK));
+                self.parser()
+                    .set_last_statuses(Statuses::just(STATUS_CMD_OK));
                 self.exit_loop_requested = true;
                 check_exit_loop_maybe_warning(Some(self));
             }
@@ -214,7 +203,8 @@ impl Reader<'_> {
                     self.delete_char(false);
                 } else if command == ReadlineCmd::DeleteOrExit && el.is_empty() {
                     // This is by definition a successful exit, override the status
-                    self.parser.set_last_statuses(Statuses::just(STATUS_CMD_OK));
+                    self.parser()
+                        .set_last_statuses(Statuses::just(STATUS_CMD_OK));
                     self.exit_loop_requested = true;
                     check_exit_loop_maybe_warning(Some(self));
                 }
@@ -330,14 +320,8 @@ impl Reader<'_> {
                 self.update_buff_pos(elt, Some(pos + 1));
             }
         } else {
-            self.data.move_word(
-                elt,
-                MoveWordDir::Right,
-                is_kill,
-                style,
-                self.rls().last_cmd != Some(command),
-                true,
-            );
+            let newv = self.rls().last_cmd != Some(command);
+            self.move_word(elt, MoveWordDir::Right, is_kill, style, newv, true);
             if !is_kill {
                 let el = self.edit_line(elt);
                 let pos = el.position();
@@ -373,7 +357,7 @@ impl Reader<'_> {
                     )
                 );
                 let elt = self.active_edit_line_tag();
-                self.data.move_word(
+                self.move_word(
                     elt,
                     MoveWordDir::Left,
                     /*erase=*/ true,
@@ -392,12 +376,14 @@ impl Reader<'_> {
                     ReadlineCmd::KillBigwordVi => MoveWordStyle::Whitespace,
                     _ => MoveWordStyle::PathComponents,
                 };
-                self.data.move_word(
-                    self.active_edit_line_tag(),
+                let elt = self.active_edit_line_tag();
+                let newv = self.rls().last_cmd != Some(command);
+                self.move_word(
+                    elt,
                     MoveWordDir::Right,
                     /*erase=*/ true,
                     style,
-                    self.rls().last_cmd != Some(command),
+                    newv,
                     /*to_word_end=*/ false,
                 );
             }
@@ -409,7 +395,7 @@ impl Reader<'_> {
                 };
                 let elt = self.active_edit_line_tag();
                 let newv = self.rls().last_cmd != Some(command);
-                self.data.delete_inner_word(elt, style, newv);
+                self.delete_inner_word(elt, style, newv);
             }
             ReadlineCmd::KillAWord | ReadlineCmd::KillABigWord => {
                 let style = if command == ReadlineCmd::KillABigWord {
@@ -419,7 +405,7 @@ impl Reader<'_> {
                 };
                 let elt = self.active_edit_line_tag();
                 let newv = self.rls().last_cmd != Some(command);
-                self.data.delete_a_word(elt, style, newv);
+                self.delete_a_word(elt, style, newv);
             }
             _ => unreachable!("handle_editing_command passes only the word kill commands here"),
         }
@@ -442,12 +428,9 @@ impl Reader<'_> {
                 }
 
                 let (elt, el) = self.active_edit_line();
-                self.data.kill(
-                    elt,
-                    new_position..el.position(),
-                    Kill::Prepend,
-                    self.rls().last_cmd != Some(ReadlineCmd::BackwardKillToken),
-                );
+                let range = new_position..el.position();
+                let newv = self.rls().last_cmd != Some(ReadlineCmd::BackwardKillToken);
+                self.kill(elt, range, Kill::Prepend, newv);
             }
             ReadlineCmd::BackwardToken => {
                 let Some(new_position) = self.backward_token() else {
@@ -467,12 +450,9 @@ impl Reader<'_> {
                 }
 
                 let (elt, el) = self.active_edit_line();
-                self.data.kill(
-                    elt,
-                    el.position()..new_position,
-                    Kill::Append,
-                    self.rls().last_cmd != Some(ReadlineCmd::KillToken),
-                );
+                let range = el.position()..new_position;
+                let newv = self.rls().last_cmd != Some(ReadlineCmd::KillToken);
+                self.kill(elt, range, Kill::Append, newv);
             }
             ReadlineCmd::ForwardToken => {
                 if self.is_at_autosuggestion() {
@@ -528,8 +508,9 @@ impl Reader<'_> {
                     _ => MoveWordStyle::Punctuation,
                 };
 
-                self.data.move_word(
-                    self.active_edit_line_tag(),
+                let elt = self.active_edit_line_tag();
+                self.move_word(
+                    elt,
                     MoveWordDir::Left,
                     /*erase=*/ false,
                     style,
@@ -599,8 +580,8 @@ impl Reader<'_> {
                     local_cmd
                         .as_char_slice_mut()
                         .swap(el.position(), el.position() - 1);
-                    self.data
-                        .set_command_line_and_position(elt, local_cmd, el.position() + 1);
+                    let position = el.position() + 1;
+                    self.set_command_line_and_position(elt, local_cmd, position);
                 }
             }
             ReadlineCmd::TransposeWords => {
@@ -904,13 +885,10 @@ impl Reader<'_> {
                 let mut success = false;
 
                 if let Some(target) = self.last_jump_target {
-                    success = self.data.jump_and_remember_last_jump(
-                        self.data.last_jump_direction,
-                        self.data.last_jump_precision,
-                        elt,
-                        target,
-                        true,
-                    );
+                    let (direction, precision) =
+                        (self.last_jump_direction, self.last_jump_precision);
+                    success =
+                        self.jump_and_remember_last_jump(direction, precision, elt, target, true);
                 }
 
                 self.input_data.function_set_status(success);
@@ -927,13 +905,9 @@ impl Reader<'_> {
                 };
 
                 if let Some(last_target) = self.last_jump_target {
-                    success = self.data.jump_and_remember_last_jump(
-                        dir,
-                        self.data.last_jump_precision,
-                        elt,
-                        last_target,
-                        true,
-                    );
+                    let precision = self.last_jump_precision;
+                    success =
+                        self.jump_and_remember_last_jump(dir, precision, elt, last_target, true);
                 }
 
                 self.last_jump_direction = original_dir;
@@ -1406,9 +1380,9 @@ mod tests {
         fn delete_or_exit_exits_only_on_an_empty_command_line() {
             let exits = |before: &str, command: ReadlineCmd| {
                 with_reader(before, |reader| {
-                    reader.parser.set_last_statuses(Statuses::just(7));
+                    reader.with_parser(|parser| parser.set_last_statuses(Statuses::just(7)));
                     run(reader, &[command]);
-                    (reader.exit_loop_requested, reader.parser.last_status())
+                    (reader.exit_loop_requested, reader.parser().last_status())
                 })
             };
             assert_eq!(exits("^", ReadlineCmd::DeleteOrExit), (true, 0));

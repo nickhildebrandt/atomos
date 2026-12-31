@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; the syntax highlighting split
 //! from the reader, its names by atomos's rules, and tested.
 //!
@@ -83,7 +83,7 @@ impl Reader<'_> {
 
         flog!(reader_render, "Highlighting");
         let highlight_performer =
-            get_highlight_performer(self.parser, &self.command_line, /*io_ok=*/ true);
+            get_highlight_performer(self.parser(), &self.command_line, /*io_ok=*/ true);
         self.debouncers.highlight.perform(highlight_performer);
     }
 
@@ -127,7 +127,7 @@ impl Reader<'_> {
         if !current_highlight_ok {
             // We need to do a quick highlight without I/O.
             let highlight_no_io =
-                get_highlight_performer(self.parser, &self.command_line, /*io_ok=*/ false);
+                get_highlight_performer(self.parser(), &self.command_line, /*io_ok=*/ false);
             self.highlight_completed(highlight_no_io());
         }
     }
@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn highlighting_gives_one_colour_per_character_of_its_line() {
         with_reader("echo hi^", |reader| {
-            let performer = get_highlight_performer(reader.parser, &reader.command_line, false);
+            let performer = get_highlight_performer(reader.parser(), &reader.command_line, false);
             let HighlightResult { colours, text } = performer();
             assert_eq!(text, L!("echo hi"));
             assert_eq!(colours.len(), 7);
@@ -191,7 +191,7 @@ mod tests {
             assert_eq!(colours[5].foreground, HighlightRole::Param);
         });
         with_reader("^", |reader| {
-            let performer = get_highlight_performer(reader.parser, &reader.command_line, true);
+            let performer = get_highlight_performer(reader.parser(), &reader.command_line, true);
             let HighlightResult { colours, text } = performer();
             assert!(text.is_empty() && colours.is_empty());
         });
@@ -218,7 +218,7 @@ mod tests {
             assert_eq!(roles(reader).len(), 7);
             assert!(is_command(roles(reader)[0]));
             // The same colours again change nothing.
-            let performer = get_highlight_performer(reader.parser, &reader.command_line, true);
+            let performer = get_highlight_performer(reader.parser(), &reader.command_line, true);
             let before = roles(reader);
             reader.highlight_completed(performer());
             assert_eq!(roles(reader), before);

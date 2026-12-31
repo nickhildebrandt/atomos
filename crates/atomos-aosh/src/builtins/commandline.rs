@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/commandline.rs`; its modes one request,
 //! split by concern without `unwrap`, the message catalogue's look-up cut, its
 //! names by atomos's rules and its tests added.
@@ -424,7 +424,7 @@ fn answer(
     }
 
     if request.has(Switch::ShowingSuggestion) {
-        return status_of(reader_showing_suggestion(parser));
+        return status_of(reader_showing_suggestion());
     }
 
     let range = if search_field_mode {

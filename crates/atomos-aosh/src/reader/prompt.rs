@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
 //! concern, its items documented and its tests added.
 //!
@@ -13,8 +13,7 @@ use atomos_aosh_wcstringutil::join_strings;
 
 use super::{
     DEFAULT_PROMPT, DEFAULT_TITLE, LEFT_PROMPT_FUNCTION_NAME, MODE_PROMPT_FUNCTION_NAME,
-    RIGHT_PROMPT_FUNCTION_NAME, Reader, reader_update_termsize,
-    rendering::reader_save_screen_state,
+    RIGHT_PROMPT_FUNCTION_NAME, Reader, rendering::reader_save_screen_state,
 };
 use crate::{
     exec::exec_subshell,
@@ -139,27 +138,33 @@ impl Reader<'_> {
     /// output goes into `mode_prompt_buff`, `left_prompt_buff` and `right_prompt_buff`.
     pub(super) fn exec_prompt(&mut self, full_prompt: bool, final_prompt: bool) {
         // Suppress fish_trace while in the prompt.
-        let _suppress_trace = self.parser.push_scope(|s| s.suppress_fish_trace = true);
+        let _suppress_trace = self.parser().push_scope(|s| s.suppress_fish_trace = true);
 
         // Prompts must be run non-interactively.
-        let _noninteractive = self.parser.push_scope(|s| s.is_interactive = false);
+        let _noninteractive = self.parser().push_scope(|s| s.is_interactive = false);
 
         // Suppress TTY protocols in a scoped way so that e.g. control-C can cancel the prompt.
+        // The handoff tells the reader it wrote, through the stack.
         let mut scoped_tty = TtyHandoff::new(reader_save_screen_state);
-        scoped_tty.disable_tty_protocols();
+        self.lend(|| scoped_tty.disable_tty_protocols());
 
         // Update the termsize now.
         // This allows prompts to react to $COLUMNS.
-        reader_update_termsize(self.parser);
+        self.update_termsize();
 
+        // The prompts run fish script, which reaches the reader: each runs lent.
         self.mode_prompt_buff.clear();
-        if function::exists(MODE_PROMPT_FUNCTION_NAME, self.parser) {
-            // We do not support multiline mode indicators, so just concatenate all of them.
-            self.mode_prompt_buff = WString::from_iter(exec_prompt_cmd(
-                self.parser,
-                MODE_PROMPT_FUNCTION_NAME,
-                final_prompt,
-            ));
+        if let Some(mode_prompt) = self.with_parser(|parser| {
+            function::exists(MODE_PROMPT_FUNCTION_NAME, parser).then(|| {
+                // We do not support multiline mode indicators, so just concatenate all of them.
+                WString::from_iter(exec_prompt_cmd(
+                    parser,
+                    MODE_PROMPT_FUNCTION_NAME,
+                    final_prompt,
+                ))
+            })
+        }) {
+            self.mode_prompt_buff = mode_prompt;
         }
 
         if full_prompt {
@@ -167,21 +172,20 @@ impl Reader<'_> {
             self.right_prompt_buff.clear();
 
             if !self.conf.left_prompt_cmd.is_empty() {
-                // Historic compatibility hack.
-                // If the left prompt function is deleted, then use a default prompt instead of
-                // producing an error.
-                let prompt_cmd = if self.conf.left_prompt_cmd != LEFT_PROMPT_FUNCTION_NAME
-                    || function::exists(&self.data.conf.left_prompt_cmd, self.parser)
-                {
-                    &self.data.conf.left_prompt_cmd
-                } else {
-                    DEFAULT_PROMPT
-                };
-
-                self.left_prompt_buff = join_strings(
-                    &exec_prompt_cmd(self.parser, prompt_cmd, final_prompt),
-                    '\n',
-                );
+                let left_prompt_cmd = self.conf.left_prompt_cmd.clone();
+                self.left_prompt_buff = self.with_parser(|parser| {
+                    // Historic compatibility hack.
+                    // If the left prompt function is deleted, then use a default prompt instead
+                    // of producing an error.
+                    let prompt_cmd = if left_prompt_cmd != LEFT_PROMPT_FUNCTION_NAME
+                        || function::exists(&left_prompt_cmd, parser)
+                    {
+                        &left_prompt_cmd
+                    } else {
+                        DEFAULT_PROMPT
+                    };
+                    join_strings(&exec_prompt_cmd(parser, prompt_cmd, final_prompt), '\n')
+                });
 
                 // Support the SHELL_PROMPT_PREFIX and SHELL_PROMPT_SUFFIX environment
                 // variables as standardised by systemd v257. Prepend the prefix and
@@ -196,33 +200,37 @@ impl Reader<'_> {
             }
 
             // Don't execute the right prompt if it is undefined fish_right_prompt
-            if !self.conf.right_prompt_cmd.is_empty()
-                && (self.conf.right_prompt_cmd != RIGHT_PROMPT_FUNCTION_NAME
-                    || function::exists(&self.data.conf.right_prompt_cmd, self.parser))
-            {
-                // Right prompt does not support multiple lines, so just concatenate all of them.
-                self.right_prompt_buff = WString::from_iter(exec_prompt_cmd(
-                    self.parser,
-                    &self.data.conf.right_prompt_cmd,
-                    final_prompt,
-                ));
+            let right_prompt_cmd = self.conf.right_prompt_cmd.clone();
+            if let Some(right_prompt) = self.with_parser(|parser| {
+                (!right_prompt_cmd.is_empty()
+                    && (right_prompt_cmd != RIGHT_PROMPT_FUNCTION_NAME
+                        || function::exists(&right_prompt_cmd, parser)))
+                .then(|| {
+                    // Right prompt does not support multiple lines, so just concatenate all of
+                    // them.
+                    WString::from_iter(exec_prompt_cmd(parser, &right_prompt_cmd, final_prompt))
+                })
+            }) {
+                self.right_prompt_buff = right_prompt;
             }
         }
 
-        // Write the screen title. Do not reset the cursor position: exec_prompt is called when there
-        // may still be output on the line from the previous command (fish-shell issue 2499) and we
-        // need our PROMPT_SP hack to work.
-        reader_write_title(L!(""), self.parser, false);
+        let exit_current_script = self.with_parser(|parser| {
+            // Write the screen title. Do not reset the cursor position: exec_prompt is called when
+            // there may still be output on the line from the previous command (fish-shell issue
+            // 2499) and we need our PROMPT_SP hack to work.
+            reader_write_title(L!(""), parser, false);
 
-        // Reap jobs but do NOT trigger a repaint.
-        // This is to prevent infinite loops in case a job from the prompt triggers a repaint.
-        // See fish-shell issue 9796.
-        job_reap(self.parser, true, None);
+            // Reap jobs but do NOT trigger a repaint.
+            // This is to prevent infinite loops in case a job from the prompt triggers a repaint.
+            // See fish-shell issue 9796.
+            job_reap(parser, true, None);
 
-        // Some prompt may have requested an exit (fish-shell issue 8033).
-        let exit_current_script = self.parser.libdata().exit_current_script;
+            // Some prompt may have requested an exit (fish-shell issue 8033).
+            std::mem::take(&mut parser.libdata_mut().exit_current_script)
+        });
         self.exit_loop_requested |= exit_current_script;
-        self.parser.libdata_mut().exit_current_script = false;
+        self.lend(move || drop(scoped_tty));
     }
 }
 
@@ -247,13 +255,17 @@ mod tests {
         body: impl FnOnce(&mut super::Reader<'_>) -> R,
     ) -> R {
         with_reader("^", |reader| {
-            quiet_terminal(reader.parser);
-            set_local(reader.parser, L!("IFS"), "\n");
-            reader
-                .parser
-                .eval(&WString::from_str(definitions), &IoChain::new());
+            reader.with_parser(quiet_terminal);
+            reader.with_parser(|parser| {
+                set_local(parser, L!("IFS"), "\n");
+            });
+            reader.with_parser(|parser| {
+                parser.eval(&WString::from_str(definitions), &IoChain::new())
+            });
             let result = body(reader);
-            erase_functions(reader.parser, PROMPT_FUNCTIONS);
+            reader.with_parser(|parser| {
+                erase_functions(parser, PROMPT_FUNCTIONS);
+            });
             result
         })
     }
@@ -275,26 +287,27 @@ mod tests {
     #[test]
     fn final_rendering_is_passed_to_prompt_functions_only() {
         with_prompt_functions("function aosh_echo_prompt; echo $argv; end", |reader| {
-            let parser = &mut *reader.parser;
-            let lines = |lines: &[&str]| -> Vec<WString> {
-                lines.iter().copied().map(WString::from_str).collect()
-            };
-            assert_eq!(
-                exec_prompt_cmd(parser, L!("echo one; echo two"), false),
-                lines(&["one", "two"])
-            );
-            assert_eq!(
-                exec_prompt_cmd(parser, L!("aosh_echo_prompt"), true),
-                lines(&["--final-rendering"])
-            );
-            assert_eq!(
-                exec_prompt_cmd(parser, L!("aosh_echo_prompt x"), false),
-                lines(&["x"])
-            );
-            assert_eq!(
-                exec_prompt_cmd(parser, L!("echo plain"), true),
-                lines(&["plain"])
-            );
+            reader.with_parser(|parser| {
+                let lines = |lines: &[&str]| -> Vec<WString> {
+                    lines.iter().copied().map(WString::from_str).collect()
+                };
+                assert_eq!(
+                    exec_prompt_cmd(parser, L!("echo one; echo two"), false),
+                    lines(&["one", "two"])
+                );
+                assert_eq!(
+                    exec_prompt_cmd(parser, L!("aosh_echo_prompt"), true),
+                    lines(&["--final-rendering"])
+                );
+                assert_eq!(
+                    exec_prompt_cmd(parser, L!("aosh_echo_prompt x"), false),
+                    lines(&["x"])
+                );
+                assert_eq!(
+                    exec_prompt_cmd(parser, L!("echo plain"), true),
+                    lines(&["plain"])
+                );
+            });
         });
     }
 
@@ -309,10 +322,14 @@ mod tests {
             function fish_right_prompt; echo R1; echo R2; end
             function fish_mode_prompt; echo M1; echo M2; end";
         with_prompt_functions(definitions, |reader| {
-            reader.data.conf.left_prompt_cmd = L!("fish_prompt").to_owned();
-            reader.data.conf.right_prompt_cmd = L!("fish_right_prompt").to_owned();
-            set_local(reader.parser, L!("SHELL_PROMPT_PREFIX"), "P>");
-            set_local(reader.parser, L!("SHELL_PROMPT_SUFFIX"), "<S");
+            reader.conf.left_prompt_cmd = L!("fish_prompt").to_owned();
+            reader.conf.right_prompt_cmd = L!("fish_right_prompt").to_owned();
+            reader.with_parser(|parser| {
+                set_local(parser, L!("SHELL_PROMPT_PREFIX"), "P>");
+            });
+            reader.with_parser(|parser| {
+                set_local(parser, L!("SHELL_PROMPT_SUFFIX"), "<S");
+            });
             reader.exec_prompt(true, false);
             assert_eq!(reader.left_prompt_buff, L!("P>L1\nL2<S"));
             assert_eq!(reader.right_prompt_buff, L!("R1R2"));
@@ -334,15 +351,15 @@ mod tests {
     #[test]
     fn missing_prompt_functions_give_the_default_prompts() {
         with_prompt_functions("", |reader| {
-            reader.data.conf.left_prompt_cmd = L!("fish_prompt").to_owned();
-            reader.data.conf.right_prompt_cmd = L!("fish_right_prompt").to_owned();
+            reader.conf.left_prompt_cmd = L!("fish_prompt").to_owned();
+            reader.conf.right_prompt_cmd = L!("fish_right_prompt").to_owned();
             reader.right_prompt_buff = L!("stale").to_owned();
             reader.exec_prompt(true, false);
             assert!(reader.left_prompt_buff.ends_with(L!("> ")));
             assert!(reader.right_prompt_buff.is_empty());
             assert!(reader.mode_prompt_buff.is_empty());
-            reader.data.conf.left_prompt_cmd.clear();
-            reader.data.conf.right_prompt_cmd = L!("echo right").to_owned();
+            reader.conf.left_prompt_cmd.clear();
+            reader.conf.right_prompt_cmd = L!("echo right").to_owned();
             reader.exec_prompt(true, false);
             assert!(reader.left_prompt_buff.is_empty());
             assert_eq!(reader.right_prompt_buff, L!("right"));
@@ -356,11 +373,11 @@ mod tests {
     #[test]
     fn exit_in_a_prompt_ends_the_read_loop() {
         with_prompt_functions("function fish_prompt; exit; end", |reader| {
-            reader.data.conf.left_prompt_cmd = L!("fish_prompt").to_owned();
+            reader.conf.left_prompt_cmd = L!("fish_prompt").to_owned();
             assert!(!reader.exit_loop_requested);
             reader.exec_prompt(true, false);
             assert!(reader.exit_loop_requested);
-            assert!(!reader.parser.libdata().exit_current_script);
+            assert!(!reader.parser().libdata().exit_current_script);
         });
     }
 
@@ -379,28 +396,34 @@ mod tests {
                     .get(name)
                     .map(|variable| variable.as_list().to_vec())
             };
-            reader_write_title(L!("ls -l 'a b'"), reader.parser, true);
+            reader.with_parser(|parser| {
+                reader_write_title(L!("ls -l 'a b'"), parser, true);
+            });
             assert_eq!(
-                arguments(reader.parser, L!("aosh_title_arguments")),
+                reader.with_parser(|parser| arguments(parser, L!("aosh_title_arguments"))),
                 Some(vec![L!("ls -l 'a b'").to_owned()])
             );
             assert_eq!(
-                arguments(reader.parser, L!("aosh_tab_title_arguments")),
+                reader.with_parser(|parser| arguments(parser, L!("aosh_tab_title_arguments"))),
                 Some(vec![L!("1").to_owned()])
             );
-            reader_write_title(L!(""), reader.parser, false);
+            reader.with_parser(|parser| {
+                reader_write_title(L!(""), parser, false);
+            });
             assert_eq!(
-                arguments(reader.parser, L!("aosh_title_arguments")),
+                reader.with_parser(|parser| arguments(parser, L!("aosh_title_arguments"))),
                 Some(vec![])
             );
             assert_eq!(
-                arguments(reader.parser, L!("aosh_tab_title_arguments")),
+                reader.with_parser(|parser| arguments(parser, L!("aosh_tab_title_arguments"))),
                 Some(vec![L!("0").to_owned()])
             );
-            reader.parser.eval(
-                L!("set -e -g aosh_title_arguments aosh_tab_title_arguments"),
-                &IoChain::new(),
-            );
+            reader.with_parser(|parser| {
+                parser.eval(
+                    L!("set -e -g aosh_title_arguments aosh_tab_title_arguments"),
+                    &IoChain::new(),
+                )
+            });
         });
     }
 }

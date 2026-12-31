@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
 //! concern, its names by atomos's rules, its flash ended by input and its tests
 //! added.
@@ -17,9 +17,10 @@ use atomos_aosh_common::get_obfuscation_read_char;
 
 use super::{
     EditableLineTag, LayoutData, Reader, autosuggestion::combine_command_and_autosuggestion,
-    querying_allowed, reader_current_data,
+    current_reader_data, querying_allowed,
 };
 use crate::{
+    env::Environment as _,
     fd_readable_set::{Timeout, is_fd_readable},
     flog::{flog, flogf},
     highlight::{HighlightRole, HighlightSpec},
@@ -40,7 +41,7 @@ use crate::{
 /// that a change the shell itself made to the tty does not cause a repaint; does nothing when no
 /// reader is active.
 pub fn reader_save_screen_state() {
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         data.save_screen_state();
     }
 }
@@ -181,18 +182,20 @@ impl Reader<'_> {
     /// `is_final_rendering` says that the line is painted for the last time, before execution.
     pub(super) fn paint_layout(&mut self, reason: &wstr, is_final_rendering: bool) {
         flogf!(reader_render, "Repainting from %s", reason);
-        let cmd_line = &self.data.command_line;
+        let with_autosuggestion = self.is_at_line_with_autosuggestion();
+        let (data, parser) = self.state_and_parser();
+        let cmd_line = &data.command_line;
 
-        let (full_line, autosuggested_range) = if self.conf.in_silent_mode {
+        let (full_line, autosuggested_range) = if data.conf.in_silent_mode {
             (
                 Cow::Owned(
                     wstr::from_char_slice(&[get_obfuscation_read_char()]).repeat(cmd_line.len()),
                 ),
                 None,
             )
-        } else if self.is_at_line_with_autosuggestion() {
+        } else if with_autosuggestion {
             // Combine the command and autosuggestion into one string.
-            let autosuggestion = &self.autosuggestion;
+            let autosuggestion = &data.autosuggestion;
             let search_string_range = &autosuggestion.search_string_range;
             let autosuggested_start = search_string_range.end;
             let autosuggested_end = search_string_range.start + autosuggestion.text.len();
@@ -210,20 +213,20 @@ impl Reader<'_> {
         let autosuggested_range = autosuggested_range.unwrap_or(full_line.len()..full_line.len());
 
         // Copy the colours and insert the autosuggestion colour.
-        let data = &self.data.rendered_layout;
-        let mut colours = data.colours.clone();
+        let layout = &data.rendered_layout;
+        let mut colours = layout.colours.clone();
 
         // Highlight any history search.
-        if let Some(range) = data.history_search_range {
+        if let Some(range) = layout.history_search_range {
             // TODO(MSRV>=1.88): feature(let_chains)
-            if !self.conf.in_silent_mode {
+            if !data.conf.in_silent_mode {
                 let mut range = range.as_usize();
                 if range.end > colours.len() {
                     range.start = range.start.min(colours.len());
                     range.end = colours.len();
                 }
 
-                let explicit_foreground = self
+                let explicit_foreground = parser
                     .vars()
                     .get_unless_empty(L!("fish_color_search_match"))
                     .is_some_and(|var| parse_text_face(var.as_list()).fg.is_some());
@@ -238,7 +241,7 @@ impl Reader<'_> {
         }
 
         // Apply any selection.
-        if let Some(selection) = data.selection {
+        if let Some(selection) = layout.selection {
             let selection_colour = HighlightSpec::with_both(HighlightRole::Selection);
             let end = std::cmp::min(selection.stop, colours.len());
             for colour in &mut colours[selection.start.min(end)..end] {
@@ -251,7 +254,7 @@ impl Reader<'_> {
         colours.splice(
             pos..pos,
             vec![
-                if self.flash_autosuggestion {
+                if data.flash_autosuggestion {
                     HighlightSpec::with_both(HighlightRole::SearchMatch)
                 } else {
                     HighlightSpec::with_fg(HighlightRole::Autosuggestion)
@@ -263,22 +266,22 @@ impl Reader<'_> {
         // Compute the indentation.
         let indents = compute_indents(&full_line);
 
-        let screen = &mut self.data.screen;
-        let pager = &mut self.data.pager;
-        let current_page_rendering = &mut self.data.current_page_rendering;
+        let screen = &mut data.screen;
+        let pager = &mut data.pager;
+        let current_page_rendering = &mut data.current_page_rendering;
         let curr_termsize = termsize_last();
         screen.write(
             curr_termsize,
             // Prepend the mode prompt to the left prompt.
-            &(self.data.mode_prompt_buff.clone() + &self.data.left_prompt_buff[..]),
-            &self.data.right_prompt_buff,
+            &(data.mode_prompt_buff.clone() + &data.left_prompt_buff[..]),
+            &data.right_prompt_buff,
             &full_line,
             autosuggested_range,
             colours,
             indents,
-            data.position,
-            data.pager_search_field_position,
-            self.parser.vars(),
+            layout.position,
+            layout.pager_search_field_position,
+            parser.vars(),
             pager,
             current_page_rendering,
             is_final_rendering,
@@ -357,10 +360,12 @@ mod tests {
     /// at `^`), painted once, with no title written and no query sent.
     fn with_painted_reader<R>(before: &str, body: impl FnOnce(&mut Reader<'_>) -> R) -> R {
         with_reader(before, |reader| {
-            quiet_terminal(reader.parser);
+            reader.with_parser(quiet_terminal);
             reader.layout_and_repaint(L!("test"));
             let result = body(reader);
-            erase_functions(reader.parser, "fish_title");
+            reader.with_parser(|parser| {
+                erase_functions(parser, "fish_title");
+            });
             result
         })
     }
@@ -382,7 +387,7 @@ mod tests {
             }),
             ("cursor", |reader| reader.command_line.set_position(0)),
             ("selection", |reader| {
-                reader.data.selection = Some(SelectionData::default());
+                reader.selection = Some(SelectionData::default());
             }),
             ("autosuggestion", |reader| {
                 reader.autosuggestion.text = "abcdef".into();
@@ -446,11 +451,13 @@ mod tests {
     #[test]
     fn painting_keeps_the_layout_it_paints() {
         with_painted_reader("abc^", |reader| {
-            reader.parser.set_one(
-                L!("fish_color_search_match"),
-                ParserEnvSetMode::new(EnvMode::LOCAL),
-                L!("red").to_owned(),
-            );
+            reader.with_parser(|parser| {
+                parser.set_one(
+                    L!("fish_color_search_match"),
+                    ParserEnvSetMode::new(EnvMode::LOCAL),
+                    L!("red").to_owned(),
+                )
+            });
             reader.autosuggestion.text = "abcdef".into();
             reader.autosuggestion.search_string_range = 0..3;
             let mut layout = reader.make_layout_data();
@@ -461,14 +468,14 @@ mod tests {
                 stop: 9,
             });
             for (silent, flash) in [(false, false), (false, true), (true, false)] {
-                reader.data.conf.in_silent_mode = silent;
+                reader.conf.in_silent_mode = silent;
                 reader.flash_autosuggestion = flash;
                 reader.rendered_layout = layout.clone();
                 reader.paint_layout(L!("test"), false);
                 assert_eq!(reader.rendered_layout.text, layout.text);
                 assert_eq!(reader.rendered_layout.colours, layout.colours);
             }
-            reader.data.conf.in_silent_mode = false;
+            reader.conf.in_silent_mode = false;
             reader.flash_autosuggestion = false;
             reader.layout_and_repaint_before_execution();
             assert!(!reader.is_repaint_needed(None));
@@ -553,14 +560,16 @@ mod tests {
             };
             reader.query(colour());
             assert!(reader.input_data.blocking_query.is_none());
-            reader.parser.set_one(
-                L!("FISH_TEST_NO_RECURRENT_QUERIES"),
-                ParserEnvSetMode::new(EnvMode::LOCAL),
-                L!("1").to_owned(),
-            );
+            reader.with_parser(|parser| {
+                parser.set_one(
+                    L!("FISH_TEST_NO_RECURRENT_QUERIES"),
+                    ParserEnvSetMode::new(EnvMode::LOCAL),
+                    L!("1").to_owned(),
+                )
+            });
             reader.query(colour());
             assert!(reader.input_data.blocking_query.is_none());
-            reader_save_screen_state();
+            reader.lend(reader_save_screen_state);
         });
     }
 }

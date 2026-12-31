@@ -2161,53 +2161,55 @@ mod tests {
         test_init();
         let parser = &mut Parser::new(EnvStack::new(), CancelBehaviour::Clear);
         let mut reader = fake_scoped_reader(parser);
-        let parser = &mut *reader.parser;
+        // The script runs as a reader's would: the reader lent while it runs.
+        reader.with_parser(|parser| {
+            printf!("Testing Ctrl-C cancellation. If this hangs, that's a bug!\n");
 
-        printf!("Testing Ctrl-C cancellation. If this hangs, that's a bug!\n");
+            // Enable fish's signal handling here; the tests' own (non-interactive)
+            // handlers come back on every way out, a failed assert too, so that a
+            // test beside this one never waits on a SIGCHLD left at its default.
+            signal_set_handlers(true);
+            let _handlers =
+                atomos_aosh_common::ScopeGuard::new((), |()| signal_set_handlers(false));
 
-        // Enable fish's signal handling here; the tests' own (non-interactive)
-        // handlers come back on every way out, a failed assert too, so that a
-        // test beside this one never waits on a SIGCHLD left at its default.
-        signal_set_handlers(true);
-        let _handlers = atomos_aosh_common::ScopeGuard::new((), |()| signal_set_handlers(false));
+            // Here the command substitution is an infinite loop. echo never even gets its argument, so when
+            // we cancel we expect no output.
+            cancel_one_evaluation(parser, "echo (while true ; TELL; echo blah ; end)");
 
-        // Here the command substitution is an infinite loop. echo never even gets its argument, so when
-        // we cancel we expect no output.
-        cancel_one_evaluation(parser, "echo (while true ; TELL; echo blah ; end)");
+            // Nasty infinite loops that execute nothing but their condition: it tells, and succeeds.
+            cancel_one_evaluation(
+                parser,
+                "echo (while TELL ; end) (while true ; end) (while true ; end)",
+            );
+            cancel_one_evaluation(parser, "while TELL ; end");
+            // fish's own case: a loop that runs nothing at all, told of before it starts.
+            cancel_one_evaluation(parser, "TELL; while true ; end");
+            cancel_one_evaluation(parser, "while true ; TELL; echo nothing > /dev/null; end");
+            cancel_one_evaluation(parser, "for i in (while TELL ; end) ; end");
+            // A command substitution in the command's place that the signal ends before it wrote a
+            // word: an empty command, refused while the evaluation is cancelled.
+            cancel_one_evaluation(parser, "$(while TELL ; end) no");
+            // A cancelled expansion of each kind -- the command, a variable assignment, a switch's
+            // value -- whose substitution wrote a word before the signal: the next stage of the
+            // expansion finds the cancellation, so that nothing runs, though each would write `no`.
+            // A case's pattern, after which the next case is not looked at; and a job after `||`,
+            // which a cancelled job does not let run.
+            cancel_one_evaluation(parser, "$(echo echo; while TELL ; end) no");
+            cancel_one_evaluation(parser, "a=(echo x; while TELL ; end) echo no");
+            cancel_one_evaluation(
+                parser,
+                "switch (echo x; while TELL ; end) ; case '*' ; echo no ; end",
+            );
+            cancel_one_evaluation(parser, "while TELL ; end || echo no");
+            cancel_one_evaluation(
+                parser,
+                "switch x ; case (while TELL ; end) ; echo no ; case '*' ; echo no ; end",
+            );
 
-        // Nasty infinite loops that execute nothing but their condition: it tells, and succeeds.
-        cancel_one_evaluation(
-            parser,
-            "echo (while TELL ; end) (while true ; end) (while true ; end)",
-        );
-        cancel_one_evaluation(parser, "while TELL ; end");
-        // fish's own case: a loop that runs nothing at all, told of before it starts.
-        cancel_one_evaluation(parser, "TELL; while true ; end");
-        cancel_one_evaluation(parser, "while true ; TELL; echo nothing > /dev/null; end");
-        cancel_one_evaluation(parser, "for i in (while TELL ; end) ; end");
-        // A command substitution in the command's place that the signal ends before it wrote a
-        // word: an empty command, refused while the evaluation is cancelled.
-        cancel_one_evaluation(parser, "$(while TELL ; end) no");
-        // A cancelled expansion of each kind -- the command, a variable assignment, a switch's
-        // value -- whose substitution wrote a word before the signal: the next stage of the
-        // expansion finds the cancellation, so that nothing runs, though each would write `no`.
-        // A case's pattern, after which the next case is not looked at; and a job after `||`,
-        // which a cancelled job does not let run.
-        cancel_one_evaluation(parser, "$(echo echo; while TELL ; end) no");
-        cancel_one_evaluation(parser, "a=(echo x; while TELL ; end) echo no");
-        cancel_one_evaluation(
-            parser,
-            "switch (echo x; while TELL ; end) ; case '*' ; echo no ; end",
-        );
-        cancel_one_evaluation(parser, "while TELL ; end || echo no");
-        cancel_one_evaluation(
-            parser,
-            "switch x ; case (while TELL ; end) ; echo no ; case '*' ; echo no ; end",
-        );
-
-        // Ensure that we don't think we should cancel.
-        reader_reset_interrupted();
-        signal_clear_cancel();
+            // Ensure that we don't think we should cancel.
+            reader_reset_interrupted();
+            signal_clear_cancel();
+        });
     }
 
     // Helper for testing a simple ast traversal.
