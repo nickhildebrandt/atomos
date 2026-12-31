@@ -14,12 +14,11 @@
 use std::os::fd::OwnedFd;
 
 use atomos_error::said;
+use atomos_netlink::flags::{ACKNOWLEDGE, DUMP};
 use atomos_netlink::generic::controller::{self, Controller, Families};
 use atomos_netlink::generic::{Family, Generic as Message};
 use atomos_netlink::wireguard::{self, Device, Interface, Part, Setting, Whole};
-use atomos_netlink::{
-    Answer, Heard, NLM_F_ACK, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializable, Requests,
-};
+use atomos_netlink::{Answer, Heard, Payload, Readable, Requests};
 use atomos_secret::Zeroize as _;
 use atomos_syscall::net::netlink::{GENERIC, SocketAddrNetlink, Switch};
 use atomos_syscall::net::{RecvFlags, Waiting};
@@ -80,8 +79,8 @@ impl Kernel {
     fn resolved(&mut self, name: &str) -> Result<u16, String> {
         let mut families = Families::new();
         self.asked(
-            controller::family(name).map_err(|error| said(&error))?,
-            NLM_F_ACK,
+            &controller::family(name).map_err(|error| said(&error))?,
+            ACKNOWLEDGE,
             |answer: Message<Controller>| families.heard(&answer.message),
         )?;
         let number = families.resolved(name).map(|resolved| resolved.number);
@@ -101,7 +100,7 @@ impl Kernel {
         let whole = atomos_netlink::redumped(|| {
             let mut whole = Whole::default();
             let request = command.clone().to(self.family);
-            let answer = self.asked(request, NLM_F_DUMP, |part: Message<Part>| {
+            let answer = self.asked(&request, DUMP, |part: Message<Part>| {
                 whole.take(part.message);
             });
             self.wipe();
@@ -119,7 +118,7 @@ impl Kernel {
     /// A setting past the bounds, and the kernel's first refusal.
     pub(super) fn set(&mut self, setting: &Setting<'_>) -> Result<(), String> {
         for command in setting.commands().map_err(|error| said(&error))? {
-            let asked = self.asked(command.to(self.family), NLM_F_ACK, drop::<Message<Part>>);
+            let asked = self.asked(&command.to(self.family), ACKNOWLEDGE, drop::<Message<Part>>);
             self.wipe();
             asked?;
         }
@@ -132,9 +131,9 @@ impl Kernel {
         clippy::disallowed_methods,
         reason = "the test daemon asks the kernel's WireGuard family over generic netlink for a card's state, a netlink request (ci/raw-datagram-senders.tsv)"
     )]
-    fn asked<T: NetlinkDeserializable>(
+    fn asked<T: Readable>(
         &mut self,
-        message: impl NetlinkSerializable,
+        message: &impl Payload,
         flags: u16,
         mut each: impl FnMut(T),
     ) -> Result<Answer, String> {

@@ -27,7 +27,7 @@ const HEADERS: usize = 16 + 4;
 fn exercise(data: &[u8]) {
     let mut requests = Requests::default();
     let asked = controller::family("nl80211").expect("a short name");
-    let mut answer = requests.framed(asked, 0).answer();
+    let mut answer = requests.framed(&asked, 0).answer();
     let mut said: Vec<Controller> = Vec::new();
     if answer
         .read(data, |message: Generic<Controller>| {

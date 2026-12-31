@@ -28,10 +28,9 @@ use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use netlink_packet_core::{NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
-
 use super::{GET_SET, GET_SET_ELEMENT, HEADER, NEW_SET, NEW_SET_ELEMENT, TableName, VERSION};
 use crate::attributes::{self, Malformed, Writer};
+use crate::{Buffer, Payload, Readable};
 
 /// `NFTA_SET_TABLE`, `_NAME`, `_FLAGS`, `_KEY_TYPE`, `_KEY_LEN`, `_DESC`,
 /// `_ID` and `_TIMEOUT`.
@@ -534,11 +533,9 @@ pub enum Read {
 }
 
 /// A set of a table's dump (`NFT_MSG_NEWSET`).
-impl NetlinkDeserializable for Read {
-    type Error = Malformed;
-
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, Malformed> {
-        if header.message_type != NEW_SET {
+impl Readable for Read {
+    fn read(message_type: u16, payload: &[u8]) -> Result<Self, Malformed> {
+        if message_type != NEW_SET {
             return Err(Malformed);
         }
         Set::read(payload.get(HEADER..).ok_or(Malformed)?)
@@ -567,17 +564,13 @@ impl Sets {
     }
 }
 
-impl NetlinkSerializable for Sets {
+impl Payload for Sets {
     fn message_type(&self) -> u16 {
         GET_SET
     }
 
-    fn buffer_len(&self) -> usize {
-        self.payload.len()
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
-        buffer.copy_from_slice(&self.payload);
+    fn write(&self, bytes: &mut Buffer) {
+        bytes.extend_from_slice(&self.payload);
     }
 }
 
@@ -605,17 +598,13 @@ impl SetElements {
     }
 }
 
-impl NetlinkSerializable for SetElements {
+impl Payload for SetElements {
     fn message_type(&self) -> u16 {
         GET_SET_ELEMENT
     }
 
-    fn buffer_len(&self) -> usize {
-        self.payload.len()
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
-        buffer.copy_from_slice(&self.payload);
+    fn write(&self, bytes: &mut Buffer) {
+        bytes.extend_from_slice(&self.payload);
     }
 }
 
@@ -624,7 +613,7 @@ impl NetlinkSerializable for SetElements {
 /// overlong.
 fn request(table: &TableName, writer: Writer) -> Vec<u8> {
     let mut payload = vec![table.family.number(), VERSION, 0, 0];
-    payload.extend(writer.bytes().unwrap_or_default());
+    payload.extend_from_slice(&writer.bytes().unwrap_or_default());
     payload
 }
 
@@ -774,11 +763,9 @@ impl Elements {
 
 /// The elements one message of a set's dump says
 /// (`NFT_MSG_NEWSETELEM`).
-impl NetlinkDeserializable for Elements {
-    type Error = Malformed;
-
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, Malformed> {
-        if header.message_type != NEW_SET_ELEMENT {
+impl Readable for Elements {
+    fn read(message_type: u16, payload: &[u8]) -> Result<Self, Malformed> {
+        if message_type != NEW_SET_ELEMENT {
             return Err(Malformed);
         }
         Self::read(payload.get(HEADER..).ok_or(Malformed)?)
@@ -937,9 +924,6 @@ mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
     use std::time::Duration;
 
-    use netlink_packet_core::{
-        NLM_F_DUMP, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable,
-    };
     use proptest::prelude::{any, proptest};
 
     use super::{
@@ -947,8 +931,9 @@ mod tests {
         Value, intervals, key_of, merged, ranges,
     };
     use crate::attributes::{self, Writer};
+    use crate::flags::DUMP;
     use crate::nftables::{TableFamily, TableName};
-    use crate::{Heard, Requests};
+    use crate::{Heard, Payload, Readable, Requests};
 
     /// A set's timeout, an element's and what the element has left, in
     /// the milliseconds the kernel's attributes say them in.
@@ -1221,7 +1206,7 @@ mod tests {
             .u32_network(super::SET_FLAGS, flags)
             .u32_network(super::SET_KEY_TYPE, key_type)
             .u32_network(super::SET_KEY_LENGTH, 4);
-        writer.bytes().expect("written")
+        writer.bytes().expect("written").into_vec()
     }
 
     /// Verifies: REQ-NETLINK-41. Technique: partition. Oracle: specification.
@@ -1361,7 +1346,7 @@ mod tests {
         };
         let sets = Sets::of(&table).expect("a name");
         assert_eq!(sets.message_type(), 0x0a0a);
-        let asked = Requests::default().framed(sets, NLM_F_DUMP);
+        let asked = Requests::default().framed(&sets, DUMP);
         assert_eq!(&asked.bytes()[16..20], [1, 0, 0, 0]);
         let said = attributes::by_kind(&asked.bytes()[20..]).expect("attributes");
         assert_eq!(
@@ -1393,7 +1378,7 @@ mod tests {
         );
         let elements = SetElements::of(&table, "listed").expect("names");
         assert_eq!(elements.message_type(), 0x0a0d);
-        let asked = Requests::default().framed(elements, NLM_F_DUMP);
+        let asked = Requests::default().framed(&elements, DUMP);
         let said = attributes::by_kind(&asked.bytes()[20..]).expect("attributes");
         assert_eq!(
             attributes::string_of(said[&super::LIST_SET]),
@@ -1431,14 +1416,10 @@ mod tests {
     /// and no list of elements.
     #[test]
     fn a_message_of_another_type_is_no_set_and_no_list() {
-        let mut header = NetlinkHeader::default();
-        header.message_type = 0x0a00;
-        assert!(<Read as NetlinkDeserializable>::deserialize(&header, &[1, 0, 0, 0]).is_err());
-        assert!(<Elements as NetlinkDeserializable>::deserialize(&header, &[1, 0, 0, 0]).is_err());
-        header.message_type = 0x0a09;
-        assert!(<Read as NetlinkDeserializable>::deserialize(&header, &[1, 0]).is_err());
-        header.message_type = 0x0a0c;
-        assert!(<Elements as NetlinkDeserializable>::deserialize(&header, &[1, 0]).is_err());
+        assert!(<Read as Readable>::read(0x0a00, &[1, 0, 0, 0]).is_err());
+        assert!(<Elements as Readable>::read(0x0a00, &[1, 0, 0, 0]).is_err());
+        assert!(<Read as Readable>::read(0x0a09, &[1, 0]).is_err());
+        assert!(<Elements as Readable>::read(0x0a0c, &[1, 0]).is_err());
     }
 
     proptest! {
