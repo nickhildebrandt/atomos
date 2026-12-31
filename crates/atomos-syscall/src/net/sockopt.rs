@@ -927,7 +927,7 @@ mod tests {
             .parse::<crate::seccomp::SystemCall>()
             .expect("a call of the kernel's table")
             .number();
-        let waiting = task.until(answer, |now| {
+        let waiting = task.until(atomos_testkit::timeout::Timeout::Answer, |now| {
             matches!(now, atomos_testkit::blocked::Call::In { number, .. } if number == connect)
         });
         assert!(

@@ -27,6 +27,7 @@
 use std::time::{Duration, Instant};
 
 use crate::run::{ceiling, waited_for_a_processor};
+use crate::timeout::Timeout;
 
 /// What `work` returned, and its own time on the calling thread: the
 /// clock's span less what the thread waited for a processor meanwhile.
@@ -74,12 +75,57 @@ pub struct Within {
 impl Within {
     /// A bound of `bound` of the process's own time, from now.
     ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::own_time::Within;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = || Within::new(Timeout::Answer);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::own_time::Within;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = || Within::new(Duration::ZERO);
+    /// ```
+    ///
     /// # Panics
     ///
     /// Where the kernel keeps no `schedstat` for the process's threads, as
     /// [`own_time`].
     #[must_use]
-    pub fn new(bound: Duration) -> Self {
+    pub fn new(bound: Timeout) -> Self {
+        Self::new_by(bound.duration())
+    }
+
+    /// A requirement's own bound -- a time the code under test is to keep,
+    /// as SC-8's two seconds for a scanner made ready -- counted as
+    /// [`Within::new`] counts a category, for a verdict on that time and
+    /// never as a wait's bound, which takes a category. It is for a bound
+    /// the test's subject sets (SC-8's own time), never a clock of the
+    /// test's own.
+    ///
+    /// # Panics
+    ///
+    /// As [`Within::new`].
+    #[must_use]
+    pub fn required(bound: Duration) -> Self {
+        Self::new_by(bound)
+    }
+
+    /// [`Within::new`] with a bound of any length: its tests show a bound
+    /// of none and short ones, which no category is.
+    ///
+    /// # Panics
+    ///
+    /// As [`Within::new`].
+    #[must_use]
+    pub(crate) fn new_by(bound: Duration) -> Self {
         Self {
             queued: threads_queued(),
             started: Instant::now(),
@@ -217,6 +263,7 @@ mod tests {
         waited_since,
     };
     use crate::run::ceiling;
+    use crate::timeout::Timeout;
 
     /// The unit the tests' spans are counted in.
     const MILLISECOND: Duration = Duration::from_millis(1);
@@ -333,10 +380,10 @@ mod tests {
 
     #[test]
     fn a_bound_made_now_has_not_passed_and_a_spent_one_has() {
-        let open = Within::new(MILLISECOND * 500);
-        assert_eq!(open.bound(), MILLISECOND * 500);
+        let open = Within::new(Timeout::Answer);
+        assert_eq!(open.bound(), Timeout::Answer.duration());
         assert!(!open.passed());
-        let spent = Within::new(Duration::ZERO);
+        let spent = Within::new_by(Duration::ZERO);
         assert!(spent.passed());
         // A wait of the thread's own counts towards it, and the bound is
         // never reached before its span on the clock: the other tests'
@@ -344,7 +391,7 @@ mod tests {
         // out, so how much later it passes is the machine's -- the clock's
         // ceiling at the latest.
         let started = Instant::now();
-        let short = Within::new(MILLISECOND * 20);
+        let short = Within::new_by(MILLISECOND * 20);
         while !short.passed() {
             #[expect(
                 clippy::disallowed_methods,

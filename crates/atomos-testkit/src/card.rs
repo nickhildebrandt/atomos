@@ -99,15 +99,22 @@ fn failed<E: std::error::Error>(card: &str, step: &str) -> impl Fn(E) -> Error {
 /// there, it does not transmit within [`WITHIN`] -- said with the state it
 /// was last seen in --, or the request under the routing lock is refused.
 pub fn transmitting(name: &str) -> Result<(), Error> {
-    transmitting_within(name, WITHIN.duration())
+    transmitting_by(name, WITHIN.duration())
 }
 
-/// [`transmitting`], waiting at most `within`.
+/// Whether the card named `name` transmits now: asked once, never waited
+/// for -- a card that is never to transmit, its peer down, is said so at
+/// once, with the state it is in.
 ///
 /// # Errors
 ///
-/// As [`transmitting`], the card not transmitting within `within`.
-pub fn transmitting_within(name: &str, within: std::time::Duration) -> Result<(), Error> {
+/// As [`transmitting`], the card not transmitting when it is asked.
+pub fn transmits_now(name: &str) -> Result<(), Error> {
+    transmitting_by(name, std::time::Duration::ZERO)
+}
+
+/// [`transmitting`], waiting at most `within`: [`WITHIN`], or none.
+fn transmitting_by(name: &str, within: std::time::Duration) -> Result<(), Error> {
     let announced = network_namespace::announcements(LINK_ANNOUNCEMENTS)
         .map_err(failed(name, "the kernel's announcements of links joined"))?;
     let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;

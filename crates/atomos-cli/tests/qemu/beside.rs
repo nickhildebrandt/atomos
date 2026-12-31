@@ -71,7 +71,7 @@ fn ctrl_c_stops_every_machine_a_project_s_test_started() {
         }
     });
     // A test's prober started: its machines booting, and its QEMU running.
-    let until = std::time::Instant::now() + Timeout::Scenario.duration();
+    let until = atomos_testkit::timeout::Deadline::after(Timeout::Scenario);
     let booted = atomos_testkit::said_lines::first_matching(
         &heard,
         |line| line.contains("Start the prober on "),

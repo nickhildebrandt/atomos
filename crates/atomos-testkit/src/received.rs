@@ -190,9 +190,7 @@ impl Received {
     #[must_use]
     pub fn bodies(&self, path: &str) -> Vec<(u16, Vec<u8>)> {
         self.server
-            .record_when(settled, Timeout::Answer.duration(), |record| {
-                bodies(record, path)
-            })
+            .record_when(settled, Timeout::Answer, |record| bodies(record, path))
     }
 
     /// The bodies of the requests posted to `path` that it answered, as
@@ -200,14 +198,44 @@ impl Received {
     /// every answer's writing is over -- each waited for as the receiver's
     /// thread keeps it -- or once `patience` is over without: what it kept
     /// then, of which `enough` does not hold.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.bodies_within("/v1/logs", Timeout::Answer, |_| true);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.bodies_within("/v1/logs", Duration::ZERO, |_| true);
+    /// ```
     #[must_use]
     pub fn bodies_within(
+        &self,
+        path: &str,
+        patience: Timeout,
+        enough: impl Fn(&[(u16, Vec<u8>)]) -> bool,
+    ) -> Vec<(u16, Vec<u8>)> {
+        self.bodies_by(path, patience.duration(), enough)
+    }
+
+    /// [`Received::bodies_within`] with a patience of any length: its
+    /// tests show a patience of none, which no category is.
+    pub(crate) fn bodies_by(
         &self,
         path: &str,
         patience: Duration,
         enough: impl Fn(&[(u16, Vec<u8>)]) -> bool,
     ) -> Vec<(u16, Vec<u8>)> {
-        self.server.record_when(
+        self.server.record_when_by(
             |record| settled(record) && enough(&bodies(record, path)),
             patience,
             |record| bodies(record, path),
@@ -221,9 +249,7 @@ impl Received {
     #[must_use]
     pub fn codings(&self, path: &str) -> Vec<Option<Coding>> {
         self.server
-            .record_when(settled, Timeout::Answer.duration(), |record| {
-                codings(record, path)
-            })
+            .record_when(settled, Timeout::Answer, |record| codings(record, path))
     }
 
     /// How many connections completed no handshake so far: a client
@@ -240,9 +266,34 @@ impl Received {
     /// How many connections completed no handshake, once at least `least`
     /// have -- each waited for as the receiver's thread counts it -- or once
     /// `patience` is over without: the count then, fewer than `least`.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.refused_within(1, Timeout::Answer);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.refused_within(1, Duration::ZERO);
+    /// ```
     #[must_use]
-    pub fn refused_within(&self, least: usize, patience: Duration) -> usize {
-        self.server.record_when(
+    pub fn refused_within(&self, least: usize, patience: Timeout) -> usize {
+        self.refused_by(least, patience.duration())
+    }
+
+    /// [`Received::refused_within`] with a patience of any length: its
+    /// tests show a patience of none, which no category is.
+    fn refused_by(&self, least: usize, patience: Duration) -> usize {
+        self.server.record_when_by(
             |record| record.refused >= least,
             patience,
             |record| record.refused,
@@ -615,14 +666,14 @@ mod tests {
         // A patience of none: the count as it is, whatever is waited for.
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
-        assert_eq!(received.refused_within(1, Duration::ZERO), 0);
+        assert_eq!(received.refused_by(1, Duration::ZERO), 0);
         drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
         assert_eq!(
-            received.refused_within(1, Timeout::Answer.duration()),
+            received.refused_within(1, Timeout::Answer),
             1,
             "a client that shows nothing"
         );
-        assert_eq!(received.refused_within(2, Duration::ZERO), 1);
+        assert_eq!(received.refused_by(2, Duration::ZERO), 1);
         assert_eq!(received.refused(), 1);
     }
 
@@ -678,11 +729,16 @@ mod tests {
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
         let any = |bodies: &[(u16, Vec<u8>)]| !bodies.is_empty();
         assert_eq!(
-            received.bodies_within(METRICS, Duration::ZERO, any),
+            received.bodies_by(METRICS, Duration::ZERO, any),
             Vec::<(u16, Vec<u8>)>::new()
         );
         assert_eq!(
-            received.bodies_within(LOGS, Duration::ZERO, |bodies| bodies.len() == 2),
+            received.bodies_by(LOGS, Duration::ZERO, |bodies| bodies.len() == 2),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+        // What holds already is not waited for: none kept, none wanted.
+        assert_eq!(
+            received.bodies_within(LOGS, Timeout::Answer, <[_]>::is_empty),
             Vec::<(u16, Vec<u8>)>::new()
         );
     }
@@ -770,7 +826,7 @@ mod tests {
         // receiver's thread after the client is gone: the count waited for.
         let refused = |received: &Received, least: usize| {
             drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
-            received.refused_within(least, Timeout::Answer.duration())
+            received.refused_within(least, Timeout::Answer)
         };
         assert_eq!(refused(&received, 1), 1, "a client that shows nothing");
         received.asking(
