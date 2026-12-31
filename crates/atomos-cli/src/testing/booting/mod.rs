@@ -32,8 +32,8 @@ use super::record::Listening;
 use super::report::Given;
 use super::running::lines_of;
 use super::telling::{
-    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
-    operators_step,
+    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, asking_steps,
+    last_said, logins_again,
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
@@ -1347,7 +1347,7 @@ pub(super) fn asked_by_both(
     let starting = route.add_timed(format!("Start {display}"), MACHINE_STARTED);
     let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
     let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
-    let testing = operators_step(&route, carried, prober);
+    let (testing, anew) = asking_steps(&route, carried, prober);
     let after = AfterTheRound::planned(&route, &carried.claims, prober.is_some())?;
     let measuring = measuring::step(&route, measured);
     route.plan();
@@ -1399,6 +1399,9 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
+    // The image's attack round is over with its answers: the prober logs in
+    // again, a login the attacks' oracle (decision 0354).
+    let prober_said = logins_again(&route, (anew, prober_running.as_mut()), output, prober_said)?;
     let prober_said = after.ran(
         (&route, output, listening),
         (&mut running, as_asked(prober_running.as_mut())),

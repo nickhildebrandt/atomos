@@ -136,6 +136,7 @@ pub(super) fn agent_after_the_keymap(
     super::change(
         rootfs,
         &Changed {
+            out_of_memory: None,
             unit: CONSOLE_AGENT,
             name: &drop_in_name(program),
             slice: None,
