@@ -3032,6 +3032,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-metadata",
+ "atomos-png",
  "atomos-programs",
  "atomos-syscall",
  "thiserror",

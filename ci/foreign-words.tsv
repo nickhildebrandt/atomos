@@ -96,6 +96,7 @@ crates/atomos-document-scanner/tests/drafting.rs:color	png's ColorType, the kind
 crates/atomos-document-scanner/tests/window/service.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
 crates/atomos-openraster/tests/common/mod.rs:color	the png crate's ColorType, the kind of pixels its Encoder::set_color is given (ColorType::Rgba, ColorType::Grayscale)
 crates/atomos-openraster/tests/projects.rs:color	the png crate's ColorType, the kind of pixels its Encoder::set_color is given (ColorType::Rgba)
+crates/atomos-png/src/header.rs:color	the png crate's Info::color_type, the colour type its decoder reads from a header, which the differential test of the one header compares with
 crates/atomos-colour/src/lib.rs:color	moxcms's ColorProfile, DataColorSpace, CicpColorPrimaries and their fields color_space and color_primaries, as that crate names them
 crates/atomos-colour/src/lib.rs:gray	moxcms's DataColorSpace::Gray, Layout::Gray and GrayAlpha and the field gray_trc, as that crate names them
 crates/atomos-colour/tests/profiles.rs:color	moxcms's ColorProfile, DataColorSpace and the field color_space, which make the profiles the tests read

@@ -4,7 +4,9 @@
 //! -- a photo, a layer of a project file -- which anyone may have written
 //! (§7: every parser boundary). The reading ends in chunks or a refusal,
 //! never in a panic; chunks read are the bytes read, and each framed again
-//! is the chunk it was. And the same bytes read as a picture by
+//! is the chunk it was. A first chunk `IHDR` is read as the one PNG
+//! header, `atomos_png::Header::read`, and a header read is framed again as
+//! the chunk it was read from. And the same bytes read as a picture by
 //! `atomos_png::picture::read`, within a bound of 64 pixels a side: a
 //! picture of its header's size or a refusal, never a panic.
 //!
@@ -38,6 +40,16 @@ fn exercise(data: &[u8]) {
             Some(chunk.framed),
             "a chunk framed again is the chunk read"
         );
+        if last.is_none()
+            && &chunk.kind == b"IHDR"
+            && let Ok(header) = atomos_png::Header::read(chunk.data)
+        {
+            assert_eq!(
+                header.framed(),
+                chunk.framed,
+                "a header read is framed as the chunk it was read from"
+            );
+        }
         again.extend_from_slice(chunk.framed);
         last = Some(chunk.kind);
     }
