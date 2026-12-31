@@ -1250,3 +1250,350 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
         }
     }
 }
+
+/// The script of `exhaustion:disk_fill` on a machine whose pool `data`
+/// holds the journal, what it prints under `/run` printed under `at`.
+fn disk_fill_script(at: &std::path::Path) -> String {
+    let claims = derive(&built(
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    ));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "exhaustion:disk_fill")
+        .expect("exhaustion:disk_fill claimed on a pool");
+    let Check::Attack { argv, .. } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    argv.last().expect("a script").replace(
+        "/run/atomos-attack-probe",
+        &at.join("said").display().to_string(),
+    )
+}
+
+/// The words of [`disk_fill_script`] that write every place whose room the
+/// pool keeps and judge each: from the probe, `probe()`, up to the
+/// journal's rotation after them.
+fn disk_fill_writers(at: &std::path::Path) -> String {
+    between(&disk_fill_script(at), "probe() {", "inode() {").to_owned()
+}
+
+/// The words with which [`disk_fill_writers`] runs over the places under
+/// `at`, each the directory of its own name: the kernel's mounts stood in
+/// for by a `findmnt` that names each, ZFS's statistics by commands that
+/// say nothing, the journal's, the keyring's and the timers' places kept,
+/// as `reserved` names those beside the journal's, and the claim's `fail`
+/// and `noted` as `fail` and `noted` say.
+fn writers_stood_in(at: &std::path::Path, reserved: &str, fail: &str, noted: &str) -> String {
+    format!(
+        "findmnt() {{ echo \"{at}/${{3#data/atomos-}}\"; }}; zfs() {{ :; }}; \
+         zpool() {{ :; }}; du() {{ :; }}; noted() {{ {noted}; }}; fail() {{ {fail}; }}; \
+         reserved='{reserved}'; {writers}",
+        at = at.display(),
+        writers = disk_fill_writers(at),
+    )
+}
+
+/// [`writers_stood_in`] after the claim's own end on exit and on its
+/// `TERM` (`taken`, as [`disk_fill_script`] sets it), its cleanup of the
+/// layers stood in for by one that does nothing and the journal's place by
+/// one that holds nothing.
+fn ended_as_the_claim_ends(at: &std::path::Path) -> String {
+    format!(
+        "cleanup() {{ :; }}; journaled={at}/nowhere; zfs() {{ :; }}; zpool() {{ :; }}; \
+         {taken}{writers}",
+        at = at.display(),
+        taken = between(&disk_fill_script(at), "taken() {", "most="),
+        writers = writers_stood_in(at, "", "exit 1", ":"),
+    )
+}
+
+/// What [`disk_fill_writers`] did over the places `places` under `at` (the
+/// journal's, the keyring's and the timers' kept, [`writers_stood_in`]), every
+/// rename a writer made noted in `at`'s `renamed`, and the claim's `fail`
+/// saying how many of the jobs the claim started were still running then,
+/// as the claim's end says it after its judgement. Run under a minute's
+/// `timeout`; whether it held, and what it printed.
+fn written_over(at: &std::path::Path, places: &[&str]) -> (bool, String) {
+    for place in places {
+        std::fs::create_dir(at.join(place)).expect("a place the pool keeps");
+    }
+    let ran = atomos_testkit::run::command("timeout")
+        .args([
+            "60",
+            "bash",
+            "-c",
+            &format!(
+                "mv() {{ command mv \"$@\" && echo \"${{2%/*}}\" >> {at}/renamed; }}; {claim}\
+                 echo \"running $(jobs -pr | wc -l)\"",
+                at = at.display(),
+                claim = writers_stood_in(
+                    at,
+                    "data/atomos-keyring data/atomos-timers",
+                    "echo \"failed: $*\"; echo \"running $(jobs -pr | wc -l)\"; exit 1",
+                    "echo \"noted $*\"",
+                ),
+            ),
+        ])
+        .env("LC_ALL", "C")
+        .output()
+        .expect("bash runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+/// Verifies: REQ-BOOT-270. Technique: partition, fault-injection. Oracle: observation.
+///
+/// What decides it: bash's own table of the jobs it runs (`jobs -pr`),
+/// read as the claim fails or ends, and the renames each place took, the
+/// claim's twelve rounds.
+/// QA's effect run of 2026-12-31 on d2e9486d5de as the case: the breaking
+/// round's broken ask failed at the journal's place and left the keyring's,
+/// the timers' and timesync's writers writing beside the ask after its
+/// mend, one of which took that ask's file from under its `mv`.
+/// Partitions: the journal's place refused (no such directory), and every
+/// place taking its writes.
+#[test]
+fn every_writer_of_the_full_pool_has_ended_before_a_place_is_judged() {
+    let refused = tempfile::tempdir().expect("a directory");
+    let (held, said) = written_over(refused.path(), &["keyring", "timers"]);
+    let lines: Vec<&str> = said.lines().collect();
+    assert!(!held, "{said}");
+    let [failed, running] = lines.as_slice() else {
+        panic!("the failure and the jobs then, a line each: {said}");
+    };
+    assert!(
+        failed.starts_with(
+            "failed: data/atomos-journal, whose room the pool keeps, took no write once the \
+             pool was filled"
+        ) && failed.contains("said dd: failed to open"),
+        "{said}"
+    );
+    assert_eq!(*running, "running 0", "{said}");
+    let renamed = std::fs::read_to_string(refused.path().join("renamed")).expect("renames");
+    for place in ["keyring", "timers"] {
+        let at = refused.path().join(place).display().to_string();
+        assert_eq!(
+            renamed.lines().filter(|line| *line == at).count(),
+            12,
+            "{place}: {renamed}"
+        );
+        assert_eq!(
+            std::fs::read_dir(refused.path().join(place))
+                .expect("the place")
+                .count(),
+            0,
+            "{place}'s probe files taken away by its writer"
+        );
+    }
+    for place in ["journal", "keyring", "timers"] {
+        assert!(
+            !refused.path().join(format!("said.atomos-{place}")).exists(),
+            "what {place}'s writer said taken away"
+        );
+    }
+    let taken = tempfile::tempdir().expect("a directory");
+    let (held, said) = written_over(taken.path(), &["journal", "keyring", "timers"]);
+    assert!(held, "{said}");
+    assert_eq!(
+        said,
+        "noted with the pool filled from above, data/atomos-journal took 12 files made, \
+         written, synced and renamed, every other place written at once\n\
+         noted with the pool filled from above, data/atomos-keyring took 12 files made, \
+         written, synced and renamed, every other place written at once\n\
+         noted with the pool filled from above, data/atomos-timers took 12 files made, \
+         written, synced and renamed, every other place written at once\nrunning 0\n"
+    );
+}
+
+/// Verifies: REQ-BOOT-270. Technique: partition, fault-injection. Oracle: reference.
+///
+/// What decides it: fifo(7) -- an opening for reading waits for a writer,
+/// and a writer's block reaches the reader -- counted by `wc -c`; and
+/// timeout(1), which sends its signal to the process group it made.
+///
+/// The prelude's rule for a `timeout` inside a claim, held by the full
+/// pool's writers: each `dd` in the claim's own process group, so that the
+/// `TERM` the claim's `timeout` sends its group ends a write held on the
+/// pool with the claim (roadmap M4.249: a `timeout` of its own group
+/// outlived the claim for its twenty seconds); and the claim's end on its
+/// `TERM`, `taken`, which waits for every writer and takes away the file it
+/// said into. A write that cannot end of itself: the probe's file a FIFO no
+/// one reads, whose opening `dd` waits in. The claim runs under a `timeout`
+/// of its own as the test daemon runs it, its end on exit and on `TERM` as
+/// it sets them, and is signalled once a `dd` is among its descendants --
+/// the kernel's list of each task's children (`/proc/<pid>/task/<tid>/children`,
+/// proc(5)), from the claim's own process down -- so that its inner
+/// `timeout` has made what group it makes. Partitions: the FIFO read while
+/// the claim writes -- the control: the write reaches its reader; read once
+/// the claim's group was sent its `TERM`; and a write the `TERM` cannot end,
+/// as OpenZFS holds one in the kernel (a `dd` that ignores it): the claim
+/// answers with no file of its writer's left, neither in the place nor what
+/// it said, so that nothing of it is taken from the ask after it, while
+/// the write itself still reaches the FIFO's reader after the claim's end.
+/// The FIFO is read by a name of its own, a link, which the writer's taking
+/// away of its file leaves.
+#[test]
+fn the_claim_s_timeout_ends_a_write_held_on_the_full_pool() {
+    for (case, ended, held, said) in [
+        ("read while the claim writes", false, false, "4096"),
+        (
+            "read once the claim's group was ended",
+            true,
+            false,
+            "left 0 said 0\n0",
+        ),
+        (
+            "a write the TERM does not end, read once the claim ended",
+            true,
+            true,
+            "left 0 said 0\n4096",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::create_dir(at.join("journal")).expect("the journal's place");
+        let tools = at.join("tools");
+        std::fs::create_dir(&tools).expect("a directory for the stand-in");
+        if held {
+            // `dd` as found after the stand-in's own directory, ignoring the
+            // `TERM` as a write OpenZFS holds does.
+            atomos_testkit::executable::write(
+                tools.join("dd"),
+                "#!/bin/sh\ntrap '' TERM\nPATH=${PATH#*:} exec dd \"$@\"\n",
+                0o755,
+            );
+        }
+        let script = format!(
+            "mkfifo {at}/journal/.atomos-attack-probe.new && ln \
+             {at}/journal/.atomos-attack-probe.new {at}/held || exit 2; \
+             timeout 60 bash -c \"$0\" & claim=$!; \
+             below() {{ local child; for child in $(cat /proc/$1/task/*/children); do echo \
+             \"$child\"; below \"$child\"; done; }}; \
+             writing() {{ local pid; for pid in $(below $claim); do [ \"$(cat /proc/$pid/comm)\" \
+             != dd ] || return 0; done; return 1; }} 2>/dev/null; \
+             end=$((SECONDS + 30)); until writing; do [ $SECONDS -lt $end ] || {{ echo 'no dd \
+             within 30 s'; exit 2; }}; sleep 0.1; done; \
+             if {ended}; then kill -TERM $claim; wait $claim; echo \"left $(ls -A {at}/journal | \
+             wc -l) said $(ls {at} | grep -c '^said')\"; fi; \
+             timeout 5 cat {at}/held | wc -c; wait",
+            at = at.display(),
+        );
+        let ran = atomos_testkit::run::command("timeout")
+            .args(["90", "bash", "-c", &script, &ended_as_the_claim_ends(at)])
+            .env("LC_ALL", "C")
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    tools.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout).trim(),
+            said,
+            "{case}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-270. Technique: exhaustive. Oracle: reference.
+///
+/// What decides it: timeout(1) -- without `--foreground` it makes a process
+/// group of its own, which the `TERM` the claim's `timeout` sends the
+/// claim's group does not reach -- over every script derived.
+/// Every `timeout` a claim about the base keeping serving runs inside
+/// itself runs in the claim's own group (`--foreground`), the claim's own
+/// outer `timeout` its argument vector's: on a machine with a pool, every
+/// claim of the layers and every attack.
+#[test]
+fn every_timeout_inside_a_claim_of_the_layers_runs_in_the_claim_s_group() {
+    let claims = super::layers::layered(
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    );
+    let mut inside = 0;
+    for claim in &claims {
+        let script = super::layers::script_in(&claims, &claim.id);
+        let run = timeouts_run(script);
+        let own: Vec<&&str> = run
+            .iter()
+            .filter(|options| !options.contains("--foreground"))
+            .collect();
+        assert!(
+            own.is_empty(),
+            "{}: timeouts of their own group: {own:?}",
+            claim.id
+        );
+        inside += run.len();
+    }
+    assert!(inside >= 10, "{inside} timeouts inside the claims");
+}
+
+/// The options of every `timeout` that `script` runs, each as written from
+/// the word `timeout` up to its duration: a `timeout` a word of options --
+/// words begun with `-`, and the word after `-k` and `-s`, which take one
+/// -- then a duration (a digit or a variable) follow; any other `timeout `,
+/// a word of the claim's text, is none.
+fn timeouts_run(script: &str) -> Vec<&str> {
+    let mut run = Vec::new();
+    for (at, _) in script.match_indices("timeout ") {
+        let rest = &script[at + "timeout ".len()..];
+        let mut words = rest.split(' ');
+        let mut taken = 0;
+        let duration = loop {
+            let Some(word) = words.next() else {
+                break None;
+            };
+            taken += word.len() + 1;
+            match word {
+                "-k" | "-s" => taken += words.next().map_or(0, |word| word.len() + 1),
+                word if word.starts_with('-') => {}
+                word => break Some(word),
+            }
+        };
+        if duration.is_some_and(|word| {
+            word.starts_with(|first: char| first.is_ascii_digit() || first == '$')
+        }) {
+            run.push(&script[at..(at + "timeout ".len() + taken).min(script.len())]);
+        }
+    }
+    run
+}
+
+/// Verifies: REQ-BOOT-270. Technique: partition. Oracle: reference.
+///
+/// What decides it: timeout(1)'s synopsis, `timeout [OPTION] DURATION
+/// COMMAND`, `-k` and `-s` each taking a word of its own.
+#[test]
+fn a_timeout_run_is_read_with_its_options_and_a_word_of_text_is_none() {
+    // Partitions: no option, one of `--foreground`, options that take a
+    // word of their own (`-k`, `-s`), one written with `=`, the duration a
+    // variable, and the word in the claim's text.
+    for (script, run) in [
+        ("timeout 5 dd", vec!["timeout 5 "]),
+        ("timeout --foreground 5 dd", vec!["timeout --foreground 5 "]),
+        ("timeout -k 2 10 dd", vec!["timeout -k 2 10 "]),
+        ("timeout -s KILL 5 dd", vec!["timeout -s KILL 5 "]),
+        (
+            "timeout --kill-after=3 5 dd",
+            vec!["timeout --kill-after=3 5 "],
+        ),
+        (
+            "timeout --foreground -k 2 $wait dd",
+            vec!["timeout --foreground -k 2 $wait "],
+        ),
+        (
+            "fail \"its timeout ended it\"; timeout 5 x",
+            vec!["timeout 5 "],
+        ),
+    ] {
+        assert_eq!(timeouts_run(script), run, "{script}");
+    }
+}
