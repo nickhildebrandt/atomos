@@ -23,7 +23,7 @@ profile "atomos-consoles" {
   owner /var/tmp/** rwkl,
   /dev/shm/ r,
   owner /dev/shm/** rwkl,
-  # DeviceAllow=/dev/fb0 w
+  # DeviceAllow=/dev/char/29:0 w
   /dev/fb0 w,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
@@ -59,7 +59,7 @@ profile "atomos-consoles-halted" {
   owner /var/tmp/** rwkl,
   /dev/shm/ r,
   owner /dev/shm/** rwkl,
-  # DeviceAllow=/dev/fb0 w
+  # DeviceAllow=/dev/char/29:0 w
   /dev/fb0 w,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
@@ -847,7 +847,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
-DeviceAllow=/dev/fb0 w
+DeviceAllow=/dev/char/29:0 w
 AppArmorProfile=atomos-consoles-halted
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -903,7 +903,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
-DeviceAllow=/dev/fb0 w
+DeviceAllow=/dev/char/29:0 w
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
