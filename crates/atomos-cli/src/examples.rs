@@ -512,8 +512,8 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos key create",
         &[Example {
-            does: "Make the PCR policy key of router, a machine added after the project was \
-                   made.",
+            does: "Make the PCR policy keys of router, a machine added after the project \
+                   was made.",
             line: "atomos key create pcr-policy --machine router",
             runs: Runs::Elsewhere(ADDED),
         }],

@@ -1161,7 +1161,7 @@ fn laid_out(
         );
     }
     // The project's one db key in its keys, above its machines' own
-    // (Q-405), and each machine's own PCR policy key beside it.
+    // (Q-405), and each machine's own two PCR policy keys beside it.
     let kept = keys.join(project);
     if !kept.join(SECURE_BOOT_KEY).exists() {
         db_key(&kept)?;
@@ -1177,8 +1177,8 @@ fn laid_out(
     )?;
     for machine in machines {
         let made = kept.join(&machine);
-        if !made.join("pcr-policy.key").exists() {
-            policy_key(&made)?;
+        if !made.join("pcr-policy-ready.key").exists() {
+            policy_keys(&made)?;
         }
         prepared(
             &Program::new("cp")
@@ -1258,11 +1258,14 @@ fn db_key(keys: &Path) -> Result<(), Error> {
     prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
 }
 
-/// A machine's PCR policy key in its keys `keys`, as `atomos init` makes
-/// it: RSA-2048, the builder's alone.
-fn policy_key(keys: &Path) -> Result<(), Error> {
+/// A machine's two PCR policy keys in its keys `keys`, as `atomos init`
+/// makes them: the first and the `ready` phase's, each RSA-2048, the
+/// builder's alone -- the `ready` phase's made last, so that a set without
+/// it is made again whole.
+fn policy_keys(keys: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(keys).map_err(file(keys, "made"))?;
     prepared(&rsa(&keys.join("pcr-policy.key")))?;
+    prepared(&rsa(&keys.join("pcr-policy-ready.key")))?;
     prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
 }
 

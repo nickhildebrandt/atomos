@@ -74,13 +74,13 @@ impl std::ops::Deref for Workspace {
     }
 }
 
-/// The two keys a build of the machine whose keys directory is `keys`
-/// signs with, of the test's own, as `atomos init` makes a project's first
+/// The keys a build of the machine whose keys directory is `keys` signs
+/// with, of the test's own, as `atomos init` makes a project's first
 /// machine's: the project's db key and its certificate (Q-405) in the
 /// project's keys directory, the one `keys` lies in --
 /// `atomos.project.keys/` of `atomos.project.keys/<machine>/` -- and the
-/// machine's PCR policy key (decision 0065) in `keys`; each unless one is
-/// there already: every build signs with them, and none builds without
+/// machine's two PCR policy keys (decision 0065) in `keys`; each unless one
+/// is there already: every build signs with them, and none builds without
 /// them. The directories and the keys the builder's alone.
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
@@ -93,8 +93,10 @@ pub(crate) fn signing_keys(keys: &Path) {
             .expect("a keys directory");
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).expect("its own");
     };
-    let policy = keys.join("pcr-policy.key");
-    if !policy.exists() {
+    for policy in ["pcr-policy.key", "pcr-policy-ready.key"].map(|file| keys.join(file)) {
+        if policy.exists() {
+            continue;
+        }
         directory(keys);
         let made =
             atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");

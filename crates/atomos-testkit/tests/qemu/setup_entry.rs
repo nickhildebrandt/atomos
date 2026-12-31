@@ -518,7 +518,7 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
 fn setup_started_while_a_version_is_on_trial_counts_no_try_and_the_version_is_blessed() {
     let at = workspace();
     let parts = Parts::fetched();
-    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
     let acts = [
         cut_while_put_in_place("cut-at-uki", false),
         cut_while_put_in_place("cut-at-setup", true),

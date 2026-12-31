@@ -48,14 +48,14 @@ pub(crate) fn db_signer() -> &'static atomos_engine::secure_boot::Signer {
     })
 }
 
-/// A PCR policy key of the test binary's own (decision 0065), made once:
+/// The PCR policy keys of the test binary's own (decision 0065), made once:
 /// RSA-2048 takes a moment, and every image a test makes signs its policy,
 /// alike in every build of one test binary.
-pub(crate) fn policy_key() -> &'static atomos_engine::pcr_policy::PolicyKey {
-    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKey> =
+pub(crate) fn policy_keys() -> &'static atomos_engine::pcr_policy::PolicyKeys {
+    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKeys> =
         std::sync::OnceLock::new();
     KEY.get_or_init(|| {
-        atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own")
+        atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own")
     })
 }
 

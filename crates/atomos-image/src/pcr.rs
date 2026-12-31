@@ -23,14 +23,20 @@
 //! PCR11 = SHA256(PCR11 || SHA256(".linux\0")), then SHA256(PCR11 || SHA256(kernel)), ...
 //! ```
 //!
-//! **The one moment it is signed for**: PCR 11 as the stub leaves it. On an
-//! atomos machine `atomos-init` is the initramfs, and measures nothing;
+//! **The moment the first key signs for**: PCR 11 as the stub leaves it. On
+//! an atomos machine `atomos-init` is the initramfs, and measures nothing;
 //! systemd, once it runs, extends `sysinit` into PCR 11 by
 //! `systemd-pcrphase-sysinit.service`, after `sysinit.target` and before
 //! `basic.target` -- before any unit with systemd's default dependencies
 //! starts, which every daemon that listens on a network is. So what is sealed
-//! opens in the early boot alone, and never once anything reachable from
-//! outside runs.
+//! to that key opens in the early boot alone, and never once anything
+//! reachable from outside runs.
+//!
+//! **The `ready` phase, by a second key**: PCR 11 once `sysinit` and `ready`
+//! are measured after it ([`Phase::Ready`]), signed by a key of its own,
+//! which a person's wraps are sealed to and nothing else: neither key's
+//! signature covers the other's phase, so the vault never opens after the
+//! early boot and a person's data never opens in it.
 //!
 //! **The policy** is TPM2's `PolicyPCR` digest of PCR 11 in the SHA-256 bank,
 //! signed -- by `atomos_engine::pcr_policy`, which holds the key, as the
@@ -377,38 +383,105 @@ pub fn approval(approved: &[u8; 32], reference: &[u8]) -> [u8; 32] {
     )
 }
 
-/// The policy `image`, a whole UKI, is to be signed for: PCR 11's as the
-/// stub leaves it in [`SYSTEM_PROFILE`], and in no other.
+/// The phase words `systemd-pcrphase` measures into PCR 11 on an atomos
+/// machine's way to the `ready` phase, in their order: `sysinit` by
+/// `systemd-pcrphase-sysinit.service`, after `sysinit.target`, and `ready`
+/// by `systemd-pcrphase.service`, before `systemd-user-sessions.service`.
+/// `atomos-init` is the initramfs and measures none, so neither
+/// `enter-initrd` nor `leave-initrd` is on it (decision 0065).
+pub const READY_PATH: [&str; 2] = ["sysinit", "ready"];
+
+/// A phase of the boot a `.pcrsig` signs PCR 11 for, each by a PCR policy
+/// key of its own, so that what is sealed under the one key's policy opens
+/// in its phase alone and never in the other's (decision 0065).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// PCR 11 as the stub leaves it, before any phase word: the initramfs
+    /// and the units ordered before `sysinit.target`, where the vault's seal
+    /// opens -- `systemd-measure`'s empty phase path.
+    Moment,
+    /// PCR 11 once `systemd-pcrphase` has measured [`READY_PATH`]: the
+    /// running system that a person signs in to, where only a person's
+    /// wraps open.
+    Ready,
+}
+
+impl Phase {
+    /// The phase words measured into PCR 11 after the stub, in their
+    /// order: `systemd-measure`'s `--phase=`, its words split at `:`.
+    ///
+    /// ```
+    /// use atomos_image::pcr::{Phase, READY_PATH};
+    ///
+    /// assert!(Phase::Moment.path().is_empty());
+    /// assert_eq!(Phase::Ready.path(), READY_PATH);
+    /// assert_eq!(Phase::Ready.path().join(":"), "sysinit:ready");
+    /// ```
+    #[must_use]
+    pub const fn path(self) -> &'static [&'static str] {
+        match self {
+            Self::Moment => &[],
+            Self::Ready => &READY_PATH,
+        }
+    }
+}
+
+/// `value`, PCR 11 as the stub leaves it, once every word of `path` has
+/// been measured into it as `systemd-pcrextend` measures a phase word: the
+/// SHA-256 of the word, without a nought, extended ([`extend`]).
+#[must_use]
+pub fn after(value: &[u8; 32], path: &[&str]) -> [u8; 32] {
+    path.iter().fold(*value, |pcr, word| {
+        extend(&pcr, &standard(Standard::TcgPcClientEvent, word.as_bytes()))
+    })
+}
+
+/// The policy `image`, a whole UKI, is to be signed for in `phase`: PCR
+/// 11's as the stub leaves it in [`SYSTEM_PROFILE`], and in no other, with
+/// the phase's words measured after it ([`after`]).
 ///
 /// # Errors
 ///
 /// As [`measured`].
-pub fn policy_of(image: &[u8]) -> Result<[u8; 32], Error> {
-    Ok(policy(&measured(image, SYSTEM_PROFILE)?))
+pub fn policy_of(image: &[u8], phase: Phase) -> Result<[u8; 32], Error> {
+    Ok(policy(&after(
+        &measured(image, SYSTEM_PROFILE)?,
+        phase.path(),
+    )))
 }
 
-/// The policy and the signature over it, by the key whose fingerprint
-/// [`written`] names.
+/// A policy and the signature over it, by the key whose fingerprint it
+/// names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signed {
+    /// What systemd names the key by: SHA-256 of its public half as PKCS #1
+    /// writes it.
+    pub fingerprint: [u8; 32],
     /// The policy, as [`policy`] works it out.
     pub policy: [u8; 32],
     /// The signature over it, as the TPM checks it.
     pub signature: Vec<u8>,
 }
 
-/// What `.pcrsig` carries: `signed` under the key whose fingerprint is
-/// `fingerprint` -- SHA-256 of its public half as PKCS #1 writes it -- as
-/// systemd-measure writes it in short JSON.
+/// What `.pcrsig` carries: every one of `signed`, in its order, each as
+/// systemd-measure writes it in short JSON, in the one list of the SHA-256
+/// bank -- what `systemd-measure` signs with one key and then with the
+/// other, joined into one list as `ukify` joins them (its
+/// `combine_signatures`), and written short.
 #[must_use]
-pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
-    format!(
-        "{{\"sha256\":[{{\"pcrs\":[{KERNEL_BOOT_PCR}],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}]}}",
-        atomos_hexadecimal::encode(fingerprint),
-        atomos_hexadecimal::encode(signed.policy),
-        atomos_cryptography::base64::encode(&signed.signature)
-    )
-    .into_bytes()
+pub fn written(signed: &[Signed]) -> Vec<u8> {
+    let entries: Vec<String> = signed
+        .iter()
+        .map(|signed| {
+            format!(
+                "{{\"pcrs\":[{KERNEL_BOOT_PCR}],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}",
+                atomos_hexadecimal::encode(signed.fingerprint),
+                atomos_hexadecimal::encode(signed.policy),
+                atomos_cryptography::base64::encode(&signed.signature)
+            )
+        })
+        .collect();
+    format!("{{\"sha256\":[{}]}}", entries.join(",")).into_bytes()
 }
 
 #[cfg(test)]
@@ -418,8 +491,8 @@ mod tests {
     use atomos_cryptography::digest::{Standard, standard};
 
     use super::{
-        Error, PCRS, Pcr, Signed, approval, extend, of_the_release, policy, policy_authorised,
-        policy_pcrs, selection, stub_version, written,
+        Error, PCRS, Pcr, Phase, READY_PATH, Signed, after, approval, extend, of_the_release,
+        policy, policy_authorised, policy_pcrs, selection, stub_version, written,
     };
 
     /// PCR `index`, one a PC has.
@@ -608,22 +681,73 @@ mod tests {
         assert_eq!(stub_version(&[0xff, 0xfe]), None);
     }
 
+    /// Verifies: REQ-BOOT-117, REQ-BOOT-262. Technique: partition. Oracle: specification.
     #[test]
     fn what_pcrsig_carries_is_systemd_measure_s_short_json() {
-        let written = written(
-            &[0xab; 32],
-            &Signed {
-                policy: [1; 32],
-                signature: vec![0xff, 0x00],
-            },
+        let first = Signed {
+            fingerprint: [0xab; 32],
+            policy: [1; 32],
+            signature: vec![0xff, 0x00],
+        };
+        let entry = |pkfp: &str, pol: &str, sig: &str| {
+            format!("{{\"pcrs\":[11],\"pkfp\":\"{pkfp}\",\"pol\":\"{pol}\",\"sig\":\"{sig}\"}}")
+        };
+        let one = entry(&"ab".repeat(32), &"01".repeat(32), "/wA=");
+        assert_eq!(
+            String::from_utf8(written(std::slice::from_ref(&first))).expect("text"),
+            format!("{{\"sha256\":[{one}]}}")
+        );
+        // Two keys' policies: each key's entry in the order signed, in the
+        // one list of the bank, as `systemd-measure`'s two lists joined.
+        let second = Signed {
+            fingerprint: [0xcd; 32],
+            policy: [2; 32],
+            signature: vec![0x00],
+        };
+        let two = entry(&"cd".repeat(32), &"02".repeat(32), "AA==");
+        assert_eq!(
+            String::from_utf8(written(&[first.clone(), second.clone()])).expect("text"),
+            format!("{{\"sha256\":[{one},{two}]}}")
         );
         assert_eq!(
-            String::from_utf8(written).expect("text"),
-            format!(
-                "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"/wA=\"}}]}}",
-                "ab".repeat(32),
-                "01".repeat(32),
-            )
+            String::from_utf8(written(&[second, first])).expect("text"),
+            format!("{{\"sha256\":[{two},{one}]}}")
+        );
+        assert_eq!(written(&[]), b"{\"sha256\":[]}");
+    }
+
+    /// Verifies: REQ-BOOT-262. Technique: partition. Oracle: reference.
+    #[test]
+    fn a_phase_s_words_are_measured_after_the_stub_as_systemd_pcrextend_measures_them() {
+        // Oracle: PCR 11 from noughts and from the value the swtpm oracle
+        // read after the five sections of `the_policy_of_a_pcr_is_...`,
+        // each with SHA-256 of `sysinit` and then of `ready` extended,
+        // worked out with Python's hashlib; systemd-measure's `calculate
+        // --phase=sysinit:ready` holds the whole image's in the engine's
+        // oracle tests.
+        assert_eq!(Phase::Moment.path(), &[] as &[&str]);
+        assert_eq!(Phase::Ready.path(), READY_PATH);
+        assert_eq!(after(&[7u8; 32], Phase::Moment.path()), [7u8; 32]);
+        assert_eq!(
+            atomos_hexadecimal::encode(after(&[0u8; 32], Phase::Ready.path())),
+            "e66bd49b696cd09712ca2a46dd23e03d735f30b7ecfafdfce60d259ed2712ce1"
+        );
+        let value: [u8; 32] = atomos_hexadecimal::decode(
+            "7a8f7d9a8e98c8c2dbf82408f68be8998db25dff665de37933468419d8054bb1",
+        )
+        .expect("hexadecimal");
+        assert_eq!(
+            atomos_hexadecimal::encode(after(&value, &READY_PATH)),
+            "87a0d19e760cca454fa4c93b4927635d8382206652cf627a49fd235efcb0caa5"
+        );
+        // One word at a time is the whole path, and the order counts.
+        assert_eq!(
+            after(&after(&value, &["sysinit"]), &["ready"]),
+            after(&value, &READY_PATH)
+        );
+        assert_ne!(
+            after(&value, &["ready", "sysinit"]),
+            after(&value, &READY_PATH)
         );
     }
 }

@@ -21,6 +21,7 @@ use std::fmt::Write as _;
 
 use atomos_config::schema::vault::Unlock;
 use atomos_engine::deliver;
+use atomos_engine::pcr_policy::unlaid;
 use atomos_image::initramfs::Content;
 use atomos_image::uki::{Section, carried, carried_in};
 use atomos_keyring::configuration::{self, Configuration};
@@ -262,7 +263,7 @@ fn holds_the_layer(
     (case, specified): (&str, &[(&str, u32, Fitting)]),
 ) {
     let (alone, laid) = (
-        carried(shipped, Section::Initrd).expect("an initrd"),
+        unlaid(carried(shipped, Section::Initrd).expect("an initrd")),
         carried(tested, Section::Initrd).expect("an initrd"),
     );
     assert_eq!(laid[..alone.len()], alone[..], "{case}");
@@ -955,7 +956,7 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
             atomos_config::schema::SETUP_TARGET
         )
     );
-    let signed = deliver::with_policy(&tested, common::policy_key()).expect("signed");
+    let signed = deliver::with_policy(&tested, common::policy_keys()).expect("signed");
     assert_eq!(setup_line(&signed), setup_line(&tested));
     assert!(carried_in(&signed, Section::PcrSignature, 0).is_ok());
     assert!(carried_in(&signed, Section::PcrSignature, setup).is_err());
@@ -968,7 +969,7 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
     }
     // A test image names no key, and so no key signs a policy over it.
     assert!(matches!(
-        common::policy_key().signed(&tested),
+        common::policy_keys().signed(&tested),
         Err(atomos_engine::pcr_policy::Error::Mismatched)
     ));
 }
@@ -1065,23 +1066,36 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
 
 /// Verifies: REQ-TESTIMAGE-1. Technique: partition. Oracle: reference.
 #[test]
-fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
-    // Decision 0065: a test image carries no policy of the machine's key, and
-    // one that boots the TPM path is given one of a key of the run's own --
-    // every section but the policy's the test image's, byte for byte, the
-    // key's public half in `.pcrpkey` and PCR 11 as the stub will measure the
-    // image, signed with it, in `.pcrsig`.
+fn a_test_image_is_given_a_policy_of_keys_of_the_run_s_own() {
+    // Decision 0065: a test image carries no policy of the machine's keys,
+    // and one that boots the TPM path is given one of keys of the run's own
+    // -- every section but the policy's the test image's, byte for byte, the
+    // first key's public half in `.pcrpkey`, the `ready` phase's at the end
+    // of the initramfs after the test image's, and PCR 11 as the stub will
+    // measure the image, signed with each for its phase, in `.pcrsig`.
     let image = bootable(CAPABLE);
     let shipped = uki(&image, b"the root filesystem", true).expect("an image");
     let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
         .expect("a test image");
-    let run = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let run = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
     let given = deliver::with_policy(&tested, &run).expect("given a policy");
     for section in Section::ALL {
         match section {
             Section::PcrPublicKey => assert_eq!(
                 carried(&given, section).expect("carried"),
-                run.public_pem().expect("its public half").as_slice()
+                run.key(atomos_image::pcr::Phase::Moment)
+                    .public_pem()
+                    .expect("its public half")
+                    .as_slice()
+            ),
+            Section::Initrd => assert_eq!(
+                carried(&given, section).expect("carried"),
+                [
+                    carried(&tested, section).expect("carried"),
+                    &run.laid().expect("laid")
+                ]
+                .concat(),
+                "the test image's, then the `ready` phase's key"
             ),
             Section::PcrSignature => assert_eq!(
                 carried(&given, section).expect("carried"),
@@ -1121,7 +1135,7 @@ fn a_domain_kept_is_told_the_world_s_provider_in_a_test_alone() {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
@@ -1155,7 +1169,7 @@ fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
@@ -1194,7 +1208,7 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
@@ -1224,7 +1238,7 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
@@ -1274,7 +1288,7 @@ fn the_world_s_clock_is_trusted_by_the_time_service_in_a_test_alone() {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
@@ -1311,7 +1325,7 @@ fn a_resolver_asked_over_tls_is_trusted_from_the_world_in_a_test_alone() {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
@@ -1383,7 +1397,7 @@ fn aired_layer(aired: &'static [Aired<'static>]) -> Vec<u8> {
         },
     )
     .expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
     carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }
 
@@ -1491,7 +1505,7 @@ fn a_test_lays_the_files_it_stands_in_with_each_once_and_nothing_where_it_names_
         .expect("a place of the root's"),
     ];
     let tested = made(&two).expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
     let entries = entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
     assert_eq!(
         laid_at(&entries, "/etc/systemd/system/atomos-test-caller.service"),
@@ -1566,7 +1580,7 @@ fn a_machine_pushed_to_has_its_writers_say_what_they_do_on_the_console_in_a_test
             },
         )
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
     let pushed = layer(true);
@@ -1850,7 +1864,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
             },
         )
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
     };
     let laid = after(Some("atomos vault\nthe shadow\n"));
@@ -1900,7 +1914,7 @@ fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else(
             },
         )
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
     let laid = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
@@ -2027,7 +2041,7 @@ fn a_test_stands_in_for_setup_s_nv_indices_where_the_machine_takes_updates() {
             },
         )
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
     let laid = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
@@ -2116,7 +2130,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
             },
         )
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         let laid =
             moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
         assert!(
@@ -2169,7 +2183,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         "{cmdline}"
     );
     assert!(atomos_image_names::fitted_for_a_test(&cmdline));
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
     let after =
         String::from_utf8_lossy(&carried(&breaking, Section::Initrd).expect("an initrd")[alone..])
             .into_owned();
@@ -2357,7 +2371,7 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
         ..TestFitting::alone(b"a daemon")
     };
     let tested = atomos_test_image::tested(&shipped, &daemon).expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
     let laid = moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
     let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
     assert!(
@@ -2425,9 +2439,10 @@ proptest::proptest! {
         };
         let tested = atomos_test_image::tested(&shipped, &daemon)
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let own = unlaid(carried(&shipped, Section::Initrd).expect("an initrd"));
+        let alone = own.len();
         let laid = carried(&tested, Section::Initrd).expect("an initrd");
-        proptest::prop_assert_eq!(&laid[..alone], carried(&shipped, Section::Initrd).expect("an initrd"));
+        proptest::prop_assert_eq!(&laid[..alone], own);
         let below = format!(
             "{}{}/",
             deliver::TEST_LAYER,
@@ -2700,7 +2715,7 @@ fn uki_around(image: &Rootfs, init: &[u8]) -> Result<Vec<u8>, deliver::Error> {
             world: "the world\n",
             breakers: "the breakers\n",
         },
-        common::policy_key(),
+        common::policy_keys(),
     )
 }
 
@@ -2726,7 +2741,7 @@ fn a_coverage_run_tells_each_measured_service_where_its_runtime_writes_and_no_ot
             },
         )
         .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
     let drop_in = |service: &str| {

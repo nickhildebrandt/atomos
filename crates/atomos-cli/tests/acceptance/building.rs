@@ -1071,7 +1071,7 @@ fn installer_writing(
 }
 
 /// The test image `fitted`, given the signed PCR policy of the PCR policy
-/// key the build in `at` was given -- [`signing_keys`]'s, the test's own --
+/// keys the build in `at` was given -- [`signing_keys`]'s, the test's own --
 /// and signed with the db key the build signed with, which
 /// [`enrolled_firmware`] trusts: the image made for a test is another UKI
 /// than the one the build signed, and Secure Boot starts neither unsigned.
@@ -1084,13 +1084,17 @@ pub(crate) fn signed_as_built(at: &Path, fitted: &[u8]) -> Vec<u8> {
 }
 
 /// [`signed_as_built`], under the db key in `project` -- a project's keys
-/// ([`project_keys`]) -- and the PCR policy key in `keys`, a machine's of
-/// it ([`machine_keys`]), as `atomos install` signed its disk with them.
+/// ([`project_keys`]) -- and the two PCR policy keys in `keys`, a machine's
+/// of it ([`machine_keys`]), as `atomos install` signed its disk with them.
 pub(crate) fn signed_with((project, keys): (&Path, &Path), fitted: &[u8]) -> Vec<u8> {
-    let policy = atomos_engine::pcr_policy::PolicyKey::new(
-        &std::fs::read_to_string(keys.join("pcr-policy.key")).expect("the PCR policy key"),
-    )
-    .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
+    let [moment, ready] = ["pcr-policy.key", "pcr-policy-ready.key"].map(|file| {
+        atomos_engine::pcr_policy::PolicyKey::new(
+            &std::fs::read_to_string(keys.join(file)).expect("a PCR policy key"),
+        )
+        .unwrap_or_else(|why| panic!("the test's PCR policy key {file}: {why}"))
+    });
+    let policy = atomos_engine::pcr_policy::PolicyKeys::new(moment, ready)
+        .unwrap_or_else(|why| panic!("the test's PCR policy keys: {why}"));
     let fitted = atomos_engine::deliver::with_policy(fitted, &policy)
         .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
     signed_by_db(project, fitted)
@@ -1546,15 +1550,15 @@ pub(crate) fn its_lock_list(project: &Path) -> atomos_engine::lock::Lock {
     .expect("a lock list atomos wrote")
 }
 
-/// The two keys a build signs with, of the test's own, in `keys` -- the
+/// The keys a build signs with, of the test's own, in `keys` -- the
 /// test's one directory of them: a db key (Q-405), RSA-2048, its
 /// certificate self-signed beside it, the key PKCS #8 and the builder's
 /// alone -- which nothing trusts but the firmware [`enrolled_firmware`]
-/// enrols it in -- and a PCR policy key (decision 0065); each unless one is
-/// there already. A build reads the db key in its project's keys alone, and
-/// [`keyed_in_its_project`] lays it there.
+/// enrols it in -- and the two PCR policy keys (decision 0065); each unless
+/// one is there already. A build reads the db key in its project's keys
+/// alone, and [`keyed_in_its_project`] lays it there.
 pub(crate) fn signing_keys(keys: &Path) {
-    policy_key(keys);
+    policy_keys(keys);
     db_key(keys);
 }
 
@@ -1570,26 +1574,28 @@ fn keys_directory(keys: &Path) {
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
 }
 
-/// A PCR policy key of the test's own in `keys` (decision 0065), unless
-/// one is there already.
-fn policy_key(keys: &Path) {
+/// The two PCR policy keys of the test's own in `keys` (decision 0065),
+/// the first and the `ready` phase's, each unless one is there already.
+fn policy_keys(keys: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let policy = keys.join("pcr-policy.key");
-    if policy.exists() {
-        return;
+    for policy in ["pcr-policy.key", "pcr-policy-ready.key"].map(|file| keys.join(file)) {
+        if policy.exists() {
+            continue;
+        }
+        keys_directory(keys);
+        let made =
+            atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
+        std::fs::write(
+            &policy,
+            made.private_pem()
+                .expect("written")
+                .expose_secret()
+                .as_bytes(),
+        )
+        .expect("the policy key");
+        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
-    keys_directory(keys);
-    let made = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
-    std::fs::write(
-        &policy,
-        made.private_pem()
-            .expect("written")
-            .expose_secret()
-            .as_bytes(),
-    )
-    .expect("the policy key");
-    std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
 }
 
 /// A db key of the test's own and its certificate in `keys` (Q-405), as
@@ -1663,8 +1669,8 @@ pub(crate) fn the_project_keyed(keys: &Path, project: &Path) {
 }
 
 /// The files of a keys directory every machine of one project shares: the
-/// db key and its certificate (Q-405). The PCR policy key is each machine's
-/// own (decision 0065), and so is its vault.
+/// db key and its certificate (Q-405). The PCR policy keys are each
+/// machine's own (decision 0065), and so is its vault.
 pub(crate) const PROJECT_KEYS: [&str; 2] = ["secure-boot-db.key", "secure-boot-db.crt"];
 
 /// The keys of the project the build in `first` kept, [`PROJECT_KEYS`], for
@@ -1690,7 +1696,7 @@ pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
 /// as one project keeps one machine's: a directory of the builder's alone,
 /// every file of it, each its own. What a build reads there is an input of
 /// the image's bytes. Two builds of one machine sign with one db key and one
-/// PCR policy key -- what a build signs is part of its bytes (the UKI, the
+/// pair of PCR policy keys -- what a build signs is part of its bytes (the UKI, the
 /// loader, the modules it builds): two keys are two images. The vault of the
 /// machine's own the image carries is its project's vault's, in the
 /// machine's compartment (Q-489), which two builds of one project share.
@@ -1699,8 +1705,8 @@ pub(crate) fn the_keys_of(first: &Path, second: &Path) {
 }
 
 /// A db key of the test's own for the project in `project`, in its keys
-/// -- `atomos.project.keys/`, a directory beside its machines -- and a PCR
-/// policy key for each of its machines in its own beneath, as `atomos init`
+/// -- `atomos.project.keys/`, a directory beside its machines -- and two PCR
+/// policy keys for each of its machines in its own beneath, as `atomos init`
 /// makes them (Q-405, decision 0065): what `atomos build`, `atomos install`
 /// and `atomos test` of a machine of the project sign with. A key there
 /// already is kept.
@@ -1713,7 +1719,7 @@ pub(crate) fn every_machine_keyed(project: &Path) {
             .filter(|&name| name != atomos_config::project::FILE)
             .and_then(|name| name.strip_suffix(".atomos.yaml"))
         {
-            policy_key(&machine_keys(project, machine));
+            policy_keys(&machine_keys(project, machine));
         }
     }
 }
