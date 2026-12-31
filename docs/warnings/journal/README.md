@@ -1169,6 +1169,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`holding-again`](#holding-again) | every program | Connections are held again |
 | [`connection-severed`](#connection-severed) | every program | Connections were severed for a failure |
 | [`command-line-refused`](#command-line-refused) | every program | A program refused its command line |
+| [`act-done-unheard`](#act-done-unheard) | every program | A program's act is done, and systemd did not hear it in time |
 | [`gstreamer-not-started`](#gstreamer-not-started) | every program on GStreamer | GStreamer could not start |
 | [`revocation-list-missing`](#revocation-list-missing) | every program that verifies a TLS peer | No revocation list: certificates of the public web are taken unchecked |
 | [`revocation-list-late`](#revocation-list-late) | every program that verifies a TLS peer | The revocation list is late: revocations since it are not known |
@@ -15152,6 +15153,18 @@ A program of atomos reads its words by the tree its command line is declared as,
 ### What to do
 
 Where a person started the program by hand, read its --help and start it as it says. Where its unit started it, compare the unit's start line with the program's --help: a unit of the image is a fault of the version, which an update or a rollback replaces; a unit changed by hand is a departure, to be taken back.
+
+## act-done-unheard
+
+**A program's act is done, and systemd did not hear it in time.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5e6aaed0ff514680bcd23b1cbf2195b6`
+
+### What it says
+
+A program that tells systemd itself that its act is done, as the act ends, said so, and systemd had not read it within the time the entry names, or it could not be said, as the entry says. The program ends failed rather than end before its word was read, and its unit fails: where systemd had not read the word, the start fails and what requires it does not start; where it had read it and only closed the barrier late, the unit started, and fails after.
+
+### What to do
+
+Read systemd's own entries of the same moment: a manager that reads nothing for that long is stuck or starved. Start the machine again once it is mended.
 
 ## gstreamer-not-started
 
