@@ -41,10 +41,14 @@ fn version(n: u32) -> String {
     format!("20261213t12{:02}z", n + 1)
 }
 
-/// The files the push hands over for `update` signed with `key`, and
+/// The files the push hands over for `update` to `machine`, signed with
+/// `key` following the publication it took last, and
 /// the SHA-256 of its manifest as handed over -- what an approval names.
-fn handed_over(update: &Update, key: &PrivateKey) -> (BTreeMap<String, Vec<u8>>, [u8; 32]) {
-    let files = update.served(key);
+fn handed_over(
+    update: &Update,
+    (machine, key): (&Machine, &PrivateKey),
+) -> (BTreeMap<String, Vec<u8>>, [u8; 32]) {
+    let files = update.served_by(machine, key);
     let statement = atomos_cryptography::digest::content(&files["manifest"]);
     (files, statement)
 }
@@ -155,6 +159,7 @@ fn named(machine: &Machine, manifest: &Manifest, signer: &str) -> Vec<Named> {
         statement: [0; 32],
         signer,
         version: &manifest.version,
+        follows: None,
         declared: &manifest.declared,
     };
     braked::acts(&running, &publish, &[])
@@ -193,7 +198,7 @@ fn approval(
 fn a_publish_is_one_publication_counted_once_and_decided_once() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     let braked = passed(newest(&machine, &files, common::now()));
     assert_eq!(braked.judgements.len(), 1);
     assert_eq!(braked.judgements[0].act.class, Class::Publications);
@@ -217,7 +222,10 @@ fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_a
     machine.sensed(BOOT, Some(5 * HOUR));
     // Five an hour pass, the third on alerted.
     for n in 0..5 {
-        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let (files, _) = handed_over(
+            &Update::of(&version(n), &machine.key),
+            (&machine, &machine.key),
+        );
         let braked = passed(newest(&machine, &files, later(u64::from(n) * MINUTE)));
         let expected = if n >= 2 {
             Stage::Alerted
@@ -227,7 +235,10 @@ fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_a
         assert_eq!(braked.judgements[0].stage, expected, "{n}");
     }
     // The sixth is blocked, and nothing is written.
-    let (mut files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let (mut files, statement) = handed_over(
+        &Update::of(&version(5), &machine.key),
+        (&machine, &machine.key),
+    );
     let first = blocked(newest(&machine, &files, later(5 * MINUTE)));
     assert_eq!(first.statement, statement);
     assert!(!first.before);
@@ -314,7 +325,7 @@ fn a_lone_administrator_adds_a_second_only_with_the_recovery_key() {
     let adding = update(&machine, NEWER, &running, |declared| {
         declared.administrators.push(administrator("anna", &anna));
     });
-    let (mut files, statement) = handed_over(&adding, &machine.key);
+    let (mut files, statement) = handed_over(&adding, (&machine, &machine.key));
     let first = blocked(newest(&machine, &files, common::now()));
     assert_eq!(first.wants, Consent::Recovery);
     // The one administrator's own approval is not four eyes beginning.
@@ -352,7 +363,7 @@ fn every_publication_wants_four_eyes_where_several_administrators_are_trusted() 
     // A version that changes nobody's trust: its publication alone, and
     // blocked all the same, as an image is its own executor.
     let plain = update(&machine, NEWER, &running, |_| {});
-    let (mut files, statement) = handed_over(&plain, &machine.key);
+    let (mut files, statement) = handed_over(&plain, (&machine, &machine.key));
     let held = blocked(newest(&machine, &files, common::now()));
     assert_eq!(held.judgements.len(), 1);
     assert_eq!(held.judgements[0].act.class, Class::Publications);
@@ -396,7 +407,7 @@ fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
     let adding = update(&machine, NEWER, &running, |declared| {
         declared.administrators.push(administrator("cleo", &cleo));
     });
-    let (mut files, statement) = handed_over(&adding, &machine.key);
+    let (mut files, statement) = handed_over(&adding, (&machine, &machine.key));
     // Planned: the approval handed over at the first pass.
     let acts = named(&machine, &adding.manifest, "nick");
     let (name, bytes) = approval((statement, "nick", acts), &[&machine.key, &anna]);
@@ -421,7 +432,7 @@ fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
     let next = update(&machine, &version(1), &now_running, |declared| {
         declared.administrators.push(administrator("dora", &dora));
     });
-    let (mut files, statement) = handed_over(&next, &machine.key);
+    let (mut files, statement) = handed_over(&next, (&machine, &machine.key));
     let acts = named(&machine, &next.manifest, "nick");
     let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key, &cleo]);
     files.insert(name.clone(), bytes);
@@ -448,7 +459,7 @@ fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
     let removing = update(&machine, NEWER, &running, |declared| {
         declared.administrators.truncate(1);
     });
-    let (files, _) = handed_over(&removing, &machine.key);
+    let (files, _) = handed_over(&removing, (&machine, &machine.key));
     let first = blocked(newest(&machine, &files, common::now()));
     assert_eq!(first.wants, Consent::FourEyes);
     let removals = first
@@ -463,7 +474,7 @@ fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
     let leaving = update(&machine, &version(1), &running, |declared| {
         declared.administrators.retain(|each| each.name != "anna");
     });
-    let (mut files, statement) = handed_over(&leaving, &anna);
+    let (mut files, statement) = handed_over(&leaving, (&machine, &anna));
     let held = blocked(newest(&machine, &files, later(MINUTE)));
     let removal = held
         .judgements
@@ -500,7 +511,10 @@ fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
     running.limits =
         Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 9 });
     machine.trusts(&running);
-    let (files, _) = handed_over(&update(&machine, &version(0), &running, |_| ()), &ben);
+    let (files, _) = handed_over(
+        &update(&machine, &version(0), &running, |_| ()),
+        (&machine, &ben),
+    );
     blocked(newest(&machine, &files, common::now()));
     assert_eq!(
         outcomes(&machine).last(),
@@ -517,13 +531,16 @@ fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
     };
     let (files, _) = handed_over(
         &update(&machine, &version(1), &running, without("ben")),
-        &machine.key,
+        (&machine, &machine.key),
     );
     let held = blocked(newest(&machine, &files, later(MINUTE)));
     assert_eq!(removal(&held), Some(Consent::FourEyes));
     // anna past her own hour -- two publications where one is her limit:
     // blocked by her count, whose removal is then a response.
-    let (files, _) = handed_over(&update(&machine, &version(2), &running, |_| ()), &anna);
+    let (files, _) = handed_over(
+        &update(&machine, &version(2), &running, |_| ()),
+        (&machine, &anna),
+    );
     let acts = named(
         &machine,
         &update(&machine, &version(2), &running, |_| ()).manifest,
@@ -534,14 +551,17 @@ fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
     let (name, bytes) = approval((statement, "anna", acts), &[&anna, &ben]);
     files.insert(name, bytes);
     passed(newest(&machine, &files, later(2 * MINUTE)));
-    let (files, _) = handed_over(&update(&machine, &version(3), &running, |_| ()), &anna);
+    let (files, _) = handed_over(
+        &update(&machine, &version(3), &running, |_| ()),
+        (&machine, &anna),
+    );
     blocked(newest(&machine, &files, later(3 * MINUTE)));
     assert_eq!(
         outcomes(&machine).last(),
         Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
     );
     let removing = update(&machine, &version(4), &running, without("anna"));
-    let (mut files, statement) = handed_over(&removing, &machine.key);
+    let (mut files, statement) = handed_over(&removing, (&machine, &machine.key));
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(removal(&held), Some(Consent::Response));
     // A response still signed by someone other than its actor, or by the
@@ -577,7 +597,7 @@ fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counte
         }
     };
     let other = update(&machine, NEWER, &running, extend("ben"));
-    let (files, _) = handed_over(&other, &machine.key);
+    let (files, _) = handed_over(&other, (&machine, &machine.key));
     let first = blocked(newest(&machine, &files, common::now()));
     assert_eq!(first.wants, Consent::FourEyes);
     assert_eq!(first.judgements[1].act.class, Class::AdministratorGrants);
@@ -586,13 +606,13 @@ fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counte
     let cut = update(&machine, &version(1), &running, |declared| {
         declared.administrators[2].expires = "2026-12-20".parse().expect("a day");
     });
-    let (files, _) = handed_over(&cut, &machine.key);
+    let (files, _) = handed_over(&cut, (&machine, &machine.key));
     let cut = blocked(newest(&machine, &files, later(MINUTE)));
     assert_eq!(cut.judgements[1].act.class, Class::AdministratorRemovals);
     // One's own: counted, and blocked by nothing but its version's four
     // eyes.
     let own = update(&machine, &version(2), &running, extend("nick"));
-    let (files, _) = handed_over(&own, &machine.key);
+    let (files, _) = handed_over(&own, (&machine, &machine.key));
     let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
     assert_eq!(held.judgements[1].act.class, Class::AdministratorGrants);
     assert_eq!(held.judgements[1].act.consent, Consent::Counted);
@@ -615,7 +635,7 @@ fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
             },
         );
     });
-    let (files, _) = handed_over(&raised, &machine.key);
+    let (files, _) = handed_over(&raised, (&machine, &machine.key));
     let first = blocked(newest(&machine, &files, common::now()));
     assert_eq!(first.judgements[1].act.class, Class::Weakenings);
     assert_eq!(
@@ -633,12 +653,12 @@ fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
     };
     let (files, _) = handed_over(
         &update(&machine, &version(1), &running, lower),
-        &machine.key,
+        (&machine, &machine.key),
     );
     passed(newest(&machine, &files, later(MINUTE)));
     let (files, _) = handed_over(
         &update(&machine, &version(2), &running, lower),
-        &machine.key,
+        (&machine, &machine.key),
     );
     let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
     assert!(held.judgements[0].past());
@@ -661,7 +681,7 @@ fn many_actors_are_held_to_the_project_s_limit_together() {
     // are trusted: approved, and counted all the same.
     let approved = |n: u32, (signer, name): (&PrivateKey, &str), other: &PrivateKey| {
         let publish = update(&machine, &version(n), &running, |_| ());
-        let (mut files, statement) = handed_over(&publish, signer);
+        let (mut files, statement) = handed_over(&publish, (&machine, signer));
         let acts = named(&machine, &publish.manifest, name);
         let (file, bytes) = approval((statement, name, acts), &[signer, other]);
         files.insert(file, bytes);
@@ -672,7 +692,10 @@ fn many_actors_are_held_to_the_project_s_limit_together() {
     }
     approved(3, (&anna, "anna"), &machine.key);
     // anna's second: within her own limit, past the project's.
-    let (files, _) = handed_over(&update(&machine, &version(4), &running, |_| ()), &anna);
+    let (files, _) = handed_over(
+        &update(&machine, &version(4), &running, |_| ()),
+        (&machine, &anna),
+    );
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     let counts = held.judgements[0].counts;
     assert!(!counts[0].past() && counts[2].past(), "{counts:?}");
@@ -691,7 +714,7 @@ fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
         declared.administrators.push(administrator("cleo", &cleo));
         declared.administrators.push(administrator("dora", &dora));
     });
-    let (mut files, statement) = handed_over(&adding, &machine.key);
+    let (mut files, statement) = handed_over(&adding, (&machine, &machine.key));
     let mut acts = named(&machine, &adding.manifest, "nick");
     acts[1].objects.pop();
     acts[1].weight = 1;
@@ -786,6 +809,7 @@ fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_co
                 statement: [0; 32],
                 signer: "nick",
                 version: NEWER,
+                follows: None,
                 declared: &declared,
             },
             &[],
@@ -843,7 +867,10 @@ fn a_wall_clock_set_forward_does_not_shorten_a_window() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     for n in 0..5 {
-        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let (files, _) = handed_over(
+            &Update::of(&version(n), &machine.key),
+            (&machine, &machine.key),
+        );
         passed(newest(&machine, &files, later(u64::from(n))));
     }
     machine.sensed(BOOT, Some(5 * HOUR + MINUTE));
@@ -852,7 +879,10 @@ fn a_wall_clock_set_forward_does_not_shorten_a_window() {
         boottime: common::now().boottime + MINUTE,
         ..common::now()
     };
-    let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(5), &machine.key),
+        (&machine, &machine.key),
+    );
     blocked(newest(&machine, &files, jumped));
 }
 
@@ -861,7 +891,10 @@ fn a_restart_does_not_reset_the_count() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     for n in 0..5 {
-        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let (files, _) = handed_over(
+            &Update::of(&version(n), &machine.key),
+            (&machine, &machine.key),
+        );
         passed(newest(&machine, &files, later(u64::from(n))));
     }
     machine.sensed(NEXT_BOOT, Some(5 * HOUR + MINUTE));
@@ -870,7 +903,10 @@ fn a_restart_does_not_reset_the_count() {
         boottime: 10_000,
         ..common::now()
     };
-    let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(5), &machine.key),
+        (&machine, &machine.key),
+    );
     blocked(newest(&machine, &files, restarted));
 }
 
@@ -885,11 +921,17 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
         let machine = Machine::new(None);
         machine.sensed(BOOT, None);
         for n in 0..5 {
-            let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+            let (files, _) = handed_over(
+                &Update::of(&version(n), &machine.key),
+                (&machine, &machine.key),
+            );
             passed(newest(&machine, &files, later(u64::from(n))));
         }
         machine.sensed(NEXT_BOOT, None);
-        let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+        let (files, _) = handed_over(
+            &Update::of(&version(5), &machine.key),
+            (&machine, &machine.key),
+        );
         let after = Clocks {
             boottime: 10_000,
             ..later(2 * DAY)
@@ -902,7 +944,10 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
         // Unset, a boot that has run a day: what was counted before it
         // began is a day old at least -- never counted for ever.
         if !synchronised {
-            let (files, _) = handed_over(&Update::of(&version(6), &machine.key), &machine.key);
+            let (files, _) = handed_over(
+                &Update::of(&version(6), &machine.key),
+                (&machine, &machine.key),
+            );
             let a_day_on = Clocks {
                 boottime: DAY + 10_000,
                 ..later(DAY)
@@ -915,7 +960,7 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
     }
     // Neither the boot nor the TPM read: why is said.
     let machine = Machine::new(None);
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     let braked = passed(newest(&machine, &files, common::now()));
     assert!(
         braked
@@ -932,23 +977,32 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(&version(9), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(9), &machine.key),
+        (&machine, &machine.key),
+    );
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     machine.begun(4);
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(5));
     // The counter not yet raised, or raised: either holds.
     machine.anchor(4);
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(MINUTE))).kept.epochs,
         []
     );
     machine.anchor(5);
     assert_eq!(ledger(&machine).anchor(), Some(5));
-    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(2), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(2 * MINUTE)))
             .kept
@@ -958,12 +1012,18 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     assert_eq!(ledger(&machine).anchor(), Some(6));
     // The counter ahead: the ledger lost its tail, or was put back.
     machine.anchor(9);
-    let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(3), &machine.key),
+        (&machine, &machine.key),
+    );
     let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert_eq!(ledger(&machine).anchor(), Some(10));
     // The anchor not read: said, and held to the history alone.
-    let (files, _) = handed_over(&Update::of(&version(4), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(4), &machine.key),
+        (&machine, &machine.key),
+    );
     std::fs::remove_dir_all(machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/')))
         .expect("taken away");
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
@@ -996,7 +1056,7 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.ledger_taken_away();
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     assert_eq!(
         passed(newest(&machine, &files, common::now())).kept.epochs,
         []
@@ -1005,7 +1065,10 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     // Begun by the units, above every count the TPM had: no epoch, and
     // the next pass anchors to it.
     machine.begun(731);
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(MINUTE))).kept.epochs,
         []
@@ -1015,7 +1078,10 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     // Taken away: no history says so on an installed machine, the TPM
     // does -- every act held for a day, said.
     machine.ledger_taken_away();
-    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(2), &machine.key),
+        (&machine, &machine.key),
+    );
     let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert!(matches!(held.judgements[0].unsound, Some(Cause::Anchor)));
@@ -1026,7 +1092,10 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     // The TPM cleared, its counter gone, under a ledger anchored: behind
     // too.
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(3), &machine.key),
+        (&machine, &machine.key),
+    );
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
@@ -1040,7 +1109,7 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     let copy = machine.ledger_copied();
@@ -1051,7 +1120,10 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     assert_eq!(again.judgements, []);
     assert_eq!(again.kept.epochs, []);
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(2 * MINUTE)))
             .kept
@@ -1060,7 +1132,10 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     );
     assert_eq!(ledger(&machine).anchor(), Some(41));
     machine.anchor(41);
-    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(2), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(3 * MINUTE)))
             .kept
@@ -1071,7 +1146,10 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     // Put back: anchored at the begin, the counter counted on past the
     // count its record holds -- behind it.
     machine.ledger_put_back(copy.path());
-    let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(3), &machine.key),
+        (&machine, &machine.key),
+    );
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
 }
@@ -1086,12 +1164,15 @@ fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it()
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     machine.begun(731);
     machine.sensed(NEXT_BOOT, Some(6 * HOUR));
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(HOUR))).kept.epochs,
         []
@@ -1099,7 +1180,10 @@ fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it()
     assert_eq!(ledger(&machine).anchor(), Some(732));
     // Raised: the record still holds the begin, the counter its raise.
     machine.anchor(732);
-    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(2), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(HOUR + MINUTE)))
             .kept
@@ -1117,13 +1201,16 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     let copy = machine.ledger_copied();
     machine.anchor(40);
     machine.recorded(None);
     machine.sensed(NEXT_BOOT, Some(6 * HOUR));
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     assert_eq!(
         passed(newest(&machine, &files, later(HOUR))).kept.epochs,
         []
@@ -1134,7 +1221,10 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
     machine.recorded(Some(40));
     machine.anchor(41);
     machine.ledger_put_back(copy.path());
-    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(2), &machine.key),
+        (&machine, &machine.key),
+    );
     let held = blocked(newest(&machine, &files, later(HOUR + MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
 }
@@ -1146,7 +1236,7 @@ fn an_anchor_left_unread_or_refused_leaves_it_unknown_and_said() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     machine.begun(40);
     let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
@@ -1155,7 +1245,10 @@ fn an_anchor_left_unread_or_refused_leaves_it_unknown_and_said() {
         &format!("{directory}/{}", atomos_update::kept::ANCHOR_READING),
         "begun\n",
     );
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     let braked = passed(newest(&machine, &files, later(MINUTE)));
     assert_eq!(braked.kept.epochs, []);
     let said = braked.kept.unanchored.expect("said");
@@ -1183,17 +1276,23 @@ fn an_anchor_left_unread_or_refused_leaves_it_unknown_and_said() {
 fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     // Back ten minutes after a shutdown the TPM was not told of: lost
     // counting, no reset.
     machine.sensed_safe(NEXT_BOOT, Some(5 * HOUR - 10 * MINUTE), false);
-    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(1), &machine.key),
+        (&machine, &machine.key),
+    );
     let braked = passed(newest(&machine, &files, later(MINUTE)));
     assert_eq!(braked.kept.epochs, []);
     // Back four hours: reset.
     machine.sensed(NEXT_BOOT, Some(HOUR));
-    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(2), &machine.key),
+        (&machine, &machine.key),
+    );
     let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Clock]);
 }
@@ -1203,7 +1302,8 @@ fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.ledger_spoilt();
-    let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (mut files, statement) =
+        handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     let held = blocked(newest(&machine, &files, common::now()));
     assert!(held.kept.unread.is_some());
     assert!(held.judgements[0].unsound.is_some());
@@ -1236,7 +1336,7 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
         atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
         "administrator_grants 5\n",
     );
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     let error = written::newest(&machine.updater(), &Handing::of(files), common::pass())
         .expect_err("unjudged");
     assert!(
@@ -1253,7 +1353,7 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
 volume a
 ",
     );
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     let error = written::newest(&machine.updater(), &Handing::of(files), common::pass())
         .expect_err("unjudged");
     assert!(
@@ -1266,7 +1366,7 @@ volume a
     machine.sensed(BOOT, Some(5 * HOUR));
     let recovery = machine.path(atomos_update::administrators::RECOVERY);
     std::fs::create_dir_all(&recovery).expect("a directory in its place");
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     let error = written::newest(&machine.updater(), &Handing::of(files), common::pass())
         .expect_err("unjudged");
     assert!(
@@ -1281,10 +1381,16 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     for n in 0..5 {
-        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let (files, _) = handed_over(
+            &Update::of(&version(n), &machine.key),
+            (&machine, &machine.key),
+        );
         let _ = newest(&machine, &files, later(u64::from(n)));
     }
-    let (files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let (files, statement) = handed_over(
+        &Update::of(&version(5), &machine.key),
+        (&machine, &machine.key),
+    );
     let _ = newest(&machine, &files, later(MINUTE));
     let at = later(2 * MINUTE);
     let now = machine.updater().reading(at).now;
@@ -1412,6 +1518,7 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
                 statement: [0; 32],
                 signer: "nick",
                 version: NEWER,
+                follows: None,
                 declared: &newer.manifest.declared,
             },
             &[],
@@ -1423,7 +1530,7 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
         assert_eq!(deletions.weight, u64::try_from(removed).expect("small"));
         assert_eq!(deletions.consent, Consent::Counted);
         assert_eq!(deletions.objects[0], "volume:volume-00");
-        let (files, _) = handed_over(&newer, &machine.key);
+        let (files, _) = handed_over(&newer, (&machine, &machine.key));
         if passes {
             passed(newest(&machine, &files, common::now()));
             assert!(outcomes(&machine).contains(&(Class::Deletions, 10, Outcome::Executed)));
@@ -1446,6 +1553,7 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
             statement: [0; 32],
             signer: "nick",
             version: NEWER,
+            follows: None,
             declared: &running,
         },
         &[],
@@ -1498,7 +1606,10 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
     // A pass that finds the TPM holding none asks for the begin.
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.unanchored();
-    let (files, _) = handed_over(&Update::of(&version(9), &machine.key), &machine.key);
+    let (files, _) = handed_over(
+        &Update::of(&version(9), &machine.key),
+        (&machine, &machine.key),
+    );
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     assert_eq!(common::ran(&context, &["brake", "anchor"]), 0);
@@ -1507,7 +1618,7 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
     };
     // The next pass anchors one count above it, and the unit raises the
     // counter to it.
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), (&machine, &machine.key));
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(first + 1));
     assert_eq!(common::ran(&context, &["brake", "anchor"]), 0);

@@ -4,8 +4,11 @@
 //! one way each is read.
 
 /// Whether `name` can stand in a line as a name of the project's does:
-/// lowercase letters, digits and hyphens, one at least.
-pub(crate) fn is_token(name: &str) -> bool {
+/// lowercase letters, digits and hyphens, one at least: an actor in the
+/// ledger, and the signer of a publication a machine's report names
+/// (`atomos_update::published`).
+#[must_use]
+pub fn is_token(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()

@@ -1,0 +1,2 @@
+read since the project was:
+ada published 20231201t0000z at 2026-12-31 01:02 UTC to gw (<sha256>), and this project's record of what was published to it, <project>/atomos.project.brake/gw.record, does not hold it: another publication for gw came since this project was read, and nothing is built or pushed -- read the project again where its administrators share it, whose record holds each publication they made, compare what ada published with it, then publish; where the record is lost or was never shared, compare, then publish with `--following <sha256>`, which replaces it

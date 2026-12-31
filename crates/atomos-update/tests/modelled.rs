@@ -230,7 +230,12 @@ fn stepped(
     match befalls {
         Befalls::Pushed(_) if modelled.down => {}
         Befalls::Pushed(handed) => {
-            let served = update.served(&machine.key);
+            // The run's one publication, as its publisher read the machine
+            // before the first push -- none taken -- and pushed again as it
+            // is after a cut, as `atomos publish` pushes a manifest the
+            // machine took before one: not a new publication following
+            // the one cut.
+            let served = update.following(None, &machine.key);
             let asked = std::cell::Cell::new(0);
             let at_the_cut = std::cell::RefCell::new(None);
             let cut_at = match handed {

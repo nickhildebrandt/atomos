@@ -24,7 +24,9 @@
 //!    velocity brake** passed it ([`crate::braked`], decision
 //!    0097): what it does to the administrators the machine trusts, counted
 //!    against the limits the running image carries, or an approval that
-//!    names it.
+//!    names it -- once it **follows the publication this machine took
+//!    last**, or is that one pushed again ([`crate::published`]): one
+//!    signed from an older read is refused uncounted.
 //! 2. **The room**: the free slot's partitions hold the parts the manifest
 //!    names, and the ESP the new UKI beside the running one's -- asked
 //!    before anything is taken away.
@@ -338,6 +340,16 @@ pub enum Error {
     /// The manifest does not hold.
     #[error(transparent)]
     Refused(#[from] Refusal),
+    /// It follows another publication than the one this machine took last
+    /// ([`crate::published`]).
+    #[error("{superseded}")]
+    Superseded {
+        /// Which publication it follows, and which the machine took last.
+        superseded: crate::published::Superseded,
+        /// What the brake's pass knew of the ledger and the clocks, said
+        /// whatever it decided -- nothing where no pass was made.
+        kept: Box<braked::Kept>,
+    },
     /// The velocity brake could not judge it.
     #[error("the velocity brake could not judge the newest version, and nothing is written")]
     Braked(#[from] braked::Error),
@@ -537,6 +549,7 @@ fn braked_newer(
         statement: atomos_cryptography::digest::content(handed),
         signer: &signer,
         version: &manifest.version,
+        follows: manifest.follows,
         declared: &manifest.declared,
     };
     Ok(match braked::braked(machine, source, publish, trusting)? {
@@ -551,6 +564,12 @@ fn braked_newer(
             signer,
             blocked,
         },
+        braked::Verdict::Superseded { superseded, kept } => {
+            return Err(Error::Superseded {
+                superseded,
+                kept: Box::new(kept),
+            });
+        }
     })
 }
 
@@ -649,6 +668,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                 // another of the same version, built anew, is not the one
                 // laid (roadmap M5.244).
                 if !tried && esp.counts_none(&running)? && laid_as_signed(&esp, &manifest)? {
+                    followed_as_laid(machine, &settings.machine, (&manifest, &handed))?;
                     return Ok(Newest::Unstarted {
                         version: manifest.version,
                         signer,
@@ -664,6 +684,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             let trusting = Trusting {
                 running: &trusted,
                 project: &settings.project,
+                machine: &settings.machine,
                 today,
                 now,
             };
@@ -679,6 +700,39 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             )
         }
     }
+}
+
+/// That `manifest`, handed over as `handed` to `machine`, named `name`,
+/// follows the publication the machine took last -- what the brake's pass
+/// holds a version to be written to ([`braked::braked`]), held for one
+/// laid already and only started into, which no pass is made for: read
+/// from the ledger as a report reads it, none where it does not read.
+///
+/// # Errors
+///
+/// [`Error::Superseded`] where it follows another, nothing kept to say;
+/// [`Error::Braked`] where the ESP does not let the ledger be read.
+fn followed_as_laid(
+    machine: &Machine,
+    name: &str,
+    (manifest, handed): (&Manifest, &[u8]),
+) -> Result<(), Error> {
+    let last = crate::ledger::read(&machine.path(machine::ESP))
+        .map_err(braked::Error::from)?
+        .ok()
+        .and_then(|ledger| crate::published::Published::last(&ledger));
+    crate::published::followed(
+        (name, &manifest.version),
+        (
+            &atomos_cryptography::digest::content(handed),
+            manifest.follows.as_ref(),
+        ),
+        last.as_ref(),
+    )
+    .map_err(|superseded| Error::Superseded {
+        superseded,
+        kept: Box::default(),
+    })
 }
 
 /// A slot's partition as the writer writes it: opened exclusively -- what
@@ -1394,6 +1448,7 @@ mod tests {
             machine: "gw".to_owned(),
             version: "20261213t1200z".to_owned(),
             requires: None,
+            follows: None,
             root_hash: [9; 32],
             system: held,
             verity: held,
