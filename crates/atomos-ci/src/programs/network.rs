@@ -28,11 +28,12 @@
 //! (`ci/machine-bound.tsv`), and the tests behind the `network` feature,
 //! run on it: started through the stage alone, which makes no namespace.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_arguments::{Argument, Flag, FromArgument, Invocation, Kind, Unreadable};
+use atomos_arguments::{Flag, Invocation};
+use atomos_task_grammar::programs::{NETWORK, PORTS, Ports, RUNNER};
 
 use super::bound::Network;
 use crate::process::Program;
@@ -52,54 +53,6 @@ const LOOPBACK: Duration = Duration::from_secs(60);
 
 /// The file of the ephemeral ports' range of the network a process is in.
 const PORT_RANGE: &str = "/proc/sys/net/ipv4/ip_local_port_range";
-
-/// The ephemeral ports a program's network is kept to: `low` to `high`,
-/// the one range of ports of the driver's commands -- the stage's and the
-/// flakes stage's (`--ports`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ports {
-    /// The lowest.
-    pub low: u16,
-    /// The highest.
-    pub high: u16,
-}
-
-impl FromArgument for Ports {
-    /// `LOW-HIGH`, its low end not above its high: an inverted range is
-    /// refused here, by name, before the kernel is handed it.
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        word.to_str()
-            .and_then(|said| said.split_once('-'))
-            .and_then(|(low, high)| Some((low.parse().ok()?, high.parse().ok()?)))
-            .filter(|(low, high): &(u16, u16)| low <= high)
-            .map(|(low, high)| Self { low, high })
-            .ok_or_else(|| Unreadable::because("no range of ports, LOW-HIGH, LOW not above HIGH"))
-    }
-}
-
-/// `--network`: the network a program runs in, of the driver's commands
-/// that start one -- the stage's and the flakes stage's.
-pub static NETWORK: Flag = Flag::long(
-    "network",
-    "the network it runs in: own, a user and a network namespace of its own with the loopback \
-     alone, or machine, the machine's",
-)
-.takes(Argument::choice::<Network>("NETWORK"));
-
-/// `--ports`: the ephemeral ports of a network of its own.
-pub static PORTS: Flag = Flag::long(
-    "ports",
-    "the ephemeral ports of a network of its own, LOW to HIGH; the kernel's where none are named",
-)
-.takes(Argument::new("LOW-HIGH", Kind::Text).read_as::<Ports>());
-
-/// `--runner`: the runner the stage binds itself to.
-pub static RUNNER: Flag = Flag::long(
-    "runner",
-    "the process ID of the runner the stage binds itself to, whose end ends it; bound to none \
-     where none is named",
-)
-.takes(Argument::new("ID", Kind::Number).read_as::<u32>());
 
 /// `flag` as a command line writes it, `--` and its long name.
 fn spelled(flag: &Flag) -> OsString {
@@ -128,11 +81,12 @@ pub fn asked(
 }
 
 /// The program `program`, handed `arguments`, as the runner whose ID is
-/// `runner` starts it in `network` through `driver`, the driver's own
-/// program: the words of the one command, the first the program the
-/// runner starts, the stage of step 2 the driver's command
-/// [`super::ENTER`] ([`super::stage::enter`]). A runner that is none binds
-/// nothing: the flakes stage's, whose programs `timeout` starts, and ends.
+/// `runner` starts it in `network` through `driver`, the driver's own program:
+/// the words of the one command, the first the program the runner starts, the
+/// stage of step 2 the driver's command
+/// [`atomos_task_grammar::programs::ENTER`] ([`super::stage::enter`]). A runner
+/// that is none binds nothing: the flakes stage's, whose programs `timeout`
+/// starts, and ends.
 #[must_use]
 pub fn command(
     driver: &Path,
@@ -157,7 +111,13 @@ pub fn command(
         );
     }
     words.push(driver.as_os_str().to_owned());
-    words.extend([super::PROGRAMS.name, super::ENTER.name].map(OsString::from));
+    words.extend(
+        [
+            atomos_task_grammar::programs::PROGRAMS.name,
+            atomos_task_grammar::programs::ENTER.name,
+        ]
+        .map(OsString::from),
+    );
     if let Some(runner) = runner {
         words.extend([spelled(&RUNNER), runner.to_string().into()]);
     }
@@ -176,7 +136,7 @@ pub fn command(
 
 /// What `__programs enter` was handed: `[--runner ID] --network
 /// own|machine [--ports LOW-HIGH] -- PROGRAM [ARGUMENT...]`, as its tree
-/// reads it ([`super::ENTER`]).
+/// reads it ([`atomos_task_grammar::programs::ENTER`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entered {
     /// The runner's ID, where it binds the program to its runner.

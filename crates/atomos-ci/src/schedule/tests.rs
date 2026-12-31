@@ -1009,6 +1009,10 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
     let shared = [
         "crates/atomos-ci/src/process",
         "crates/atomos-ci/src/task",
+        // The tree of `cargo xtask`, which the driver's commands are
+        // declared in and read by: moved out of `task` into a crate of its
+        // own (decision 0200, amended 2026-12-31), shared as `task` is.
+        "crates/atomos-task-grammar/",
         "crates/atomos-ci/src/model",
         "crates/atomos-ci/src/toolchain",
         "crates/atomos-ci/src/json",

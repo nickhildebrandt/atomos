@@ -46,106 +46,15 @@ pub mod translations;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_arguments::{
-    Argument, Arity, Command, Example, Flag, Invocation, Kind, Operand, Relation,
-};
+use atomos_arguments::Invocation;
 use atomos_output::{Outcome, Output};
+use atomos_task_grammar::bench::BASE;
+use atomos_task_grammar::fold::{KIND, VALIDATE_FOLD};
 
-use crate::bench::BASE;
 use crate::repository;
-use crate::task::grammar::{ONTO, TASK_EXITS};
+use crate::task::grammar::ONTO;
 use crate::task::{Misread, operand, operands, required};
-use driver::{ANCESTOR, OURS, THEIRS};
 use merge::{Lines, Piece};
-
-/// `--kind`: how the files named are merged, as their kind is.
-pub static KIND: Flag = Flag::long("kind", "merge the files as KIND is merged")
-    .takes(Argument::choice::<Merge>("KIND"));
-
-/// `fold merge`: conflicted files merged three ways, as their kind is --
-/// from Git's index, or as Git's merge driver from the files Git hands it.
-pub static MERGE: Command = Command {
-    description: "Merges each file a pick left in conflict three ways, from the base, ours and \
-                  theirs as Git's index holds them: an index's rows row by row, a Cargo lock \
-                  package by package, a file of counts number by number. A file merged whole \
-                  is written and staged; one with a conflict left is written with Git's markers \
-                  and not staged, and a lock that does not merge is left as it was. With \
-                  --ancestor, --ours and --theirs it is Git's merge driver of the one path \
-                  named: the merge is written into ours's file, and the exit is Git's verdict, \
-                  0 merged and 1 in conflict. .gitattributes names which merge each path takes.",
-    flags: &[&KIND, &ANCESTOR, &OURS, &THEIRS],
-    operands: &[Operand::new(
-        Argument::new("FILE", Kind::Path).read_as::<String>(),
-        Arity::Some,
-        "a conflicted file; with Git's versions, the one path they are of",
-    )],
-    relations: &[
-        Relation::AtLeastOne(&[&KIND]),
-        // Git's three versions, given together or not at all.
-        Relation::Requires(&ANCESTOR, &OURS),
-        Relation::Requires(&OURS, &THEIRS),
-        Relation::Requires(&THEIRS, &ANCESTOR),
-    ],
-    examples: &[
-        Example {
-            line: "cargo xtask fold merge --kind rows docs/QUESTIONS.md",
-            says: "the index's rows both sides changed, merged row by row",
-        },
-        Example {
-            line: "cargo xtask fold merge --kind numbers --ancestor %O --ours %A --theirs %B %P",
-            says: "the merge driver Git's configuration defines for a file of counts",
-        },
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "merge",
-        "Merge conflicted files three ways, as their kind is merged",
-    )
-};
-
-/// `validate fold`: the stack held to its checks with a block's commit
-/// picked onto it, or a pin's translations held to its base's; attached
-/// beneath `validate`.
-pub static VALIDATE_FOLD: Command = Command {
-    description: "Checks the index after a block's commit was picked onto the stack named by \
-                  --onto, whether Git stopped or not: what the pick lost or kept twice, the \
-                  repository's rules over the result and the stack before it, and the compile. \
-                  With --base, the commit named is a pin, and every message its base \
-                  translated is held translated at the pin, where its template holds it: the \
-                  fold's last step before a train's generated files are made anew.",
-    flags: &[&ONTO, &BASE],
-    operands: &[Operand::new(
-        Argument::new("COMMIT", Kind::Text).read_as::<String>(),
-        Arity::One,
-        "the block's commit, as it was made; with --base, the pin",
-    )],
-    relations: &[
-        Relation::AtLeastOne(&[&ONTO, &BASE]),
-        Relation::Conflicts(&ONTO, &BASE),
-    ],
-    examples: &[
-        Example {
-            line: "cargo xtask validate fold --onto HEAD~1 block",
-            says: "the commit at the tip of the branch block, picked onto the stack HEAD~1, \
-                   checked",
-        },
-        Example {
-            line: "cargo xtask validate fold --base develop refs/qa/d",
-            says: "every translation of develop's still translated at the pin refs/qa/d",
-        },
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "fold",
-        "Hold the stack to its checks after a block's commit is picked",
-    )
-};
-
-/// The noun `fold`.
-pub static FOLD: Command = Command {
-    commands: &[&MERGE],
-    ..Command::named("fold", "A batch of blocks folded onto a line")
-};
 
 /// How a file is merged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,11 +71,12 @@ pub enum Merge {
     Derived,
 }
 
-atomos_arguments::choice!(Merge {
-    ["rows"] => Rows,
-    ["locks"] => Locks,
-    ["numbers"] => Numbers,
-});
+// `--kind` names a kind by the tree's words, in this order, each
+// `Merge::word`, which a test holds.
+impl atomos_arguments::Choice for Merge {
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::fold::MERGES;
+    const VALUES: &'static [Self] = &[Self::Rows, Self::Locks, Self::Numbers];
+}
 
 impl Merge {
     /// The word the command line writes it with.

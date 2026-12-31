@@ -10,30 +10,16 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use atomos_arguments::{Asked, Environment, Refusal, Why};
+use atomos_task_grammar::hardware::CLAIMS;
 use proptest::prelude::*;
 
 use super::remote::Remote;
 use super::{
-    CLAIMS, Claim, Error, Fault, MARK, Numbers, QUIET, RESIZE_CLAIMS, Reboot, Run, Task, now,
-    resize_within, task_of, within,
+    Error, Fault, MARK, Numbers, QUIET, RESIZE_CLAIMS, Reboot, Run, Task, now, resize_within,
+    task_of, within,
 };
 use crate::continuous::tables::Second;
 use crate::task::grammar::PROGRAM;
-
-/// Verifies: CLI-021. Technique: partition -- a claim's whole word, a
-/// word of none. Oracle: specification (the claims' list, `CLAIMS`: the
-/// reader makes a prefix whole, so a word the handler reads is one of
-/// them, and any other is refused rather than taken).
-#[test]
-fn a_claim_is_read_by_its_whole_word_alone() {
-    use atomos_arguments::FromArgument;
-    let first = CLAIMS[0];
-    assert_eq!(
-        Claim::from_argument(std::ffi::OsStr::new(first)),
-        Ok(Claim(first))
-    );
-    assert!(Claim::from_argument(std::ffi::OsStr::new("no-claim-of-the-harness")).is_err());
-}
 
 /// What words after `cargo xtask` come to for a command of `machine`:
 /// the task, the module's own refusal, or the tree's.
@@ -431,7 +417,7 @@ fn every_start_line_of_the_harness_is_held_for_its_tree() {
     let apps = |claim: &str| {
         let mut each = vec![None];
         if super::AT_ONCE.contains(&claim) {
-            each.extend(super::APPS.map(Some));
+            each.extend(atomos_task_grammar::hardware::APPS.map(Some));
         }
         each
     };
@@ -876,7 +862,7 @@ fn what_starts_the_apps_is_for_a_marked_machine_and_what_acts_waits_for_quiet() 
             .filter(|claim| held(&[claim]))
             .map(str::to_owned)
             .chain(
-                super::capture::TOPICS
+                atomos_task_grammar::hardware::TOPICS
                     .into_iter()
                     .filter(|topic| held(&["capture", topic]))
                     .map(|topic| format!("capture-{topic}")),

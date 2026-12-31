@@ -1,0 +1,40 @@
+[package]
+name = "atomos-task-grammar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The command line of `cargo xtask` and of `atomos-manual-build`, declared once as data in the one reader's model: the tree both programs read their words by, the words its choices take, the types its arguments are read as and the reading of an invocation by it, with none of the work its commands name"
+
+[package.metadata.atomos]
+domain = "tools"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one reader of command lines, in whose model the tree is declared as
+# data and by which both programs read their words (D-20261223-0659-4,
+# decision 0285): a leaf.
+atomos-arguments = { workspace = true }
+# A misreading said with every cause under it, as every program says its
+# last word (§5d rule 39).
+atomos-error = { workspace = true }
+# The fluidity harness's own reading of a trigger's name and where it
+# mounts tracefs, which `--trigger` and `--tracefs` are read and defaulted
+# by: held once, there (the coordinator's ruling of 2026-12-31).
+atomos-frametrace = { workspace = true }
+# A refusal and a version said as every tool says them (§6b).
+atomos-output = { workspace = true }
+# The words of the one command that builds every program, which `cargo
+# xtask build programs` takes (decision 0318).
+atomos-programs = { workspace = true }
+# The line `--version` says, as every program of atomos's says it
+# (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
