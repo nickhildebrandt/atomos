@@ -474,7 +474,6 @@ OnFailure=atomos-early-ended.target
 [Unit]
 Description=Derive this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
-FailureAction=halt
 Requires=atomos-pool-import-data.service
 Conflicts=emergency.target shutdown.target
 BindsTo=atomos-keyring.service

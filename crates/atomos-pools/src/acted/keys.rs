@@ -31,6 +31,7 @@ use std::path::Path;
 use atomos_backup_moment::keeping::{ORDERED, ORDERS, RESTORED};
 use atomos_error::said;
 use atomos_pools_model::acts::Told;
+use atomos_pools_model::datasets::proven::Declared;
 use atomos_pools_model::datasets::{Given, Named};
 use atomos_pools_model::restoring;
 use atomos_secret::credential;
@@ -50,7 +51,9 @@ const AVAILABLE: &str = "available";
 /// people's files, and each of `things` made in it planned with it --, said
 /// in `told`; where the key is one a restore puts back (`restored`), only
 /// once no restore of the pool is due ([`no_restore_due`]), read first, so
-/// that nothing of the key is done where it is.
+/// that nothing of the key is done where it is; then the pool proven,
+/// `containers` the plain ones atomos makes on it, before any dataset is
+/// given or loaded.
 ///
 /// # Errors
 ///
@@ -58,13 +61,13 @@ const AVAILABLE: &str = "available";
 pub(super) fn loaded(
     zfs: &impl Keyed,
     (pool, encryption, restored): (&str, Encryption, bool),
-    (datasets, things): (&[Named], &[String]),
+    (datasets, things, containers): (&[Named], &[String], &[String]),
     told: &mut Told,
 ) -> Result<(), String> {
     if restored {
         zfs.no_restore_due(pool, datasets)?;
     }
-    zfs.given_and_loaded((pool, encryption), (datasets, things), told)
+    zfs.given_and_loaded((pool, encryption), (datasets, things, containers), told)
 }
 
 /// What the key acts on, ZFS through its libraries: the two steps of
@@ -78,9 +81,10 @@ pub(super) trait Keyed {
     /// The restore due, or what could not be read, said.
     fn no_restore_due(&self, pool: &str, datasets: &[Named]) -> Result<(), String>;
 
-    /// Each of `datasets` of the pool given as its record says, each of
-    /// `things` planned with its dataset, and the key loaded into each
-    /// that is there ([`given_and_loaded`]).
+    /// The pool proven against `datasets` and `containers`, then each of
+    /// `datasets` of the pool given as its record says, each of `things`
+    /// planned with its dataset, and the key loaded into each that is there
+    /// ([`given_and_loaded`]).
     ///
     /// # Errors
     ///
@@ -88,7 +92,7 @@ pub(super) trait Keyed {
     fn given_and_loaded(
         &self,
         keyed: (&str, Encryption),
-        made: (&[Named], &[String]),
+        made: (&[Named], &[String], &[String]),
         told: &mut Told,
     ) -> Result<(), String>;
 }
@@ -101,24 +105,38 @@ impl Keyed for Zfs {
     fn given_and_loaded(
         &self,
         keyed: (&str, Encryption),
-        made: (&[Named], &[String]),
+        made: (&[Named], &[String], &[String]),
         told: &mut Told,
     ) -> Result<(), String> {
         given_and_loaded(self, keyed, made, told)
     }
 }
 
-/// Each of `datasets` of the pool `pool` given as its record says, and the
-/// key loaded into each that is there.
+/// The pool `pool` proven against `datasets` and `containers`; then each of
+/// `datasets` given as its record says, and the key loaded into each that
+/// is there.
 fn given_and_loaded(
     zfs: &Zfs,
     (pool, encryption): (&str, Encryption),
-    (datasets, things): (&[Named], &[String]),
+    (datasets, things, containers): (&[Named], &[String], &[String]),
     told: &mut Told,
 ) -> Result<(), String> {
     let directory = credential::directory();
     let key = credential::bytes(directory.as_deref(), KEY).map_err(|why| said(&why))?;
     let key = key.expose_secret();
+    // The pool proven first: where any dataset is not as the image declares
+    // it, those of this key are held, and no key is loaded into anything
+    // (attack-r20-2).
+    let names: Vec<String> = datasets.iter().map(|one| one.name.clone()).collect();
+    let declared = Declared {
+        pool,
+        encryption,
+        named: &names,
+        containers,
+    };
+    if !super::datasets::held_unless_proven(zfs, &declared, told)? {
+        return Ok(());
+    }
     let given = super::datasets::given(
         zfs,
         (pool, Some((encryption, key)), None),
@@ -230,14 +248,18 @@ mod tests {
         fn given_and_loaded(
             &self,
             keyed: (&str, Encryption),
-            made: (&[Named], &[String]),
+            made: (&[Named], &[String], &[String]),
             _: &mut Told,
         ) -> Result<(), String> {
             assert_eq!(
                 (keyed, made),
                 (
                     ("data", Encryption::Aes256Gcm),
-                    (&[home()][..], &[etcd()][..])
+                    (
+                        &[home()][..],
+                        &[etcd()][..],
+                        &["data/atomos-replaced".to_owned()][..]
+                    )
                 )
             );
             self.taken.borrow_mut().push("given");
@@ -266,7 +288,7 @@ mod tests {
             let ended = loaded(
                 &zfs,
                 ("data", Encryption::Aes256Gcm, restored),
-                (&[home()], &[etcd()]),
+                (&[home()], &[etcd()], &["data/atomos-replaced".to_owned()]),
                 &mut Told::default(),
             );
             assert_eq!(ended, ends, "{restored} {due}");

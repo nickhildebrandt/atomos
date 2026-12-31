@@ -331,6 +331,11 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      `--skip-cache` and writes nothing), so a disk gone read-only or a pool
      that will not export at the halt changes nothing they do; no halt with
      mounted, busy datasets is tested for it.)*
+     *(Noted 2027-01-01, block unsealeddegraded laid on cut 9: of the
+     three, the barrier alone still halts -- the early key and the early
+     datasets' key loading fail as the vault's gate does, never halting
+     (decision 0152 §7 as amended 2026-12-30, Q-499, attack-r20-1) -- so
+     the halt's QEMU claims and the trace are the barrier's.)*
    - a kernel panic: its text is drawn on a mapped console, as on any
      machine, so after any of the above; while the compositor holds the
      screen, a panic is drawn on neither path -- the console is in

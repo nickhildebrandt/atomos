@@ -198,11 +198,13 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 
 /// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
 ///
-/// A desktop whose early key fails and halts it (decision 0269 point 3) --
-/// on its encrypted pool, handed a passphrase that does not open its vault:
-/// the unit that puts its consoles back on the screen as it halts, which
-/// runs only then, its profile loaded by the one loader in complain mode as
-/// the halt starts it, and the consoles on the screen before the halt; its
+/// A desktop whose barrier at sysinit fails and halts it (decision 0269
+/// point 3; the early key halts nothing since decision 0152 §7 as amended
+/// 2026-12-30) -- one that seals its SSH host key, the barrier made to fail
+/// by the test image's drop-in: the unit that puts its consoles back on
+/// the screen as it halts, which runs only then, its profile loaded by the
+/// one loader in complain mode as the halt starts it, and the consoles on
+/// the screen before the halt; its
 /// every access beyond its profile, as the console's records show them, one
 /// the trace checked in holds -- no row of a daemon Debian profiles too
 /// among them, whose rows the router's and the desktop's traces hold to
@@ -211,12 +213,12 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// records, each on a line of its own.
 #[test]
 fn a_halting_desktop_s_consoles_keep_to_the_trace() {
-    use crate::acceptance::halted::{a_desktop_on_an_encrypted_pool, halted_by_its_early_key};
+    use crate::acceptance::halted::{a_desktop_sealing_its_host_key, halted_by_its_barrier};
 
     // The desktop on its hardware (`desktop::its_hardware`), started once.
     let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
-    let configuration = a_desktop_on_an_encrypted_pool(&at);
+    let configuration = a_desktop_sealing_its_host_key(&at);
     let unit = atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
     let profile = unit.trim_end_matches(".service");
     let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
@@ -224,7 +226,7 @@ fn a_halting_desktop_s_consoles_keep_to_the_trace() {
         profiles.iter().any(|laid| laid == profile),
         "the image lays no profile {profile}: {profiles:?}"
     );
-    let halted = halted_by_its_early_key(
+    let halted = halted_by_its_barrier(
         &at,
         &configuration,
         (&[complained_by_its_own_loader(unit)], &|_| ()),
