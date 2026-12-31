@@ -14,6 +14,7 @@ use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
 use atomos_dyndns::{address, service};
 use atomos_http::Request;
+use atomos_interface_name::InterfaceName;
 use atomos_testkit::http::{Answer, Asked, Origin, Server, Settings};
 use atomos_testkit::timeout::Timeout;
 
@@ -377,11 +378,11 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
 #[test]
 fn the_loopback_s_address_is_the_kernel_s_answer() {
     assert_eq!(
-        address::of_interface("lo").expect("the kernel answers"),
+        address::of_interface(&InterfaceName::LOOPBACK).expect("the kernel answers"),
         [Ipv4Addr::LOCALHOST]
     );
     assert_eq!(
-        address::of_interface("no-such-link").expect("the kernel answers"),
+        address::of_interface(&InterfaceName::new("no-such-link")).expect("the kernel answers"),
         Vec::<Ipv4Addr>::new()
     );
 }

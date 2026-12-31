@@ -4,7 +4,8 @@
 //! frame sent out of it leaves it ([`transmitting`]); and the cards a test
 //! makes there, down: a wire's two ends ([`wire`]) and a card of a kind
 //! that needs nothing but its name ([`made`]); an address put on one
-//! ([`addressed`]), one brought up ([`up`]), and its MTU set ([`mtu`]).
+//! ([`addressed`]), one brought up ([`up`]), its MTU set ([`mtu`]), and
+//! one renamed to any bytes ([`renamed`]).
 //!
 //! **Why a test waits.** A card up says `IFF_RUNNING` before it has a queue
 //! its frames leave by. A wire's end (veth(4)) is made with its carrier on,
@@ -357,6 +358,33 @@ pub fn mtu(name: &str, mtu: u32) -> Result<(), Error> {
     kernel
         .asked(&RouteNetlinkMessage::SetLink(message), 0, drop)
         .map_err(failed(name, &format!("its MTU set to {mtu}")))
+}
+
+/// The card whose index is `index` renamed to `name`: the bytes handed to
+/// the kernel as they are, a NUL after them (`IFLA_IFNAME`), whatever they
+/// are -- so that an oracle test asks the kernel of a name a reader
+/// refuses as well, a byte no text has among them.
+///
+/// # Errors
+///
+/// What the kernel answered: `EINVAL` for a name it refuses, `EEXIST` for
+/// one another card of the namespace has, `ENODEV` for no card of the
+/// index.
+pub fn renamed(index: u32, name: &[u8]) -> Result<(), std::io::Error> {
+    let mut kernel = Rtnetlink::new()?;
+    let mut value = name.to_vec();
+    value.push(0);
+    let mut writer = Writer::new();
+    writer.put(link_attribute::NAME, &value);
+    let message = LinkMessage {
+        index,
+        attributes: writer
+            .bytes()
+            .map(Buffer::into_vec)
+            .map_err(std::io::Error::other)?,
+        ..LinkMessage::default()
+    };
+    kernel.asked(&RouteNetlinkMessage::SetLink(message), 0, drop)
 }
 
 /// The card `name` brought up.

@@ -40,6 +40,10 @@ path = "tests/own.rs"
 # 64 bits of its target's name: the workspace's one FNV-1a (roadmap M0.296),
 # a leaf on nothing.
 atomos-checksum = { workspace = true }
+# A network card's name as its one reader took it, laid into the kernel's
+# field as `struct ifreq` holds it: a card's index and flags are asked by
+# it, and no name no card can have reaches the call.
+atomos-interface-name = { workspace = true }
 # The flag sets each call takes, as rustix declares them: `|`, `contains`
 # and the bits the kernel hands back kept whole (decision 0125).
 bitflags = { workspace = true }

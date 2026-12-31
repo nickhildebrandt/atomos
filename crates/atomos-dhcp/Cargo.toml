@@ -47,6 +47,9 @@ thiserror = { workspace = true }
 # The oracle's packet socket read with its timeout through
 # `Uninterrupted`, which a signal never ends (§5d rule 38).
 atomos-cryptography = { workspace = true }
+# The client's card's name, read by the one reader of a network card's
+# name, which the call that binds the oracle's datagram socket to it takes.
+atomos-interface-name = { workspace = true }
 # The one definition of a median the measured acquisitions are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }

@@ -129,6 +129,10 @@ atomos-ingress = { workspace = true }
 # The program's budgets, layout and object, each network's statement and
 # the units' names, as the build and the units share them (decision 0086).
 atomos-ingress-definition = { workspace = true }
+# A card a probe or a claim names, read by the one reader of a network
+# card's name, which the kernel's calls that ask its index, bind a socket
+# to it and connect a PPPoE session on it take.
+atomos-interface-name = { workspace = true }
 # Which sources a forged flood is drawn from and a network's masks, by the
 # one vocabulary of an address's prefix and scope the machine's firewall is
 # written by (decision 0364).

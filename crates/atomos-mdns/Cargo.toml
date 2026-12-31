@@ -52,6 +52,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The cards' names, read by the one reader of a network card's name, which
+# the call that asks a card's index takes.
+atomos-interface-name = { workspace = true }
 # How long a test waits before it fails (§5d rule 35), and the cards of a
 # network of a test's own it makes and brings up (`tests/coming.rs`).
 atomos-testkit = { workspace = true }
