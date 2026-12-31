@@ -162,7 +162,11 @@ hold them before its builds start, as a CI pipeline builds them once before
 its tests build their images in parallel.
 
 It runs the plan's steps from the first to the last one that builds from
-source, as a build runs them. For each recipe it says whether it was **in
+source, as a build runs them. A machine of a project is planned on the
+project's lock list, as its build is: the packages a recipe is built with
+are the ones the lock list's state of Debian's archive gives, so the
+recipes it keeps are the ones the build asks for. It reads the lock list
+and never writes it. For each recipe it says whether it was **in
 the cache** or **built, and kept in the cache**, with the beginning of its
 key. A configuration none of whose steps builds from source says that it
 has no recipes, and runs nothing.
