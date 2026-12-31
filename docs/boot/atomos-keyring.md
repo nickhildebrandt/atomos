@@ -28,8 +28,29 @@ own, GNU's way: it answers `--help` and `--version`, and refuses any other
 line with status 2 before it opens anything -- a unit's wrong line is a
 refusal, never a vault that does not open.
 
-Once it is open, the keyring opens the device vault on the first pool and
-answers: NetworkManager for the secrets
+Once it is open, the keyring answers the vault the image carries at once, and
+the device vault on the first pool once that is placed: it waits for no
+mount of the device vault
+(the coordinator's K3 of 2026-12-30, roadmap M5.284). Where a pool keeps the
+device vault, the keyring starts with it not placed and opens it where it is
+at the first question of the start's two units -- `atomos-device-vault-record.service`
+and the device vault's gate, `atomos-device-vault-kept.service`, each ordered
+after the job of the device vault's mount, which ends once its dataset is
+mounted or its pool's import failed (`decided::placed`, `Kept::placed`). On
+its pool it is opened, or left to the record's word where its file is not
+there; off it -- a pool that did not appear -- it is refused as not open,
+never kept in memory in its place, and what takes from it is held, the SSH
+server among it: no start makes a new SSH host key where one was kept
+(D-20261230-0055). Before it is placed, nothing it would hold is given or
+kept, a router pair member's certificate not issued at this start among
+it. Only a machine with no pool at all keeps it in memory, from the start
+(Q-114). The keyring's unit still follows systemd's tmpfiles, which make
+the bus's directory it binds and run after `local-fs.target`, so after the
+pool's mounts. That order stays while NetworkManager and its bus are
+there and falls away with them, once atomos's own network manager replaces
+both (roadmap M21.27; the coordinator's ruling (C) of 2026-12-30); an
+early unit of the keyring's is earlywindow's.
+Then it answers: NetworkManager for the secrets
 its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
 systemd for the credentials of the units it starts — the SSH host key, which
 the host key agent holds for `sshd`,
@@ -89,8 +110,14 @@ what it says:
     certificates -- is gone, and nothing written in its directory;
   - **not open** (`keyring-device-vault-not-open`), where the directory
     configured for it is not on its pool at this start -- the pool not
-    imported, the dataset not mounted --, from the keyring's start: nothing
-    is lost, and no device vault is ever kept in memory in its place;
+    imported, the dataset not mounted --, as the device vault is placed,
+    once its mount's job has ended: nothing is lost, and no device vault is
+    ever kept in memory in its place;
+  - **unopened** (`keyring-device-vault-unopened`), where it is on its pool
+    and its file there does not open as it is placed -- made by another
+    vault, changed since it was written, unreadable, or holding a name the
+    vault the image carries holds too: nothing is written over it, and the
+    record's act is answered the refusal, never `lost`;
   - **not made** (`keyring-device-vault-not-made`), where the making failed
     at this start: the record still holds it planned, and the next start
     makes it;
@@ -296,7 +323,8 @@ M5.5, so no image carries such a line yet.
 **Each part on its own, and a member's certificate kept** (F11,
 [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
 The servers' certificates and each pair member's are issued independently
-(`issue::issued_or_kept`): a vault without the machine's issuing
+(`issue::issued_at_start`, then `issue::kept_as_placed` once the device vault
+is placed): a vault without the machine's issuing
 intermediate, or one that does not issue, is said at error and the servers'
 certificates are given to nobody, while a
 member's certificate is issued all the same -- and the other way round. A
