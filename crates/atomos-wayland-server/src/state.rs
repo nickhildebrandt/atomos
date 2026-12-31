@@ -120,6 +120,9 @@ pub(crate) struct State<D: 'static> {
     /// The epoll instance its clients' sockets are watched by, each
     /// numbered by its client.
     pub(crate) poll: Arc<OwnedFd>,
+    /// The ids of each side one client's objects may take
+    /// ([`crate::Display::new`]).
+    ids: usize,
 }
 
 impl<D> std::fmt::Debug for State<D> {
@@ -141,8 +144,9 @@ pub(crate) const fn watched_as(id: &ClientId) -> u64 {
 }
 
 impl<D> State<D> {
-    /// No client and no global, its clients watched by `poll`.
-    pub(crate) fn new(poll: Arc<OwnedFd>) -> Self {
+    /// No client and no global, its clients watched by `poll`, each
+    /// taking at most `ids` ids of each side.
+    pub(crate) fn new(poll: Arc<OwnedFd>, ids: usize) -> Self {
         Self {
             clients: Vec::new(),
             last_client_serial: 0,
@@ -150,6 +154,7 @@ impl<D> State<D> {
             destructors: Vec::new(),
             ledger: Descriptors::new(),
             poll,
+            ids,
         }
     }
 
@@ -292,7 +297,7 @@ impl<D> ErasedState for State<D> {
             },
         )
         .map_err(io::Error::from)?;
-        let client = ClientState::new(socket, id.clone(), data);
+        let client = ClientState::new(socket, id.clone(), data, self.ids);
         if let Some(slot) = self.clients.get_mut(index) {
             *slot = Some(client);
         } else {
@@ -552,7 +557,8 @@ impl Handle {
     /// # Errors
     ///
     /// [`InvalidId`] for a client gone, a display of another state type, or
-    /// the server's ids used up.
+    /// the server's side of the client's ids at the display's bound, at
+    /// which the client is ended with `wl_display.no_memory`.
     pub(crate) fn create_object<D: 'static>(
         &self,
         id: &ClientId,

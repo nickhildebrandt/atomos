@@ -37,6 +37,11 @@ use crate::state::{ClientData, GlobalHandler, Handle, ObjectData, locked};
 use crate::wire::{self, Framing};
 use crate::{ClientId, DisconnectReason, GlobalId, InvalidId, Kept, ObjectId, Unsent};
 
+/// The ids of each side the tests' displays keep for one client: more
+/// than any test's client takes, but those that meet the bound, which make
+/// a display of their own.
+pub(crate) const IDS: usize = 4096;
+
 /// `test_factory`'s requests.
 const MAKE: u16 = 0;
 const TAKE: u16 = 1;
@@ -495,7 +500,13 @@ pub(crate) fn string(text: &str) -> Vec<u32> {
 
 /// A display serving `making`, its factory a global of version 3.
 fn display() -> Display<Served> {
-    let display = Display::<Served>::new().expect("a display");
+    bounded(IDS)
+}
+
+/// A display as [`display`], keeping `ids` ids of each side for one
+/// client.
+fn bounded(ids: usize) -> Display<Served> {
+    let display = Display::<Served>::new(ids).expect("a display");
     let _global = display.handle().backend_handle().create_global::<Served>(
         &TEST_FACTORY,
         3,
@@ -863,7 +874,7 @@ fn a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_e
     for (interface, version) in asked {
         let hidden = answered(display(), Some(Arc::new(Hidden)), interface, version);
         let absent = answered(
-            Display::<Served>::new().expect("a display"),
+            Display::<Served>::new(IDS).expect("a display"),
             None,
             interface,
             version,
@@ -1969,6 +1980,120 @@ fn a_dispatch_reads_a_client_once_and_names_it_ready_again_while_its_socket_hold
     assert_eq!(display.ready_clients().expect("polled"), []);
 }
 
+/// The objects of `events` a `wl_callback.done` was sent on.
+fn done(events: &[Event]) -> Vec<u32> {
+    events
+        .iter()
+        .filter(|(sender, opcode, _)| *sender != 1 && *opcode == 0)
+        .map(|(sender, _, _)| *sender)
+        .collect()
+}
+
+/// Verifies: R22.33. Technique: boundary -- a client that names a fresh
+/// id at each `wl_display.sync`, each callback freed once done, as
+/// archreview-r168's probe did, up to the bound and one past it. Oracle:
+/// specification -- every id within the bound is served, a freed one
+/// again, and the next past it ends the client with `no_memory`, in words
+/// that name the bound; a neighbour is served on (archreview-r168-2).
+#[test]
+fn a_client_naming_fresh_ids_is_ended_at_the_bound_and_its_neighbour_served_on() {
+    let bound = 8_u32;
+    let mut display = bounded(usize::try_from(bound).expect("few"));
+    let mut served = Served::new(Making::Make);
+    let mut hostile = Peer::new(&display);
+    let mut neighbour = Peer::new(&display);
+    for id in 2..=bound {
+        hostile.send(1, 0, &[id]);
+    }
+    // A freed id below the bound, taken again.
+    hostile.send(1, 0, &[2]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let mut answered: Vec<u32> = (2..=bound).collect();
+    answered.push(2);
+    assert_eq!(done(&hostile.events()), answered);
+    hostile.send(1, 0, &[bound + 1]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    assert_eq!(
+        Peer::error(&hostile.events()),
+        Some((
+            1,
+            NO_MEMORY,
+            "wl_display#1.sync: new id 9 is past the ids one client may take".to_owned()
+        ))
+    );
+    assert_eq!(hostile.reasons(), ["error 2"]);
+    assert!(hostile.ended_once_closed());
+    neighbour.send(1, 0, &[2]);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    assert_eq!(done(&neighbour.events()), [2]);
+}
+
+/// Verifies: R22.33. Technique: boundary -- a bind whose new id is the
+/// next past the bound. Oracle: specification -- the bind is refused with
+/// `no_memory` on the display, said of the registry's request, before its
+/// global is judged, as every new id is reserved first.
+#[test]
+fn a_bind_past_the_bound_ends_its_client_with_no_memory() {
+    let mut display = bounded(2);
+    let mut served = Served::new(Making::Make);
+    let mut peer = Peer::new(&display);
+    // The display's 1 and the registry's 2 are the bound's two ids.
+    peer.bind(3);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    assert_eq!(
+        Peer::error(&peer.events()),
+        Some((
+            1,
+            NO_MEMORY,
+            "wl_registry#2.bind: new id 3 is past the ids one client may take".to_owned()
+        ))
+    );
+    assert_eq!(served.seen, Vec::<String>::new());
+}
+
+/// Verifies: R22.33. Technique: boundary -- the compositor makes objects
+/// for a client up to the server's side's bound and one past it. Oracle:
+/// specification -- the one past it is refused and its client ended with
+/// `no_memory`, in words that name the bound.
+#[test]
+fn an_object_the_compositor_makes_past_the_bound_ends_its_client() {
+    let mut display = bounded(2);
+    let mut served = Served::new(Making::Make);
+    let mut peer = Peer::new(&display);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    let handle = display.handle().backend_handle();
+    let made: Vec<u32> = (0..2)
+        .map(|_| {
+            handle
+                .create_object::<Served>(&peer.id, &TEST_THING, 1, Arc::new(Object))
+                .expect("made")
+                .protocol_id()
+        })
+        .collect();
+    assert_eq!(made, [0xFF00_0000, 0xFF00_0001]);
+    assert!(
+        handle
+            .create_object::<Served>(&peer.id, &TEST_THING, 1, Arc::new(Object))
+            .is_err()
+    );
+    display.flush_clients().expect("flushed");
+    assert_eq!(
+        Peer::error(&peer.events()),
+        Some((
+            1,
+            NO_MEMORY,
+            "wl_display#1: the objects the compositor made for the client are past the ids one \
+             may take"
+                .to_owned()
+        ))
+    );
+    assert_eq!(peer.reasons(), ["error 2"]);
+}
+
 /// Verifies: R22.32. Technique: partition. Oracle: specification.
 #[test]
 fn the_handle_reaches_clients_objects_and_data_and_ends_a_client_said_so() {
@@ -2337,7 +2462,7 @@ fn out_of_descriptors() {
         },
     )
     .expect("lowered");
-    let unmade = Display::<Served>::new();
+    let unmade = Display::<Served>::new(IDS);
     let sent = handle.send_event(Message {
         sender_id: factory,
         opcode: HANDED,

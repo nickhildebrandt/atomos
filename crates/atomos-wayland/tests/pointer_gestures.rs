@@ -263,7 +263,8 @@ fn objects(
 #[test]
 fn the_global_is_served_at_version_three() {
     let mut world = World::new();
-    let display = atomos_wayland_server::Display::<Server>::new().expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+        .expect("a display");
     let state = PointerGesturesState::new::<Server>(&display.handle(), &world.server.seat);
     let info = display
         .handle()
