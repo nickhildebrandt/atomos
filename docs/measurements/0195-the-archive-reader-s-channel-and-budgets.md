@@ -54,6 +54,15 @@ engine's alone.
 > evidence were gathered under the sign test: they are its record, not
 > the sequence's.
 
+> **Amended 2026-12-31** (block areatesttime; [the second
+> appendix](#appendix-the-budgets-in-memory-2026-12-31)): every file the
+> budgets write lies in a tmpfs of their test program's own, no longer
+> beneath the build directory on the build machine's disk, where the
+> syncs of the extraction's `Destination` -- every 128 files -- made a
+> run take 150 s to 460 s instead of 60 s to 90 s. The shares read the
+> same on both; the extraction of a Zstandard archive stays the one a
+> tenth above the floor, its medians in memory 100 % to 109 %.
+
 ---
 
 ## Input and hardware
@@ -577,3 +586,87 @@ there, ten of them side by side, against 252 to 553 s before.
   that wake each other against one process alone. Under a load that
   holds for minutes the sign test runs to its forty-five and the median
   decides, as a fixed count did.
+
+## Appendix: the budgets in memory (2026-12-31)
+
+**The question** (block areatesttime; clarity round 57): the budgets'
+test program took a mean of 292.5 s in the gates of the 24 hours to
+2026-12-31 02:25 (268 runs, 78,386 s, the longest 971.8 s; clarity
+round 68, strand S, from the `affected` jobs' logs; 77,218 s of it in
+jobs begun before 2026-12-30 20:07, 1,168 s after), most of it waiting
+for the disk: the extraction goes through `Destination`, which syncs the
+file system every 128 files, and the test's files lay beneath the build
+directory on the build machine's XFS disk, which every lane's gates
+share. A sync's wait is no processor time, so no budget counts it, and
+the file system's own work falls on both sides of each pair alike
+([The share over paired runs](#the-share-over-paired-runs): "disk or
+tmpfs moves the cost, not the speed"). Do the budgets read the same when
+their files lie in memory, and what does a run take there?
+
+**The change:** the test program enters a user and a mount namespace of
+its own in `main`, before its harness makes a thread, and mounts a tmpfs
+of 512 MiB over `/dev/shm` there; every test directory the budgets make
+lies in it. Each process of the program -- each run apart of the first
+entry, each share's process held to its processor -- mounts its own,
+which ends with it, however it ends. The measurement of the extraction
+share above (`the_extraction_share_over_paired_runs`) still writes where
+`ATOMOS_MEASURED_INTO` says, or on the disk, and now lays its files and
+archives there too, where they lay in the test's scratch on the disk
+before; a `/dev/shm` named there is the program's own tmpfs of 512 MiB,
+so a measurement on tmpfs as recorded above names another tmpfs's
+folder.
+
+**The runs:** the program before the change (the tree at d2e9486d5de)
+and after it, built from one tree with atomos-archive and
+atomos-checksum unoptimised as at d2e9486d5de, so that the two differ by
+the place of their files alone; run whole by `vm-run.sh` on atomos-build8
+(64 processors, its load 81 to 330 from other lanes' work), interleaved:
+nine runs of each, the before's first five without `--nocapture`, so
+that only its last four said their shares. Every run passed, every
+breaker beyond the share.
+
+| | Before: the disk (XFS) | After: a tmpfs of its own |
+|---|---|---|
+| A run of the program, wall clock | 154 s to 459 s, median 263 s (9 runs) | 58 s to 88 s, median 65 s (9 runs) |
+| Its processor time, user and system | 73 s to 158 s | 54 s to 86 s |
+| Extraction, tar: speed (runs it took) | 104 %, 105 %, 107 %, 109 % (10 each) | 101 % to 113 %, median 106 % (10 to 23) |
+| Extraction, tar.zst | 107 %, 107 %, 107 %, 109 % (10 to 23) | 100 % to 109 %, median 104 % (10 to 39) |
+| Listing, tar | 122 % to 125 % (10 to 15) | 119 % to 132 % (10 to 26) |
+| Listing, tar.zst | 118 % to 132 % (10 to 15) | 126 % to 138 % (10 to 19) |
+| The breakers: extraction twice, listing twice | 48 % to 51 %; 59 % to 63 % | 50 % to 57 %; 55 % to 64 % |
+| The extraction's cost, tar and tar.zst | 89 % to 95 % | 82 % to 93 % |
+
+On the tree that lands, with atomos-archive and atomos-checksum
+optimised in the dev profile as Cargo.toml has them since the same day
+(a ZIP test's 4 GiB loop), three more runs on atomos-build10 at a load
+of 50 to 120: 58 s to 77 s, every share within and every breaker beyond,
+the extraction 106 % to 109 % (tar) and 101 % to 106 % (tar.zst, after
+19 to 30 runs), the listing 113 % to 121 % (tar) and 127 % to 129 % (tar.zst).
+
+`strace -f -c` of one run each: before 6,480 `syncfs` and 6,660 `fsync`,
+after 2,880 and 3,072 -- the counts follow the runs each share's
+sequence took -- in 0.02 s of system time where the before's took 2.8 s;
+`-c` counts the calls' processor time, not their wait, which the wall
+clock above shows.
+
+- **The shares read the same.** The medians in memory and on the disk
+  overlap for every share, the breakers' alike, and each was decided on
+  the same side of the floor; memory's spread is the wider for having
+  nine runs to the disk's four.
+  The extraction's cost reads lower in memory, as before: the files'
+  writes are cheaper, so the reader's own work is a larger part of it.
+- **The extraction of a Zstandard archive stays nearest the floor**: in
+  memory its medians were 100 % to 109 %, three points under the disk's
+  at their median, and it took up to 39 runs to decide (the disk's at most
+  23); each was decided within. A tenth above the floor, as in [The share
+  over paired runs](#the-share-over-paired-runs): a loaded machine brings
+  it near the floor in either place, and rule 45's sequence runs longer
+  there, never past forty-five.
+- **A run takes a quarter of the time**: about 200 s less at the median,
+  on a machine whose disk the other lanes' gates share. Nearly all of
+  the question's 268 runs ran before 2026-12-30 20:07, when every block's
+  stage 2 ran `affected`; since then `affected` runs on develop after
+  each landing, which clarity round 68 estimates at six to ten runs a
+  day: at that estimate the saving is about 0.3 to 0.55 slot-hours a day,
+  and the 3,000 to 6,500 `syncfs` of a run fall on its own tmpfs, no
+  longer on a disk the lanes share.
