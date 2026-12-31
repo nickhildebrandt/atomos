@@ -91,6 +91,7 @@ fn the_list_reads_into_rows_with_their_stages() {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Mutation,
             Stage::Budgets,
             Stage::Sanitizers
@@ -374,6 +375,7 @@ fn a_setup_s_scope_is_read_from_stages_and_groups() {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Mutation,
             Stage::Budgets,
             Stage::Sanitizers
@@ -414,7 +416,7 @@ fn a_row_of_the_models_stage_alone_is_not_asked_for_by_a_setup_to_compile() {
 fn the_tests_group_holds_every_stage_that_runs_the_crates_tests() {
     assert_eq!(
         super::words(&super::group("tests").unwrap_or_default()),
-        "affected, mechanism, coverage, flakes, mutation, budgets and sanitizers"
+        "affected, mechanism, coverage, flakes, counts, mutation, budgets and sanitizers"
     );
 }
 
@@ -1160,6 +1162,7 @@ fn a_stage_named_twice_is_needed_once_and_a_program_that_will_not_start_is_said(
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Mutation,
             Stage::Budgets,
             Stage::Sanitizers

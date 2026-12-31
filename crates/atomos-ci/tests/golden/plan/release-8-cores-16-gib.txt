@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
 
-48 jobs, started in this order as they fit:
+49 jobs, started in this order as they fit:
    1  commit/messages           1 core, 512 MiB; the release tier runs it
                                 the block's commit messages, read with git, the driver's own program: cargo xtask __job commit/messages
    2  format/rustfmt            1 core, 512 MiB; the release tier runs it
@@ -84,15 +84,15 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                                 the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask __job flakes/rounds
   41  effect/legacy             8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh effect
-  42  package/legacy            1 core, 8 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  43  package/legacy            1 core, 8 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh package
-  43  readme/legacy             1 core, 8 GiB, its tests beside no other job's; the release tier runs it
+  44  readme/legacy             1 core, 8 GiB, its tests beside no other job's; the release tier runs it
                                 bash ci/legacy.sh readme
-  44  bench/legacy              8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  45  bench/legacy              8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh bench
-  45  outstanding/legacy        1 core, 256 MiB; the release tier runs it
+  46  outstanding/legacy        1 core, 256 MiB; the release tier runs it
                                 bash ci/legacy.sh outstanding
-  46  measurements/legacy       8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
+  47  measurements/legacy       8 cores, 16 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
   47  mutation/mutants          6 cores, 12 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
                                 cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask __job mutation/mutants
