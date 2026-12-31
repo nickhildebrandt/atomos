@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use atomos_image::sector::Size;
+use atomos_boot_disk::sector::Size;
 use atomos_pool_members::Places;
 use atomos_quantity_notation::{Notation, Rounding, Stored};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -179,7 +179,7 @@ proptest! {
         // property over (disk count, least, size), partitioned at the
         // boundary. Oracle: `atomos_image::disk::fits`, the layout's own
         // definition of what a disk must hold.
-        let boot = atomos_image::disk::BOOT_DISK;
+        let boot = atomos_boot_disk::disk::BOOT_DISK;
         let enough = boot + least + spare;
         prop_assert_eq!(
             lays_out(members, least, enough),
@@ -463,8 +463,8 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
 }
 
 /// The ESP whose unique GUID is all `last`.
-fn esp(last: u8) -> atomos_image::gpt::Guid {
-    atomos_image::gpt::Guid::from_bytes([last; 16])
+fn esp(last: u8) -> atomos_boot_disk::gpt::Guid {
+    atomos_boot_disk::gpt::Guid::from_bytes([last; 16])
 }
 
 /// A disk of atomos's own whose ESP is [`esp`] `last`, as laid out.
@@ -798,7 +798,7 @@ fn every_esp_carries_the_machine_s_id_its_settings_and_its_members_list() {
         [
             "EFI/ATOMOS/MACHINE.ID",
             "EFI/ATOMOS/SETTINGS.YML",
-            atomos_image::disk::MEMBERS_FILE
+            atomos_boot_disk::disk::MEMBERS_FILE
         ]
     );
     assert_eq!(files[1].contents, b"hostname: gw\n");
@@ -968,7 +968,7 @@ fn a_disk_no_serial_identifies_is_said_so_where_it_is_reported() {
     let target = |member: u32, identification| Target {
         pool: "data".to_owned(),
         member,
-        partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
+        partition: atomos_boot_disk::gpt::Guid::from_bytes([0; 16]),
         serial: format!("S{member}"),
         identification,
         path: PathBuf::from(format!("/dev/vd{member}")),

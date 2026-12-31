@@ -756,8 +756,8 @@ fn alike_as_it_ships(
     std::collections::BTreeSet<String>,
     std::collections::BTreeSet<String>,
 ) {
+    use atomos_boot_disk::uki::{Section, carried};
     use atomos_config::expectations::{Breaker, Check, Expectation, derive};
-    use atomos_image::uki::{Section, carried};
     let shipped = changed_in_its_project(at, GATEWAY_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     let image = std::fs::read(uki).expect("the guarding gateway's UKI");

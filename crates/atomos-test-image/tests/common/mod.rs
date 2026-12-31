@@ -353,7 +353,7 @@ pub(crate) fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
 /// was made from, `shipped`, without the `ready` phase's key the build laid
 /// at its end (decision 0065): the test's layer.
 pub(crate) fn layer_of(shipped: &[u8], tested: &[u8]) -> Vec<u8> {
-    use atomos_image::uki::{Section, carried};
+    use atomos_boot_disk::uki::{Section, carried};
     let alone =
         atomos_image::pcr::unlaid(carried(shipped, Section::Initrd).expect("an initrd")).len();
     carried(tested, Section::Initrd).expect("an initrd")[alone..].to_vec()

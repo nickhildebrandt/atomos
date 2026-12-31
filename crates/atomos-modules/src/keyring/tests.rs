@@ -1533,7 +1533,7 @@ fn a_passphrase_is_asked_on_the_serial_line_while_a_question_is_there() {
 /// `ConditionKernelCommandLine=` reads an assignment after a `!`.
 #[test]
 fn nothing_of_the_vault_starts_in_atomos_setup() {
-    let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+    let (key, value) = atomos_boot_disk::boot::SETUP_PARAMETER;
     let skipped = format!("ConditionKernelCommandLine=!{key}={value}");
     for way in AT_BOOT {
         let image = installed(way, true, Some("data"));

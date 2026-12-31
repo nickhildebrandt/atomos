@@ -172,7 +172,7 @@ mod tests {
         let plan = Plan::of(
             &File::open(&laid).expect("opened"),
             SECTORS * 512,
-            atomos_image::sector::Size::Bytes512,
+            atomos_boot_disk::sector::Size::Bytes512,
         )
         .expect("a plan");
         let block = directory.path().join("block");
@@ -251,12 +251,12 @@ mod tests {
         a_disk_beside_another_system_in(
             &large,
             (&[], "Basic data partition"),
-            atomos_image::sector::Size::Bytes4096,
+            atomos_boot_disk::sector::Size::Bytes4096,
         );
         let plan = Plan::of(
             &File::open(&large).expect("opened"),
             SECTORS * 512,
-            atomos_image::sector::Size::Bytes4096,
+            atomos_boot_disk::sector::Size::Bytes4096,
         )
         .expect("a plan in 4096-byte sectors");
         assert_eq!(plan.esp.0, ESP.0 / 8, "counted in the disk's sectors");

@@ -181,7 +181,7 @@ pub enum Kind {
     EfiSystem,
     /// A member of a pool the machine creates at its first start (Q-370):
     /// atomos's own type, which marks it as one and says its name is the
-    /// pool's and the member's number, [`crate::disk::member`]. The machine
+    /// pool's and the member's number, `atomos_image::disk::member`. The machine
     /// creates the pool only on partitions of this type, and only where
     /// they are empty (`atomos_pools_model`).
     PoolMember,
@@ -402,7 +402,7 @@ pub fn write(table: &Table) -> Result<Written, Error> {
     // LBA 2 for the primary, and the array's own length back from the backup
     // header for the other copy.
     let backup_array = last - Written::reserved_at_the_end(sector) + 1;
-    let primary = header(
+    let primary = header_bytes(
         table,
         &Layout {
             self_lba: 1,
@@ -412,7 +412,7 @@ pub fn write(table: &Table) -> Result<Written, Error> {
             entries_crc,
         },
     );
-    let backup = header(
+    let backup = header_bytes(
         table,
         &Layout {
             self_lba: last,
@@ -593,7 +593,7 @@ pub(crate) fn checked<'a>(
 }
 
 /// One header, ninety-two bytes of meaning in a sector of zeroes.
-fn header(table: &Table, layout: &Layout) -> Vec<u8> {
+fn header_bytes(table: &Table, layout: &Layout) -> Vec<u8> {
     let mut sector = vec![0u8; length(table.sector)];
     sector[0..8].copy_from_slice(SIGNATURE);
     sector[8..12].copy_from_slice(&REVISION.to_le_bytes());
@@ -775,11 +775,71 @@ pub struct Held {
 /// no partition by its number.
 pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
     let one = length(sector);
-    let (Some(mbr), Some(header), Some(entries)) = (
+    let (Some(mbr), Some(bytes), Some(entries)) = (
         front.get(..one),
         front.get(one..one + HEADER as usize),
         front.get(2 * one..front_bytes(sector)),
     ) else {
+        return Err(Malformed::Unpartitioned);
+    };
+    let header = header(bytes)?;
+    if header.at != 1 || header.entries_at != 2 {
+        return Err(Malformed::Unusual {
+            why: "its header or its entries not where they begin",
+        });
+    }
+    if header.count as usize != ENTRIES || header.size as usize != ENTRY {
+        return Err(Malformed::Unusual {
+            why: "not 128 entries of 128 bytes",
+        });
+    }
+    header.sealing(entries)?;
+    let usable = usable(sector, header.usable, header.backup)?;
+    Ok(Found {
+        sector,
+        mbr: mbr.to_vec(),
+        header: bytes.to_vec(),
+        entries: entries.to_vec(),
+        held: held(entries, ENTRY, usable)?,
+    })
+}
+
+/// A table's primary header as [`header`] reads it: what it says of the
+/// table, in the disk's own sectors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Header {
+    /// The sector it says it is in itself.
+    pub at: u64,
+    /// The sector its backup is in.
+    pub backup: u64,
+    /// The first and the last sector its partitions may lie in.
+    pub usable: (u64, u64),
+    /// The sector its entry array begins at.
+    pub entries_at: u64,
+    /// How many entries the array has.
+    pub count: u32,
+    /// How long each entry is, in bytes.
+    pub size: u32,
+    /// The entry array's checksum, as the header says it.
+    pub sealed: u32,
+}
+
+/// The primary header at the front of `bytes`, its first 92, as the one
+/// checked reader of a table reads it -- [`read`]'s and the image reader's;
+/// PID 1 and pools find their partitions without it yet, a debt of roadmap
+/// M3.80 (`atomos_init_interface::partition::entries`): its signature, its
+/// size of 92 bytes and its checksum holding (the UEFI Specification 2.10,
+/// 5.3.2) -- a header whose checksum fails is no header its tool wrote, and
+/// nothing it says is read.
+/// Where it says the entries are and how many, it is taken at its word; the
+/// entries are [`Header::partitions`].
+///
+/// # Errors
+///
+/// [`Malformed::Unpartitioned`] where no header begins, and
+/// [`Malformed::Checksum`] for one whose checksum or size does not hold.
+pub fn header(bytes: &[u8]) -> Result<Header, Malformed> {
+    let Some(header) = bytes.get(..HEADER as usize) else {
         return Err(Malformed::Unpartitioned);
     };
     if header[..8] != *SIGNATURE {
@@ -792,29 +852,59 @@ pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
     if crc32(&zeroed) != small(16) || small(12) != HEADER {
         return Err(Malformed::Checksum { what: "header" });
     }
-    if number(24) != 1 || number(72) != 2 {
-        return Err(Malformed::Unusual {
-            why: "its header or its entries not where they begin",
-        });
-    }
-    if small(80) as usize != ENTRIES || small(84) as usize != ENTRY {
-        return Err(Malformed::Unusual {
-            why: "not 128 entries of 128 bytes",
-        });
-    }
-    if crc32(entries) != small(88) {
-        return Err(Malformed::Checksum {
-            what: "entry array",
-        });
-    }
-    let usable = usable(sector, (number(40), number(48)), number(32))?;
-    Ok(Found {
-        sector,
-        mbr: mbr.to_vec(),
-        header: header.to_vec(),
-        entries: entries.to_vec(),
-        held: held(entries, usable)?,
+    Ok(Header {
+        at: number(24),
+        backup: number(32),
+        usable: (number(40), number(48)),
+        entries_at: number(72),
+        count: small(80),
+        size: small(84),
+        sealed: small(88),
     })
+}
+
+impl Header {
+    /// How many bytes the entry array takes: its count times its size.
+    #[must_use]
+    pub fn array_length(&self) -> u64 {
+        u64::from(self.count) * u64::from(self.size)
+    }
+
+    /// The partitions of `array`, the [`Header::array_length`] bytes at
+    /// [`Header::entries_at`]: its checksum holding, and each partition
+    /// inside the usable sectors and on none of another's, as the one check
+    /// of a table's partitions holds it; an unused entry -- its type nought
+    /// -- none. The name of an entry is its 72 bytes from byte 56, whatever
+    /// its size.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Checksum`] for an array whose checksum does not hold or
+    /// that is not the length the header says, [`Malformed::Unusual`] for
+    /// entries shorter than 128 bytes, and [`Malformed::Partition`] for an
+    /// entry that is no partition a disk can hold.
+    pub fn partitions(&self, array: &[u8]) -> Result<Vec<Held>, Malformed> {
+        self.sealing(array)?;
+        match usize::try_from(self.size) {
+            Ok(size) if size >= NAME_END => held(array, size, self.usable),
+            _ => Err(Malformed::Unusual {
+                why: "entries shorter than the 128 bytes an entry is",
+            }),
+        }
+    }
+
+    /// Whether `array` is the entry array this header was sealed over: its
+    /// length the header's and its checksum the header's.
+    fn sealing(&self, array: &[u8]) -> Result<(), Malformed> {
+        if u64::try_from(array.len()).ok() != Some(self.array_length())
+            || crc32(array) != self.sealed
+        {
+            return Err(Malformed::Checksum {
+                what: "entry array",
+            });
+        }
+        Ok(())
+    }
 }
 
 /// The usable sectors a header says, `(first, last)`, of a table whose
@@ -843,23 +933,26 @@ fn usable(
     Ok((first, last))
 }
 
-/// The partitions of `entries`, the entry array of a table whose partitions
-/// may lie in `usable`, each as [`checked`] holds it: an unused entry --
-/// its type nought -- none.
-fn held(entries: &[u8], usable: (u64, u64)) -> Result<Vec<Held>, Malformed> {
-    let field = |entry: &[u8; ENTRY], at: usize| {
+/// Where an entry's name ends: 36 UTF-16 code units from byte 56 (the UEFI
+/// Specification 2.10, 5.3.3), and the least an entry is long.
+const NAME_END: usize = 128;
+
+/// The partitions of `entries`, the entry array of a table whose entries are
+/// `size` bytes long, at least [`NAME_END`], and whose partitions may lie in
+/// `usable`, each as [`checked`] holds it: an unused entry -- its type
+/// nought -- none.
+fn held(entries: &[u8], size: usize, usable: (u64, u64)) -> Result<Vec<Held>, Malformed> {
+    let field = |entry: &[u8], at: usize| {
         let mut bytes = [0; 8];
         bytes.copy_from_slice(&entry[at..at + 8]);
         u64::from_le_bytes(bytes)
     };
-    let used: Vec<(u32, &[u8; ENTRY], String)> = entries
-        .as_chunks::<ENTRY>()
-        .0
-        .iter()
+    let used: Vec<(u32, &[u8], String)> = entries
+        .chunks_exact(size)
         .zip(1..)
         .filter(|(entry, _)| entry[..16] != [0; 16])
         .map(|(entry, number)| {
-            let units: Vec<u16> = entry[56..]
+            let units: Vec<u16> = entry[56..NAME_END]
                 .as_chunks::<2>()
                 .0
                 .iter()

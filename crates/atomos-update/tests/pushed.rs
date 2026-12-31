@@ -22,10 +22,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::Stdio;
 
+use atomos_boot_disk::disk;
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
-use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;

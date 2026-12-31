@@ -346,7 +346,7 @@ pub(crate) mod tests {
             .collect();
         let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
         let uki = crate::testing::enrolling::tests::an_image_released(
-            &format!("ID=atomos\n{}={version}\n", atomos_init::slot::VERSION),
+            &format!("ID=atomos\n{}={version}\n", atomos_boot_disk::slot::VERSION),
             &written.verity.cmdline(),
         );
         let named = |ending: &str| at.join(format!("{version}.{ending}"));
