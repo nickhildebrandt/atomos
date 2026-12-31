@@ -117,7 +117,6 @@ use atomos_syscall_process::Errno;
 use super::resize::{self, Person};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Timing, Typing};
-use crate::starts::{App, kit};
 use crate::input::Uinput;
 use crate::journal_reader::{self, Journals};
 use crate::machine::Machine;
@@ -126,6 +125,7 @@ use crate::memory;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
+use crate::starts::{App, kit};
 
 /// What `camera-path` traces to.
 pub const PATH_REQUIREMENTS: [&str; 6] = ["M22.33", "M22.178", "R22.17", "R22.22", "0223", "0263"];
