@@ -12,7 +12,10 @@ held in parts by the other sites) and [0084](0084-the-continuity-model.md)
 (a standby site warm by continuous replication by default; `survives:`
 derived, never written); Q-464, Q-467 and Q-468 (2026-12-20: modules, not
 roles; the immutable copy a risk warning; hub-to-hub sends forbidden), and
-Ceph gone · **Superseded in part by:** Q-454 (2026-12-14): restic is
+Ceph gone; D-20261227-1930 and D-20261227-2253 (the owner, 2026-12-27:
+where a majority of the sites remains the system heals itself; nothing on
+ordinary storage starts elsewhere by itself after an unplanned failure) ·
+**Superseded in part by:** Q-454 (2026-12-14): restic is
 dropped; backups are ZFS raw sends pulled by the hub, which holds no key,
 with no stream validator of atomos's own -- every part below that rests on
 restic is marked so
@@ -59,6 +62,21 @@ restic is marked so
 > servers; "laptops back up through their VPN profile" became a machine
 > that is not on its site's network; "as for servers" became "as for a
 > two-node cluster".
+
+> **Amended 2026-12-30** (moveremoval; the owner's D-20261227-1930 and
+> D-20261227-2253, in
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md),
+> which amends [decision 0081](0081-the-site-switch-by-majority.md)
+> in the same way): the switch below -- "from three sites atomos carries it
+> out by itself, by majority; with two, only by an administrator's
+> command" -- now reads: wherever a majority of the sites remains, the
+> stores' writer and every workload of the project whose data are in
+> atomos's PostgreSQL or S3 move to the majority by themselves; a workload
+> on ordinary storage, and every site's own workload, starts elsewhere only
+> after one administrator declares its site out of service; where no
+> majority remains -- two sites, one lost; three, two lost -- one
+> administrator's declaration, after which what replicates itself heals by
+> itself.
 
 ## Context
 

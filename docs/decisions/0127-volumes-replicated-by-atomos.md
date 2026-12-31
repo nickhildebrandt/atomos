@@ -1,12 +1,13 @@
 # 0127 -- Volumes replicated by atomos
 
-**Date:** 2026-12-20 · **Status:** amended 2026-12-28 by 0420 (below); accepted 2026-12-20: replication of the
+**Date:** 2026-12-20 · **Status:** amended 2026-12-28 by 0420 and 2026-12-30 (below); accepted 2026-12-20: replication of the
 volumes that do not replicate themselves, its failover and its drain by the
 owner's voice (F10, 03:35 to 03:50), its automatic failover taken back by
-him 2026-12-26 (D-20261226-1644, -1658, -1658-2); the design reviewed independently (the research report
+him 2026-12-26 (D-20261226-1644, -1658) and 2026-12-27 (D-20261227-2253),
+the amendment of 2026-12-30 below; the design reviewed independently (the research report
 `replication-review`, its §2.4 and §7); the mechanisms, the timing and the proof the builder's. Built:
-the decisions, as a library, and their model check. Not built: the node
-agent, the copy programs, the CSI driver, the configuration, the claims and
+the decisions, as a library, and the planned move's model check. Not built: the
+copy programs, the CSI driver, the configuration, the claims and
 the virtual-machine tests, which wait for k3s (M5.1), the workload schema
 (M5.87) and the CSI driver (M19.29) · **Amends:** [0084](0084-the-continuity-model.md)'s
 synchronous option across sites, struck (roadmap M5.39 dropped) ·
@@ -14,7 +15,10 @@ synchronous option across sites, struck (roadmap M5.39 dropped) ·
 [0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
 (2026-12-28: rule 2's site token raised by the standing's takeover too;
 rules 3 and 4 lifted to the site's standing for workloads of the project
-where three or more sites vote)
+where three or more sites vote); D-20261226-1644 (the owner, 2026-12-26:
+the guard service and every automatic move dropped, a planned move
+without loss); D-20261227-2253 (the owner, 2026-12-27: after an unplanned
+failure nothing on ordinary storage starts elsewhere by itself)
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
@@ -53,9 +57,201 @@ cluster nodes are counted as such, not as "servers".
 > those [decision 0378](0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md)
 > lets a workload acknowledge, and a VM set's zvol ([decision
 > 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md));
-> the site token of rule 2 is raised by the administrators' command that
-> starts a workload at another site (D-20261226-1658-2; roadmap M5.30,
-> [decision 0081](0081-the-site-switch-by-majority.md)).
+> the site token of rule 2 is raised where a volume's workload starts at
+> another site (roadmap M5.30, [decision
+> 0081](0081-the-site-switch-by-majority.md)). Between sites D-20261227-1930
+> and D-20261227-2253 hold, in
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> (D-20261227-1930, -1930-2, -1930-3): where a majority of the sites remains, the stores'
+> writer and every workload of the project whose data are in atomos's
+> PostgreSQL or S3 move to the majority by themselves; a workload on
+> ordinary storage, and every site's own workload, starts elsewhere only
+> after one administrator declares its site out of service; where no
+> majority remains, one administrator's declaration, after which what
+> replicates itself heals by itself (amended 2026-12-30, below).
+
+> **Amended 2026-12-30** (moveremoval, roadmap M5.286; the owner's
+> D-20261226-1644 and D-20261227-2253, which answer the site concept's
+> section 4 with (B)). D-20261226-1644: "The guard service (atomos-holder)
+> and every automatic move of an application or a virtual machine to
+> another server are dropped: high availability is the application's own
+> matter; static sites are part of the image and so on every member;
+> Postgres and the S3 store replicate themselves. A planned move must work
+> properly: a server shut down as planned, maintenance, by hand -- stop,
+> last snapshot copied, start elsewhere, nothing lost. atomos says so
+> plainly and points it out to its users (documentation, and the build
+> where a single-instance workload with a volume is declared)."
+> D-20261227-2253: "An application moves by itself to another server or
+> site only in planned situations (maintenance, shutdown), without loss.
+> After an unplanned failure an application that keeps its data on
+> ordinary storage and does not replicate itself is never started from an
+> older copy or a backup by itself: it waits for a person. Applications
+> built for it, with their data in atomos's Postgres or S3, run on without
+> downtime, within a site and across sites where wanted." Inside a site
+> D-20261226-1658 stands with them: "A planned shutdown moves by itself: a
+> server shut down normally (also by a short press of its button) first
+> hands its workloads with local data to the other servers and then goes
+> off; a restart moves nothing", moved by commands alone, with no web
+> console (D-20261226-1709). So nothing on ordinary storage moves by itself
+> after an unplanned failure, inside a site or between sites: one person
+> with the permission `full` starts a copy elsewhere by declaring its
+> machine out of service, after a preview of each copy's age against the
+> workload's `recovery_point`, which informs the person and is no ground
+> for atomos to act (D-20261227-1912: no second administrator). Rule by
+> rule:
+>
+> - **Rule 1 kept**: a leaf crate that decides and does nothing. The node
+>   agent it was fed by, `atomos-holder`, is dropped (D-20261226-1644); the
+>   planned move's executors feed it (roadmap M5.286; plannedmove1 carries
+>   out what it decides).
+> - **Rule 2: the generation kept, the Lease and the admission policy
+>   struck.** The generation stays the pair (site token, in-site part), and
+>   its in-site part is now the count of the volume's homes: raised by one
+>   with each new home (`Generation::next_home`), written in the volume's
+>   record by compare-and-swap and on its datasets as `atomos:generation`,
+>   its bound ours (`MOST_IN_SITE`, 2^32 - 1), no longer Kubernetes' `int32`.
+>   The **home** is the one machine the volume's record names: its datasets
+>   alone say so and are writable, and a machine stages the volume only
+>   where its datasets say so and the record names it at their generation
+>   (`Read::stages`), so that a machine declared out of service that comes
+>   back stages nothing. It stays
+>   because, though no takeover makes a false holder any more, a machine
+>   declared out of service whose volume was started elsewhere from its
+>   copy may return with an older volume, and a copy must refuse it. The
+>   Lease's `leaseTransitions` and the ValidatingAdmissionPolicy that kept
+>   it rising go: no Lease holds a volume inside a site (D-20261226-1644).
+>   The site token, raised by the sites' agreement -- an etcd group of
+>   atomos's own, one member per site (D-20261229-2152-7) -- or by one
+>   administrator's declaration, is the same generation's site part
+>   (roadmap M5.30).
+> - **Rules 3 and 4 struck for a machine's Lease inside a site; their
+>   substance stands elsewhere.** A holder that believes it holds only
+>   within a bound on its boot clock, and fences itself a watchdog's
+>   interval before that bound ends (`2 m_stop <= w`), is lifted to the
+>   site's standing by
+>   [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+>   (D-20261227-1930, -1930-2, -1930-3). The sites' agreement is an
+>   etcd group of atomos's own, one member per site (D-20261229-2152-7), and
+>   the stores' Lease keeps the arithmetic (the study sitesagreement, its
+>   section 7a); where the stores' Lease lives is studied. Block
+>   47-siterules builds it on `timing` and `clock`, which stay untouched
+>   here, and on `generation`, which counts homes now (rule 2, above), and
+>   changes them if it must, never as a second copy. So
+>   atomos still fences itself wherever one writer of a store may lose its
+>   right, and no page may say that it never does.
+> - **Rule 5 struck** (the takeover after Kubernetes declared the holder's
+>   node lost, with its amendment of 2026-12-25, the copies' answers and
+>   their promise): no volume on ordinary storage is taken over without a
+>   person (D-20261226-1644, D-20261227-2253). With it goes its known
+>   violation (roadmap M5.181), closed as without object.
+> - **Rule 6 kept as the seal before a volume leaves a machine**: the move's
+>   source sets its datasets read-only and takes the final snapshot before
+>   anything is pulled for the last time, so that no copy is received over
+>   writes no snapshot holds. The agent's quiescing at its own start and at
+>   its fence goes with the agent.
+> - **Rule 7 struck** (the confirmation before a promotion, `renewTime`, the
+>   answered version): it confirmed a Lease, and there is none
+>   (D-20261226-1644).
+> - **Rule 8 rewritten: the planned move** (`atomos_replication::moves`).
+>   One volume set -- every volume of one workload together -- moves from
+>   its home, the source, to a target in eight steps, each recorded in the
+>   volume's record before the next begins: *checked* (both answer, the
+>   target has room for data and workload, nothing changed); *seeded* (the
+>   target pulls while the workload runs, until one short increment is
+>   left; a volume without a copy there is sent whole, so a move needs no
+>   standing copy); *stopped* (the placement taken away first, then the
+>   workload stopped, the source reporting the volume unstaged); *sealed*
+>   (the source takes the final snapshot and sets the datasets read-only --
+>   a new final snapshot in each move, so that no two moves share one);
+>   *pulled* (the target reports that snapshot, by GUID, as its newest);
+>   *released* (the source writes on its own datasets, durably, that it is
+>   no longer the home); *taken* (the target writes generation + 1,
+>   writable, and that it is the home, then takes the volume's first
+>   snapshot in that generation before it answers, so that its list states
+>   the generation the record will name and copies and the hub pull from it
+>   at once, however long the workload writes nothing); *placed* (the
+>   workload may start on the target, and starts). The invariant is the
+>   order: released before taken, so that at every moment, a power cut
+>   between any two steps included, at most one machine's datasets say
+>   home, and only the home the record names, at its generation, is
+>   staged. Up to and including *pulled* the move goes back: the source
+>   writable again, the workload started where it was, at its old
+>   generation -- before the stop is ordered, where nothing but the target
+>   changed, the move is over at once. Between *released* and *taken* it
+>   goes back only where the target answers that it has not taken the
+>   volume -- an answer that binds, as the target first writes on its
+>   datasets that it renounces this move's final snapshot and refuses any
+>   take of it afterwards; where the target does not answer, the workload
+>   stays stopped and the move names the machine it waits for, never
+>   guessing. Where that target is lost for good, the standstill ends only
+>   by one administrator's declaration that it is out of service, and the
+>   declaration makes the source the volume's new home **one generation
+>   above any the target can hold** -- g+2, the target having perhaps
+>   written g+1 before it fell silent -- never its old generation g: a
+>   target that comes back saying home at g+1 is then below the record,
+>   stages nothing, and is pulled into like any copy, its tail set aside.
+>   A target never answers *taken* over data that was not weighed against
+>   the seed and the pull of the move it answers. The block that builds
+>   the declaration (its executor and command, roadmap M5.286's
+>   successors) builds this transition and brings its model mutant, a
+>   declaration that reinstates the source at g; nothing of it is built
+>   here (the coordinator, 2026-12-30 22:51). From *taken* on it goes
+>   only forward. An executor may die at any point: another reads the
+>   record and goes on from the recorded step, every step done twice the
+>   same as done once; two alive at once are serialised by the record's
+>   compare-and-swap. Each order goes with the version of the record it was
+>   given at: a machine carries out no order of an older version than one
+>   it carried out already, so that an order an executor frozen long ago
+>   gives late changes nothing that moved on without it, as every way back
+>   from a stop reinstates the source by an order of a later version
+>   before it places the workload there (the builder's mechanism; the
+>   model check found it needed, and found a second check of the record
+>   where the placement is written not needed). A move
+>   that cannot go on leaves the workload stopped or running on one
+>   machine and names its step (REQ-REPLICATION-24). A planned power-off
+>   moves by itself and a restart moves nothing (D-20261226-1658); the
+>   server's leaving is plannedmove2's and 3's.
+> - **Rule 9 kept**, "the Lease's holder" read as **the volume's home**:
+>   copies and the hub are pulled from the machine the volume's record
+>   names, at its generation or above and at the highest received or
+>   above, never pushed, by raw sends; a tail the home never had is set
+>   aside whole, never `zfs receive -F`. A copy is promoted only by a move's
+>   take or by one administrator's declaration.
+> - **Rules 10 and 11 kept** (one thinning grid; the intervals,
+>   [Q-526](../QUESTIONS.md#settled)).
+> - **Rule 12 rewritten: the model check is the planned move's.** It runs
+>   `moves` with its executors on `atomos_testkit::simulation` under every
+>   crash, partition, lost answer and restart of source, target and
+>   executor beginning at every step, every pair of them, and drawn
+>   schedules, and holds REQ-REPLICATION-1, 4, 5, 6, 9 and 24 as restated
+>   for the move; one mutant a rule -- the release after the take, the
+>   final snapshot not awaited, the way back without the target's answer,
+>   the placement given before the take, the take without its first
+>   snapshot, an order not fenced by the record's version -- breaks its
+>   property. Its figures are [measurement
+>   0563](../measurements/0563-the-planned-move-model-check.md). The Lease
+>   agent's model, its nine properties and seventeen mutants go with
+>   `lease/` (measurement 0113, of the superseded rules), and with them
+>   the mutants that held `Timing`'s margins against drift and a shorter
+>   wait (Naive, ShorterWait, NoSelfFence, PingToTheEnd, LateFence,
+>   WallClock): they drove the agent, and no part of them stood alone. The
+>   stores' Lease's model check is 47-siterules'; until it lands, only the
+>   boundary and property tests in `timing.rs` hold `Timing`, and a change
+>   to its margins that they miss passes every gate (the coordinator,
+>   2026-12-30 22:51).
+> - **Rule 13 struck with the Lease**, its question of a paused virtual
+>   machine's boot clock among it: no machine inside a site believes it
+>   holds by a clock any more. It returns with the stores' Lease.
+> - **Consequences**: the node agent's units (`WatchdogSec=`,
+>   `WatchdogSignal=SIGKILL`, the slice emptied by `cgroup.kill`) are
+>   struck with the agent; "Not built, and not designed: the manual
+>   failover with two nodes" is no longer an open question of this record:
+>   inside a site nothing fails over, and a copy is started by one
+>   administrator's declaration; two servers at one site are designed by
+>   primarysite3 (D-20261222-2056-5, item 6.3 (a)). The model's timing, a
+>   Lease of 6 s, went with the model. "What the model check found" and the
+>   Alternatives on client-go and stateright stay as the history of the
+>   superseded rules.
 
 ## Context
 
@@ -100,7 +296,10 @@ proves them.
    `atomos:generation`, written `<site>.<in-site>` in canonical decimal --
    no sign, no leading nought, the in-site part at most 2^31 - 1 as
    Kubernetes' `int32` holds it -- and read back by one reader, which a
-   fuzz target holds to its grammar.
+   fuzz target holds to its grammar. *Amended 2026-12-30 (above): the
+   generation kept as the count of the volume's homes, its in-site bound
+   now 2^32 - 1, atomos's own (`MOST_IN_SITE`), no longer Kubernetes'
+   `int32`; the Lease and its admission policy struck.*
 
 3. **A holder believes it holds for `L(1 - d) - m_stop` after it sent the
    renewal that confirmed it, on `CLOCK_BOOTTIME`.** A successor takes
@@ -113,7 +312,8 @@ proves them.
    takeover after 16.015 s. A timing that is unsound -- a belief no longer
    than the renewal interval, a watchdog no shorter than the belief beyond
    a renewal, a stop longer than half the watchdog, a nought -- is refused
-   before an agent starts.
+   before an agent starts. *Struck 2026-12-30 for a machine's Lease inside
+   a site (above); kept by the stores' Lease.*
 
 4. **The holder holds, and pings its watchdog, only while its belief lasts
    the watchdog's interval more -- and fences itself the moment it may
@@ -129,7 +329,8 @@ proves them.
    `2 m_stop <= w`, the other half for the agent's own lateness: the node
    agent ticks the decision at least twice a watchdog's interval, and on
    timers of `CLOCK_BOOTTIME` at every renewal's time and at the moment it
-   may hold no more.
+   may hold no more. *Struck 2026-12-30 for a machine's Lease inside a
+   site (above); kept by the stores' Lease.*
 
 5. **A takeover needs four things at once**: Kubernetes declared the
    holder's node lost; the record seen unchanged for the takeover wait;
@@ -161,7 +362,7 @@ proves them.
    11's takeover behind a silent newer copy would need the silence written
    to the Lease as well, each a write on the record the holder renews by
    compare-and-swap. Each answer is a promise (rule 12's amendment of
-   2026-12-25).
+   2026-12-25). *Struck 2026-12-30 (above).*
 
 6. **Every stop is followed by quiescing the volume, and every start
    begins with it, so that no copy is ever received by `zfs receive -F`.**
@@ -173,6 +374,8 @@ proves them.
    snapshot of its own generation, which the new holder never had: the
    copy it becomes sets that tail aside (rule 9) and never rolls it back.
    A copy is pulled into only while its agent is a quiesced copy.
+   *Amended 2026-12-30 (above): kept as the seal before a volume leaves a
+   machine.*
    **Amended 2026-12-25** (staleleader, roadmap M5.181; archreview-r42
    R42-16 item 4): called quiescing, the storage word for bringing a
    volume to rest at a consistent snapshot, where it was called a seal --
@@ -204,6 +407,7 @@ proves them.
    their copies -- about no holder, so that nobody promises anything -- and
    confirms only where its copy is the newest they answer; where another's
    is newer, it releases the Lease (rule 12's amendment of 2026-12-25).
+   *Struck 2026-12-30 (above).*
 
 8. **The drain moves a volume without loss**: the holder stops its
    workload, takes a final snapshot, asks the target to pull it, and hands
@@ -219,6 +423,7 @@ proves them.
    report is its answer to a question the holder asks, as rule 5's
    amendment has the copies answer a successor's, heard within a
    watchdog's interval; a holder asks while no write of its own is out.
+   *Rewritten 2026-12-30 (above): the planned move.*
 
 9. **Copies are pulled, never pushed, and only from the Lease's holder.**
    A pull is refused where the source is not the holder the Lease names,
@@ -238,7 +443,9 @@ proves them.
    -- one no Lease gave, which a copy keeping it as the highest received
    would refuse every later holder by -- so that the highest a copy or the
    hub keeps is never above a Lease's (CONTRIBUTING §12, C-KEPT-1;
-   REQ-REPLICATION-23).
+   REQ-REPLICATION-23). *Amended 2026-12-30 (above): the Lease's holder
+   read as the volume's home, and the Lease's generation as the one the
+   volume's record names its home at.*
 
 10. **One thinning grid on every holder and every copy**: every snapshot of
    the last hour, the oldest of each quarter hour of the last day, the
@@ -374,6 +581,8 @@ proves them.
     its question, as they are when it is applied: one silent then is passed
     over (rule 11).
 
+    *Rewritten 2026-12-30 (above): the model check is the planned move's.*
+
 13. **What the model check does not prove.** Its writes are applied at a
     tick's end and answered, and seen by the others, at the next: up to a
     tick of delay that is on the safe side of both formulas. The holder's
@@ -405,7 +614,7 @@ proves them.
     promises lapsed, as it would believe on, and is decided with the same
     tests. In a machine, one silent when asked and back before the
     takeover is applied is a newer copy taken over behind -- the loss rule
-    11 accepts.
+    11 accepts. *Struck 2026-12-30 with the Lease (above).*
 
 ## What the model check found
 
@@ -488,7 +697,8 @@ proves them.
   restarted agent's quiescing (rule 6). `BindsTo=` alone would stop the
   workloads by their ordinary stop, within `TimeoutStopSec=`, far beyond
   the holder's margin. That the kill lands within the margin is measured
-  in the virtual-machine fault tests.
+  in the virtual-machine fault tests. *Struck 2026-12-30 with the agent
+  (above).*
 
 - What is built is the decision core. The node agent (`atomos-holder`:
   the Kubernetes client, `cgroup.kill`, the watchdog unit, the units it
@@ -501,7 +711,8 @@ proves them.
   `validate --plan`, the rule unchanged), the site's standing and its model
   level, the claims and the virtual-machine fault tests follow as their
   rows; none can be built before k3s, the workload schema and the CSI
-  driver are.
+  driver are. *Amended 2026-12-30 (above): the node agent is dropped
+  (D-20261226-1644); the planned move's executors are plannedmove1's.*
 
 - **The hub's place of a volume** (amended 2026-12-25, M10.40 part 1; the
   coordinator's ruling): `atomos-volume-backups/<volume>` of its holding
@@ -518,7 +729,8 @@ proves them.
   operator's forced takeover has no record to write, and the data-path
   token cannot advance. How it raises the generation without etcd --
   fenced by the token on the data path alone -- is the design question
-  of roadmap M5.30, with the site's standing.
+  of roadmap M5.30, with the site's standing. *Struck 2026-12-30 as an open
+  question (above): primarysite3 designs two servers at one site.*
 - The model's timing is the standard's shape at a scale the explorer
   covers: a Lease of 6 s, margins of 500 ms, a drift of 5 %. The real
   values are measured under the virtual-machine fault tests.

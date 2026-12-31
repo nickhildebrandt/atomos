@@ -262,13 +262,13 @@ hub is. In a copy's scope a request names the volume, never a dataset --
 `send <volume> atomos-<moment> [<guid>]` -- since the dataset it is on
 differs from machine to machine; a request is admitted only in the scope it
 belongs to: a dataset in `own` and `returned`, the scope's own volume in
-`copy` and `hub`. The holder's list names the volume too:
+`copy` and `hub`. The home's list names the volume too:
 `<volume>@atomos-<moment> <guid> <generation> <signature>` for a snapshot,
-with the generation its holder took it in (`<site>.<in-site>`, read by the
-one reader of `atomos_replication::generation`) and that holder's
+with the generation its home took it in (`<site>.<in-site>`, read by the
+one reader of `atomos_replication::generation`) and that home's
 signature, never `-`, and `<volume>#atomos-<moment> <guid>` for a bookmark;
 a volume's snapshot without its generation is refused at its line, and a
-holder's list holds its volume's lines alone. A dataset's snapshot's
+home's list holds its volume's lines alone. A dataset's snapshot's
 signature is over `atomos-backup <machine> <name> <guid>`, a volume's over
 `atomos-replication <machine> <name> <guid> <generation>`, ended by a line
 feed (`Listed::signed`): the two never one another's, and a lower
@@ -277,8 +277,8 @@ does not verify. The hub keeps a volume's backups in a place of its own
 beside the machines', `atomos-volume-backups/<volume>`, since a volume
 moves between machines -- not within `atomos-backups`, where a machine's
 name or its receive account would reach it -- and takes the signatures of
-every machine the volume may be held on; it pulls from the holder alone,
-from its newest to the holder's newest in one step, while a copy pulls
+every machine the volume may have its home on; it pulls from the home alone,
+from its newest to the home's newest in one step, while a copy pulls
 every snapshot between (`atomos_replication::hub`, `copies`). The programs
 that serve and pull copies are not built yet (roadmap M10.40, part 2).
 
@@ -295,7 +295,7 @@ The reader follows OpenZFS's native packing as its sources write it
 (`nvpair.c`: four bytes of header, the list's own 24-byte `nvlist_t`, then
 the pairs); no token a real OpenZFS wrote is among its tests yet -- the
 differential test against `zfs send -nvt` waits for the copy path's QEMU
-scenario (roadmap M10.40, part 2). The holder honours a token only within
+scenario (roadmap M10.40, part 2). The home honours a token only within
 its scope (`atomos_replication::resumption`): the scope's volume's dataset,
 a snapshot it lists by name and GUID, a base it lists as a snapshot or a
 bookmark, and a raw stream -- which the endpoint's `send:encrypted` would
@@ -637,7 +637,7 @@ and moments sorting as the times they name. The fuzz targets
 `read_backup_request`, `read_backup_list` and `read_restore_order` hold the
 same of any input. **A copy's grammar**: each scope read and written as
 itself and every other refused; a decision table of each scope against
-each request; a holder's lines with a generation at its bounds and one
+each request; a home's lines with a generation at its bounds and one
 past, without a generation or a signature refused at the line, and each
 sender crossed with each kind of line; the signed text against the
 snapshots' program's, and a real SSHSIG over it that verifies and, as the

@@ -1038,10 +1038,10 @@ debug = "line-tables-only"
 [profile.dev.package.atomos-jinja]
 opt-level = 3
 
-# The model check of the replication Lease explores 832,008 runs of three
-# agents under every fault schedule and every rule taken away: unoptimised it
-# took 35.9 seconds and 8 minutes 48 of the cores, optimised 8.7 and 2
-# minutes ([measurement 0113](docs/measurements/0113-the-replication-model-check.md)).
+# The model check of the planned move explores 457,826 scenarios of three
+# machines and two executors under every fault schedule, 20,000 drawn ones
+# and every rule taken away: unoptimised it took 351 seconds of the cores,
+# optimised 61 ([measurement 0563](docs/measurements/0563-the-planned-move-model-check.md)).
 # Its overflow checks stay on, as a debug build has them.
 [profile.dev.package.atomos-replication]
 opt-level = 3

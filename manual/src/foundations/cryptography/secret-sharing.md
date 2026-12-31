@@ -129,13 +129,10 @@ Two developments address this.
 
 ## Where atomos uses it
 
-- The owner has decided that when a site fails, the other sites hold its
-  restore key in parts, by Shamir's scheme, with a threshold equal to the
-  majority that decides the switch, and release their parts only against
-  the signed majority decision that the site failed; with two sites there
-  is no majority, and an administrator's command decides. This is planned.
-  The key opens the failed site's backups, which
-  [Backups](../../concepts/backups.md) explains.
+- A site's restore key is not split: no site holds another's in parts,
+  and nothing releases parts. The project's backup key opens the restore
+  material of a site an administrator declared lost, which
+  [Backups](../../concepts/backups.md) explains. This is planned.
 - The recovery key, which opens a project's vault when no administrator is
   left, is deliberately never split: it is one key, written once on paper by
   hand and kept offline, and every use is recorded, as

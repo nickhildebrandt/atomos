@@ -178,18 +178,23 @@ answers, and it fails exactly when the network to it fails.
 - A k3s cluster always keeps its state in embedded etcd, which uses Raft,
   and has one server or at least three, never two and never a witness.
   This part is planned.
-- A volume atomos replicates has exactly one holder, named by a Kubernetes
-  Lease; the holder fences itself before its belief runs out, a watchdog
-  stops it if it hangs, and every snapshot carries the holder's
-  generation, as
-  [Leases, self-fencing and generations](../../concepts/leases-and-self-fencing.md)
+- A volume atomos copies has exactly one home, named in its record,
+  which a compare-and-swap writes; a planned move releases the old home
+  before the new one takes it, and every snapshot carries the generation,
+  the fencing token that counts the volume's homes. After an unplanned
+  loss nothing takes the volume over by itself: a person decides, as
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   explains.
-- Between sites, atomos switches automatically only from three sites on,
-  by majority, and with two sites only by an administrator's command; a
-  site that lost the majority stops its movable services. This part is
-  planned, and each site's restore key is held in parts by the others, as
-  [Secret sharing and thresholds](../cryptography/secret-sharing.md)
-  describes.
+- Between sites, atomos acts by itself wherever a majority of the sites
+  remains: the stores' writer and every workload of the project whose data
+  is in its PostgreSQL or S3 move to the majority by themselves, while a
+  workload on ordinary storage, and every site's own workload, starts
+  elsewhere only after one administrator declares its site out of service.
+  Three sites with one lost keep a majority; two sites with one lost, and
+  four with two lost, keep none, and there one administrator's declaration
+  decides, after which what replicates itself heals by itself. The sites
+  agree through an etcd group of atomos's own, one member per site. This
+  part is planned.
 - A router pair has two members and therefore no majority, so the standby
   takes over DHCP only when clients go unanswered, as
   [Router pairs](../../concepts/router-pairs.md) explains.

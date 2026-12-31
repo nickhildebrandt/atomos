@@ -174,7 +174,7 @@ least privilege PostgreSQL can express.
 - From three machines on, each cluster is to have three instances on
   different machines, with quorum synchronous replication, data checksums
   on, and the log archived to the backup hub, as
-  [Replication and failover](../../concepts/replication-and-failover.md)
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   and [Backups](../../concepts/backups.md) describe for the volumes around
   it.
 - Each service is to log in to its own database with its own least-privilege

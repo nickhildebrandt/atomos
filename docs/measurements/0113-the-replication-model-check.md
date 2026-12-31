@@ -15,6 +15,20 @@ property, the slowest found in 3.4 s. The test target takes **8.7 s** of
 wall time optimised in a debug build against **35.9 s** unoptimised, and
 2 min 0 s of the cores against 8 min 48 s:
 `opt-level = 3` for the crate stays, its overflow checks on.
+**Amended 2026-12-30:** of the superseded rules. The model it measured
+-- the node agent's Lease inside a site, its takeover, confirmation and
+self-fence, run as `lease::Agent` on three machines -- was removed with
+`crates/atomos-replication/src/lease/` and its `tests/model.rs` by the
+owner's D-20261226-1644 and D-20261227-2253 ([decision
+0127](../decisions/0127-volumes-replicated-by-atomos.md), amended
+2026-12-30): nothing on ordinary storage is taken over inside a site any
+more. Its figures -- the 832,008 runs, the 203,549 fault schedules, the
+seventeen mutants -- describe a model no longer in the tree and are no
+figure of atomos's replication as it stands. What replaces it is
+[measurement 0563](0563-the-planned-move-model-check.md), the planned
+move's model check, which also measures the crate's `opt-level` entry
+anew; this record's conclusion on that entry holds for the tree it was
+taken on only.
 
 ---
 

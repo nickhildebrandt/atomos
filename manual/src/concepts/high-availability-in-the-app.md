@@ -15,8 +15,9 @@ model, what it gives, what it costs, and the replicated disks that atomos
 deliberately does not offer.
 
 The model is decided and mostly planned. What is built is the part that
-decides who holds a volume atomos replicates, described in
-[Leases, self-fencing and generations](leases-and-self-fencing.md); the
+decides what a copy of a volume atomos copies pulls, and each step of a
+planned move of it, described in
+[Copies and the planned move](copies-and-the-planned-move.md); the
 cluster it runs in, the platform services and the virtual-machine sets
 follow as their rows on the roadmap.
 
@@ -124,17 +125,18 @@ fifty seconds, its default, which atomos keeps. atomos's workloads tolerate
 a machine that is not ready for thirty seconds rather than Kubernetes'
 five minutes, so that a lost machine's replacements start about eighty-five
 seconds after it fails; a network interruption shorter than that moves
-nothing. It may still stop what holds a Lease: a holder that cannot reach
-Kubernetes' API for about seven seconds stops its workload, and starts it
-again where it was once it confirms the Lease, as
-[Leases, self-fencing and generations](leases-and-self-fencing.md)
-explains. The research measured it end to end on a three-machine cluster:
+nothing. A workload that keeps its state on a volume atomos copies is not
+started elsewhere at all: it waits for its machine, or for an
+administrator who starts it from a copy, as
+[Copies and the planned move](copies-and-the-planned-move.md) explains.
+The research measured the rest end to end on a three-machine cluster:
 
 | Kind | What happens | Measured |
 | --- | --- | --- |
 | Interchangeable replicas | with three replicas, about a third of new connections fail until the lost machine's endpoints are withdrawn, with two about half; replacements start | endpoints withdrawn 45 to 57 seconds after the machine failed; a replacement pod ready after 88, a virtual machine running after 91 |
 | Single-active | the Lease runs out long before the replacement starts, which then takes it | as for interchangeable replicas |
 | Ordinal member | waits for its machine; its app's survivors serve | none: the member does not move |
+| A single instance with a volume atomos copies | waits for its machine, or for an administrator's declaration that starts it from a copy | none: nothing moves by itself |
 | Database | CloudNativePG promotes a synchronous replica | measured at the acceptance on virtual machines |
 | S3 store | serves from the surviving machines; writes wait while its PostgreSQL fails over | measured at the acceptance on virtual machines |
 
@@ -162,10 +164,12 @@ atomos does not, and the decision is deliberate:
 - **Two machines may believe they own one disk.** A disk mirrored under an
   app that does not expect it needs fencing -- a third party that
   switches the old machine off by its power supply or its management
-  controller before the new one writes. atomos has no such third party: no
-  disk is shared, and a volume atomos copies is fenced by its holder itself
-  and by generations, as
-  [Leases, self-fencing and generations](leases-and-self-fencing.md)
+  controller before the new one writes. atomos needs no such third party:
+  no disk is shared, nothing is started elsewhere after a loss without a
+  person's declaration, and a volume atomos copies has one home, which a
+  planned move releases before the next takes it, every copy holding each
+  to its generation, as
+  [Copies and the planned move](copies-and-the-planned-move.md)
   explains.
 - **Every write pays for it, in every app.** A replicated block layer
   puts a network round trip under every write of every workload, the
@@ -179,7 +183,7 @@ The price is stated openly. For an app that cannot cluster, a disk
 replicated synchronously would lose less than atomos's copies do: nothing
 acknowledged, where a copy made every few minutes loses what was written
 since. atomos accepts that loss for the preceding reasons, and states it for
-each such app, as [Replication and failover](replication-and-failover.md)
+each such app, as [Copies and the planned move](copies-and-the-planned-move.md)
 tabulates; an app that may lose nothing belongs on a service that
 replicates itself synchronously.
 
@@ -203,10 +207,10 @@ snapshots, with a stated loss.
 
 - **Apps that cannot cluster pay a price.** Forgejo, Immich,
   Paperless-ngx, Jellyfin, Home Assistant and Dovecot keep their data in
-  a local file system and run once. Their copies are made every few
-  minutes, so a failover loses what was written since the last one,
-  unless the old machine still answers, and maintenance pauses them while
-  their volume moves.
+  a local file system and run once. When their machine is lost they wait
+  until it returns or an administrator starts them from a copy, which is
+  made every few minutes and so lacks what was written since it arrived;
+  maintenance pauses them while their volume moves.
 - **A volume cannot be larger than one machine's pool**, and there is no
   file system shared by several replicas. Large data belongs in the S3
   store, which spreads over machines.
@@ -226,8 +230,7 @@ snapshots, with a stated loss.
 ## Related
 
 - [Data classes and the workload-state rule](data-classes.md)
-- [Replication and failover](replication-and-failover.md)
-- [Leases, self-fencing and generations](leases-and-self-fencing.md)
+- [Copies and the planned move](copies-and-the-planned-move.md)
 - [Planned operations and outages](planned-operations-and-outages.md)
 - [Availability and failure domains](../foundations/availability/availability-and-failure-domains.md)
 - [Containers and Kubernetes](../foundations/availability/containers-and-kubernetes.md)

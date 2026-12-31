@@ -93,7 +93,7 @@ eSCL
 [Gg]ateway
 [Hh]ash function
 [Hh]ash tree
-[Hh]older
+[Hh]ome
 [Hh]ybrid key exchange
 [Ii]mage
 [Ii]mage project
@@ -120,6 +120,7 @@ nftables
 [Pp]artition
 [Pp]erimeter
 [Pp]lacement model
+[Pp]lanned move
 [Pp]olicy routing
 [Pp]ool
 [Pp]ort

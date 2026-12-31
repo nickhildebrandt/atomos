@@ -2438,6 +2438,19 @@ the replication's decisions (`atomos-replication`) and the manual's pages.
 name (M5.12, M5.30, M5.115 to M5.120, M11.2, M11.4, M11.6, M11.18 to
 M11.20, M19.29).
 
+**Amended 2026-12-30** (moveremoval; the owner's D-20261227-1930, which
+replaces D-20261226-1658-2 where a majority remains, and D-20261227-2253,
+which answers the site concept's section 4 with (B)): between sites,
+wherever a majority of the sites remains, the stores' writer and every
+workload of the project whose data are in atomos's PostgreSQL or S3 move
+to the majority by themselves; a workload on ordinary storage, and every
+site's own workload, starts elsewhere only after one administrator
+declares its site out of service; where no majority remains, one
+administrator's declaration, after which what replicates itself heals by
+itself (Q-361, Q-440, Q-441, Q-610, amended 2026-12-30). Inside a site
+nothing on ordinary storage starts elsewhere by itself after an unplanned
+failure; a planned power-off moves, a restart does not (D-20261226-1658).
+
 ## Volumes that do not replicate themselves -- answered 2026-12-20
 
 The owner, by voice (F10, 03:35 to 03:50), after the high-availability
@@ -2472,6 +2485,24 @@ M5.30's question.
 machine cannot be known and nothing is built on it): wording only --
 "another server of the site" and "two servers" read "another machine of the
 site" and "two nodes".
+
+**Amended 2026-12-30** (moveremoval, roadmap M5.286; the owner's
+D-20261226-1644 and D-20261227-2253): the automatic failover above is
+taken back -- inside a site, and between sites for every volume on
+ordinary storage: after an unplanned failure nothing on ordinary storage
+is started elsewhere from a copy by itself; one administrator declares its
+machine or site out of service. The in-site Lease's takeover, its
+confirmation and its model check are removed from `atomos-replication`
+with the node agent `atomos-holder`, which will not be built (M5.114
+dropped); the manual failover with two nodes is no open question of this
+entry any more (primarysite3 designs two servers at one site). Built in
+their place: the planned move -- one volume set moved from its home to a
+target in eight recorded steps, released before taken, so that nothing is
+lost and at most one machine is the volume's home at every moment -- and
+its model check ([decision
+0127](../decisions/0127-volumes-replicated-by-atomos.md), amended
+2026-12-30; `atomos_replication::moves`). The belief on the boot clock and
+the self-fence stay for the stores' Lease (D-20261229-2152-7).
 
 ## Logging — answered 2026-12-20
 

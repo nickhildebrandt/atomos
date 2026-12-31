@@ -1,1551 +1,1171 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The model check of a replicated volume's Lease (replication-review §2.4,
-//! RP-5; the owner's addendum of 2026-12-20: proof by fault injection).
+//! The model check of a planned move (decision 0127 rule 8 and rule 12, as
+//! amended 2026-12-30; the owner's D-20261226-1644: "stop, last snapshot
+//! copied, start elsewhere, nothing lost"; proof by fault injection, his
+//! addendum of 2026-12-20).
 //!
-//! Three machines, `a`, `b` and `c`, hold copies of one volume; `a` holds it
-//! at the start. Each runs the shipped [`Agent`], which this harness feeds
-//! what its node agent would read -- the Lease from an API server that
-//! applies compare-and-swaps and the admission policy, Kubernetes' verdict
-//! on each node, the copies the machines report -- and whose actions it
-//! carries out: writes sent, applied and answered; workloads fenced,
-//! promoted, stopped and restarted; the watchdog pinged or not; copies
-//! pulled by [`copies::plan`].
+//! Three machines: `a`, the home of a workload's two volumes and the
+//! move's source; `b`, its target; and `c`, a copy that pulls from
+//! whichever machine the volumes' record names, by [`copies::plan`]. Two
+//! executors carry the move out at once, each a program that reads the
+//! record, gives the shipped [`Move`]'s order to the machine it names,
+//! hands it the answer and records what it answers by compare-and-swap;
+//! each gives the move up ([`Move::abandon`]) once the record stood still
+//! for [`BOUND`] ticks or a person cancels it. The target decides a take and
+//! a renouncement by the shipped [`Target::decide`]. The workload runs where
+//! its placement is, writing its volumes; a home snapshots them every
+//! [`SNAPSHOT_EVERY`] ticks.
 //!
-//! **The faults.** Without a fault, every write a reachable machine sends
-//! is applied at the tick's end and answered at the next, every copy pulls
-//! what its holder has -- after the agents acted in the tick, before its
-//! writes are applied, so that a pull falls between a question's answers
-//! and the compare-and-swap weighed on them -- and a stop takes one tick.
-//! The agents started before the run, long enough that their start binds
-//! nothing at its beginning; one started anew in it does. Every agent's
-//! watchdog is systemd's, on the machine's boot clock: an agent not pinged
-//! for its interval is killed, its workload with it, and started anew --
-//! quiescing its volume first -- when it can run. A fault changes that for
-//! one machine -- a partition for one or two -- from a tick for a span
+//! **Each tick**, both executors read the record as it stands at the tick's
+//! start and act on that read, in the order the scenario names: both give
+//! the same order, which a machine carries out as often as it comes, and
+//! the second's compare-and-swap fails where the first's moved the record.
+//!
+//! **The faults**, on one machine or one executor, from a tick for a span
 //! or for good:
 //!
-//! - *partition*: cut off from the API and from every machine on the
-//!   other side -- one machine, or a majority of two, which still reach
-//!   each other. The machines meet only through the API and the pulls, and
-//!   a copy reads the Lease from the API before it pulls: a majority's side
-//!   is two machines cut off at once;
-//! - *freeze*: frozen whole, its clock running on -- a paused virtual
-//!   machine;
-//! - *stall*: its agent hung while its workload and kubelet run on
-//!   (`SIGSTOP`); its watchdog kills it, and systemd starts it anew when
-//!   the stall ends;
-//! - *kill*: its agent killed, its workload with it, and started anew by
-//!   systemd when the fault ends -- a crash, an out-of-memory kill;
-//! - *lag*: its copy pulls nothing;
-//! - *lost answers*: its writes are applied and its questions answered,
-//!   the answers lost;
-//! - *a silent kubelet*: its node reports nothing to Kubernetes, which
-//!   declares it lost, while its agent reaches the API;
-//! - *stale reads*: its node agent's watches hold what they held as the
-//!   fault began -- a watch that stopped, a cache a restart lists from --
-//!   while its writes, and its questions to the machines, still reach
-//!   them;
-//! - *step*: its wall clock jumps ahead or back -- for the mutant that
-//!   reads one. The shipped agent is handed the boot clock's moments
-//!   alone ([`Moment`]): a step of the wall clock never reaches it, and
-//!   what the boot clock does -- run at its rate, jump ahead after a
-//!   pause -- is the drift and the freeze.
+//! - *crash*: the machine is without power: its workload stops, what it
+//!   wrote to its datasets stays, and it answers nothing;
+//! - *torn*: as a crash, but the power goes in the middle of the first
+//!   order the machine carries out in the tick it begins at, after its
+//!   first volume's write and before its second's;
+//! - *partition*: the machine is cut off from the executors and the other
+//!   machines, while it and its workload run on;
+//! - *lost answers*: the machine carries out what it is told, and its
+//!   answers are lost;
+//! - *full*: the machine has no room for the volumes and the workload, and
+//!   answers the check so;
+//! - *kill*: an executor dies, and is started anew, knowing nothing, when
+//!   the fault ends;
+//! - *pause*: an executor is frozen with what it read, and gives its order
+//!   of that read once it runs again -- a message that arrives late;
+//! - *cancel*: a person cancels the move through an executor, which gives
+//!   it up at once.
 //!
-//! **What is explored, exhaustively:** every single fault of every kind, on
-//! every machine or side, beginning at each of the first eight ticks and
-//! lasting each span to the horizon or for good, under every combination of
-//! clock rates at the drift's bound, slow or fast; every pair of faults on
-//! a coarser grid of beginnings and spans, under the four combinations that
-//! put a holder and a successor at opposite bounds; every drain to either
-//! copy beginning at each of the first eight ticks, alone and with each
-//! fault of the coarse grid. Where two machines write in one tick, every
-//! order the API may apply them in is followed.
+//! A fault of an executor's kind on the third member holds both executors.
+//! A torn take falls between the first volume's properties and its first
+//! snapshot where it begins at an odd tick, and between the two volumes
+//! where it begins at an even one.
 //!
-//! **And what is drawn, by seed** ([`atomos_testkit::simulation`]):
-//! schedules of up to [`MOST_FAULTS`] faults of the kinds a seed enables,
-//! beginning and ending at any tick, with a drain or without, every clock
-//! at a rate of its own within the drift's bound -- half of them over by
-//! [`SETTLED`], for property 7. A failure names its seed and the commit;
-//! `ATOMOS_SIMULATION_SEED` set to the seed runs it alone again. The build
-//! measured for coverage runs a drawn share of both on one thread, each
-//! rule taken away's first breach kept among it ([`simulation::explore`],
-//! [`simulation::simulate`]): coverage needs the lines they reach, and the
-//! plain build explores every case.
+//! **What is explored, exhaustively:** every single fault on every machine
+//! or executor, beginning at each tick a move and its way back pass through
+//! and lasting each span or for good; every pair of faults on a coarser
+//! grid; each under both orders of the executors. **And what is drawn, by
+//! seed**
+//! ([`atomos_testkit::simulation`]): schedules of up to [`MOST_FAULTS`]
+//! faults, half of them over by [`SETTLED`].
 //!
-//! **What must hold** -- all but the seventh at every tick:
+//! **What must hold:**
 //!
-//! 1. *One writer*: at most one machine's workload runs or is stopping --
-//!    but for a machine resumed from a freeze that outlived its hold,
-//!    whose workload is being stopped in the tick it resumed and whose
-//!    writes never reach the volume (property 6);
-//! 2. *no needless failover*: a takeover is applied only where Kubernetes
-//!    declared the holder's node lost since the record taken over was
-//!    written -- a successor may act on a verdict its watch delivered
-//!    late, never on one about an earlier record;
-//! 3. *no older copy promoted*: a takeover's copy is as new, when it is
-//!    applied, as the copy of every machine that answered the question it
-//!    was weighed on -- one silent then is passed over, decision 0127's
-//!    rule 11;
-//! 4. *a drain loses nothing*: a handover's target holds the holder's final
-//!    snapshot;
-//! 5. *the token only rises*: a transition that does not raise the
-//!    generation by exactly one is refused, as the admission policy does;
-//! 6. *stale writes stay out*: no copy pulls from a source that lists a
-//!    generation below the highest it has received -- decision 0127's
-//!    rule 9: a copy that holds snapshots the holder never had sets them
-//!    aside and is received anew, from a holder of a higher generation;
-//! 7. *progress*: where every fault has ended by [`SETTLED`], a machine
-//!    serves the volume at the horizon;
-//! 8. *no healthy agent killed*: the watchdog kills only an agent frozen or
-//!    hung since its last ping -- a holder fences itself, and pings again,
-//!    before the watchdog's deadline;
-//! 9. *never `zfs receive -F`*: no copy receives over writes no snapshot
-//!    holds -- the fenced final snapshot, taken after every stop and at
-//!    every start, keeps them, and what a holder never had is set aside.
+//! 1. *one home*: at every moment at most one machine's datasets of a
+//!    volume say home; the workload runs on at most one machine, and only
+//!    on one whose datasets of every volume say home and are writable;
+//! 2. *nothing lost*: a machine takes a volume only while its newest
+//!    snapshot is the former home's newest and the former home holds no
+//!    write after it;
+//! 3. *one more home, one more generation*: a take writes the former home's
+//!    generation and one, and a source made the home again keeps its own;
+//! 4. *pulls from the home alone*: a copy never receives a snapshot of a
+//!    generation below the highest it has received -- kept by the shipped
+//!    plan's own refusal ([`copies::plan`]), which no rule of the move's
+//!    stands in for, so no mutant here breaks it;
+//! 5. *never over writes no snapshot holds*: no machine is asked to receive
+//!    into datasets that are a home's, and a source releases only datasets
+//!    that hold no write after their newest snapshot;
+//! 6. *the move says where it stands*: the workload runs only on the one
+//!    machine the recorded step's [`Move::standstill`] names, or nowhere;
+//! 7. *progress*: where every fault has ended by [`SETTLED`], the move is
+//!    over at the horizon -- placed or returned -- the workload running on
+//!    the home, and a move that went back left the source the home at its
+//!    old generation;
+//! 8. *the copy follows the home*: the copy's pull from the home the record
+//!    names, where it reaches it, is never refused.
 //!
-//! **And each rule is needed**: every [`Mutant`] takes one rule away -- the
-//! self-fence, the fence a watchdog's time before the belief's end (with
-//! the pings to the end, or without), the quiescing at a start and at a fence,
-//! the node verdict, the expiry wait, the boot clock, the drift and
-//! margins, the compare-and-swap, the admission policy with it, the
-//! confirmation at start, the fencing token on the data path, the
-//! newest-copy rule, the pulled final snapshot, the `renewTime` that makes
-//! every write a change, the check of an answered version -- and the
-//! explorer finds the property it protects broken; the copies weighed only
-//! as the machines answer the successor's own question, which a stale read
-//! of the watches would otherwise supply, break it in the schedules the
-//! draws found, written out; and the promise each answer gives, without
-//! which a copy pulls between its answer and the takeover weighed on it,
-//! in a schedule of four faults written out.
+//! **And each rule is needed**: every [`Mutant`] takes one away -- the
+//! release before the take, the final snapshot awaited, the target's word
+//! before the way back, the take before the placement, the take's first
+//! snapshot, the order fenced by the record's version -- and the explorer
+//! finds the property it protects broken. The final snapshot is awaited
+//! twice, by the move before it records *pulled* and by the target before
+//! it takes: either alone keeps property 2, and the mutant takes both away.
 //!
-//! **What a read is.** A read of the watches -- the Lease and the verdict
-//! -- is of the tick's state, or of what they held when a stale-read fault
-//! began. The machines' answers to an agent's question about their copies
-//! are their own word, each read from its pool when it answers, within the
-//! tick it is asked in, each machine's agent told first
-//! ([`Agent::answering`]); a copy pulls only what its agent lets it
-//! ([`Agent::receives_from`]): a stale read is of a watch or a cache, never
-//! of an answer.
-//!
-//! The API applies a write by compare-and-swap and the admission policy,
-//! and a write that changes nothing is a no-op answered with the version
-//! the record had, as the API server's is; the node agent's `renewTime`
-//! makes every write of the shipped rules a change.
+//! **An order is fenced by the record's version**: an executor gives each
+//! order with the version of the record it read, a machine carries out no
+//! order of an older version than one it carried out already -- a version it
+//! keeps beside the volumes. So an order an executor frozen long ago gives
+//! late changes nothing that moved on without it: a source the move went
+//! back to is sealed, released or stopped by no late order. The placement
+//! is written without a second check of the record: with the fence, the
+//! explorer and the draws find nothing broken without one.
 
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::ops::Range;
-use std::time::Duration;
 
-use atomos_replication::clock::Moment;
-use atomos_replication::copies::{self, Snapshot, Source};
-use atomos_replication::generation::{Generation, Transitions};
-use atomos_replication::lease::{Action, Agent, Answer, Record, State, Survey, View};
-use atomos_replication::timing::{Drift, Spans, Timing};
-use atomos_testkit::simulation::{
-    self, Clock, Draws, Explored, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step,
-    orders,
+use atomos_replication::copies::{self, Pull, Snapshot, Source};
+use atomos_replication::generation::{self, Generation};
+use atomos_replication::home::Home;
+use atomos_replication::moves::{
+    Abandon, Answer, Fence, Move, Order, Read, Standing, Step, Taking, Target, Write,
 };
+use atomos_testkit::simulation::{self, Draws, Failure, Fault, Members, Schedule, Seed, Space};
 
-/// The model's real time: a tick is half a second, and the machines have
-/// been up for 100 s at tick nought.
-const CLOCK: Clock = Clock::new(Duration::from_secs(100), Duration::from_millis(500));
-/// How many ticks the model runs: fifteen seconds, two Leases and more.
-const HORIZON: u32 = 30;
-/// The machines.
+/// How many ticks the model runs: a move, a bound and a way back, and
+/// more.
+const HORIZON: u32 = 40;
+/// The tick by which every fault of a run has ended for property 7 to hold
+/// it: time enough after it for a bound and a way back.
+const SETTLED: u32 = 20;
+/// How many ticks an executor waits with the record unmoved before it gives
+/// the move up.
+const BOUND: u32 = 6;
+/// How many ticks a home takes between its snapshots.
+const SNAPSHOT_EVERY: u32 = 3;
+/// The machines: the source, the target and a copy.
 const NAMES: [&str; 3] = ["a", "b", "c"];
-/// The tick by which every fault of a run has ended for property 7 to
-/// hold it: time enough after it for a takeover and its promotion.
-const SETTLED: u32 = 10;
-/// How many ticks a node's kubelet may be silent before Kubernetes
-/// declares its node lost.
-const VERDICT: u32 = 4;
-/// How many ticks the holder takes between its snapshots.
-const SNAPSHOT_EVERY: u32 = 2;
-/// The drift the model's timing allows for, and every clock runs at, slow
-/// or fast, in parts per million.
-const DRIFT: u32 = 50_000;
-/// How far a stepped wall clock jumps, ahead or back.
-const STEP: Duration = Duration::from_secs(4);
-/// The ticks a fault may begin at: two renewals' worth, every phase of
-/// the renewals and the snapshots.
-const BEGINNINGS: std::ops::RangeInclusive<u32> = 1..=8;
+/// The source.
+const SOURCE: usize = 0;
+/// The target.
+const TARGET: usize = 1;
+/// The copy.
+const COPY: usize = 2;
+/// The executors.
+const EXECUTORS: usize = 2;
+/// The workload's volumes.
+const VOLUMES: [&str; 2] = ["data", "logs"];
+/// The ticks a single fault may begin at: every step of a move, its bound
+/// and its way back.
+const BEGINNINGS: std::ops::RangeInclusive<u32> = 1..=24;
+/// How long a single fault lasts: `None` for good.
+const SPANS: [Option<u32>; 6] = [Some(1), Some(2), Some(3), Some(5), Some(8), None];
 /// Where each fault of a pair begins, on the coarse grid.
-const COARSE_BEGINNINGS: [u32; 6] = [1, 3, 5, 7, 9, 11];
-/// How long each fault of a pair lasts, on the coarse grid: `None` for
-/// good.
-const COARSE_SPANS: [Option<u32>; 5] = [Some(2), Some(5), Some(10), Some(20), None];
-/// How many faults a drawn schedule has at most: twice the pairs'.
+const COARSE_BEGINNINGS: [u32; 7] = [1, 3, 5, 6, 7, 9, 11];
+/// How long each fault of a pair lasts, on the coarse grid.
+const COARSE_SPANS: [Option<u32>; 4] = [Some(1), Some(3), Some(8), None];
+/// How many faults a drawn schedule has at most.
 const MOST_FAULTS: usize = 4;
-/// The seeds every run of the tests draws: each schedule a few runs of the
-/// model's step, and enough of them for every kind of fault to meet every
-/// other many times over.
+/// The seeds every run of the tests draws.
 const SEEDS: Range<u64> = 0..20_000;
-/// The sizes of a partition's side: one machine, or a majority of the
-/// three.
-const SIDES: &[usize] = &[1, 2];
-/// The size of every other fault's set: one machine.
-const ONE: &[usize] = &[1];
 
-/// The model's timing: the standard's shape at a scale the explorer covers
-/// -- a Lease of 6 s renewed every 2 s, margins of half a second, a
-/// watchdog of 2 s and a drift of 5 %, fifty times the standard's. A stop
-/// takes one tick: the holder's margin. The margins are as narrow as the
-/// ticks allow, so that a rule taken away shows within the horizon.
-fn spans() -> Spans {
-    Spans {
-        duration: Duration::from_secs(6),
-        renewal: Duration::from_secs(2),
-        holder_margin: Duration::from_millis(500),
-        successor_margin: Duration::from_millis(500),
-        watchdog: Duration::from_secs(2),
-        drift: Drift::parts_per_million(DRIFT).expect("below a million"),
-    }
-}
-
-/// One rule taken away.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mutant {
-    /// The shipped rules, all of them.
-    Shipped,
-    /// A holder that may hold no more keeps its workload running.
-    NoSelfFence,
-    /// The holder holds, and pings, to its belief's end, and fences itself
-    /// only then: the review's rule.
-    PingToTheEnd,
-    /// The holder fences itself at its belief's end, its pings stopped a
-    /// watchdog's time before.
-    LateFence,
-    /// A restarted agent promotes, confirms and pulls without quiescing its
-    /// volume first.
-    NoQuiesceAtStart,
-    /// A fence stops the workload but takes no final snapshot.
-    NoQuiesceAtFence,
-    /// A successor takes over without Kubernetes' verdict on the node.
-    NoVerdict,
-    /// The successors wait out a Lease of 2 s, the holder renews one of 6.
-    ShorterWait,
-    /// The agents read a wall clock, which a step moves.
-    WallClock,
-    /// No drift allowed for, and margins of a nanosecond: client-go's rule.
-    Naive,
-    /// The API applies a write whatever the record's version -- the
-    /// admission policy still in force.
-    NoCompareAndSwap,
-    /// The API applies a write whatever the record's version and whatever
-    /// generation it writes: neither the compare-and-swap nor the policy.
-    Unguarded,
-    /// A starting agent the Lease names promotes before it confirmed.
-    PromoteUnconfirmed,
-    /// A copy pulls from whoever serves, believing what it lists.
-    PullFromAnyone,
-    /// A successor weighs no copy but its own.
-    OwnCopyOnly,
-    /// A drain's target is taken to hold the final snapshot once asked.
-    HandOverUnpulled,
-    /// A successor weighs the copies its node agent last read -- what a
-    /// watch that stopped, or a cache, still holds -- not the machines'
-    /// answers to its own question.
-    WatchedCopies,
-    /// An answer promises nothing: a copy receives from the holder a
-    /// takeover's question named while the takeover weighed on its answer
-    /// is still on its way -- and at once after its agent started.
-    NoPromise,
-    /// The node agent writes no `renewTime`: a write that changes nothing
-    /// is one the API server leaves as it was, answered with the version
-    /// it had.
-    NoRenewTime,
-    /// No `renewTime`, and an answer with the version a write expected
-    /// believed all the same.
-    NoOpBelieved,
-}
-
-/// A kind of fault: each of the module's list.
+/// A fault's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
+    Crash,
+    Torn,
     Partition,
-    Freeze,
-    Stall,
+    Lost,
+    Full,
     Kill,
-    Lag,
-    LostAnswers,
-    Stale,
-    Kubelet,
-    StepAhead,
-    StepBack,
+    Pause,
+    Cancel,
 }
 
-/// What a run lets happen: its faults, and a drain to a target at a tick.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Every kind, and the sets of members a fault of it holds: one machine,
+/// or one executor -- the third member both executors.
+const KINDS: &[(Kind, &[usize])] = &[
+    (Kind::Crash, &[1]),
+    (Kind::Torn, &[1]),
+    (Kind::Partition, &[1]),
+    (Kind::Lost, &[1]),
+    (Kind::Full, &[1]),
+    (Kind::Kill, &[1]),
+    (Kind::Pause, &[1]),
+    (Kind::Cancel, &[1]),
+];
+
+/// The rules the model runs: the shipped ones, or one taken away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mutant {
+    /// The shipped rules.
+    Shipped,
+    /// The target takes the volumes before the source released them.
+    TakeBeforeRelease,
+    /// *Pulled* recorded without the target holding the final snapshots,
+    /// and the target taking whatever it holds.
+    FinalNotAwaited,
+    /// The way back from *released* without the target's word.
+    BackWithoutTarget,
+    /// The placement given before the take.
+    PlaceBeforeTake,
+    /// The take answered without its first snapshot.
+    NoFirstSnapshot,
+    /// An order carried out however late it comes.
+    Unfenced,
+}
+
+/// A run's faults and the order its executors act in.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Scenario {
     faults: Schedule<Kind>,
-    drain: Option<(u32, usize)>,
+    first: usize,
 }
 
-/// What a machine's workload does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Workload {
-    Stopped,
-    Running,
-    /// Stopping, for the drain (`true`) or a kill.
-    Stopping(bool),
+/// A broken property: its number, and what broke it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("property {property} broken at tick {tick}: {what}")]
+struct Broken {
+    property: u8,
+    tick: u32,
+    what: String,
+}
+
+/// A broken property, with the scenario it broke in.
+#[derive(Debug, thiserror::Error)]
+#[error("{broken}, under {scenario:?}")]
+struct Found {
+    broken: Broken,
+    scenario: Box<Scenario>,
+}
+
+/// One volume's datasets on one machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Dataset {
+    standing: Standing,
+    generation: Generation,
+    writable: bool,
+    written: bool,
+    chain: Vec<Snapshot>,
+    highest: Generation,
+}
+
+impl Dataset {
+    /// The newest snapshot's GUID.
+    fn newest(&self) -> Option<u64> {
+        self.chain.last().map(|snapshot| snapshot.guid())
+    }
 }
 
 /// One machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is one fact of the machine's the faults set apart: no state among them"
-)]
-struct Node {
-    agent: Agent,
-    /// Its clock's rate, against real time.
-    rate: Rate,
-    /// Its agent was killed -- by the watchdog, or a kill -- and is
-    /// started anew when it can run.
-    killed: bool,
-    /// The answer its last write gets, and when that write was sent.
-    pending: Option<(Moment, Answer)>,
-    workload: Workload,
-    /// The generation its workload was promoted in.
-    promoted: u32,
-    /// Its copy's newest snapshot: the volume's, where it serves.
-    newest: Option<Snapshot>,
-    /// The highest generation its copy received.
-    highest: Generation,
-    /// When it last pinged its watchdog, by its own clock.
-    pinged: Moment,
-    /// The tick its kubelet last reported.
-    posted: u32,
-    /// Resumed from a freeze that outlived its hold.
-    zombie: bool,
-    /// The final snapshot a drain asked it to pull.
-    to_pull: Option<Snapshot>,
-    /// The machines that answered the question whose answers it heard
-    /// last: the copies its takeover is held to (property 3).
-    weighed: Vec<usize>,
-    /// Its workload stopped for a drain, which its agent is yet to hear.
-    drain_stopped: bool,
-    /// Frozen at the tick before: to tell a resumption.
-    was_frozen: bool,
-    /// What its node agent's watches held as a stale-read fault began.
-    cached: Option<View>,
-    /// The copies it had last read then: what the mutant that weighs no
-    /// answers weighs.
-    cached_copies: Option<Survey>,
-    /// Its volume holds writes no snapshot holds.
-    dirty: bool,
-    /// Frozen or hung since it last pinged: a watchdog's kill is its due.
-    disturbed: bool,
-    /// Its agent was started anew and has not quiesced its volume yet.
-    restarted: bool,
-    /// The end of its belief as its agent last held it.
-    belief_end: Option<Moment>,
-    /// The mutants' fence, put off to the belief's end.
-    late_fence: Option<Moment>,
+struct Machine {
+    volumes: BTreeMap<&'static str, Dataset>,
+    running: bool,
 }
 
-/// The Lease on the API server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Lease {
-    holder: Option<usize>,
-    transitions: u32,
-    version: u32,
+/// One executor's memory.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Executor {
+    /// What it read when it was frozen, and the record's version then.
+    frozen: Option<(Move, u64)>,
+    /// Whether it gives the move up.
+    abandoning: bool,
 }
 
-/// Everything at one tick.
+/// The whole model at one tick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct World {
     tick: u32,
-    lease: Lease,
-    /// Kubernetes declared the holder's node lost since the Lease was last
-    /// written.
-    declared: bool,
-    nodes: [Node; 3],
+    machines: [Machine; 3],
+    record: Move,
+    version: u64,
+    moved_at: u32,
+    placement: Option<usize>,
+    executors: [Executor; EXECUTORS],
+    guids: u64,
+    torn: [bool; 3],
+    fences: [Fence; 3],
 }
 
-/// A write sent in a tick, applied at its end.
-#[derive(Debug, Clone)]
-struct Sent {
-    node: usize,
-    at: Moment,
-    expected: String,
-    record: Record,
-    /// The machines that answered the question its machine heard last.
-    weighed: Vec<usize>,
+/// The machine of `name`.
+fn index(name: &str) -> usize {
+    NAMES
+        .iter()
+        .position(|named| *named == name)
+        .expect("a machine of the model")
 }
 
-/// What a run broke.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Broken {
-    property: u8,
-    what: String,
+/// Generation `in_site` at the first site.
+fn generation(in_site: u32) -> Generation {
+    generation::read(&format!("0.{in_site}")).expect("a generation")
 }
 
-/// What a drawn schedule broke, and the schedule: a seed's failure.
-#[derive(Debug, thiserror::Error)]
-#[error("property {}: {} under {scenario:?} at rates {rates:?}", broken.property, broken.what)]
-struct Found {
-    broken: Broken,
-    scenario: Box<Scenario>,
-    rates: [Rate; 3],
+/// The world at tick nought: `a` the home of both volumes at 0.1, running
+/// the workload, with a snapshot of each; `b` and `c` holding nothing.
+fn start() -> World {
+    let first = Home::read(NAMES[SOURCE], generation(1)).expect("a home");
+    let mut guids = 0;
+    let home = |guids: &mut u64| {
+        *guids += 1;
+        Dataset {
+            standing: Standing::Home,
+            generation: generation(1),
+            writable: true,
+            written: false,
+            chain: vec![Snapshot::read(generation(1), 1, *guids).expect("a snapshot")],
+            highest: generation(1),
+        }
+    };
+    let empty = Dataset {
+        standing: Standing::Copy,
+        generation: Generation::FIRST,
+        writable: false,
+        written: false,
+        chain: Vec::new(),
+        highest: Generation::FIRST,
+    };
+    let source = Machine {
+        volumes: VOLUMES
+            .iter()
+            .map(|&volume| (volume, home(&mut guids)))
+            .collect(),
+        running: true,
+    };
+    let other = Machine {
+        volumes: VOLUMES
+            .iter()
+            .map(|&volume| (volume, empty.clone()))
+            .collect(),
+        running: false,
+    };
+    World {
+        tick: 0,
+        machines: [source, other.clone(), other],
+        record: Move::asked(NAMES[TARGET], VOLUMES.map(|volume| (volume, &first))).expect("a move"),
+        version: 0,
+        moved_at: 0,
+        placement: Some(SOURCE),
+        executors: Default::default(),
+        guids,
+        torn: [false; 3],
+        fences: [Fence::default(); 3],
+    }
 }
 
-/// The run's fixed parts: its rule and its faults.
+/// One run: a scenario under a mutant.
 struct Run<'a> {
     mutant: Mutant,
     scenario: &'a Scenario,
 }
 
 impl Run<'_> {
-    fn holds(&self, kind: Kind, node: usize, tick: u32) -> bool {
-        self.scenario.faults.holds(kind, node, tick)
+    /// Whether a fault of `kind` holds member `member` at `tick`.
+    fn holds(&self, kind: Kind, member: usize, tick: u32) -> bool {
+        self.scenario.faults.holds(kind, member, tick)
     }
 
-    /// Whether `node` is on a partition's side, cut off from the API.
-    fn partitioned(&self, node: usize, tick: u32) -> bool {
-        self.holds(Kind::Partition, node, tick)
+    /// Whether a fault of `kind` holds executor `executor` at `tick`: on
+    /// it, or on both.
+    fn holds_executor(&self, kind: Kind, executor: usize, tick: u32) -> bool {
+        self.holds(kind, executor, tick) || self.holds(kind, EXECUTORS, tick)
     }
 
-    fn frozen(&self, node: usize, tick: u32) -> bool {
-        self.holds(Kind::Freeze, node, tick)
+    /// Whether machine `machine` is without power at `tick`.
+    fn down(&self, world: &World, machine: usize) -> bool {
+        self.holds(Kind::Crash, machine, world.tick)
+            || self.holds(Kind::Torn, machine, world.tick) && world.torn[machine]
     }
 
-    fn stalled(&self, node: usize, tick: u32) -> bool {
-        self.holds(Kind::Stall, node, tick)
+    /// Whether an executor reaches machine `machine` at `tick`.
+    fn reaches(&self, world: &World, machine: usize) -> bool {
+        !self.down(world, machine) && !self.holds(Kind::Partition, machine, world.tick)
     }
 
-    fn killed(&self, node: usize, tick: u32) -> bool {
-        self.holds(Kind::Kill, node, tick)
-    }
-
-    /// Whether `node` can reach the API at `tick`.
-    fn reachable(&self, node: usize, tick: u32) -> bool {
-        !self.partitioned(node, tick) && !self.frozen(node, tick)
-    }
-
-    /// Whether `first` and `second` reach each other at `tick`: neither
-    /// frozen, and no partition between them.
-    fn connected(&self, first: usize, second: usize, tick: u32) -> bool {
-        !self.frozen(first, tick)
-            && !self.frozen(second, tick)
-            && !self
-                .scenario
-                .faults
-                .apart(Kind::Partition, first, second, tick)
-    }
-
-    /// Whether `node`'s agent reports its copy at `tick`: one hung or
-    /// killed reports nothing.
-    fn reports(&self, node: usize, tick: u32) -> bool {
-        self.reachable(node, tick) && !self.stalled(node, tick) && !self.killed(node, tick)
-    }
-
-    /// The timing machine `node` runs by.
-    ///
-    /// Both mutants' timings are sound by [`Timing::new`]'s own reasoning --
-    /// client-go's allows no drift and margins of a nanosecond, which
-    /// nothing in a single timing refuses, and the shorter wait is a timing
-    /// of its own -- so they are made as every timing is: what breaks is
-    /// the reasoning's premise, a drift bounded, or one timing for every
-    /// machine of a volume.
-    fn timing(&self, node: usize) -> Timing {
-        let mut chosen = spans();
-        if self.mutant == Mutant::Naive {
-            chosen.drift = Drift::parts_per_million(0).expect("nought");
-            chosen.holder_margin = Duration::from_nanos(1);
-            chosen.successor_margin = Duration::from_nanos(1);
-        }
-        if self.mutant == Mutant::ShorterWait && node != 0 {
-            chosen.duration = Duration::from_secs(2);
-            chosen.renewal = Duration::from_millis(250);
-            chosen.holder_margin = Duration::from_millis(250);
-            chosen.watchdog = Duration::from_millis(600);
-        }
-        Timing::new(chosen).expect("a sound timing")
-    }
-
-    /// Machine `node`'s moment in `world`: its boot clock at its rate -- a
-    /// wall clock, stepped ahead or back, where the mutant reads one.
-    fn now(&self, world: &World, node: usize) -> Moment {
-        let booted = Run::boot(world, node);
-        if self.mutant != Mutant::WallClock {
-            return booted;
-        }
-        let step = match (
-            self.holds(Kind::StepAhead, node, world.tick),
-            self.holds(Kind::StepBack, node, world.tick),
-        ) {
-            (true, false) => Step::Ahead(STEP),
-            (false, true) => Step::Back(STEP),
-            _ => return booted,
-        };
-        Moment::since_boot(CLOCK.stepped(world.tick, world.nodes[node].rate, step))
-    }
-
-    /// Machine `node`'s boot clock in `world`, at its rate: systemd's
-    /// watchdog's, whatever the agent reads.
-    fn boot(world: &World, node: usize) -> Moment {
-        Moment::since_boot(CLOCK.reading(world.tick, world.nodes[node].rate))
-    }
-
-    /// Whether Kubernetes declared `node`'s node lost in `world`.
-    fn lost(world: &World, node: usize) -> bool {
-        world.tick - world.nodes[node].posted >= VERDICT
-    }
-
-    /// The Lease as an agent reads it.
-    fn record(world: &World) -> Record {
-        lease(
-            world.lease.holder.map(|holder| NAMES[holder]),
-            world.lease.transitions,
-            &world.lease.version.to_string(),
-        )
-    }
-
-    /// What `node`'s node agent's watches hold in `world`.
-    fn view(&self, world: &World) -> View {
-        let holder_lost = self.mutant == Mutant::NoVerdict
-            || world
-                .lease
-                .holder
-                .is_some_and(|holder| Run::lost(world, holder));
-        View::watched(Run::record(world), holder_lost)
-    }
-
-    /// The machines that answer in `world` when `node`'s agent asks for
-    /// their copies: itself, and each other that reports.
-    fn answering(&self, world: &World, node: usize) -> Vec<usize> {
-        (0..3)
-            .filter(|&other| other == node || self.reports(other, world.tick))
-            .collect()
-    }
-
-    /// The machines' answers in `world` when `node`'s agent asks for their
-    /// copies: its own, and each other's that reports -- the mutant's its
-    /// own alone.
-    fn survey(&self, world: &World, node: usize) -> Survey {
-        let answering = self.answering(world, node).into_iter();
-        let weighed =
-            answering.filter(|&other| other == node || self.mutant != Mutant::OwnCopyOnly);
-        Survey::answered(weighed.map(|other| {
-            (
-                NAMES[other],
-                match world.nodes[other].to_pull {
-                    Some(last) if self.mutant == Mutant::HandOverUnpulled => Some(last),
-                    _ => world.nodes[other].newest,
-                },
-            )
-        }))
-        .expect("each machine once")
-    }
-
-    /// The world at the start: `a` holds the volume at generation 1, `b`
-    /// and `c` hold copies of its first snapshot; the clocks run at `rates`.
-    fn start(&self, rates: [Rate; 3]) -> World {
-        let first = Snapshot::read(
-            Generation::of_lease(0, Transitions::new(1).expect("a Lease counts so far")),
-            1,
-            1,
-        )
-        .expect("the first snapshot");
-        let mut world = World {
-            tick: 0,
-            lease: Lease {
-                holder: Some(0),
-                transitions: 1,
-                version: 1,
-            },
-            declared: false,
-            nodes: std::array::from_fn(|node| Node {
-                agent: Agent::new(NAMES[node], 0, self.timing(node)),
-                rate: rates[node],
-                killed: false,
-                pending: None,
-                workload: Workload::Stopped,
-                promoted: 0,
-                newest: Some(first),
-                highest: first.generation(),
-                pinged: Moment::default(),
-                posted: 0,
-                zombie: false,
-                to_pull: None,
-                weighed: Vec::new(),
-                drain_stopped: false,
-                was_frozen: false,
-                cached: None,
-                cached_copies: None,
-                dirty: false,
-                disturbed: false,
-                restarted: false,
-                belief_end: None,
-                late_fence: None,
-            }),
-        };
-        for node in 0..3 {
-            let now = self.now(&world, node);
-            let view = self.view(&world);
-            // The agents started before the run, long enough before it
-            // that their start binds nothing at its beginning.
-            let started = Moment::since_boot(
-                now.uptime()
-                    .checked_sub(self.timing(node).promise())
-                    .expect("the run begins well after the boot"),
-            );
-            let state = &mut world.nodes[node];
-            // At the start no clock is stepped: the boot clock's moment.
-            state.pinged = now;
-            assert_eq!(
-                state.agent.tick(started),
-                vec![Action::Quiesce, Action::Ping]
-            );
-            state.agent.quiesced();
-            let actions = state.agent.observed(&view, now);
-            if node == 0 {
-                assert_eq!(
-                    actions,
-                    vec![Action::Survey { from: None }],
-                    "a asks the machines before it confirms the Lease that names it"
-                );
-                let answers = Survey::answered(NAMES.iter().map(|&name| (name, Some(first))))
-                    .expect("each machine once");
-                assert_eq!(state.agent.surveyed(now, &answers, now).len(), 1);
-                let written = lease(Some("a"), 1, "2");
-                assert_eq!(
-                    state.agent.answered(now, &Answer::Written(written), now),
-                    vec![Action::Promote {
-                        generation: first.generation()
-                    }]
-                );
-                state.workload = Workload::Running;
-                state.promoted = 1;
-                world.lease.version = 2;
-            } else {
-                assert!(actions.is_empty(), "{} is a copy", NAMES[node]);
-            }
-        }
-        world
-    }
-
-    /// Runs from `world` to the horizon, every order of concurrent writes
-    /// followed, each world stepped to shown to `observe` -- the run's
-    /// history, in the order it was stepped: or what broke.
-    fn run(&self, mut world: World, observe: &mut dyn FnMut(&World)) -> Result<(), Broken> {
+    /// Runs the scenario to the horizon, `seen` handed every world: the
+    /// first property broken, if any.
+    fn run(&self, seen: &mut dyn FnMut(&World)) -> Result<(), Broken> {
+        let mut world = start();
+        seen(&world);
         while world.tick < HORIZON {
-            let mut next = self.step(world)?;
-            world = next.pop().expect("at least one world");
-            observe(&world);
-            for other in next {
-                observe(&other);
-                self.run(other, observe)?;
+            world.tick += 1;
+            self.step(&mut world)?;
+            seen(&world);
+        }
+        self.settled(&world)
+    }
+
+    /// One tick of the world.
+    fn step(&self, world: &mut World) -> Result<(), Broken> {
+        for machine in 0..NAMES.len() {
+            if !self.holds(Kind::Torn, machine, world.tick) {
+                world.torn[machine] = false;
+            }
+            if self.down(world, machine) {
+                world.machines[machine].running = false;
             }
         }
-        self.progress(&world)
-    }
-
-    /// Property 7: progress -- where every fault ended by [`SETTLED`], a
-    /// machine serves the volume at the horizon.
-    fn progress(&self, world: &World) -> Result<(), Broken> {
-        let settled = self
-            .scenario
-            .faults
-            .ended()
-            .is_some_and(|ended| ended <= SETTLED);
-        let serving = (0..3).any(|node| world.nodes[node].workload == Workload::Running);
-        if settled && !serving {
-            return Err(Broken {
-                property: 7,
-                what: format!("nobody serves the volume at tick {}", world.tick),
-            });
+        self.work(world);
+        let read = (world.record.clone(), world.version);
+        let copy_read = world.record.clone();
+        for turn in 0..EXECUTORS {
+            let executor = (self.scenario.first + turn) % EXECUTORS;
+            self.execute(world, executor, &read)?;
         }
-        Ok(())
+        self.pull_copy(world, &copy_read)?;
+        Self::check(world)
     }
 
-    /// The worlds a tick after `world`: one, or one per order of the writes
-    /// sent in it.
-    fn step(&self, mut world: World) -> Result<Vec<World>, Broken> {
-        world.tick += 1;
-        let tick = world.tick;
-        if let Some((when, target)) = self.scenario.drain
-            && when == tick
-            && world.nodes[0].agent.holds().is_some()
+    /// The workload and the homes' snapshots.
+    fn work(&self, world: &mut World) {
+        if let Some(placed) = world.placement
+            && !self.down(world, placed)
         {
-            let now = self.now(&world, 0);
-            let asked = world.nodes[0]
-                .agent
-                .drain(NAMES[target], Duration::from_secs(3), now);
-            if asked.is_ok_and(|actions| actions == vec![Action::Stop]) {
-                world.nodes[0].workload = Workload::Stopping(true);
-            }
+            world.machines[placed].running = true;
         }
-        self.environment(&mut world);
-        world.declared |= world
-            .lease
-            .holder
-            .is_some_and(|holder| Run::lost(&world, holder));
-        let mut sent = Vec::new();
-        for node in 0..3 {
-            self.machine(&mut world, node, &mut sent);
-        }
-        // The copies pull after the agents answered and asked, before the
-        // writes they sent are applied.
-        self.pulls(&mut world)?;
-        let mut worlds = Vec::new();
-        for order in orders(sent.len()) {
-            let mut after = world.clone();
-            for &index in &order {
-                self.apply(&mut after, &sent[index])?;
-            }
-            self.watchdog(&mut after)?;
-            self.one_writer(&after)?;
-            worlds.push(after);
-        }
-        Ok(worlds)
-    }
-
-    /// What happens around the agents in a tick: a resumed machine is told
-    /// apart, each kubelet that reaches the API reports, a workload asked to
-    /// stop has stopped, a serving workload snapshots its volume.
-    fn environment(&self, world: &mut World) {
-        let tick = world.tick;
-        let lease = world.lease;
-        for (node, state) in world.nodes.iter_mut().enumerate() {
-            let frozen = self.frozen(node, tick);
-            let partitioned = self.partitioned(node, tick);
-            if state.was_frozen && !frozen {
-                let serving = state.workload != Workload::Stopped;
-                state.zombie =
-                    serving && (lease.holder != Some(node) || lease.transitions != state.promoted);
-            }
-            state.was_frozen = frozen;
-            if frozen {
+        for machine in 0..NAMES.len() {
+            if self.down(world, machine) {
                 continue;
             }
-            if !partitioned && !self.holds(Kind::Kubelet, node, tick) {
-                state.posted = tick;
-            }
-            match state.workload {
-                Workload::Stopping(drained) => {
-                    // It wrote until it stopped.
-                    state.workload = Workload::Stopped;
-                    state.zombie = false;
-                    state.drain_stopped = drained;
-                    state.dirty = true;
+            let running = world.machines[machine].running;
+            let snapshotting = world.tick.is_multiple_of(SNAPSHOT_EVERY);
+            for dataset in world.machines[machine].volumes.values_mut() {
+                if running && dataset.writable {
+                    dataset.written = true;
                 }
-                Workload::Running if tick.is_multiple_of(SNAPSHOT_EVERY) => {
-                    state.newest = Some(taken(node, state.newest, state.promoted));
-                    state.dirty = false;
+                if snapshotting && dataset.writable && dataset.written {
+                    world.guids += 1;
+                    snapshot(dataset, world.guids);
                 }
-                Workload::Running => state.dirty = true,
-                Workload::Stopped => {}
             }
         }
     }
 
-    /// The copies pull: each that reaches the API -- whose Lease it reads
-    /// first -- and its source, and does not lag, pulls what the source has
-    /// -- the shipped copy from the Lease's holder alone, planned by
-    /// [`copies::plan`]; the mutant's from whoever serves and it reaches,
-    /// believing what it lists.
-    fn pulls(&self, world: &mut World) -> Result<(), Broken> {
-        let tick = world.tick;
-        for copy in 0..3 {
-            let now = self.now(world, copy);
-            let state = &world.nodes[copy];
-            let idle = state.workload == Workload::Stopped
-                && matches!(
-                    state.agent.state(),
-                    State::Copy { .. }
-                        | State::Surveying { .. }
-                        | State::Confirming { .. }
-                        | State::Acquiring { .. }
-                );
-            if !idle || !self.reachable(copy, tick) || self.holds(Kind::Lag, copy, tick) {
-                continue;
-            }
-            let believed = self.mutant == Mutant::PullFromAnyone;
-            let source = if believed {
-                (0..3).find(|&source| {
-                    source != copy
-                        && world.nodes[source].workload != Workload::Stopped
-                        && self.connected(copy, source, tick)
-                })
-            } else {
-                world.lease.holder.filter(|&holder| holder != copy)
-            };
-            let Some(source) = source else {
-                continue;
-            };
-            // What its answers promised: nothing of the holder they named.
-            if self.mutant != Mutant::NoPromise && !state.agent.receives_from(NAMES[source], now) {
-                continue;
-            }
-            let from = &world.nodes[source];
-            let Some(newest) = from.newest else {
-                continue;
-            };
-            if !self.connected(copy, source, tick) || state.newest == Some(newest) {
-                continue;
-            }
-            let listed = Generation::of_lease(
-                0,
-                Transitions::new(from.promoted).expect("a Lease counts so far"),
-            );
-            let lease = Generation::of_lease(
-                0,
-                Transitions::new(world.lease.transitions).expect("a Lease counts so far"),
-            );
-            let own: Vec<Snapshot> = state.newest.into_iter().collect();
-            // The Lease as the copy read it before it asked; the mutant's
-            // copy believes what the source lists instead.
-            let read = if believed {
-                self::lease(Some(NAMES[source]), listed.in_site(), "believed")
-            } else {
-                self::lease(
-                    world.lease.holder.map(|holder| NAMES[holder]),
-                    lease.in_site(),
-                    &world.lease.version.to_string(),
-                )
-            };
-            let snapshots = [newest];
-            let planned = copies::plan(
-                &Source::answered(NAMES[source], listed, &snapshots, &read, 0),
-                &own,
-                if believed {
-                    Generation::FIRST
-                } else {
-                    state.highest
-                },
-            );
-            if planned.is_err() {
-                continue;
-            }
-            if listed < state.highest {
-                return Err(Broken {
-                    property: 6,
-                    what: format!(
-                        "at tick {tick} {} pulled from {}, which lists generation {listed}, after it held {}",
-                        NAMES[copy], NAMES[source], state.highest
-                    ),
-                });
-            }
-            if world.nodes[copy].dirty {
-                return Err(Broken {
-                    property: 9,
-                    what: format!(
-                        "at tick {tick} {} received over writes no snapshot holds",
-                        NAMES[copy]
-                    ),
-                });
-            }
-            let state = &mut world.nodes[copy];
-            state.newest = Some(newest);
-            state.highest = state.highest.max(newest.generation());
-            if state.to_pull == Some(newest) {
-                state.to_pull = None;
-            }
+    /// Executor `executor`'s turn, on the record as `read` at the tick's
+    /// start.
+    fn execute(
+        &self,
+        world: &mut World,
+        executor: usize,
+        read: &(Move, u64),
+    ) -> Result<(), Broken> {
+        if self.holds_executor(Kind::Kill, executor, world.tick) {
+            world.executors[executor] = Executor::default();
+            return Ok(());
         }
-        Ok(())
+        if self.holds_executor(Kind::Pause, executor, world.tick) {
+            let memory = &mut world.executors[executor];
+            if memory.frozen.is_none() {
+                memory.frozen = Some(read.clone());
+            }
+            return Ok(());
+        }
+        let late = world.executors[executor].frozen.take();
+        let cancelled = self.scenario.faults.faults.iter().any(|fault| {
+            fault.kind == Kind::Cancel
+                && (fault.members.contains(executor) || fault.members.contains(EXECUTORS))
+                && fault.begins == world.tick
+        });
+        if cancelled || world.tick.saturating_sub(world.moved_at) >= BOUND {
+            world.executors[executor].abandoning = true;
+        }
+        let abandoning = world.executors[executor].abandoning;
+        if let Some((moved, version)) = late {
+            self.act(world, &moved, version, abandoning)?;
+        }
+        self.act(world, &read.0, read.1, abandoning)
     }
 
-    /// Machine `node`'s agent acts on what it is told, reads and the time;
-    /// its writes go to `sent`, the rest is carried out.
-    fn machine(&self, world: &mut World, node: usize, sent: &mut Vec<Sent>) {
-        let tick = world.tick;
-        if self.killed(node, tick) && !self.frozen(node, tick) && !world.nodes[node].killed {
-            killed(&mut world.nodes[node]);
+    /// An executor's act on the record `moved` it read at `version`.
+    fn act(
+        &self,
+        world: &mut World,
+        moved: &Move,
+        version: u64,
+        abandoning: bool,
+    ) -> Result<(), Broken> {
+        if moved.over() {
+            return Ok(());
         }
-        if self.frozen(node, tick) || self.stalled(node, tick) || self.killed(node, tick) {
-            world.nodes[node].disturbed = true;
-            return;
-        }
-        let now = self.now(world, node);
-        let actions = self.decided(world, node, now);
-        self.carry_out(world, node, now, actions, sent);
-    }
-
-    /// What machine `node`'s agent decides at `now`: on what it is told
-    /// first -- a stop or a fence done, a write answered -- then on what it
-    /// reads and the time.
-    fn decided(&self, world: &mut World, node: usize, now: Moment) -> Vec<Action> {
-        let tick = world.tick;
-        if world.nodes[node].killed {
-            // systemd starts the agent again once it can run: it begins anew.
-            let restarted = &mut world.nodes[node];
-            restarted.killed = false;
-            restarted.restarted = true;
-            restarted.pending = None;
-            restarted.agent = Agent::new(NAMES[node], 0, self.timing(node));
-        }
-        let current = self.view(world);
-        let reachable = self.reachable(node, tick);
-        let reads_stale = self.holds(Kind::Stale, node, tick);
-        let booted = Run::boot(world, node);
-        let copies = (reads_stale && world.nodes[node].cached_copies.is_none())
-            .then(|| self.survey(world, node));
-        let state = &mut world.nodes[node];
-        let view = if reads_stale {
-            if let Some(copies) = copies {
-                state.cached_copies = Some(copies);
+        let order = if abandoning {
+            match moved.abandon() {
+                Abandon::Record(back) => {
+                    Self::record(world, version, back);
+                    return Ok(());
+                }
+                Abandon::Ask(renounce) => {
+                    if self.mutant == Mutant::BackWithoutTarget {
+                        if let Some(back) = moved.heard(&Answer::Renounced) {
+                            Self::record(world, version, back);
+                        }
+                        return Ok(());
+                    }
+                    renounce
+                }
+                Abandon::Refused => moved.order(),
             }
-            state.cached.get_or_insert(current).clone()
         } else {
-            state.cached = None;
-            state.cached_copies = None;
-            current
+            moved.order()
         };
-        if let Some(end) = state.late_fence {
-            // The mutants' holder runs on, pinging or not, to its belief's end.
-            if now >= end {
-                state.late_fence = None;
-                state.workload = Workload::Stopping(false);
-            } else if self.mutant == Mutant::PingToTheEnd {
-                state.pinged = booted;
-                state.disturbed = false;
-            }
-        }
-        let mut actions = Vec::new();
-        if state.workload == Workload::Stopped
-            && matches!(state.agent.state(), State::Fencing { .. })
-        {
-            actions.extend(state.agent.stopped());
-        }
-        if state.drain_stopped {
-            state.drain_stopped = false;
-            actions.extend(state.agent.stopped());
-        }
-        if let Some((at, answer)) = state.pending.take() {
-            actions.extend(state.agent.answered(at, &answer, now));
-        }
-        if reachable {
-            let was_copy = matches!(
-                state.agent.state(),
-                State::Starting | State::Copy { .. } | State::Surveying { .. }
-            );
-            let observed = state.agent.observed(&view, now);
-            if self.mutant == Mutant::PromoteUnconfirmed
-                && was_copy
-                && view.record().holder() == Some(NAMES[node])
-            {
-                actions.push(Action::Promote {
-                    generation: view.record().generation(0),
-                });
-            }
-            actions.extend(observed);
-        }
-        state.belief_end = match state.agent.state() {
-            State::Holding(held) => Some(held.belief_end),
-            _ => None,
+        let taking = Taking {
+            target: moved.target(),
+            finals: moved.finals(),
+            generations: moved.volumes(),
         };
-        actions.extend(state.agent.tick(now));
-        actions
+        match (&order, self.mutant) {
+            (Order::Release { .. }, Mutant::TakeBeforeRelease) => {
+                self.deliver(world, &Order::Take(taking), version)?;
+            }
+            (Order::Take(_), Mutant::PlaceBeforeTake) => {
+                let place = Order::Place {
+                    target: moved.target(),
+                };
+                self.deliver(world, &place, version)?;
+            }
+            _ => {}
+        }
+        let answer = self.deliver(world, &order, version)?;
+        let answer = match (answer, self.mutant) {
+            (Some(Answer::Holds { .. }), Mutant::FinalNotAwaited) => Some(Answer::Holds {
+                newest: moved.finals().clone(),
+            }),
+            (answer, _) => answer,
+        };
+        if let Some(next) = answer.and_then(|answer| moved.heard(&answer)) {
+            Self::record(world, version, next);
+        }
+        Ok(())
     }
 
-    /// Carries out machine `node`'s `actions` at `now`: its writes go to
-    /// `sent`.
+    /// The compare-and-swap of the record: `next` where it still stands at
+    /// `version`.
+    fn record(world: &mut World, version: u64, next: Move) {
+        if world.version == version {
+            world.record = next;
+            world.version += 1;
+            world.moved_at = world.tick;
+        }
+    }
+
+    /// `order`, given at the record's `version`, carried out on the machine
+    /// it names, where it is reached and has carried out no order of a
+    /// later version: its answer, where it gets back. Every moment after it
+    /// is held to properties 1 and 6.
+    fn deliver(
+        &self,
+        world: &mut World,
+        order: &Order<'_>,
+        version: u64,
+    ) -> Result<Option<Answer>, Broken> {
+        let machine = match order {
+            Order::Check { .. } => {
+                let answered = [SOURCE, TARGET].into_iter().all(|machine| {
+                    self.reaches(world, machine) && !self.holds(Kind::Lost, machine, world.tick)
+                });
+                let room = !self.holds(Kind::Full, TARGET, world.tick);
+                return Ok(answered.then_some(Answer::Checked { room }));
+            }
+            Order::Seed { target, .. } | Order::Pull { target, .. } | Order::Place { target } => {
+                index(target)
+            }
+            Order::Take(taking) | Order::Renounce(taking) => index(taking.target),
+            Order::Stop { source }
+            | Order::Seal { source }
+            | Order::Release { source }
+            | Order::Reinstate { source }
+            | Order::PlaceBack { source } => index(source),
+            Order::Nothing => return Ok(None),
+        };
+        if !self.reaches(world, machine) {
+            return Ok(None);
+        }
+        if !world.fences[machine].admits(version) && self.mutant != Mutant::Unfenced {
+            return Ok(None);
+        }
+        let answer = self.carry_out(world, machine, order)?;
+        Self::check(world)?;
+        Ok(answer.filter(|_| !self.holds(Kind::Lost, machine, world.tick)))
+    }
+
+    /// Whether the machine's power goes now, in the middle of an order: a
+    /// torn fault begun this tick, not yet spent.
+    fn tears(&self, world: &mut World, machine: usize) -> bool {
+        let tearing = !world.torn[machine]
+            && self.scenario.faults.faults.iter().any(|fault| {
+                fault.kind == Kind::Torn
+                    && fault.members.contains(machine)
+                    && fault.begins == world.tick
+            });
+        if tearing {
+            world.torn[machine] = true;
+            world.machines[machine].running = false;
+        }
+        tearing
+    }
+
+    /// `order` carried out on `machine`, volume by volume.
     fn carry_out(
         &self,
         world: &mut World,
-        node: usize,
-        now: Moment,
-        actions: Vec<Action>,
-        sent: &mut Vec<Sent>,
-    ) {
-        let booted = Run::boot(world, node);
-        let mut queue: VecDeque<Action> = actions.into();
-        while let Some(action) = queue.pop_front() {
-            let state = &mut world.nodes[node];
-            match action {
-                Action::Write { expected, record } => sent.push(Sent {
-                    node,
-                    at: now,
-                    expected,
-                    record,
-                    weighed: state.weighed.clone(),
-                }),
-                Action::Promote { generation } => {
-                    state.workload = Workload::Running;
-                    state.promoted = generation.in_site();
-                    state.zombie = false;
-                }
-                Action::Fence { .. } => {
-                    let late = matches!(self.mutant, Mutant::PingToTheEnd | Mutant::LateFence);
-                    if late && state.workload == Workload::Running && state.belief_end.is_some() {
-                        state.late_fence = state.belief_end;
-                    } else if self.mutant != Mutant::NoSelfFence {
-                        if state.workload == Workload::Stopped {
-                            queue.extend(state.agent.stopped());
-                        } else {
-                            state.workload = Workload::Stopping(false);
-                        }
-                    }
-                }
-                Action::Quiesce => {
-                    let skipped = (self.mutant == Mutant::NoQuiesceAtStart && state.restarted)
-                        || (self.mutant == Mutant::NoQuiesceAtFence && !state.restarted);
-                    if state.dirty && !skipped {
-                        state.newest = Some(taken(node, state.newest, state.promoted));
-                        state.dirty = false;
-                    }
-                    state.restarted = false;
-                    state.agent.quiesced();
-                }
-                Action::Ping => {
-                    state.pinged = booted;
-                    state.disturbed = false;
-                }
-                Action::Snapshot => {
-                    let last = taken(node, state.newest, state.promoted);
-                    state.newest = Some(last);
-                    state.dirty = false;
-                    for more in state.agent.snapshotted(last).into_iter().rev() {
-                        queue.push_front(more);
-                    }
-                }
-                Action::Pull { target, snapshot } => {
-                    let target = NAMES
-                        .iter()
-                        .position(|name| *name == target)
-                        .expect("a machine");
-                    world.nodes[target].to_pull = Some(snapshot);
-                }
-                Action::Restart => {
-                    state.workload = Workload::Running;
-                    for other in &mut world.nodes {
-                        other.to_pull = None;
-                    }
-                }
-                Action::Demote { .. } => {
-                    for other in &mut world.nodes {
-                        other.to_pull = None;
-                    }
-                }
-                Action::Survey { from } => {
-                    // The machines answer within the tick, as a read sees
-                    // the tick's state, each promising first; the tick's
-                    // pulls come after, before its writes are applied. The
-                    // mutant's node agent answers from what it last read
-                    // instead, where its watches stopped.
-                    let answering = self.answering(world, node);
-                    for &other in &answering {
-                        let at = self.now(world, other);
-                        world.nodes[other].agent.answering(from.as_deref(), at);
-                    }
-                    if self.holds(Kind::LostAnswers, node, world.tick) {
-                        // Answered, and the answers lost: the agent asks
-                        // again once they can no longer come in time.
-                        continue;
-                    }
-                    let survey = match &world.nodes[node].cached_copies {
-                        Some(cached) if self.mutant == Mutant::WatchedCopies => cached.clone(),
-                        _ => self.survey(world, node),
-                    };
-                    world.nodes[node].weighed = answering;
-                    let more = world.nodes[node].agent.surveyed(now, &survey, now);
-                    for more in more.into_iter().rev() {
-                        queue.push_front(more);
-                    }
-                }
-                Action::Stop => unreachable!("a drain's stop is asked as the drain begins"),
+        machine: usize,
+        order: &Order<'_>,
+    ) -> Result<Option<Answer>, Broken> {
+        match order {
+            Order::Seed { .. } => {
+                let homes = world.record.home_of();
+                let reached = self.pull_all(world, machine, SOURCE, &homes)?;
+                Ok(reached.then_some(Answer::Seeded))
             }
-        }
-    }
-
-    /// The API applies a write sent in the tick, if its machine reaches it:
-    /// by compare-and-swap and the admission policy; a takeover and a
-    /// handover held to properties 2 to 4 as they are applied.
-    fn apply(&self, world: &mut World, sent: &Sent) -> Result<(), Broken> {
-        let node = sent.node;
-        let tick = world.tick;
-        if !self.reachable(node, tick) {
-            world.nodes[node].pending = Some((sent.at, Answer::Lost));
-            return Ok(());
-        }
-        let holder = sent.record.holder().map(|holder| {
-            NAMES
-                .iter()
-                .position(|name| *name == holder)
-                .expect("a machine")
-        });
-        let current = world.lease;
-        let written = sent.record.transitions();
-        let unversioned = matches!(self.mutant, Mutant::NoCompareAndSwap | Mutant::Unguarded);
-        let versioned = unversioned || sent.expected == current.version.to_string();
-        // Property 5, the admission policy: the generation never falls, rises
-        // by exactly one with the holder, and stays with it.
-        let admitted = if holder == current.holder {
-            written == current.transitions
-        } else {
-            Some(written) == current.transitions.checked_add(1)
-        };
-        if !admitted && self.mutant == Mutant::Unguarded {
-            return Err(Broken {
-                property: 5,
-                what: format!(
-                    "at tick {tick} {} wrote generation {} over {} without raising it by one",
-                    NAMES[node], written, current.transitions
-                ),
-            });
-        }
-        if !versioned || !admitted {
-            world.nodes[node].pending = Some((sent.at, Answer::Conflict));
-            return Ok(());
-        }
-        // A release leaves the Lease to nobody: no takeover to hold to the
-        // properties, and nobody promoted.
-        if holder != current.holder
-            && let Some(new) = holder
-        {
-            if current.holder == Some(node) {
-                let (target, last) = (world.nodes[new].newest, world.nodes[node].newest);
-                if target != last {
-                    return Err(Broken {
-                        property: 4,
-                        what: format!(
-                            "at tick {tick} {} handed the volume to {}, which holds {target:?}, not {last:?}",
-                            NAMES[node], NAMES[new]
-                        ),
-                    });
+            Order::Pull { .. } => {
+                let homes = world.record.home_of();
+                self.pull_all(world, machine, SOURCE, &homes)?;
+                let newest = world.machines[machine]
+                    .volumes
+                    .iter()
+                    .filter_map(|(volume, dataset)| Some(((*volume).to_owned(), dataset.newest()?)))
+                    .collect();
+                Ok(Some(Answer::Holds { newest }))
+            }
+            Order::Stop { .. } => {
+                world.placement = None;
+                world.machines[machine].running = false;
+                Ok(Some(Answer::Unstaged))
+            }
+            Order::Seal { .. } => {
+                let mut finals = BTreeMap::new();
+                for (count, volume) in VOLUMES.iter().enumerate() {
+                    if count == 1 && self.tears(world, machine) {
+                        return Ok(None);
+                    }
+                    let dataset = world.machines[machine]
+                        .volumes
+                        .get_mut(volume)
+                        .expect("a volume");
+                    if dataset.writable {
+                        world.guids += 1;
+                        snapshot(dataset, world.guids);
+                    }
+                    dataset.writable = false;
+                    finals.insert((*volume).to_owned(), dataset.newest().expect("sealed"));
                 }
-            } else {
-                if let Some(old) = current.holder
-                    && !world.declared
-                {
-                    return Err(Broken {
-                        property: 2,
-                        what: format!(
-                            "at tick {tick} {} took the volume from {}, whose node was not declared lost",
-                            NAMES[new], NAMES[old]
-                        ),
-                    });
+                Ok(Some(Answer::Sealed { finals }))
+            }
+            Order::Release { .. } => {
+                for (count, volume) in VOLUMES.iter().enumerate() {
+                    if count == 1 && self.tears(world, machine) {
+                        return Ok(None);
+                    }
+                    let dataset = world.machines[machine]
+                        .volumes
+                        .get_mut(volume)
+                        .expect("a volume");
+                    if dataset.written {
+                        return Err(broken(
+                            world,
+                            5,
+                            format!("{volume} released with a write no snapshot holds"),
+                        ));
+                    }
+                    dataset.standing = Standing::Released;
                 }
-                // Held to the copies of the machines that answered its
-                // question, as they are when it is applied: one silent then
-                // is passed over, the loss decision 0127's rule 11 accepts.
-                let mine = world.nodes[new].newest;
-                if let Some(&other) = sent.weighed.iter().find(|&&other| {
-                    other != new
-                        && Some(other) != current.holder
-                        && world.nodes[other].newest > mine
-                }) {
-                    return Err(Broken {
-                        property: 3,
-                        what: format!(
-                            "at tick {tick} {} took the volume over with an older copy than {}'s",
-                            NAMES[new], NAMES[other]
-                        ),
-                    });
-                }
+                Ok(Some(Answer::Released))
             }
-        }
-        let unchanged = holder == current.holder && written == current.transitions;
-        let no_op = unchanged && matches!(self.mutant, Mutant::NoRenewTime | Mutant::NoOpBelieved);
-        if !no_op {
-            world.declared = false;
-            world.lease = Lease {
-                holder,
-                transitions: written,
-                version: current.version + 1,
-            };
-        }
-        let answer = if self.holds(Kind::LostAnswers, node, tick) {
-            Answer::Lost
-        } else if no_op && self.mutant == Mutant::NoOpBelieved {
-            // The agent's check of the answered version taken away: the
-            // answer is believed as though it had moved the record.
-            Answer::Written(lease(
-                world.lease.holder.map(|holder| NAMES[holder]),
-                world.lease.transitions,
-                &format!("{}+", world.lease.version),
-            ))
-        } else {
-            Answer::Written(Run::record(world))
-        };
-        world.nodes[node].pending = Some((sent.at, answer));
-        Ok(())
-    }
-
-    /// A hung agent's watchdog: systemd kills the agent, and with it the
-    /// workload, once it has not been pinged for its unit's `WatchdogSec=`.
-    fn watchdog(&self, world: &mut World) -> Result<(), Broken> {
-        for node in 0..3 {
-            let now = Run::boot(world, node);
-            let watchdog = self.timing(node).watchdog();
-            let tick = world.tick;
-            let state = &mut world.nodes[node];
-            if self.frozen(node, tick) || state.killed || now.since(state.pinged) < watchdog {
-                continue;
-            }
-            // Property 8: the watchdog kills only an agent that was frozen
-            // or hung since it last pinged, never a healthy one.
-            if !state.disturbed {
-                return Err(Broken {
-                    property: 8,
-                    what: format!(
-                        "at tick {tick} the watchdog killed {}'s healthy agent",
-                        NAMES[node]
-                    ),
-                });
-            }
-            killed(state);
-        }
-        Ok(())
-    }
-
-    /// Property 1: one writer -- a machine resumed from a freeze that
-    /// outlived its hold aside.
-    fn one_writer(&self, world: &World) -> Result<(), Broken> {
-        let serving: Vec<&str> = (0..3)
-            .filter(|&node| {
-                let state = &world.nodes[node];
-                state.workload != Workload::Stopped
-                    && !self.frozen(node, world.tick)
-                    && !(state.zombie && matches!(state.workload, Workload::Stopping(_)))
-            })
-            .map(|node| NAMES[node])
-            .collect();
-        if serving.len() > 1 {
-            return Err(Broken {
-                property: 1,
-                what: format!(
-                    "{} serve the volume at once at tick {}",
-                    serving.join(" and "),
-                    world.tick
-                ),
-            });
-        }
-        Ok(())
-    }
-}
-
-/// A machine's agent killed -- by its watchdog, or a crash -- and its
-/// workload with it: systemd starts the agent anew once it can run.
-fn killed(state: &mut Node) {
-    state.killed = true;
-    state.late_fence = None;
-    if state.workload == Workload::Running {
-        state.workload = Workload::Stopping(false);
-    }
-}
-
-/// The snapshot machine `node` takes in generation `in_site` after
-/// `newest`, its GUID made of all three.
-fn taken(node: usize, newest: Option<Snapshot>, in_site: u32) -> Snapshot {
-    let sequence = newest.map_or(1, |newest| newest.sequence() + 1);
-    Snapshot::read(
-        Generation::of_lease(0, Transitions::new(in_site).expect("a Lease counts so far")),
-        sequence,
-        (u64::try_from(node).expect("small") << 40) | (u64::from(in_site) << 20) | sequence,
-    )
-    .expect("a place and a GUID")
-}
-
-/// The Lease as the API server answers it: naming `holder`, at
-/// `transitions`, of version `version`.
-fn lease(holder: Option<&str>, transitions: u32, version: &str) -> Record {
-    Record::read(
-        holder,
-        Some(i32::try_from(transitions).expect("an int32")),
-        version,
-    )
-    .expect("a Lease")
-}
-
-/// The faults a run under `mutant` meets: each kind of the module's list
-/// on one machine, a partition's side of one machine or of a majority --
-/// and the steps of a wall clock for the mutant that reads one.
-fn space(mutant: Mutant) -> Space<Kind> {
-    let mut kinds: Vec<(Kind, &[usize])> = vec![
-        (Kind::Partition, SIDES),
-        (Kind::Freeze, ONE),
-        (Kind::Stall, ONE),
-        (Kind::Kill, ONE),
-        (Kind::Lag, ONE),
-        (Kind::LostAnswers, ONE),
-        (Kind::Stale, ONE),
-        (Kind::Kubelet, ONE),
-    ];
-    if mutant == Mutant::WallClock {
-        kinds.extend([(Kind::StepAhead, ONE), (Kind::StepBack, ONE)]);
-    }
-    Space::new(&kinds, NAMES.len(), HORIZON, MOST_FAULTS).expect("a sound space")
-}
-
-/// Every single fault: each kind on each machine or side, from each tick
-/// of [`BEGINNINGS`], for each span to the horizon or for good.
-fn singles(space: &Space<Kind>) -> Vec<Fault<Kind>> {
-    let mut faults = Vec::new();
-    for (kind, members) in space.placements() {
-        for begins in BEGINNINGS {
-            faults.extend(
-                (begins + 1..=HORIZON)
-                    .map(Some)
-                    .chain([None])
-                    .map(|ends| Fault {
-                        kind,
-                        members,
-                        begins,
-                        ends,
-                    }),
-            );
-        }
-    }
-    faults
-}
-
-/// The coarse grid of faults pairs are made of.
-fn coarse(space: &Space<Kind>) -> Vec<Fault<Kind>> {
-    let mut faults = Vec::new();
-    for (kind, members) in space.placements() {
-        for begins in COARSE_BEGINNINGS {
-            for span in COARSE_SPANS {
-                faults.push(Fault {
-                    kind,
-                    members,
-                    begins,
-                    ends: span.map(|span| begins + span),
-                });
-            }
-        }
-    }
-    faults
-}
-
-/// A clock's rate, `parts` per million off real time's.
-fn rate(parts: i64) -> Rate {
-    Rate::parts_per_million(parts).expect("within a million")
-}
-
-/// Every combination of the three clocks' rates at the drift's bound.
-fn every_rate() -> Vec<[Rate; 3]> {
-    let bound = i64::from(DRIFT);
-    (0..8u8)
-        .map(|combination| {
-            std::array::from_fn(|node| {
-                rate(if combination >> node & 1 == 1 {
-                    bound
+            Order::Take(_) | Order::Renounce(_) => self.take(world, machine, order),
+            Order::Place { .. } | Order::PlaceBack { .. } => {
+                world.placement = Some(machine);
+                world.machines[machine].running = true;
+                Ok(Some(if machine == SOURCE {
+                    Answer::PlacedBack
                 } else {
-                    -bound
+                    Answer::Placed
+                }))
+            }
+            Order::Reinstate { .. } => {
+                for (count, volume) in VOLUMES.iter().enumerate() {
+                    if count == 1 && self.tears(world, machine) {
+                        return Ok(None);
+                    }
+                    let dataset = world.machines[machine]
+                        .volumes
+                        .get_mut(volume)
+                        .expect("a volume");
+                    dataset.standing = Standing::Home;
+                    dataset.writable = true;
+                }
+                Ok(Some(Answer::Reinstated))
+            }
+            Order::Check { .. } | Order::Nothing => Ok(None),
+        }
+    }
+
+    /// A take or a renouncement on the target, by the shipped decision.
+    fn take(
+        &self,
+        world: &mut World,
+        machine: usize,
+        order: &Order<'_>,
+    ) -> Result<Option<Answer>, Broken> {
+        let (Order::Take(taking) | Order::Renounce(taking)) = order else {
+            return Ok(None);
+        };
+        let read: BTreeMap<String, Read> = world.machines[machine]
+            .volumes
+            .iter()
+            .map(|(volume, dataset)| {
+                let newest = if self.mutant == Mutant::FinalNotAwaited {
+                    taking.finals.get(*volume).copied()
+                } else {
+                    dataset.newest()
+                };
+                let read = Read {
+                    standing: dataset.standing,
+                    generation: dataset.generation,
+                    newest,
+                };
+                ((*volume).to_owned(), read)
+            })
+            .collect();
+        let decided = Target::decide(order, &read);
+        let tear = if world.tick.is_multiple_of(2) { 2 } else { 1 };
+        for (count, (volume, write)) in decided.writes.iter().enumerate() {
+            if count == tear && self.tears(world, machine) {
+                return Ok(None);
+            }
+            let source = world.machines[SOURCE].volumes[volume.as_str()].clone();
+            let dataset = world.machines[machine]
+                .volumes
+                .get_mut(volume.as_str())
+                .expect("a volume");
+            match *write {
+                Write::Take { generation } => {
+                    if dataset.newest() != source.newest() || source.written {
+                        return Err(broken(
+                            world,
+                            2,
+                            format!("{volume} taken without the former home's newest"),
+                        ));
+                    }
+                    let one_on = generation::read(&format!(
+                        "{}.{}",
+                        source.generation.site(),
+                        u64::from(source.generation.in_site()) + 1
+                    ));
+                    if one_on.ok() != Some(generation) {
+                        return Err(broken(
+                            world,
+                            3,
+                            format!(
+                                "{volume} taken at {generation}, not one on from {}",
+                                source.generation
+                            ),
+                        ));
+                    }
+                    dataset.standing = Standing::Home;
+                    dataset.generation = generation;
+                    dataset.writable = true;
+                }
+                Write::Snapshot => {
+                    if self.mutant != Mutant::NoFirstSnapshot {
+                        world.guids += 1;
+                        snapshot(dataset, world.guids);
+                    }
+                }
+                Write::Renounce { last } => dataset.standing = Standing::Renounced { last },
+            }
+        }
+        Ok(decided.answer)
+    }
+
+    /// Every volume pulled by `machine` from `from`, the record naming the
+    /// homes `homes`: whether `from` was reached.
+    fn pull_all(
+        &self,
+        world: &mut World,
+        machine: usize,
+        from: usize,
+        homes: &(String, BTreeMap<String, Generation>),
+    ) -> Result<bool, Broken> {
+        if !self.reaches(world, from) {
+            return Ok(false);
+        }
+        for volume in VOLUMES {
+            Self::pull(world, machine, from, volume, homes)?;
+        }
+        Ok(true)
+    }
+
+    /// `volume` pulled by `machine` from `from` by the shipped plan.
+    fn pull(
+        world: &mut World,
+        machine: usize,
+        from: usize,
+        volume: &'static str,
+        homes: &(String, BTreeMap<String, Generation>),
+    ) -> Result<(), Broken> {
+        if world.machines[machine].volumes[volume].standing == Standing::Home {
+            return Err(broken(
+                world,
+                5,
+                format!("{} asked to receive {volume} into its home", NAMES[machine]),
+            ));
+        }
+        let served = world.machines[from].volumes[volume].clone();
+        let listed = served
+            .chain
+            .last()
+            .map_or(Generation::FIRST, |newest| newest.generation());
+        let home = Home::read(&homes.0, homes.1[volume]).expect("a home");
+        let source = Source::answered(NAMES[from], listed, &served.chain, &home);
+        let dataset = world.machines[machine]
+            .volumes
+            .get_mut(volume)
+            .expect("a volume");
+        let pull = match copies::plan(&source, &dataset.chain, dataset.highest) {
+            Ok(pull) => pull,
+            Err(refusal) if machine == COPY => {
+                return Err(broken(
+                    world,
+                    8,
+                    format!(
+                        "the copy's pull of {volume} from {} refused: {}",
+                        NAMES[from],
+                        atomos_error::said(&refusal)
+                    ),
+                ));
+            }
+            Err(_) => return Ok(()),
+        };
+        let received = match pull {
+            Pull::Current => return Ok(()),
+            Pull::Whole { to } => vec![to],
+            Pull::Incremental { from, to } => served
+                .chain
+                .iter()
+                .copied()
+                .filter(|snapshot| *snapshot > from && *snapshot <= to)
+                .collect(),
+            Pull::Diverged { common, to, .. } => {
+                dataset
+                    .chain
+                    .retain(|snapshot| common.is_some_and(|common| *snapshot <= common));
+                served
+                    .chain
+                    .iter()
+                    .copied()
+                    .filter(|snapshot| {
+                        common.is_none_or(|common| *snapshot > common) && *snapshot <= to
+                    })
+                    .collect()
+            }
+        };
+        if received
+            .iter()
+            .any(|snapshot| snapshot.generation() < dataset.highest)
+        {
+            return Err(broken(
+                world,
+                4,
+                format!("{} received {volume} below its highest", NAMES[machine]),
+            ));
+        }
+        dataset.chain.extend(received);
+        dataset.highest = dataset.highest.max(listed);
+        dataset.generation = dataset.highest;
+        Ok(())
+    }
+
+    /// The copy's pull of every volume from the home the record `read`
+    /// names.
+    fn pull_copy(&self, world: &mut World, read: &Move) -> Result<(), Broken> {
+        if !self.reaches(world, COPY) {
+            return Ok(());
+        }
+        let homes = read.home_of();
+        self.pull_all(world, COPY, index(&homes.0), &homes)
+            .map(|_| ())
+    }
+
+    /// Properties 1 and 6 at the tick's end.
+    fn check(world: &World) -> Result<(), Broken> {
+        for volume in VOLUMES {
+            let homes: Vec<&str> = (0..NAMES.len())
+                .filter(|&machine| {
+                    world.machines[machine].volumes[volume].standing == Standing::Home
                 })
+                .map(|machine| NAMES[machine])
+                .collect();
+            if homes.len() > 1 {
+                return Err(broken(world, 1, format!("{volume}'s home is {homes:?}")));
+            }
+        }
+        let running: Vec<usize> = (0..NAMES.len())
+            .filter(|&machine| world.machines[machine].running)
+            .collect();
+        if running.len() > 1 {
+            return Err(broken(
+                world,
+                1,
+                format!("the workload runs on {running:?}"),
+            ));
+        }
+        let (home, generations) = world.record.home_of();
+        for &machine in &running {
+            if world.machines[machine]
+                .volumes
+                .iter()
+                .any(|(volume, dataset)| {
+                    let read = Read {
+                        standing: dataset.standing,
+                        generation: dataset.generation,
+                        newest: dataset.newest(),
+                    };
+                    let record = Home::read(&home, generations[*volume]).expect("a home");
+                    !read.stages(NAMES[machine], &record) || !dataset.writable
+                })
+            {
+                return Err(broken(
+                    world,
+                    1,
+                    format!(
+                        "the workload runs on {}, which is no writable home the record names",
+                        NAMES[machine]
+                    ),
+                ));
+            }
+            let standstill = world.record.standstill();
+            if standstill.workload != Some(NAMES[machine]) {
+                return Err(broken(
+                    world,
+                    6,
+                    format!(
+                        "the workload runs on {} at {:?}, where the move says {:?}",
+                        NAMES[machine], standstill.step, standstill.workload
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Property 7 at the horizon, where every fault ended by [`SETTLED`].
+    fn settled(&self, world: &World) -> Result<(), Broken> {
+        if self
+            .scenario
+            .faults
+            .ended()
+            .is_none_or(|ended| ended > SETTLED)
+        {
+            return Ok(());
+        }
+        if !world.record.over() {
+            return Err(broken(
+                world,
+                7,
+                format!("the move stands at {:?}", world.record.step()),
+            ));
+        }
+        let (home, generations) = world.record.home_of();
+        let home = index(&home);
+        if !world.machines[home].running {
+            return Err(broken(
+                world,
+                7,
+                format!("the workload does not run on its home {}", NAMES[home]),
+            ));
+        }
+        for (volume, dataset) in &world.machines[home].volumes {
+            if dataset.standing != Standing::Home || generations[*volume] != dataset.generation {
+                return Err(broken(
+                    world,
+                    7,
+                    format!(
+                        "{volume} on {} is no home at {}",
+                        NAMES[home], generations[*volume]
+                    ),
+                ));
+            }
+        }
+        if matches!(world.record.step(), Step::Back { .. }) && home != SOURCE {
+            return Err(broken(
+                world,
+                7,
+                "a move gone back left another home".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The home and generations a record names, owned.
+trait HomeOf {
+    fn home_of(&self) -> (String, BTreeMap<String, Generation>);
+}
+
+impl HomeOf for Move {
+    fn home_of(&self) -> (String, BTreeMap<String, Generation>) {
+        let (home, generations) = self.home();
+        (
+            home.to_owned(),
+            generations
+                .into_iter()
+                .map(|(volume, generation)| (volume.to_owned(), generation))
+                .collect(),
+        )
+    }
+}
+
+/// A new snapshot of `dataset`, of GUID `guid`.
+fn snapshot(dataset: &mut Dataset, guid: u64) {
+    let sequence = dataset
+        .chain
+        .last()
+        .map_or(1, |newest| newest.sequence() + 1);
+    dataset
+        .chain
+        .push(Snapshot::read(dataset.generation, sequence, guid).expect("a snapshot"));
+    dataset.written = false;
+}
+
+/// Property `property` broken at the world's tick.
+fn broken(world: &World, property: u8, what: String) -> Broken {
+    Broken {
+        property,
+        tick: world.tick,
+        what,
+    }
+}
+
+/// The space of faults.
+fn space() -> Space<Kind> {
+    Space::new(KINDS, NAMES.len(), HORIZON, MOST_FAULTS).expect("a sound space")
+}
+
+/// Every scenario the exhaustive exploration runs: every single fault,
+/// then every pair on the coarse grid, each under both orders of the
+/// executors.
+fn scenarios() -> Vec<Scenario> {
+    let placements = space().placements();
+    let mut scenarios = vec![
+        Scenario {
+            faults: Schedule::default(),
+            first: 0,
+        },
+        Scenario {
+            faults: Schedule::default(),
+            first: 1,
+        },
+    ];
+    for &(kind, members) in &placements {
+        for begins in BEGINNINGS {
+            for span in SPANS {
+                for first in 0..EXECUTORS {
+                    scenarios.push(Scenario {
+                        faults: Schedule {
+                            faults: vec![fault(kind, members, begins, span)],
+                        },
+                        first,
+                    });
+                }
+            }
+        }
+    }
+    let coarse: Vec<Fault<Kind>> = placements
+        .iter()
+        .flat_map(|&(kind, members)| {
+            COARSE_BEGINNINGS.iter().flat_map(move |&begins| {
+                COARSE_SPANS
+                    .iter()
+                    .map(move |&span| fault(kind, members, begins, span))
             })
         })
-        .collect()
-}
-
-/// The rates that put a holder and its successors at opposite bounds: `a`
-/// against `b` and `c`, and `b` against `c`.
-fn opposed_rates() -> Vec<[Rate; 3]> {
-    let (slow, fast) = (rate(-i64::from(DRIFT)), rate(i64::from(DRIFT)));
-    vec![
-        [slow, fast, fast],
-        [fast, slow, slow],
-        [slow, slow, fast],
-        [fast, fast, slow],
-    ]
-}
-
-/// A scenario of `faults` alone.
-fn of(faults: Vec<Fault<Kind>>) -> Scenario {
-    Scenario {
-        faults: Schedule { faults },
-        drain: None,
-    }
-}
-
-/// Every scenario explored, with the rates it is run under.
-fn scenarios(mutant: Mutant) -> Vec<(Scenario, Vec<[Rate; 3]>)> {
-    let space = space(mutant);
-    let mut scenarios = vec![(Scenario::default(), every_rate())];
-    for fault in singles(&space) {
-        scenarios.push((of(vec![fault]), every_rate()));
-    }
-    let grid = coarse(&space);
-    for (index, first) in grid.iter().enumerate() {
-        for second in &grid[index + 1..] {
-            if first.kind == second.kind && first.members == second.members {
-                continue;
-            }
-            scenarios.push((of(vec![*first, *second]), opposed_rates()));
-        }
-    }
-    for when in BEGINNINGS {
-        for target in 1..3 {
-            for fault in std::iter::once(None).chain(grid.iter().copied().map(Some)) {
-                scenarios.push((
-                    Scenario {
-                        faults: Schedule {
-                            faults: fault.into_iter().collect(),
-                        },
-                        drain: Some((when, target)),
+        .collect();
+    for (at, one) in coarse.iter().enumerate() {
+        for other in &coarse[at + 1..] {
+            for first in 0..EXECUTORS {
+                scenarios.push(Scenario {
+                    faults: Schedule {
+                        faults: vec![*one, *other],
                     },
-                    opposed_rates(),
-                ));
+                    first,
+                });
             }
         }
     }
     scenarios
 }
 
-/// Explores the scenarios this build runs under `mutant`
-/// ([`simulation::explore`]: every one on every core, or in the build
-/// measured for coverage a drawn share with each of `kept`, on one thread):
-/// what ran -- its count the worlds stepped to -- and how many runs, a
-/// scenario's at each of its rates; or the first property broken -- the
-/// first in the scenarios' order, as one thread would find it -- the
-/// scenario's index and the scenario.
-fn explore(mutant: Mutant, kept: &[usize]) -> Result<(Explored, usize), (Broken, usize, Scenario)> {
-    let scenarios = scenarios(mutant);
-    let runs = simulation::explored(scenarios.len(), kept)
-        .into_iter()
-        .map(|index| scenarios[index].1.len())
-        .sum();
-    simulation::explore(&scenarios, kept, |(scenario, rates)| {
-        let run = Run { mutant, scenario };
-        let mut ticks = 0;
-        for &rates in rates {
-            run.run(run.start(rates), &mut |_| ticks += 1)?;
-        }
-        Ok(ticks)
-    })
-    .map(|explored| (explored, runs))
-    .map_err(|(index, broken)| (broken, index, scenarios[index].0.clone()))
+/// A fault of `kind` on `members` from `begins` for `span`.
+fn fault(kind: Kind, members: Members, begins: u32, span: Option<u32>) -> Fault<Kind> {
+    Fault {
+        kind,
+        members,
+        begins,
+        ends: span.map(|span| begins + span),
+    }
 }
 
-/// The scenario and the rates `seed` draws for a run under `mutant`: half
-/// the seeds' faults over by [`SETTLED`]; a drain in a quarter of them, at
-/// a tick of [`BEGINNINGS`]; each clock at a bound of the drift, or
-/// anywhere within it.
-fn drawn(mutant: Mutant, seed: Seed) -> (Scenario, [Rate; 3]) {
+/// The scenarios this build explores under `mutant`, with each of `kept`:
+/// how many ticks, or the first broken property and its scenario's index.
+fn explore(mutant: Mutant, kept: &[usize]) -> Result<simulation::Explored, (Broken, usize)> {
+    let scenarios = scenarios();
+    simulation::explore(&scenarios, kept, |scenario| {
+        let run = Run { mutant, scenario };
+        let mut ticks = 0;
+        run.run(&mut |_| ticks += 1).map(|()| ticks)
+    })
+    .map_err(|(index, broken)| (broken, index))
+}
+
+/// The scenario `seed` draws: up to [`MOST_FAULTS`] faults, half of the
+/// runs settled by [`SETTLED`], and the executors' order.
+fn drawn(seed: Seed) -> Scenario {
     let mut draws = Draws::of(seed);
-    let mut space = space(mutant);
+    let mut space = space();
     if draws.below(2) == 0 {
         space = space.settled_by(SETTLED).expect("within the horizon");
     }
     let faults = space.draw(&mut draws);
-    let drain = if draws.below(4) == 0 {
-        Some((draws.within(BEGINNINGS), 1 + draws.below(2)))
-    } else {
-        None
-    };
-    let bound = i64::from(DRIFT);
-    let rates = std::array::from_fn(|_| {
-        rate(match draws.below(4) {
-            0 => -bound,
-            1 => bound,
-            _ => i64::from(draws.within(0..=2 * DRIFT)) - bound,
-        })
-    });
-    (Scenario { faults, drain }, rates)
+    Scenario {
+        faults,
+        first: draws.below(EXECUTORS),
+    }
 }
 
-/// Runs the scenario of each seed of [`SEEDS`] this build runs
-/// ([`simulation::seeds_run`]), with each of `kept`, under `mutant` -- or
-/// the one `ATOMOS_SIMULATION_SEED` names -- on the build's threads: how
-/// many ticks, or the first seed whose run broke a property.
+/// The scenario of each seed this build runs under `mutant`, with each of
+/// `kept`: how many ticks, or the first seed whose run broke a property.
 fn simulated(mutant: Mutant, kept: &[Seed]) -> Result<usize, Failure<Found>> {
     simulation::simulate(SEEDS, kept, |seed| {
-        let (scenario, rates) = drawn(mutant, seed);
+        let scenario = drawn(seed);
         let run = Run {
             mutant,
             scenario: &scenario,
         };
         let mut ticks = 0;
-        let outcome = run.run(run.start(rates), &mut |_| ticks += 1);
-        outcome.map(|()| ticks).map_err(|broken| Found {
-            broken,
-            scenario: Box::new(scenario),
-            rates,
-        })
+        run.run(&mut |_| ticks += 1)
+            .map(|()| ticks)
+            .map_err(|broken| Found {
+                broken,
+                scenario: Box::new(scenario),
+            })
     })
 }
 
-/// The history of the shipped rules' run on the scenario `seed` draws:
-/// every world stepped to, in order, and how the run ended.
-fn history(seed: Seed) -> (Vec<World>, Result<(), Broken>) {
-    let (scenario, rates) = drawn(Mutant::Shipped, seed);
-    let run = Run {
-        mutant: Mutant::Shipped,
-        scenario: &scenario,
-    };
-    let mut history = Vec::new();
-    let ended = run.run(run.start(rates), &mut |world| history.push(world.clone()));
-    (history, ended)
-}
-
 /// Each rule taken away, the property the exhaustive exploration finds it
-/// breaks first -- and the drawn schedules too, where they find it -- and
-/// the scenario it breaks it in first, by its index in the scenarios'
-/// order: the case the build measured for coverage keeps among its share,
-/// so that it finds the same first breach ([`simulation::explore`]).
-///
-/// The fresh answers a successor weighs ([`Mutant::WatchedCopies`]) and the
-/// promise each answer gives ([`Mutant::NoPromise`]) are not among them:
-/// taking either away breaks property 3 only under three faults or four at
-/// once, which neither the grid nor the gate's draws reach, and the
-/// schedules written out hold those rules
-/// (`a_successor_weighing_the_copies_its_watches_held_...`,
-/// `a_copy_that_receives_between_its_answer_and_the_takeover_...`).
-const MUTANTS: [(Mutant, u8, usize); 17] = [
-    // Without its own fence the holder still stops a watchdog's time
-    // after its last ping, by the belief's end: the kill of a healthy
-    // agent is what breaks.
-    (Mutant::NoSelfFence, 8, 4),
-    (Mutant::PingToTheEnd, 1, 8331),
-    (Mutant::LateFence, 8, 4),
-    (Mutant::NoQuiesceAtStart, 9, 1285),
-    (Mutant::NoQuiesceAtFence, 9, 13),
-    (Mutant::NoVerdict, 2, 1919),
-    (Mutant::ShorterWait, 1, 5),
-    (Mutant::WallClock, 1, 9729),
-    (Mutant::Naive, 1, 8326),
-    (Mutant::NoCompareAndSwap, 2, 7147),
-    (Mutant::Unguarded, 5, 13),
-    (Mutant::PromoteUnconfirmed, 1, 8669),
-    (Mutant::PullFromAnyone, 6, 1289),
-    (Mutant::OwnCopyOnly, 3, 11_965),
-    (Mutant::HandOverUnpulled, 4, 322_106),
-    (Mutant::NoRenewTime, 7, 0),
-    (Mutant::NoOpBelieved, 1, 5101),
+/// breaking first, and the scenario it breaks it in first, by its index:
+/// the case the build measured for coverage keeps among its share.
+const MUTANTS: [(Mutant, u8, usize); 6] = [
+    (Mutant::TakeBeforeRelease, 1, 0),
+    (Mutant::FinalNotAwaited, 2, 50),
+    (Mutant::BackWithoutTarget, 1, 368),
+    (Mutant::PlaceBeforeTake, 1, 0),
+    (Mutant::NoFirstSnapshot, 8, 0),
+    // A seed given late, by an executor frozen before the target took the
+    // volumes, has it pull into the datasets it took.
+    (Mutant::Unfenced, 5, 5205),
 ];
 
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: exhaustive, fault-injection. Oracle: invariant.
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-9, REQ-REPLICATION-24. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_rules_keep_every_property_through_every_fault() {
-    let (explored, runs) =
-        explore(Mutant::Shipped, &[]).unwrap_or_else(|(broken, index, scenario)| {
-            panic!(
-                "property {}: {} under scenario {index}, {scenario:?}",
-                broken.property, broken.what
-            )
-        });
-    assert_eq!(explored.of, scenarios(Mutant::Shipped).len(), "{explored}");
+    let explored = explore(Mutant::Shipped, &[]).unwrap_or_else(|(broken, index)| {
+        panic!("{broken} under scenario {index}, {:?}", scenarios()[index])
+    });
+    assert_eq!(explored.of, scenarios().len(), "{explored}");
     assert_eq!(
         explored.ran,
         simulation::explored(explored.of, &[]).len(),
         "{explored}"
     );
-    // Every scenario at each of its rates: more than a hundred thousand
-    // runs, a share of them in the build measured for coverage.
-    let least = if explored.whole() {
-        100_000
-    } else {
-        100_000 / simulation::COVERAGE_SHARE
-    };
-    assert!(runs > least, "{runs} runs");
     assert!(
-        explored.counted >= runs * usize::try_from(HORIZON).expect("small"),
+        explored.counted >= explored.ran * usize::try_from(HORIZON).expect("small"),
         "{} ticks",
         explored.counted
     );
 }
 
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: property, fault-injection. Oracle: invariant.
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-9, REQ-REPLICATION-24, REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
     let ticks = simulated(Mutant::Shipped, &[])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Every seed ran to the horizon: all of them, or the one the variable
-    // names.
     let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
         1
     } else {
@@ -1559,33 +1179,88 @@ fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
     );
 }
 
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: exhaustive, fault-injection. Oracle: invariant.
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-4. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn every_rule_taken_away_breaks_what_it_protects() {
-    // Each mutant's first breach, all of them found before any is compared,
-    // so that a model changed says every breach that moved at once; a
-    // mutant that breaks nothing fails at once.
     let found: Vec<(Mutant, u8, usize)> = MUTANTS
         .iter()
         .map(|&(mutant, _, first)| match explore(mutant, &[first]) {
-            Ok((explored, runs)) => panic!("{mutant:?} broke nothing in {runs} runs, {explored}"),
-            Err((broken, index, _)) => (mutant, broken.property, index),
+            Ok(explored) => panic!("{mutant:?} broke nothing, {explored}"),
+            Err((broken, index)) => (mutant, broken.property, index),
         })
         .collect();
     assert_eq!(found, MUTANTS);
 }
 
-/// Checks that the drawn schedules find `mutant` breaking the property
-/// [`MUTANTS`] names for it first at seed `first`, saying the whole
-/// failure -- its seed, its test and the commit -- where they find another
-/// or none. The build measured for coverage runs `first` beside its share
-/// of the seeds ([`simulation::simulate`]), so that both builds find it
-/// alike.
-fn the_drawn_schedules_find(mutant: Mutant, first: u64) {
-    let (_, property, _) = MUTANTS
-        .into_iter()
-        .find(|&(listed, _, _)| listed == mutant)
-        .expect("every mutant tested is listed");
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-24. Technique: scenario, fault-injection. Oracle: specification -- the target's renouncement binds it: a take an executor frozen at *released* gives after the move went back is refused, and the source stays the one home.
+#[test]
+fn a_take_that_arrives_after_the_target_renounced_makes_no_second_home() {
+    // The target cut off from the take's tick until the bound has passed
+    // and a while after; one executor frozen with its take from that tick
+    // on, giving it once both are over.
+    let scenario = Scenario {
+        faults: Schedule {
+            faults: vec![
+                fault(Kind::Partition, Members::of(&[TARGET]), 7, Some(10)),
+                fault(Kind::Pause, Members::of(&[0]), 7, Some(12)),
+            ],
+        },
+        first: 0,
+    };
+    let mut worlds = Vec::new();
+    let run = Run {
+        mutant: Mutant::Shipped,
+        scenario: &scenario,
+    };
+    assert_eq!(run.run(&mut |world| worlds.push(world.clone())), Ok(()));
+    let last = worlds.last().expect("a world");
+    assert!(last.record.over(), "{:?}", last.record.step());
+    // Without the target's word, the late take is carried out on a target
+    // that renounced nothing, behind a source that is the home again and
+    // wrote on: a copy taken without the home's newest, as a second home.
+    let mutant = Run {
+        mutant: Mutant::BackWithoutTarget,
+        scenario: &scenario,
+    };
+    assert_eq!(
+        mutant.run(&mut |_| {}).map_err(|broken| broken.property),
+        Err(2)
+    );
+}
+
+/// Verifies: REQ-REPLICATION-24. Technique: scenario, fault-injection. Oracle: specification -- a target cut off for good after the source released the volumes leaves the move standing at *released*, naming the target, the workload stopped.
+#[test]
+fn a_move_whose_target_never_answers_after_the_release_stays_stopped_and_names_it() {
+    let scenario = Scenario {
+        faults: Schedule {
+            faults: vec![fault(Kind::Partition, Members::of(&[TARGET]), 7, None)],
+        },
+        first: 0,
+    };
+    let mut last = None;
+    let run = Run {
+        mutant: Mutant::Shipped,
+        scenario: &scenario,
+    };
+    assert_eq!(run.run(&mut |world| last = Some(world.clone())), Ok(()));
+    let last = last.expect("a world");
+    let standstill = last.record.standstill();
+    assert_eq!(standstill.waits_for, Some(NAMES[TARGET]));
+    assert_eq!(standstill.workload, None);
+    assert!(last.machines.iter().all(|machine| !machine.running));
+    assert_eq!(
+        last.record.step(),
+        Step::Forward(atomos_replication::moves::Stage::Released)
+    );
+}
+
+/// Checks that the drawn schedules find `mutant` breaking `property` first
+/// at seed `first`.
+fn the_drawn_schedules_find(mutant: Mutant, first: u64, property: u8) {
+    assert!(
+        MUTANTS.iter().any(|&(listed, _, _)| listed == mutant),
+        "every mutant tested is listed"
+    );
     match simulated(mutant, &[Seed(first)]) {
         Ok(ticks) => panic!("{mutant:?} broke nothing in {ticks} ticks"),
         Err(error) => {
@@ -1603,442 +1278,38 @@ fn the_drawn_schedules_find(mutant: Mutant, first: u64) {
     }
 }
 
-// A test per rule taken away, each running that rule's simulation alone,
-// so that a failing seed's test, named exactly and run with
-// `ATOMOS_SIMULATION_SEED`, runs the one simulation that failed.
-//
-// Two rules taken away are not among them: they break only at an exact
-// tick -- pings to the belief's end where the holder is cut off from tick
-// 1 and hung from tick 11, its clock slow and its successor's fast (140 of
-// the exhaustive grid's 334,601 scenarios), and client-go's rule likewise
-// at the drift's bounds. The grid holds them; a seed's ticks and rates,
-// drawn uniformly, meet them in tens of thousands of seeds, not in the
-// gate's.
-
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_holder_without_its_own_fence() {
-    the_drawn_schedules_find(Mutant::NoSelfFence, 6);
+fn the_drawn_schedules_find_a_take_before_the_release() {
+    the_drawn_schedules_find(Mutant::TakeBeforeRelease, 2, 1);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_late_fence() {
-    the_drawn_schedules_find(Mutant::LateFence, 6);
+fn the_drawn_schedules_find_a_final_snapshot_not_awaited() {
+    the_drawn_schedules_find(Mutant::FinalNotAwaited, 1390, 2);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_restart_without_quiescing() {
-    the_drawn_schedules_find(Mutant::NoQuiesceAtStart, 274);
+fn the_drawn_schedules_find_a_way_back_without_the_target_s_word() {
+    the_drawn_schedules_find(Mutant::BackWithoutTarget, 10, 1);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_fence_without_quiescing() {
-    the_drawn_schedules_find(Mutant::NoQuiesceAtFence, 100);
+fn the_drawn_schedules_find_a_placement_before_the_take() {
+    the_drawn_schedules_find(Mutant::PlaceBeforeTake, 2, 1);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_takeover_without_the_verdict() {
-    the_drawn_schedules_find(Mutant::NoVerdict, 6);
+fn the_drawn_schedules_find_a_take_without_its_first_snapshot() {
+    the_drawn_schedules_find(Mutant::NoFirstSnapshot, 2, 8);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_shorter_wait_than_the_lease() {
-    the_drawn_schedules_find(Mutant::ShorterWait, 97);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_a_stepped_wall_clock() {
-    the_drawn_schedules_find(Mutant::WallClock, 3324);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_writes_without_compare_and_swap() {
-    the_drawn_schedules_find(Mutant::NoCompareAndSwap, 1615);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_unguarded_writes() {
-    the_drawn_schedules_find(Mutant::Unguarded, 58);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_a_promotion_before_confirming() {
-    the_drawn_schedules_find(Mutant::PromoteUnconfirmed, 6);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_a_pull_from_anyone() {
-    the_drawn_schedules_find(Mutant::PullFromAnyone, 90);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_a_successor_weighing_its_own_copy_only() {
-    the_drawn_schedules_find(Mutant::OwnCopyOnly, 686);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_a_handover_to_an_unpulled_target() {
-    the_drawn_schedules_find(Mutant::HandOverUnpulled, 67);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_writes_without_renew_time() {
-    the_drawn_schedules_find(Mutant::NoRenewTime, 1);
-}
-
-/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
-#[test]
-fn the_drawn_schedules_find_a_no_op_answer_believed() {
-    the_drawn_schedules_find(Mutant::NoOpBelieved, 20);
-}
-
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2. Technique: scenario, fault-injection. Oracle: specification.
-#[test]
-fn a_majority_cut_off_from_the_api_never_takes_the_volume_from_the_holder_left_with_it() {
-    let scenario = of(vec![Fault {
-        kind: Kind::Partition,
-        members: Members::of(&[1, 2]),
-        begins: 2,
-        ends: None,
-    }]);
-    let run = Run {
-        mutant: Mutant::Shipped,
-        scenario: &scenario,
-    };
-    let mut holders = Vec::new();
-    let mut last = None;
-    run.run(run.start([Rate::REAL; 3]), &mut |world| {
-        holders.push(world.lease.holder);
-        last = Some(world.nodes.each_ref().map(|node| node.workload));
-    })
-    .unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
-    assert!(
-        holders.iter().all(|&holder| holder == Some(0)),
-        "{holders:?}"
-    );
-    assert_eq!(
-        last,
-        Some([Workload::Running, Workload::Stopped, Workload::Stopped])
-    );
-}
-
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2. Technique: scenario, fault-injection. Oracle: specification.
-#[test]
-fn the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off() {
-    let scenario = of(vec![Fault {
-        kind: Kind::Partition,
-        members: Members::of(&[0, 1]),
-        begins: 2,
-        ends: None,
-    }]);
-    let run = Run {
-        mutant: Mutant::Shipped,
-        scenario: &scenario,
-    };
-    let mut last = None;
-    run.run(run.start([Rate::REAL; 3]), &mut |world| {
-        last = Some((
-            world.lease.holder,
-            world.nodes.each_ref().map(|node| node.workload),
-        ));
-    })
-    .unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
-    assert_eq!(
-        last,
-        Some((
-            Some(2),
-            [Workload::Stopped, Workload::Stopped, Workload::Running]
-        ))
-    );
-}
-
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-9. Technique: state-transition, fault-injection. Oracle: specification.
-#[test]
-fn a_holder_killed_and_started_anew_quiesces_its_volume_before_it_serves_again() {
-    let scenario = of(vec![Fault {
-        kind: Kind::Kill,
-        members: Members::of(&[0]),
-        begins: 3,
-        ends: Some(4),
-    }]);
-    let run = Run {
-        mutant: Mutant::Shipped,
-        scenario: &scenario,
-    };
-    let mut seen = Vec::new();
-    run.run(run.start([Rate::REAL; 3]), &mut |world| {
-        let holder = &world.nodes[0];
-        seen.push((
-            world.tick,
-            world.lease.holder,
-            holder.workload,
-            holder.dirty,
-            holder.newest,
-        ));
-    })
-    .unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
-    assert!(
-        seen.iter().all(|&(_, holder, ..)| holder == Some(0)),
-        "a crash shorter than the Lease leaves it where it was: {seen:?}"
-    );
-    let at = |tick| {
-        seen.iter()
-            .find(|seen| seen.0 == tick)
-            .expect("every tick stepped")
-    };
-    assert_eq!(at(3).2, Workload::Stopping(false), "killed with its agent");
-    let again = seen
-        .iter()
-        .position(|seen| seen.0 > 3 && seen.2 == Workload::Running)
-        .expect("it serves again");
-    let (_, _, workload, dirty, newest) = seen[again - 1];
-    assert_eq!(workload, Workload::Stopped);
-    assert!(!dirty, "quiesced before it serves: {seen:?}");
-    assert!(
-        newest > at(2).4,
-        "the quiescing snapshots what it wrote until the kill"
-    );
-}
-
-/// The schedule the drawn seeds found REQ-REPLICATION-3 broken under
-/// before a successor weighed only fresh answers, written out fault by
-/// fault with single-machine faults alone
-/// (`docs/specification/replication.md`): the holder `a` cut off for good
-/// from tick 3, the copy `c` -- the newest -- from 7 to 14, `b` pulling
-/// nothing from 1 to 20, and `b`'s node agent reading what its watches held
-/// at tick 8 from then on.
-fn stale_while_the_newest_copy_was_cut_off() -> Scenario {
-    of(vec![
-        Fault {
-            kind: Kind::Lag,
-            members: Members::of(&[1]),
-            begins: 1,
-            ends: Some(20),
-        },
-        Fault {
-            kind: Kind::Partition,
-            members: Members::of(&[2]),
-            begins: 7,
-            ends: Some(14),
-        },
-        Fault {
-            kind: Kind::Partition,
-            members: Members::of(&[0]),
-            begins: 3,
-            ends: None,
-        },
-        Fault {
-            kind: Kind::Stale,
-            members: Members::of(&[1]),
-            begins: 8,
-            ends: None,
-        },
-    ])
-}
-
-/// The first seed the draws found it under, 95256 at the commit that
-/// brought the simulation, written out the same way with its rates: `a`
-/// frozen from 5 to 27 and again from 7 to 15, `c` frozen for good from
-/// 16, `b`'s node agent reading stale from 26 to 30.
-fn the_first_seed_found() -> (Scenario, [Rate; 3]) {
-    let scenario = of(vec![
-        Fault {
-            kind: Kind::Freeze,
-            members: Members::of(&[0]),
-            begins: 5,
-            ends: Some(27),
-        },
-        Fault {
-            kind: Kind::Freeze,
-            members: Members::of(&[2]),
-            begins: 16,
-            ends: None,
-        },
-        Fault {
-            kind: Kind::Freeze,
-            members: Members::of(&[0]),
-            begins: 7,
-            ends: Some(15),
-        },
-        Fault {
-            kind: Kind::Stale,
-            members: Members::of(&[1]),
-            begins: 26,
-            ends: Some(30),
-        },
-    ]);
-    (scenario, [rate(-6_434), rate(-50_000), rate(50_000)])
-}
-
-/// Runs `scenario` at `rates` under `mutant`: every holder the Lease named
-/// in the worlds stepped to, and how the run ended.
-fn holders(
-    mutant: Mutant,
-    scenario: &Scenario,
-    rates: [Rate; 3],
-) -> (Vec<usize>, Result<(), Broken>) {
-    let run = Run { mutant, scenario };
-    let mut named = Vec::new();
-    let ended = run.run(run.start(rates), &mut |world| {
-        if let Some(holder) = world.lease.holder
-            && !named.contains(&holder)
-        {
-            named.push(holder);
-        }
-    });
-    (named, ended)
-}
-
-/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
-#[test]
-fn a_successor_whose_watch_stopped_takes_no_volume_over_behind_a_newer_copy() {
-    let scenario = stale_while_the_newest_copy_was_cut_off();
-    // At real time's rate `b`'s wait ends at tick 14, as `c` is back: the
-    // newest copy's machine takes the volume over, and the lagging one,
-    // reading stale, never.
-    let (named, ended) = holders(Mutant::Shipped, &scenario, [Rate::REAL; 3]);
-    ended.unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
-    assert_eq!(named, vec![0, 2]);
-    // At every bound of the drift no property breaks: where `b`'s clock runs
-    // fast its wait ends while `c` is still cut off, and `b` takes over
-    // behind a silent copy, as rule 11 of decision 0127 accepts.
-    for rates in every_rate() {
-        let (_, ended) = holders(Mutant::Shipped, &scenario, rates);
-        ended.unwrap_or_else(|broken| {
-            panic!(
-                "property {}: {} at rates {rates:?}",
-                broken.property, broken.what
-            )
-        });
-    }
-    let (scenario, rates) = the_first_seed_found();
-    let (_, ended) = holders(Mutant::Shipped, &scenario, rates);
-    ended.unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
-}
-
-/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
-#[test]
-fn a_successor_weighing_the_copies_its_watches_held_takes_the_volume_over_behind_a_newer_one() {
-    let (_, ended) = holders(
-        Mutant::WatchedCopies,
-        &stale_while_the_newest_copy_was_cut_off(),
-        [Rate::REAL; 3],
-    );
-    assert_eq!(
-        ended,
-        Err(Broken {
-            property: 3,
-            what: "at tick 14 b took the volume over with an older copy than c's".to_owned(),
-        })
-    );
-    let (scenario, rates) = the_first_seed_found();
-    let (_, ended) = holders(Mutant::WatchedCopies, &scenario, rates);
-    assert_eq!(
-        ended,
-        Err(Broken {
-            property: 3,
-            what: "at tick 29 b took the volume over with an older copy than a's".to_owned(),
-        })
-    );
-}
-
-/// A copy that answers a takeover's question, its lag over the moment it
-/// answers: `a`'s kubelet silent from tick 1 and its agent killed, its
-/// workload with it, from 2, both for good -- its last snapshot, of tick
-/// 2, on its pool, which the copies may still pull; `b` lagging for good,
-/// `c` until tick 14, when the successors' waits end and both ask.
-fn answered_while_the_holder_still_served() -> Scenario {
-    of(vec![
-        Fault {
-            kind: Kind::Kubelet,
-            members: Members::of(&[0]),
-            begins: 1,
-            ends: None,
-        },
-        Fault {
-            kind: Kind::Kill,
-            members: Members::of(&[0]),
-            begins: 2,
-            ends: None,
-        },
-        Fault {
-            kind: Kind::Lag,
-            members: Members::of(&[1]),
-            begins: 1,
-            ends: None,
-        },
-        Fault {
-            kind: Kind::Lag,
-            members: Members::of(&[2]),
-            begins: 1,
-            ends: Some(14),
-        },
-    ])
-}
-
-/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
-///
-/// `c` answers `b`'s question with the copy `b` holds too, and its lag is
-/// over in the same tick: kept to its answer, it pulls nothing of `a`
-/// until the takeover weighed on it is applied, at every bound of the
-/// drift; the copy `a` holds alone is the holder's, passed over.
-#[test]
-fn an_answer_keeps_its_machine_from_the_holder_until_the_takeover_is_applied() {
-    let scenario = answered_while_the_holder_still_served();
-    for rates in every_rate() {
-        let (named, ended) = holders(Mutant::Shipped, &scenario, rates);
-        ended.unwrap_or_else(|broken| {
-            panic!(
-                "property {}: {} at rates {rates:?}",
-                broken.property, broken.what
-            )
-        });
-        assert!(
-            named.contains(&1) || named.contains(&2),
-            "a successor takes the volume over at rates {rates:?}"
-        );
-    }
-}
-
-/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
-///
-/// The breaker: an answer that promises nothing lets `c` pull `a`'s last
-/// snapshot between its answer and `b`'s compare-and-swap, which is then
-/// applied behind it.
-#[test]
-fn a_copy_that_receives_between_its_answer_and_the_takeover_leaves_it_behind() {
-    let (_, ended) = holders(
-        Mutant::NoPromise,
-        &answered_while_the_holder_still_served(),
-        [Rate::REAL; 3],
-    );
-    assert_eq!(
-        ended,
-        Err(Broken {
-            property: 3,
-            what: "at tick 14 b took the volume over with an older copy than c's".to_owned(),
-        })
-    );
-}
-
-proptest::proptest! {
-    #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-SIMULATION-1. Technique: property. Oracle: relation.
-    #[test]
-    fn a_seed_draws_the_same_history_twice(seed in proptest::prelude::any::<u64>()) {
-        proptest::prop_assert_eq!(history(Seed(seed)), history(Seed(seed)));
-    }
+fn the_drawn_schedules_find_an_order_carried_out_late() {
+    the_drawn_schedules_find(Mutant::Unfenced, 331, 5);
 }

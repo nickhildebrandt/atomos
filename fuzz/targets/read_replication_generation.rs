@@ -4,7 +4,7 @@
 //! A replicated volume's generation as a dataset's property and a copy's
 //! list carry it (decision 0127, §7: every parser boundary). Whatever the
 //! bytes are, the reader refuses them or reads a generation whose written
-//! form is exactly the input -- never a crash -- and whose takeover, where
+//! form is exactly the input -- never a crash -- and whose next home, where
 //! there is one, is later and of the same site.
 //!
 //! Checksums: none.
@@ -18,8 +18,8 @@ fn exercise(data: &[u8]) {
     };
     if let Ok(read) = generation::read(text) {
         assert_eq!(read.to_string(), text);
-        assert!(read.in_site() <= MOST_IN_SITE);
-        if let Some(next) = read.taken_over() {
+        assert_eq!(read.next_home().is_none(), read.in_site() == MOST_IN_SITE);
+        if let Some(next) = read.next_home() {
             assert!(next > read && next.site() == read.site());
         }
     }

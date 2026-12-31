@@ -173,9 +173,9 @@ cut off: unless something fences it, the old pod may still be running.
 - Databases run through CloudNativePG, an operator that keeps PostgreSQL's
   replicas, and virtual machines through KubeVirt, both declared as
   Kubernetes objects. These parts are planned.
-- A volume atomos replicates is held by one node at a time through a
-  Kubernetes Lease, whose transitions are the fencing token, as
-  [Leases, self-fencing and generations](../../concepts/leases-and-self-fencing.md)
+- A volume atomos copies has one home at a time, the node its record
+  names, and moves only by a planned move, as
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   explains.
 - Every container image atomos runs is to be pinned by digest, its
   signature checked against trust roots fixed in atomos, listed in the bill

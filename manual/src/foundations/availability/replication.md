@@ -174,7 +174,7 @@ Replication can be done at the level of the app, or under it.
 - Volumes that do not replicate themselves -- a single-instance
   app's volume, a virtual machine's disk -- are copied by atomos
   as incremental raw ZFS sends, each volume by exactly one path, as
-  [Replication and failover](../../concepts/replication-and-failover.md)
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   explains.
 - Across sites, atomos replicates asynchronously only and offers no
   synchronous variant: a service that may lose nothing survives a lost

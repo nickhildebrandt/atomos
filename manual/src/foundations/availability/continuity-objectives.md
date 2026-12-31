@@ -138,7 +138,7 @@ year. The objectives are the result of that weighing, not a wish list.
   pay for themselves, are planned.
 - The recovery point of a replicated volume is the interval of its copies
   and the time a send takes, which atomos shows for each service, as
-  [Replication and failover](../../concepts/replication-and-failover.md)
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   explains.
 - Backups are the copy a failure of the running system cannot reach, and
   their restore is what a recovery time is measured against, as

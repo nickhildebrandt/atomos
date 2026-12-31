@@ -419,7 +419,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-REPLICATION-8. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_holder_holds_and_pings_only_while_the_belief_outlasts_the_watchdog() {
         let standard = Timing::STANDARD;
@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(Drift::STANDARD.stretched(Duration::MAX), Duration::MAX);
     }
 
-    /// Verifies: REQ-REPLICATION-3. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     ///
     /// The promise outlasts, in real time, the most the successor's window
     /// can be: a watchdog's interval on a clock as slow as the drift lets
@@ -559,7 +559,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-REPLICATION-10, REQ-REPLICATION-8. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_watchdog_as_long_as_the_belief_beyond_a_renewal_is_refused() {
         let error = Timing::new(Spans {
@@ -587,7 +587,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-REPLICATION-10, REQ-REPLICATION-8. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_stop_longer_than_half_the_watchdog_is_refused() {
         let error = Timing::new(Spans {
