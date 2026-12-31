@@ -1158,6 +1158,7 @@ fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
         systemd::change(
             image,
             &systemd::Changed {
+                out_of_memory: None,
                 unit,
                 slice: None,
                 name: CONSOLES_DROP_IN,
