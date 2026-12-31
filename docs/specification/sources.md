@@ -1175,6 +1175,7 @@ entered by the block that adds it.
 | M0.519 | - | in force | REQ-CI-606, REQ-CI-653 |
 | M0.678 | - | in force | REQ-CI-6205 |
 | M0.691 | - | in force | REQ-CI-6210, REQ-CI-6211 |
+| M0.693 | - | in force | REQ-CI-6213, REQ-CI-6214, REQ-CI-6215 |
 | M0.704 | - | in force | REQ-CI-6222 |
 | M0.706 | - | in force | REQ-CI-6222 |
 | M0.707 | - | in force | REQ-CI-6227 |
