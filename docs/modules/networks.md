@@ -112,7 +112,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
 | `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
-| `without` | list of `dns`, `ntp` | nothing left out | no | What its provider does not serve on it of all atomos serves on a network ([below](#the-services-of-a-network-one-by-one)): `[ntp]`, its time; `[dns, ntp]`, its names and its time -- `dns` alone is refused, as the clock is asked for by the name the resolver answers. DHCP is left out by leaving out `dhcp`, and `dhcp` here is refused; so are an empty list, a service twice, a `subdomain` beside `dns`, and the field on a network nobody of the project provides | Yes |
+| `without` | list of `dns`, `ntp` | nothing left out | no | What its provider does not serve on it of all atomos serves on a network ([below](#the-services-of-a-network-one-by-one)): `[ntp]`, its time; `[dns, ntp]`, its names and its time -- `dns` alone is refused, as the clock is asked for by the name the resolver answers. DHCP is left out by leaving out `dhcp`, and `dhcp` here is refused; so are an empty list, a service twice, a `subdomain` beside `dns`, the field on a network nobody of the project provides, and `[ntp]` where the instance has a domain and its provider serves the time of no other network: its DNS over TLS would have no intermediate to be issued from ([below](#the-services-of-a-network-one-by-one)) | Yes |
 
 **The machine's**, in its file under `networks`:
 
@@ -174,6 +174,18 @@ clock by the name its certificate is for (NTS, Q-263), which the resolver
 answers -- so `without: [dns]` alone is refused, and `[dns, ntp]` leaves both
 out, until a network can name the resolver its machines ask instead
 (roadmap M3.361). No other variant exists ("nicht auf die Spitze treiben").
+
+The resolver's DNS over TLS takes its certificate from the issuing
+intermediate the machine carries for its clock: it is that intermediate's
+second user, and only on a machine that carries it for the time it serves
+already, never the reason one is carried ([decision
+0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)
+point 2, as amended 2027-01-01). So where the instance has a domain, a
+provider that serves the names of a network and the time of none -- each of
+its networks leaving `ntp` out -- is refused at that network's `without`
+(REQ-VAULT-365): serve the clock there too, or leave its names out as well,
+`[dns, ntp]`. A provider that serves the time of another network may leave
+one network's time out alone.
 
 **Each network's services are one machine's, across the project**
 ([decision 0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md)
