@@ -89,7 +89,7 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
             })
             .map_or_else(
                 |why| format!("its journal was not read: {why}"),
-                |said| said.split_whitespace().collect::<Vec<_>>().join(" "),
+                |said| folded(&said),
             )
     };
     let mut starting = asking.starting.to_vec();
@@ -208,12 +208,35 @@ fn or_nothing(lines: &[String]) -> String {
     }
 }
 
+/// What a unit said, `said`, on one line: its lines and runs of ASCII
+/// white space folded to one space each, every other character kept -- the
+/// no-break space between a quantity and its unit among them, which the
+/// one formatter of sizes writes (`atomos_quantity_notation`) and the
+/// answer says as the unit said it (plane_floor's QEMU row, 2026-12-31:
+/// `split_whitespace` took `U+00A0` for white space and "16 GiB" lost it).
+fn folded(said: &str) -> String {
+    said.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
     use super::{Asking, KIND, about, seen};
     use crate::answer::Answer;
+
+    #[test]
+    fn a_unit_s_words_are_folded_to_one_line_and_its_no_break_spaces_kept() {
+        // Requirement: the answer says what the unit said, on one line.
+        // Technique: partition -- ASCII white space of each kind, and a
+        // no-break space. Oracle: the unit's own words.
+        assert_eq!(
+            super::folded(
+                "memory: 16\u{a0}GiB at the minimum,\n  and\tthe machine has 8\u{a0}GiB\r\n"
+            ),
+            "memory: 16\u{a0}GiB at the minimum, and the machine has 8\u{a0}GiB"
+        );
+    }
 
     /// What the reader reads of this machine, as its record says it.
     fn this_machine() -> String {
