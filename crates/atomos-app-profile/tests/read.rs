@@ -184,26 +184,56 @@ fn a_key_of_a_section_whose_keys_are_still_to_come_is_refused_naming_its_row() {
     for (sections, said) in [
         (
             "bus:\n  own: de.ts13.atomos.Clocks\nconfinement: {}\nnetwork: {}\n",
-            "line 4, column 3: `own` is no key of an app profile's `bus` section yet: the \
-             section holds none until roadmap M22.37 brings its keys, `own`, `call` and `see`",
+            "line 4, column 3: an app profile's `bus` section takes no key yet: it holds none \
+             until roadmap M22.37 brings its keys, `own`, `call` and `see`",
         ),
         (
             "bus: {}\nconfinement: {devices: [render]}\nnetwork: {}\n",
-            "line 4, column 15: `devices` is no key of an app profile's `confinement` section \
-             yet: the section holds none until roadmap M22.3 brings its keys, `program`, `view`, \
-             `devices`, `audio`, `capture`, `helpers`, `kind`, `user_namespaces` and \
-             `system_calls`",
+            "line 4, column 15: an app profile's `confinement` section takes no key yet: it holds \
+             none until roadmap M22.3 brings its keys, `program`, `view`, `devices`, `audio`, \
+             `capture`, `helpers`, `kind`, `user_namespaces` and `system_calls`",
         ),
         (
             "bus: {}\nconfinement: {}\nnetwork:\n  internet: The weather is fetched\n",
-            "line 6, column 3: `internet` is no key of an app profile's `network` section yet: \
-             the section holds none until roadmap M22.157 brings its keys, what the app declares \
-             it reaches of the network -- never the local network, which the person grants \
-             (decision 0274)",
+            "line 6, column 3: an app profile's `network` section takes no key yet: it holds none \
+             until roadmap M22.157 brings its keys, what the app declares it reaches of the \
+             network -- never the local network, which the person grants (decision 0274)",
         ),
     ] {
         let text = format!("# atomos-app-profile\napp: {CLOCKS}\n{sections}");
         assert_eq!(refused(&text), format!("{PLACE}: {said}"), "{text:?}");
+    }
+}
+
+/// Verifies: REQ-PERM-271. Technique: partition. Oracle: specification
+/// (D-20261225-0413-6: a refusal says what is taken, never what was read).
+///
+/// A key in a section whose keys are still to come is refused without what
+/// was written there: a key holding a marker, in each of the three
+/// sections, is refused at its place with no part of the marker in the
+/// refusal.
+#[test]
+fn a_key_of_a_section_whose_keys_are_still_to_come_is_refused_without_the_key_read() {
+    const MARKER: &str = "written-by-the-author-7f3c";
+    for section in ["bus", "confinement", "network"] {
+        let sections = ["bus", "confinement", "network"]
+            .map(|each| {
+                if each == section {
+                    format!("{each}:\n  {MARKER}: x\n")
+                } else {
+                    format!("{each}: {{}}\n")
+                }
+            })
+            .concat();
+        let text = format!("# atomos-app-profile\napp: {CLOCKS}\n{sections}");
+        let said = refused(&text);
+        assert!(
+            said.contains(&format!(
+                "an app profile's `{section}` section takes no key yet"
+            )),
+            "{said}"
+        );
+        assert!(!said.contains(MARKER), "{said}");
     }
 }
 
