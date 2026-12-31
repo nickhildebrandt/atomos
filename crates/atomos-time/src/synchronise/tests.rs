@@ -66,6 +66,7 @@ pub(super) fn configuration(names: &[&str], hypervisor: bool) -> Configuration {
             .map(|name| Server {
                 name: (*name).to_owned(),
                 nearby: false,
+                addresses: Vec::new(),
             })
             .collect(),
         hypervisor: hypervisor.then_some(Hypervisor::Kvm),
@@ -542,12 +543,12 @@ fn every_server_whose_keys_were_agreed_before_the_clock_was_set_is_asked_again_o
     );
     let (mut lapsed, _, _) = agreed(8);
     lapsed.validity = Validity::Lapsed { window: WIDE };
-    synchroniser.asking(0, lapsed, address, &mut journal);
+    synchroniser.asking(0, lapsed, address, None, &mut journal);
     let (mut within, _, _) = agreed(8);
     within.validity = Validity::Within { window: WIDE };
-    synchroniser.asking(1, within, address, &mut journal);
+    synchroniser.asking(1, within, address, None, &mut journal);
     let (current, _, _) = agreed(8);
-    synchroniser.asking(2, current, address, &mut journal);
+    synchroniser.asking(2, current, address, None, &mut journal);
     assert_eq!(
         servers(&journal, &SERVER_CERTIFICATE_LAPSED),
         ["ptbtime1.ptb.de"],
@@ -612,7 +613,7 @@ fn keys_agreed_by_an_unset_clock_and_ended_after_it_was_set_are_judged_again() {
         synchroniser.clock_set(&mut journal);
         let (mut unset, _, _) = agreed(8);
         unset.validity = validity;
-        synchroniser.asking(0, unset, address, &mut journal);
+        synchroniser.asking(0, unset, address, None, &mut journal);
         assert!(matches!(
             synchroniser.servers[0].standing,
             Standing::Waiting(_)
@@ -639,7 +640,7 @@ fn a_server_that_follows_this_machine_is_unsynchronised_said_once_over_ipv4_and_
         let mut journal = Recording::default();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
         let (agreed, opening, sealing) = agreed(8);
-        synchroniser.asking(0, agreed, address, &mut journal);
+        synchroniser.asking(0, agreed, address, None, &mut journal);
         // Two answers of a follower: the loop said once, its time
         // never taken.
         for _ in 0..2 {
@@ -680,7 +681,7 @@ fn an_answer_without_a_time_is_said_once_while_it_lasts_and_again_after_one_take
     let mut journal = Recording::default();
     let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
     let (agreed, opening, sealing) = agreed(8);
-    synchroniser.asking(0, agreed, address, &mut journal);
+    synchroniser.asking(0, agreed, address, None, &mut journal);
     let untimed = |now: NtpTimestamp, _: IpAddr| Answer {
         leap: NtpLeapIndicator::NoWarning,
         stratum: 1,
@@ -743,7 +744,7 @@ fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
         let mut synchroniser =
             synchroniser(&["localhost", "ptbtime1.ptb.de"], false, directory.path());
         let (agreed, opening, sealing) = agreed(8);
-        synchroniser.asking(0, agreed, address, &mut journal);
+        synchroniser.asking(0, agreed, address, None, &mut journal);
         // Its first request goes at once, and its timer is set anew.
         synchroniser.timers(&mut journal);
         synchroniser.timers(&mut journal);
@@ -821,6 +822,68 @@ fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
     );
 }
 
+/// Verifies: REQ-TIME-277. Technique: partition. Oracle: specification.
+/// A server reached at an address shipped beside its name says so where a person reads it --
+/// the record's reason, `asked <name> by its hint <address>: <why>`, and the journal's
+/// agreement with the name's own failure -- for each reason the name did not serve, and a
+/// server reached by its name says nothing of it (the brief clockhints).
+#[test]
+fn a_server_reached_by_its_hint_says_so_in_its_record_and_the_journal() {
+    let hint = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
+    for (why, said) in [
+        (super::Unnamed::Unresolved, "the name did not resolve"),
+        (
+            super::Unnamed::Unagreed,
+            "no address the name gave agreed keys",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (_responder, address) = responder();
+        let mut journal = Recording::default();
+        let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
+        let named = Unexchanged::Unresolved {
+            name: "localhost".to_owned(),
+            source: lookup::Error::Unnamed,
+        };
+        let hinted = super::Hinted {
+            address: hint,
+            why,
+            named,
+        };
+        synchroniser.asking(0, agreed(8).0, address, Some(hinted), &mut journal);
+        let reason = format!("asked localhost by its hint 192.0.2.7: {said}");
+        assert_eq!(
+            synchroniser.status().sources[0].reason.as_deref(),
+            Some(reason.as_str())
+        );
+        let [entry] = journal.of(&NTS_KEYS_AGREED)[..] else {
+            panic!("keys agreed once: {journal:?}");
+        };
+        assert_eq!(
+            entry.text,
+            format!(
+                "keys agreed with localhost at 192.0.2.7, an address shipped beside its \
+                 name, as {said}: localhost could not be resolved: no resolver is named in \
+                 /etc/resolv.conf, 8 cookie(s); asking the time at {address}"
+            )
+        );
+    }
+    // By its name: no reason, no hint said.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (_responder, address) = responder();
+    let mut journal = Recording::default();
+    let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
+    synchroniser.asking(0, agreed(8).0, address, None, &mut journal);
+    assert_eq!(synchroniser.status().sources[0].reason, None);
+    let [entry] = journal.of(&NTS_KEYS_AGREED)[..] else {
+        panic!("keys agreed once: {journal:?}");
+    };
+    assert_eq!(
+        entry.text,
+        format!("keys agreed with localhost, 8 cookie(s); asking the time at {address}")
+    );
+}
+
 /// Verifies: M5.250. Technique: state-transition. Oracle: specification.
 ///
 /// A session whose first request has no answer -- the red that set the
@@ -842,7 +905,7 @@ fn a_session_s_first_request_unanswered_is_said_at_its_second() {
         directory.path(),
     );
     let (agreed, opening, sealing) = agreed(8);
-    synchroniser.asking(0, agreed, address, &mut journal);
+    synchroniser.asking(0, agreed, address, None, &mut journal);
     let silence = "no answer of localhost's to its last request was taken: it is asked again";
     let silences = |journal: &Recording| {
         journal
@@ -899,7 +962,7 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
     let mut journal = Recording::default();
     let mut lone = synchroniser(&["localhost", "ptbtime1.ptb.de"], false, directory.path());
     let (session, opening, sealing) = agreed(8);
-    lone.asking(0, session, address, &mut journal);
+    lone.asking(0, session, address, None, &mut journal);
     lone.timers(&mut journal);
     let debug = |journal: &Recording, message: &Message| -> Vec<String> {
         journal
@@ -969,9 +1032,9 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
         directory.path(),
     );
     let (first, opening, sealing) = agreed(8);
-    two.asking(0, first, address, &mut journal);
+    two.asking(0, first, address, None, &mut journal);
     let (second, _, _) = agreed(8);
-    two.asking(1, second, address, &mut journal);
+    two.asking(1, second, address, None, &mut journal);
     two.timers(&mut journal);
     for _ in 0..2 {
         answered(&responder, &opening, &sealing);
@@ -1010,7 +1073,7 @@ fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
     let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
     let (agreed, _, _) = agreed(8);
     let mut journal = Recording::default();
-    synchroniser.asking(0, agreed, address, &mut journal);
+    synchroniser.asking(0, agreed, address, None, &mut journal);
     synchroniser.timers(&mut journal);
     let mut datagram = [0_u8; 2048];
     let (_, from) = heard(&responder, &mut datagram);
@@ -1094,7 +1157,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
 
     // A refusal: left an hour, and what follows in the same breath is
     // not done.
-    synchroniser.asking(0, agreed(8).0, address, &mut journal);
+    synchroniser.asking(0, agreed(8).0, address, None, &mut journal);
     let before = Instant::now();
     synchroniser.source_actions(
         0,
@@ -1126,7 +1189,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
     ));
 
     // A request that could not be made: a new session, later.
-    synchroniser.asking(0, agreed(8).0, address, &mut journal);
+    synchroniser.asking(0, agreed(8).0, address, None, &mut journal);
     synchroniser.polled(0, Err(packet::Error::Length), &mut journal);
     assert!(matches!(
         synchroniser.servers[0].standing,
@@ -1141,7 +1204,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
 
     // A request that could not be sent: said in the record.
     drop(responder);
-    synchroniser.asking(0, agreed(8).0, address, &mut journal);
+    synchroniser.asking(0, agreed(8).0, address, None, &mut journal);
     for _ in 0..2 {
         synchroniser.source_actions(0, vec![NtpSourceAction::Send(vec![0; 48])], &mut journal);
     }
@@ -1156,7 +1219,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
 
     // A server of the other family is asked from a socket of its own.
     let other: SocketAddr = (std::net::Ipv6Addr::LOCALHOST, 123).into();
-    synchroniser.asking(0, agreed(8).0, other, &mut journal);
+    synchroniser.asking(0, agreed(8).0, other, None, &mut journal);
     let Standing::Asking(asked) = &synchroniser.servers[0].standing else {
         panic!("not asked");
     };
@@ -1164,7 +1227,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
 
     // An address no socket may be connected to: later, too.
     let broadcast: SocketAddr = ([255, 255, 255, 255], 123).into();
-    synchroniser.asking(0, agreed(8).0, broadcast, &mut journal);
+    synchroniser.asking(0, agreed(8).0, broadcast, None, &mut journal);
     assert!(matches!(
         synchroniser.servers[0].standing,
         Standing::Waiting(_)
@@ -1353,7 +1416,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     synchroniser.servers[0].failures = 2;
     let mut journal = Recording::default();
     let (_responder, address) = responder();
-    synchroniser.asking(0, agreed(8).0, address, &mut journal);
+    synchroniser.asking(0, agreed(8).0, address, None, &mut journal);
     synchroniser.source_actions(0, vec![NtpSourceAction::Demobilise], &mut journal);
     assert_eq!(synchroniser.servers[0].failures, 0);
     let Standing::Waiting(refused) = synchroniser.servers[0].standing else {

@@ -452,7 +452,7 @@ mod tests {
             }),
         ]));
         let (agreed, opening, sealing) = agreed(8);
-        synchroniser.asking(0, agreed, address, &mut journal);
+        synchroniser.asking(0, agreed, address, None, &mut journal);
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
         // Its wait said once as it begins.
         assert_eq!(

@@ -246,7 +246,11 @@ machines:
 plane: web
 
 time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
+  servers:
+    - name: ptbtime1.ptb.de
+    - name: ptbtime4.ptb.de
+    - name: sth1.nts.netnod.se
+    - name: sth2.nts.netnod.se
 
 organisation: Example Office
 title: A web server that offers too much to the internet

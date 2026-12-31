@@ -1,0 +1,21 @@
+# The addresses of the time servers atomos recommends, shipped beside their
+# names (decision 0207 as amended 2026-12-31): what DNS answered for each
+# name on the day its rows say, a server's rows one after the other, IPv4's
+# before IPv6's. Read by atomos_time_interface::hints; held to DNS daily by
+# the CI's scheduled job `clock-hints` and written again by
+# `cargo xtask schedule run clock-hints --write`, its diff read before it is
+# committed -- never resolved while an image is built.
+# kind: data
+# columns:	server	address	resolved
+ptbtime1.ptb.de	192.53.103.108	2026-12-31
+ptbtime1.ptb.de	2001:638:610:be01::108	2026-12-31
+ptbtime4.ptb.de	194.94.95.123	2026-12-31
+ptbtime4.ptb.de	2001:638:610:cecf::7b	2026-12-31
+sth1.nts.netnod.se	194.58.207.69	2026-12-31
+sth1.nts.netnod.se	2a01:3f7:2:44::a	2026-12-31
+sth2.nts.netnod.se	194.58.207.74	2026-12-31
+sth2.nts.netnod.se	2a01:3f7:2:44::e	2026-12-31
+ntppool3.time.nl	145.102.0.156	2026-12-31
+ntppool3.time.nl	2001:67c:e6c:1700::12	2026-12-31
+ntppool4.time.nl	145.102.0.154	2026-12-31
+ntppool4.time.nl	2001:67c:e6c:1700::13	2026-12-31

@@ -120,11 +120,6 @@ pub(crate) fn recommended_anonymous_aggregates() -> String {
     format!("{}d", Class::AnonymousAggregates.recommended())
 }
 
-/// What atomos recommends for `time.servers`.
-pub(crate) fn recommended_time_servers() -> String {
-    format!("[{}]", TIME_SERVERS.join(", "))
-}
-
 /// What atomos recommends for a project's `language` ([`LANGUAGE`]).
 pub(crate) fn recommended_language() -> String {
     LANGUAGE.to_owned()
@@ -1361,16 +1356,25 @@ fn time(
         })
     });
     if online && project.time.is_none() {
-        let servers = TIME_SERVERS.join(", ");
+        // Each server in its entry's form, as `time.servers` takes it
+        // (REQ-TIME-281): the list of names it was is refused.
+        let servers = TIME_SERVERS
+            .iter()
+            .map(|server| format!("{{name: {server}}}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut text = "time:\n  servers:  # keepers of legal time in three countries, so an \
+                        operator that lies is outvoted"
+            .to_owned();
+        for server in TIME_SERVERS {
+            let _ = write!(text, "\n    - name: {server}");
+        }
         missing.push(Missing {
             path: path.to_owned(),
             field: "time.servers".to_owned(),
             after: project.ends,
             replaces: None,
-            text: format!(
-                "time:\n  servers: [{servers}]  # keepers of legal time in three countries, \
-                 so an operator that lies is outvoted"
-            ),
+            text,
             recommended: Some(format!("[{servers}]")),
             why: "a machine of the project takes time from the internet, and whose clocks it \
                   trusts is the project's: PTB's, Netnod's and TimeNL's, which keep or carry \

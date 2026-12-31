@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# The addresses shipped beside the names of the time servers atomos
+# recommends, resolved again (decision 0207; the brief clockhints), a
+# portable job of the CI (docs/ci.md, "Scheduled jobs"), on the router's
+# VM: each server whose addresses are no longer the table's
+# (crates/atomos-time-interface/data/hints.tsv) is named in the journal,
+# and the unit fails where one is. It never writes the table: a person's
+# run of the same command with --write does that, in their checkout, for
+# the diff to be read before it is committed. Its user's unit, in a checkout of develop of its
+# own (~/atomos-develop/atomos), brought before each run to the newest
+# develop of ~/atomos.bundle, as the upstream watch's job is.
+[Unit]
+Description=Resolve the recommended time servers' names again (decision 0207)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/atomos-develop/atomos
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/usr/bin/git -C %h/atomos-develop/atomos pull --ff-only --quiet %h/atomos.bundle develop
+ExecStart=%h/.cargo/bin/cargo xtask schedule run clock-hints
+# A pull or a build that hangs -- the package cache's lock held by the
+# fuzzing loop's builds -- ends the run within two hours, which a build of
+# the xtask after develop moved fits in, and fails it; the timer then
+# starts the next, so a stale table never goes unsaid.
+TimeoutStartSec=2h
+# The router's VM fuzzes and mutates at nice 10; six lookups yield to them.
+Nice=15

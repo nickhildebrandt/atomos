@@ -1973,6 +1973,33 @@
       ],
       "additionalProperties": false
     },
+    "Server": {
+      "type": "object",
+      "description": "A server to keep time from: its name, and where it stands beside it.",
+      "properties": {
+        "name": {
+          "description": "Its name or IPv4 address, asked over NTS: the name its key exchange's certificate must carry.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the server's name or IPv4 address, which its key exchange proves over NTS"
+        },
+        "addresses": {
+          "description": "Addresses the server is asked at where its name gives none: a locator, never a proof, as its key exchange still proves its name.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none but those atomos ships beside the servers it recommends: the name alone says where the server stands"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
     "Settings": {
       "type": "object",
       "description": "The project's `backup`: how often its machines are backed up, and how long a hub keeps what it received -- choices, each written where a pool of the project holds backups (Q-518).",
@@ -2999,15 +3026,17 @@
       "description": "Where the clock comes from: the servers the project's machines keep time from, each over NTS (Q-150).",
       "properties": {
         "servers": {
-          "description": "The servers to keep time from: names or IPv4 addresses, one at least -- an empty list is refused (D1).",
+          "description": "The servers to keep time from, each by its name, one at least -- an empty list is refused (D1).",
           "type": "array",
           "items": {
-            "type": "string",
-            "x-atomos-value": "text"
+            "allOf": [
+              {
+                "$ref": "#/definitions/Server"
+              }
+            ]
           },
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended",
-          "x-atomos-recommended": "[ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]"
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended"
         }
       },
       "additionalProperties": false

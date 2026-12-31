@@ -6,13 +6,18 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration"
+description = "What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration, and the addresses shipped beside the names of the time servers atomos recommends"
 
 [package.metadata.atomos]
 domain = "machine"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[dependencies]
+atomos-ip-address = { workspace = true }
+# The table of the shipped addresses read by its declared columns.
+atomos-tsv = { workspace = true }
 
 [lints]
 workspace = true

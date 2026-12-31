@@ -570,7 +570,7 @@ fn every_line_the_refusal_proposes_pasted_where_it_says_validates() {
         .time
         .iter()
         .flat_map(|time| &time.value.servers)
-        .map(|server| server.value.as_str())
+        .map(|server| server.value.name.value.as_str())
         .collect();
     assert_eq!(servers, atomos_config::choices::TIME_SERVERS);
     // And nothing a recommendation writes raises a warning (D6).
@@ -624,12 +624,31 @@ fn time_is_asked_where_a_machine_reaches_the_internet() {
     );
     // A way out a machine says, or dials, is one.
     let attachment = "networks:\n  - network: floor\n    way_out: true\n";
-    assert!(
-        fields_missing(&missing_of(offline, &[attachment]))
-            .iter()
-            .any(|field| field.contains("time.servers")),
-        "{attachment}"
-    );
+    let asked = missing_of(offline, &[attachment]);
+    let time = asked
+        .iter()
+        .find(|missing| missing.field == "time.servers")
+        .unwrap_or_else(|| panic!("{attachment}"));
+    // What the note recommends and the command it gives are the entries
+    // `time.servers` takes, which the project then reads as written.
+    let value = time
+        .command
+        .strip_prefix("atomos project set time.servers=")
+        .expect("the command sets time.servers");
+    assert_eq!(time.recommended.as_deref(), Some(value));
+    assert!(value.starts_with("[{name: ptbtime1.ptb.de}, "), "{value}");
+    let taken = format!("{offline}time:\n  servers: {value}\n");
+    match validated(&taken, &[attachment]) {
+        Ok(_) => {}
+        Err(Error::Unwritten(unwritten)) => {
+            let fields = fields_missing(&unwritten.missing);
+            assert!(
+                !fields.iter().any(|field| field.contains("time")),
+                "{fields:?}"
+            );
+        }
+        Err(other) => panic!("{value} refused: {}", atomos_error::said(&other)),
+    }
 }
 
 #[test]

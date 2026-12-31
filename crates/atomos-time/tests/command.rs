@@ -84,6 +84,7 @@ fn a_configuration_file_named_is_checked() {
         servers: vec![Server {
             name: "sth1.nts.netnod.se".to_owned(),
             nearby: false,
+            addresses: Vec::new(),
         }],
         hypervisor: None,
         epoch: 0,
