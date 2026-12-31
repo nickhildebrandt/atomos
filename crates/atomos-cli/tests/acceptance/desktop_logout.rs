@@ -301,6 +301,33 @@ pub(crate) fn the_person_logs_out_and_back_in(
     }
 }
 
+/// `ada` opens every app of the kit, logs out of her session with them open
+/// and is logged in again, the second compositor revealing its content
+/// through the handover frame: her second login, in which the memory
+/// budgets were measured, without the judgements of
+/// [`the_person_logs_out_and_back_in`] -- its first overview is read from
+/// the compositor's frame records, which the frames a machine drawn on
+/// virgl gives crowd out of its journal (the compositor leaves out a line's
+/// entries past 1000 in 30 s).
+pub(crate) fn her_second_login(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    every_app_opened(machine, port, key);
+    let revealed = how_many(port, root, &COMPOSITOR_CONTENT_REVEALED);
+    let _ = logged_out_and_in(machine, port, (key, root));
+    let said = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_CONTENT_REVEALED],
+        Timeout::Boot.duration(),
+        |entries| entries.len() > revealed,
+    );
+    assert!(
+        said.len() > revealed,
+        "the session logged in to again revealed nothing\n{}\n{}",
+        compositor::Listing(&said),
+        tail(&plain(&machine.said()))
+    );
+}
+
 /// How many times more than the first `ada` logs out and in, each round
 /// judged by its apps alone.
 const MORE_LOGOUTS: usize = 2;
@@ -698,6 +725,8 @@ fn the_session_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
 struct Logout {
     /// The session logged out of.
     first: Session,
+    /// The session logged in to again.
+    second: Session,
     /// The journal's cursor just before the logout.
     cursor: String,
     /// When the logout was asked, in microseconds of the machine's
@@ -848,10 +877,19 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
     );
     Logout {
         first,
+        second,
         cursor,
         asked_at,
     }
 }
+
+/// What root runs to read the card's clients: DRM's list of the opens of
+/// its device, any of its nodes (`drm_clients_info`: its command, its
+/// process, its device, whether it is the master), each row followed by
+/// its process's control group, empty where the process is gone.
+const CLIENTS: &str = "awk 'NR > 1 { print $1, $2, $4 }' /sys/kernel/debug/dri/0/clients | \
+    while read -r command pid master; do \
+    echo \"$command $pid $master $(cut -d: -f3 /proc/$pid/cgroup 2>/dev/null)\"; done";
 
 /// Everything the machine said from a logout on, by whom, and what root
 /// reads of the session logged out of and of the card: printed as it is
@@ -867,8 +905,10 @@ struct Readout {
     person: String,
     /// The session's scope and leader, and logind's sessions.
     scope: String,
-    /// The card's clients, as DRM says them: each open of it, and whether
-    /// it is the card's master.
+    /// The card's clients, as DRM says them -- each open of any of its
+    /// nodes, the render node's among them, and whether it is the card's
+    /// master -- a row each, its command, its process, whether it is the
+    /// master and the process's control group.
     card: String,
     /// Every line of error or worse anything on the machine said.
     errors: String,
@@ -926,7 +966,7 @@ impl Readout {
             ),
         );
         println!("{READ} afterwards\n{scope}");
-        let card = as_root(port, root, "cat /sys/kernel/debug/dri/0/clients");
+        let card = as_root(port, root, CLIENTS);
         println!("{READ} the card's clients\n{card}");
         let errors = journal(port, root, cursor, "-p err");
         Self {
@@ -1042,7 +1082,7 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
              more as a frame ended it:\n{shown}"
         ),
     }
-    it_left_nothing(&logout.first, said);
+    it_left_nothing(logout, said);
 }
 
 /// How the compositor's entry of a passage it judged
@@ -1115,11 +1155,12 @@ fn faded_through_the_passage(concealed: &str) -> bool {
         && frames(concealed).is_some_and(|frames| frames >= 2)
 }
 
-/// The session `first` left nothing, as `said` shows: its scope holds no
-/// process, its leader is gone, logind removed it and gave its card back,
-/// and the card is the session in front's alone -- one client, the
-/// master, logind's open of it for that session.
-fn it_left_nothing(first: &Session, said: &Readout) {
+/// The session `first` of `logout` left nothing, as `said` shows: its scope
+/// holds no process, its leader is gone, logind removed it and gave its
+/// card back, and the card is the session in front's alone
+/// ([`the_card_s_clients_are_the_session_s_in_front`]).
+fn it_left_nothing(logout: &Logout, said: &Readout) {
+    let first = &logout.first;
     let Readout {
         logind,
         scope,
@@ -1147,19 +1188,126 @@ fn it_left_nothing(first: &Session, said: &Readout) {
                 && line.contains(&card_given_back)),
         "the session's card was not given back:\n{logind}"
     );
-    let clients: Vec<(Option<&str>, Option<&str>)> = card
-        .lines()
-        .skip(1)
-        .map(|line| {
-            let mut columns = line.split_whitespace();
-            (columns.next(), columns.nth(2))
-        })
-        .collect();
-    assert_eq!(
-        clients,
-        [(Some("systemd-logind"), Some("y"))],
-        "the card is not the session in front's alone:\n{card}"
+    if let Err(why) = the_card_s_clients_are_the_session_s_in_front(card, &logout.second) {
+        panic!("the card is not the session in front's alone: {why}:\n{card}");
+    }
+}
+
+/// Whether the card's clients ([`CLIENTS`]'s rows) are the session in
+/// front's, `second`'s, alone: one master, logind's open of the card for
+/// it, and every other open -- of the render node, by the session's
+/// compositor and what draws for it -- a process in the session's scope,
+/// in its person's session slice, where the system's service manager runs
+/// the shell's parts with the session and stops them with it
+/// (atomos-modules' `shell_units`), or under its person's service manager,
+/// where her apps run. None is a process of another's, nor one gone; why
+/// not where they are not.
+fn the_card_s_clients_are_the_session_s_in_front(
+    clients: &str,
+    second: &Session,
+) -> Result<(), String> {
+    let scope = format!("/{}", second.scope);
+    let manager = format!(
+        "/user.slice/user-{uid}.slice/user@{uid}.service/",
+        uid = second.uid
     );
+    let shell = format!(
+        "/user.slice/user-{uid}.slice/user-{uid}-session.slice/",
+        uid = second.uid
+    );
+    let mut masters = Vec::new();
+    for row in clients.lines() {
+        let mut columns = row.split_whitespace();
+        let (Some(command), Some(_pid), Some(master)) =
+            (columns.next(), columns.next(), columns.next())
+        else {
+            return Err(format!("{row:?} is no client's row"));
+        };
+        let group = columns.next().unwrap_or_default();
+        if master == "y" {
+            masters.push(command);
+        }
+        let logind = command == "systemd-logind";
+        let session_s =
+            group.ends_with(&scope) || group.starts_with(&manager) || group.starts_with(&shell);
+        if !logind && !session_s {
+            return Err(format!(
+                "{command} holds it from {group:?}, neither the session's scope {scope} nor \
+                 under {shell} or {manager}"
+            ));
+        }
+    }
+    if masters == ["systemd-logind"] {
+        Ok(())
+    } else {
+        Err(format!("its masters are {masters:?}, not logind's one"))
+    }
+}
+
+/// Verifies: the logout's judgment of the card's clients. Technique:
+/// equivalence partitioning of a client by who holds it -- logind, the
+/// session's scope, its person's session slice and service manager,
+/// another person's session slice, another session's scope,
+/// a system service, a process gone -- and of the masters -- logind's
+/// alone, none, another's. Oracle: decision 0293 rule 1 and the logout's
+/// own -- the card the session in front's alone.
+#[test]
+fn the_card_after_a_logout_is_held_by_logind_and_the_session_in_front_alone() {
+    let second = Session {
+        id: "4".to_owned(),
+        leader: 2100,
+        scope: "session-4.scope".to_owned(),
+        uid: 1000,
+        invocation: "b".to_owned(),
+    };
+    let logind = "systemd-logind 410 y /system.slice/systemd-logind.service";
+    let compositor = "atomos-composit 2100 n /user.slice/user-1000.slice/session-4.scope";
+    let app = "atomos-calculat 2240 n \
+               /user.slice/user-1000.slice/user@1000.service/app.slice/app-calculator.scope";
+    let panel = "atomos-shell 2300 n \
+                 /user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-panel.service";
+    let held = [logind, compositor, app, panel].join("\n");
+    assert_eq!(
+        the_card_s_clients_are_the_session_s_in_front(&held, &second),
+        Ok(())
+    );
+    for (other, expected) in [
+        (
+            "atomos-composit 1900 n /user.slice/user-1000.slice/session-3.scope",
+            "neither the session's scope",
+        ),
+        (
+            "atomos-drawing 300 n /system.slice/atomos-drawing.service",
+            "neither the session's scope",
+        ),
+        ("gone 1950 n", "from \"\""),
+        (
+            "atomos-shell 2310 n \
+             /user.slice/user-1001.slice/user-1001-session.slice/atomos-shell-panel.service",
+            "neither the session's scope",
+        ),
+        ("half", "is no client's row"),
+    ] {
+        let why =
+            the_card_s_clients_are_the_session_s_in_front(&format!("{held}\n{other}"), &second)
+                .expect_err("another's client");
+        assert!(why.contains(expected), "{why}");
+    }
+    for (masters, said) in [
+        (
+            [compositor, app].join("\n"),
+            "its masters are [], not logind's one",
+        ),
+        (
+            [logind, &compositor.replace(" n ", " y ")].join("\n"),
+            "its masters are [\"systemd-logind\", \"atomos-composit\"], not logind's one",
+        ),
+    ] {
+        assert_eq!(
+            the_card_s_clients_are_the_session_s_in_front(&masters, &second),
+            Err(said.to_owned())
+        );
+    }
 }
 
 /// The compositor's entry that `signal` asked it to stop

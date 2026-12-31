@@ -25,7 +25,7 @@ fn a_kiosk_s_page_locks_the_pointer_and_reads_the_mouse_s_motion_until_escape() 
     // The kiosk's machine on a VGA card, as `a_kiosk_of` starts it, and the
     // prober standing as its world beside it.
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             prober::MEMORY,
             Display::None,

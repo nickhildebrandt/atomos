@@ -186,8 +186,9 @@ const CONSOLES_FINISHED: &str = "systemd[1]: Finished atomos-consoles.service";
 /// ended with another status.
 const CONSOLES_FAILED: &str = "systemd[1]: Failed to start atomos-consoles.service";
 
-/// Where the test keeps the machine's GPU driver, QEMU's standard VGA's
-/// `bochs`, from loading as udev finds the card at the start.
+/// Where the test keeps the machine's GPU driver, the virtio GPU's
+/// `virtio_gpu` (every machine with a screen draws on one), from loading as
+/// udev finds the card at the start.
 const GPU_HELD: &str = "/etc/modprobe.d/atomos-emergency-test.conf";
 
 /// The test's drop-in over the consoles' unit: the firmware's framebuffer
@@ -216,7 +217,7 @@ fn a_framebuffer_between_two_drivers() -> Vec<Laid> {
         Laid::file(path, 0o644, text.as_bytes().to_vec()).expect("a place")
     };
     vec![
-        unit(GPU_HELD, "blacklist bochs\n"),
+        unit(GPU_HELD, "blacklist virtio_gpu\n"),
         unit(
             FIRMWARE_GONE,
             "[Unit]\nDescription=The emergency test: the firmware's framebuffer taken away\n\
@@ -231,7 +232,7 @@ fn a_framebuffer_between_two_drivers() -> Vec<Laid> {
             "[Unit]\nDescription=The emergency test: the GPU driver loaded\n\
              DefaultDependencies=no\nAfter=atomos-emergency-test-efifb.service\n\n\
              [Service]\nType=oneshot\nRemainAfterExit=yes\nExecStartPre=/usr/bin/sleep 2\n\
-             ExecStart=/usr/sbin/modprobe bochs\n",
+             ExecStart=/usr/sbin/modprobe virtio_gpu\n",
         ),
         unit(
             CONSOLES_LATE,
@@ -279,7 +280,7 @@ fn started_with_a_screen(at: &Path, workspace: &Path) -> Machine {
         workspace,
         &machine::Machine {
             disks: vec![booted_from(&started_from(at))],
-            display: machine::Display::Vga,
+            display: machine::Display::OF_A_MACHINE,
             ..described(workspace)
         },
     )
@@ -389,7 +390,11 @@ fn a_machine_whose_file_systems_do_not_mount_says_what_failed_and_invites_no_log
     // `atomos_init::emergency`, and systemd-sulogin-shell's own (v257.13,
     // `src/sulogin-shell/sulogin-shell.c`, `print_mode`).
     // The machine with a screen, then the breaker's, once it is let go of.
-    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let configuration = the_bounded_machine_built(&at);
     laying(&at, &configuration, &a_broken_mount());
@@ -442,7 +447,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
     let _machines = qemu::declared(Machines::of(
         1,
         acceptance::desktop::MEMORY,
-        machine::Display::Vga,
+        machine::Display::OF_A_MACHINE,
     ));
     let at = workspace();
     let mut laid = a_broken_mount();
@@ -460,7 +465,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
         &at,
         &machine::Machine {
             disks: vec![booted_from(&started_from(&at))],
-            display: machine::Display::Vga,
+            display: machine::Display::OF_A_MACHINE,
             ..acceptance::desktop::its_hardware(&at, user_network())
         },
     );
@@ -501,7 +506,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
         &at.join("breaker"),
         &machine::Machine {
             disks: vec![booted_from(&started_from(&at))],
-            display: machine::Display::Vga,
+            display: machine::Display::OF_A_MACHINE,
             ..acceptance::desktop::its_hardware(&at.join("breaker"), user_network())
         },
     );

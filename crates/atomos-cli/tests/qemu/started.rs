@@ -20,7 +20,7 @@ use crate::acceptance::starts;
 /// The desktop's one machine, as `a_desktop_machine` starts it: its
 /// hardware, on a VGA card.
 fn the_desktop_on_its_screen() -> Machines {
-    Machines::of(1, desktop::MEMORY, Display::Vga)
+    Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE)
 }
 
 /// Verifies: M22.32 (desktop-quality ST-5). Technique: state transition --

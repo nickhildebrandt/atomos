@@ -30,7 +30,11 @@ fn the_archive_manager_extracts_beneath_a_folder_of_its_person_s_under_its_own_u
     // without its bit, refuses a member that climbs out and never writes
     // through a link out; with RestrictSUIDSGID= laid back over the unit,
     // the same extraction fails with ENOSYS.
-    let _machines = qemu::declared(Machines::of(1, acceptance::desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::desktop::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let DesktopMachine {
         mut machine,

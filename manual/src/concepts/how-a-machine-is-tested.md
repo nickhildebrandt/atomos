@@ -255,9 +255,16 @@ refused before anything starts, and the refusal names the network:
 - A network on a bond
 - Two networks that both arrive untagged on one socket
 
-A test needs QEMU, Debian's OVMF firmware, KVM, swtpm and the
-`swtpm_setup` program of swtpm-tools. It says what is missing before it builds
-anything.
+A test needs QEMU with its OpenGL modules (Debian's
+`qemu-system-modules-opengl`), Debian's OVMF firmware, KVM, swtpm and the
+`swtpm_setup` program of swtpm-tools, and a render node of the build
+machine's that the user may open for reading and writing: a graphics
+card's, or that of vgem, the kernel's virtual one. Every machine's screen
+draws in 3D on it, as a machine's graphics unit draws, and nothing atomos
+ships draws on the processor instead. Where the build machine has no
+graphics card, `modprobe vgem` loads vgem; to open either, the user has to
+be in the group `render`. A test says what is missing before it builds
+anything, and which render node its machines draw on as it starts.
 
 ## Under Secure Boot
 

@@ -226,21 +226,6 @@ fn booted_into_setup(
     (entry, version): (&str, &str),
     disks: Vec<Disk>,
 ) -> Machine {
-    booted_into_setup_showing(
-        at,
-        (keys, beside),
-        (entry, version),
-        (disks, machine::Display::OF_A_MACHINE),
-    )
-}
-
-/// [`booted_into_setup`], its screen on `display`.
-fn booted_into_setup_showing(
-    at: &Path,
-    (keys, beside): (&Path, &[&[u8]]),
-    (entry, version): (&str, &str),
-    (disks, display): (Vec<Disk>, machine::Display),
-) -> Machine {
     let firmware = Firmware::enrolled_beside(&db_certificate(keys), beside, at).changed(
         at,
         "setup.vars.fd",
@@ -262,7 +247,7 @@ fn booted_into_setup_showing(
             disks,
             cards: vec![card("52:54:00:00:03:01", Some(0x10), user_network())],
             reboot: Reboot::Ends,
-            display,
+            display: machine::Display::OF_A_MACHINE,
             // An installation's, whose console is its screen.
             ..described_with_a_harness_line(at)
         },
@@ -1304,15 +1289,19 @@ const DESKTOP: (&str, &str, &[Acknowledged]) = (
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
-    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, machine::Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     // Decision 0269 point 3 as amended 2026-12-28 (C27-b): a machine whose
     // session draws on its screen starts Setup with the consoles off the
     // screen, as its image's line says; Setup puts them on it before its
     // first line. The medium itself, as a person starts it -- unfitted, its
     // kernel's console the screen alone (an installed machine's line names
-    // no serial console) -- on QEMU's standard VGA, 4 GiB, where Setup
-    // stops short of writing (the layout staged in memory, roadmap M8.44;
-    // the case that installs waits for 05-setupstream). Technique:
+    // no serial console) -- on a virtio GPU that draws in 3D, 4 GiB, where
+    // Setup stops short of writing (the layout staged in memory, roadmap
+    // M8.44; the case that installs waits for 05-setupstream). Technique:
     // scenario, the screen read as QEMU shows it. Oracle: the lines of text
     // drawn -- the EFI stub's three alone stood there from 4.2 s to 900 s
     // before (clarity round 27, strand S, its run 4), and the consoles'
@@ -1326,21 +1315,18 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
         .expect("a blank disk of twenty-four gibibytes");
     let run = at.join("setup");
     std::fs::create_dir_all(&run).expect("a directory for the start");
-    let machine = booted_into_setup_showing(
+    let machine = booted_into_setup(
         &run,
         (&db, &[]),
         (&atomos_image::installer::entry_id("box"), &version),
-        (
-            vec![
-                Disk {
-                    format: machine::Format::Raw,
-                    written: machine::Written::Discarded,
-                    ..booted_from(&medium)
-                },
-                named_by_its_serial(&target, machine::Format::Raw),
-            ],
-            machine::Display::Vga,
-        ),
+        vec![
+            Disk {
+                format: machine::Format::Raw,
+                written: machine::Written::Discarded,
+                ..booted_from(&medium)
+            },
+            named_by_its_serial(&target, machine::Format::Raw),
+        ],
     );
     // The reference, a frame taken as the entry is chosen, before Setup's
     // service starts: the loader's few lines, the consoles off the screen

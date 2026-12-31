@@ -45,12 +45,12 @@ use super::{
 /// laid out in `sector`, on `cards`, its vault opened as `vault` says and
 /// the blank disks beside its own, `beside` -- those its pools look for,
 /// and the `NVMe` disk its floor asks for; with the memory its image
-/// carries and a machine's screen
+/// carries and a machine's screen on `render_node`, its run's
 /// ([`atomos_qemu::machine::Display::OF_A_MACHINE`]), on the clock under
 /// test, nothing handed to it and no line to the harness.
 fn beside_it<'a>(
     (name, carried): (&'a str, &Carried),
-    firmware: &'a qemu::Firmware,
+    (firmware, render_node): (&'a qemu::Firmware, Option<&'a Path>),
     (disk, sector): (&'a Path, atomos_image::sector::Size),
     cards: Vec<Card>,
     (vault, beside): (Option<qemu::Opened<'a>>, qemu::Beside),
@@ -70,6 +70,7 @@ fn beside_it<'a>(
         beside,
         lines: qemu::Lines::default(),
         display: atomos_qemu::machine::Display::OF_A_MACHINE,
+        render_node,
         serial_console: carried.serial_console,
     }
 }
@@ -392,7 +393,7 @@ impl Boot<'_> {
         let credentials = credentials(at, &self.keys, begun.held.is_some())?;
         let (mut image, prober) = machines(
             carried,
-            (at, self.enrolled.firmware()),
+            (at, self.enrolled.firmware(), self.render_node),
             ((&disk, sector), opened, credentials),
             prober.as_ref().map(|(prober, disk)| {
                 (
@@ -554,7 +555,7 @@ impl Boot<'_> {
             let beside = carried.disks(at, &neighbour.name, &neighbour.name)?;
             let mut machine = beside_it(
                 (&neighbour.name, carried),
-                neighbour.enrolled.firmware(),
+                (neighbour.enrolled.firmware(), self.render_node),
                 (&disk, sector),
                 cards.clone(),
                 (vault, beside),
@@ -770,10 +771,10 @@ fn address(written: &str) -> Result<HardwareAddress, Error> {
 /// the image's claims, networks, world and wires handed to it -- each
 /// started from the one disk it has; the image handed what opens its vault,
 /// where it opens one. The image starts in `firmware`, the prober in its
-/// own, their files in `run`.
+/// own, their files in `run`; the image's screen on `render_node`.
 fn machines<'a>(
     carried: &'a Carried,
-    (run, firmware): (&Path, &'a qemu::Firmware),
+    (run, firmware, render_node): (&Path, &'a qemu::Firmware, Option<&'a Path>),
     ((disk, sector), vault, credentials): (
         (&'a Path, atomos_image::sector::Size),
         Option<qemu::Opened<'a>>,
@@ -822,6 +823,7 @@ fn machines<'a>(
             timekeeping: None,
         },
         display: atomos_qemu::machine::Display::OF_A_MACHINE,
+        render_node,
         serial_console: carried.serial_console,
     };
     let prober = match prober {
@@ -848,11 +850,10 @@ fn machines<'a>(
                 // image keeps pace with its own (decision 0132).
                 timekeeping: (image.clock == qemu::Clock::Virtual).then(|| image.monitor_in(run)),
             },
-            // Nothing shows on its screen: it asks over its wires and its
-            // line.
+            // Nothing shows on its screen: it asks over its wires and its line.
             display: atomos_qemu::machine::Display::None,
-            // A virtual machine's image ([`super::PROBER`]), read on its
-            // serial console.
+            render_node: None,
+            // A virtual machine's image ([`super::PROBER`]), read on its serial console.
             serial_console: true,
         }),
         None => None,

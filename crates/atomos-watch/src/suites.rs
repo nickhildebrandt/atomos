@@ -647,6 +647,10 @@ mod tests {
         fn file(&self, url: &str) -> Result<File, Unread> {
             Err(unread(url))
         }
+
+        fn debian_index(&self, suite: &crate::debian::Suite) -> Result<String, Unread> {
+            Err(unread(&suite.index()))
+        }
     }
 
     /// Verifies: REQ-CI-6181. Technique: equivalence partitioning, a way
@@ -977,6 +981,10 @@ mod tests {
                 digest: "d".repeat(64),
                 bytes: b"cases".to_vec(),
             })
+        }
+
+        fn debian_index(&self, suite: &crate::debian::Suite) -> Result<String, Unread> {
+            Err(unread(&suite.index()))
         }
     }
 

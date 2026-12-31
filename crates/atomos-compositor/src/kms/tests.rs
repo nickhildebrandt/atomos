@@ -22,7 +22,10 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     // driver as information, a software rasteriser as a warning, each
     // naming the renderer and the card the frames are drawn on.
     let (priority, message, line) = drawn_with(
-        "Mesa Intel(R) Graphics (ADL GT2)",
+        (
+            "Mesa Intel(R) Graphics (ADL GT2)",
+            "OpenGL ES 3.2 Mesa 26.3.3",
+        ),
         false,
         Path::new("/dev/dri/card0"),
     );
@@ -32,16 +35,22 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     );
     assert_eq!(
         line,
-        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
+        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0 by OpenGL ES 3.2 Mesa \
+         26.3.3, on the GPU"
     );
-    let (priority, message, line) = drawn_with("softpipe", true, Path::new("/dev/dri/card1"));
+    let (priority, message, line) = drawn_with(
+        ("softpipe", "OpenGL ES 3.2 Mesa 26.3.3"),
+        true,
+        Path::new("/dev/dri/card1"),
+    );
     assert_eq!(
         (priority, message.id),
         (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.id)
     );
     assert_eq!(
         line,
-        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
+        "draws with softpipe on /dev/dri/card1 by OpenGL ES 3.2 Mesa 26.3.3, in software: every \
+         frame costs the processor"
     );
 }
 

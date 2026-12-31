@@ -1,8 +1,12 @@
 # What the atomos Desktop may hold in memory on the desktop QEMU test's
-# machine (2 processors, 3 GiB, no GPU: every app draws through Mesa's
-# llvmpipe), each a budget in MiB that the test
-# a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws
-# fails past (rulebook R22.7, R22.9):
+# machine drawn in software (2 processors, 3 GiB, no GPU: every app draws
+# through Mesa's llvmpipe; since block virgltests its screen a virtio GPU
+# without 3D, the one desktop machine left in software for these rows --
+# the coordinator, 2026-12-30), each a budget in MiB that the test
+# a_desktop_machine_drawn_in_software_holds_its_memory_budgets fails past
+# (rulebook R22.7, R22.9). The machine drawn on its GPU (virgl) writes its
+# figures beside them, held to none, until roadmap M0.703 sets its own
+# (measurement 0566):
 #
 # - an app: the proportional set size of its unit's processes once it has
 #   drawn its window and is idle, alone in the session;

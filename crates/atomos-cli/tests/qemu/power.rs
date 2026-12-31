@@ -273,7 +273,7 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     // judged is named by its invocation, whichever start began it -- the
     // attack round's `layers:lower_layers_serve` kills the workload and
     // starts the service again, so it need not be the boot's.
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let seated = a_seated_desktop(&at);
     answered_stopped_and_started_again(&|script| seated.as_root(script), &|script| {
@@ -295,7 +295,7 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
     // by nobody, no low battery and no power-off under way.
     // The kiosk on its screen, and the prober standing as its world.
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             prober::MEMORY,
             Display::None,
@@ -407,7 +407,7 @@ fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardeni
     // 20 % the low battery's hold, said; at 2 % the service holds the
     // battery, and after the hold systemd's own manager, asked over the
     // system bus, powers the machine off.
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let mut seated = a_seated_desktop(&at);
     let confined = seated.as_root(

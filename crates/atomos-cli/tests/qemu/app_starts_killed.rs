@@ -23,7 +23,11 @@ fn a_killed_app_starts_run_s_tracing_is_taken_away_and_the_next_claims_measure()
     // it opening every app by the dock and counting its starts; and
     // app-searches opening an app by its name through the search
     // (acceptance::app_starts_killed says how it is read).
-    let _machines = qemu::declared(Machines::of(1, acceptance::desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::desktop::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let DesktopMachine {
         mut machine,

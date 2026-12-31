@@ -2025,6 +2025,12 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
             ("/usr/lib/chromium/chromium", "seccomp", "errno", "mincore"),
             ("/usr/lib/chromium/chromium", "seccomp", "errno", "socket"),
             ("/usr/bin/zenity", "seccomp", "errno", "mincore"),
+            (
+                "/usr/lib/atomos/atomos-shell",
+                "seccomp",
+                "errno",
+                "mincore"
+            ),
             ("/usr/bin/bash", "seccomp", "errno", "socket"),
             ("/usr/bin/ssh-keygen", "seccomp", "errno", "socket"),
             ("/usr/bin/systemd-tmpfiles", "seccomp", "errno", "socket"),

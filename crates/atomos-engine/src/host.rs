@@ -125,8 +125,11 @@ pub enum Check {
     Processor,
     /// KVM opened for reading and writing.
     Kvm,
-    /// QEMU, its firmware and `swtpm` installed.
+    /// QEMU with its display's module, its firmware and `swtpm` installed.
     Firmware,
+    /// A render node opened for reading and writing, which the machines'
+    /// screens draw on in 3D.
+    RenderNode,
     /// A row another roadmap row builds: its id kept, judged by nothing yet.
     Reserved {
         /// The roadmap row that builds it.
@@ -166,7 +169,7 @@ pub const LEAST_SPACE: u64 = 2 << 30;
 pub const BUILD_MEMORY: u64 = 1_198_000_000;
 
 /// Every requirement, in the order the doctor says them.
-pub const REQUIREMENTS: [Requirement; 12] = [
+pub const REQUIREMENTS: [Requirement; 13] = [
     Requirement {
         id: "build.not-root",
         role: Role::Build,
@@ -297,12 +300,29 @@ pub const REQUIREMENTS: [Requirement; 12] = [
     Requirement {
         id: "test.firmware",
         role: Role::Test,
-        holds: "QEMU, the OVMF firmware built for Secure Boot with its variables, and swtpm \
-                with what manufactures its TPM are installed",
+        holds: "QEMU with the module of the display a machine's screen is drawn through, the \
+                OVMF firmware built for Secure Boot with its variables, and swtpm with what \
+                manufactures its TPM are installed",
         runs: Runs::TestStart,
         failing: Failing::Refuses,
         remedy: "install the Debian packages named beside each file missing",
         check: Check::Firmware,
+    },
+    Requirement {
+        id: "test.render-node",
+        role: Role::Test,
+        holds: "a render node of this host's that the user may open for reading and writing, a \
+                GPU's or vgem's: the screens of a test's machines draw in 3D on it, as a \
+                machine's graphics unit draws, and nothing atomos ships draws on the processor \
+                (D-20261226-1715-2)",
+        runs: Runs::TestStart,
+        failing: Failing::Refuses,
+        remedy: "put the user in the group render; where this host has no render node, load \
+                 vgem, which Debian builds as a module: `modprobe vgem` as root, and a line \
+                 `vgem` in a file of /etc/modules-load.d/ for every boot after; a kernel without \
+                 DRM, as Debian's cloud kernel, has no vgem to load: boot Debian's generic \
+                 kernel, linux-image-amd64",
+        check: Check::RenderNode,
     },
 ];
 
@@ -320,6 +340,21 @@ pub struct Kvm {
     /// Whether the processor says this machine is a virtual one.
     pub virtual_machine: bool,
     /// Whether the user is in the group kvm.
+    pub in_the_group: bool,
+}
+
+/// The render node `atomos test` draws on, and how it opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Render {
+    /// The node chosen among this host's -- a GPU's first, vgem's where
+    /// there is none -- by its path and the driver its device is bound to:
+    /// `/dev/dri/renderD128`, `vgem`. None where the host lists none.
+    pub chosen: Option<(String, String)>,
+    /// Why the node chosen did not open for reading and writing, as the
+    /// system says it; none where it did, or none was chosen.
+    pub refused: Option<String>,
+    /// Whether the user is in the group render, which udev gives the
+    /// render nodes to.
     pub in_the_group: bool,
 }
 
@@ -358,6 +393,8 @@ pub struct Found {
     /// Of QEMU's, its firmware's and swtpm's files, each missing with the
     /// Debian package that installs it.
     pub firmware: Option<Vec<(String, String)>>,
+    /// The render node the machines' screens draw on in 3D.
+    pub render_node: Option<Render>,
 }
 
 /// A row judged.
@@ -476,6 +513,7 @@ pub fn judged(requirement: &Requirement, found: &Found) -> Outcome {
                     }
                 }
             }),
+        Check::RenderNode => found.render_node.as_ref().map_or(Outcome::NotAsked, drawn),
     }
 }
 
@@ -614,6 +652,27 @@ fn opened(kvm: &Kvm) -> Outcome {
     Outcome::Short { found }
 }
 
+/// `test.render-node` of the node chosen and how it opened: short where
+/// the host lists none, or the one chosen does not open -- said with the
+/// system's word and whether the user is in the group render.
+fn drawn(render: &Render) -> Outcome {
+    let Some((path, driver)) = &render.chosen else {
+        return Outcome::Short {
+            found: "this host has no render node, neither a GPU's nor vgem's".to_owned(),
+        };
+    };
+    let Some(refused) = &render.refused else {
+        return Outcome::Held {
+            found: format!("{path} ({driver}) opens for reading and writing"),
+        };
+    };
+    let mut found = format!("{path} ({driver}) cannot be opened ({refused})");
+    if !render.in_the_group {
+        found.push_str("; the user is not in the group render");
+    }
+    Outcome::Short { found }
+}
+
 /// The rows of `role` judged by `found`, in the table's order.
 #[must_use]
 pub fn role(role: Role, found: &Found) -> Vec<(&'static Requirement, Outcome)> {
@@ -721,26 +780,55 @@ pub fn free(path: &Path) -> Option<u64> {
 pub fn kvm(root: &Path) -> Kvm {
     let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
     Kvm {
-        refused: std::fs::File::options()
-            .read(true)
-            .write(true)
-            .open(root.join("dev/kvm"))
-            .err()
-            .map(|error| atomos_error::said(&error)),
+        refused: refused_to_open(&root.join("dev/kvm")),
         virtual_machine: read("proc/cpuinfo")
             .lines()
             .filter_map(|line| line.strip_prefix("flags"))
             .any(|flags| flags.split_whitespace().any(|flag| flag == "hypervisor")),
-        in_the_group: in_the_group(&read("etc/group"), &read("proc/self/status")),
+        in_the_group: in_group_of(root, "kvm"),
     }
 }
 
-/// Whether the group kvm, as `/etc/group`'s text `groups` names it, is
+/// How the render node `chosen` -- its path as the host names it, and the
+/// driver its device is bound to; none where the host lists none -- opens
+/// on the machine whose root is `root`: for reading and writing, as QEMU
+/// opens it, and where it does not, whether this process is in the group
+/// render, read as [`kvm`] reads the group kvm.
+#[must_use]
+pub fn render_node(root: &Path, chosen: Option<(&Path, &str)>) -> Render {
+    Render {
+        refused: chosen.and_then(|(path, _)| {
+            refused_to_open(&root.join(path.strip_prefix("/").unwrap_or(path)))
+        }),
+        chosen: chosen.map(|(path, driver)| (path.display().to_string(), driver.to_owned())),
+        in_the_group: in_group_of(root, "render"),
+    }
+}
+
+/// Why the device node at `path` does not open for reading and writing, as
+/// the system says it; none where it does.
+fn refused_to_open(path: &Path) -> Option<String> {
+    std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open(path)
+        .err()
+        .map(|error| atomos_error::said(&error))
+}
+
+/// Whether this process is in the group `name` on the machine whose root is
+/// `root`, by its `/etc/group` and `/proc/self/status` ([`in_the_group`]).
+fn in_group_of(root: &Path, name: &str) -> bool {
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    in_the_group(name, &read("etc/group"), &read("proc/self/status"))
+}
+
+/// Whether the group `name`, as `/etc/group`'s text `groups` names it, is
 /// among the groups `/proc/self/status`'s text `status` gives the process:
 /// its supplementary ones, or its own.
-fn in_the_group(groups: &str, status: &str) -> bool {
-    let Some(kvm) = atomos_accounts::group::entries(groups)
-        .find(|entry| entry.name == "kvm")
+fn in_the_group(name: &str, groups: &str, status: &str) -> bool {
+    let Some(group) = atomos_accounts::group::entries(groups)
+        .find(|entry| entry.name == name)
         .map(|entry| entry.gid)
     else {
         return false;
@@ -753,7 +841,7 @@ fn in_the_group(groups: &str, status: &str) -> bool {
     field("Groups:")
         .flat_map(str::split_whitespace)
         .chain(field("Gid:").filter_map(|ids| ids.split_whitespace().next()))
-        .any(|id| id.parse() == Ok(kvm))
+        .any(|id| id.parse() == Ok(group))
 }
 
 /// The line `docs/building.md`'s generated part begins with.
@@ -914,6 +1002,7 @@ fn lacking(error: memory::Error) -> Unfit {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::time::Duration;
 
     use atomos_syscall_process::Errno;
@@ -921,8 +1010,9 @@ mod tests {
 
     use super::{
         BUILD_MEMORY, Check, FIRST_BUILD, Failing, Found, Kvm, LEAST_SPACE, MEMORY_LOCK, Outcome,
-        REQUIREMENTS, Reached, Refused, Role, Runs, Unfit, build_start, checked, documented,
-        judged, lacking, limited, page, refused, released, requirement, role, sandbox_ready,
+        REQUIREMENTS, Reached, Refused, Render, Role, Runs, Unfit, build_start, checked,
+        documented, judged, lacking, limited, page, refused, released, requirement, role,
+        sandbox_ready,
     };
     use crate::sandbox::{Failed, Probed, Step};
 
@@ -961,6 +1051,7 @@ mod tests {
                 "host.cpu",
                 "test.kvm",
                 "test.firmware",
+                "test.render-node",
             ]
         );
         for row in &REQUIREMENTS {
@@ -1070,6 +1161,7 @@ mod tests {
                 processor: Some(true),
                 kvm,
                 firmware: Some(Vec::new()),
+                render_node: None,
             };
             let building = |found: &Found| -> Vec<(&str, Outcome)> {
                 role(Role::Build, found)
@@ -1390,7 +1482,168 @@ mod tests {
         assert!(build[1..].iter().all(|(row, outcome)| {
             matches!(row.check, Check::Reserved { .. }) || *outcome == Outcome::NotAsked
         }));
-        assert_eq!(role(Role::Test, &Found::default()).len(), 2);
+        assert_eq!(role(Role::Test, &Found::default()).len(), 3);
+    }
+
+    /// `test.render-node` of the node `chosen` -- its path and driver --
+    /// refused as `refused` says, the user in the group render or not.
+    fn render_judged(
+        chosen: Option<(&str, &str)>,
+        refused: Option<&str>,
+        in_the_group: bool,
+    ) -> Outcome {
+        let row = requirement("test.render-node").expect("a row");
+        judged(
+            row,
+            &Found {
+                render_node: Some(Render {
+                    chosen: chosen.map(|(path, driver)| (path.to_owned(), driver.to_owned())),
+                    refused: refused.map(str::to_owned),
+                    in_the_group,
+                }),
+                ..Found::default()
+            },
+        )
+    }
+
+    /// Requirement: `atomos test` of an image with a screen needs a render
+    /// node on the host, and says which to load where none is there
+    /// (D-20261226-1715-2): held where the node chosen opens for reading
+    /// and writing, saying which and its driver; short where the host has
+    /// none, or the one chosen does not open, with the system's word and
+    /// whether the user is in the group render; refusing, with what to
+    /// load. Technique: partition -- none, vgem's alone, a GPU's chosen
+    /// beside vgem's, the chosen one refused in and out of the group.
+    /// Oracle: the row's remedy; udev's group render of `renderD<n>`.
+    #[test]
+    fn a_render_node_is_held_where_the_chosen_one_opens_and_short_where_none_is_there() {
+        let row = requirement("test.render-node").expect("a row");
+        // The last of the test's rows, which nothing judges unasked.
+        let test = role(Role::Test, &Found::default());
+        assert_eq!(
+            test.last().map(|(row, outcome)| (row.id, outcome)),
+            Some(("test.render-node", &Outcome::NotAsked))
+        );
+        assert_eq!(
+            (row.role, row.runs, row.failing, row.check),
+            (
+                Role::Test,
+                Runs::TestStart,
+                Failing::Refuses,
+                Check::RenderNode
+            )
+        );
+        assert!(
+            row.remedy.starts_with(
+                "put the user in the group render; where this host has no render node, load \
+                 vgem, which Debian builds as a module: `modprobe vgem`"
+            ),
+            "{}",
+            row.remedy
+        );
+        assert_eq!(
+            render_judged(None, None, true),
+            Outcome::Short {
+                found: "this host has no render node, neither a GPU's nor vgem's".to_owned()
+            }
+        );
+        assert_eq!(
+            render_judged(Some(("/dev/dri/renderD128", "vgem")), None, false),
+            Outcome::Held {
+                found: "/dev/dri/renderD128 (vgem) opens for reading and writing".to_owned()
+            }
+        );
+        assert_eq!(
+            render_judged(Some(("/dev/dri/renderD129", "amdgpu")), None, true),
+            Outcome::Held {
+                found: "/dev/dri/renderD129 (amdgpu) opens for reading and writing".to_owned()
+            }
+        );
+        let denied = Some("Permission denied (os error 13)");
+        assert_eq!(
+            render_judged(Some(("/dev/dri/renderD128", "i915")), denied, false),
+            Outcome::Short {
+                found: "/dev/dri/renderD128 (i915) cannot be opened (Permission denied (os error \
+                        13)); the user is not in the group render"
+                    .to_owned()
+            }
+        );
+        // Refused to a user in the group: the system's word alone.
+        assert_eq!(
+            render_judged(Some(("/dev/dri/renderD128", "i915")), denied, true),
+            Outcome::Short {
+                found: "/dev/dri/renderD128 (i915) cannot be opened (Permission denied (os error \
+                        13))"
+                    .to_owned()
+            }
+        );
+        // Said with its id and what to do.
+        let said = super::said(
+            row,
+            "this host has no render node, neither a GPU's nor vgem's",
+        );
+        assert!(
+            said.starts_with(
+                "test.render-node: this host has no render node, neither a GPU's nor vgem's -- \
+                 put the user in the group render; where this host has no render node, load \
+                 vgem"
+            ),
+            "{said}"
+        );
+    }
+
+    /// Requirement: the render node chosen is opened for reading and
+    /// writing, as QEMU opens it, below the machine's root, and the group
+    /// render read as the group kvm is. Technique: partition over the
+    /// machine's files -- none chosen, the node there and in the group,
+    /// the node not there and out of it. Oracle: open(2)'s ENOENT, group(5)
+    /// and proc(5)'s `Groups:`.
+    #[test]
+    fn the_chosen_render_node_is_opened_below_the_root_and_the_group_render_read() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let put = |path: &str, text: &str| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        let node = Path::new("/dev/dri/renderD128");
+        assert_eq!(
+            super::render_node(root, None),
+            Render {
+                chosen: None,
+                refused: None,
+                in_the_group: false,
+            }
+        );
+        put("dev/dri/renderD128", "");
+        put("etc/group", "root:x:0:\nkvm:x:993:\nrender:x:992:builder\n");
+        put(
+            "proc/self/status",
+            "Gid:\t1000\t1000\t1000\t1000\nGroups:\t27 992\n",
+        );
+        assert_eq!(
+            super::render_node(root, Some((node, "vgem"))),
+            Render {
+                chosen: Some(("/dev/dri/renderD128".to_owned(), "vgem".to_owned())),
+                refused: None,
+                in_the_group: true,
+            }
+        );
+        // In the group kvm alone, the node gone: refused, and said why.
+        put(
+            "proc/self/status",
+            "Gid:\t1000\t1000\t1000\t1000\nGroups:\t993\n",
+        );
+        let gone = super::render_node(root, Some((Path::new("/dev/dri/renderD129"), "amdgpu")));
+        assert!(!gone.in_the_group);
+        assert!(super::kvm(root).in_the_group);
+        assert!(
+            gone.refused
+                .as_deref()
+                .is_some_and(|why| why.contains("No such file or directory")),
+            "{gone:?}"
+        );
     }
 
     /// Requirement: `test.kvm` says why KVM does not open, with the hints
