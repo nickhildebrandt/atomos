@@ -7,7 +7,10 @@ M18.28, recorded at Q-384), as
 builder; the recovery key's encoding amended 2026-12-24 (the recovery
 engine, roadmap M4.166); the blank sheet's command line amended
 2026-12-26 by [0285](0285-the-command-line-standard.md) (roadmap M3.43);
-the project vault's generations amended 2026-12-30 (roadmap M5.37) ·
+the project vault's generations amended 2026-12-30 (roadmap M5.37);
+the words' language named in English alone 2026-12-31 by
+[0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(roadmap M3.396) ·
 **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
@@ -20,7 +23,9 @@ the project vault's generations amended 2026-12-30 (roadmap M5.37) ·
 [0418](0418-every-act-on-its-actor-s-permission-alone.md) (a recovery key's use confirmed by one
 holder of `full`, no independence asked);
 [0349](0349-the-project-ledger.md) (2026-12-27: which fact lives in the
-register and which in the project ledger) ·
+register and which in the project ledger);
+[0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(2026-12-31: the words' language named in English alone) ·
 **Superseded in part by:** [0074](0074-the-cryptography-crate.md)
 (2026-12-13, the owner's cryptography standard, Q-410: the administrator's
 and the recovery key's signatures RFC 10073's composite of ML-DSA-87 and
@@ -382,10 +387,19 @@ derived by, `atomos-recovery`, of its kind `ProjectRecoveryKey`:
   GF(2048) follow, bound to a header the reader knows and nobody types --
   `atomos`, the kind, the version, the language. 27 words, shown in nine
   numbered rows of three under the kind's own title ("PROJECT RECOVERY KEY:
-  opens <project>'s machines and backups") and the words' language named in
-  both languages. The command line writes them in English; a German list
-  (dys2p de-2048) is the engine's too, and the secret is written from its
+  opens <project>'s machines and backups") and the words' language named
+  by its English name (`Words: English`). The command line writes them in
+  English; a German list (dys2p de-2048) is the engine's too
+  (`Words: German` where it is shown), and the secret is written from its
   bits, so a language changes the words and not the key.
+
+  > **Amended 2026-12-31** by
+  > [decision 0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md),
+  > point 6 (the owner, D-20261227-1936-3: the command line is English
+  > throughout, whatever the person's language; block recoverywords,
+  > roadmap M3.396): the words' language is named in English alone, by the
+  > one name atomos gives a language, as everything else the command line
+  > says; the paragraph above says so.
 - **The key is derived, not printed.** Its Ed25519 seed is HKDF over the
   code's 256 bits, labelled `atomos recovery v1`, the kind, the scope and
   `ssh-ed25519`. The scope is recorded in the signed `recovery` block

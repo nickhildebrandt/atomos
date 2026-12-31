@@ -50,17 +50,6 @@ impl Language {
         }
     }
 
-    /// The language named in both languages a code is written in, its own
-    /// name first: what a paper says of its words, so that whoever holds it
-    /// knows which list to choose, whichever of the two they read.
-    #[must_use]
-    pub fn named_in_both(self) -> &'static str {
-        match self {
-            Self::English => "English (Englisch)",
-            Self::German => "Deutsch (German)",
-        }
-    }
-
     /// The language's list.
     pub(crate) fn words(self) -> &'static [&'static str; LENGTH] {
         match self {
@@ -118,7 +107,9 @@ impl Language {
 }
 
 impl std::fmt::Display for Language {
-    /// The language's name in English.
+    /// The language's name in English, the one name atomos gives it: what
+    /// a paper says of its words (`Words: German`), as the command line is
+    /// English throughout (decision 0413, point 6).
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::English => "English",
@@ -298,8 +289,6 @@ mod tests {
         assert_eq!(Language::German.word(), "de");
         assert_eq!(Language::English.to_string(), "English");
         assert_eq!(Language::German.to_string(), "German");
-        assert_eq!(Language::English.named_in_both(), "English (Englisch)");
-        assert_eq!(Language::German.named_in_both(), "Deutsch (German)");
     }
 
     #[test]
