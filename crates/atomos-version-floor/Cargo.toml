@@ -1,0 +1,19 @@
+[package]
+name = "atomos-version-floor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The minimum version a machine's TPM holds (decision 0078): a day counted in its NV counter, the last version marked good beside it, and where the unit that reads them at a start leaves what it read -- what the build writes into the units and atomos-update reads back"
+
+[package.metadata.atomos]
+# The build writes its units and the updater on the machine reads it.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true
