@@ -97,17 +97,28 @@ pub(crate) const fn granted(verb: Building) -> atomos_engine::variables::Command
 
 /// The programs of atomos's own the configuration's modules run
 /// ([`atomos_modulekit::registry::Registry::runs`]) or pack into a
-/// container image ([`atomos_modulekit::registry::Registry::images`]), each
-/// read from where atomos's programs are: nothing for a module that runs and
-/// packs none.
+/// container image ([`atomos_modulekit::registry::Registry::images`]), and
+/// the commands its apps bring with the helpers they start
+/// ([`atomos_config::commands::laid`]), each read from where atomos's
+/// programs are: nothing for a machine that runs, packs and carries none. A
+/// command whose service the image does not run is refused first, at the
+/// line of the file `display` that brought it
+/// ([`atomos_config::commands::held`]).
 fn shipped_programs(
-    config: &atomos_config::schema::Config,
+    (config, display): (&atomos_config::schema::Config, &str),
     registry: &atomos_modulekit::registry::Registry,
     asked: &Where<'_>,
 ) -> Result<atomos_engine::deliver::Programs, Error> {
-    let runs = registry.runs(config).into_iter().map(|run| run.program);
+    let runs: Vec<&'static atomos_programs::Program> = registry
+        .runs(config)
+        .into_iter()
+        .map(|run| run.program)
+        .collect();
+    atomos_config::commands::held(config, display, &runs)?;
     let packs = registry.images(config);
-    runs.chain(packs.iter().map(|image| image.program))
+    runs.into_iter()
+        .chain(packs.iter().map(|image| image.program))
+        .chain(atomos_config::commands::laid(config))
         .map(|program| {
             asked
                 .programs
@@ -145,8 +156,9 @@ fn desktop_tree(
 /// What each program handed for the image is built from, by its name: the
 /// list beside each, where the release that built it wrote one
 /// ([`atomos_engine::sbom::crates`]). Of the init, of the `programs` the
-/// configuration's modules run and of the atomos Desktop's in `booted`, each
-/// from where atomos's programs are.
+/// configuration's modules run and the commands its apps bring with the
+/// helpers they start ([`shipped_programs`]), and of the atomos Desktop's
+/// in `booted`, each from where atomos's programs are.
 fn built_from(
     asked: &Where<'_>,
     (booted, programs): (&Booted, &atomos_engine::deliver::Programs),
@@ -180,7 +192,9 @@ struct Ready {
     /// The init, and the atomos Manual and Desktop for a machine with a
     /// desktop session.
     booted: Booted,
-    /// The programs of atomos's own the configuration's modules run.
+    /// The programs of atomos's own the configuration's modules run, and
+    /// the commands its apps bring with the helpers they start
+    /// ([`shipped_programs`]).
     programs: atomos_engine::deliver::Programs,
     /// The vault, for a vault that opens at boot.
     vaulted: Option<Carried>,
@@ -450,7 +464,7 @@ fn ready(
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
     // said first, asking nothing.
-    let programs = shipped_programs(&read.config, &registry, asked)?;
+    let programs = shipped_programs((&read.config, display.as_str()), &registry, asked)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
     // The machine's vault held before anything is written: a compartment
